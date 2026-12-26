@@ -6,10 +6,11 @@ namespace Erp.IntegrationTests.YearCycle;
 
 /// <summary>
 /// One stored figure broken on purpose (R-2114): the invariant that must notice, whose figure, the month asked about and what the finding must name. <paramref name="Break"/> gives the
-/// statements that forge the rows; <paramref name="BreakFile"/> forges a file instead; <paramref name="Silent"/> is an invariant that must not notice it, which shows why another is needed.
+/// statements that forge the rows; <paramref name="BreakFile"/> forges a file instead; <paramref name="Silent"/> is an invariant that must not notice it, which shows why another is needed;
+/// <paramref name="AtTheEnd"/>: added to a month long closed, found when the closed months are asked again.
 /// </summary>
 internal sealed record Proof(
-    string Invariant, string Name, string Person, DateOnly Month, string Figure, Func<YearCompany, IEnumerable<(string Sql, object[] Values)>>? Break = null, Func<YearFiles, YearFiles>? BreakFile = null, string? Silent = null);
+    string Invariant, string Name, string Person, DateOnly Month, string Figure, Func<YearCompany, IEnumerable<(string Sql, object[] Values)>>? Break = null, Func<YearFiles, YearFiles>? BreakFile = null, string? Silent = null, bool AtTheEnd = false);
 
 /// <summary>
 /// The proofs that every invariant can fail (R-2114). Each breaks rows as the server's administrator with the database's own rules switched off, inside a transaction that is rolled back,
@@ -41,6 +42,8 @@ internal static class YearProofs
         ]),
         new("2", "a payment that vanished", "STEADY", August, "all payments for the payslip", y => [($"delete from hrm.payment_lines where result_id = {Result}", [Id(y, "STEADY"), August])]),
         new("2", "a bank file that names another amount", "STEADY", August, "amount in the bank file", BreakFile: f => f.With(bank: text => string.Join('\n', text.Split('\n').Select(l => l.StartsWith('D') ? l[..^12] + "000000000001" : l)))),
+        new("2", "a bank file that names another account", "LEAVE", August, "sent by the regular run into account",
+            BreakFile: f => f.With(bank: text => string.Join('\n', text.Split('\n').Select(l => l.StartsWith('D') ? l[..29] + "PK00TEST0000000000000001" + l[53..] : l)))),
         new("3", "a recovery written a rupee short in the ledger", "STEADY", August, "still owed on the loan",
             y => [("update hrm.loan_transactions t set amount = amount + 1 from hrm.loans l where l.id = t.loan_id and l.employment_id = $1 and t.kind = 'recovery' and t.id = (select min(id::text)::uuid from hrm.loan_transactions where loan_id = l.id and kind = 'recovery')", [Id(y, "STEADY")])]),
         new("3", "an installment with other interest", "STEADY", August, "interest taken by this month's payroll",
@@ -67,6 +70,13 @@ internal static class YearProofs
              where e.source_type = 'hrm.pay_run' and e.event_date = '2031-08-31'
              """, [y.Components[Parts.Basic].Code]),
         ]),
+        new("7", "a cost that lost its department", "the company", August, "journal by department: BASIC of the main department", _ =>
+        [
+            ("""
+             update itg.accounting_events e set lines = jsonb_set(e.lines, '{facts}', (select jsonb_agg(f || '{"allocation": null}') from jsonb_array_elements(e.lines->'facts') f))
+             where e.source_type = 'hrm.pay_run' and e.event_date = '2031-08-31'
+             """, []),
+        ]),
         new("7", "a journal file that does not balance", "the company", August, "debit equals credit", BreakFile: f => f.With(journal: text => string.Join('\n', text.Split('\n').Where((_, n) => n != 1)))),
         new("8", "a closed payslip changed by one paisa", "STEADY", August, "payslip line of Jul 2031",
             y => [($"update hrm.pay_result_lines set amount = amount + 0.01 where result_id = {Result} and component_id = $3", [Id(y, "STEADY"), YearScript.First, y.Components[Parts.House].Id])]),
@@ -92,6 +102,28 @@ internal static class YearProofs
         new("6", "the year's profit credited twice over", "STEADY", June, "fund account: profit of the year",
             y => [("update hrm.provident_fund_ledger l set amount = amount * 2 from hrm.provident_fund_accounts a where a.id = l.account_id and a.employment_id = $1 and l.kind = 'profit'", [Id(y, "STEADY")])]),
         new("6", "the company fund entered with another liability", "the company", June, "company fund: liability of the year", _ => [("update hrm.company_contributions set liability = liability + 1", [])]),
+        new("7", "a claim recorded with twice its amount", "CLAIMS", YearScript.Day(2031, 11, 1), "journal: claims approved", _ =>
+        [
+            ("""
+             update itg.accounting_events e set lines = jsonb_set(e.lines, '{facts}', (select jsonb_agg(jsonb_set(f, '{amount}', to_jsonb(((f->>'amount')::numeric * 2)::text))) from jsonb_array_elements(e.lines->'facts') f))
+             where e.source_type = 'hrm.expense_claim.approved' and e.event_date between '2031-11-01' and '2031-11-30'
+             """, []),
+        ]),
+        new("1a", "a line added to a payslip long closed", "STEADY", August, "gross pay (sum of the earnings)", y =>
+        [
+            ($"insert into hrm.pay_result_lines select (jsonb_populate_record(l, jsonb_build_object('id', gen_random_uuid()))).* from hrm.pay_result_lines l where l.result_id = {Result} and l.component_id = $3", [Id(y, "STEADY"), August, y.Components[Parts.House].Id]),
+        ], AtTheEnd: true),
+        new("2", "a salary paid a second time long after", "STEADY", August, "all payments for the payslip", y =>
+        [
+            ($"insert into hrm.payment_lines select (jsonb_populate_record(l, jsonb_build_object('id', gen_random_uuid(), 'bank_account_id', gen_random_uuid(), 'payment_reference', 'TWICE'))).* from hrm.payment_lines l where l.result_id = {Result}", [Id(y, "STEADY"), August]),
+        ], AtTheEnd: true),
+        new("7", "a month's payroll recorded a second time long after", "the company", August, "journal of the month: BASIC", _ =>
+        [
+            ("""
+             insert into itg.accounting_events select (jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'source_id', gen_random_uuid()))).* from itg.accounting_events e
+             where e.source_type = 'hrm.pay_run' and e.event_date = '2031-08-31'
+             """, []),
+        ], AtTheEnd: true),
         new("8", "a locked attendance day changed", "CLOCK", YearScript.Day(2032, 8, 1), "attendance day of Dec 2031",
             y => [("update hrm.attendance_days set worked_minutes = worked_minutes + 1 where employment_id = $1 and work_date = '2031-12-10'", [Id(y, "CLOCK")])]),
         new("8", "an exported journal exchanged", "the company", YearScript.Day(2032, 8, 1), "journal export of Dec 2031",
@@ -150,8 +182,9 @@ internal static class YearProofs
     public static async Task HoldsAsync(TenancyFixture fx, YearCompany y, YearInvariants invariants, YearFiles files, YearFacts intact, Proof proof)
     {
         var broken = await BrokenAsync(fx, y, proof);
-        var before = invariants.After(proof.Month, intact, files, remember: false).SelectMany(c => c.Findings).ToHashSet();
-        var found = invariants.After(proof.Month, broken, proof.BreakFile is { } forge ? forge(files) : files, remember: false).SelectMany(c => c.Findings).Where(f => !before.Contains(f)).ToList();
+        IReadOnlyList<MonthCheck> Asked(YearFacts f, YearFiles filed) => proof.AtTheEnd ? invariants.Again(f, filed) : invariants.After(proof.Month, f, filed, remember: false);
+        var before = Asked(intact, files).SelectMany(c => c.Findings).ToHashSet();
+        var found = Asked(broken, proof.BreakFile is { } forge ? forge(files) : files).SelectMany(c => c.Findings).Where(f => !before.Contains(f)).ToList();
         Assert.True(found.Any(f => f.Invariant == proof.Invariant && f.Person == proof.Person && f.Month == proof.Month && f.Figure.Contains(proof.Figure, StringComparison.Ordinal)),
             $"invariant {proof.Invariant} did not notice \"{proof.Name}\" ({proof.Person}, {YearScript.Name(proof.Month)}, {proof.Figure}). It found:{Environment.NewLine}{string.Join(Environment.NewLine, found.Take(20))}");
         if (proof.Silent is { } other)

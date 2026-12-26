@@ -80,13 +80,13 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         new("1a", "Do the lines of every payslip add up to its totals, and the payslips to the totals of the run?", "Plain addition of the stored lines", "A total or line that was changed, lost or doubled", "A wrong line that is also in the total"),
         new("1b", "Does the stored working paper of every payslip, calculated again, give the stored payslip?", "The product's own calculation engine: not independent", "A payslip that does not belong to its working paper, or was changed later", "A wrong formula in the engine (1c does that)"),
         new("1c", "Is every amount on every payslip what a person with the rule sheet would write?", "The independent book: own arithmetic, no product code", "Wrong part-month pay, arrears paid twice or never, a missed input, a wrong formula", "A rule the script does not use"),
-        new("2", "Was everybody paid exactly once and exactly their net, and does the bank file say the same?", "The stored nets, the book's list of held, released and reversed salaries, and the bank file read as text", "Somebody unpaid, paid twice, or paid a wrong amount", "What the bank does with the file"),
+        new("2", "Was everybody paid exactly once and exactly their net, into their own account, and does the bank file say the same?", "The stored nets, the book's list of held, released and reversed salaries and of everybody's accounts, and the bank file read as text", "Somebody unpaid, paid twice, paid a wrong amount, or paid into another account", "What the bank does with the file"),
         new("3", "Do loans agree: owed plus repaid is what was lent, and every installment is the scheduled one?", "The loan ledger added up, and the book's own schedule", "An installment skipped or doubled, wrong interest, schedule and ledger apart", "An interest rule both the script and the book misread"),
-        new("4", "Do the leave entries give the right balance, and does carried leave expire when it should?", "The book's own list of entries, one by one", "Wrong earning, carry-forward, pay-out, expiry or usage", "Leave rules the script does not use"),
+        new("4", "Do the entries of annual and casual leave give the right balance, and does carried leave expire when it should?", "The book's own list of entries, one by one", "Wrong earning, carry-forward, pay-out, expiry or usage", "Leave rules the script does not use; the entries of unpaid leave (their effect on the pay is checked)"),
         new("5", "Is the tax right each month and over the whole year, and does the certificate say the same as the payslips?", "The book's own tax calculation over the TEST table, and plain addition", "Wrong projection, year-end settlement, bonus tax or certificate", "Whether any real law is right: the numbers are invented"),
         new("6", "Do contributions, the fund's accounts, the company fund and the money set aside for leavers agree?", "The book's rate times base, and the fund ledger added up", "A contribution not posted or posted twice, a wrong profit share, a wrong amount set aside", "Real contribution rates: the numbers are invented"),
-        new("7", "Does the journal of the month equal the payslips, component by component, and does the exported file balance?", "The stored payslip lines added up, and the exported file read as text", "A component missing, a reopened run posted twice, a file that differs from what was recorded", "The accounts the customer chooses"),
-        new("8", "Has anything changed that was final: payslips, attendance, ledgers, payments, journals, certificates?", "A fingerprint (SHA-256) of every final row, taken when it became final", "Any later change or removal, by any path", "A change made before the first fingerprint"),
+        new("7", "Does the journal of the month equal the payslips, component by component and department by department, does each claim stand in it once, and does the exported file balance?", "The stored payslip lines added up, the book's departments and claims, and the exported file read as text", "A component or claim missing or doubled, a cost in the wrong department, a reopened run posted twice, a file that differs from what was recorded", "The accounts the customer chooses"),
+        new("8", "Has anything changed that was final: payslips, attendance, ledgers, payments, journals, certificates?", "A fingerprint (SHA-256) of every final row, taken when it became final", "Any later change or removal, by any path", "A change made before the first fingerprint; something added later (for that the closed months are asked again at the end)"),
         new("9", "Does the same start give the same results, to the last figure?", "Two whole years run separately and compared", "Something that depends on the hour, the order or chance", "A mistake both runs make"),
     ];
 
@@ -99,10 +99,31 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         ArgumentNullException.ThrowIfNull(files);
         List<MonthCheck> checks =
         [
-            Run("1a", month, c => Additions(c, f)), Run("1b", month, c => Snapshots(c, f)), Run("1c", month, c => Payslips(c, f)), Run("2", month, c => Payments(c, f, files)), Run("3", month, c => Loans(c, f)),
+            Run("1a", month, c => Additions(c, f)), Run("1b", month, c => Snapshots(c, f)), Run("1c", month, c => Payslips(c, f)), Run("2", month, c => Payments(c, f, files, month)), Run("3", month, c => Loans(c, f)),
             Run("4", month, c => Leave(c, f)), Run("5", month, c => Tax(c, f)), Run("6", month, c => Contributions(c, f)), Run("7", month, c => Journal(c, f, files)), Run("8", month, c => Final(c, f, remember)),
         ];
         return checks;
+    }
+
+    /// <summary>The checks that are asked again for every closed month at the end: all but 3, which reads what a loan owes today, and 8, which looks at every month each time.</summary>
+    public static IReadOnlyList<string> AskedAgain { get; } = ["1a", "1b", "1c", "2", "4", "5", "6", "7"];
+
+    /// <summary>
+    /// The closed months once more with the rows as they are after the last month: what somebody added to a month after it was finished (a second payment, another line, a second journal
+    /// entry) is found only so (review of S1.83, R-2241). The only thing that may differ from the month's own day is what the book says is paid later (<see cref="YearBook.PaidIn"/>).
+    /// </summary>
+    public IReadOnlyList<MonthCheck> Again(YearFacts f, YearFiles files)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        ArgumentNullException.ThrowIfNull(files);
+        return
+        [
+            .. script.Months.SkipLast(1).SelectMany(month => new[]
+            {
+                Run("1a", month, c => Additions(c, f)), Run("1b", month, c => Snapshots(c, f)), Run("1c", month, c => Payslips(c, f)), Run("2", month, c => Payments(c, f, files, script.Months[^1])),
+                Run("4", month, c => Leave(c, f)), Run("5", month, c => Tax(c, f)), Run("6", month, c => Contributions(c, f)), Run("7", month, c => Journal(c, f, files)),
+            }),
+        ];
     }
 
     private MonthCheck Run(string id, DateOnly month, Action<MonthCheck> body)
@@ -199,7 +220,8 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
 
     // ------------------------------------------------------------------ 2: payments
 
-    private void Payments(MonthCheck c, YearFacts f, YearFiles files)
+    /// <summary>2, as it stands when the month <paramref name="now"/> is done: a salary held and paid later is not paid yet in its own month, and is paid in full when asked later.</summary>
+    private void Payments(MonthCheck c, YearFacts f, YearFiles files, DateOnly now)
     {
         var expected = book.Payments.Where(p => p.PaidIn == c.Month).ToDictionary(p => (p.Person, p.PaidByRun, p.ResultMonth, p.ResultRun), p => p.Amount);
         var lines = f.Payments.Where(p => p.PaidIn == c.Month).ToList();
@@ -210,8 +232,8 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         var total = f.Payments.GroupBy(p => (p.Person, p.ResultMonth, p.ResultRun)).ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
         foreach (var r in f.Results.Where(r => r.Month == c.Month))
         {
-            var held = script.People.Single(p => p.Key == r.Person).Holds.Any(h => h.Month == r.Month) && r.Run == Runs.Regular;
-            c.Same(r.Person, RunOf(r.Run) + (r.Reversed ? "paid for a reversed payslip" : held ? "paid for a held payslip" : "all payments for the payslip"), r.Reversed || held ? 0m : r.Net,
+            var paidByNow = book.PaidIn(r.Person, r.Month, r.Run, r.Reversed) <= now;
+            c.Same(r.Person, RunOf(r.Run) + (r.Reversed ? "paid for a reversed payslip" : paidByNow ? "all payments for the payslip" : "paid for a held payslip"), paidByNow ? r.Net : 0m,
                 total.GetValueOrDefault((r.Person, r.Month, r.Run)));
         }
 
@@ -219,6 +241,14 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         {
             c.Same(line.Person, "status of the payment " + line.Reference, "paid", line.Status);
         }
+
+        // Into whose account: the bank's files line by line and the cash lines, against the accounts the book knows. An account that is nobody's is named by its number.
+        var accounts = script.People.SelectMany(p => script.AccountsOf(p.Key).Where(a => a.Where != YearScript.Cash).Select(a => (a.Where, p.Key))).ToDictionary(a => a.Where, a => a.Key, StringComparer.Ordinal);
+        var sent = f.Batches.Where(b => b.Month == c.Month && b.Mode == "bank_transfer").SelectMany(b => files.BankLines(b.Id).Select(l => (b.Run, Person: accounts.GetValueOrDefault(l.Iban, "(nobody)"), Where: l.Iban, l.Amount)))
+            .Concat(lines.Where(l => l.Mode == YearScript.Cash).Select(l => (Run: l.PaidByRun, l.Person, Where: YearScript.Cash, l.Amount)));
+        c.SameAll(book.TransfersOf(c.Month).GroupBy(t => (t.PaidByRun, t.Person, t.Where)).ToDictionary(g => g.Key, g => g.Sum(t => t.Amount)),
+            sent.GroupBy(l => (l.Run, l.Person, l.Where)).ToDictionary(g => g.Key, g => g.Sum(l => l.Amount)),
+            k => (k.Item2, $"sent by the {k.Item1} run " + (k.Item3 == YearScript.Cash ? "in cash" : "into account " + k.Item3)));
 
         // Each batch: its written total and count, and for a bank transfer the file as the bank reads it.
         foreach (var batch in f.Batches.Where(b => b.Month == c.Month))
@@ -232,13 +262,13 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
             }
 
             var file = files.Bank.GetValueOrDefault(batch.Id, string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            var inFile = file.Where(l => l[0] == 'D').ToDictionary(l => l[1..29].Trim(), l => decimal.Parse(l[^12..], CultureInfo.InvariantCulture) / 100m, StringComparer.Ordinal);
+            var inFile = files.BankLines(batch.Id).GroupBy(l => l.Reference, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(l => l.Amount), StringComparer.Ordinal);
             foreach (var line in mine)
             {
                 c.Same(line.Person, $"amount in the bank file of the {batch.Run} run", line.Amount, inFile.GetValueOrDefault(line.Reference));
             }
 
-            c.Same("the company", $"lines in the bank file of the {batch.Run} run", mine.Count, inFile.Count);
+            c.Same("the company", $"lines in the bank file of the {batch.Run} run", mine.Count, files.BankLines(batch.Id).Count);
             c.Same("the company", $"total at the top of the bank file of the {batch.Run} run", mine.Sum(l => l.Amount), file.Length > 0 ? decimal.Parse(file[0][^12..], CultureInfo.InvariantCulture) / 100m : 0m);
         }
 
@@ -466,6 +496,16 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         var payslips = f.Results.Where(r => r.Month == c.Month && !r.Reversed).SelectMany(r => r.Lines).GroupBy(l => l.Part).Select(g => (g.Key, Amount: g.Sum(l => l.Amount))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount);
         c.SameAll(payslips, payroll, k => ("the company", $"journal of the month: {k}"));
 
+        // The same by department: each payslip that counts goes whole to the department its person is in at the month's end (or on the last working day).
+        c.SameAll(book.Slips.Where(x => x.Month == c.Month && !x.Reversed).SelectMany(x => x.Lines.Select(l => (Unit: book.UnitOf(x.Person, c.Month), l.Key.Part, Amount: l.Value))).GroupBy(l => (l.Unit, l.Part)).Select(g => (g.Key, Amount: g.Sum(l => l.Amount))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount),
+            ofMonth.Where(e => e.Source is "hrm.pay_run" or "hrm.pay_result_reversal").SelectMany(e => e.Facts).GroupBy(x => (x.Unit, Part: x.Key)).Select(g => (g.Key, Amount: g.Sum(x => x.Amount))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount),
+            k => ("the company", $"journal by department: {k.Item2} " + (k.Item1 == YearFacts.NoUnit ? "without a department" : "of the " + k.Item1)));
+
+        // Each claim's own entry, recorded at its approval: once, and with the claim's amount.
+        c.SameAll(script.People.Select(p => (p.Key, Amount: book.Claimed(p.Key, c.Month))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount),
+            ofMonth.Where(e => e.Source == "hrm.expense_claim.approved").GroupBy(e => f.Claims.GetValueOrDefault(e.SourceId, "(nobody)")).ToDictionary(g => g.Key, g => g.SelectMany(e => e.Facts).Sum(x => x.Amount)),
+            k => (k, "journal: claims approved"));
+
         // Every run the script makes this month (the book knows them) is recorded and exported once, and no other run is.
         var expected = book.Slips.Where(x => x.Month == c.Month).GroupBy(x => x.Run).ToDictionary(g => g.Key, g => (decimal)RunsMade(c.Month, g.Key));
         var exported = f.Runs.Where(r => r.Month == c.Month && live.Any(e => e.Source == "hrm.pay_run" && e.SourceId == r.Id && e.Export is not null)).GroupBy(r => r.Run).ToDictionary(g => g.Key, g => (decimal)g.Count());
@@ -490,14 +530,14 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
         decimal debits = 0m;
         foreach (var file in files.Journals.Where(j => j.Month == c.Month))
         {
-            var rows = file.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(l => l.TrimEnd('\r').Split(',')).ToList();
+            var rows = file.Rows();
             static decimal Amount(string text) => text.Length == 0 ? 0m : decimal.Parse(text, CultureInfo.InvariantCulture);
             decimal debit = rows.Sum(r => Amount(r[4])), credit = rows.Sum(r => Amount(r[5]));
             debits += debit;
             c.Same("the company", $"journal file {files.Journals.IndexOf(file) + 1}: debit equals credit", debit, credit);
-            var recorded = f.Events.Where(e => e.Export == file.Export).SelectMany(e => e.Facts).GroupBy(x => x.Key).Select(g => (g.Key, Amount: g.Sum(x => x.Amount))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount);
-            var inFile = rows.Where(r => r[3].StartsWith("D-", StringComparison.Ordinal)).GroupBy(r => files.PartOf(r[3][2..])).Select(g => (g.Key, Amount: g.Sum(r => Amount(r[4]) - Amount(r[5])))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount);
-            c.SameAll(recorded, inFile, k => ("the company", $"journal file {files.Journals.IndexOf(file) + 1}: {k}"));
+            var recorded = f.Events.Where(e => e.Export == file.Export).SelectMany(e => e.Facts).GroupBy(x => (x.Key, x.Unit)).Select(g => (g.Key, Amount: g.Sum(x => x.Amount))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount);
+            var inFile = rows.Where(r => r[3].StartsWith("D-", StringComparison.Ordinal)).GroupBy(r => (Key: files.PartOf(r[3][2..]), Unit: r[7].Length == 0 ? YearFacts.NoUnit : f.UnitOfCode.GetValueOrDefault(r[7], r[7]))).Select(g => (g.Key, Amount: g.Sum(r => Amount(r[4]) - Amount(r[5])))).Where(x => x.Amount != 0m).ToDictionary(x => x.Key, x => x.Amount);
+            c.SameAll(recorded, inFile, k => ("the company", $"journal file {files.Journals.IndexOf(file) + 1}: {k.Item1}" + (k.Item2 == YearFacts.NoUnit ? string.Empty : " of the " + k.Item2)));
         }
 
         c.Figures.Add($"debits in the month's files {MonthCheck.Text(debits)}");
@@ -536,25 +576,30 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
     /// Every result figure of the simulation as a line of text, by person, month and name: never an id, a generated code or the hour something was written (R-2116). Two runs of the same
     /// seed give the same lines, and where they do not, the first line that differs names the person, the month and the figure.
     /// </summary>
-    public static IReadOnlyList<string> Figures(YearFacts f)
+    public static IReadOnlyList<string> Figures(YearFacts f, YearFiles files)
     {
         ArgumentNullException.ThrowIfNull(f);
+        ArgumentNullException.ThrowIfNull(files);
         static string N(decimal v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
         static string D(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string Money(string currency) => currency == f.Currency ? YearBook.CompanyCurrency : currency; // the TEST company's currency code differs from run to run
         IEnumerable<string> lines =
         [
-            .. f.Runs.Select(r => $"{D(r.Month)}|the company|{r.Run} run {r.Status}|{r.People}|{N(r.Gross)}|{N(r.Net)}|{N(r.Employer)}"),
+            .. f.Runs.Select(r => $"{D(r.Month)}|the company|{r.Run} run {r.Status}|{r.People}|{N(r.Gross)}|{N(r.Net)}|{N(r.Employer)}|{Money(r.Currency)}"),
             .. f.Results.Select(r => $"{D(r.Month)}|{r.Person}|{r.Run} payslip{(r.Reversed ? " reversed" : string.Empty)}|{N(r.Gross)}|{N(r.Deductions)}|{N(r.Net)}|{N(r.EmployerCost)}|{N(r.TaxableToDate)}|{N(r.TaxToDate)}|{N(r.SeparateTax)}"),
             .. f.Results.SelectMany(r => r.Lines.Select(l => $"{D(r.Month)}|{r.Person}|{r.Run} {new LineKey(l.Part, l.For)}{(r.Reversed ? " reversed" : string.Empty)}|{N(l.Amount)}")),
             .. f.Payments.Select(p => $"{D(p.PaidIn)}|{p.Person}|paid by {p.PaidByRun} for {D(p.ResultMonth)} {p.ResultRun} {p.Mode} {p.Status}|{N(p.Amount)}"),
+            .. f.Batches.Select(b => $"{D(b.Month)}|the company|batch {b.Mode} of the {b.Run} run|{N(b.Total)}|{b.Lines}"),
+            .. f.Batches.SelectMany(b => files.BankLines(b.Id).Select(l => $"{D(b.Month)}|the company|bank file of the {b.Run} run, account {l.Iban}|{N(l.Amount)}")),
             .. f.LoanEntries.Select(e => $"{D(e.On)}|{e.Person}|loan {e.Kind}|{N(e.Amount)}"),
             .. f.Installments.Select(i => $"{D(i.Month)}|{i.Person}|installment {i.Seq} {i.Status}|{N(i.Principal)}|{N(i.Interest)}"),
             .. f.Leave.Select(e => $"{D(e.On)}|{e.Person}|leave {e.Type} {e.Year} {e.Kind} {(e.Expires is { } x ? D(x) : "-")}|{N(e.Quantity)}"),
             .. f.Fund.Select(e => $"{D(e.On)}|{e.Person}|fund {e.Kind}|{N(e.Amount)}"),
-            .. f.Accruals.Select(a => $"{D(a.Month)}|{a.Person}|set aside {a.Kind} {a.Seq}|{N(a.Movement)}|{N(a.Balance)}"),
+            .. f.Accruals.Select(a => $"{D(a.Month)}|{a.Person}|set aside {a.Kind} {a.Seq}|{N(a.Movement)}|{N(a.Balance)}|{Money(a.Currency)}"),
             .. f.Certificates.SelectMany(x => x.Figures.Select(g => $"{x.TaxYear}-07-01|{x.Person}|certificate {x.Version} {(x.Provisional ? "provisional" : "final")} {g.Key}|{N(g.Value)}")),
             .. f.CompanyFunds.Select(x => $"2032-06-30|the company|company fund {x.Status}|{N(x.Base)}|{N(x.Liability)}"),
-            .. f.Events.SelectMany(e => e.Facts.Select(x => $"{D(e.On)}|the company|journal {e.Source} {e.Version} {x.Kind} {x.Key}|{N(x.Amount)}")),
+            .. f.Events.SelectMany(e => e.Facts.Select(x => $"{D(e.On)}|the company|journal {e.Source} {e.Version} {x.Kind} {x.Key} of {x.Unit}|{N(x.Amount)}|{Money(e.Currency)}")),
+            .. files.Journals.SelectMany(j => j.Rows().Select(r => $"{D(j.Month)}|the company|journal file, {r[3][..2]}{files.PartOf(r[3][2..])} of {f.UnitOfCode.GetValueOrDefault(r[7], r[7])}|{r[4]}|{r[5]}|{Money(r[6])}")),
         ];
         return [.. lines.Order(StringComparer.Ordinal)];
     }
@@ -578,7 +623,14 @@ internal sealed class YearInvariants(YearScript script, YearBook book, Func<Stor
 }
 
 /// <summary>A journal file as it was downloaded: the month whose close made it, its export and its text.</summary>
-internal sealed record JournalFile(DateOnly Month, Guid Export, string Text);
+internal sealed record JournalFile(DateOnly Month, Guid Export, string Text)
+{
+    /// <summary>The rows under the heading: journal, line, date, account, debit, credit, currency, department and the rest.</summary>
+    public IReadOnlyList<string[]> Rows() => [.. Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(l => l.TrimEnd('\r').Split(','))];
+}
+
+/// <summary>A line of a bank file as the bank reads it.</summary>
+internal sealed record BankLine(string Reference, string Iban, decimal Amount);
 
 /// <summary>The files that leave the system, read as their receivers would: the bank's by payment batch, the bookkeeper's by export; and the script code of each component code in them.</summary>
 internal sealed class YearFiles
@@ -586,6 +638,10 @@ internal sealed class YearFiles
     public Dictionary<Guid, string> Bank { get; } = [];
 
     public List<JournalFile> Journals { get; } = [];
+
+    /// <summary>The payments in a batch's bank file (TEST layout: a letter, 28 places reference, 24 places IBAN, 12 places amount in the smallest unit).</summary>
+    public IReadOnlyList<BankLine> BankLines(Guid batch) =>
+        [.. Bank.GetValueOrDefault(batch, string.Empty).Split('\n').Where(l => l.StartsWith('D')).Select(l => new BankLine(l[1..29].Trim(), l[29..^12].Trim(), decimal.Parse(l[^12..], CultureInfo.InvariantCulture) / 100m))];
 
     public Dictionary<string, string> Codes { get; } = new(StringComparer.Ordinal);
 

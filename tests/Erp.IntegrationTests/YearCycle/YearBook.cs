@@ -104,6 +104,9 @@ internal sealed class Slip(string person, DateOnly month, string run)
 /// <summary>An expected payment: whose result of which month and run is paid by the payment batches of which run.</summary>
 internal sealed record Payment(DateOnly PaidIn, string PaidByRun, string Person, DateOnly ResultMonth, string ResultRun, decimal Amount);
 
+/// <summary>Money that leaves the company: in which month and by which run, to whom, into which account (or in cash).</summary>
+internal sealed record Transfer(DateOnly PaidIn, string PaidByRun, string Person, string Where, decimal Amount);
+
 /// <summary>One installment as the book schedules it: the month it falls in, what it repays and the interest.</summary>
 internal sealed record Installment(DateOnly Month, decimal Principal, decimal Interest);
 
@@ -121,6 +124,7 @@ internal sealed record FundEntry(string Person, DateOnly Month, string Kind, dec
 internal sealed class YearBook
 {
     private readonly YearScript _script;
+    private readonly bool _asBuilt;
     private readonly Dictionary<string, List<Installment>> _loans = new(StringComparer.Ordinal);
     private readonly List<LeaveEntry> _leave = [];
     private readonly List<Slip> _slips = [];
@@ -129,9 +133,14 @@ internal sealed class YearBook
     private readonly Dictionary<string, decimal> _paidOutOnLeaving = new(StringComparer.Ordinal);
 
     /// <param name="script">The people and dates.</param>
-    public YearBook(YearScript script)
+    /// <param name="asBuilt">
+    /// False: the right book, the one every figure is held against. True: the same book with the open defects of <see cref="YearDefects"/> repeated on purpose. It only tells a
+    /// difference that is exactly one of those from any other (R-2128): it never makes a figure right.
+    /// </param>
+    public YearBook(YearScript script, bool asBuilt = false)
     {
         _script = script;
+        _asBuilt = asBuilt;
         foreach (var s in script.People)
         {
             if (s.Loan is { } loan)
@@ -620,7 +629,45 @@ internal sealed class YearBook
         return (mine.Sum(x => x.Taxable), mine.Sum(x => x.Of(Parts.Tax)));
     }
 
+    // ------------------------------------------------------------------ the journal
+
+    /// <summary>The department that bears a person's pay of a month: the one they are in on their last day of it, whole (nobody's pay is shared between two).</summary>
+    public string UnitOf(string person, DateOnly month)
+    {
+        var s = _script.People.Single(p => p.Key == person);
+        var end = YearScript.MonthEnd(month);
+        if (_asBuilt)
+        {
+            return YearScript.UnitOn(s, s.Joined); // defect D6: the cost stays with the department of the hire
+        }
+
+        return YearScript.UnitOn(s, s.Leaves is { } gone && gone.LastDay < end ? gone.LastDay : end);
+    }
+
+    /// <summary>What a person's claims of a month cost the company: recorded when the claim is approved, on the day it is made, whichever way it is paid.</summary>
+    public decimal Claimed(string person, DateOnly month) => _script.People.Single(p => p.Key == person).Claims.Where(c => MonthOf(c.MadeOn) == month).Sum(c => c.Amount);
+
     // ------------------------------------------------------------------ payments
+
+    /// <summary>The month whose batches pay a payslip, or null when it is never paid as itself: a reversed one, and a held one that a release run pays as its own result. A salary held and
+    /// released with the next month is paid in that next month, so asked in its own month it is not paid yet, and asked later it is.</summary>
+    public DateOnly? PaidIn(string person, DateOnly month, string run, bool reversed) =>
+        reversed ? null : _payments.SingleOrDefault(p => p.Person == person && p.ResultMonth == month && p.ResultRun == run)?.PaidIn;
+
+    /// <summary>Every payment by the account it must reach: a percentage of the payslip's net to two places, and what is left to the last account.</summary>
+    public IEnumerable<Transfer> TransfersOf(DateOnly month)
+    {
+        foreach (var payment in _payments.Where(p => p.PaidIn == month))
+        {
+            var left = payment.Amount;
+            foreach (var account in _script.AccountsOf(payment.Person))
+            {
+                var amount = account.Percent is { } percent ? Money(payment.Amount * percent / 100m) : left;
+                left -= amount;
+                yield return new Transfer(payment.PaidIn, payment.PaidByRun, payment.Person, account.Where, amount);
+            }
+        }
+    }
 
     /// <summary>Every result is paid by the batches of its own run, except a reversed one (never) and a held one (with the next month's regular run, or by its release run's own result).</summary>
     private IEnumerable<Payment> PaymentsOf()

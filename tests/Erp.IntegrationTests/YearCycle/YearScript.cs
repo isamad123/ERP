@@ -24,6 +24,18 @@ internal sealed record Claim(DateOnly MadeOn, decimal Amount, bool ThroughPayrol
 /// <summary>A salary held in a month's run and how it is released: with the next regular run's payment, or by a run of its own in the next month.</summary>
 internal sealed record Hold(DateOnly Month, bool ReleasedByOwnRun);
 
+/// <summary>Where a part of a salary goes: a bank account by its IBAN, or cash (<see cref="YearScript.Cash"/>), and its percentage; null takes what is left.</summary>
+internal sealed record PayAccount(string Where, decimal? Percent);
+
+/// <summary>The departments of the company in the script's words.</summary>
+internal static class Units
+{
+    public const string Main = "main department";
+    public const string Clock = "department of the clock";
+    public const string Bonus = "department of the bonus";
+    public const string Other = "other department";
+}
+
 /// <summary>A one-time amount keyed for a month's regular run (component by its script code).</summary>
 internal sealed record OneTime(DateOnly Month, string Component, decimal Amount);
 
@@ -240,7 +252,7 @@ internal sealed partial class YearScript
                 new LeaveAsk("ANNUAL", Day(2032, 5, 10), Day(2032, 5, 17), Day(2032, 5, 18)),
             ],
         };
-        yield return new Story("CLOCK", "Roster and punches: overtime and late days", old, [Since(old, 52_000m)]) { Contributes = true, Clock = true };
+        yield return new Story("CLOCK", "Roster and punches: overtime and late days; a tenth of the pay falls on an exact half", old, [Since(old, 52_000.05m)]) { Contributes = true, Clock = true };
         yield return new Story("CLAIMS", "Expense claims through payroll and through a payment run", old, [Since(old, 58_000m)])
         {
             Claims = [new Claim(Day(2031, 10, 13), 4_250.75m, true), new Claim(Day(2031, 11, 11), 3_100.50m, false)],
@@ -275,6 +287,31 @@ internal sealed partial class YearScript
             };
         }
     }
+
+    public const string Cash = "cash";
+
+    /// <summary>Where a person's pay goes: every fifth is paid in cash, every third in two parts (sixty percent and the rest), the others to one account. Each account is the person's own.</summary>
+    public IReadOnlyList<PayAccount> AccountsOf(string person)
+    {
+        var n = People.Select(p => p.Key).ToList().IndexOf(person) + 1;
+        string Account(int part) => Iban((8_300_000_000_000_000L + (n * 10) + part).ToString(CultureInfo.InvariantCulture));
+        return n % 5 == 0 ? [new(Cash, null)] : n % 3 == 0 ? [new(Account(1), 60m), new(Account(2), null)] : [new(Account(1), null)];
+    }
+
+    /// <summary>An IBAN of a TEST bank: two check digits that make the whole number leave one when divided by 97 (letters count from 10).</summary>
+    private static string Iban(string account)
+    {
+        var rest = 0;
+        foreach (var c in "SCBL" + account + "PK00")
+        {
+            rest = char.IsLetter(c) ? ((rest * 100) + c - 'A' + 10) % 97 : ((rest * 10) + c - '0') % 97;
+        }
+
+        return $"PK{98 - rest:00}SCBL{account}";
+    }
+
+    /// <summary>The department a person is in on a day.</summary>
+    public static string UnitOn(Story s, DateOnly day) => s.Clock ? Units.Clock : s.BonusRun ? Units.Bonus : s.MovesUnitOn <= day ? Units.Other : Units.Main;
 
     /// <summary>The day itself, or the Monday after a weekend.</summary>
     public static DateOnly Working(DateOnly day)

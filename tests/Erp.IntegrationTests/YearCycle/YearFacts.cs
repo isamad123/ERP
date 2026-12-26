@@ -34,8 +34,11 @@ internal sealed record StoredFundEntry(string Person, DateOnly On, string Kind, 
 
 internal sealed record StoredAccrual(string Person, DateOnly Month, string Kind, int Seq, decimal Movement, decimal Balance, string Currency, bool Reversal);
 
-/// <summary>An accounting event: what it is about and its facts by kind and key.</summary>
-internal sealed record StoredEvent(Guid Id, string Source, Guid SourceId, int Version, DateOnly On, string Currency, IReadOnlyList<(string Kind, string Key, decimal Amount)> Facts, Guid? Export);
+/// <summary>One fact of an accounting event: what kind of amount, which component or category, which department (by the script's word) bears it.</summary>
+internal sealed record StoredFact(string Kind, string Key, string Unit, decimal Amount);
+
+/// <summary>An accounting event: what it is about and its facts.</summary>
+internal sealed record StoredEvent(Guid Id, string Source, Guid SourceId, int Version, DateOnly On, string Currency, IReadOnlyList<StoredFact> Facts, Guid? Export);
 
 internal sealed record StoredCertificate(string Person, int TaxYear, int Version, bool Provisional, IReadOnlyDictionary<string, decimal> Figures);
 
@@ -72,6 +75,12 @@ internal sealed class YearFacts
 
     public required IReadOnlyList<StoredEvent> Events { get; init; }
 
+    /// <summary>Whose each expense claim is.</summary>
+    public required IReadOnlyDictionary<Guid, string> Claims { get; init; }
+
+    /// <summary>The departments' codes, as they stand in a journal file, in the script's words.</summary>
+    public required IReadOnlyDictionary<string, string> UnitOfCode { get; init; }
+
     public required IReadOnlyList<StoredCertificate> Certificates { get; init; }
 
     public required IReadOnlyList<StoredCompanyFund> CompanyFunds { get; init; }
@@ -84,7 +93,7 @@ internal sealed class YearFacts
     /// <summary>A database with no row in it.</summary>
     public static YearFacts Nothing { get; } = new()
     {
-        Runs = [], Results = [], Batches = [], Payments = [], Loans = [], LoanEntries = [], Installments = [], Leave = [], Fund = [], Accruals = [], Events = [], Certificates = [], CompanyFunds = [], Final = [], Currency = "TST",
+        Runs = [], Results = [], Batches = [], Payments = [], Loans = [], LoanEntries = [], Installments = [], Leave = [], Fund = [], Accruals = [], Events = [], Claims = new Dictionary<Guid, string>(), UnitOfCode = new Dictionary<string, string>(), Certificates = [], CompanyFunds = [], Final = [], Currency = "TST",
     };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -114,6 +123,8 @@ internal sealed class YearFacts
         var part = y.Components.ToDictionary(p => p.Value.Id, p => p.Key);
         var partOfCode = y.Components.ToDictionary(p => p.Value.Code, p => p.Key, StringComparer.Ordinal);
         person[y.ManagerEmployment] = Manager;
+        var wordOf = y.Departments.ToDictionary(d => d.Value, d => d.Key);
+        var unitOfCode = (await RowsAsync(c, "select code, id from org.org_units where company_id = $1", company)).ToDictionary(r => (string)r[0]!, r => wordOf.GetValueOrDefault((Guid)r[1]!, "(unknown department)"), StringComparer.Ordinal);
         string Who(object id) => person.GetValueOrDefault((Guid)id, "(unknown person)");
 
         var lines = (await RowsAsync(c, """
@@ -124,6 +135,8 @@ internal sealed class YearFacts
         return new YearFacts
         {
             Currency = y.Currency,
+            UnitOfCode = unitOfCode,
+            Claims = (await RowsAsync(c, "select id, employment_id from hrm.expense_claims where company_id = $1", company)).ToDictionary(r => (Guid)r[0]!, r => Who(r[1]!)),
             Runs = [.. (await RowsAsync(c, """
                 select r.id, r.run_no, p.start_date, r.kind, r.status, r.currency_code::text, coalesce(r.total_gross, 0), coalesce(r.total_net, 0), coalesce(r.total_employer, 0), coalesce(r.employee_count, 0)
                 from hrm.pay_runs r join hrm.pay_periods p on p.id = r.pay_period_id where r.company_id = $1 order by p.start_date, r.run_no
@@ -169,7 +182,7 @@ internal sealed class YearFacts
             Events = [.. (await RowsAsync(c, """
                 select e.id, e.source_type, e.source_id, e.posting_version, e.event_date, e.currency_code::text, e.lines::text, (select x.export_id from itg.accounting_event_exports x where x.event_id = e.id limit 1)
                 from itg.accounting_events e where e.company_id = $1 order by e.event_date, e.source_type, e.source_id, e.posting_version
-                """, company)).Select(r => new StoredEvent((Guid)r[0]!, (string)r[1]!, (Guid)r[2]!, (int)r[3]!, Date(r[4])!.Value, ((string)r[5]!).Trim(), FactsOf((string)r[6]!, partOfCode), r[7] as Guid?))],
+                """, company)).Select(r => new StoredEvent((Guid)r[0]!, (string)r[1]!, (Guid)r[2]!, (int)r[3]!, Date(r[4])!.Value, ((string)r[5]!).Trim(), FactsOf((string)r[6]!, partOfCode, unitOfCode), r[7] as Guid?))],
             Certificates = [.. (await RowsAsync(c, "select employment_id, tax_year, version_no, provisional, figures::text from hrm.statutory_returns where company_id = $1 and kind = 'certificate' order by version_no", company))
                 .Select(r => new StoredCertificate(Who(r[0]!), (int)r[1]!, (int)r[2]!, (bool)r[3]!, Figures((string)r[4]!)))],
             CompanyFunds = [.. (await RowsAsync(c, "select status, base_amount, coalesce(liability, 0), id from hrm.company_contributions where company_id = $1", company))
@@ -205,13 +218,17 @@ internal sealed class YearFacts
         union all select 'company fund year', null, date_trunc('month', s.period_end)::date, s.id, encode(sha256(convert_to(s::text, 'UTF8')), 'hex') from hrm.company_contributions s where s.company_id = $1 and s.status = 'locked'
         """;
 
-    private static List<(string Kind, string Key, decimal Amount)> FactsOf(string json, Dictionary<string, string> partOfCode)
+    /// <summary>The word for a cost that names no department.</summary>
+    public const string NoUnit = "no department";
+
+    private static List<StoredFact> FactsOf(string json, Dictionary<string, string> partOfCode, Dictionary<string, string> unitOfCode)
     {
         using var doc = JsonDocument.Parse(json);
         return [.. doc.RootElement.GetProperty("facts").EnumerateArray().Select(f =>
         {
             var key = f.GetProperty("key").GetString()!;
-            return (f.GetProperty("kind").GetString()!, partOfCode.GetValueOrDefault(key, key), Decimal(f.GetProperty("amount")));
+            var unit = f.TryGetProperty("allocation", out var a) && a.ValueKind == JsonValueKind.String ? unitOfCode.GetValueOrDefault(a.GetString()!, a.GetString()!) : NoUnit;
+            return new StoredFact(f.GetProperty("kind").GetString()!, partOfCode.GetValueOrDefault(key, key), unit, Decimal(f.GetProperty("amount")));
         })];
     }
 

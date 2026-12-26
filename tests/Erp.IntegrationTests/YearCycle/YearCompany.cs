@@ -109,6 +109,9 @@ internal sealed class YearCompany : IAsyncDisposable
 
     public Guid OtherUnit { get; private set; }
 
+    /// <summary>The departments by the script's words.</summary>
+    public IReadOnlyDictionary<string, Guid> Departments => new Dictionary<string, Guid>(StringComparer.Ordinal) { [Units.Main] = _place.OrgUnit, [Units.Clock] = ClockUnit, [Units.Bonus] = BonusUnit, [Units.Other] = OtherUnit };
+
     public Guid BonusUnit { get; private set; }
 
     public Guid BonusPolicy { get; private set; }
@@ -488,31 +491,19 @@ internal sealed class YearCompany : IAsyncDisposable
 
     public async Task HireAsync(Story s)
     {
-        var place = s.Clock ? (ClockUnit, _place.Branch) : s.BonusRun ? (BonusUnit, _place.Branch) : _place;
+        var place = (Departments[YearScript.UnitOn(s, s.Joined)], _place.Branch);
         var id = await EmployAsync(s.Joined, place, Pay.Group, _manager);
         var user = await _h.UserAsync(Ct, null, "employee");
         await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, user, id);
         People[s.Key] = new Hired(s, id, user);
         await Pay.PayAsync(id, Structure, s.Joined, (Components[Parts.Basic].Id, s.Pay[0].Basic));
-        var n = 0;
-        foreach (var other in Script.People)
-        {
-            n++;
-            if (other.Key == s.Key)
+        object[] changes = [.. Script.AccountsOf(s.Key).Select((a, i) => a.Where == YearScript.Cash
+            ? (object)new { action = "add", paymentMode = "cash", splitKind = "remainder", priority = i + 1, validFrom = Iso(s.Joined) }
+            : new
             {
-                break;
-            }
-        }
-
-        // Every third person is paid in two parts (sixty percent and the rest), every fifth in cash, the others to one account.
-        object Account(int priority, string split, decimal? value) => new
-        {
-            action = "add", paymentMode = "bank_transfer", bankId = Bank, accountTitle = "Salary account " + priority, splitKind = split, splitValue = value, priority, validFrom = Iso(s.Joined),
-            iban = LoadGenerator.Iban("SCBL", (8_300_000_000_000_000L + (n * 10) + priority).ToString(CultureInfo.InvariantCulture)),
-        };
-        object[] changes = n % 5 == 0 ? [new { action = "add", paymentMode = "cash", splitKind = "remainder", priority = 1, validFrom = Iso(s.Joined) }]
-            : n % 3 == 0 ? [Account(1, "percent", 60m), Account(2, "remainder", null)]
-            : [Account(1, "remainder", null)];
+                action = "add", paymentMode = "bank_transfer", bankId = Bank, accountTitle = "Salary account " + (i + 1), splitKind = a.Percent is null ? "remainder" : "percent", splitValue = a.Percent,
+                priority = i + 1, validFrom = Iso(s.Joined), iban = a.Where,
+            })];
         var added = await PostAsync(Hr, $"/api/hrm/employments/{id}/bank-accounts", new { changes, reason = "salary account", duplicates = "review" }, Ct);
         Assert.True(added.Status is HttpStatusCode.OK or HttpStatusCode.Created, added.Body);
         if (s.Contributes)

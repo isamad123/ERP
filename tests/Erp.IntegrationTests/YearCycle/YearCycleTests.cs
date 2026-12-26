@@ -39,6 +39,9 @@ public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : I
         var checks = year.Run.Outcome.Checks.Where(c => c.Id == invariant).ToList();
         Assert.Equal(invariant == "9" ? 1 : 14, checks.Count);
         Assert.True(checks.Sum(c => c.Compared) > 0, "nothing was compared");
+        var again = year.Run.Outcome.Again.Where(c => c.Id == invariant).ToList();
+        Assert.Equal(YearInvariants.AskedAgain.Contains(invariant) ? 13 : 0, again.Count); // every closed month once more at the end (R-2241)
+        Assert.All(again, c => Assert.True(c.Compared > 0, "nothing was compared again"));
         var fresh = year.Run.Outcome.New.Where(f => f.Invariant == invariant).ToList();
         Assert.True(fresh.Count == 0, $"{fresh.Count} new differences:{Environment.NewLine}{string.Join(Environment.NewLine, fresh.Take(60))}");
     }
@@ -68,9 +71,9 @@ public sealed class YearCycleTests(TenancyFixture fx, YearCycleFixture year) : I
     {
         ReachedTheEnd();
         var broken = await YearProofs.BrokenAsync(fx, year.Run.Company, YearProofs.Find("1a", "a total raised by one"));
-        var found = YearInvariants.SameTwice(YearScript.Day(2032, 8, 1), YearInvariants.Figures(year.Run.Facts), YearInvariants.Figures(broken)).Findings;
+        var found = YearInvariants.SameTwice(YearScript.Day(2032, 8, 1), YearInvariants.Figures(year.Run.Facts, year.Run.Files), YearInvariants.Figures(broken, year.Run.Files)).Findings;
         Assert.Contains(found, f => f is { Invariant: "9", Person: "STEADY" } && f.Figure.Contains("2031-08-01", StringComparison.Ordinal) && f.Figure.Contains("payslip", StringComparison.Ordinal));
-        Assert.NotEqual(year.Run.Outcome.Hash, YearInvariants.Hash(YearInvariants.Figures(broken)));
+        Assert.NotEqual(year.Run.Outcome.Hash, YearInvariants.Hash(YearInvariants.Figures(broken, year.Run.Files)));
     }
 
     [Fact]

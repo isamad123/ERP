@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Erp.IntegrationTests.Tenancy;
 
@@ -17,6 +16,7 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
         await using var run = await YearRun.CompleteAsync(fx, YearScript.Small("s183"), "ycs", check: true);
         Assert.True(run.Failure is null, run.Failure?.ToString());
         Assert.Equal(20, run.Outcome.Checks.Count); // ten invariants after each of two months
+        Assert.Equal(YearInvariants.AskedAgain, run.Outcome.Again.Select(c => c.Id)); // and the first month once more at the end
         Assert.True(run.Outcome.New.Count == 0 && run.Outcome.Reported.Count == 0, string.Join(Environment.NewLine, run.Outcome.New.Concat(run.Outcome.Reported.Select(r => r.Finding)).Take(40)));
         foreach (var proof in YearProofs.OfTwoMonths)
         {
@@ -76,7 +76,7 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
     public void FR_KRN_QAS_01_a_corrected_defect_that_comes_back_is_a_new_difference()
     {
         var outcome = new YearOutcome { Script = YearScript.Full("s183") };
-        Assert.Empty(outcome.Open);
+        Assert.All(outcome.Open, d => Assert.Null(d.Corrected));
         var check = new MonthCheck("5", YearScript.Day(2032, 6, 1));
         check.Same("BONUS", "tax certificate 2031: tax deducted", 1m, 2m);
         outcome.Add([check], [check]);
@@ -107,9 +107,9 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
     [Fact]
     public void FR_KRN_QAS_01_the_book_uses_no_product_code()
     {
-        foreach (var file in new[] { "YearBook.cs", "YearScript.cs" })
+        foreach (var file in new[] { "YearBook.cs", "YearScript.cs", "YearScript.Later.cs" })
         {
-            var text = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Here())!, file));
+            var text = File.ReadAllText(Path.Combine(Root(), "tests", "Erp.IntegrationTests", "YearCycle", file));
             Assert.Equal(["Erp.IntegrationTests.YearCycle"], ProductName().Matches(text).Select(m => m.Value).Distinct());
         }
 
@@ -121,7 +121,17 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
 
     private const System.Reflection.BindingFlags All = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
 
-    private static string Here([CallerFilePath] string path = "") => path;
+    /// <summary>The repository above the test's own folder. Never the path of the source file as the compiler saw it: a CI build replaces it (R-2240).</summary>
+    private static string Root()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "Erp.sln")))
+        {
+            folder = folder.Parent;
+        }
+
+        return folder?.FullName ?? throw new DirectoryNotFoundException("Erp.sln not found above " + AppContext.BaseDirectory);
+    }
 
     [GeneratedRegex(@"\bErp\.[\w.]+")]
     private static partial Regex ProductName();
@@ -156,6 +166,20 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
         // RAISE: 6,000 more from November, entered in January: December's payslip was made on 6 January and the raise entered on the 12th, so two months of 6,000 and 2,400 house are arrears of January's.
         Assert.Equal(12_000m, Of("RAISE", 2032, 1).Lines.Where(l => l.Key.Part == Parts.Basic && l.Key.For is not null).Sum(l => l.Value));
         Assert.Equal(4_800m, Of("RAISE", 2032, 1).Lines.Where(l => l.Key.Part == Parts.House && l.Key.For is not null).Sum(l => l.Value));
+
+        // CLOCK: a tenth of 52,000.05 is 5,200.005, an exact half: 5,200.01 by the TEST rule, for both shares, every month (R-2245).
+        Assert.All(book.Slips.Where(s => s.Person == "CLOCK"), s => Assert.Equal((5_200.01m, 5_200.01m), (s.Of(Parts.FundEmployee), s.Of(Parts.FundEmployer))));
+
+        // LEAVE is the eleventh of the full script, the twelfth is paid in two parts: 60 percent of the net and the rest, each into an account of their own.
+        var clock = book.TransfersOf(YearScript.First).Where(t => t.Person == "CLOCK").ToList();
+        var net = Of("CLOCK", 2031, 7).Net;
+        Assert.Equal([Math.Round(net * 0.6m, 2, MidpointRounding.AwayFromZero), net - Math.Round(net * 0.6m, 2, MidpointRounding.AwayFromZero)], clock.Select(t => t.Amount));
+        Assert.Equal(2, clock.Select(t => t.Where).Distinct().Count());
+
+        // MOVER's January, when they moved on the 16th, goes whole to the new department; December to the old one. HELD's September salary is paid in October.
+        Assert.Equal((Units.Main, Units.Other), (book.UnitOf("MOVER", YearScript.Day(2031, 12, 1)), book.UnitOf("MOVER", YearScript.Day(2032, 1, 1))));
+        Assert.Equal(YearScript.Day(2031, 10, 1), book.PaidIn("HELD", YearScript.Day(2031, 9, 1), Runs.Regular, reversed: false));
+        Assert.Null(book.PaidIn("HELD", YearScript.Day(2032, 3, 1), Runs.Regular, reversed: false));
 
         // LEAVER-MID: 1 February 2028 to 14 March 2032 is four whole years: four basics; 23 days' notice given of 30: seven days of 2,000 back; three days of leave at 2,000; the loan's rest: three of ten taken.
         var leaver = Of("LEAVER-MID", 2032, 3, Runs.Settlement);

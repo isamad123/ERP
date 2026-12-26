@@ -11,6 +11,18 @@ internal sealed class YearOutcome
 
     public List<MonthCheck> Checks { get; } = [];
 
+    /// <summary>The closed months asked again after the last one (<see cref="YearInvariants.Again"/>).</summary>
+    public List<MonthCheck> Again { get; } = [];
+
+    /// <summary>The closed months' second answers: a difference that was not there on the month's own day is new, whatever its cause.</summary>
+    public void AddAgain(IReadOnlyList<MonthCheck> checks)
+    {
+        ArgumentNullException.ThrowIfNull(checks);
+        Again.AddRange(checks);
+        var known = New.Concat(Reported.Select(r => r.Finding)).ToHashSet();
+        New.AddRange(checks.SelectMany(c => c.Findings).Where(f => !known.Contains(f)));
+    }
+
     /// <summary>Findings no reported defect explains to the last figure: each is a failure somebody must look at.</summary>
     public List<Finding> New { get; } = [];
 
@@ -100,7 +112,7 @@ internal static class YearReport
             new("lead", state switch
             {
                 Pass => $"Everything agrees. {N(compared)} figures were checked over {months.Count} months and none is wrong.",
-                Known => $"Nothing new is wrong. {N(compared)} figures were checked over {months.Count} months. {N(o.Reported.Count)} of them are wrong because of {o.Reported.Select(r => r.Defect.Id).Distinct().Count()} product defects that are already reported and still open.",
+                Known => $"Nothing new is wrong. {N(compared)} figures were checked over {months.Count} months. {N(o.Reported.Count)} of them are wrong because of {(o.Reported.Select(r => r.Defect.Id).Distinct().Count() is var n && n == 1 ? "one product defect that is" : N(n) + " product defects that are")} already reported and still open.",
                 _ => o.Stopped is { } why
                     ? $"The simulation could not finish: {why}"
                     : $"Something new is wrong. {N(compared)} figures were checked over {months.Count} months and {N(o.New.Count)} do not agree, beside {N(o.Reported.Count)} already reported.",
@@ -150,6 +162,14 @@ internal static class YearReport
         [
             ["Month", .. ids.Select(id => "Check " + id)],
             .. months.Select(m => (IReadOnlyList<string>)[YearScript.Name(m), .. ids.Select(id => o.Checks.SingleOrDefault(c => c.Id == id && c.Month == m) is { } c ? $"{State(Fresh(id, m), Old(id, m), c.Compared)} {N(c.Compared)}" : string.Empty)]),
+        ]));
+
+        b.Add(new("h2", "The closed months, asked again at the end"));
+        b.Add(new("p", "After the last month every month before it is asked once more, with the books as they are then: it finds what somebody added to a month after it was closed. A difference found here stands above under its month. Check 3 is not asked again, because it reads what a loan owes today; check 8 looks at every closed month each time."));
+        b.Add(new("table", string.Empty,
+        [
+            ["Check", "Months", "Figures compared again", "Different"],
+            .. YearInvariants.AskedAgain.Select(id => o.Again.Where(c => c.Id == id).ToList()).Where(g => g.Count > 0).Select(g => (IReadOnlyList<string>)[g[0].Id, N(g.Count), N(g.Sum(c => c.Compared)), N(g.Sum(c => c.Findings.Count))]),
         ]));
 
         b.Add(new("h2", "What the checks ask"));

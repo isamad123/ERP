@@ -39,6 +39,7 @@ internal sealed class YearRun : IAsyncDisposable
             var engine = await run.Company.EngineAsync();
             run.Files = simulation.Files;
             run.Invariants = new YearInvariants(script, new YearBook(script), engine);
+            var asBuilt = new YearInvariants(script, new YearBook(script, asBuilt: true), engine);
             await simulation.RunAsync(async month =>
             {
                 if (check || month == script.Months[^1])
@@ -48,15 +49,20 @@ internal sealed class YearRun : IAsyncDisposable
 
                 if (check)
                 {
-                    var checks = run.Invariants.After(month, run.Facts, run.Files);
-                    run.Outcome.Add(checks, asBuilt: checks); // no reported defect is open: the product must give what the right book gives, and every difference is new (R-2128)
+                    run.Outcome.Add(run.Invariants.After(month, run.Facts, run.Files), asBuilt.After(month, run.Facts, run.Files));
                     foreach (var line in run.Outcome.Checks.Where(c => c.Month == month).Select(c => $"   check {c.Id}: {c.Compared} compared, {c.Findings.Count} different; {string.Join("; ", c.Figures)}"))
                     {
                         log?.Invoke(line);
                     }
                 }
             });
-            run.Outcome.Hash = YearInvariants.Hash(YearInvariants.Figures(run.Facts));
+            if (check)
+            {
+                run.Outcome.AddAgain(run.Invariants.Again(run.Facts, run.Files));
+                log?.Invoke($"   the closed months asked again: {run.Outcome.Again.Sum(c => c.Compared)} compared, {run.Outcome.Again.Sum(c => c.Findings.Count)} different");
+            }
+
+            run.Outcome.Hash = YearInvariants.Hash(YearInvariants.Figures(run.Facts, run.Files));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -110,7 +116,7 @@ public sealed class YearCycleFixture(TenancyFixture fx) : IAsyncLifetime
         (Run, Second) = (both[0], both[1]);
         if (Run.Failure is null && Second.Failure is null)
         {
-            var twice = YearInvariants.SameTwice(Run.Outcome.Script.Months[^1], YearInvariants.Figures(Run.Facts), YearInvariants.Figures(Second.Facts));
+            var twice = YearInvariants.SameTwice(Run.Outcome.Script.Months[^1], YearInvariants.Figures(Run.Facts, Run.Files), YearInvariants.Figures(Second.Facts, Second.Files));
             Run.Outcome.Checks.Add(twice);
             Run.Outcome.New.AddRange(twice.Findings);
             Run.Outcome.SecondHash = Second.Outcome.Hash;
