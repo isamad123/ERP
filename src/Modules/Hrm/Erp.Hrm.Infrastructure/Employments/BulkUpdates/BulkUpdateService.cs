@@ -166,6 +166,16 @@ internal sealed class BulkUpdateService(
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
 
+        // A pay group of another company or a switched-off one is refused here, not once per person after somebody approved it (S1.87b, R-2590).
+        if (field.Code == BulkUpdateRules.PayGroupCode && !clear)
+        {
+            var group = Guid.Parse(value!);
+            if (!await db.Set<PayGroup>().AsNoTracking().AnyAsync(g => g.Id == group && g.CompanyId == company && g.IsActive && !g.IsDeleted, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["value"] = [BulkUpdateRules.PayGroupNotFound] });
+            }
+        }
+
         var items = new List<BulkUpdateItem>(found.Count);
         foreach (var (employment, assignment) in found)
         {
@@ -625,7 +635,15 @@ internal sealed class BulkUpdateService(
         }
         else
         {
-            query = query.Where(e => CurrentStatuses.Contains(e.Status));
+            // In the database, so the limit counts the people found and nobody behind the first ones is missed (S1.87b, R-2593).
+            var f = selection.Filter!;
+            var type = f.EmployeeType?.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal); // a code, in any case
+            var matching = db.Set<EmploymentAssignment>().Where(a => (f.OrgUnitId == null || a.OrgUnitId == f.OrgUnitId) && (f.BranchId == null || a.BranchId == f.BranchId) && (f.LocationId == null || a.LocationId == f.LocationId)
+                && (f.PositionId == null || a.PositionId == f.PositionId) && (f.GradeId == null || a.GradeId == f.GradeId) && (f.ManagerEmploymentId == null || a.ManagerEmploymentId == f.ManagerEmploymentId)
+                && (f.WithoutPayGroup != true || a.PayGroupId == null));
+            query = query.Where(e => CurrentStatuses.Contains(e.Status) && (string.IsNullOrEmpty(type) || EF.Functions.ILike(e.EmployeeType, type))
+                && (matching.Any(a => a.EmploymentId == e.Id && a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date))
+                    || (f.WithoutPayGroup == true && e.JoiningDate > date && matching.Any(a => a.EmploymentId == e.Id && a.ValidFrom > date && a.ValidTo == null))));
         }
 
         query = await scope.ApplyAsync(query, EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
@@ -637,7 +655,7 @@ internal sealed class BulkUpdateService(
         foreach (var e in people)
         {
             var values = byEmployment.GetValueOrDefault(e.Id);
-            if (selection.Mode == "filter" && (values is null || !BulkUpdateRules.Matches(selection.Filter!, values, e.EmployeeType)))
+            if (selection.Mode == "filter" && (values is null ? selection.Filter!.WithoutPayGroup != true : !BulkUpdateRules.Matches(selection.Filter!, values, e.EmployeeType)))
             {
                 continue;
             }
@@ -655,7 +673,7 @@ internal sealed class BulkUpdateService(
         return row is null ? null : ToValues(row);
     }
 
-    private static AssignmentValues ToValues(EmploymentAssignment a) => new(a.OrgUnitId, a.BranchId, a.LocationId, a.PositionId, a.GradeId, a.Title, a.ManagerEmploymentId, a.WorkSchedule, a.Fte);
+    private static AssignmentValues ToValues(EmploymentAssignment a) => new(a.OrgUnitId, a.BranchId, a.LocationId, a.PositionId, a.GradeId, a.Title, a.ManagerEmploymentId, a.WorkSchedule, a.Fte, a.PayGroupId);
 
     private static Guid? EventIdOf(PeopleResult result)
     {

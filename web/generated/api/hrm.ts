@@ -540,7 +540,7 @@ export interface BulkUpdate
 {
     id: string;
     companyId: string;
-    fieldCode: 'org_unit_id' | 'branch_id' | 'location_id' | 'position_id' | 'grade_id' | 'title' | 'manager_employment_id' | 'work_schedule' | 'fte';
+    fieldCode: 'org_unit_id' | 'branch_id' | 'location_id' | 'position_id' | 'grade_id' | 'title' | 'manager_employment_id' | 'work_schedule' | 'fte' | 'pay_group_id';
     newValue: string;
     clearValue: boolean;
     kind: 'promotion' | 'demotion' | 'transfer' | 'grade_change';

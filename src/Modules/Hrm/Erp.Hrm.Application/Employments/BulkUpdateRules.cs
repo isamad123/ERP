@@ -10,11 +10,14 @@ public enum BulkValueKind
     Number,
 }
 
-/// <summary>One field a bulk update may change: its stored code, its name in requests, its kind, whether it may be emptied and its longest text.</summary>
-public sealed record BulkField(string Code, string Name, BulkValueKind Kind, bool Clearable, int MaxLength = 0);
+/// <summary>
+/// One field a bulk update may change: its stored code, its name in requests, its kind, whether it may be emptied and its longest text. <paramref name="RestoresEmpty"/>: a request never empties it, but an
+/// approved rollback puts "none" back where there was none (the pay group, S1.87b, R-2592).
+/// </summary>
+public sealed record BulkField(string Code, string Name, BulkValueKind Kind, bool Clearable, int MaxLength = 0, bool RestoresEmpty = false);
 
 /// <summary>The assignment values of one person on one day that bulk updates read and compare (the fields of <see cref="BulkUpdateRules.Fields"/>).</summary>
-public sealed record AssignmentValues(Guid OrgUnitId, Guid BranchId, Guid? LocationId, Guid? PositionId, Guid? GradeId, string Title, Guid? ManagerEmploymentId, string? WorkSchedule, decimal Fte);
+public sealed record AssignmentValues(Guid OrgUnitId, Guid BranchId, Guid? LocationId, Guid? PositionId, Guid? GradeId, string Title, Guid? ManagerEmploymentId, string? WorkSchedule, decimal Fte, Guid? PayGroupId);
 
 /// <summary>Who a bulk update is for (R-955): an explicit list, or a filter over the company's current employees.</summary>
 public sealed class BulkSelection
@@ -43,11 +46,14 @@ public sealed class BulkFilter
     public Guid? ManagerEmploymentId { get; init; }
 
     public string? EmployeeType { get; init; }
+
+    /// <summary>S1.87b (R-2591): only people without a pay group on the effective date; whoever joins later without one is listed as blocked, never left out silently.</summary>
+    public bool? WithoutPayGroup { get; init; }
 }
 
 /// <summary>
 /// Pure rules of bulk updates (slice S1.73a instalment 2; FR-HRM-EMP-12, R-955): which fields a bulk update may change (the assignment and job fields the employment event catalogue
-/// allows; never pay, statutory or personal fields), how a value is read and compared, and what each person of a batch is planned as. Nothing is combined or recalculated here:
+/// allows, and since S1.87b the pay group (R-2590); never an amount, statutory or personal fields), how a value is read and compared, and what each person of a batch is planned as. Nothing is combined or recalculated here:
 /// every change is an employment event written by the employment service.
 /// </summary>
 public static class BulkUpdateRules
@@ -76,6 +82,9 @@ public static class BulkUpdateRules
     public const string ChangedSince = "changed_since";
     public const string RollbackFailed = "rollback_failed";
 
+    /// <summary>The stored code of the pay group field (S1.87b).</summary>
+    public const string PayGroupCode = "pay_group_id";
+
     public const string DocumentType = "hrm.bulk_update";
 
     /// <summary>The approval of a rollback (review S1.73a M2, R-1351): a rollback waits for a second person like the batch itself.</summary>
@@ -100,6 +109,7 @@ public static class BulkUpdateRules
     public const string ItemWaitingApproval = "errors.hrm.bulk.item_waiting_approval";
     public const string ChangedSinceMessage = "errors.hrm.bulk.changed_since";
     public const string NoOldValue = "errors.hrm.bulk.no_old_value";
+    public const string PayGroupNotFound = "errors.hrm.pay.group_not_found";
     public const string RollbackBeforeEffective = "errors.hrm.bulk.rollback_before_effective";
 
     /// <summary>
@@ -108,7 +118,7 @@ public static class BulkUpdateRules
     /// </summary>
     public static IReadOnlyList<string> Kinds { get; } = ["promotion", "demotion", "transfer", "grade_change"];
 
-    /// <summary>The fields (assignment and job fields only; the pay group, cost allocation, acting flag and every employment, pay and personal field are not here).</summary>
+    /// <summary>The fields (assignment and job fields only; the cost allocation, acting flag and every employment, salary and personal field are not here).</summary>
     public static IReadOnlyList<BulkField> Fields { get; } =
     [
         new("org_unit_id", "orgUnitId", BulkValueKind.Id, false),
@@ -120,6 +130,7 @@ public static class BulkUpdateRules
         new("manager_employment_id", "managerEmploymentId", BulkValueKind.Id, true),
         new("work_schedule", "workSchedule", BulkValueKind.Text, true, 100),
         new("fte", "fte", BulkValueKind.Number, false),
+        new(PayGroupCode, "payGroupId", BulkValueKind.Id, false, RestoresEmpty: true),
     ];
 
     public static BulkField? FieldOf(string? name) =>
@@ -164,6 +175,7 @@ public static class BulkUpdateRules
             "manager_employment_id" => a.ManagerEmploymentId?.ToString("D"),
             "work_schedule" => string.IsNullOrEmpty(a.WorkSchedule) ? null : a.WorkSchedule,
             "fte" => a.Fte.ToString("0.####", CultureInfo.InvariantCulture),
+            PayGroupCode => a.PayGroupId?.ToString("D"),
             _ => null,
         };
     }
@@ -214,6 +226,7 @@ public static class BulkUpdateRules
             "title" => new AssignmentInput { Title = value },
             "manager_employment_id" => new AssignmentInput { ManagerEmploymentId = Guid.Parse(value!) },
             "work_schedule" => new AssignmentInput { WorkSchedule = value },
+            PayGroupCode => new AssignmentInput { PayGroupId = Guid.Parse(value!) },
             "fte" => new AssignmentInput { Fte = decimal.Parse(value!, CultureInfo.InvariantCulture) },
             _ => new AssignmentInput(),
         };
@@ -230,7 +243,7 @@ public static class BulkUpdateRules
     /// field has no old value to go back to.
     /// </summary>
     public static AssignmentInput? Restore(BulkField field, string? oldValue) =>
-        string.IsNullOrEmpty(oldValue) ? (field.Clearable ? Assignment(field, null, clear: true) : null) : Assignment(field, oldValue, clear: false);
+        string.IsNullOrEmpty(oldValue) ? (field.Clearable || field.RestoresEmpty ? Assignment(field, null, clear: true) : null) : Assignment(field, oldValue, clear: false);
 
     /// <summary>Whether a person matches the filter by the assignment in force and the employee type.</summary>
     public static bool Matches(BulkFilter filter, AssignmentValues a, string employeeType)
@@ -243,6 +256,7 @@ public static class BulkUpdateRules
             && (filter.PositionId is null || filter.PositionId == a.PositionId)
             && (filter.GradeId is null || filter.GradeId == a.GradeId)
             && (filter.ManagerEmploymentId is null || filter.ManagerEmploymentId == a.ManagerEmploymentId)
+            && (filter.WithoutPayGroup != true || a.PayGroupId is null)
             && (string.IsNullOrEmpty(filter.EmployeeType) || string.Equals(filter.EmployeeType, employeeType, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -250,7 +264,7 @@ public static class BulkUpdateRules
     public static bool IsEmpty(BulkFilter filter)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        return filter.OrgUnitId is null && filter.BranchId is null && filter.LocationId is null && filter.PositionId is null && filter.GradeId is null && filter.ManagerEmploymentId is null
+        return filter.OrgUnitId is null && filter.BranchId is null && filter.LocationId is null && filter.PositionId is null && filter.GradeId is null && filter.ManagerEmploymentId is null && filter.WithoutPayGroup != true
             && string.IsNullOrEmpty(filter.EmployeeType);
     }
 }

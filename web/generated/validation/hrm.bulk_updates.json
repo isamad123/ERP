@@ -36,7 +36,8 @@
         "title",
         "manager_employment_id",
         "work_schedule",
-        "fte"
+        "fte",
+        "pay_group_id"
       ]
     },
     "newValue": {

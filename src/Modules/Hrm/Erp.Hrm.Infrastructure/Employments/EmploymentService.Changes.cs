@@ -161,7 +161,7 @@ internal sealed partial class EmploymentService
             errors.Add("employment.serviceStartDate", TransferStartCorrection);
         }
 
-        var delta = r.Assignment is { } input ? AssignmentDelta(input, errors, hire: false) : [];
+        var delta = r.Assignment is { } input ? AssignmentDelta(input, errors, hire: false, batch: kind is not null && batchApproval.Covering(kind, employment.Id, r.CorrectsEventId) is not null) : [];
         if (kind == "acting" && !delta.ContainsKey(AssignmentKeys.IsActing))
         {
             delta[AssignmentKeys.IsActing] = true;
