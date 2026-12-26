@@ -53,8 +53,8 @@ internal static class HeadcountPlanLineEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/hrm/headcount-plan-lines").WithTags(Resource);
-        group.MapGet("/", ListAsync).WithName("hrm.headcount_plan_lines.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.headcount_plan_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.core", "hrm"));
-        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.headcount_plan_lines.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.headcount_plan_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.core", "hrm"));
+        group.MapGet("/", ListAsync).WithName("hrm.headcount_plan_lines.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.headcount_plan_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.core", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
+        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.headcount_plan_lines.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.headcount_plan_lines.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.core", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] HeadcountPlanLineListQuery query, global::Erp.Hrm.Application.Generated.IHeadcountPlanLineRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>

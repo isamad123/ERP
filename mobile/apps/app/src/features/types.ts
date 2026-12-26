@@ -1,5 +1,6 @@
 // What a function of the app gives the shell (S1.78c item 8, CR-171): its screens through `runtime.screens.register` (inside `register`) and its offline behaviour.
 // A build chooses its functions by the module list `chosen.g.ts` (scripts/features.mjs), never by a branch inside a function; the licence check at run time is unchanged.
+import type { ComponentType } from 'react';
 import type { Clock } from '@erp/mobile-api-client';
 import type { LocationPort } from '../attendance/location';
 import type { FilePort } from '../files/port';
@@ -16,6 +17,9 @@ export interface FeaturePorts {
   newId: () => string;
   proof: ProofController;
 }
+
+/** The stack spike's check screen: only in the package of the device workflow (S1.76b, R-2310); null in every other build. */
+export type TechnologyCheckScreen = ComponentType<{ onClose?: () => void }>;
 
 export interface AppFeature {
   /** The code a private build names in ERP_FEATURES (scripts/features.mjs). */

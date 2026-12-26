@@ -31,7 +31,7 @@ public static class PayslipEndpoints
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/payslips", async (Guid id, [FromQuery] int? limit, [FromQuery] int? offset, IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RunStatusAsync(id, limit ?? 100, offset ?? 0, ct).ConfigureAwait(false))), "record_action", Slips, PayslipPermissions.ReadAll);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/payslips", async (Guid id, IPayslipService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.OfEmploymentAsync(id, ct).ConfigureAwait(false))), "record_action", Slips, PayslipPermissions.ReadAll);
+            PersonEndpoints.Answer(await s.OfEmploymentAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Slips, PayslipPermissions.ReadAll);
         Tag(app.MapGet("/api/hrm/payslips/{id:guid}", async (Guid id, IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Slips, PayResultsRead); // S1.61a
         Tag(app.MapGet("/api/hrm/payslips/{id:guid}/file", async (Guid id, [FromQuery(Name = "protected")] bool? protectedCopy, IPayslipService s, CancellationToken ct) =>

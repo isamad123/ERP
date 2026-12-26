@@ -51,7 +51,7 @@ public static class CompanyFundEndpoints
         Tag(app.MapGet("/api/hrm/tax-election-queue", async (Guid? companyId, int? taxYear, string? status, ITaxElectionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(companyId, taxYear, status, ct).ConfigureAwait(false))), "catalog", Elections, TaxElectionPermissions.Read);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/tax-elections", async (Guid id, ITaxElectionService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ForEmploymentAsync(id, ct).ConfigureAwait(false))), "record_action", Elections, TaxElectionPermissions.Read);
+            PersonEndpoints.Answer(await s.ForEmploymentAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Elections, TaxElectionPermissions.Read);
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/tax-elections", async (Guid id, TaxElectionInput body, ITaxElectionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RecordAsync(id, body, ct).ConfigureAwait(false))), "record_action", Elections, TaxElectionPermissions.Record);
         Tag(app.MapPost("/api/hrm/tax-elections/{id:guid}/decide", async (Guid id, TaxElectionDecision body, ITaxElectionService s, CancellationToken ct) =>

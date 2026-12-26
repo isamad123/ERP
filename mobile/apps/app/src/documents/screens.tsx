@@ -16,6 +16,8 @@ import { ProofSection } from '../files/ProofSection';
 import type { ProofController } from '../files/proof';
 import type { Loaded } from '../leave/controller';
 import { textOf } from '../leave/screens';
+import { ProofForm } from '../work/proof';
+import { STEP_UP } from '../work/base';
 import type { DocumentsController, Opened, Shelf, SubjectRef } from './controller';
 
 type Tab = 'documents' | 'letters' | 'device';
@@ -186,13 +188,14 @@ function OpenScreen({ controller, subject, policy, onBack }: { controller: Docum
   const [state, setState] = useState<Loaded<Opened> | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [keptNow, setKeptNow] = useState(false);
+  const [proven, setProven] = useState(0);
   const id = subject.source === 'document' ? subject.entry.id : subject.letter.id;
   useEffect(() => {
     let live = true;
     void controller.open(subject).then((o) => { if (live) setState(o); });
     void controller.keptOnDevice().then((k) => { if (live) setKeptNow(k.some((x) => x.id === id)); });
     return () => { live = false; };
-  }, [controller, subject, id]);
+  }, [controller, subject, id, proven]);
   const opened = state?.kind === 'server' ? state.value : null;
   const keep = async () => {
     if (!opened) return;
@@ -205,6 +208,14 @@ function OpenScreen({ controller, subject, policy, onBack }: { controller: Docum
     const out = await controller.handOn(policy, subject, opened);
     setMessage(out === 'shared' ? null : t('dc.share.failed'));
   };
+  if (state?.kind === 'error' && state.code === STEP_UP) { // a letter that states the salary opens like the pay screens: after the password (S1.76b, R-2318)
+    return (
+      <View style={styles.gap}>
+        <ProofForm words="py" send={(proof) => controller.prove(proof)} onProved={() => { setState(null); setProven((n) => n + 1); }} reason={(code) => reasonText(t, code)} />
+        <Button label={t('dc.back')} secondary onPress={onBack} />
+      </View>
+    );
+  }
   return (
     <View style={styles.gap}>
       <Card title={t(opened?.secure ? 'dc.view.secure_title' : 'dc.view.title')}>

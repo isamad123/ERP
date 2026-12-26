@@ -33,9 +33,12 @@ internal sealed class ParallelUploading
 /// The retained legacy file of a comparison (owner type <c>hrm.parallel_runs</c>, slice S1.62a; sensitive: it holds pay data of people): read with the read permission, the data scope of the
 /// comparison and the salary class of its summary; only the parallel-run service adds one, in the call that imports it.
 /// </summary>
-internal sealed class ParallelFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ParallelUploading uploading) : IAttachmentOwner
+internal sealed class ParallelFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ParallelUploading uploading) : IAttachmentOwner, IDeviceGatedAttachmentOwner
 {
     public string OwnerType => ParallelNames.OwnerType;
+
+    /// <summary>The file of the earlier payroll states what every person in it was paid (S1.76b, FR-HRM-MSEC-09, R-2318).</summary>
+    public string DeviceFunction => "hrm.payslip.view";
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

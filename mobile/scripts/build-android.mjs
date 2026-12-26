@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDownloadFailure } from './downloads.mjs';
-import { mergedManifestProblems, transferProblems } from './permissions.mjs';
+import { mergedManifestProblems, mergedSecurityProblems, transferProblems } from './permissions.mjs';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'app');
 const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
@@ -53,6 +53,9 @@ if (permissionProblems.length) { console.error('location permissions FAILED:\n  
 // R-1803: nothing of the app is copied to a cloud backup or to a new phone.
 const copied = transferProblems(manifest, readFileSync(join(android, 'app', 'src', 'main', 'res', 'xml', 'erp_no_transfer.xml'), 'utf8'));
 if (copied.length) { console.error('backup and transfer rules FAILED:\n  ' + copied.join('\n  ')); process.exit(1); }
+// S1.76b (MSEC-01, -03, -18; R-2310): only reviewed permissions and exported parts, no backup, debugging or plain text in the package itself.
+const securityProblems = mergedSecurityProblems(manifest);
+if (securityProblems.length) { console.error('release package security FAILED:\n  ' + securityProblems.join('\n  ')); process.exit(1); }
 const list = gradle([':app:dependencies', '--configuration', 'releaseRuntimeClasspath', '--no-daemon', '--console=plain', '-q'], android, true);
 writeFileSync(join(android, 'native-dependencies.txt'), list);
 console.log('release package built: android/app/build/outputs/apk/release/app-release.apk');

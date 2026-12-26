@@ -76,7 +76,10 @@ sed -e "s|^ERP_PG_HOST=.*|ERP_PG_HOST=$PGH|" -e "s|^ERP_PG_PORT=.*|ERP_PG_PORT=$
 chmod 600 "$ENV"
 
 log "4. install"
+"$HERE/trusted-proxies-test.sh"
 "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --generate-keys yes --start yes
+[ "$(. "$STATE/api.env"; printf '%s' "$Network__TrustedProxies")" = "127.0.0.1,::1" ] || { echo "api.env does not trust the proxy on this machine" >&2; exit 3; }
+echo "  ok    api.env trusts the proxy on this machine"
 # The hosts hold what their own settings file gives them, never what install.sh worked with (S1.76d review, M4).
 for host in api worker; do
   first="$(cat "$STATE/$host.pid")"; family="$first $(pgrep -P "$first" || true)"

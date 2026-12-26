@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs on an emulator or a connected phone (S1.65a item 1 and 5): installs the package, starts the app cold three times and records the start time,
 # runs the four spike checks through the screen and fails unless the screen reports every one as passed, then records memory and the package size.
+# S1.76b: then reads the app's private folder as root and fails when the database, a file or a session value could be read without its key.
 # Usage: device-spike.sh <apk> <report folder>
 set -euo pipefail
 apk="$1"; out="$2"; app=com.miworx.erpplatform.mobile
@@ -52,7 +53,28 @@ adb pull /sdcard/ui.xml "$out/ui-after-scrolled.xml" > /dev/null
 adb exec-out screencap -p > "$out/after-checks-scrolled.png"
 adb shell dumpsys meminfo "$app" | sed -n '1,40p' > "$out/meminfo.txt"
 
+# S1.76b (MSEC-02, MSEC-03): what is really on the phone. The emulator's google_apis image lets adb act as root, which a phone in the shops does not: the app's private folder
+# is read as a thief with a rooted phone would read it. The check above left the database of the probe there, written with a key and closed.
 fail=0
+adb shell am force-stop "$app"
+if adb root > /dev/null 2>&1 && sleep 3 && adb wait-for-device && [ "$(adb shell id -u | tr -d '\r')" = "0" ]; then
+  data="/data/data/$app"
+  adb shell "ls -lnR $data" > "$out/app-data.txt"
+  adb exec-out "cat $data/files/SQLite/spike.db" > "$out/spike.db" || true
+  if [ ! -s "$out/spike.db" ]; then echo "NOT PASSED: the probe's database was not found"; fail=1
+  elif head -c 15 "$out/spike.db" | grep -aq "SQLite format 3"; then echo "NOT PASSED: the database file is readable without its key"; fail=1
+  elif grep -aqiE "create table|probe" "$out/spike.db"; then echo "NOT PASSED: the database file holds readable text"; fail=1
+  else echo "database file: no readable header, table or text"; fi
+  awk '$1 ~ /^-......(r|.w)/' "$out/app-data.txt" > "$out/open-files.txt"
+  if [ -s "$out/open-files.txt" ]; then echo "NOT PASSED: a file of the app can be read or written by others"; fail=1; else echo "app files: none open to others"; fi
+  adb shell "cat $data/shared_prefs/*.xml 2>/dev/null" > "$out/shared-prefs.txt" || true
+  if grep -aqE "eyJ[A-Za-z0-9_-]+\.|erp\.session\.[a-z.]*\">[^{]" "$out/shared-prefs.txt"; then echo "NOT PASSED: a session value stands in plain preferences"; fail=1; else echo "preferences: no session value"; fi
+else
+  echo "NOT PASSED: adb could not act as root on this image, the files were not inspected"; fail=1
+fi
+adb shell dumpsys package "$app" | grep -E "flags=|ALLOW_BACKUP|DEBUGGABLE" > "$out/package-flags.txt" || true
+if grep -qE "ALLOW_BACKUP|DEBUGGABLE" "$out/package-flags.txt"; then echo "NOT PASSED: the package allows backup or debugging"; fail=1; fi
+
 for expected in "Written and read back with the key" "stored in the device's secure store" "The camera is available" "background task was registered"; do
   if ! cat "$out/ui-after.xml" "$out/ui-after-scrolled.xml" | grep -q "$expected"; then echo "NOT PASSED: $expected"; fail=1; fi
 done

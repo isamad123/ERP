@@ -66,6 +66,8 @@ public sealed class GeneratedEndpointTests : IAsyncLifetime
         // S1.15b: generated creates and updates of tables with custom fields check the values through the kernel validator.
         builder.Services.AddSingleton(new global::Erp.BuildingBlocks.Application.Security.ResourceCatalog([.. global::Erp.Kernel.Infrastructure.Generated.KernelResourceCatalog.All, .. global::Erp.Hrm.Infrastructure.Generated.HrmResourceCatalog.All]));
         builder.Services.AddScoped<global::Erp.Kernel.Contracts.Metadata.ICustomFieldValidator, global::Erp.Kernel.Infrastructure.Metadata.CustomFieldValidator>();
+        // S1.76b (R-2318): the endpoints of tables with a salary-class field ask the phone gate. The gate itself: Devices/PayGateTests, Payslips/MyPayTests.
+        builder.Services.AddSingleton<global::Erp.Kernel.Contracts.Identity.IDeviceSessionGate>(_gate);
         _app = builder.Build();
         _app.MapKernelGeneratedEndpoints();
         _app.MapHrmGeneratedEndpoints();
@@ -94,6 +96,17 @@ public sealed class GeneratedEndpointTests : IAsyncLifetime
         await _server.DisposeAsync();
     }
 
+    private readonly CallerGate _gate = new();
+
+    /// <summary>The phone gate as a browser meets it (always open), or as a phone that is not trusted does.</summary>
+    private sealed class CallerGate : global::Erp.Kernel.Contracts.Identity.IDeviceSessionGate
+    {
+        public bool UntrustedPhone { get; set; }
+
+        public Task<global::Erp.Kernel.Contracts.Identity.DeviceGateResult> CheckAsync(string functionCode, CancellationToken cancellationToken) =>
+            Task.FromResult(UntrustedPhone ? new global::Erp.Kernel.Contracts.Identity.DeviceGateResult(false, "errors.iam.device.not_trusted") : global::Erp.Kernel.Contracts.Identity.DeviceGateResult.Yes);
+    }
+
     private List<(RouteEndpoint Endpoint, GeneratedEndpointMetadata Metadata)> GeneratedEndpoints() =>
         _app!.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Select(e => (e, e.Metadata.GetMetadata<GeneratedEndpointMetadata>()))
@@ -106,6 +119,7 @@ public sealed class GeneratedEndpointTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         _permissions.Granted.Clear();
+        _gate.UntrustedPhone = true; // S1.76b: without the permission the ordinary refusal comes, whatever the phone's state
         var endpoints = GeneratedEndpoints();
         Assert.True(endpoints.Count > 380, $"expected the generated endpoints to be mapped, found {endpoints.Count}");
 
@@ -121,7 +135,7 @@ public sealed class GeneratedEndpointTests : IAsyncLifetime
             }
 
             using var response = await Client.SendAsync(request, ct);
-            if (response.StatusCode != HttpStatusCode.Forbidden)
+            if (response.StatusCode != HttpStatusCode.Forbidden || (await response.Content.ReadAsStringAsync(ct)).Contains("errors.iam.device", StringComparison.Ordinal))
             {
                 failures.Add($"{method} {path} ({metadata.Permission}) returned {(int)response.StatusCode}");
             }

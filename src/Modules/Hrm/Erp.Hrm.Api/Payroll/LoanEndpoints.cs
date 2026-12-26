@@ -31,10 +31,11 @@ public static class LoanEndpoints
         Tag(app.MapPut("/api/hrm/loan-types/{id:guid}", async (Guid id, LoanTypeRequest body, ILoanTypeService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.UpdateAsync(id, body, ct).ConfigureAwait(false))), "record_action", Types, LoanPermissions.TypesUpdate);
 
+        // S1.76b (R-2318): the largest amount of a loan is a multiple of the salary; the preview answers it and a refused application names it.
         Tag(app.MapPost("/api/hrm/loans/preview", async (LoanApplicationRequest body, ILoanService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))), "create", Loans, LoanPermissions.Apply);
+            PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", Loans, LoanPermissions.Apply);
         Tag(app.MapPost("/api/hrm/loans", async (LoanApplicationRequest body, ILoanService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ApplyAsync(body, ct).ConfigureAwait(false))), "create", Loans, LoanPermissions.Apply);
+            PersonEndpoints.Answer(await s.ApplyAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", Loans, LoanPermissions.Apply);
         Tag(app.MapGet("/api/hrm/loans/{id:guid}/detail", async (Guid id, ILoanService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DetailAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Loans, LoanPermissions.LoansRead); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapPost("/api/hrm/loans/{id:guid}/cancel", async (Guid id, ILoanService s, CancellationToken ct) =>
@@ -50,7 +51,7 @@ public static class LoanEndpoints
             PersonEndpoints.Answer(await s.AdjustAsync(id, installmentId, body, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.InstallmentsAdjust); // S1.75c
 
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/loan-transfer", async (Guid id, ILoanTransferService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.LoansRead); // S1.75b, FR-XM-30
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Loans, LoanPermissions.LoansRead); // S1.75b, FR-XM-30
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/loan-transfer", async (Guid id, LoanTransferInput body, ILoanTransferService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MoveAsync(id, body, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.Transfer);
 

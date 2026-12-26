@@ -72,7 +72,7 @@ refuses to start when no key exists. `Auth__SigningPublicKeys__0` may add a furt
 
 ## HTTPS is required for browser sign-in (S1.12a review finding 6, R-070)
 Serve every customer host over HTTPS, with a certificate the browsers trust. Reasons:
-- The browser sign-in keeps its refresh token in a `Secure` cookie (`__Secure-erp_rt`, and `__Secure-erp_td` for a remembered browser).
+- The browser sign-in keeps its refresh token in a `Secure` cookie (`__Secure-erp_rt`, `__Secure-erp_td` for a remembered browser, and `__Secure-erp_kb`, the sealed mark of a browser used before).
   A browser drops a `Secure` cookie that arrives over plain HTTP (only `localhost` is exempt), so over plain HTTP a person can sign in
   but is signed out again after 5 minutes, when the first access token runs out.
 - The host sends `Strict-Transport-Security` only on a request it sees as HTTPS. The host does not yet read forwarded headers, so when a
@@ -386,3 +386,17 @@ restart or remove them, then the job resumes where it stopped. The re-encryption
 events carry the counts. Values it must leave (rows a table refuses
 to change, case notes, values sealed inside documents, push tokens, upload chunks) are counted and stay readable: **never remove an older `field-key-v<n>` entry from the
 secret store**. Back up the secret store after a rotation. In SaaS the vendor's operators rotate keys; the page shows status only.
+
+## Failed sign-ins per address (S1.76b, R-1801)
+- An address (an IPv6 /64) that gets 60 refused answers on one sign-in step within a minute of a customer is answered 429 "too many attempts" there until the next minute, **the right password included**. Who is signed in goes on working. It covers
+  customers, the vendor console and `/api/iam/oauth/token`. Counted per API host. Attempts sent at the same moment hold a place each, so the limit is not passed by a burst; more right passwords than places wait a moment.
+- **Who still gets in (R-2321, product owner 2026-12-26):** the people of every other customer, and a phone or browser the person has signed in from before, for that person's own account and up to 60 failures a minute of its
+  own. So only **new** devices wait, for as long as somebody behind the same address (an office, a hotel, a mobile network) goes on failing. Find the address (below) and block it at the front proxy; an office's own address:
+  find the machine. A phone reported lost is revoked or blocked and is not known any more. The browser's proof is the cookie `__Secure-erp_kb`; clearing the browser's data makes it a new device, and so do a new password, "sign out everywhere", a disabled user and
+  ending that session as not wanted: after any of these the person signs in there once from an address that is not stopped, or in the next free minute. The vendor console has its own
+  count and no such pass.
+- Requests for a password link always answer the same, so each one counts: 20 a minute per address.
+- Host settings `SignIn__FailuresPerAddressPerMinute` (default 60) and `SignIn__PasswordLinksPerAddressPerMinute` (default 20); 0 = off, only when the front proxy limits these paths itself.
+- **The host must see the caller's address, not the proxy's** (R-2311, R-2320): see "The proxy in front" in `docs/runbooks/release-and-install.md`. Without it one attacker stops everybody's sign-in.
+- **Who it was:** Audit, security events, `iam.sign_in.limit_reached`: one per address, step and minute, with the address. The sign-in log (`iam.login_attempts`) keeps each checked password with its address, but not wrong second
+  factors, links or codes, and not the requests answered 429. The host's own log has one warning (event 6111) without the address; for the vendor console that is all there is.

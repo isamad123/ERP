@@ -147,6 +147,9 @@ public interface ISensitiveFilesOwner
 public interface IDeviceGatedAttachmentOwner
 {
     string DeviceFunction { get; }
+
+    /// <summary>Whether the files of this record are such a function (S1.76b, additive): an owner that says nothing means all of them; a letter means only one that states the salary.</summary>
+    Task<bool> AsksAsync(Guid ownerId, CancellationToken cancellationToken) => Task.FromResult(true);
 }
 
 /// <summary>

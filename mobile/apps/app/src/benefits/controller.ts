@@ -2,15 +2,17 @@
 // and tax declarations and sends the submit of a declaration. Both sit behind the phone gate of pay: the server asks for a fresh proof (step-up, S1.61a) and the app only asks the person
 // for their password and sends it once. Nothing of either is kept on the phone. It decides nothing the server decides: what a person may see, every amount, and whether a declaration
 // may be submitted are the server's answers.
-import { ApiError, OfflineError, fetchMyBenefits, fetchMyDeclarations, submitDeclaration } from '@erp/mobile-api-client';
+import { OfflineError, fetchMyBenefits, fetchMyDeclarations, submitDeclaration } from '@erp/mobile-api-client';
 import type { ApiClient, MyBenefits, MyDeclarations } from '@erp/mobile-api-client';
 import { Guarded, STEP_UP, refusalCode } from '../work/base';
 import type { Acted } from '../work/base';
+import { prove } from '../work/proof';
+import type { ProofOutcome } from '../work/proof';
 
 /** What a read gives: the data, or that the server wants a fresh proof first, or why not. */
 export type Gated<T> = { kind: 'server'; value: T } | { kind: 'needs_proof' } | { kind: 'offline' } | { kind: 'error'; code: string };
 
-export type ProofOutcome = { kind: 'ok' } | { kind: 'failed' } | { kind: 'offline' } | { kind: 'busy' } | { kind: 'refused'; code: string };
+export type { ProofOutcome };
 
 export class BenefitsController extends Guarded {
   private proving = false;
@@ -42,15 +44,9 @@ export class BenefitsController extends Guarded {
   /** Sends the proof once to the step-up endpoint; it is never kept. A wrong password is `failed`. */
   async prove(proof: { password?: string; code?: string }): Promise<ProofOutcome> {
     if (this.proving) return { kind: 'busy' };
-    const api = this.getApi();
-    if (!api) return { kind: 'offline' };
     this.proving = true;
     try {
-      await api.stepUp(proof);
-      return { kind: 'ok' };
-    } catch (error) {
-      if (error instanceof OfflineError) return { kind: 'offline' };
-      return error instanceof ApiError && error.status === 400 ? { kind: 'failed' } : { kind: 'refused', code: refusalCode(error) };
+      return await prove(this.apiOf(), proof);
     } finally {
       this.proving = false;
     }

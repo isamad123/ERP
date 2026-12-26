@@ -294,7 +294,7 @@ export class TasksController {
   /**
    * The position of one event (Build item 9). Only when the task's type names the event (otherwise nothing is asked of the phone at all), only while the company takes positions, and
    * only after its notice was accepted; then the foreground permission is asked if needed and one fix is taken (until the accuracy the type or policy asks for, 20 s at most). When the
-   * company's choice is not known on this phone no position is taken and the event says so (the server's policy decides). Never in the background.
+   * company's choice is not known on this phone, or it has published no notice yet (R-1805), no position is taken and the event says so (the server's policy decides). Never in the background.
    */
   async locate(task: TaskDetail, event: TaskEvent, reason: string | null = null): Promise<LocationStep> {
     if (!task.locationEvents.includes(event)) return { kind: 'none' };
@@ -303,7 +303,7 @@ export class TasksController {
     if (notice && needsNotice(notice)) return { kind: 'notice', notice };
     const l = this.d.location;
     let found: Fix | NoFix = 'not_asked';
-    if (notice && l) found = await this.fix(l, task.locationPolicy.accuracyThresholdM ?? notice.accuracyThresholdM);
+    if (notice?.notice && l) found = await this.fix(l, task.locationPolicy.accuracyThresholdM ?? notice.accuracyThresholdM);
     const noFix = typeof found === 'object' ? null : found;
     return { kind: 'location', body: taskLocationBody(noFix === 'not_asked' ? 'permission_denied' : found, reason), noFix };
   }

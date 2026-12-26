@@ -13,6 +13,7 @@ import { theme } from '@erp/mobile-theme';
 import type { ThemeName } from '@erp/mobile-theme';
 import { Button, FACE, LookProvider, Text, TextInput, colours, useLook } from '../shell/ui';
 import type { Screen, SessionController } from './controller';
+import { takePicture } from '../files/camera';
 import { readQrFromJpeg } from './qr';
 
 export function useScreen(controller: SessionController): Screen {
@@ -171,8 +172,8 @@ function QrScanner({ t, onText, onCancel }: { t: T; onText: (text: string) => vo
     if (permission && !permission.granted && permission.canAskAgain) void request();
   }, [permission, request]);
   const take = async () => {
-    const photo = await camera.current?.takePictureAsync({ base64: true, quality: 0.5, skipProcessing: true, shutterSound: false });
-    const text = photo?.base64 ? readQrFromJpeg(photo.base64) : null;
+    const photo = await takePicture(camera.current, { quality: 0.5, skipProcessing: true });
+    const text = photo ? readQrFromJpeg(photo) : null;
     if (text === null) setNone(true);
     else onText(text);
   };

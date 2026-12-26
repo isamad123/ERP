@@ -1,6 +1,6 @@
 // Throwaway screen set of the stack spike (S1.65a item 1): it proves the four capabilities of MD-01 on a phone and shows the time to the first
-// screen. Since S1.65b it opens from the setup screen's "Technology check" (the device workflow taps it); S1.65c decides whether it stays as a support
-// check or leaves the release build.
+// screen. Since S1.65b it opens from the setup screen's "Technology check" (the device workflow taps it); since S1.76b it is only in a package built with
+// ERP_TECHNOLOGY_CHECK=1 (scripts/features.mjs), so a released app does not hold it (R-2310).
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as BackgroundTask from 'expo-background-task';
@@ -11,7 +11,7 @@ import * as SQLite from 'expo-sqlite';
 import { translate } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { SPIKE_TASK } from './spike-task';
+import { SPIKE_TASK, defineSpikeTask } from './spike-task';
 import { backgroundProbe, cameraProbe, databaseProbe, secureStoreProbe } from './probes';
 import type { ProbeResult } from './probes';
 
@@ -32,6 +32,7 @@ export function SpikeScreen({ onClose }: { onClose?: () => void }) {
 
   const run = useCallback(async () => {
     setRunning(true);
+    defineSpikeTask();
     const guard = async (probe: () => Promise<ProbeResult>): Promise<ProbeResult> => {
       try {
         return await probe();

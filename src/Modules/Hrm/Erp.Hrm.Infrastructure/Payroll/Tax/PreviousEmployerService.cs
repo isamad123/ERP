@@ -391,9 +391,12 @@ internal sealed class PreviousEmployerChangeHandler(IServiceProvider services, I
 /// Certificates of previous employers (owner type <c>hrm.previous_employer_income</c>, owner id the employment): read by whoever may read the employment's previous-employer
 /// income in scope, added by whoever may add or change it (sensitive: downloads are in the access log).
 /// </summary>
-internal sealed class PreviousEmployerFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner
+internal sealed class PreviousEmployerFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner, IDeviceGatedAttachmentOwner
 {
     public string OwnerType => TaxNames.PreviousOwnerType;
+
+    /// <summary>A certificate of earlier pay (S1.76b, FR-HRM-MSEC-09, R-2318).</summary>
+    public string DeviceFunction => "hrm.payslip.view";
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

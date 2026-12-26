@@ -16,6 +16,16 @@ public static class BrowserCookies
     public const string WebClient = "web";
     public const string RefreshCookie = "__Secure-erp_rt";
     public const string DeviceCookie = "__Secure-erp_td";
+
+    /// <summary>
+    /// The mark of a browser somebody has signed in from before (S1.76b, R-2321): sealed by the server, readable by nobody else, and good for one thing only, a try at signing in while the
+    /// address is stopped. It lasts as long as a browser keeps a cookie at all and is renewed at each sign-in.
+    /// </summary>
+    public const string KnownCookie = "__Secure-erp_kb";
+
+    /// <summary>The longest browsers keep a cookie.</summary>
+    public const int KnownDays = 400;
+
     public const string CookiePath = "/api/iam/auth";
 
     /// <summary>True when the request comes from the web application (the header is present and says <c>web</c>).</summary>
@@ -32,6 +42,16 @@ public static class BrowserCookies
     /// <summary>The device token of a remembered browser (cookie only, browser requests only), else null.</summary>
     public static string? DeviceToken(HttpContext http) =>
         IsBrowser(http) && http.Request.Cookies.TryGetValue(DeviceCookie, out var token) ? token : null;
+
+    /// <summary>The mark of a browser used before (cookie only, browser requests only), else null.</summary>
+    public static string? KnownMark(HttpContext http) =>
+        IsBrowser(http) && http.Request.Cookies.TryGetValue(KnownCookie, out var mark) ? mark : null;
+
+    public static void SetKnown(HttpContext http, string mark, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        http.Response.Cookies.Append(KnownCookie, mark, Options(now.AddDays(KnownDays)));
+    }
 
     /// <summary>
     /// The refresh cookie. It has no expiry date, so the browser forgets it when it closes; the server's idle and absolute

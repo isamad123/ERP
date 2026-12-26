@@ -32,12 +32,11 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - No web screens yet for overtime claims, waiving a lateness deduction, one's own attendance days, company assets, privacy requests, the security overview and alerts, scheduled reports and the full data export.
 - No iPhone app, no Arabic, no SMS or WhatsApp, no sign-in through the company's own identity provider, no direct link to banks or tax offices.
 - Pay in another currency cannot be calculated when it counts for tax or contributions (the person is stopped, never guessed).
-- The program limits wrong passwords per account, not per network address; the web server in front must do that.
+- Wrong sign-ins are limited per account and per network address (60 a minute, R-1801). While somebody behind an address goes on failing on purpose, a **new** phone or browser there has to wait; one the person has used before gets in (R-2321).
 - An administrator can open masked personal fields for themselves (R-2140), and an auditor can open some attached files (R-2002). Everything is logged.
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
 - The phone app checks the server's certificate as Android does, against the authorities Android trusts. It cannot be tied to one certificate ("pinning"); the product owner accepted this for Release 1 (R-2313).
-- **Old parts inside the phone app** (R-1804): four ready-made pieces the app is built with (`commons-io`, `gson`, `guava`, and the OpenSSL inside the encrypted store on the phone) are versions with published security warnings. Newer versions of the first three are in #420. For the fourth there is no newer version to take yet; its warnings are about functions the store does not use.
-- **Location on the phone** (R-1805): if a company switches location on before it has published its notice, a phone can take a position and send it before anybody has read the notice. The server refuses it and keeps nothing. The company publishes the notice first (checklist I6).
+- **An old part inside the phone app** (R-1804): the OpenSSL inside the encrypted store on the phone has six published security warnings, about functions the store does not use. There is no newer version to take yet. The three other old parts (`commons-io`, `gson`, `guava`) are raised.
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-26
@@ -49,6 +48,8 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - **Going back to a backup:** `docs/runbooks/tenant-backup-restore.md`, with `deploy/put-in-service.sh`. It works after an upgrade that failed and after one that succeeded, and the next upgrade takes the customer again (R-2404).
 - **The Pakistan pack's rules start on the day it is installed.** For a month before that day, copy the tax rule into a policy of the company (R-2400).
 - **The staff directory** is off for a customer whose database is older than the directory; new customers start with it on (R-1651).
+- **Wrong sign-ins per address** (R-1801, R-2311, R-2320): name every proxy or load balancer on another machine in `ERP_TRUSTED_PROXIES`; the one on the same machine is trusted by itself. The outermost one must write `X-Forwarded-For` itself, else everybody shares one address (`docs/runbooks/release-and-install.md`). Host settings `SignIn__FailuresPerAddressPerMinute` (60) and `SignIn__PasswordLinksPerAddressPerMinute` (20); 0 only when the proxy limits instead. Browsers keep the cookie `__Secure-erp_kb` for this.
+- **Own pay on a phone** (R-2318): everything that shows a salary asks for the password first, letters included. Browsers and other systems notice nothing.
 - **Early salary release:** the shipped month-end payslip now also shows what was paid early and what is carried to later months. An upgrade does not change a payslip layout that exists already: for a customer made before this version an administrator adds the new shipped text as a new version of the template `payslip`, in English and Urdu, before the first early payment (R-2178; `docs/runbooks/payslips.md`).
 - **Journal file:** claims paid by payroll and released salaries need accounts of their own before the file can be made (R-741).
 - A development or test database migrated between #316 and the restore of `V202612121411__kernel__design_s1_74b.sql` refuses to upgrade (`checksum_changed`): make it again (R-1607).

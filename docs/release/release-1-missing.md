@@ -8,10 +8,10 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 630 |
-| Built, and checked by a test that does not name it (looked up by hand) | 48 |
+| Built, and an automated test names it | 633 |
+| Built, and checked by a test that does not name it (looked up by hand) | 49 |
 | Built, but no test checks it | 1 |
-| Partly built: something it asks for is missing or untested | 140 |
+| Partly built: something it asks for is missing or untested | 136 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 8 |
 | Not built | 19 |
@@ -29,18 +29,17 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 5. EOBI, social security and company fund rates are unchecked drafts, and some cells are empty. (FR-HRM-PAY-20; payroll and tax professional)
 6. No real bank payment file layout is loaded; only a neutral example ships. (FR-HRM-PAY-23; customer's bank)
 7. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
-8. No outside penetration test or mobile security review has been done, and known security items are accepted. (NFR-05; outside security tester)
-9. Sign-in attempts are not limited per network address by the product; the web server in front must do it. (FR-HRM-MSEC-08; hosting)
-10. An administrator can unmask personal fields for themselves, and an auditor can open some files that field rules should hide. (FR-KRN-IAM-13; build session)
-11. There is no screen to claim overtime or ask for it in advance. (FR-HRM-ATT-12; build session)
-12. There is no screen for an approver to waive a lateness deduction. (FR-HRM-ATT-13; build session)
-13. The web has no screen that shows a day's attendance result and why. (FR-HRM-ATT-10; build session)
-14. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
-15. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
-16. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
-17. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
-18. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
-19. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
+8. The mobile security review is done; the outside penetration test is not, and known security items are accepted. (NFR-05; outside security tester)
+9. An administrator can unmask personal fields for themselves, and an auditor can open some files that field rules should hide. (FR-KRN-IAM-13; build session)
+10. There is no screen to claim overtime or ask for it in advance. (FR-HRM-ATT-12; build session)
+11. There is no screen for an approver to waive a lateness deduction. (FR-HRM-ATT-13; build session)
+12. The web has no screen that shows a day's attendance result and why. (FR-HRM-ATT-10; build session)
+13. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
+14. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
+15. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
+16. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
+17. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
+18. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
 
 ## Not built (19)
 
@@ -79,7 +78,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-TRL-04 (must) | The web screens are built and tested; recording by the phone's visible service is in open PR #419. | build session | PR #419 |
 | FR-KRN-QAS-02 (should) | The monthly tie-out report is in an open pull request. | build session | PR #424; CR-202 |
 
-## Partly built (140)
+## Partly built (136)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -119,7 +118,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-ATT-24 (must) | A site has no list of its own authorised administrators; who may manage sites is decided by role. | build session | R-797 |
 | FR-HRM-ATT-31 (must) | The map editor cannot search for an address because no address service is connected. | product owner | R-802 |
 | FR-HRM-ATT-41 (must) | The general "which policy applies and why" view is tested with other policy types, never with the location policy and its mode. | build session | R-800 |
-| FR-HRM-ATT-43 (must) | If a company switches location on before publishing its notice, the phone takes a position before the person has seen any notice. | build session | R-1805; go-live-checklist-1.md |
 | FR-HRM-ATT-45 (must) | Check-in, check-out and break start/end exist; a company cannot add further event types of its own. | build session | found by reading the code (AttendanceContracts.cs has a fixed list) |
 | FR-HRM-ATT-55 (must) | Location exceptions cannot be resolved automatically, and the 'wrong work location' type does not exist. | build session | R-884 |
 | FR-HRM-ATT-58 (must) | Late approvals escalate and are never auto-approved, but no reminder is sent to the approver before that. | build session | found by reading the code (workflow engine has no approval reminder) |
@@ -139,11 +137,8 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-MOB-29 (must) | Detecting impossible travel is not built. | build session | R-643 |
 | FR-HRM-MOB-30 (must) | The phone home screen lacks several listed cards (shift, holidays, tasks, announcements) and cannot be configured. | build session | R-2203; R-2232; mobile/apps/app/src/shell/widgets.ts |
 | FR-HRM-MOB-62 (must) | Employees cannot ask to change their own bank account. | build session | R-372; ChangeKinds in SelfService |
-| FR-HRM-MSEC-01 (must) | Certificate pinning, meant to be a company option, is not built; the product owner ruled on 2026-12-26 that Release 1 ships without it. | ruled out so far; product owner may bring it back | R-855; R-2313 (#420) |
-| FR-HRM-MSEC-04 (must) | Registration, trust, revoke, remote sign-out and wipe are tested. No test lets a phone session run past its own time limit. | build session | Found by reading the tests (no test uses iam.mobile.session_*) |
-| FR-HRM-MSEC-08 (must) | Sign-in attempts are not limited per network address by the product; the web server in front must do it. | hosting | R-1801; R-574; go-live-checklist-1.md |
-| FR-HRM-MSEC-14 (must) | Most phone policies are per company only, not per role or legal entity; the screenshot rule cannot be changed. Open PR #420 adds per-role lock and session times. | build session | R-635; R-861; PR #420 |
-| FR-HRM-MSEC-17 (must) | Android (Gradle) libraries are checked for licence but not for known weaknesses on main. Open PR #420 adds that check. | build session | R-1804; PR #420 |
+| FR-HRM-MSEC-01 (must) | Certificate pinning, meant to be a company option, is not built; the product owner ruled on 2026-12-26 that Release 1 ships without it. | ruled out so far; product owner may bring it back | R-855; R-2313 |
+| FR-HRM-MSEC-14 (must) | Lock and session times are per company or role; the other phone policies are per company only, and the screenshot rule cannot be changed. | build session | R-635; R-861; R-2314 |
 | FR-HRM-MSEC-18 (must) | Purposes, retention, notice and access logging are built. The purpose register is one per customer, not separate per country. | build session | R-977 |
 | FR-HRM-MUX-03 (must) | Shortcuts from home are tested for check-in, leave and approvals; no test opens a task from home or counts the two taps to approve an item. | build session | Found by reading the test |
 | FR-HRM-MUX-06 (must) | Three themes and contrast are checked. No test checks button touch size, larger text or one-handed use. | build session | Found by reading the tests |
@@ -203,7 +198,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-WFL-11 (must) | Automatic approval steps cannot set a field, create a document or run a job. | build session | R-1716 |
 | FR-KRN-WFL-12 (must) | The route simulator has no screen. | build session | docs/handoff/2026-12-22-S1.74c.md; no web screen found in web/apps/web/src |
 | NFR-01 (must) | At 50,000 employees some screens take longer than the 2-second target. | product owner | R-573; R-1399 to R-1409 (CR-177) |
-| NFR-05 (must) | No outside penetration test or mobile security review has been done, and known security items are accepted. | outside security tester | R-203; R-1870; R-1804; R-590 |
+| NFR-05 (must) | The mobile security review is done; the outside penetration test is not, and known security items are accepted. | outside security tester | R-203; R-2316; R-1804; R-590 |
 | NFR-09 (must) | While one customer runs a large payroll, a neighbour on the same machine slows about twice, above the 1.5 times target. | hosting | R-528 |
 | NFR-17 (must) | Losing no more than 15 minutes of data depends on the hosting setup, not on the product. | hosting | R-542; go-live item 14 |
 | FR-HRM-API-11 (should) | Versioning and deprecation rules exist. There is no published interface description, examples or error list for partners. | build session | Found by reading the code and docs/runbooks/api-versioning.md |
@@ -258,7 +253,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
 | FR-HRM-MOB-05 (must) | Someone (product owner or tester) must measure the app on a real low-end phone and confirm the supported Android versions; only emulator start times and size limits exist. | tester with a real low-end phone | R-814; docs/performance/S1.65-mobile.md; docs/runbooks/mobile-support.md |
-| FR-HRM-MSEC-16 (must) | An outside tester must run the penetration test before release. The security review and the tester's brief are in open PR #420. | outside security tester | R-1781; PR #420 |
+| FR-HRM-MSEC-16 (must) | An outside tester must run the penetration test before release. The security review and the tester's brief are ready. | outside security tester | R-1781; R-2316; docs/security/release-1.1-pentest-brief.md |
 | FR-HRM-ROA-01 (must) | The release owner confirms at the end that every phone function has its server part on the released version. | product owner | docs/release/go-live-checklist-1.md |
-| FR-HRM-ROA-04 (must) | The release owner must confirm no serious open defect or privacy finding; open PR #420 holds the latest mobile review. | product owner | docs/release/go-live-checklist-1.md; PR #420 |
+| FR-HRM-ROA-04 (must) | The release owner must confirm no serious open defect or privacy finding, from the mobile review and the outside test. | product owner | docs/release/go-live-checklist-1.md; docs/security/release-1.1-mobile-review.md |
 | FR-HRM-MUX-13 (should) | The product owner must run the prototype test with real users, or decide in writing to go without it. | product owner | R-921; docs/release/go-live-checklist-1.md |
