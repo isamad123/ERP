@@ -1,6 +1,6 @@
 // A customer's first payroll, from an empty company to the employee's own payslip (slice S1.86b; FR-HRM-PAY-01 to PAY-07, PAY-10 to PAY-15, PAY-28, FR-HRM-EMP-07, EMP-17, FR-XM-26, FR-XM-32, GHR-06): real API host,
 // real access engine, real PostgreSQL and passes of the real worker. Everybody holds shipped roles only and works through the pages; nothing is written into the database but the people who sign in and their roles.
-// Two steps have no page yet. They stand in for it with the server's own address, as the signed-in person, and are marked NO PAGE: the pay group of an employee (R-2427) and the first period of a pay group (R-2428).
+// Every step has its page (S1.87): a step that has to call the server by itself here is a gap in the product, not in the test.
 // Amounts are made up. The scenario takes payroll live for the shard's customer, so it does not share a shard with `pay-runs` (whose lock is refused before that).
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
@@ -35,17 +35,6 @@ async function approveChange(by: Page, subject: string) {
   await dialog.getByRole('textbox').fill('Checked');
   await dialog.getByRole('button', { name: /^Approve/ }).click();
   await expect(dialog).toBeHidden();
-}
-
-/** NO PAGE: a call of the server's own address with the sign-in of the person whose page it is. */
-async function asSignedIn(page: Page, open: string, method: 'GET' | 'POST', path: string, body?: unknown): Promise<Record<string, unknown>> {
-  const [seen] = await Promise.all([page.waitForRequest((r) => r.url().includes('/api/') && !!r.headers().authorization), page.goto(open)]);
-  const answer = await page.evaluate(async (c) => {
-    const r = await fetch(c.path, { method: c.method, headers: { Authorization: c.auth, 'Content-Type': 'application/json' }, ...(c.body === undefined ? {} : { body: JSON.stringify(c.body) }) });
-    return { ok: r.ok, status: r.status, body: await r.json() as Record<string, unknown> };
-  }, { path, method, auth: seen.headers().authorization!, body });
-  expect(answer.ok, `${method} ${path}: ${answer.status} ${JSON.stringify(answer.body)}`).toBe(true);
-  return answer.body;
 }
 
 const stage = (page: Page) => page.getByRole('navigation', { name: 'Stages of the run' });
@@ -83,8 +72,7 @@ test('FR-HRM-PAY-01 to PAY-07 PAY-10 to PAY-15 PAY-28 FR-XM-26 FR-XM-32 a first 
   await field(page, 'Code').fill(GROUP);
   await english(page).fill('Monthly staff');
   await pick(page.getByRole('main'), /Frequency/, 'Monthly');
-  await field(page, 'Currency code').fill('PKR');
-  await field(page, 'Tax year start month').fill('7');
+  await field(page, 'Tax year start month').fill('7'); // the currency stays empty: the group takes the company's (R-2429)
   await create(page);
   await expect(page).not.toHaveURL(/new$/);
   await page.goto('/payroll/calendar');
@@ -95,16 +83,9 @@ test('FR-HRM-PAY-01 to PAY-07 PAY-10 to PAY-15 PAY-28 FR-XM-26 FR-XM-32 a first 
   await generate.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(generate).toBeHidden();
   await expect(page.getByRole('table')).toContainText(GROUP);
-  const calendar = (await asSignedIn(page, '/payroll/calendar', 'GET', '/api/hrm/pay-calendar')).items as { id: string; payGroupId: string; payGroupCode: string; startDate: string }[];
-  const period = calendar.find((p) => p.payGroupCode === GROUP && p.startDate === start)!;
 
-  // 3. HR hires the employee, paid in cash. NO PAGE (R-2427): the hire form has no pay group, so it is added to the request the form sends.
+  // 3. HR hires the employee into the pay group, paid in cash.
   page = hr.page;
-  await page.route('**/api/hrm/employments', async (route) => {
-    if (route.request().method() !== 'POST') { await route.fallback(); return; }
-    const body = route.request().postDataJSON() as { assignment: Record<string, unknown> };
-    await route.continue({ postData: JSON.stringify({ ...body, assignment: { ...body.assignment, payGroupId: period.payGroupId } }) });
-  });
   const form = page.getByRole('main');
   const next = () => page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.goto('/people/employees/new');
@@ -123,6 +104,11 @@ test('FR-HRM-PAY-01 to PAY-07 PAY-10 to PAY-15 PAY-28 FR-XM-26 FR-XM-32 a first 
   await pick(form, /Unit/, `Team ${mark}`);
   await pick(form, /Branch/, /./);
   await field(page, 'Title').fill('Accountant');
+  await expect(form.getByText('payroll will not pay this employee until one is chosen', { exact: false })).toBeVisible();
+  await pick(form, /Pay group/, 'Monthly staff');
+  await expect(form.getByText('payroll will not pay this employee until one is chosen', { exact: false })).toBeHidden();
+  await accessible(page, 'hire form with the pay group');
+  await shot(page, 'first-payroll-hire-pay-group-en-light-1280');
   await next();
   await page.getByText('Add a bank account now').click();
   await pick(form, /Payment by/, /Cash/);
@@ -179,9 +165,15 @@ test('FR-HRM-PAY-01 to PAY-07 PAY-10 to PAY-15 PAY-28 FR-XM-26 FR-XM-32 a first 
   await expect(page.getByText(/Until then nothing changes/)).toBeVisible();
   await approveChange(checker.page, NAME);
 
-  // 6. The run. NO PAGE (R-2428): the first period of a pay group is never opened, so the page does not offer it.
-  const run = String((await asSignedIn(page, '/payroll/runs', 'POST', '/api/hrm/pay-runs', { payGroupId: period.payGroupId, payPeriodId: period.id })).id);
-  await page.goto(`/payroll/runs/${run}`);
+  // 6. The run, of a period nothing opened: the first one of a pay group never is (R-2428).
+  await page.goto('/payroll/runs');
+  await page.getByRole('button', { name: /^New/ }).first().click();
+  const starting = page.getByRole('dialog');
+  await pick(starting, /Pay group/, GROUP);
+  await pick(starting, /Pay period/, new RegExp(`^${((Number(start.slice(5, 7)) + 5) % 12) + 1} ·`));
+  await starting.getByRole('button', { name: 'Start run' }).click();
+  await expect(page).toHaveURL(/\/payroll\/runs\/[0-9a-f-]{36}$/);
+  const run = new URL(page.url()).pathname.split('/').at(-1)!;
   await page.getByRole('button', { name: 'Calculate', exact: true }).click();
   // R-2420: nobody has clocked in yet. The page says how many days are open and asks for the reason.
   const open = page.getByRole('dialog', { name: 'The attendance of this period is not finished' });
