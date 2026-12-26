@@ -501,6 +501,7 @@ public static class DeviceRegistration
         services.TryAddScoped<IDeviceSessionGate, DeviceSessionGate>();
         services.TryAddScoped<ICurrentDevice, CurrentDevice>();
         services.TryAddScoped<ISignInLimitLog, SignInLimitLog>();
+        services.TryAddScoped<IKnownDevices, KnownDevices>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IHeldChangeHandler, DeviceTrustHandler>());
         return services;
     }

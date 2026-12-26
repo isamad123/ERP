@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Identity;
@@ -34,10 +36,16 @@ public sealed class SignInThrottleOptions
 /// the limit on a step gets 429 with <c>Retry-After</c> before any work until the next minute, whatever it sends, so the answer says nothing about an account. An attempt takes its
 /// place before it is checked, so the limit also holds for requests sent at the same time (<see cref="FailedSignInCounters"/>). The address is in the customer's security event
 /// (<see cref="ISignInLimitLog"/>), never in a log line.
+/// <para><b>Who is not stopped with the address</b> (R-2321, product owner 2026-12-26): the people of every other customer, because each customer has its own count; and a phone or browser that
+/// proves it was used before by the person who signs in (<see cref="IKnownDevices"/>), against a count of its own with the same limit. Only new devices wait. The refusal is the same for all, so
+/// it tells nobody whether an account exists.</para>
 /// </summary>
 public static partial class SignInThrottle
 {
-    /// <summary>Call after <c>UseRouting</c> and the trusted-proxy handling, before tenant resolution.</summary>
+    /// <summary>A sign-in body is far smaller; a larger one is not read for a proof of a known device.</summary>
+    private const int MaxProofBody = 16 * 1024;
+
+    /// <summary>Call after <c>UseRouting</c>, the trusted-proxy handling and tenant resolution: each customer has its own count.</summary>
     public static IApplicationBuilder UseErpSignInThrottle(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -58,9 +66,18 @@ public static partial class SignInThrottle
                 return;
             }
 
-            // Who shares a count is decided here and nowhere else.
-            var key = address + " " + step.Route;
-            if (await counters.EnterAsync(key, step.Limit, options.Patience, () => clock.UtcNow, context.RequestAborted).ConfigureAwait(false) is { } wait)
+            // Who shares a count is decided here and nowhere else: the caller's address at one customer (or the vendor console), or the known device of one person.
+            var tenant = context.RequestServices.GetRequiredService<ITenantContext>();
+            var place = tenant.IsResolved ? tenant.TenantCode : "console";
+            var key = $"{place} {address} {step.Route}";
+            var refused = await counters.EnterAsync(key, step.Limit, options.Patience, () => clock.UtcNow, context.RequestAborted).ConfigureAwait(false);
+            if (refused is not null && tenant.IsResolved && await KnownOwnerAsync(context).ConfigureAwait(false) is { } owner)
+            {
+                key = $"{place} known {owner} {step.Route}";
+                refused = await counters.EnterAsync(key, step.Limit, options.Patience, () => clock.UtcNow, context.RequestAborted).ConfigureAwait(false);
+            }
+
+            if (refused is { } wait)
             {
                 context.Response.Headers.RetryAfter = wait.ToString(CultureInfo.InvariantCulture);
                 await Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: TenantEndpointRules.RateLimited,
@@ -89,6 +106,36 @@ public static partial class SignInThrottle
                 }
             }
         });
+    }
+
+    /// <summary>What a sign-in step's body says that matters here; read with the same serializer as the endpoint's own body, so both see the same name.</summary>
+    private sealed record Proof(string? Login, ProofDevice? Device);
+
+    private sealed record ProofDevice(string? InstallId);
+
+    /// <summary>The person whose known device sends this step, or null. Asked only while the address is stopped.</summary>
+    private static async Task<Guid?> KnownOwnerAsync(HttpContext context)
+    {
+        Proof? proof = null;
+        if (context.Request.ContentLength is > 0 and <= MaxProofBody && context.Request.HasJsonContentType())
+        {
+            context.Request.EnableBuffering();
+            try
+            {
+                proof = await context.Request.ReadFromJsonAsync<Proof>(context.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is JsonException or BadHttpRequestException)
+            {
+                return null; // not a sign-in the endpoint would read either
+            }
+            finally
+            {
+                context.Request.Body.Position = 0;
+            }
+        }
+
+        return await context.RequestServices.GetRequiredService<IKnownDevices>()
+            .OwnerAsync(BrowserCookies.KnownMark(context), proof?.Device?.InstallId, proof?.Login, context.RequestAborted).ConfigureAwait(false);
     }
 
     private sealed record CountedStep(string Route, int Limit, bool EveryCall, bool OfCustomer);

@@ -1,4 +1,5 @@
 using System.Net;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.IntegrationTests.Access;
@@ -31,6 +32,19 @@ public sealed class SignInThrottleTests
         }
     }
 
+    private sealed class NoCustomer : ITenantContext
+    {
+        public bool IsResolved => false;
+
+        public string TenantCode => throw new InvalidOperationException("no customer is bound");
+
+        public TenantAccessMode AccessMode => throw new InvalidOperationException("no customer is bound");
+
+        public IReadOnlySet<string> InstalledModules => new HashSet<string>();
+
+        public string EnvironmentType => throw new InvalidOperationException("no customer is bound");
+    }
+
     [Fact]
     [Trait("Requirement", "FR-HRM-MSEC-08")]
     public async Task FR_HRM_MSEC_08_S176b_M1_a_guess_whose_caller_hangs_up_before_the_answer_counts_like_a_failed_one()
@@ -46,6 +60,7 @@ public sealed class SignInThrottleTests
         builder.Services.AddSingleton(new FailedSignInCounters(TimeProvider.System));
         builder.Services.AddSingleton(new SignInThrottleOptions { FailuresPerAddressPerMinute = 2 });
         builder.Services.AddSingleton<ISignInLimitLog>(log);
+        builder.Services.AddSingleton<ITenantContext, NoCustomer>(); // as on the vendor console
         await using var app = builder.Build();
         app.Use(async (context, next) =>
         {

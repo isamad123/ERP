@@ -218,15 +218,19 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Unauthorized, (await SignInAsync(C, "nobody" + i, phone.Install, "Wrong-Pass-1", Attacker)).Status);
         }
 
-        // Then a wait, also for the right password and for the other customer: the answer says nothing about an account.
-        foreach (var (code, login) in new[] { (C, phone.Login), (Other, phone.Login), (C, "nobody") })
+        // Then a wait, also for the right password (from a phone never used before): the answer says nothing about an account.
+        foreach (var login in new[] { phone.Login, "nobody" })
         {
-            var stopped = await SignInAsync(code, login, phone.Install, address: Attacker);
+            var stopped = await SignInAsync(C, login, "inst-" + Guid.NewGuid().ToString("N"), address: Attacker);
             Assert.Equal(HttpStatusCode.TooManyRequests, stopped.Status);
             Assert.Equal("errors.api.rate_limited", stopped.Text("title"));
             Assert.Equal("address", stopped.Text("limit"));
             Assert.Equal("60", stopped.RetryAfter);
         }
+
+        // The other customer's people behind the same address are not stopped (R-2321: each customer has its own count).
+        var (_, colleague, _) = await h.ActiveUserAsync(Other, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(Other, colleague, "inst-" + Guid.NewGuid().ToString("N"), address: Attacker)).Status);
 
         // An open session goes on from that address (a refresh and its failures never count), and another address signs in.
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(C, HttpMethod.Get, "/api/kernel/mobile/policy", token: phone.Access, address: Attacker)).Status);
@@ -270,6 +274,103 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
         // The customer sees who it was: one security event with the address (review L2).
         Assert.Equal(1L, await h.CountAsync(C, "select count(*) from aud.security_events where event_type = 'iam.sign_in.limit_reached' and details->>'ip_address' = $1 and subject = '/api/iam/auth/sign-in' and severity = 'warning'", Ct, Attacker));
         Assert.Equal(0L, await h.CountAsync(C, "select count(*) from aud.security_events where event_type = 'iam.sign_in.limit_reached' and details->>'ip_address' = $1", Ct, Office));
+    }
+
+    /// <summary>R-2321 (product owner, 2026-12-26: "Let known devices through"): what still gets in while an address is stopped, what does not, and that the pass can be used up.</summary>
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-08")]
+    [Trait("Requirement", "FR-HRM-API-05")]
+    public async Task FR_HRM_MSEC_08_S176b_R_2321_while_an_address_is_stopped_a_known_phone_or_browser_signs_in_for_its_own_account_only_and_up_to_a_limit_of_its_own()
+    {
+        const string Office = "203.0.113.37";
+        var phone = await PhoneAsync(C);
+        var (_, other, _) = await h.ActiveUserAsync(C, Ct);
+        var (_, browserUser, _) = await h.ActiveUserAsync(C, Ct);
+        var browser = await BrowserAsync(browserUser, IdentityHarness.Password, null, "203.0.113.38"); // used once before, from elsewhere
+        Assert.Equal(HttpStatusCode.OK, browser.Status);
+        Assert.NotNull(browser.Mark);
+        h.Clock.Advance(TimeSpan.FromSeconds(60 - h.Clock.UtcNow.Second));
+        var fresh = "inst-" + Guid.NewGuid().ToString("N");
+        await Task.WhenAll(Enumerable.Range(0, Failures).Select(i => SignInAsync(C, "nobody" + i, fresh, "Wrong-Pass-1", Office)));
+
+        // The phone and the browser the person has used before go on, also with a user name in other letters.
+        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(C, phone.Login.ToUpperInvariant(), phone.Install, address: Office)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await BrowserAsync(browserUser, IdentityHarness.Password, browser.Mark, Office)).Status);
+
+        // A new device waits. So does whoever shows a proof that is not one: another account's phone or browser (a colleague guessing with their own), an altered or invented mark, the mark of
+        // another customer, and a body that says two names. Existing and unknown accounts get the very same answer.
+        var mark = browser.Mark!;
+        var altered = mark[..^2] + (mark[^2] == 'A' ? "BA" : "AA");
+        var (_, elsewhere, _) = await h.ActiveUserAsync(Other, Ct);
+        var foreign = (await BrowserAsync(elsewhere, IdentityHarness.Password, null, "203.0.113.38", Other)).Mark;
+        var refused = new List<Reply>
+        {
+            await SignInAsync(C, phone.Login, fresh, address: Office),
+            await SignInAsync(C, other, phone.Install, address: Office),
+            await SignInAsync(C, "nobody", phone.Install, address: Office),
+            (await BrowserAsync(browserUser, IdentityHarness.Password, null, Office)).Reply,
+            (await BrowserAsync(other, IdentityHarness.Password, mark, Office)).Reply,
+            (await BrowserAsync("nobody", IdentityHarness.Password, mark, Office)).Reply,
+            (await BrowserAsync(browserUser, IdentityHarness.Password, altered, Office)).Reply,
+            (await BrowserAsync(browserUser, IdentityHarness.Password, foreign, Office)).Reply,
+            await RawAsync($$$"""{"login":"{{{phone.Login}}}","Login":"{{{other}}}","password":"{{{IdentityHarness.Password}}}","device":{"installId":"{{{phone.Install}}}","platform":"android","appVersion":"1.4.0"}}""", Office),
+        };
+        Assert.All(refused, r => Assert.Equal(HttpStatusCode.TooManyRequests, r.Status));
+        Assert.Single(refused.Select(r => (r.Text("title"), r.Text("limit"), r.RetryAfter)).Distinct());
+
+        // A revoked phone is not known any more.
+        var lost = await PhoneAsync(C);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(C, HttpMethod.Post, $"/api/iam/devices/{lost.Device}/block", new { reason = "lost" }, h.AdminToken(C))).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await SignInAsync(C, lost.Login, lost.Install, address: Office)).Status);
+
+        // The pass has a limit of its own, for that person only, and the lockout of the account works as ever: the wrong passwords below lock it before the pass is used up.
+        for (var i = 0; i < Failures; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SignInAsync(C, phone.Login, phone.Install, "Wrong-Pass-1", Office)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await SignInAsync(C, phone.Login, phone.Install, address: Office)).Status);
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.user_credentials where user_id = $1 and locked_until is not null", Ct, phone.User));
+        Assert.Equal(HttpStatusCode.OK, (await BrowserAsync(browserUser, IdentityHarness.Password, mark, Office)).Status);
+    }
+
+    private sealed record BrowserReply(Reply Reply, string? Mark)
+    {
+        public HttpStatusCode Status => Reply.Status;
+    }
+
+    /// <summary>A sign-in as the web application sends it, with the mark cookie the browser holds; the mark the answer set, if any.</summary>
+    private async Task<BrowserReply> BrowserAsync(string login, string password, string? mark, string address, string? code = null)
+    {
+        using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(code ?? C));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/iam/auth/sign-in") { Content = new StringContent(JsonSerializer.Serialize(new { login, password }), Encoding.UTF8, "application/json") };
+        request.Headers.Add("X-Test-Remote-Address", address);
+        request.Headers.Add(BrowserCookies.ClientHeader, BrowserCookies.WebClient);
+        if (mark is not null)
+        {
+            request.Headers.Add("Cookie", $"{BrowserCookies.KnownCookie}={mark}");
+        }
+
+        using var response = await client.SendAsync(request, Ct);
+        var cookie = response.Headers.TryGetValues("Set-Cookie", out var all) ? all.SingleOrDefault(c => c.StartsWith(BrowserCookies.KnownCookie + "=", StringComparison.Ordinal)) : null;
+        if (cookie is not null)
+        {
+            Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("path=/api/iam/auth", cookie, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return new BrowserReply(new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(Ct), null, response.Headers.RetryAfter?.ToString()), cookie?.Split(';')[0][(BrowserCookies.KnownCookie.Length + 1)..]);
+    }
+
+    private async Task<Reply> RawAsync(string body, string address)
+    {
+        using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(C));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/iam/auth/sign-in") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        request.Headers.Add("X-Test-Remote-Address", address);
+        using var response = await client.SendAsync(request, Ct);
+        return new Reply(response.StatusCode, await response.Content.ReadAsStringAsync(Ct), null, response.Headers.RetryAfter?.ToString());
     }
 
     [Fact]

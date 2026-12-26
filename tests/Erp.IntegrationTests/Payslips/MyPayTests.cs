@@ -96,6 +96,15 @@ public sealed class MyPayTests(TenancyFixture fx) : IAsyncLifetime
 
         await _h.ExecAsync("update iam.devices set trust_state = 'pending' where id = $1", Ct, phone.Device);
         await RefusedAsync("errors.iam.device.not_trusted");
+        // Somebody without the permission gets the ordinary refusal from the generated addresses and the history, whatever the state of the phone.
+        var stranger = await PhoneAsync(await _h.UserAsync(Ct));
+        await _h.ExecAsync("update iam.devices set trust_state = 'pending' where id = $1", Ct, stranger.Device);
+        foreach (var path in new[] { "/api/hrm/pay-results", $"/api/hrm/pay-results/{result}", "/api/hrm/pay-result-lines", $"/api/aud/history/hrm.pay_results/{result}" })
+        {
+            var got = await GetAsync(stranger.Token, path);
+            Assert.True(got.Status == HttpStatusCode.Forbidden && Title(got.Body) == "errors.access.forbidden", $"{path}: {(int)got.Status} {got.Body}");
+        }
+
         // What is not pay stays open to that phone, the history of such a record too.
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(phone.Token, $"/api/aud/history/hrm.employments/{r.A}")).Status);
         await _h.ExecAsync("update iam.devices set trust_state = 'trusted' where id = $1", Ct, phone.Device);

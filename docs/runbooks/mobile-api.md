@@ -15,7 +15,7 @@ This page is the contract between the server and the mobile app (S1.65 and later
 - **Rate limits** (FR-HRM-API-07, MSEC-08): per phone `itg.mobile.rate_per_minute.device` (300), per person `itg.mobile.rate_per_minute.user` (600), per customer
   `itg.mobile.tenant_rate_per_minute` (30000), fixed one-minute windows counted on each API host (R-715). Over a limit: 429 `errors.api.rate_limited` with
   `Retry-After` (seconds) and `limit` (`device`, `user`, `tenant` or `busy`). The app waits and retries. **Failed sign-ins** (S1.76b, R-1801): after 60 refused answers of one
-  sign-in step from one address in a minute (host setting), that address gets the same 429 with `limit` `address` until the next minute.
+  sign-in step from one address in a minute (host setting), that address gets the same 429 with `limit` `address` until the next minute; a phone that sends the installation identifier it was registered with is still answered, for its own person (R-2321).
 - **Phone writes take turns** (S1.76c, R-1812): on each API host a customer's phones run a quarter of its connection pool (`Tenancy:MaxPoolSizePerTenant`, 20: five) commands and upload
   completions at a time; the others wait up to 30 seconds without holding a connection, then get the same 429 with `limit` = `busy`. The action was not looked at: the same key is sent again.
   The end of an upload takes at most three of the five. The wait does not count as a difference of the phone's clock: `receivedAt` is the arrival.

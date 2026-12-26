@@ -213,3 +213,21 @@ public interface ISignInLimitLog
 {
     Task RecordAsync(string signInStep, int limit, string? address, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The phones and browsers a person has signed in from before (slice S1.76b, R-2321, product owner 2026-12-26: "Let known devices through"). They may still try to sign in while their address
+/// is stopped (R-1801), against a count of their own. The proof is something only that device holds: a phone's random installation identifier, whose hash the registry keeps, or a browser's
+/// sealed mark, which nobody can make without the customer's key. A proof is worth something only for the account it was earned with, and it opens nothing: password, second factor and the
+/// lockout of the account stay exactly as they are.
+/// </summary>
+public interface IKnownDevices
+{
+    /// <summary>
+    /// The person whose device this provably is, or null. With <paramref name="login"/> only when it is that person's own user name or e-mail; a proof of somebody else's account answers like
+    /// no proof at all.
+    /// </summary>
+    Task<Guid?> OwnerAsync(string? browserMark, string? installId, string? login, CancellationToken cancellationToken);
+
+    /// <summary>The browser's mark after a completed sign-in: the person of the session first, then the people the earlier mark named (a shared computer).</summary>
+    Task<string?> MarkAsync(string? earlierMark, Guid sessionId, CancellationToken cancellationToken);
+}

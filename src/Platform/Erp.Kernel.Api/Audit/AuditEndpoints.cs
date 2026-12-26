@@ -145,7 +145,11 @@ public static class AuditEndpoints
     private static async ValueTask<object?> HistoryOfPayAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
+        var permissions = http.RequestServices.GetRequiredService<IPermissionChecker>();
+        // Who may not read the history or the record at all goes on to the ordinary refusal (HistoryAsync asks the same two permissions).
         if (http.Request.RouteValues["entityType"]?.ToString() is { } type
+            && await permissions.HasPermissionAsync(AuditPermissions.ViewHistory, http.RequestAborted).ConfigureAwait(false)
+            && await permissions.HasPermissionAsync(type + ".read", http.RequestAborted).ConfigureAwait(false)
             && http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { } resource && resource.Fields.Fields.Any(f => f.FieldClass == "salary")
             && await http.RequestServices.GetRequiredService<IDeviceSessionGate>().CheckAsync(PayFunction, http.RequestAborted).ConfigureAwait(false) is { Allowed: false } refused)
         {

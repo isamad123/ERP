@@ -1,3 +1,5 @@
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Contracts.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -30,6 +32,14 @@ public static class DeviceGate
         return endpoint.WithMetadata(new DeviceGateMetadata(functionCode)).AddEndpointFilter(async (context, next) =>
         {
             if (when is not null && !await when(context.HttpContext).ConfigureAwait(false))
+            {
+                return await next(context).ConfigureAwait(false);
+            }
+
+            // A generated endpoint asks exactly the permission of its metadata, so a caller without it goes on to the ordinary refusal, whatever the phone's state. A hand-written one may accept
+            // another permission as well (one's own payslip, or everybody's): there the gate always comes first.
+            if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<GeneratedEndpointMetadata>() is { } generated
+                && !await context.HttpContext.RequestServices.GetRequiredService<IPermissionChecker>().HasPermissionAsync(generated.Permission, context.HttpContext.RequestAborted).ConfigureAwait(false))
             {
                 return await next(context).ConfigureAwait(false);
             }

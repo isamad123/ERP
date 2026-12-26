@@ -450,8 +450,8 @@ public static partial class ApiHost
         app.UseRouting();
         app.UseErpWithheldClientAddresses(); // S1.72b: an anonymous report's request records no client address anywhere
         app.UseErpLimitResponses();
-        Erp.Kernel.Api.Identity.SignInThrottle.UseErpSignInThrottle(app); // S1.76b (R-574): failed sign-ins per caller address, before any work
         app.UseErpTenantResolution(new TenantResolutionOptions { IsWebApplicationRequest = webRoot is null ? null : WebHosting.IsWebRequest, PlatformHosts = platformHosts });
+        Erp.Kernel.Api.Identity.SignInThrottle.UseErpSignInThrottle(app); // S1.76b (R-574, R-2321): failed sign-ins per customer and caller address, before any work
         if (webRoot is not null)
         {
             app.UseErpWebApplication(webRoot);
