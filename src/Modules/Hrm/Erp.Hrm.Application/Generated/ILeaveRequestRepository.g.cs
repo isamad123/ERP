@@ -65,7 +65,7 @@ public static class LeaveRequestAccess
         new("hours", "Hours", null),
         new("days", "Days", null),
         new("reason", "Reason", null),
-        new("file_ids", "FileIds", null),
+        new("file_ids", "FileIds", "personal"),
         new("modifies_request_id", "ModifiesRequestId", null),
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("status", "Status", null),

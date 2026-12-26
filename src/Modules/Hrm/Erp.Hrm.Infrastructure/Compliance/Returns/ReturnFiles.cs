@@ -65,7 +65,7 @@ internal sealed class ReturnAccess(HrmDbContext db, ICurrentActor actor, IPermis
 }
 
 /// <summary>Files of a return or certificate (owner type <c>hrm.statutory_returns</c>): read by whoever may see the row, written only by the generator while it makes one. Stored as sensitive: each download is in the access log.</summary>
-internal sealed class StatutoryReturnFileOwner(HrmDbContext db, ReturnAccess access, ReturnFiles files) : IAttachmentOwner, IDeviceGatedAttachmentOwner
+internal sealed class StatutoryReturnFileOwner(HrmDbContext db, ReturnAccess access, ReturnFiles files, IFieldAccess fields) : IAttachmentOwner, IDeviceGatedAttachmentOwner
 {
     public string OwnerType => ReturnEvents.OwnerType;
 
@@ -85,7 +85,9 @@ internal sealed class StatutoryReturnFileOwner(HrmDbContext db, ReturnAccess acc
             return null;
         }
 
-        var read = await access.CanSeeAsync(row, cancellationToken).ConfigureAwait(false);
+        // A certificate is one person's: their own, or read_all with the salary class. A return lists many people with their numbers: its file needs personal fields shown too (S1.84a, R-2280).
+        var read = await access.CanSeeAsync(row, cancellationToken).ConfigureAwait(false)
+            && (row.EmploymentId is not null || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.StatutoryReturns, StatutoryReturnAccess.Scope, "read", row, cancellationToken).ConfigureAwait(false));
         return new AttachmentOwnerAccess(row.CompanyId, read, false, read);
     }
 }

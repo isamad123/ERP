@@ -33,6 +33,7 @@ internal sealed class BenefitService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    ICallerAccess caller,
     IFieldAccess fields,
     ISensitiveAccessLog accessLog,
     IOrgStructure org,
@@ -437,7 +438,7 @@ internal sealed class BenefitService(
         var query = db.Set<BenefitClaim>().AsNoTracking().Where(c => c.CompanyId == companyId && enrolments.Any(e => e.Id == c.EnrollmentId));
         if (!string.IsNullOrWhiteSpace(status)) { query = query.Where(c => c.Status == status); }
         var rows = await query.OrderByDescending(c => c.ClaimDate).ThenBy(c => c.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, claims = await ShapeClaimsAsync(rows, companyId, cancellationToken).ConfigureAwait(false) });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, claims = await ShapeClaimsAsync(rows, companyId, own: false, cancellationToken).ConfigureAwait(false) });
     }
 
     public async Task<PeopleResult> SubmitClaimAsync(BenefitClaimRequest request, CancellationToken cancellationToken)
@@ -503,6 +504,12 @@ internal sealed class BenefitService(
             return PeopleResult.NotFound;
         }
 
+        // The right must be held for the claim's company: the records may come from another role (review S1.84 O1, R-2287).
+        if (!await caller.CoversCompanyAsync(CompensationPermissions.ClaimsDecide, claim.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
         if (await IsPartyAsync(claim, enrolment, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(SelfDecision); // nobody decides their own claim (FR-XM-32)
@@ -546,6 +553,12 @@ internal sealed class BenefitService(
             return PeopleResult.NotFound;
         }
 
+        // The right must be held for the claim's company: the records may come from another role (review S1.84 O1, R-2287).
+        if (!await caller.CoversCompanyAsync(CompensationPermissions.ClaimsUpdate, claim.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
         if (await IsOwnerAsync(enrolment, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(SelfDecision);
@@ -579,7 +592,7 @@ internal sealed class BenefitService(
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             enrollments = await ShapeEnrollmentsAsync(rows, cancellationToken).ConfigureAwait(false),
-            claims = await ShapeClaimsAsync(claims, rows.Select(r => r.CompanyId).FirstOrDefault(), cancellationToken).ConfigureAwait(false),
+            claims = await ShapeClaimsAsync(claims, rows.Select(r => r.CompanyId).FirstOrDefault(), own: true, cancellationToken).ConfigureAwait(false),
         });
     }
 
@@ -626,8 +639,12 @@ internal sealed class BenefitService(
         return list;
     }
 
-    private async Task<List<Dictionary<string, object?>>> ShapeClaimsAsync(List<BenefitClaim> rows, Guid companyId, CancellationToken ct)
+    private async Task<List<Dictionary<string, object?>>> ShapeClaimsAsync(List<BenefitClaim> rows, Guid companyId, bool own, CancellationToken ct)
     {
+        // One's own claims, and whoever decides claims of the company: they open the files. Everybody else by the rule of the files (S1.84a, R-2280).
+        var files = own || await caller.CoversCompanyAsync(CompensationPermissions.ClaimsDecide, companyId, ct).ConfigureAwait(false)
+            ? null
+            : await fields.PlanAsync(Documents.RecordFileRules.BenefitClaims, BenefitEnrollmentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var plan = await fields.PlanAsync(BenefitClaimAccess.Fields, BenefitClaimAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var access = await plan.ResolveAsync(rows, Source, ct).ConfigureAwait(false);
         var enrolIds = rows.Select(r => r.EnrollmentId).Distinct().ToList();
@@ -652,8 +669,9 @@ internal sealed class BenefitService(
             {
                 ["id"] = c.Id, ["enrollmentId"] = c.EnrollmentId, ["employmentId"] = e?.EmploymentId, ["employeeNo"] = who?.EmployeeNo, ["name"] = who is null ? null : PersonService.DisplayName(who.Person),
                 ["planCode"] = p?.Code, ["planName"] = p is null ? null : PolicyAttributeReader.Names(p.NameI18n), ["currencyCode"] = p?.CurrencyCode, ["claimDate"] = c.ClaimDate, ["patientRelationId"] = c.PatientRelationId,
-                ["patient"] = c.PatientRelationId is { } pid && relations.TryGetValue(pid, out var rel) ? rel.Name : null, ["status"] = c.Status, ["fileIds"] = c.FileIds, ["rowVersion"] = c.RowVersion,
+                ["patient"] = c.PatientRelationId is { } pid && relations.TryGetValue(pid, out var rel) ? rel.Name : null, ["status"] = c.Status, ["rowVersion"] = c.RowVersion,
             };
+            if (files is null || (e is not null && files.OfCovered(e).Of("file_ids") >= FieldAccessLevel.ReadOnly)) { row["fileIds"] = c.FileIds; } // that a medical paper exists is itself told only to who may open it (review S1.84 M2)
             if (access[i].Of("amount_claimed") != FieldAccessLevel.Hidden) { row["amountClaimed"] = c.AmountClaimed; shown++; }
             if (access[i].Of("amount_approved") != FieldAccessLevel.Hidden) { row["amountApproved"] = c.AmountApproved; shown++; }
             list.Add(row);

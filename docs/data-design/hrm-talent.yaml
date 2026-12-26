@@ -271,6 +271,8 @@
     - [attendance_pct, pct, opt]
     - [feedback, json, opt, "the participant's feedback as entered (rating, comment)"]
     - [corrects_record_id, uuid, opt, "fk hrm.learning_records; a correction is a new row that names the row it replaces (S1.50a, LND-03)"]
+  # S1.84a (R-2280): the files of the record are one field of it.
+  field_class: {certificate_file_id: personal}
   indexes: [[employment_id, completed_on], [expires_on]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id, employment: employment_id}

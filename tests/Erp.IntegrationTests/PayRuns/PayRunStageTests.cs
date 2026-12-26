@@ -444,8 +444,8 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         var task = await PendingTaskAsync(run, approver);
         var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, employment);
 
-        // The task, the review document, the variance, the results and the trace open for the approver and carry no date of birth or religion. The trace's restricted
-        // class has no field-catalogue entry (R-614): it stays open through hrm.pay.trace.read, scope and the salary class, as the approver's work needs.
+        // The task, the review document, the variance, the results and the trace open for the approver and carry no date of birth or religion. The trace is a restricted
+        // field (R-614, R-2282) that the role names, as the approver's work needs.
         foreach (var route in new[] { $"/api/wf/tasks/{task}", $"{Runs}/{run}/review", $"{Runs}/{run}/variance", $"{Runs}/{run}/results", $"/api/hrm/pay-results/{result}/trace" })
         {
             var answer = await _h.GetAsync(approver, route, Ct);
@@ -459,12 +459,38 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(record.Status == HttpStatusCode.OK, record.Body);
         Assert.False(record.Json.TryGetProperty("dateOfBirth", out _), record.Body);
 
+        // R-2282 (S1.84a): the auditor's role names the trace too; a role with the same rights that hides restricted fields and does not name it gets neither the trace nor the tax explanation.
+        string[] rights = ["hrm.pay.trace.read", "hrm.pay_results.read"];
+        (string, string, string)[] hides = [("*", "class:salary", "read_only"), ("*", "class:restricted", "hidden")];
+        foreach (var (user, expected) in new[]
+                 {
+                     (await _h.UserAsync(Ct, null, "auditor"), HttpStatusCode.OK), (await ReaderAsync(rights, hides), HttpStatusCode.Forbidden),
+                     (await ReaderAsync(rights, [.. hides, ("hrm.pay.trace", "trace", "read_only")]), HttpStatusCode.OK),
+                 })
+        {
+            Assert.Equal(expected, (await _h.GetAsync(user, $"/api/hrm/pay-results/{result}/trace", Ct)).Status);
+            Assert.Equal(expected, (await _h.GetAsync(user, $"/api/hrm/pay-results/{result}/tax-explanation", Ct)).Status);
+        }
+
+        // The role console lists the field, so an administrator can see and set it.
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var preview = await _h.GetAsync(admin, $"/api/iam/roles/{await _h.RoleIdAsync("payroll_approver", Ct)}/field-preview?resource=hrm.pay.trace", Ct);
+        Assert.True(preview.Status == HttpStatusCode.OK, preview.Body);
+        Assert.Equal("read_only", preview.Json.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("field").GetString() == "trace").GetProperty("access").GetString());
+
         var approved = await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         Assert.Equal("approved", await RunStatusAsync(run));
     }
 
     // ------------------------------------------------------------------ helpers
+
+    private async Task<Guid> ReaderAsync(string[] rights, (string, string, string)[] rules)
+    {
+        var user = await _h.UserAsync(Ct);
+        await _h.AssignAsync(user, await _h.RoleAsync(Ct, rights, [("*", "all")], rules), null, _h.Today.AddDays(-1), null, Ct);
+        return user;
+    }
 
     private sealed record Stage(PayRunRig Rig, (Guid Id, string Code) Basic, (Guid Id, string Code) Deduction, (Guid Id, string Code) Bonus, Guid Structure);
 

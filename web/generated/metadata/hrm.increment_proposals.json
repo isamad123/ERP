@@ -138,7 +138,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.increment_proposals.rating"
+      "labelKey": "fields.hrm.increment_proposals.rating",
+      "fieldClass": "personal"
     },
     {
       "column": "compa_ratio",

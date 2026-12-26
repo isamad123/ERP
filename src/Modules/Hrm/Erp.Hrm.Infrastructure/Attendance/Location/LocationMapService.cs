@@ -67,7 +67,7 @@ internal sealed class LocationMapService(
     /// The evidence fields with the sealed position beside them. The generated catalogue leaves encrypted columns out, so the position gets its entry here with the class the
     /// data design gives it: a rule for <c>class:restricted</c> then reaches it (review S1.81c M1).
     /// </summary>
-    private static readonly FieldCatalog PositionFields = new(LocationEvidenceAccess.Fields.Resource, [.. LocationEvidenceAccess.Fields.DesignFields, new FieldInfo(ExactField, "Position", "restricted")]);
+    internal static readonly FieldCatalog PositionFields = new(LocationEvidenceAccess.Fields.Resource, [.. LocationEvidenceAccess.Fields.DesignFields, new FieldInfo(ExactField, "Position", "restricted")]);
 
     private static readonly string[] Current = ["pre_joining", "active", "on_notice", "separated"];
 
