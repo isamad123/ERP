@@ -23,6 +23,11 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
             await YearProofs.HoldsAsync(fx, run.Company, run.Invariants, run.Files, run.Facts, proof);
         }
 
+        // S1.83f (FR-KRN-QAS-02): the product's own tie-out page agrees, and names each of its books when that book is made wrong.
+        Assert.All(run.Outcome.Pages, p => Assert.Equal("agrees", p.Status));
+        await YearPageProofs.HoldAsync(fx, run.Company);
+        await YearPageProofs.OnlyForWhoSeesEverythingAsync(run.Company);
+
         Assert.Equal(YearInvariants.All.Select(a => a.Id).Where(id => id != "9" && YearInvariants.Asks(run.Outcome.Script, id)).Order(StringComparer.Ordinal), YearProofs.OfTwoMonths.Select(p => p.Invariant).Distinct().Order(StringComparer.Ordinal));
     }
 
