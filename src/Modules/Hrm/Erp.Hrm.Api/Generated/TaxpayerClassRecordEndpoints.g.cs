@@ -56,8 +56,8 @@ internal static class TaxpayerClassRecordEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/hrm/taxpayer-class-records").WithTags(Resource);
-        group.MapGet("/", ListAsync).WithName("hrm.taxpayer_class_records.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.taxpayer_class_records.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.taxpayer_class_records.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.taxpayer_class_records.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
+        group.MapGet("/", ListAsync).WithName("hrm.taxpayer_class_records.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.taxpayer_class_records.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
+        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.taxpayer_class_records.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.taxpayer_class_records.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] TaxpayerClassRecordListQuery query, global::Erp.Hrm.Application.Generated.ITaxpayerClassRecordRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>

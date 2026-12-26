@@ -163,5 +163,7 @@
   "imp.emp.col.required": "ضروری",
   "imp.emp.col.example": "مثال",
   "imp.emp.yes": "ہاں",
-  "imp.emp.no": "نہیں"
+  "imp.emp.no": "نہیں",
+  "chg.timeline.payGroup": "ایک پے گروپ",
+  "imp.emp.rule.payGroup": "کالم pay_group اختیاری ہے۔ پے گروپ کے بغیر پے رول کسی ملازم کو ادائیگی نہیں کرے گا جب تک ملازم کے صفحے پر کوئی منتخب نہ ہو۔"
 }

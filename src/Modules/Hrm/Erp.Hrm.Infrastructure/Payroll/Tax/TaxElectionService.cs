@@ -768,9 +768,12 @@ internal sealed class TaxpayerClassEvaluator(HrmDbContext db, IPolicyResolver po
 /// personal fields of one (S1.84a, R-2280; sensitive: downloads are in the
 /// access log); a holder of the record permission in scope adds them. The employee does not file their own here (payroll records the written election).
 /// </summary>
-internal sealed class TaxElectionFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ICallerAccess caller) : IAttachmentOwner
+internal sealed class TaxElectionFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ICallerAccess caller) : IAttachmentOwner, IDeviceGatedAttachmentOwner
 {
     public string OwnerType => TaxElections.OwnerType;
+
+    /// <summary>The proof of an election states the income of earlier years (S1.76b, FR-HRM-MSEC-09, R-2318).</summary>
+    public string DeviceFunction => "hrm.payslip.view";
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

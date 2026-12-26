@@ -165,9 +165,9 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
     /// Asks for the calculation (FR-XM-26: the lock first; 202 with the job runs of its lanes), runs the job <c>hrm.payroll_calculate</c> through a worker
     /// over this customer until nothing is left (S1.35b), and answers the run's summary.
     /// </summary>
-    private async Task<JsonElement> CalculateAsync(Guid user, Guid run, bool acceptOpenItems = true)
+    private async Task<JsonElement> CalculateAsync(Guid user, Guid run, bool acceptOpenItems = true, string? reason = null)
     {
-        var answer = await _h.PostAsync(user, $"{Runs}/{run}/calculate", new { acceptOpenItems }, Ct);
+        var answer = await _h.PostAsync(user, $"{Runs}/{run}/calculate", new { acceptOpenItems, reason }, Ct);
         Assert.True(answer.Status == HttpStatusCode.Accepted, answer.Body);
         await RunJobsAsync(run);
         var summary = await _h.GetAsync(user, $"{Runs}/{run}/summary", Ct);
@@ -231,7 +231,15 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_run_employees where pay_run_id = $1", Ct, run));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.attendance_periods where pay_period_id = $1 and status = 'locked'", Ct, rig.Period.Id));
 
-        var calculated = await CalculateAsync(rig.Manager, run);
+        // S1.86b (R-2420): why it is locked all the same is kept with the lock, never in the run's log; a reason that is too long is refused and nothing is locked.
+        var tooLong = await _h.PostAsync(rig.Manager, $"{Runs}/{run}/calculate", new { acceptOpenItems = true, reason = new string('x', 1001) }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.Status);
+        Assert.Equal("errors.hrm.attendance.lock.reason_too_long", tooLong.Json.GetProperty("errors").GetProperty("reason")[0].GetString());
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.attendance_periods where pay_period_id = $1 and status = 'locked'", Ct, rig.Period.Id));
+
+        var calculated = await CalculateAsync(rig.Manager, run, reason: "  First month without a clock ");
+        Assert.Equal("First month without a clock", await _h.ScalarAsync<string>("select lock_reason from hrm.attendance_periods where pay_period_id = $1", Ct, rig.Period.Id));
+        Assert.DoesNotContain("without a clock", await _h.ScalarAsync<string>("select stage_log::text from hrm.pay_runs where id = $1", Ct, run), StringComparison.Ordinal);
         Assert.Equal("calculated", calculated.GetProperty("status").GetString());
         Assert.Equal(2, calculated.GetProperty("calculation").GetProperty("calculated").GetInt32());
         Assert.False(calculated.TryGetProperty("incomplete", out _));

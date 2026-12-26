@@ -342,7 +342,7 @@ internal sealed class PayrollReportService(
         var withResult = await rows.CountAsync(x => x.HasResult, ct).ConfigureAwait(false);
         var nets = await visible.GroupBy(_ => 1).Select(g => new { Paid = g.Count(r => r.Net > 0m), NotPaid = g.Count(r => r.Net <= 0m) }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var totals = new ReportHeadcountTotals(byStatus.Values.Sum(), withResult, nets?.Paid ?? 0, nets?.NotPaid ?? 0, byStatus);
-        var body = PayrollReportRules.Headcount([.. page.Select(x => new ReportRunEmployee(x.EmploymentId, x.EmployeeNo, x.Status, x.HasResult, x.ValidationFlags))], totals);
+        var body = PayrollReportRules.Headcount([.. page.Select(x => new ReportRunEmployee(x.EmploymentId, x.EmployeeNo, x.Status, x.HasResult, PayFlags.WithoutMonths(x.ValidationFlags)))], totals);
         return new Built(body, totals.InRun, hidden);
     }
 

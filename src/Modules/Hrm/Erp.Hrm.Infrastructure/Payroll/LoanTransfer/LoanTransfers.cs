@@ -207,6 +207,10 @@ internal static class LoanTransfers
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Whether the first company's payroll of the last day is final (<see cref="PayrollDoneAsync"/>), for whatever else waits for it: the leave of the last month worked (R-2550).</summary>
+    public static async Task<bool> PayrollFinalAsync(HrmDbContext db, Guid employmentId, DateOnly lastDay, CancellationToken ct) =>
+        await PayrollDoneAsync(db, employmentId, await GroupAsync(db, employmentId, lastDay, ct).ConfigureAwait(false), lastDay, ct).ConfigureAwait(false);
+
     /// <summary>
     /// Whether the first company has recovered what it still could: its run of the period that holds the last day is locked, or no run holds the person and the period is closed.
     /// Without a pay group or a period on that day there is nothing to wait for.

@@ -66,9 +66,12 @@ internal sealed class PaymentFiles(HrmDbContext db, IFieldEncryptorProvider keys
 }
 
 /// <summary>Files of a payment batch (owner type <c>hrm.payment_batches</c>): the bank file. Whoever may download the bank file reads it again; only the payment service adds it.</summary>
-internal sealed class PaymentFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, PaymentFiles files) : IAttachmentOwner
+internal sealed class PaymentFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, PaymentFiles files) : IAttachmentOwner, IDeviceGatedAttachmentOwner
 {
     public string OwnerType => PaymentEvents.OwnerType;
+
+    /// <summary>A bank file states what every person in it is paid (S1.76b, FR-HRM-MSEC-09, R-2318).</summary>
+    public string DeviceFunction => "hrm.payslip.view";
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

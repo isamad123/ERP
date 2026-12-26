@@ -61,7 +61,7 @@ public static class CompensationEndpoints
         Tag(app.MapPut("/api/hrm/comp/benefit-plans/{id:guid}", async (Guid id, BenefitPlanRequest body, IBenefitService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.UpdatePlanAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.benefit_plans", CompensationPermissions.PlansUpdate);
         Tag(app.MapGet("/api/hrm/comp/benefit-enrollments", async ([FromQuery] Guid companyId, [FromQuery] Guid? employmentId, [FromQuery] Guid? planId, [FromQuery] DateOnly? asOf, IBenefitService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.EnrollmentsAsync(companyId, employmentId, planId, asOf, ct).ConfigureAwait(false))), "catalog", "hrm.benefit_enrollments", CompensationPermissions.EnrollmentsRead);
+            PersonEndpoints.Answer(await s.EnrollmentsAsync(companyId, employmentId, planId, asOf, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.benefit_enrollments", CompensationPermissions.EnrollmentsRead);
         Tag(app.MapPost("/api/hrm/comp/benefit-enrollments", async (BenefitEnrollmentRequest body, IBenefitService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.EnrollAsync(body, ct).ConfigureAwait(false))), "create", "hrm.benefit_enrollments", CompensationPermissions.EnrollmentsCreate);
         Tag(app.MapPost("/api/hrm/comp/benefit-enrollments/{id:guid}/change", async (Guid id, BenefitEnrollmentRequest body, IBenefitService s, CancellationToken ct) =>
@@ -69,7 +69,7 @@ public static class CompensationEndpoints
         Tag(app.MapPost("/api/hrm/comp/benefit-enrollments/{id:guid}/end", async (Guid id, BenefitEnrollmentEnd body, IBenefitService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.EndEnrollmentAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.benefit_enrollments", CompensationPermissions.EnrollmentsUpdate);
         Tag(app.MapGet("/api/hrm/comp/benefit-claims", async ([FromQuery] Guid companyId, [FromQuery] Guid? employmentId, [FromQuery] string? status, IBenefitService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ClaimsAsync(companyId, employmentId, status, ct).ConfigureAwait(false))), "catalog", "hrm.benefit_claims", CompensationPermissions.ClaimsRead);
+            PersonEndpoints.Answer(await s.ClaimsAsync(companyId, employmentId, status, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.benefit_claims", CompensationPermissions.ClaimsRead);
         Tag(app.MapPost("/api/hrm/comp/benefit-claims", async (BenefitClaimRequest body, IBenefitService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SubmitClaimAsync(body, ct).ConfigureAwait(false))), "create", "hrm.benefit_claims", CompensationPermissions.ClaimsCreate);
         Tag(app.MapPost("/api/hrm/comp/benefit-claims/{id:guid}/decide", async (Guid id, BenefitClaimDecision body, IBenefitService s, CancellationToken ct) =>

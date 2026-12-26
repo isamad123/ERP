@@ -2957,9 +2957,10 @@
         "max": 129600
       },
       "layers": [
-        "tenant"
+        "tenant",
+        "role"
       ],
-      "roleRule": null,
+      "roleRule": "lowest",
       "tightenOnly": false,
       "selfService": false,
       "visible": true,
@@ -2975,8 +2976,8 @@
         "ur": "فون کتنے منٹ غیر استعمال رہ سکتا ہے، اس کے بعد سیشن ختم ہو جاتا ہے اور شخص دوبارہ سائن ان کرتا ہے"
       },
       "help": {
-        "en": "The phone renews its session while the app is used; after this many minutes without any renewal the session ends. 10080 minutes is a week.",
-        "ur": "ایپ استعمال ہوتے وقت فون اپنا سیشن تازہ کرتا ہے؛ اتنے منٹ کوئی تجدید نہ ہو تو سیشن ختم ہو جاتا ہے۔ 10080 منٹ ایک ہفتہ ہے۔"
+        "en": "The phone renews its session while the app is used; after this many minutes without any renewal the session ends. 10080 minutes is a week. A role can have its own number for the people who hold it; the lowest number of a person's roles applies.",
+        "ur": "ایپ استعمال ہوتے وقت فون اپنا سیشن تازہ کرتا ہے؛ اتنے منٹ کوئی تجدید نہ ہو تو سیشن ختم ہو جاتا ہے۔ 10080 منٹ ایک ہفتہ ہے۔ کوئی کردار اپنے حاملین کے لیے الگ عدد رکھ سکتا ہے؛ شخص کے کرداروں میں سب سے چھوٹا عدد لاگو ہوتا ہے۔"
       }
     },
     {
@@ -2989,9 +2990,10 @@
         "max": 525600
       },
       "layers": [
-        "tenant"
+        "tenant",
+        "role"
       ],
-      "roleRule": null,
+      "roleRule": "lowest",
       "tightenOnly": false,
       "selfService": false,
       "visible": true,
@@ -3007,8 +3009,8 @@
         "ur": "سائن ان کے کتنے منٹ بعد فون کا سیشن ختم ہو جاتا ہے، چاہے وہ استعمال میں ہو"
       },
       "help": {
-        "en": "The person signs in again with the password (and second factor) after this time. 43200 minutes is 30 days.",
-        "ur": "اس مدت کے بعد شخص پاس ورڈ (اور دوسرے مرحلے) سے دوبارہ سائن ان کرتا ہے۔ 43200 منٹ 30 دن ہیں۔"
+        "en": "The person signs in again with the password (and second factor) after this time. 43200 minutes is 30 days. A role can have its own number for the people who hold it; the lowest number of a person's roles applies.",
+        "ur": "اس مدت کے بعد شخص پاس ورڈ (اور دوسرے مرحلے) سے دوبارہ سائن ان کرتا ہے۔ 43200 منٹ 30 دن ہیں۔ کوئی کردار اپنے حاملین کے لیے الگ عدد رکھ سکتا ہے؛ شخص کے کرداروں میں سب سے چھوٹا عدد لاگو ہوتا ہے۔"
       }
     },
     {
@@ -3021,9 +3023,10 @@
         "max": 240
       },
       "layers": [
-        "tenant"
+        "tenant",
+        "role"
       ],
-      "roleRule": null,
+      "roleRule": "lowest",
       "tightenOnly": false,
       "selfService": false,
       "visible": true,
@@ -3039,8 +3042,8 @@
         "ur": "استعمال کے بغیر کتنے منٹ بعد ایپ اپنی اسکرین بند کر دیتی ہے؛ کھولنے کے لیے فون کا اپنا قفل یا پاس ورڈ درکار ہے"
       },
       "help": {
-        "en": "The lock is applied by the app. Unlocking only reopens a session the server already signed in; the server keeps no fingerprint or face data.",
-        "ur": "قفل ایپ لگاتی ہے۔ کھولنے سے صرف وہ سیشن دوبارہ کھلتا ہے جو سرور پہلے سائن ان کر چکا؛ سرور انگلی کے نشان یا چہرے کا کوئی ڈیٹا نہیں رکھتا۔"
+        "en": "The lock is applied by the app. Unlocking only reopens a session the server already signed in; the server keeps no fingerprint or face data. A role can have its own number for the people who hold it; the lowest number of a person's roles applies.",
+        "ur": "قفل ایپ لگاتی ہے۔ کھولنے سے صرف وہ سیشن دوبارہ کھلتا ہے جو سرور پہلے سائن ان کر چکا؛ سرور انگلی کے نشان یا چہرے کا کوئی ڈیٹا نہیں رکھتا۔ کوئی کردار اپنے حاملین کے لیے الگ عدد رکھ سکتا ہے؛ شخص کے کرداروں میں سب سے چھوٹا عدد لاگو ہوتا ہے۔"
       }
     },
     {

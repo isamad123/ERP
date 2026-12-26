@@ -56,7 +56,7 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
 2. As root: `deploy/install.sh --profile onprem --env /etc/erp/erp.env --generate-keys yes --start yes`
    It checks every file against the manifest, creates the control-plane database and its owner login, runs `migrate`, registers the database server and the vendor's
    entitlement (and pack) keys, creates the hosts' least-privilege control-plane logins (`erp_cp_api` in `cp_api`, `erp_cp_worker` in `cp_worker` (R-578) and `erp_cp_console` in `cp_console`: SaaS for the console's customer actions, on premises for the licence upload and the consented online steps, R-1379), writes `api.env`,
-   `worker.env`, `migrator.env` (values single-quoted, mode 600) and the systemd units into the state folder, creates the service user (`ERP_SERVICE_USER`,
+   `worker.env`, `migrator.env` (values single-quoted, mode 600; a value for the first two that holds a single quote is refused before anything is changed, the administrator's name may hold one, R-2501) and the systemd units into the state folder, creates the service user (`ERP_SERVICE_USER`,
    default `erp`) and gives it the state, secret, file and backup folders, and with `--start yes` starts both hosts as that user and waits for `/health`.
    Passwords never appear on a command line. The hosts are started as the systemd units start them, with the settings of their own file and nothing of this script's environment (R-2406). An installation that has a key store never gets a
    new `ERP_SECRETS_KEY` or `ERP_BACKUP_KEY`: when one is missing in the settings file, the script stops. Only the migrator keeps the control-plane owner login; the worker uses `erp_cp_worker` (R-578).
@@ -73,6 +73,18 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
 5. `deploy/smoke.sh --url http://127.0.0.1:5080 --console <console host> --customer <customer host>` must report `0 check(s) failed`.
 6. Work through `docs/release/go-live-checklist-1.md`.
 
+## The proxy in front (S1.76b, R-2311)
+The product counts failed sign-ins, careers and report calls and phone set-ups **per caller address**, and tests API keys against their allowed addresses. Behind a proxy it learns the caller's address from the header
+`X-Forwarded-For`, and only from a proxy it was told to trust.
+- The API listens only on its own machine (`ERP_API_URLS=http://127.0.0.1:…`, the default): the installer trusts the proxy on that machine by itself, also when others are named. The installer prints the list it trusts.
+- **Every** proxy or load balancer on another machine goes in `ERP_TRUSTED_PROXIES`, addresses or ranges with commas. The installer warns when it finds none at all; it cannot see one you forgot, and then all callers count
+  as that proxy's one address. Name exact addresses of your own proxies: anything named can claim any address.
+- Several proxies in a row work when each is named: the product follows `X-Forwarded-For` from its end for as long as the sender is a named proxy, and takes the first address that is not.
+- **The outermost proxy must write the header itself.** nginx passes on what the caller sent unless told otherwise, and then every caller chooses their own address. In nginx, on the outermost proxy:
+  `proxy_set_header X-Forwarded-For $remote_addr;` and on each one behind it `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`
+- **Check it, both parts:** (1) one wrong sign-in from outside; the sign-in log (Audit) shows the caller's address, not a proxy's. (2) the same with a made-up header; the log must show the real address again, never `198.51.100.99`:
+  `curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: 198.51.100.99' -H 'Content-Type: application/json' -d '{"login":"go-live-check","password":"wrong"}' https://<customer host>/api/iam/auth/sign-in`
+
 ## The install test
 `build/release/test/install-test.sh --archive <archive> --profile onprem|saas --pg-host ... --pg-port ... --pg-admin-user ... --pg-admin-password ...`
 on a **new** PostgreSQL server: checks `SHA256SUMS`, unpacks, plays the vendor (a test entitlement key and signed entitlement) and the first platform admin
@@ -87,7 +99,7 @@ Always: **the databases first, the hosts after.** The old hosts work on an upgra
 2. Stop the hosts. Run the new release's `deploy/install.sh --profile onprem --env /etc/erp/erp.env --generate-keys yes --start no` with the settings file of the first installation:
    it upgrades the control plane and the customer, and writes the settings files and units for the new folder. A large customer needs a time window
    (`docs/performance/release-1.0-load-report.md`, upgrade note).
-3. Read the lines `REVIEW role` and `WARNING` it prints, copy the units, start the hosts, run `deploy/smoke.sh`.
+3. Read the lines `REVIEW role`, `REVIEW import template` and `WARNING` it prints, copy the units, start the hosts, run `deploy/smoke.sh`.
 4. If it went wrong, first read the reason `install.sh` printed: with the cause removed, the same command goes on where it stopped. A failed upgrade leaves the customer closed (503, maintenance). To go back instead:
    `tenant-backup-restore.md`, "When a customer must go back to a backup", with the old folder and the copied settings files; the script comes from the **new** folder. Keep both until the customer has worked for some days.
 

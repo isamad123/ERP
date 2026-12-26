@@ -65,6 +65,8 @@
   "imp.validated.good.body": "{count} rows passed every check. Nothing has been saved yet.",
   "imp.validated.bad": "{count} rows have problems",
   "imp.validated.bad.body": "Download the error file, fix those rows in your spreadsheet and upload it again. Rows with problems are never saved.",
+  "imp.unread": "Some columns of the file are not read",
+  "imp.unread.body": "The template does not read {columns}, so nothing from there is taken over. Add the column to the template and upload the file again, or go on without it.",
   "imp.failed": "The import failed",
   "imp.failed.body": "The import stopped. Check the problems below or ask your administrator for the job log.",
   "imp.validate": "Check the file",

@@ -44,6 +44,7 @@
   "errors.hrm.employment.after_end": "The employment ends before this date, so nothing can change from it.",
   "errors.hrm.employment.already_confirmed": "This employment is already confirmed. Correct the confirmation instead.",
   "errors.hrm.employment.already_employed": "This person already has a current main employment.",
+  "errors.hrm.employment.too_many_ids": "Ask for at most 100 employees by their identifiers at a time.",
   "errors.hrm.employment.before_joining": "A change cannot take effect before the joining date.",
   "errors.hrm.employment.confirmation_before_joining": "The confirmation date cannot be before the joining date.",
   "errors.hrm.employment.confirmation_before_new_joining": "The confirmation date would be before the joining date. Correct the confirmation first.",
