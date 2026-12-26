@@ -533,6 +533,7 @@
   "fields.hrm.bulk_update_items.message": "Message",
   "fields.hrm.bulk_update_items.new_value": "New value",
   "fields.hrm.bulk_update_items.old_value": "Old value",
+  "fields.hrm.bulk_update_items.possible_from": "Possible from",
   "fields.hrm.bulk_update_items.replaced_at": "Replaced at",
   "fields.hrm.bulk_update_items.replaced_value": "Replaced value",
   "fields.hrm.bulk_update_items.rollback_event_id": "Rollback event",

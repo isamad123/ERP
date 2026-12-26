@@ -511,6 +511,7 @@ export interface BulkUpdateItem
     rollbackEventId: string | null;
     replacedValue: string | null;
     replacedAt: string | null;
+    possibleFrom: string | null;
     status: 'planned' | 'unchanged' | 'blocked' | 'applied' | 'failed' | 'rolled_back' | 'changed_since' | 'rollback_failed';
     createdAt: string;
     createdBy: string;

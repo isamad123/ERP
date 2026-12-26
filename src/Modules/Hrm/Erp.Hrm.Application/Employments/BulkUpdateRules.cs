@@ -30,7 +30,7 @@ public sealed class BulkSelection
     public BulkFilter? Filter { get; init; }
 }
 
-/// <summary>The filter of a selection by the assignment in force on the effective date; every part given must match.</summary>
+/// <summary>The filter of a selection by the assignment in force on the effective date (of whoever joins later: on the joining day, R-2633); every part given must match.</summary>
 public sealed class BulkFilter
 {
     public Guid? OrgUnitId { get; init; }
@@ -47,7 +47,7 @@ public sealed class BulkFilter
 
     public string? EmployeeType { get; init; }
 
-    /// <summary>S1.87b (R-2591): only people without a pay group on the effective date; whoever joins later without one is listed as blocked, never left out silently.</summary>
+    /// <summary>S1.87b (R-2591): only people without a pay group on the effective date, or on the joining day of whoever joins later (listed as blocked, never left out silently).</summary>
     public bool? WithoutPayGroup { get; init; }
 }
 
@@ -108,6 +108,7 @@ public static class BulkUpdateRules
     public const string ItemNoAssignment = "errors.hrm.bulk.item_no_assignment";
     public const string ItemWaitingApproval = "errors.hrm.bulk.item_waiting_approval";
     public const string ChangedSinceMessage = "errors.hrm.bulk.changed_since";
+    public const string ChangedSinceDraft = "errors.hrm.bulk.changed_since_draft";
     public const string NoOldValue = "errors.hrm.bulk.no_old_value";
     public const string PayGroupNotFound = "errors.hrm.pay.group_not_found";
     public const string RollbackBeforeEffective = "errors.hrm.bulk.rollback_before_effective";

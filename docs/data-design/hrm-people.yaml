@@ -615,12 +615,13 @@
     - [rollback_event_id, uuid, opt, "the corrective employment event"]
     - [replaced_value, text, opt, "the value in force on the effective date just before the change was written (what a rollback puts back; review S1.73a M2); empty when the field was empty"]
     - [replaced_at, ts, opt, "when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value)"]
+    - [possible_from, date, opt, "the first day the change is possible, when the message says that payroll of another pay group already covers the days asked for (R-2632)"]
   unique: [[bulk_update_id, employment_id]]
   indexes: [[employment_id]]
   scope: {company: company_id, employment: employment_id}
   api_actions: [read]
   reqs: [EMP-12]
-  added_in: {table: S1.73a, S1.73a-r1: [replaced_value, replaced_at]}
+  added_in: {table: S1.73a, S1.73a-r1: [replaced_value, replaced_at], S1.87b: [possible_from]}
 
 # S1.73a instalment 2 (CR-149; FR-HRM-POS-05, R-959; data design D-35): the restructure tool. A restructure is a draft of steps over positions and the people in them (move a position to
 # another unit or reporting line, merge a position into another, split a position into parts, reassign people to a position) with an impact view (strength before and after, reporting

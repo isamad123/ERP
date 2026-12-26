@@ -4,9 +4,21 @@
 -- </auto-generated>
 -- Data design changes of slice S1.87b (expand only; earlier migrations are frozen)
 
+alter table hrm.bulk_update_items add column if not exists possible_from date;
 alter table hrm.bulk_updates drop constraint if exists ck_bulk_updates_field_code;
 alter table hrm.bulk_updates add constraint ck_bulk_updates_field_code check (field_code in ('org_unit_id', 'branch_id', 'location_id', 'position_id', 'grade_id', 'title', 'manager_employment_id', 'work_schedule', 'fte', 'pay_group_id'));
 
+comment on table hrm.bulk_update_items is 'One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12). Requirements: EMP-12. Source: hrm-people.yaml.';
+comment on column hrm.bulk_update_items.bulk_update_id is 'fk hrm.bulk_updates';
+comment on column hrm.bulk_update_items.employment_id is 'fk hrm.employments';
+comment on column hrm.bulk_update_items.old_value is 'the value on the effective date, as text';
+comment on column hrm.bulk_update_items.new_value is 'the value after, as text; empty when cleared';
+comment on column hrm.bulk_update_items.message is 'the localization key of why an item is blocked or failed';
+comment on column hrm.bulk_update_items.event_id is 'the employment event written for the change';
+comment on column hrm.bulk_update_items.rollback_event_id is 'the corrective employment event';
+comment on column hrm.bulk_update_items.replaced_value is 'the value in force on the effective date just before the change was written (what a rollback puts back; review S1.73a M2); empty when the field was empty';
+comment on column hrm.bulk_update_items.replaced_at is 'when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value)';
+comment on column hrm.bulk_update_items.possible_from is 'the first day the change is possible, when the message says that payroll of another pay group already covers the days asked for (R-2632)';
 comment on table hrm.bulk_updates is 'A bulk update of one assignment or job field across a selected set of employees: what, from when, for whom, its status and counts (FR-HRM-EMP-12). Requirements: EMP-12. Source: hrm-people.yaml.';
 comment on column hrm.bulk_updates.field_code is 'the one field changed (the assignment and job fields the employment event catalogue allows; never pay, statutory or personal fields)';
 comment on column hrm.bulk_updates.new_value is 'the new value as text: an id, a title, a schedule or a decimal; the empty text when the field is cleared';

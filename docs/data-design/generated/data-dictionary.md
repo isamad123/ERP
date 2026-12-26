@@ -2290,6 +2290,7 @@ One person of a bulk update: the old and the new value, what happened and the em
 | row_version | bigint | no | 1 |  |
 | replaced_value | text | yes |  | the value in force on the effective date just before the change was written (what a rollback puts back; review S1.73a M2); empty when the field was empty |
 | replaced_at | timestamp with time zone | yes |  | when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value) |
+| possible_from | date | yes |  | the first day the change is possible, when the message says that payroll of another pay group already covers the days asked for (R-2632) |
 
 Constraints:
 
