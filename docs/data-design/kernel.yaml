@@ -638,6 +638,9 @@
 - table: org.org_unit_links
   purpose: "Parent of each unit per hierarchy, effective-dated"
   traits: [std, eff]
+  # S1.84b (R-2294): a place in a hierarchy belongs to the company of its unit; without this a company administrator of one company changed another company's hierarchy by the generated writes
+  # (the move of a unit has always asked for the company).
+  scope: {via: unit_id}
   eff_key: [hierarchy_id, unit_id]
   columns:
     - [hierarchy_id, uuid, req, fk org.org_hierarchies]
@@ -650,6 +653,8 @@
 - table: org.fiscal_calendars
   purpose: "A legal entity's fiscal calendar: pattern, first month and adjustment periods (FR-KRN-ORG-05; slice S1.74c-r1)"
   traits: [std, co, name]
+  # S1.84b (R-2294): a role limited to one company reads that company's calendars and periods.
+  scope: {company: company_id}
   added_in: S1.74c-r1
   columns:
     - [pattern, "enum(monthly,four_four_five,four_five_four,five_four_four,thirteen_periods)", req]
@@ -663,6 +668,7 @@
 - table: org.fiscal_periods
   purpose: "One period of a fiscal year with its status (FR-KRN-ORG-05; slice S1.74c-r1)"
   traits: [std, co]
+  scope: {company: company_id}
   added_in: S1.74c-r1
   status: [future, open, soft_closed, closed]
   columns:
@@ -1102,6 +1108,8 @@
 
 - table: cfg.numbering_voids
   traits: [app]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: scheme_id}
   columns:
     - [scheme_id, uuid, req, fk cfg.numbering_schemes]
     - [number, text, req]
@@ -1263,6 +1271,8 @@
 
 - table: wf.workflow_history
   traits: [app]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: instance_id}
   columns:
     - [instance_id, uuid, req, fk wf.workflow_instances]
     - [task_id, uuid, opt, fk wf.workflow_tasks]
@@ -1485,6 +1495,8 @@
 
 - table: doc.template_versions
   traits: [std]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: template_id}
   status: [draft, active, retired]
   columns:
     - [template_id, uuid, req, fk doc.templates]
@@ -1727,6 +1739,8 @@
 
 - table: itg.import_batch_errors
   traits: [app]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: batch_id}
   columns:
     - [batch_id, uuid, req, fk itg.import_batches]
     - [row_no, int, req]
@@ -1747,6 +1761,8 @@
 - table: itg.import_batch_rows
   purpose: Records created or updated by each row of an import batch (rollback check, FR-KRN-INT-03)
   traits: [app]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: batch_id}
   columns:
     - [batch_id, uuid, req, fk itg.import_batches]
     - [row_no, int, req]
@@ -1895,6 +1911,8 @@
 - table: itg.report_schedules
   purpose: "Scheduled delivery of an export to named people (S1.74b2, FR-ADM-OPS-10)"
   traits: [std, co]
+  # S1.84b (R-2294): a role limited to one company reads that company's schedules and runs.
+  scope: {company: company_id}
   added_in: S1.74b-r1
   status: [active, paused]
   columns:
@@ -1921,6 +1939,8 @@
 - table: itg.report_schedule_runs
   purpose: "One scheduled export for one recipient: the export made, the notice sent, or why it failed (S1.74b2)"
   traits: [std]
+  # S1.84b (R-2294): a role limited to one company reads that company's schedules and runs.
+  scope: {via: schedule_id}
   added_in: S1.74b-r1
   status: [queued, delivered, failed]
   columns:

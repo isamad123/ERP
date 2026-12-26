@@ -90,6 +90,8 @@
 - table: hrm.pay_component_versions
   purpose: "Calculation definition of a component, effective-dated; runs record the version used"
   traits: [std, eff]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: component_id}
   eff_key: [component_id]
   columns:
     - [component_id, uuid, req, fk hrm.pay_components]
@@ -119,6 +121,8 @@
 
 - table: hrm.salary_structure_components
   traits: [std, eff]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: structure_id}
   eff_key: [structure_id, component_id]
   columns:
     - [structure_id, uuid, req, fk hrm.salary_structures]
@@ -190,6 +194,8 @@
 
 - table: hrm.statutory_table_rows
   traits: [std]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: table_id}
   columns:
     - [table_id, uuid, req, fk hrm.statutory_tables]
     - [seq, int, req]

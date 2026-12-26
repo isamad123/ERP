@@ -27,7 +27,8 @@ public static class SalaryStructureComponentAccess
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Hrm.Domain.Generated.SalaryStructureComponent> Scope { get; } = new(
         "hrm.salary_structure_components",
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.SalaryStructureComponent, global::System.Guid?>>>(),
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.SalaryStructureComponent, string?>>>());
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Hrm.Domain.Generated.SalaryStructureComponent, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Hrm.Domain.Generated.SalaryStructureComponent, global::Erp.Hrm.Domain.Generated.SalaryStructure>(e => e.StructureId, global::Erp.Hrm.Application.Generated.SalaryStructureAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("hrm.salary_structure_components",
     [

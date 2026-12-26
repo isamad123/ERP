@@ -21,6 +21,8 @@
 
 - table: hrm.form_versions
   traits: [std]
+  # S1.84b (R-2294): the rows belong to the company of their parent; without this a role limited to one company read every company's rows by id and in the history.
+  scope: {via: form_id}
   status: [draft, active, retired]
   columns:
     - [form_id, uuid, req, fk hrm.form_definitions]

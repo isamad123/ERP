@@ -35,7 +35,8 @@ public static class ReportScheduleRunAccess
     public static global::Erp.BuildingBlocks.Application.Security.ScopeTarget<global::Erp.Kernel.Domain.Generated.Itg.ReportScheduleRun> Scope { get; } = new(
         "itg.report_schedule_runs",
         new global::System.Collections.Generic.Dictionary<global::Erp.BuildingBlocks.Application.Security.ScopeDimension, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Itg.ReportScheduleRun, global::System.Guid?>>>(),
-        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Itg.ReportScheduleRun, string?>>>());
+        new global::System.Collections.Generic.Dictionary<string, global::System.Linq.Expressions.Expression<global::System.Func<global::Erp.Kernel.Domain.Generated.Itg.ReportScheduleRun, string?>>>(),
+        new global::Erp.BuildingBlocks.Application.Security.ScopeVia<global::Erp.Kernel.Domain.Generated.Itg.ReportScheduleRun, global::Erp.Kernel.Domain.Generated.Itg.ReportSchedule>(e => e.ScheduleId, global::Erp.Kernel.Application.Generated.Itg.ReportScheduleAccess.Scope));
 
     public static global::Erp.BuildingBlocks.Application.Security.FieldCatalog Fields { get; } = new("itg.report_schedule_runs",
     [
