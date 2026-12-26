@@ -57,6 +57,15 @@ internal static class RecordFileRules
     /// <summary>Receipts somebody marked sensitive; an ordinary receipt is a paper of the company's spending.</summary>
     public static FieldCatalog ExpenseClaims { get; } = Of(ExpenseClaimAccess.Fields, Files, Personal);
 
+    /// <summary>Every record above, for the comparison of roles (S1.84b, R-2291). After the entries: static members are made in their order.</summary>
+    public static IReadOnlyList<FieldCatalog> All { get; } =
+    [
+        BenefitClaims, LeaveRequests, AttendanceExceptions, RegularizationRequests, DutyRequests, TaxDeclarations,
+        TaxElections, PreviousEmployerIncome, StatutoryReturns, Checklists, Goals, LearningRecords,
+        IdCards, PersonPhotos, Applications, Assessments, ReferenceChecks, ParallelRuns,
+        ExpenseClaims,
+    ];
+
     /// <summary>
     /// Whether the roles granting <c>resource.action</c> whose data scope (<paramref name="scope"/>) covers the row show the record's files. The caller has checked the permission and
     /// the scope; a row no such role covers is closed.

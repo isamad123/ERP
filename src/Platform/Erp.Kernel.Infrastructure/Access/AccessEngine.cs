@@ -96,6 +96,9 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
     public async ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken) =>
         (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).CoversReach(permission, companyId, scopeKind, scopeDefinition);
 
+    public async ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, IReadOnlyCollection<FieldReach> fields, CancellationToken cancellationToken) =>
+        (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).CoversReach(permission, companyId, scopeKind, scopeDefinition, fields);
+
     /// <summary>Every permission the user holds today (for "cannot grant what you do not hold").</summary>
     public async Task<IReadOnlySet<string>> PermissionsAsync(CancellationToken cancellationToken)
     {

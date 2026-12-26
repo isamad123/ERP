@@ -224,6 +224,34 @@ internal static class AccessDb
         return scopes;
     }
 
+    /// <summary>A role's field rules (slice S1.84b), without its permissions and scopes: enough to ask how openly it shows a field.</summary>
+    public static async Task<RoleRules> RoleFieldRulesAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid roleId, CancellationToken ct)
+    {
+        await using var command = IdentityDb.Command(c, tx, "select resource_type, field_key, access from iam.field_policies where role_id = $1", roleId);
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var rules = new RoleRules();
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            rules.Fields[(reader.GetString(0), reader.GetString(1))] = AccessSnapshot.ParseLevel(reader.GetString(2));
+        }
+
+        return rules;
+    }
+
+    /// <summary>The custom fields any role has a rule for: one role's rule for a field can differ from another's rule for all custom fields (slice S1.84b).</summary>
+    public static async Task<ILookup<string, string>> CustomFieldRulesAsync(NpgsqlConnection c, NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        await using var command = IdentityDb.Command(c, tx, "select distinct resource_type, field_key from iam.field_policies where field_key like 'custom.%'");
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var keys = new List<(string Resource, string Key)>();
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            keys.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        return keys.ToLookup(k => k.Resource, k => k.Key, StringComparer.Ordinal);
+    }
+
     /// <summary>True when the role holds a (not retired) permission flagged sensitive: a privileged role (Q10).</summary>
     public static async Task<bool> IsSensitiveRoleAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid roleId, CancellationToken ct) =>
         await IdentityDb.ScalarAsync<bool>(c, tx, """

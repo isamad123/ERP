@@ -467,13 +467,21 @@ public sealed record ResourceAccess(
     Func<IServiceProvider, Guid, CancellationToken, Task<FieldAccessMap?>>? ReadAccess = null);
 
 /// <summary>Every resource of the modules the host loads (registered by the host from each module's generated catalogue).</summary>
-public sealed class ResourceCatalog(IEnumerable<ResourceAccess> resources)
+/// <param name="resources">The resources with their generated fields.</param>
+/// <param name="handWritten">Fields a service made by hand beside them and asks field rules about (the files of a record, a sealed position); S1.84b, R-2291.</param>
+public sealed class ResourceCatalog(IEnumerable<ResourceAccess> resources, IEnumerable<FieldCatalog>? handWritten = null)
 {
+    private readonly ILookup<string, FieldCatalog> _handWritten = (handWritten ?? []).ToLookup(c => c.Resource, StringComparer.Ordinal);
+
     private readonly Dictionary<string, ResourceAccess> _byName = resources.ToDictionary(r => r.Resource, StringComparer.Ordinal);
 
     public IReadOnlyCollection<ResourceAccess> All => _byName.Values;
 
     public ResourceAccess? Find(string resource) => _byName.GetValueOrDefault(resource);
+
+    /// <summary>Every field some reader asks field rules about, generated and hand-written, for a resource the host may not know (then the hand-written ones only).</summary>
+    public IEnumerable<FieldInfo> FieldsOf(string resource) =>
+        (Find(resource)?.Fields.Fields ?? []).Concat(_handWritten[resource].SelectMany(c => c.Fields)).Distinct();
 }
 
 /// <summary>

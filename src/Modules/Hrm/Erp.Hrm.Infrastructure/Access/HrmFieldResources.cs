@@ -24,4 +24,11 @@ public static class HrmFieldResources
     [
         new(PayTraceResource, PayTrace, true, (sp, filter, limit, ct) => ScopePreviewQuery.RunAsync(sp.GetRequiredService<HrmDbContext>(), filter, PayResultAccess.Scope, limit, ct)),
     ];
+
+    /// <summary>
+    /// Every other field a service made by hand and asks field rules about (slice S1.84b, R-2291): giving or changing a role compares these too, so a role that shows the files of a
+    /// record, a sealed paper or a position is given only by somebody who sees them. A new one is added here (architecture test <c>HandWrittenFieldTests</c>).
+    /// </summary>
+    public static IReadOnlyList<FieldCatalog> HandWritten { get; } =
+        [.. Documents.RecordFileRules.All, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields, Trails.TrailViews.PositionFields];
 }

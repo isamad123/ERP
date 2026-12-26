@@ -247,7 +247,16 @@ public interface ICallerAccess
     /// records of the scope given (kind and definition as stored in <c>iam.data_scopes</c>; a null kind opens no record).
     /// </summary>
     ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// As the check above, and every field the role would show is shown to the caller at least as openly by an assignment that covers the same company and records
+    /// (slice S1.84b, R-2290, additive): what another role shows of other records, for example the caller's own, does not count.
+    /// </summary>
+    ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, IReadOnlyCollection<FieldReach> fields, CancellationToken cancellationToken);
 }
+
+/// <summary>A field of the permission's resource and how openly a role would show it (slice S1.84b, R-2290).</summary>
+public sealed record FieldReach(FieldInfo Field, FieldAccessLevel Level);
 
 /// <summary>One role through which the caller holds a permission, and the rows its own data scope covers (null: every row).</summary>
 public sealed record CallerRole<T>(string Code, Expression<Func<T, bool>>? Covers)

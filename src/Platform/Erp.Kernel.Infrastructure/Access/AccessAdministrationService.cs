@@ -110,7 +110,7 @@ public sealed partial class AccessAdministrationService(
 
             var copied = source is { } s ? await AccessDb.RolePermissionsAsync(c, tx, s, cancellationToken).ConfigureAwait(false) : [];
             if (source is { } copiedFrom
-                && !await CoversAsync(copied, await AccessDb.RoleScopesAsync(c, tx, copiedFrom, cancellationToken).ConfigureAwait(false), null, cancellationToken).ConfigureAwait(false))
+                && !await CoversAsync(null, copied, await GivesAsync(c, tx, copiedFrom, cancellationToken).ConfigureAwait(false), null, cancellationToken).ConfigureAwait(false))
             {
                 return AccessResult.Forbidden(CannotGrantUnheld);
             }
@@ -564,7 +564,9 @@ public sealed partial class AccessAdministrationService(
     /// "Nobody can grant what they do not hold" (spec 02 BR), applied to the requester and again to the approver: every
     /// permission the change grants must be held by the caller; a data scope can only be set for a resource the caller
     /// may read (for <c>*</c>: only by someone holding every permission of the role); a field rule can only open a field
-    /// as far as the caller's own access to it. Giving a role to a person or a group has the one exception of CR-210
+    /// as far as the caller's own access to it. "Holding" a permission means for the same companies and records (CR-210) and with
+    /// at least the same fields shown there (slice S1.84b, R-2290). A change of a role is judged for its requester again at the approval,
+    /// whose own access may have ended meanwhile (R-2292). Giving a role to a person or a group has the one exception of CR-210
     /// (<see cref="AdministratorMayGiveAsync"/>); <c>Unheld</c> says that the change needed it.
     /// </summary>
     private async Task<(AccessResult? Refused, bool Unheld)> CheckGrantsAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid requester, bool lockGate, CancellationToken ct)
@@ -574,35 +576,107 @@ public sealed partial class AccessAdministrationService(
             return await CheckGivenRolesAsync(c, tx, change, requester, lockGate, ct).ConfigureAwait(false);
         }
 
+        if (change.Kind is not (AccessChange.SetPermissions or AccessChange.SetDataScopes or AccessChange.SetFieldPolicies))
+        {
+            return (null, false); // gives no permission, record or field
+        }
+
+        var asker = requester == actor.UserId ? null : await AccessSnapshot.LoadAsync(c, tx, requester, Today(clock.UtcNow), ct).ConfigureAwait(false);
+        return await MayChangeRoleAsync(c, tx, change, null, ct).ConfigureAwait(false)
+            && (asker is null || await MayChangeRoleAsync(c, tx, change, asker, ct).ConfigureAwait(false))
+            ? (null, false)
+            : (AccessResult.Forbidden(CannotGrantUnheld), false);
+    }
+
+    /// <summary>Whether the caller, or the person who asked for the change (<paramref name="asker"/>), holds everything a change of a role's permissions, data scopes or field rules opens.</summary>
+    private async Task<bool> MayChangeRoleAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, AccessSnapshot? asker, CancellationToken ct)
+    {
         var granted = await GrantedPermissionsAsync(c, tx, change, ct).ConfigureAwait(false);
-        if (await FirstUnheldAsync(granted, ct).ConfigureAwait(false) is not null)
+        if (asker is null ? await FirstUnheldAsync(granted, ct).ConfigureAwait(false) is not null : !granted.All(asker.Holds))
         {
-            return (AccessResult.Forbidden(CannotGrantUnheld), false);
+            return false;
         }
 
-        if (change.Kind is AccessChange.SetPermissions or AccessChange.SetDataScopes && !await CoversRoleChangeAsync(c, tx, change, granted, ct).ConfigureAwait(false))
+        if (change.Kind != AccessChange.SetFieldPolicies)
         {
-            return (AccessResult.Forbidden(CannotGrantUnheld), false);
+            return await CoversRoleChangeAsync(c, tx, change, granted, asker, ct).ConfigureAwait(false);
         }
 
-        if (change.Kind == AccessChange.SetFieldPolicies)
+        foreach (var field in change.Fields!)
         {
-            foreach (var field in change.Fields!)
+            var wanted = field.Access is { } a ? AccessSnapshot.ParseLevel(a) : DefaultLevel(field.Field);
+            foreach (var (resource, key) in AffectedFields(field))
             {
-                var wanted = field.Access is { } a ? AccessSnapshot.ParseLevel(a) : DefaultLevel(field.Field);
-                foreach (var (resource, key) in AffectedFields(field))
+                var mine = asker is null
+                    ? await fieldAccess.ForAsync(resource.Fields, "read", null, ct).ConfigureAwait(false)
+                    : AccessEngine.Merge(resource.Fields, asker.Granting(resource.Resource + ".read").Select(g => g.Role).Distinct().ToList());
+                if (wanted > mine.Of(key))
                 {
-                    var mine = (await fieldAccess.ForAsync(resource.Fields, "read", null, ct).ConfigureAwait(false)).Of(key);
-                    if (wanted > mine)
-                    {
-                        return (AccessResult.Forbidden(CannotGrantUnheld), false);
-                    }
+                    return false;
                 }
             }
         }
 
-        return (null, false);
+        return await CoversFieldChangeAsync(c, tx, change, asker, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// What a change of a role's field rules opens, permission by permission, is open to the caller for all companies and at least the role's records (slice S1.84b, R-2290):
+    /// the check above looks at all the caller's roles together, so the open fields of their own record would have opened everybody's (R-2140).
+    /// </summary>
+    private async Task<bool> CoversFieldChangeAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, AccessSnapshot? asker, CancellationToken ct)
+    {
+        var before = await GivesAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false);
+        var after = new RoleRules();
+        foreach (var (key, level) in before.Rules.Fields)
+        {
+            after.Fields[key] = level;
+        }
+
+        foreach (var field in change.Fields!)
+        {
+            if (field.Access is { } level)
+            {
+                after.Fields[(field.Resource, field.Field)] = AccessSnapshot.ParseLevel(level);
+            }
+            else
+            {
+                after.Fields.Remove((field.Resource, field.Field));
+            }
+        }
+
+        foreach (var permission in await AccessDb.RolePermissionsAsync(c, tx, change.RoleId.Value, ct).ConfigureAwait(false))
+        {
+            var resource = AccessDb.ResourceOf(permission);
+            var opened = FieldsShown(resource, after, before.CustomKeys).Where(f => f.Level > before.Rules.FieldLevel(resource, f.Field)).ToList();
+            if (opened.Count > 0 && !await CoversReachAsync(asker, permission, ScopeOf(permission, before.Scopes), null, opened, ct).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>What a role gives beside its permissions: its data scopes, its field rules and the custom fields some role has a rule of its own for.</summary>
+    private sealed record RoleGives(Dictionary<string, (string Kind, string Definition)> Scopes, RoleRules Rules, ILookup<string, string> CustomKeys);
+
+    private static async Task<RoleGives> GivesAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid role, CancellationToken ct) =>
+        new(await AccessDb.RoleScopesAsync(c, tx, role, ct).ConfigureAwait(false), await AccessDb.RoleFieldRulesAsync(c, tx, role, ct).ConfigureAwait(false),
+            await AccessDb.CustomFieldRulesAsync(c, tx, ct).ConfigureAwait(false));
+
+    /// <summary>The fields of a resource a role with these rules shows, masked ones included, generated and hand-written (<see cref="ResourceCatalog.FieldsOf"/>), and each custom field that may have a rule or class of its own.</summary>
+    private IEnumerable<FieldReach> FieldsShown(string resource, RoleRules rules, ILookup<string, string> customKeys)
+    {
+        var overlay = FieldClassOverlay.Current;
+        var custom = customKeys[resource].Concat(overlay?.CustomKeys(resource) ?? []).Distinct(StringComparer.Ordinal).Select(key => new FieldInfo(key, key, overlay?.ClassOf(resource, key)));
+        return resources.FieldsOf(resource).Concat(custom).Select(f => new FieldReach(f, rules.FieldLevel(resource, f))).Where(f => f.Level > FieldAccessLevel.Hidden);
+    }
+
+    private async ValueTask<bool> CoversReachAsync(AccessSnapshot? asker, string permission, (string Kind, string Definition)? scope, Guid? company, IReadOnlyCollection<FieldReach> fields, CancellationToken ct) =>
+        asker is null
+            ? await caller.CoversReachAsync(permission, company, scope?.Kind, scope?.Definition, fields, ct).ConfigureAwait(false)
+            : asker.CoversReach(permission, company, scope?.Kind, scope?.Definition, fields);
 
     /// <summary>
     /// Every role the change gives to a person or a group is one whose permissions the caller holds, or one a tenant administrator
@@ -626,13 +700,13 @@ public sealed partial class AccessAdministrationService(
         foreach (var (role, company) in given)
         {
             var permissionsGiven = await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false);
-            var scopes = await AccessDb.RoleScopesAsync(c, tx, role, ct).ConfigureAwait(false);
-            if (asker is not null && !permissionsGiven.All(p => ScopeOf(p, scopes) is var scope && asker.CoversReach(p, company, scope?.Kind, scope?.Definition)))
+            var gives = await GivesAsync(c, tx, role, ct).ConfigureAwait(false);
+            if (asker is not null && !await CoversAsync(asker, permissionsGiven, gives, company, ct).ConfigureAwait(false))
             {
                 return (AccessResult.Forbidden(CannotGrantUnheld), false); // nobody comes to hold more through their own request (review CR-210 H1, N1)
             }
 
-            if (await CoversAsync(permissionsGiven, scopes, company, ct).ConfigureAwait(false))
+            if (await CoversAsync(null, permissionsGiven, gives, company, ct).ConfigureAwait(false))
             {
                 continue;
             }
@@ -691,15 +765,16 @@ public sealed partial class AccessAdministrationService(
     }
 
     /// <summary>
-    /// Whether the caller holds every one of these permissions at least as widely as a role with these data scopes gives them: for the company, and over at
-    /// least the same records (review CR-210 H2, M1). An administrator holding the employee role may read their own record; that is not "holding" everybody's.
+    /// Whether the caller (or <paramref name="asker"/>) holds every one of these permissions at least as widely as the role gives them: for the company, over at
+    /// least the same records (review CR-210 H2, M1) and with at least the same fields shown (slice S1.84b, R-2290). An administrator holding the employee role may read
+    /// their own record; that is not "holding" everybody's. One whose role masks personal fields does not hold a role that shows them.
     /// </summary>
-    private async Task<bool> CoversAsync(IEnumerable<string> codes, Dictionary<string, (string Kind, string Definition)> scopes, Guid? company, CancellationToken ct)
+    private async Task<bool> CoversAsync(AccessSnapshot? asker, IEnumerable<string> codes, RoleGives gives, Guid? company, CancellationToken ct)
     {
         foreach (var code in codes)
         {
-            var scope = ScopeOf(code, scopes);
-            if (!await caller.CoversReachAsync(code, company, scope?.Kind, scope?.Definition, ct).ConfigureAwait(false))
+            var fields = FieldsShown(AccessDb.ResourceOf(code), gives.Rules, gives.CustomKeys).ToList();
+            if (!await CoversReachAsync(asker, code, ScopeOf(code, gives.Scopes), company, fields, ct).ConfigureAwait(false))
             {
                 return false;
             }
@@ -717,12 +792,13 @@ public sealed partial class AccessAdministrationService(
     /// wide scope, or a wider scope for permissions it has. A role belongs to the whole customer and may be given for any company, so the caller's access must be for
     /// all companies (review CR-210 N2).
     /// </summary>
-    private async Task<bool> CoversRoleChangeAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, IReadOnlyList<string> added, CancellationToken ct)
+    private async Task<bool> CoversRoleChangeAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, IReadOnlyList<string> added, AccessSnapshot? asker, CancellationToken ct)
     {
-        var scopes = await AccessDb.RoleScopesAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false);
+        var gives = await GivesAsync(c, tx, change.RoleId!.Value, ct).ConfigureAwait(false);
+        var scopes = gives.Scopes;
         if (change.Kind == AccessChange.SetPermissions)
         {
-            return await CoversAsync(added, scopes, null, ct).ConfigureAwait(false);
+            return await CoversAsync(asker, added, gives, null, ct).ConfigureAwait(false);
         }
 
         foreach (var scope in change.Scopes!)
@@ -744,7 +820,7 @@ public sealed partial class AccessAdministrationService(
         var touched = change.Scopes!.Select(s => s.Resource).ToHashSet(StringComparer.Ordinal);
         var affected = (await AccessDb.RolePermissionsAsync(c, tx, change.RoleId.Value, ct).ConfigureAwait(false))
             .Where(p => AccessDb.ResourceOf(p) is var r && (touched.Contains(r) || (touched.Contains(RoleRules.AnyResource) && !scopes.ContainsKey(r))));
-        return await CoversAsync(affected, scopes, null, ct).ConfigureAwait(false);
+        return await CoversAsync(asker, affected, gives, null, ct).ConfigureAwait(false);
     }
 
     /// <summary>Whether this person gains the role given: they are the person it is given to, or a member of the group it is given to.</summary>

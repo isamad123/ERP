@@ -28,7 +28,7 @@ internal sealed partial class TaskService : ITaskInsight
     private const int ActivityLimit = 500;
 
     /// <summary>The one field of a task point field rules decide: the exact position, class restricted in the data design (S1.81c, R-1929), asked on <c>hrm.tasks</c>.</summary>
-    private static readonly FieldCatalog PointFields = new("hrm.tasks", [new FieldInfo("position", "Position", "restricted")]);
+    internal static readonly FieldCatalog PointFields = new("hrm.tasks", [new FieldInfo("position", "Position", "restricted")]);
 
     private static ScopeTarget<T> People<T>(Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>> employment)
         where T : class =>
