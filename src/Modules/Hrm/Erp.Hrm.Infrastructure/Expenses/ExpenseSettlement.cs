@@ -12,7 +12,8 @@ namespace Erp.Hrm.Infrastructure.Expenses;
 /// What changes the amount a claim still pays (slice S1.75d, R-2051, R-2052, R-2058; FR-HRM-EXP-04, EXP-05, EXP-08): a line the company paid to the card issuer and a travel advance.
 /// The amounts are worked out by <see cref="ClaimPayableRules"/> only. Everything runs on the caller's transaction with the claim row held, so a payment run and a change never pass each
 /// other: a payroll input is never edited, it is cancelled and written again, which makes a calculation that already read it start over. A payment run holds its claims too and works the
-/// amounts out again from the held rows (<c>OffCycleRunCreator</c>; review S1.75d H1). Whoever calls has written an audited row first: every path takes the audit log, then the claim.
+/// amounts out again from the held rows (<c>OffCycleRunCreator</c>; review S1.75d H1). Whoever calls has written an audited row first: every path takes the audit log, then the claim. The
+/// decision on a claim cannot (the kernel hands it over before anything is written), so it and whatever matches a card transaction take <see cref="LockAsync"/> before both (re-review N1).
 /// </summary>
 internal static class ExpenseSettlement
 {
@@ -23,6 +24,13 @@ internal static class ExpenseSettlement
         Late,
         Gone,
     }
+
+    /// <summary>
+    /// The decision on a claim and the matching of a company's card transactions follow each other: both take this lock as the first thing of their transaction, so neither holds a claim or the
+    /// change log while it waits for the other (re-review of S1.75d, N1 and N4).
+    /// </summary>
+    public static Task LockAsync(HrmDbContext db, Guid companyId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.expense_settlement:" + companyId}, 0))", ct);
 
     /// <summary>The claim with its row held until the transaction ends.</summary>
     private static async Task<ExpenseClaim> HoldAsync(HrmDbContext db, Guid claimId, CancellationToken ct) =>

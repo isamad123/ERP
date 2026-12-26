@@ -508,6 +508,25 @@
    }
   },
   {
+   "code": "hrm.loan.transfer_waiting",
+   "source": "hrm.loan.transfer_waiting",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "loans", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["payroll_officer", "payroll_manager"]},
+   "texts": {
+    "en": {"title": "A loan stays behind after a move to another company", "body": "Employee {employee_no} moved to another company of the group. Loans that need a decision or a repayment outside payroll: {loans}. The outstanding loans report shows the reason of each."},
+    "ur": {"title": "دوسری کمپنی میں منتقلی کے بعد ایک قرض پیچھے رہ گیا", "body": "ملازم {employee_no} گروپ کی دوسری کمپنی میں منتقل ہو گیا ہے۔ وہ قرض جن پر فیصلہ یا پے رول سے باہر ادائیگی درکار ہے: {loans}۔ بقایا قرضوں کی رپورٹ ہر ایک کی وجہ دکھاتی ہے۔"}
+   }
+  },
+  {
    "code": "hrm.pay.retro_incomplete",
    "source": "hrm.pay.retro_incomplete",
    "group": "system",

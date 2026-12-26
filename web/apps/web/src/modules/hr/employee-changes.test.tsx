@@ -181,7 +181,7 @@ describe('FR-XM-30 the transfer wizard and the rehire', () => {
     await pick(/Branch/, 'Karachi');
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^Title/ }), 'Accounts lead');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
-    expect(await within(dialog).findByRole('radio', { name: 'Settle the loans' })).toHaveProperty('checked', true); // the receiving company's default
+    expect(await within(dialog).findByRole('radio', { name: 'Settle the loans outside payroll' })).toHaveProperty('checked', true); // the receiving company's default
     await userEvent.click(within(dialog).getByRole('radio', { name: 'Encash the balances' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
     expect(await within(dialog).findByText('What ends')).toBeTruthy();

@@ -213,6 +213,7 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
         }
 
         var original = PaySnapshotCodec.Read(PaySnapshotCodec.Unpack(employee.Snapshot));
+        var frozen = original.Rates ?? [];
         var facts = await PaySnapshotBuilder.FactsAsync(db, run.CompanyId, run.PayGroupId, employmentId, period.StartDate, period.EndDate, ct).ConfigureAwait(false);
         facts = facts with { Days = await DaysAsync(employmentId, period.Id, ct).ConfigureAwait(false) };
         if (adjust is not null)
@@ -221,6 +222,15 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
         }
 
         var (whatIfSnapshot, factProblems) = RetroRules.WhatIf(original, facts);
+
+        // S1.75b (review M3, R-2182): a salary moved to another currency for a month already paid needs a rate the run never froze: the period's approved one, once there is one. A rate the run
+        // was calculated with is kept.
+        var lacking = whatIfSnapshot.Compensation.Select(c => c.CurrencyCode).Where(c => c != run.CurrencyCode && frozen.All(r => r.FromCurrency != c)).Distinct(StringComparer.Ordinal).ToList();
+        if (lacking.Count > 0 && await PeriodRates.InForceAsync(db, period.Id, run.CurrencyCode, lacking, ct).ConfigureAwait(false) is { Count: > 0 } approved)
+        {
+            whatIfSnapshot = whatIfSnapshot with { Rates = [.. frozen.Concat(approved).OrderBy(r => r.FromCurrency, StringComparer.Ordinal)] };
+        }
+
         var paid = PayEngine.Calculate(RetroRules.Current(original), calculators);
         var whatIf = PayEngine.Calculate(whatIfSnapshot, calculators);
         var problems = new List<PayProblem>(factProblems);

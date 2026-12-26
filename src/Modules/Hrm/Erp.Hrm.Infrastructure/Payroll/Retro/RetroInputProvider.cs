@@ -32,13 +32,41 @@ internal sealed class RetroInputProvider(HrmDbContext db) : IPayInputProvider
         }
 
         var rows = await PayableAsync(db, request.CompanyId, run.CurrencyCode, request.PeriodStart, request.PeriodEnd, request.EmploymentIds.ToList(), Deferred(run.StageLog), cancellationToken).ConfigureAwait(false);
-        return [.. rows.Select(r => new PayInputItem(r.EmploymentId, RetroCodes.Provider, RetroCodes.Source, r.Id, ComponentId: r.ComponentId, Amount: r.Amount, PeriodStart: r.PeriodStart))];
+        var converted = await ConvertedAsync(db, run.CurrencyCode, rows, cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(r => new PayInputItem(r.EmploymentId, RetroCodes.Provider, RetroCodes.Source, r.Id, ComponentId: r.ComponentId, Amount: r.Amount, PeriodStart: r.PeriodStart,
+            Converted: converted.Contains(r.Id) ? true : null))];
+    }
+
+    /// <summary>
+    /// The adjustments that hold money converted from another currency (S1.75b review L4, R-2185): the result of their month was worked out with an exchange rate, or the salary of the month is
+    /// agreed in another currency now. Only a month with an approved rate is looked at, so a customer that pays in one currency reads nothing more than that there is none.
+    /// </summary>
+    private static async Task<HashSet<Guid>> ConvertedAsync(HrmDbContext db, string currency, List<Pending> rows, CancellationToken ct)
+    {
+        var found = new HashSet<Guid>();
+        var periods = rows.Select(r => r.PeriodId).Distinct().ToList();
+        var rated = periods.Count == 0 ? [] : await db.Set<PayPeriodRate>().AsNoTracking().Where(r => periods.Contains(r.PayPeriodId)).Select(r => r.PayPeriodId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        foreach (var month in rows.Where(r => rated.Contains(r.PeriodId)).GroupBy(r => (r.EmploymentId, r.PeriodId, r.RunId)))
+        {
+            var (employment, period, runId) = month.Key;
+            var agreed = await (from p in db.Set<PayPeriod>().AsNoTracking()
+                                join c in db.Set<CompensationAssignment>().AsNoTracking() on employment equals c.EmploymentId
+                                where p.Id == period && c.ValidFrom <= p.EndDate && (c.ValidTo == null || c.ValidTo > p.StartDate) && c.CurrencyCode != currency
+                                select c.Id).AnyAsync(ct).ConfigureAwait(false);
+            var stored = agreed ? null : await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && e.EmploymentId == employment).Select(e => e.Snapshot).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (agreed || (stored?.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object && Erp.Hrm.Application.Payroll.PaySnapshotCodec.Read(Erp.Hrm.Application.Payroll.PaySnapshotCodec.Unpack(stored)).Rates is { Count: > 0 }))
+            {
+                found.UnionWith(month.Select(r => r.Id));
+            }
+        }
+
+        return found;
     }
 
     public Task ConsumedAsync(PayInputsConsumed consumed, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>A pending adjustment as a run reads it.</summary>
-    internal sealed record Pending(Guid Id, Guid EmploymentId, Guid ComponentId, decimal Amount, DateOnly PeriodStart);
+    internal sealed record Pending(Guid Id, Guid EmploymentId, Guid ComponentId, decimal Amount, DateOnly PeriodStart, Guid PeriodId, Guid RunId);
 
     /// <summary>
     /// The pending adjustments of the employees that a run of the period can pay: original period ended before the run's starts, in the run's currency (review S1.39a
@@ -63,7 +91,7 @@ internal sealed class RetroInputProvider(HrmDbContext db) : IPayInputProvider
                // An adjustment in another currency than the run's waits (review S1.39a finding 8): an amount is never paid as another currency.
                where ids.Contains(a.EmploymentId) && a.CompanyId == companyId && a.Status == "pending" && p.EndDate < periodStart && a.CurrencyCode == currency
                orderby a.EmploymentId, p.StartDate, a.ComponentId, a.Id
-               select new Pending(a.Id, a.EmploymentId, a.ComponentId, a.Amount, p.StartDate)).ToListAsync(ct).ConfigureAwait(false);
+               select new Pending(a.Id, a.EmploymentId, a.ComponentId, a.Amount, p.StartDate, p.Id, a.OriginalRunId)).ToListAsync(ct).ConfigureAwait(false);
 
     /// <summary>The adjustments deferred from a run: every <c>retro_deferred</c> entry of its stage log (S1.39b).</summary>
     internal static HashSet<Guid> Deferred(System.Text.Json.JsonDocument stageLog) =>

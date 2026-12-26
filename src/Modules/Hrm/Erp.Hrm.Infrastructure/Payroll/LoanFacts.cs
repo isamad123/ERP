@@ -39,13 +39,15 @@ internal sealed class LoanFacts(HrmDbContext db, ISettings settings)
         var group = assignment?.PayGroupId is { } groupId ? await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId, ct).ConfigureAwait(false) : null;
         var gross = await db.Set<CompensationAssignment>().AsNoTracking()
             .Where(c => c.EmploymentId == e.Id && c.ValidFrom <= today && (c.ValidTo == null || c.ValidTo > today))
-            .OrderByDescending(c => c.ValidFrom).Select(c => c.GrossAmount).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            .OrderByDescending(c => c.ValidFrom).Select(c => new { c.GrossAmount, c.CurrencyCode }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var open = await db.Set<Loan>().AsNoTracking().CountAsync(l => l.EmploymentId == e.Id && OpenStatuses.Contains(l.Status), ct).ConfigureAwait(false);
         var decimals = group is null ? 2 : Math.Clamp((await db.Database.SqlQuery<int>($"select decimals as \"Value\" from ref.currencies where code = {group.CurrencyCode}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault(2), 0, 4);
         var mode = (await settings.GetAsync(HrmSettingKeys.HrmPayRoundingMode, new SettingContext(e.CompanyId, null), ct).ConfigureAwait(false)).Value;
         var months = ((today.Year - e.ServiceStartDate.Year) * 12) + today.Month - e.ServiceStartDate.Month - (today.Day < e.ServiceStartDate.Day ? 1 : 0);
-        return new LoanContext(e, grade, Math.Max(0, months), group?.Id, group?.Frequency, group?.CurrencyCode, gross, open, decimals,
-            PayRounding.Mode(mode.ValueKind == JsonValueKind.String ? mode.GetString() : null));
+        return new LoanContext(e, grade, Math.Max(0, months), group?.Id, group?.Frequency, group?.CurrencyCode,
+            group is null || gross?.CurrencyCode == group.CurrencyCode ? gross?.GrossAmount : null, // S1.75b (R-2066): pay in another currency is unknown to a loan, never converted
+            open, decimals,
+            PayRounding.Mode(group?.RoundingMode ?? (mode.ValueKind == JsonValueKind.String ? mode.GetString() : null)));
     }
 
     /// <summary>The rules of the type's policy in force today: the active version of the policy the type names, or null when it has none.</summary>

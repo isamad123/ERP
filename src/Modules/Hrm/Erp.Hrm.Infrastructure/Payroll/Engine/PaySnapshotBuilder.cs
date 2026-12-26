@@ -37,7 +37,7 @@ internal sealed class PaySnapshotBuilder(
         var decimals = (await db.Database.SqlQuery<int>($"select decimals as \"Value\" from ref.currencies where code = {run.CurrencyCode}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault(2);
         var mode = (await settings.GetAsync(HrmSettingKeys.HrmPayRoundingMode, new SettingContext(run.CompanyId, null), ct).ConfigureAwait(false)).Value;
         var cap = (await settings.GetAsync(HrmSettingKeys.HrmLoanRecoveryCapPercent, new SettingContext(run.CompanyId, null), ct).ConfigureAwait(false)).Value;
-        return new PayRunContext(run, group, period, decimals, mode.ValueKind == JsonValueKind.String ? mode.GetString()! : PayRounding.HalfAwayFromZero)
+        return new PayRunContext(run, group, period, decimals, group.RoundingMode ?? (mode.ValueKind == JsonValueKind.String ? mode.GetString()! : PayRounding.HalfAwayFromZero))
         {
             RecoveryCapPercent = cap.ValueKind == JsonValueKind.Number && cap.TryGetDecimal(out var percent) && percent > 0m ? percent : null,
         };
@@ -84,6 +84,12 @@ internal sealed class PaySnapshotBuilder(
             .OrderBy(c => c.ValidFrom).ThenBy(c => c.Id).ToListAsync(ct).ConfigureAwait(false);
         var compensationIds = compensation.Select(c => c.Id).ToList();
         var lines = await db.Set<CompensationLine>().AsNoTracking().Where(l => compensationIds.Contains(l.AssignmentId)).ToListAsync(ct).ConfigureAwait(false);
+
+        // S1.75b (R-2064): the period's approved rates, for the pay agreed in another currency than the run's.
+        var foreign = compensation.Select(c => c.CurrencyCode).Where(c => c != run.CurrencyCode).Distinct().ToList();
+        var rates = foreign.Count == 0 || PayRunKinds.PassThrough(run.Kind)
+            ? []
+            : await PeriodRates.InForceAsync(db, run.PayPeriodId, run.CurrencyCode, foreign, ct).ConfigureAwait(false);
         var structureIds = compensation.Select(c => c.StructureId).Distinct().ToList();
         var structureRows = await db.Set<SalaryStructureComponent>().AsNoTracking()
             .Where(r => structureIds.Contains(r.StructureId) && r.ValidFrom <= end && (r.ValidTo == null || r.ValidTo > start))
@@ -190,7 +196,7 @@ internal sealed class PaySnapshotBuilder(
                 [.. tables.Where(t => ownComponents.SelectMany(c => c.Versions).Any(v => v.TableCode == t.Code))],
                 mine,
                 [.. ownDays.Where(d => d.PolicyVersionId is not null).Select(d => d.PolicyVersionId!.Value).Distinct().Order().Select(v => new SnapshotPolicy("attendance", v))],
-                frozen) { Scope = passThrough ? PayMemberScopes.PassThrough : full.Contains(id) ? null : PayMemberScopes.Inputs, RecoveryCapPercent = full.Contains(id) ? ctx.RecoveryCapPercent : null };
+                frozen) { Scope = passThrough ? PayMemberScopes.PassThrough : full.Contains(id) ? null : PayMemberScopes.Inputs, RecoveryCapPercent = full.Contains(id) ? ctx.RecoveryCapPercent : null, Rates = PeriodRates.Of(rates, comp) };
         }
 
         return snapshots;

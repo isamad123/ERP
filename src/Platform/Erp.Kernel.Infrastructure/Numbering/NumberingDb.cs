@@ -67,6 +67,18 @@ public static class NumberingDb
     /// </summary>
     public static async Task<bool> EnsureDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, DateTimeOffset now, bool audited, CancellationToken ct)
     {
+        var id = await InsertDefaultAsync(c, tx, type, companyId, now, ct).ConfigureAwait(false);
+        if (id is { } made && audited)
+        {
+            await LogDefaultAsync(c, tx, type, companyId, made, now, ct).ConfigureAwait(false);
+        }
+
+        return id is not null;
+    }
+
+    /// <summary>The default scheme without its change-log entry (<see cref="LogDefaultAsync"/>); null when the company has one.</summary>
+    public static async Task<Guid?> InsertDefaultAsync(NpgsqlConnection c, NpgsqlTransaction? tx, DocumentType type, Guid? companyId, DateTimeOffset now, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(type);
         var system = BaselineSeed.SystemUserId;
         var id = Guid.CreateVersion7(now);
@@ -77,16 +89,13 @@ public static class NumberingDb
             on conflict do nothing
             """, [id, companyId, type.Code, type.DefaultPattern, type.DefaultReset, now, system]);
         command.Parameters[1].NpgsqlDbType = NpgsqlDbType.Uuid;
-        if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
-        {
-            return false;
-        }
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0 ? null : id;
+    }
 
-        if (!audited)
-        {
-            return true;
-        }
-
+    /// <summary>The change-log entry of a default scheme the system made.</summary>
+    public static async Task LogDefaultAsync(NpgsqlConnection c, NpgsqlTransaction tx, DocumentType type, Guid? companyId, Guid id, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(type);
         var after = new JsonObject
         {
             ["company_id"] = companyId,
@@ -106,8 +115,7 @@ public static class NumberingDb
         var request = AuditAmbient.Current;
         await AuditDb.AppendChangesAsync(c, tx,
             [new ChangeEntry(Guid.CreateVersion7(now), now, null, ActorKinds.System, "cfg.numbering_schemes", id, companyId, "create", changes, null,
-                request?.CorrelationId, request?.IpAddress, AuditSources.System, system)], ct).ConfigureAwait(false);
-        return true;
+                request?.CorrelationId, request?.IpAddress, AuditSources.System, BaselineSeed.SystemUserId)], ct).ConfigureAwait(false);
     }
 
     /// <summary>The next running value (function <c>cfg.numbering_next</c>): on the caller's transaction for gap-free schemes.</summary>

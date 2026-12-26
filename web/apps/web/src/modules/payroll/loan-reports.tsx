@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { parseDate } from '@internationalized/date';
-import { Banner, Button, DateField, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs } from '@erp/ui';
+import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs } from '@erp/ui';
 import { formatDate, formatDecimal, formatInteger, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { loansApi, type OutstandingRow, type ReconciliationCompany } from '../../api/loans';
 import { ApiProblem } from '../../api/client';
@@ -52,14 +52,17 @@ function Outstanding({ company }: { company: string }) {
   const { t } = useText();
   const f = useFormatters();
   const [offset, setOffset] = useState(0);
-  const report = useQuery({ queryKey: ['hrm', 'loan-reports', 'outstanding', company, offset], queryFn: ({ signal }) => loansApi.outstanding(company, { limit: PAGE, offset }, signal), enabled: !!company, retry: false });
+  const [stayedBehind, setStayedBehind] = useState(false);
+  const report = useQuery({ queryKey: ['hrm', 'loan-reports', 'outstanding', company, offset, stayedBehind], queryFn: ({ signal }) => loansApi.outstanding(company, { limit: PAGE, offset, stayedBehind }, signal), enabled: !!company, retry: false });
   if (report.isPending) return <Skeleton lines={5} />;
   if (report.isError) return <ErrorPanel message={report.error instanceof ApiProblem && report.error.status === 403 ? t('loan.rep.denied') : t('loan.error.generic')} />;
   const { items, total } = report.data;
-  if (total === 0) return <EmptyState title={t('loan.rep.empty')} />;
+  const filter = <CheckboxField label={t('loan.rep.stayedBehind')} isSelected={stayedBehind} onChange={(v) => { setStayedBehind(v); setOffset(0); }} />;
+  if (total === 0) return <div className="erp-stack">{filter}<EmptyState title={t('loan.rep.empty')} /></div>;
   const hidden = items.every((i: OutstandingRow) => i.balance === undefined);
   return (
     <div className="erp-stack">
+      {filter}
       {hidden && <Banner tone="info">{t('loan.amounts.hidden')}</Banner>}
       <ScrollRegion label={t('loan.rep.outstanding')}>
         <table className="erp-table erp-loan-table">
@@ -73,7 +76,7 @@ function Outstanding({ company }: { company: string }) {
             {items.map((r) => (
               <tr key={r.loanId}>
                 <td><Link href={`/payroll/loans/${r.loanId}`}><bdi>{r.loanNo}</bdi></Link></td>
-                <td><bdi>{r.employeeNo}</bdi></td><td><bdi>{r.typeCode}</bdi></td><td>{t(`loan.status.${r.status}` as MessageKey)}</td>
+                <td><bdi>{r.employeeNo}</bdi></td><td><bdi>{r.typeCode}</bdi></td><td>{t(`loan.status.${r.status}` as MessageKey)}{r.transferWaiting && <p className="erp-muted">{t(`loan.move.state.${r.transferWaiting}` as MessageKey, { no: '' })}</p>}</td>
                 {!hidden && <><td className="erp-loan-num">{f.money(r.principal, r.currencyCode)}</td><td className="erp-loan-num">{f.money(r.balance, r.currencyCode)}</td><td className="erp-loan-num">{f.money(r.repayable, r.currencyCode)}</td></>}
                 <td className="erp-loan-num">{f.count(r.installmentsLeft)}</td><td>{f.day(r.nextDue)}</td>
               </tr>))}

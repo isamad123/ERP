@@ -169,18 +169,17 @@ public sealed class PayEngineTests(TenancyFixture fx) : IAsyncLifetime
     {
         var answer = await _h.PostAsync(user, $"{Runs}/{run}/calculate", new { acceptOpenItems }, Ct);
         Assert.True(answer.Status == HttpStatusCode.Accepted, answer.Body);
-        await RunJobsAsync();
+        await RunJobsAsync(run);
         var summary = await _h.GetAsync(user, $"{Runs}/{run}/summary", Ct);
         Assert.True(summary.Status == HttpStatusCode.OK, summary.Body);
         return summary.Json;
     }
 
-    private async Task RunJobsAsync()
+    private async Task RunJobsAsync(Guid run)
     {
         await using var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
         await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
-        var failed = await jobs.ScalarAsync<long>("select count(*) from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.payroll_calculate' and r.status not in ('succeeded', 'cancelled')", Ct);
-        Assert.True(failed == 0, await jobs.DumpAsync(Ct));
+        await PayRunRig.AssertNoFailedLaneAsync(jobs, await _h.ScalarAsync<Guid>("select company_id from hrm.pay_runs where id = $1", Ct, run)); // this company's lanes: another test leaves refused jobs of its own on purpose
     }
 
     private static decimal Q3(decimal value, int places = 2) => Math.Round(Math.Round(value, 4, MidpointRounding.AwayFromZero), places, MidpointRounding.AwayFromZero);

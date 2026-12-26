@@ -35,6 +35,22 @@ export interface Readiness { periodId: string; payGroupId: string; ready: boolea
 export const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
+/** S1.75b (R-2064): one approved rate of a pay period, or an earlier one it replaced. Rates are decimal text. */
+export interface PeriodRate { id: string; rate: string; rateDate: string; sourceKind: 'reference' | 'manual'; source: string | null }
+export interface PeriodRateCurrency { currencyCode: string; needed: boolean; current: PeriodRate | null; pending: { requestId: string; mine: boolean } | null; history: PeriodRate[] }
+export interface PeriodRates { payPeriodId: string; companyId: string; currencyCode: string; periodStart: string; periodEnd: string; closed: boolean; fixed: boolean; currencies: PeriodRateCurrency[] }
+export interface PeriodRateBody { fromCurrency: string; referenceRateId?: string; rate?: string; rateDate?: string; source?: string; reason?: string }
+
+/** S1.75b (R-2069): where the payroll of each pay group stands; totals only with the salary class, in the run's own currency. */
+export interface CompanyRun {
+  id: string; runNo: string; kind: string; status: string; currencyCode: string; employees: number | null; incomplete: number; blocking: number; warnings: number;
+  payments: { batches: number; paid: number } | null; journal: { waiting: number; exported: number } | null; totals: { gross: number | null; net: number | null; employer: number | null } | null;
+}
+export interface CompanyPayRow {
+  companyId: string; payGroupId: string; code: string; nameI18n: Record<string, string>; currencyCode: string; day: string;
+  period: { id: string; startDate: string; endDate: string; cutOffDate: string; paymentDate: string; status: PeriodStatus } | null; missingRates: string[]; runs: CompanyRun[];
+}
+
 export const payApi = {
   groups: () => requestJson<{ items: GroupOption[] }>('GET', '/api/hrm/pay-groups?limit=200'),
   calendar: (payGroupId: string | null, taxYear: number | null) => {
@@ -49,4 +65,11 @@ export const payApi = {
   change: (periodId: string, body: { cutOffDate?: string; paymentDate?: string; rowVersion: number }) =>
     requestJson<{ id: string; rowVersion: number }>('PUT', `/api/hrm/pay-periods/${enc(periodId)}`, { body }),
   readiness: (periodId: string) => requestJson<Readiness>('GET', `/api/hrm/pay-periods/${enc(periodId)}/readiness`),
+  rates: (periodId: string) => requestJson<PeriodRates>('GET', `/api/hrm/pay-periods/${enc(periodId)}/rates`),
+  referenceRates: (periodId: string, currency: string) =>
+    requestJson<{ items: { id: string; type: string; rateDate: string; rate: string }[] }>('GET', `/api/hrm/pay-periods/${enc(periodId)}/reference-rates?currency=${enc(currency)}`),
+  /** The rate goes as the digits typed, never through a float. */
+  askRate: (periodId: string, { rate, ...rest }: PeriodRateBody) =>
+    requestJson<{ requestId: string }>('POST', `/api/hrm/pay-periods/${enc(periodId)}/rates`, { rawBody: JSON.stringify(rest).replace(/}$/, rate && /^\d+(\.\d+)?$/.test(rate) ? `,"rate":${rate}}` : '}') }),
+  companies: (day: string | null) => requestJson<{ companies: number; more: boolean; items: CompanyPayRow[] }>('GET', `/api/hrm/pay/companies${day ? `?day=${enc(day)}` : ''}`),
 };

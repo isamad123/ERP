@@ -27,7 +27,9 @@
         "early_settlement",
         "adjustment",
         "write_off",
-        "settlement_recovery"
+        "settlement_recovery",
+        "transfer_out",
+        "transfer_in"
       ]
     },
     "amount": {

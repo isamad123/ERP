@@ -59,7 +59,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(pay|payruns|runs|run|calendar|whatif|offcycle|parallel|journals|payments|payment|payslips|payslip|payroll|my-payslips|contributions|gratuity)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 106.3,
-      "allowanceKb": 112
+      "allowanceKb": 115
     },
     "tax-compliance": {
       "match": [

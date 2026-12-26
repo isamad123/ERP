@@ -13,6 +13,7 @@ import { ApiProblem, sendText } from '../../api/client';
 import { payApi, WEEKDAYS, type CalendarPeriod, type GroupOption, type PeriodStatus, type ReadinessStatus, type Weekday } from '../../api/pay';
 import { useRefused } from '../admin/config-parts';
 import { useShell } from '../../shell/context';
+import { PeriodRatesDialog } from './pay-rates';
 import './pay-messages';
 
 const api: EngineApi = { send: sendText };
@@ -40,6 +41,7 @@ function Calendar() {
   const [generating, setGenerating] = useState(false);
   const [changing, setChanging] = useState<CalendarPeriod | null>(null);
   const [checking, setChecking] = useState<CalendarPeriod | null>(null);
+  const [rates, setRates] = useState<CalendarPeriod | null>(null);
   const day = useDay();
   const groups = useQuery({ queryKey: ['hrm', 'pay', 'groups'], queryFn: () => payApi.groups() });
   const calendar = useQuery({ queryKey: ['hrm', 'pay', 'calendar', group, year], queryFn: () => payApi.calendar(group === ALL ? null : group, year), refetchOnMount: 'always' });
@@ -89,6 +91,7 @@ function Calendar() {
                     <td>
                       <span className="erp-row erp-wrap">
                         {canCheck && <Button variant="quiet" aria-label={t('pay.calendar.readiness.aria', { period: p.periodNo, group: p.payGroupCode ?? '' })} onPress={() => setChecking(p)}>{t('pay.calendar.readiness')}</Button>}
+                        {can('hrm.pay_period_rates.read', p.companyId) && <Button variant="quiet" aria-label={t('pay.rate.open.aria', { period: p.periodNo, group: p.payGroupCode ?? '' })} onPress={() => setRates(p)}>{t('pay.rate.open')}</Button>}
                         {canChange && p.status === 'future' && <Button variant="quiet" aria-label={t('pay.calendar.change.aria', { period: p.periodNo, group: p.payGroupCode ?? '' })} onPress={() => setChanging(p)}>{t('pay.calendar.change')}</Button>}
                       </span>
                     </td>
@@ -101,6 +104,7 @@ function Calendar() {
       )}
       {generating && <GenerateDialog groups={groups.data?.items ?? []} group={group === ALL ? null : group} year={year} onClose={() => setGenerating(false)} />}
       {changing && <ChangeDialog period={changing} onClose={() => setChanging(null)} />}
+      {rates && <PeriodRatesDialog periodId={rates.id} group={rates.payGroupCode ?? ''} onClose={() => setRates(null)} />}
       {checking && <ReadinessDialog period={checking} onClose={() => setChecking(null)} locale={locale} />}
     </div>
   );

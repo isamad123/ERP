@@ -650,7 +650,7 @@ internal sealed class TaxpayerClassEvaluator(HrmDbContext db, IPolicyResolver po
         }
 
         var periods = await db.Set<PayPeriod>().AsNoTracking().CountAsync(p => p.PayGroupId == group.Id && p.TaxYear == taxYear, ct).ConfigureAwait(false);
-        if (periods == 0 || await SalaryPerPeriodAsync(employment, rule, day, ct).ConfigureAwait(false) is not { } perPeriod)
+        if (periods == 0 || await SalaryPerPeriodAsync(employment, rule, day, group.CurrencyCode, ct).ConfigureAwait(false) is not { } perPeriod)
         {
             return (null, TaxElections.SalaryMissing);
         }
@@ -702,14 +702,14 @@ internal sealed class TaxpayerClassEvaluator(HrmDbContext db, IPolicyResolver po
     /// amount (a percentage or formula) takes its own line of the latest final regular result that ended by the day; nothing else of that result counts (no bonus,
     /// one-time input, overtime or deduction is projected). Null when there is no compensation, or a taxable component has neither a fixed amount nor a paid line yet.
     /// </summary>
-    private async Task<decimal?> SalaryPerPeriodAsync(Employment employment, TaxRule rule, DateOnly day, CancellationToken ct)
+    private async Task<decimal?> SalaryPerPeriodAsync(Employment employment, TaxRule rule, DateOnly day, string currency, CancellationToken ct)
     {
         var assignment = await db.Set<CompensationAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day))
             .OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        if (assignment is null)
+        if (assignment is null || assignment.CurrencyCode != currency)
         {
-            return null;
+            return null; // S1.75b (R-2066): a salary agreed in another currency is unknown here, never converted
         }
 
         List<(Guid Component, decimal? Amount)> lines = [.. (await db.Set<CompensationLine>().AsNoTracking().Where(l => l.AssignmentId == assignment.Id)
