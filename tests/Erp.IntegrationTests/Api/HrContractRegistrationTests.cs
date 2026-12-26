@@ -82,4 +82,52 @@ public sealed class HrContractRegistrationTests(TenancyFixture fx) : IAsyncLifet
         await using var provider = services.BuildServiceProvider();
         provider.VerifyWorkflow();
     }
+
+    [Fact]
+    public void S186_FR_KRN_INT_03_every_module_import_can_be_made_in_the_worker_host()
+    {
+        // The engine asks for all module writers at once, so one that lacks a service in the worker would stop every module's import, not only its own (found by S1.86's import test).
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ERP_CONTROL_PLANE"] = fx.WorkerControlPlane, ["ERP_PLATFORM_ACTOR"] = fx.Admin.Email }).Build();
+        var services = new ServiceCollection();
+        Erp.Host.Worker.WorkerHost.Configure(services, config, fx.Secrets);
+        using var provider = services.BuildServiceProvider();
+        var known = provider.GetRequiredService<IServiceProviderIsService>();
+        var problems = new List<string>();
+        var seen = new HashSet<Type>();
+        void Walk(Type type, string path)
+        {
+            if (!seen.Add(type) || type.Namespace?.StartsWith("Erp.", StringComparison.Ordinal) != true)
+            {
+                return;
+            }
+
+            foreach (var parameter in type.GetConstructors().Concat(type.GetConstructors(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)).OrderByDescending(c => c.GetParameters().Length).First().GetParameters())
+            {
+                var here = path + " > " + parameter.ParameterType.Name;
+                if (!known.IsService(parameter.ParameterType))
+                {
+                    if (!parameter.HasDefaultValue)
+                    {
+                        problems.Add(here);
+                    }
+
+                    continue;
+                }
+
+                foreach (var next in services.Where(d => d.ServiceType == parameter.ParameterType && !d.IsKeyedService && d.ImplementationType is not null).Select(d => d.ImplementationType!))
+                {
+                    Walk(next, here);
+                }
+            }
+        }
+
+        var writers = services.Where(d => d.ServiceType == typeof(Erp.Kernel.Contracts.Itg.IModuleImportWriter)).Select(d => d.ImplementationType!).ToList();
+        Assert.Contains(writers, w => w.Name == "PayInputImportWriter");
+        foreach (var writer in writers)
+        {
+            Walk(writer, writer.Name);
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
 }

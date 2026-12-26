@@ -14,7 +14,7 @@ import { sendText } from '../../api/client';
 import { employeesApi } from '../../api/employees';
 import { salaryApi, type AssignRule, type StructureDetail, type StructureItem, type StructureLine } from '../../api/salary';
 import { useShell } from '../../shell/context';
-import { decimalText, valueField } from './salary-model';
+import { decimalText, valueField, type ValueField } from './salary-model';
 import { ChangeDialog, CONFIDENTIAL, DayField, LoadProblem, Loading, SALARY_KEY, STRUCTURES_PATH, useCode, useCompanies, useShown, useTodayIso } from './salary-parts';
 
 const metadata = metadataJson as TableMetadata;
@@ -198,7 +198,8 @@ function RuleDialog({ structure, onClose }: { structure: StructureDetail; onClos
 
 const ReasonField = ({ value, onChange }: { value: string; onChange: (x: string) => void }) => { const { t } = useText(); return <TextField label={t('sal.reason')} maxLength={500} value={value} onChange={onChange} help={t('sal.reason.help')} />; };
 
-interface Draft { componentId: string; code: string; order: string; standard: string; mandatory: boolean }
+/** `typed` is what the person typed for the default (null: nothing yet, so the default in force stays); `kept` and `was` are that default and whether it is an amount or a percentage. */
+interface Draft { componentId: string; code: string; order: string; typed: string | null; kept: string; was: ValueField | null; mandatory: boolean }
 
 function ComponentsDialog({ structure, onClose }: { structure: StructureDetail; onClose: () => void }) {
   const { t } = useText();
@@ -207,7 +208,7 @@ function ComponentsDialog({ structure, onClose }: { structure: StructureDetail; 
   const [from, setFrom] = useState('');
   const [reason, setReason] = useState('');
   const [currency, setCurrency] = useState(structure.components[0]?.currencyCode ?? '');
-  const [rows, setRows] = useState<Draft[]>(structure.components.map((l) => ({ componentId: l.componentId, code: l.componentCode, order: String(l.evaluationOrder), standard: l.defaultAmount ?? l.defaultPercent ?? '', mandatory: l.isMandatory })));
+  const [rows, setRows] = useState<Draft[]>(structure.components.map((l) => ({ componentId: l.componentId, code: l.componentCode, order: String(l.evaluationOrder), typed: null, kept: l.defaultAmount ?? l.defaultPercent ?? '', was: l.defaultAmount ? 'amount' : l.defaultPercent ? 'percent' : null, mandatory: l.isMandatory })));
   const [tried, setTried] = useState(false);
   const all = useQuery({ queryKey: [...SALARY_KEY, 'components', structure.companyId], queryFn: ({ signal }) => salaryApi.components(structure.companyId, signal) });
   const versions = useQuery({ queryKey: [...SALARY_KEY, 'versions', from || today], queryFn: ({ signal }) => salaryApi.versions(from || today, signal) });
@@ -217,11 +218,13 @@ function ComponentsDialog({ structure, onClose }: { structure: StructureDetail; 
   const free = (all.data ?? []).filter((c) => c.isActive && rows.every((r) => r.componentId !== c.id));
   const patch = (id: string, change: Partial<Draft>) => setRows(rows.map((r) => (r.componentId === id ? { ...r, ...change } : r)));
   const badOrder = (r: Draft) => !/^\d{1,4}$/.test(r.order.trim());
-  const badValue = (r: Draft) => r.standard.trim() !== '' && decimalText(r.standard) === null;
+  // A default is an amount or a percentage as the component's method says on the day; one of the other sort is not carried over (45% never becomes an amount of 45).
+  const sort = (r: Draft) => field(r.componentId) ?? r.was;
+  const standard = (r: Draft) => r.typed ?? (sort(r) === r.was ? r.kept : '');
+  const badValue = (r: Draft) => standard(r).trim() !== '' && decimalText(standard(r)) === null;
   const items = (): StructureItem[] => rows.map((r) => {
-    const value = r.standard.trim() === '' ? null : decimalText(r.standard);
-    const kept = structure.components.find((l) => l.componentId === r.componentId);
-    const percent = field(r.componentId) === 'percent' || (field(r.componentId) === null && !!kept?.defaultPercent);
+    const value = standard(r).trim() === '' ? null : decimalText(standard(r));
+    const percent = sort(r) === 'percent';
     return { componentId: r.componentId, evaluationOrder: Number(r.order.trim()), defaultAmount: percent ? null : value, defaultPercent: percent ? value : null, isMandatory: r.mandatory, ...(currency.trim() ? { currencyCode: currency.trim().toUpperCase() } : {}) };
   });
   return (
@@ -235,7 +238,7 @@ function ComponentsDialog({ structure, onClose }: { structure: StructureDetail; 
           <fieldset key={r.componentId} className="erp-stack"><legend><bdi className="erp-code">{r.code}</bdi></legend>
             <div className="erp-row erp-wrap">
               <TextField label={t('sal.str.order')} isRequired inputMode="numeric" maxLength={4} value={r.order} onChange={(order) => patch(r.componentId, { order })} error={tried && badOrder(r) ? t('sal.need.number') : null} />
-              {!hidden && (kind !== null || r.standard !== '') && <TextField label={t(kind === 'percent' ? 'sal.str.default.percent' : 'sal.str.default.amount')} maxLength={24} value={r.standard} onChange={(standard) => patch(r.componentId, { standard })} error={tried && badValue(r) ? t('sal.need.number') : null} />}
+              {!hidden && (kind !== null || standard(r) !== '') && <TextField label={t(sort(r) === 'percent' ? 'sal.str.default.percent' : 'sal.str.default.amount')} maxLength={24} value={standard(r)} onChange={(typed) => patch(r.componentId, { typed })} error={tried && badValue(r) ? t('sal.need.number') : null} />}
               <IconButton label={t('sal.str.remove', { code: r.code })} icon={<Trash2 size={16} aria-hidden="true" />} onPress={() => setRows(rows.filter((x) => x.componentId !== r.componentId))} />
             </div>
             <CheckboxField label={t('sal.str.mandatory')} {...(kind === null && versions.isSuccess ? { help: t('sal.str.mandatory.none') } : {})} isSelected={r.mandatory} onChange={(mandatory) => patch(r.componentId, { mandatory })} />
@@ -244,7 +247,7 @@ function ComponentsDialog({ structure, onClose }: { structure: StructureDetail; 
       })}
       {free.length > 0 && (
         <SelectField key={rows.length} label={t('sal.str.add')} options={free.map((c) => ({ id: c.id, label: c.code }))} value={null}
-          onChange={(id) => { const c = free.find((x) => x.id === id); if (c) setRows([...rows, { componentId: c.id, code: c.code, order: String(Math.max(0, ...rows.map((r) => Number(r.order) || 0)) + 10), standard: '', mandatory: false }]); }} />
+          onChange={(id) => { const c = free.find((x) => x.id === id); if (c) setRows([...rows, { componentId: c.id, code: c.code, order: String(Math.max(0, ...rows.map((r) => Number(r.order) || 0)) + 10), typed: null, kept: '', was: null, mandatory: false }]); }} />
       )}
       <TextField label={t('sal.col.currency')} isCode maxLength={3} value={currency} onChange={setCurrency} help={t('sal.str.currency.help')} />
       <ReasonField value={reason} onChange={setReason} />

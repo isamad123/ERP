@@ -74,6 +74,9 @@ export const server = {
   /** S1.72e: every named person becomes an employee of the customer's company; the opener (who may set up case types) makes a disciplinary kind and a complaint the public report page offers. */
   casesSeed: (opener: string, usernames: string[]) => call<{ numbers: Record<string, string>; discipline: string; complaint: string }>('POST', '/cases/seed', { opener, usernames }),
   payrollSeed: (foreign = false) => call<{ company: string; group: string; period: string; run: string }>('POST', `/payroll/seed?foreign=${foreign}`, {}),
+  /** S1.86: a monthly pay group with this month's open period and one employee in it, without a salary; `worker` runs what the screens queued (the host runs no worker). */
+  salarySeed: () => call<{ employment: string; name: string; group: string; start: string; today: string }>('POST', '/salary/seed', {}),
+  worker: () => call<undefined>('POST', '/worker/pass', {}),
   /** S1.17a: a platform user of the role with a one-time activation link on the console host (`/activate?token=...`). */
   platformInvite: (role: string, displayName?: string) => call<{ email: string; link: string }>('POST', '/platform/invite', { role, displayName: displayName ?? null }),
   facts: (username: string) => call<{ liveSessions: number; reusedSessions: number; trustedDevices: number }>('GET', `/facts?username=${encodeURIComponent(username)}`),

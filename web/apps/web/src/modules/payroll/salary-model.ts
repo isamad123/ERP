@@ -57,9 +57,3 @@ export const lineBodies = (lines: readonly FormLine[]) => lines.filter((l) => l.
 /** Codes typed in one field, separated by commas or spaces. */
 export const codesOf = (text: string): string[] => [...new Set(text.split(/[\s,،]+/).filter(Boolean))];
 
-/** The day after a date, as text. */
-export function nextDay(iso: string): string {
-  const at = new Date(`${iso}T00:00:00Z`);
-  at.setUTCDate(at.getUTCDate() + 1);
-  return at.toISOString().slice(0, 10);
-}

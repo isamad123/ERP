@@ -37,7 +37,7 @@ export function SalaryDialog({ employmentId, companyId, inForce, startOn, onClos
   }, [structure.data, versions.data, inForce, typed]);
   const problems = lineProblems(lines);
   const reasons = (catalogue.data?.kinds.find((k) => k.code === 'salary_revision')?.reasons ?? []).map((r) => ({ id: r.code, label: nameIn(r.name, locale) || r.code }));
-  const loadError = structures.error ?? structure.error ?? versions.error;
+  const loadError = structures.error ?? catalogue.error ?? structure.error ?? versions.error;
   const currency = structure.data?.components[0]?.currencyCode ?? '';
   const standard = (l: FormLine) => (l.standard === null || l.required ? undefined : t('sal.give.default', { value: l.field === 'percent' ? t('sal.percent', { value: shown.decimal(l.standard) }) : shown.money(l.standard, currency) }));
   return (
@@ -53,7 +53,7 @@ export function SalaryDialog({ employmentId, companyId, inForce, startOn, onClos
       {inForce && from !== '' && from < today && <Banner tone="info">{t('sal.give.past')}</Banner>}
       <SelectField label={t('sal.why')} isRequired options={reasons} value={reasonCode} onChange={setReasonCode} error={tried && reasonCode === null ? t('sal.need.choice') : null} />
       {ready && !loadError && (structure.isPending || versions.isPending) && <Loading />}
-      {loadError && <LoadProblem error={loadError} retry={() => { void structures.refetch(); void structure.refetch(); void versions.refetch(); }} />}
+      {loadError && <LoadProblem error={loadError} retry={() => { void structures.refetch(); void catalogue.refetch(); void structure.refetch(); void versions.refetch(); }} />}
       {structure.data?.components.length === 0 && <Banner tone="warning">{t('sal.str.none', { day: shown.day(from) })}</Banner>}
       {lines.length > 0 && (
         <fieldset className="erp-stack"><legend>{t('sal.give.values', { currency })}</legend>
