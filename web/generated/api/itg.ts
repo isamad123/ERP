@@ -88,7 +88,7 @@ export interface Connector
     id: string;
     code: string;
     nameI18n: Record<string, string>;
-    kind: 'biometric' | 'email' | 'sms';
+    kind: 'biometric' | 'email' | 'sms' | 'sftp';
     provider: string;
     config: unknown;
     credentialsRef: string | null;
@@ -106,7 +106,7 @@ export interface ConnectorWrite
 {
     code: string;
     nameI18n: Record<string, string>;
-    kind: 'biometric' | 'email' | 'sms';
+    kind: 'biometric' | 'email' | 'sms' | 'sftp';
     provider: string;
     config: unknown;
     lastHealthAt?: string | null;

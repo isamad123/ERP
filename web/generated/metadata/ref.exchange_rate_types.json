@@ -21,6 +21,9 @@
   "listFields": [
     "code",
     "nameI18n",
+    "expectedInterval",
+    "expectedWeekdays",
+    "calendarId",
     "isActive"
   ],
   "search": [
@@ -29,6 +32,7 @@
   ],
   "constraints": {
     "ck_exchange_rate_types_code_code": "code",
+    "ck_exchange_rate_types_expected_interval": "expectedInterval",
     "ck_exchange_rate_types_name_i18n_object": "nameI18n",
     "uq_exchange_rate_types_code": "code"
   },
@@ -64,6 +68,50 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.ref.exchange_rate_types.name_i18n"
+    },
+    {
+      "column": "expected_interval",
+      "field": "expectedInterval",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.ref.exchange_rate_types.expected_interval",
+      "options": [
+        {
+          "value": "day",
+          "labelKey": "options.ref.exchange_rate_types.expected_interval.day"
+        },
+        {
+          "value": "working_day",
+          "labelKey": "options.ref.exchange_rate_types.expected_interval.working_day"
+        },
+        {
+          "value": "month",
+          "labelKey": "options.ref.exchange_rate_types.expected_interval.month"
+        }
+      ]
+    },
+    {
+      "column": "expected_weekdays",
+      "field": "expectedWeekdays",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.ref.exchange_rate_types.expected_weekdays"
+    },
+    {
+      "column": "calendar_id",
+      "field": "calendarId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.ref.exchange_rate_types.calendar_id"
     },
     {
       "column": "is_active",

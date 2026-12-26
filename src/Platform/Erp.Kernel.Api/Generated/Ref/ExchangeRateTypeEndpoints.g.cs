@@ -16,6 +16,9 @@ public sealed class ExchangeRateTypeResponse
     public global::System.Guid Id { get; init; }
     public string Code { get; init; } = null!;
     public global::System.Text.Json.JsonElement NameI18n { get; init; }
+    public string? ExpectedInterval { get; init; }
+    public string? ExpectedWeekdays { get; init; }
+    public global::System.Guid? CalendarId { get; init; }
     public bool IsActive { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -73,6 +76,9 @@ internal static class ExchangeRateTypeEndpoints
         Id = row.Id,
         Code = row.Code,
         NameI18n = row.NameI18n.RootElement.Clone(),
+        ExpectedInterval = row.ExpectedInterval,
+        ExpectedWeekdays = row.ExpectedWeekdays,
+        CalendarId = row.CalendarId,
         IsActive = row.IsActive,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

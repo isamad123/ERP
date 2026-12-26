@@ -18,6 +18,8 @@ using Erp.Kernel.Api.Generated;
 using Erp.Kernel.Infrastructure.Itg;
 using Erp.Kernel.Infrastructure.Itg.Journal;
 using Erp.Kernel.Infrastructure.Itg.Portable;
+using Erp.Kernel.Infrastructure.Itg.Connectors;
+using Erp.Kernel.Infrastructure.Itg.FileExchange;
 using Erp.Kernel.Infrastructure.Itg.ReportSchedules;
 using Erp.Kernel.Infrastructure.Itg.Webhooks;
 using Erp.Hrm.Infrastructure.Payroll.Journal;
@@ -86,6 +88,8 @@ public static class WorkerHost
         services.AddSingleton<Erp.Kernel.Contracts.Jobs.IEventConsumer, Erp.Kernel.Infrastructure.Workflow.WorkflowActionConsumer>(); // S1.74c: module actions of approval routes
         services.AddKernelReportSchedules(); // S1.74b2: scheduled report delivery
         services.AddKernelPortableExport(); // S1.74b2 (FR-ADM-DAT-09)
+        services.AddKernelFileExchange(config).AddKernelConnectors(); // S1.74d (FR-KRN-INT-06, FR-ADM-INT-03)
+        services.AddScoped<Erp.Kernel.Application.Org.ICurrencyService, Erp.Kernel.Infrastructure.Org.CurrencyService>(); // S1.74d: a rates file of the exchange (FR-ADM-LOC-03)
         services.AddScoped<Erp.Kernel.Application.Audit.IAuditQueryService, Erp.Kernel.Infrastructure.Audit.AuditQueryService>(); // the audit export reader
         services.AddScoped<Erp.BuildingBlocks.Application.Audit.IRecordValueGate, Erp.Kernel.Infrastructure.Metadata.CustomRecordValueGate>(); // the export applies a custom object's roles too
         services.AddScoped<Erp.Kernel.Application.Access.IUserConsoleService, Erp.Kernel.Infrastructure.Access.UserConsoleService>(); // the user list export reader
