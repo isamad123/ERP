@@ -208,6 +208,9 @@ internal sealed class BandService(
 
         var day = asOf ?? await applier.TodayAsync(companyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var employments = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId), EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        // People whose pay the caller may read, as in the allowance report (S1.84b, R-2297).
+        employments = (await scope.ApplyActionAsync(employments, EmploymentAccess.Scope, PayPermissions.CompensationRead, Source, cancellationToken).ConfigureAwait(false))
+            .Where((await fields.PlanAsync(CompensationLineAccess.Fields, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false)).RowsWhere("amount", FieldAccessLevel.ReadOnly));
         var people = await (from e in employments
                             join a in db.Set<EmploymentAssignment>().AsNoTracking() on e.Id equals a.EmploymentId
                             where a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day) && (gradeId == null || a.GradeId == gradeId)

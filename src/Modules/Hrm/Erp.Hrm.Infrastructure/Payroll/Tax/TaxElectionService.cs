@@ -355,26 +355,19 @@ internal sealed class TaxElectionService(
         var latest = rows.GroupBy(r => (r.EmploymentId, r.TaxYear)).Select(g => g.First().Id).ToHashSet();
         var ids = rows.Select(r => r.EmploymentId).Distinct().ToList();
         var numbers = await db.Set<Employment>().AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.EmployeeNo, ct).ConfigureAwait(false);
-        var shown = new HashSet<Guid>();
-        foreach (var company in rows.Select(r => r.CompanyId).Distinct())
-        {
-            var map = await fields.ForAsync(TaxpayerClassRecordAccess.Fields, "read", company, ct).ConfigureAwait(false);
-            if (map.Of("salary_income") >= FieldAccessLevel.ReadOnly)
-            {
-                shown.Add(company);
-            }
-        }
+        var maps = await (await fields.PlanAsync(TaxpayerClassRecordAccess.Fields, TaxpayerClassRecordAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
+        var shown = rows.Where((_, i) => maps[i].Of("salary_income") >= FieldAccessLevel.ReadOnly).Select(r => r.Id).ToHashSet(); // person by person (S1.84b, R-2297)
 
-        if (rows.Any(r => shown.Contains(r.CompanyId)))
+        if (rows.Any(r => shown.Contains(r.Id)))
         {
-            await accessLog.RecordAsync(TaxpayerClassRecordAccess.Fields.Resource, null, ["salary_income", "other_income", "salary_share"], "view", rows.Count(r => shown.Contains(r.CompanyId)), ct).ConfigureAwait(false);
+            await accessLog.RecordAsync(TaxpayerClassRecordAccess.Fields.Resource, null, ["salary_income", "other_income", "salary_share"], "view", rows.Count(r => shown.Contains(r.Id)), ct).ConfigureAwait(false);
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             items = rows.Select(r =>
             {
-                var amounts = shown.Contains(r.CompanyId);
+                var amounts = shown.Contains(r.Id);
                 return new
                 {
                     id = r.Id,
@@ -489,24 +482,17 @@ internal sealed class TaxElectionService(
         var years = await db.Set<TaxElectionYear>().AsNoTracking().Where(y => ids.Contains(y.ElectionId)).OrderBy(y => y.TaxYear).ToListAsync(ct).ConfigureAwait(false);
         var people = rows.Select(r => r.EmploymentId).Distinct().ToList();
         var numbers = await db.Set<Employment>().AsNoTracking().Where(e => people.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, ct).ConfigureAwait(false);
-        var shown = new HashSet<Guid>();
-        foreach (var company in rows.Select(r => r.CompanyId).Distinct())
-        {
-            var map = await fields.ForAsync(TaxElectionYearAccess.Fields, "read", company, ct).ConfigureAwait(false);
-            if (map.Of("taxable_income") >= FieldAccessLevel.ReadOnly)
-            {
-                shown.Add(company);
-            }
-        }
+        var maps = await (await fields.PlanAsync(TaxElectionYearAccess.Fields, TaxElectionAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
+        var shown = rows.Where((_, i) => maps[i].Of("taxable_income") >= FieldAccessLevel.ReadOnly).Select(r => r.Id).ToHashSet(); // person by person (S1.84b, R-2297)
 
-        if (years.Count > 0 && rows.Any(r => shown.Contains(r.CompanyId)))
+        if (years.Count > 0 && rows.Any(r => shown.Contains(r.Id)))
         {
             await accessLog.RecordAsync(TaxElectionYearAccess.Fields.Resource, rows.Count == 1 ? rows[0].Id : null, ["taxable_income", "tax"], "view", years.Count, ct).ConfigureAwait(false);
         }
 
         return [.. rows.Select(r =>
         {
-            var amounts = shown.Contains(r.CompanyId);
+            var amounts = shown.Contains(r.Id);
             return (object)new
             {
                 id = r.Id,

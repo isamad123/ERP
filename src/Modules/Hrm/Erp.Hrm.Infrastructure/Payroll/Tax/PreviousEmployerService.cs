@@ -61,8 +61,8 @@ internal sealed class PreviousEmployerService(
             return PeopleResult.NotFound;
         }
 
-        var map = await fields.ForAsync(PreviousEmployerIncomeAccess.Fields, "read", employment.CompanyId, ct).ConfigureAwait(false);
-        var amounts = map.Of("taxable_income") >= FieldAccessLevel.ReadOnly;
+        var probe = new PreviousEmployerIncome { CompanyId = employment.CompanyId, EmploymentId = employment.Id };
+        var amounts = await fields.LevelAsync(PreviousEmployerIncomeAccess.Fields, PreviousEmployerIncomeAccess.Scope, probe, "taxable_income", Source, ct).ConfigureAwait(false) >= FieldAccessLevel.ReadOnly;
         var rows = await db.Set<PreviousEmployerIncome>().AsNoTracking().Where(p => p.EmploymentId == employmentId).OrderByDescending(p => p.TaxYear).ThenBy(p => p.EmployerName).ToListAsync(ct).ConfigureAwait(false);
         var pending = await held.PendingAsync(TaxNames.PreviousChangeKind, employmentId, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new

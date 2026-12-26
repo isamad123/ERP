@@ -123,9 +123,16 @@ public sealed record FieldAccessPart<T>(Expression<Func<T, bool>>? Covers, Field
 /// <see cref="CoversEveryRow"/> (S1.84a, R-2285): whether the roles together cover every row. False: a row outside every part exists, and a reader that must close it asks
 /// <see cref="FieldAccessPlans.OfCovered{T}"/> or passes <c>coveredOnly</c>; the uniform answer alone does not say it.
 /// </remarks>
-public sealed class FieldAccessPlan<T>(FieldAccessMap? uniform, IReadOnlyList<FieldAccessPart<T>> parts, bool? coversEveryRow = null)
+public sealed class FieldAccessPlan<T>(FieldAccessMap? uniform, IReadOnlyList<FieldAccessPart<T>> parts, bool? coversEveryRow = null, FieldAccessMap? uncovered = null)
     where T : class
 {
+    /// <summary>
+    /// The access to a row no part covers, in a plan for reading: every field with a class hidden (S1.84b, R-2297). Null: all the parts answer for it together, because the scope check
+    /// answers for a change. Until then they did for reading too, on the assumption that the reader had asked the data scope of this very table: a page that asks the employment instead
+    /// showed a salary through a payroll right for another company.
+    /// </summary>
+    public FieldAccessMap? Uncovered { get; } = uncovered;
+
     public FieldAccessMap? Uniform { get; } = uniform;
 
     public IReadOnlyList<FieldAccessPart<T>> Parts { get; } = parts;
@@ -157,7 +164,8 @@ public static class FieldAccessPlans
 
     /// <summary>
     /// The field access of each stored row: one id query per part whose scope is not "every row". A row no part covers
-    /// (outside the caller's scope, so the scope check answers for it) is judged by all parts together.
+    /// shows no field with a class when the plan is for reading (<see cref="FieldAccessPlan{T}.Uncovered"/>); else all parts judge it together, because the scope check answers for a change. A row that
+    /// is not stored (a probe with the locating columns and no id) is judged in memory.
     /// </summary>
     public static async Task<IReadOnlyList<FieldAccessMap>> ResolveAsync<T>(this FieldAccessPlan<T> plan, IReadOnlyList<T> rows, IScopeQuerySource source, CancellationToken cancellationToken)
         where T : class, IEntity
@@ -165,7 +173,7 @@ public static class FieldAccessPlans
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(source);
-        if (plan.Uniform is { } uniform)
+        if (plan.Uniform is { } uniform && (plan.CoversEveryRow || plan.Uncovered is null))
         {
             return rows.Select(_ => uniform).ToList();
         }
@@ -179,12 +187,12 @@ public static class FieldAccessPlans
                 : (await source.IdsAsync(source.Rows<T>().Where(part.Covers).Where(e => ids.Contains(e.Id)), cancellationToken).ConfigureAwait(false)).ToHashSet());
         }
 
-        var all = FieldAccessMap.Merge(plan.Parts.Select(p => p.Map).ToList());
+        var all = plan.Uncovered ?? FieldAccessMap.Merge(plan.Parts.Select(p => p.Map).ToList());
         var cache = new Dictionary<string, FieldAccessMap>(StringComparer.Ordinal);
         var result = new List<FieldAccessMap>(rows.Count);
         foreach (var row in rows)
         {
-            var hits = Enumerable.Range(0, plan.Parts.Count).Where(i => covered[i] is null || covered[i]!.Contains(row.Id)).ToList();
+            var hits = Enumerable.Range(0, plan.Parts.Count).Where(i => covered[i] is null || (row.Id == Guid.Empty ? plan.Parts[i].CoversRow(row) : covered[i]!.Contains(row.Id))).ToList();
             if (hits.Count == 0)
             {
                 result.Add(all);
@@ -205,10 +213,22 @@ public static class FieldAccessPlans
     }
 
     /// <summary>
+    /// Whether the caller sees a field for one row, stored or a probe with the locating columns: through a role that reads <paramref name="catalog"/>'s resource and whose data scope covers
+    /// the row (S1.84b, R-2297). The row may be of another table than the field, when that table places it: the amount of a fund entry is judged by the person's account.
+    /// </summary>
+    public static async Task<FieldAccessLevel> LevelAsync<T>(this IFieldAccess fields, FieldCatalog catalog, ScopeTarget<T> target, T row, string field, IScopeQuerySource source, CancellationToken cancellationToken)
+        where T : class, IEntity
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var plan = await fields.PlanAsync(catalog, target, "read", source, cancellationToken).ConfigureAwait(false);
+        return (await plan.ResolveAsync([row], source, cancellationToken).ConfigureAwait(false))[0].Of(field);
+    }
+
+    /// <summary>
     /// The stored rows whose field access gives <paramref name="field"/> at least <paramref name="level"/>, as a predicate the database can apply (S1.52b, CR-130 b:
     /// a report adds up and pages the rows a caller may read in SQL instead of resolving every row in memory). It answers exactly as <see cref="ResolveAsync"/> does
-    /// row by row: a row gets the most open level of the parts that cover it (<see cref="FieldAccessMap.Merge"/>), and a row no part covers gets the most open
-    /// level of all parts; so a row reaches the level when a part that covers it does, or when no part covers it and some part does.
+    /// row by row: a row gets the most open level of the parts that cover it (<see cref="FieldAccessMap.Merge"/>), and a row no part covers gets <see cref="FieldAccessPlan{T}.Uncovered"/> in a plan for reading, else the
+    /// most open level of all parts.
     /// </summary>
     /// <remarks>
     /// <paramref name="coveredOnly"/> (S1.84a, R-2285): a row no part covers never reaches the level. For a list whose rows are located by another resource's scope than the one
@@ -218,6 +238,7 @@ public static class FieldAccessPlans
         where T : class
     {
         ArgumentNullException.ThrowIfNull(plan);
+        coveredOnly |= plan.Uncovered is { } uncovered && uncovered.Of(field) < level;
         var row = Expression.Parameter(typeof(T), "row");
         if (plan.Uniform is { } uniform && (!coveredOnly || plan.CoversEveryRow))
         {

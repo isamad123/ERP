@@ -36,7 +36,7 @@ internal sealed class PayGroupEarlyReleaseHandler(IServiceProvider services, IDa
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var group = await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == plan.GroupId && g.CompanyId == plan.CompanyId, cancellationToken).ConfigureAwait(false);
-        return group is not null && await scope.AllowsAsync(group, PayGroupAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return group is not null && await scope.AllowsActionAsync(group, PayGroupAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
