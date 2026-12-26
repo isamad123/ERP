@@ -83,8 +83,8 @@ mkdir -p "$STAGE/deploy" "$STAGE/docs/runbooks" "$STAGE/docs/release" "$STAGE/do
 cp build/release/install.sh build/release/smoke.sh build/release/put-in-service.sh scripts/tenant-backup.sh scripts/tenant-restore.sh "$STAGE/deploy/"
 cp -r build/release/profiles build/release/systemd build/release/containers "$STAGE/deploy/"
 cp docs/runbooks/*.md "$STAGE/docs/runbooks/"
-# Only what an operator or a customer needs: the ledgers, change lists and test plans of docs/release are the vendor's own (S1.76d, R-2395).
-cp docs/release/release-notes-1.md docs/release/go-live-checklist-1.md docs/release/acceptance-script-1.0.md "$STAGE/docs/release/"
+# go-live-checklist-1.0.md only points to the one checklist; the security review of 1.0 names it. Only what an operator or a customer needs: the ledgers, change lists and test plans of docs/release are the vendor's own (S1.76d, R-2395).
+cp docs/release/release-notes-1.md docs/release/go-live-checklist-1.md docs/release/go-live-checklist-1.0.md docs/release/acceptance-script-1.0.md "$STAGE/docs/release/"
 cp docs/security/release-1.0-review.md docs/security/release-1.0-restore-drill.md docs/security/data-classification.md "$STAGE/docs/security/"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 chmod 0755 "$STAGE"/deploy/*.sh

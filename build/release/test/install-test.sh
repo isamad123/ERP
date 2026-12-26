@@ -77,6 +77,17 @@ chmod 600 "$ENV"
 
 log "4. install"
 "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --generate-keys yes --start yes
+# The hosts hold what their own settings file gives them, never what install.sh worked with (S1.76d review, M4).
+for host in api worker; do
+  first="$(cat "$STATE/$host.pid")"; family="$first $(pgrep -P "$first" || true)"
+  for process in $family; do
+    for name in ERP_PG_ADMIN_PASSWORD ERP_CP_OWNER_PASSWORD PGPASSWORD; do
+      ! tr '\0' '\n' < "/proc/$process/environ" | grep -q "^$name=" || { echo "the running $host holds $name" >&2; exit 7; }
+    done
+    ! tr '\0' '\n' < "/proc/$process/environ" | grep -q "erp_cp_owner" || { echo "the running $host holds the control-plane owner's login" >&2; exit 7; }
+  done
+done
+echo "  ok    the running hosts hold no password of the database administrator or the control-plane owner"
 set -a; . "$STATE/migrator.env"; set +a
 
 log "5. the first platform admin activates (password and authenticator)"
@@ -132,5 +143,11 @@ field() { echo "$WCS" | tr ';' '\n' | awk -F= -v k="$1" '$1 == k { print substr(
 member="$(PGPASSWORD="$(field Password)" psql -h "$PGH" -p "$PGP" -U "$(field Username)" -d "$(field Database)" -qAt -c "select pg_has_role('cp_worker', 'MEMBER')")"
 [ "$member" = "t" ] || { echo "after the second run the worker's login is not in cp_worker or its password does not match worker.env" >&2; exit 6; }
 echo "  ok    the worker's login connects with the password of worker.env and is in cp_worker again"
+
+log "12. a lost key is never replaced by a new one on an installation that has a key store (S1.76d review, L7)"
+grep -v "^ERP_BACKUP_KEY=" "$ENV" > "$WORK/without-key.env"; chmod 600 "$WORK/without-key.env"
+if "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$WORK/without-key.env" --generate-keys yes --start no > "$WORK/without-key.log" 2>&1; then echo "install.sh made a new backup key" >&2; exit 8; fi
+grep -q "ERP_BACKUP_KEY is missing" "$WORK/without-key.log" || { cat "$WORK/without-key.log" >&2; exit 8; }
+echo "  ok    refused: ERP_BACKUP_KEY is missing and the installation has a key store"
 
 log "install test of $VERSION ($PROFILE) passed"

@@ -69,12 +69,14 @@ jobs:
           done
           docker run --rm --entrypoint /bin/sh erp-api:${{ inputs.version }} -c 'dotnet --list-runtimes && chromium --version && qpdf --version | head -1 && /usr/lib/postgresql/16/bin/pg_dump --version'
           cd .. && sha256sum erp-*-${{ inputs.version }}.image.tar.gz >> SHA256SUMS && cat SHA256SUMS
-      - name: Sign SHA256SUMS once, after the comparison (the vendor's key when the repository holds it, otherwise a throw-away test key)
+      - name: Sign SHA256SUMS once, after the comparison (the vendor's key when the repository holds it and the version is no rehearsal, otherwise a throw-away test key)
         env:
           KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
           KEY_ID: ${{ secrets.RELEASE_KEY_ID }}
         run: |
           umask 077
+          # A rehearsal is never signed with the vendor's key (go-live checklist J12), whatever the repository holds.
+          case "${{ inputs.version }}" in *-rehearsal*) KEY="" ;; esac
           if [ -n "$KEY" ]; then printf '%s\n' "$KEY" > "$RUNNER_TEMP/release-private.pem"; id="$KEY_ID";
           else openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out "$RUNNER_TEMP/release-private.pem"; id="test-build-only"; fi
           openssl ec -in "$RUNNER_TEMP/release-private.pem" -pubout -out out/release/release-public.pem 2>/dev/null

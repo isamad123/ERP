@@ -5,6 +5,8 @@
       On the OLD release: people sign up from their e-mails, the Pakistan pack's tax rule is assigned, employees are hired and paid, attendance and
       leave are recorded, two payroll months are calculated, approved and locked, payslips are made.
   customer.py read   ... --out <file>     what the people of the customer see: payslip figures, the SHA-256 of every payslip PDF, balances, a letter
+  customer.py calls  ... --until <file> --out <file>   one person goes on reading, without a pause, until the file exists: every answer must be 200 (while a database is
+                                          being upgraded). It writes nothing, so the tables can be compared afterwards; the sign-in is the one the last `read` kept
   customer.py work   ...                  on the NEW release: the same people go on (sign in with the old password, a raise, a leave request, the next payroll month
                                           locked, payslips made)
 
@@ -205,7 +207,7 @@ LAST = ["Rehearsal", "Testwala", "Sampleson", "Fictional", "Madeup", "Example"]
 def fill(c):
     """Step by step; a step that is done is noted in the state file, so a run that stopped goes on where it was."""
     done = c.state.setdefault("done", [])
-    for step in (sign_up, set_up, hire, attend, ask, first_month, second_month):
+    for step in (sign_up, set_up, own_things, hire, attend, ask, first_month, second_month):
         if step.__name__ not in done:
             step(c)
             done.append(step.__name__)
@@ -294,6 +296,27 @@ def set_up(c):
     s["shift"] = c.post("hr", "/api/hrm/shifts", {"companyId": s["company"], "code": "DAY", "nameI18n": {"en": "Day shift", "ur": "دن کی شفٹ"}, "shiftType": "fixed", "startTime": "09:00", "endTime": "17:00",
                    "crossesMidnight": False, "minFullDayMinutes": 1})["id"]
     print("set up: company, units, pay group, components, structure, tax rule of the pack, attendance and leave policies, shift")
+
+
+def own_things(c):
+    """What a customer makes in the tables the product fills too: an upgrade may bring those up to date, but not touch these rows."""
+    held = lambda answer: c.post("admin2", f"/api/iam/maker-checker-requests/{answer['requestId']}/approve", {"reason": "agreed"}) if isinstance(answer, dict) and answer.get("requestId") else None
+    held(c.post("admin", "/api/iam/roles", {"code": "rehearsal_helper", "name": {"en": "Branch helper", "ur": "شاخ معاون"}}))
+    role = c.sql("select id from iam.roles where code = 'rehearsal_helper'")
+    held(c.put("admin", f"/api/iam/roles/{role}/permissions", {"permissions": ["org.branches.read", "org.companies.read"], "reason": "rehearsal"}))
+    held(c.put("admin", f"/api/iam/roles/{role}/field-policies", {"fields": [{"resource": "iam.users", "field": "email", "access": "masked"}], "reason": "rehearsal"}))
+    options = c.sql("select id from cfg.option_lists where code = 'hrm.exit_reasons'")
+    c.post("admin", f"/api/cfg/option-lists/{options}/items", {"code": "rehearsal_reason", "label": {"en": "Moved to the hills", "ur": "پہاڑوں میں منتقل"}, "isActive": True})
+    event, subject, body = json.loads(c.sql("select json_build_array(event_code, subject, body) from ntf.templates where channel = 'email' and language = 'en' and status = 'active' order by event_code limit 1"))
+    c.post("admin", "/api/ntf/text-templates", {"eventCode": event, "channel": "email", "language": "en", "subject": subject, "body": body + "\nRehearsal: the customer's own words."})
+    layout = c.post("admin", "/api/doc/templates", {"code": "rehearsal_letter", "name": {"en": "Own letter", "ur": "اپنا خط"}, "kind": "letter", "entityType": "hrm.employee_letters", "companyId": None,
+                    "language": "en", "outputFormat": "pdf", "body": "<p>{{ employee.full_name }}: the customer's own layout.</p>"})
+    c.state["ownLayout"] = layout.get("id")
+    for table, where in (("iam.roles", "source = 'tenant'"), ("cfg.option_list_items", "code = 'rehearsal_reason'"), ("ntf.templates", "body like '%own words.'"), ("doc.templates", "source = 'tenant'"),
+                         ("iam.field_policies", f"role_id = '{role}'"), ("iam.role_permissions", f"role_id = '{role}'")):
+        if c.sql(f"select count(*) from {table} where {where}") == "0":
+            raise SystemExit(f"the customer's own row is not in {table}")
+    print("the customer's own role with a field rule, list entry, message text and letter layout")
 
 
 def hire(c):
@@ -409,6 +432,24 @@ def read(c):
     with open(c.a.out, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1, ensure_ascii=False)
     print(f"read through the API: {len(slips)} payslips ({sum(float(x['net']) for x in slips):,.2f} net in all), emp1 sees {out['ownPayslipsOfEmp1']} of their own")
+    s["keptToken"] = c.token("emp1")
+    c.save()
+
+
+def calls(c):
+    token, count, wrong, start = c.state["keptToken"], 0, [], time.time()
+    while not os.path.exists(c.a.until) and time.time() - start < 280:
+        for path in ("/api/kernel/me", "/api/hrm/my/leave-balances", "/api/kernel/branding"):
+            status, body = c.raw("GET", path, token=token)
+            count += 1
+            if status != 200:
+                wrong.append(f"{path} answered {status}: {body[:200].decode('utf-8', 'replace')}")
+        time.sleep(0.05)
+    text = f"{count} calls in {time.time() - start:.0f} s, {len(wrong)} of them not answered as usual"
+    with open(c.a.out, "w", encoding="utf-8") as f:
+        f.write("\n".join([text, *wrong[:20]]) + "\n")
+    print(text)
+    return 1 if wrong or count < 50 else 0
 
 
 def work(c):
@@ -426,19 +467,18 @@ def work(c):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=["fill", "read", "work"])
-    for name in ("url", "host", "mails", "psql", "state", "admin-token", "out"):
+    p.add_argument("action", choices=["fill", "read", "calls", "work"])
+    for name in ("url", "host", "mails", "psql", "state", "admin-token", "out", "until"):
         p.add_argument("--" + name)
     p.add_argument("--employees", type=int, default=12)
     a = p.parse_args()
     c = Customer(a)
     try:
-        {"fill": fill, "read": read, "work": work}[a.action](c)
+        return {"fill": fill, "read": read, "calls": calls, "work": work}[a.action](c) or 0
     except Refused as e:
         c.save()
         print("refused: " + str(e), file=sys.stderr)
         return 1
-    return 0
 
 
 if __name__ == "__main__":
