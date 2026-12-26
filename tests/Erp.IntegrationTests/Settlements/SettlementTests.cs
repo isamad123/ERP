@@ -340,6 +340,48 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>
+    /// Re-check of S1.83b, M3 (R-2147): somebody leaves on 10 January with 15 days of the old leave year. TEST ONLY: up to 8 days paid out at 2,000 a day, up to 5 carried over. With the year end confirmed first the
+    /// 5 carried days are 10,000 (the 8 are paid by payroll, 2 lapse). Settled before it, the line waits and names the year end: nothing can be sent, nothing is released, the old year's days stay owed; after the
+    /// year end it pays the same 10,000.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FR_HRM_PAY_26_FR_HRM_LVE_11_FR_HRM_CMP_07_S183b_leaving_just_after_the_leave_year_waits_for_its_year_end_and_is_then_paid_the_same(bool yearEndFirst)
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync(true);
+        var type = await PayableLeaveAsync(r, new { cap = 8, rateBasis = "basic" }, new { cap = 5, expiryMonths = 3 });
+        var year = r.Today.AddDays(-15).Year - 1; // the last day lies behind today, whatever the date
+        var last = new DateOnly(year + 1, 1, 10);
+        var leaver = (await r.HireAsync(new DateOnly(year - 1, 1, 1), 60_000m)).Employment;
+        await LeaveEntryAsync(r, leaver, type, 15m, new DateOnly(year, 6, 1));
+        var separation = await r.SeparationAsync(leaver, "retirement", new DateOnly(year, 12, 20), 0, last, completed: true);
+        if (yearEndFirst)
+        {
+            await YearEndAsync(r, year);
+        }
+
+        var id = await r.OpenAsync(separation);
+        if (!yearEndFirst)
+        {
+            var waits = await r.CalculateAsync(id);
+            var line = SettlementRig.Line(waits, "leave_encashment");
+            Assert.Equal(("incomplete", "errors.hrm.settlement.leave_waits_for_year_end", 0m), (line.GetProperty("status").GetString(), line.GetProperty("reasonKey").GetString(), line.GetProperty("amount").GetDecimal()));
+            Assert.Contains("errors.hrm.settlement.lines_incomplete", waits.GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+            Assert.Equal(16_000m, await OwedAsync(r, leaver, last)); // as for anybody: 8 of the 15 days are payable
+            Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(r.Maker, $"{S}/{id}/submit", new { }, Ct)).Status);
+            await YearEndAsync(r, year);
+        }
+
+        Assert.Equal(10_000m, SettlementRig.Line(await r.CalculateAsync(id), "leave_encashment").GetProperty("amount").GetDecimal());
+        Assert.Equal(10_000m, await OwedAsync(r, leaver, last));
+        await SettledAsync(r, id);
+        Assert.Equal($"{year}:-8,{year + 1}:-5", await _h.ScalarAsync<string>("select string_agg(leave_year || ':' || quantity::int, ',' order by leave_year) from hrm.leave_ledger where employment_id = $1 and kind = 'encashment'", Ct, leaver));
+    }
+
+    /// <summary>
     /// Review S1.83b L1 and the release's limit (R-2145): a settlement that locks before the month's salary run does not make the nightly job take the month as done; and leave that no policy decides on is unpaid
     /// for want of a rule, so what was set aside for it stays.
     /// </summary>

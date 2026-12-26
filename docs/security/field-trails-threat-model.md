@@ -38,8 +38,8 @@ alone; the person's own phone (a changed app sending false or extra points); som
 ## Known limits, accepted or for the review
 - **The direct manager sees where the person was and when.** Decided openly by the product owner (R-1949); a company that wants less sets less, per role.
 - The route alone still shows the order of the places and where the way turned; somebody who also knows how often the phone records could guess the pace between two turns.
-- A licence that lapses and comes back on the same working day: what the phone held in between is stored if it arrives after (the customer's database keeps no history of the licence; the routes are closed meanwhile) (R-2150).
-- A rotation of the field key does not seal stored positions again, as for punch positions; the old key version stays until they are cleared (R-2157).
+- A licence that lapses while a trail runs: what the phone held is stored whenever the licence returns, also days later (the customer's database keeps no history of the licence; the routes answer 404 meanwhile). The switch, the assignment and the person's consent all still stood. The phone is to stop and delete what it holds on 404 (R-2150).
+- A rotation of the field key does not seal stored positions again, as for punch positions; the old key version stays readable. The rotation counts them last, in one step, so they never hold it up (R-2157, R-2158).
 - People who join an assigned unit, or come to match a rule, after it was approved are covered without a new approval; the second-person number counts the first day (as S1.81a, R-1918). Protected people are the exception.
 - Several small assignments by one person are not added up. They are all in the change log and on the assignment list.
 - Two people who agree can approve anything between them. The access log and the change log are the record.

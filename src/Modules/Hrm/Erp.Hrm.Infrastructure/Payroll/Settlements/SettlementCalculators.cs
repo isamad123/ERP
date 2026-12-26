@@ -182,12 +182,13 @@ internal static class LeaverPayouts
                         && !db.Set<LeaveLedger>().Any(o => o.Id == x.ReversesEntryId && o.SourceType == LeaveYearEndPosting.Source))
             .Select(x => new { x.LeaveTypeId, Entry = new LeaverEntry(x.LeaveYear, x.EntryDate, x.Kind, x.Quantity, x.SourceType == LeaveYearEndPosting.Source && x.Reason != LeaveYearEndPosting.CarriedIn) })
             .ToListAsync(ct).ConfigureAwait(false);
+        var closed = (await db.Set<LeaveYearEndRun>().AsNoTracking().Where(r => r.CompanyId == employment.CompanyId && r.Status == "applied").Select(r => r.LeaveYear).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var payouts = new List<LeavePayout>();
         foreach (var type in types)
         {
             var rules = leave?.For(type.Code);
             var year = await years.YearAsync(employment.CompanyId, rules, lastDay, ct).ConfigureAwait(false);
-            payouts.AddRange(LeaverLeave.Payouts(type.Id, type.Code, type.Unit, rules, year.Year, lastDay, [.. entries.Where(e => e.LeaveTypeId == type.Id).Select(e => e.Entry)]));
+            payouts.AddRange(LeaverLeave.Payouts(type.Id, type.Code, type.Unit, rules, year.Year, lastDay, [.. entries.Where(e => e.LeaveTypeId == type.Id).Select(e => e.Entry)], closed));
         }
 
         return payouts;

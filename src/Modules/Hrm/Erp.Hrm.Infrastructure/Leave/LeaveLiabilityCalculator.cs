@@ -44,15 +44,21 @@ internal sealed class LeaveLiabilityCalculator(HrmDbContext db, IServiceProvider
         var policies = new LeavePolicyReader(resolver);
         var facts = new SettlementFacts(db, resolver);
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, ct).ConfigureAwait(false);
+        var on = asOf;
         if (employment?.SeparationDate is { } left && left <= asOf)
         {
             // A person who has left is owed what the final settlement pays: the same rule (LeaverLeave).
             var types = await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == employment.CompanyId && !t.IsDeleted).OrderBy(t => t.Code).ToListAsync(ct).ConfigureAwait(false);
-            var owed = await LeaverPayouts.ForAsync(db, policies, new LeaveYearSetting(services.GetRequiredService<ISettings>()), employment, types, left, ct).ConfigureAwait(false);
-            return await ValueAsync([.. owed.Where(p => p.Balance > 0m)], [.. owed.Where(p => p.Undecided).Select(p => p.LeaveTypeCode)], left).ConfigureAwait(false);
+            var owed = await LeaverPayouts.ForAsync(db, policies, new LeaveYearSetting(services.GetRequiredService<ISettings>()), employment, types, on = left, ct).ConfigureAwait(false);
+            if (!owed.Any(p => p.WaitsForYearEnd))
+            {
+                return await ValueAsync([.. owed.Where(p => p.Balance > 0m)], [.. owed.Where(p => p.Undecided).Select(p => p.LeaveTypeCode)]).ConfigureAwait(false);
+            }
+
+            // The settlement waits for the year end of an earlier leave year: until then its days count as anybody's do, by the policies of the last working day.
         }
 
-        var leave = await policies.AtAsync(employmentId, asOf, ct).ConfigureAwait(false);
+        var leave = await policies.AtAsync(employmentId, on, ct).ConfigureAwait(false);
         var payouts = new List<Erp.Hrm.Application.Payroll.LeavePayout>();
         var noPolicy = new List<string>();
         foreach (var b in balances.Where(b => b.Quantity > 0m).OrderBy(b => b.Code, StringComparer.Ordinal).ThenBy(b => b.LeaveYear))
@@ -66,9 +72,9 @@ internal sealed class LeaveLiabilityCalculator(HrmDbContext db, IServiceProvider
             payouts.Add(new Erp.Hrm.Application.Payroll.LeavePayout(b.LeaveTypeId, b.Code, b.Unit, b.LeaveYear, b.Quantity, decision.Units, decision.Why));
         }
 
-        return await ValueAsync(payouts, noPolicy, asOf).ConfigureAwait(false);
+        return await ValueAsync(payouts, noPolicy).ConfigureAwait(false);
 
-        async Task<LiabilityFigure> ValueAsync(IReadOnlyList<Erp.Hrm.Application.Payroll.LeavePayout> payouts, IReadOnlyCollection<string> noPolicy, DateOnly on)
+        async Task<LiabilityFigure> ValueAsync(IReadOnlyList<Erp.Hrm.Application.Payroll.LeavePayout> payouts, IReadOnlyCollection<string> noPolicy)
         {
             var detail = Detail(payouts);
             var policy = await facts.PolicyAsync(employmentId, on, ct).ConfigureAwait(false);

@@ -77,7 +77,9 @@ public sealed class LeaveValuationUnitTests
 
     private static LeaverEntry Entry(decimal quantity, string kind = "opening", int year = 2026, DateOnly? date = null, bool yearEnd = false) => new(year, date ?? new DateOnly(2026, 1, 1), kind, quantity, yearEnd);
 
-    private static List<LeavePayout> Leaver(LeaveTypeRules? rules, params LeaverEntry[] entries) => [.. LeaverLeave.Payouts(Type, "TA", "day", rules, 2026, YearEnd, entries)];
+    private static readonly HashSet<int> Closed = [2025];
+
+    private static List<LeavePayout> Leaver(LeaveTypeRules? rules, params LeaverEntry[] entries) => [.. LeaverLeave.Payouts(Type, "TA", "day", rules, 2026, YearEnd, entries, Closed)];
 
     /// <summary>TEST ONLY: 15 days, at most 10 paid out, 4 carried, 1 lapsed by the year end. The leaver's units never depend on the year end; where and how much is entered does.</summary>
     [Fact]
@@ -114,5 +116,20 @@ public sealed class LeaveValuationUnitTests
         Assert.Equal((0m, true), (Assert.Single(Leaver(null, Entry(5m))).Units, Assert.Single(Leaver(null, Entry(5m))).Undecided));
         Assert.False(Assert.Single(Leaver(null, Entry(5m), Entry(-5m, "usage"))).Undecided); // nothing left: nothing to decide
         Assert.Empty(Leaver(Rules(true, 10m), Entry(5m, date: YearEnd.AddDays(1)))); // granted after the last working day
+    }
+
+    /// <summary>Re-check of S1.83b, M3: days of an earlier leave year wait for its year end; what a confirmed year end left behind no policy decided on.</summary>
+    [Fact]
+    public void FR_HRM_PAY_26_FR_HRM_LVE_11_S183b_days_of_an_earlier_leave_year_wait_for_its_year_end_and_nothing_is_paid_or_settled_before()
+    {
+        LeaverEntry[] open = [Entry(15m, year: 2024, date: new DateOnly(2024, 6, 1)), Entry(5m)];
+        var payouts = Leaver(Rules(true, 10m), open);
+        Assert.Equal([(2024, 15m, 0m, true, false), (2026, 5m, 5m, false, false)], payouts.Select(p => (p.LeaveYear, p.Balance, p.Units, p.WaitsForYearEnd, p.Undecided)));
+        var line = SettlementCalculation.LeaveEncashment(Frozen(Rule("$wage / 30 * $units"), null, payouts, Guid.NewGuid()));
+        Assert.Equal(("incomplete", SettlementCalculation.LeaveWaitsForYearEnd, (decimal?)null), (line.Status, line.ReasonKey, line.Amount));
+
+        var behind = Leaver(null, Entry(4m, year: 2025, date: new DateOnly(2025, 6, 1)));
+        Assert.Equal([(2025, 4m, 0m, false, true)], behind.Select(p => (p.LeaveYear, p.Balance, p.Units, p.WaitsForYearEnd, p.Undecided)));
+        Assert.Empty(Leaver(Rules(true, 10m), Entry(4m, year: 2024, date: new DateOnly(2024, 6, 1)), Entry(-4m, "usage", 2024, new DateOnly(2024, 7, 1)))); // nothing left: nothing to wait for
     }
 }
