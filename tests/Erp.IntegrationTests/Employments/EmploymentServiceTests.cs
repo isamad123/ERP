@@ -607,10 +607,10 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
         var (joining, moved, again) = (Today.AddDays(-300), Today.AddDays(-100), Today.AddDays(-50));
         var (id, _, _) = await HireAsync(hr, company, place, Iso(joining));
 
-        // A user who edits every job detail except the cost split.
+        // A user who edits every job detail except the cost split, which their role does not even show.
         var mover = await _h.UserAsync(Ct);
-        var role = await _h.RoleAsync(Ct, ["hrm.employments.read", "hrm.employment_assignments.read", "hrm.employment_events.create"],
-            [("hrm.employments", "all"), ("hrm.employment_assignments", "all"), ("hrm.employment_events", "all")], [("hrm.employment_assignments", "cost_allocation", "read_only")]);
+        var role = await _h.RoleAsync(Ct, ["hrm.persons.read", "hrm.employments.read", "hrm.employments.create", "hrm.employments.transfer", "hrm.employment_assignments.read", "hrm.employment_events.create"],
+            [("hrm.persons", "all"), ("hrm.employments", "all"), ("hrm.employment_assignments", "all"), ("hrm.employment_events", "all")], [("hrm.employment_assignments", "cost_allocation", "hidden")]);
         await _h.AssignAsync(mover, role, null, _h.Today.AddDays(-1), null, Ct);
 
         async Task<Answer> MoveAsync(Guid user, Guid employment, DateOnly on, object assignment) =>
@@ -629,6 +629,28 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(split.Status == HttpStatusCode.Created, split.Body);
         Assert.True((await MoveAsync(mover, id, Today.AddDays(-10), new { orgUnitId = first })).Status == HttpStatusCode.Created);
         Assert.EndsWith($"; {Iso(Today.AddDays(-20))} {place.OrgUnit}=0.75+{second}=0.25; {Iso(Today.AddDays(-10))} {place.OrgUnit}=0.75+{second}=0.25", await CostsAsync(id), StringComparison.Ordinal);
+
+        // Whoever has no right to the split learns nothing by guessing it and cannot fix it in place: the right guess and a wrong one get the same answer (review M1).
+        foreach (var guess in new[] { 75, 60 })
+        {
+            var guessed = await MoveAsync(mover, id, Today.AddDays(-5), new { orgUnitId = second, costAllocation = new[] { new { department = place.OrgUnit, percent = guess }, new { department = second, percent = 100 - guess } } });
+            Assert.True(guessed.Status == HttpStatusCode.BadRequest, $"{guess}: {guessed.Body}");
+            Assert.Equal("errors.access.field_not_editable", guessed.Json.GetProperty("errors").GetProperty("cost_allocation")[0].GetString());
+        }
+
+        // The same user hires somebody and moves them to another company, where the first split is filled in for them; naming one is refused there too (review L1).
+        var (hired, _, _) = await HireAsync(mover, company, place, Iso(joining));
+        Assert.Equal($"{Iso(joining)} {place.OrgUnit}=1", await CostsAsync(hired));
+        var (other, there) = await CompanyAsync();
+        async Task<Answer> CheckMoveAsync(object? costs) => await _h.PostAsync(mover, $"{Employments}/{hired}/transfer/check", new
+        {
+            toCompanyId = other, effectiveDate = Iso(Today), assignment = new { orgUnitId = there.OrgUnit, branchId = there.Branch, title = "Analyst", costAllocation = costs }, rowVersion = await VersionAsync(hired),
+        }, Ct);
+        var plain = await CheckMoveAsync(null);
+        Assert.True(plain.Status == HttpStatusCode.OK, plain.Body);
+        var naming = await CheckMoveAsync(new[] { new { department = there.OrgUnit, percent = 100 } });
+        Assert.True(naming.Status == HttpStatusCode.BadRequest, naming.Body);
+        Assert.Equal("errors.access.field_not_editable", naming.Json.GetProperty("errors").GetProperty("cost_allocation")[0].GetString());
 
         // A hire put right: the person was in the other unit from the first day, the cost too.
         var (wrong, _, _) = await HireAsync(hr, company, place, Iso(joining));

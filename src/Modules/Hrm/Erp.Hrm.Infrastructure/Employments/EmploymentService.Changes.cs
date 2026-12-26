@@ -317,7 +317,7 @@ internal sealed partial class EmploymentService
         }
 
         // A cost split that only follows the unit is nobody's change of the split: whoever may move the person need not hold the right to edit it. Whether it follows is part of the split: naming one, also the
-        // one in force, or taking one away is a change of it (R-2207).
+        // one in force, or taking one away is a change of it (R-2207). A split the caller names themselves asks for the right whatever its value, below: another answer for the right guess would tell it.
         var before = EmploymentTimeline.Plan([.. events.Select(EmploymentApplier.ToTimeline)], out _);
         List<string> Changed(EmploymentAssignment row, PlannedRow plan)
         {
@@ -367,6 +367,12 @@ internal sealed partial class EmploymentService
             {
                 denied.AddRange(await NotEditableAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope, covering, Changed(covering, plan), ct).ConfigureAwait(false));
             }
+        }
+
+        if (delta.ContainsKey(AssignmentKeys.CostAllocation)
+            && (stored.LastOrDefault(a => a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date)) ?? stored.OrderBy(a => a.ValidFrom).FirstOrDefault()) is { } inForce)
+        {
+            denied.AddRange(await NotEditableAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope, inForce, [AssignmentKeys.CostAllocation], ct).ConfigureAwait(false));
         }
 
         denied.AddRange(await NotEditableAsync(EmploymentAccess.Fields, EmploymentAccess.Scope, employment, employmentDelta.Select(d => d.Key).Where(k => k != "confirmation_date"), ct).ConfigureAwait(false));
