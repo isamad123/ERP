@@ -155,6 +155,7 @@
   "errors.hrm.pay.input.duplicate": "اس ماخذ اور جزو کا اندراج پہلے سے موجود ہے۔",
   "errors.hrm.pay.input.consumed": "یہ اندراج ایک رن پہلے ہی استعمال کر چکا ہے۔",
   "errors.hrm.pay.input.cancelled": "یہ اندراج پہلے ہی منسوخ ہو چکا ہے۔",
+  "errors.hrm.pay.input.period_unknown": "اس پے گروپ کا کوئی تنخواہی دور اس دن سے شروع نہیں ہوتا۔",
   "hrm.pay.input.period_days": "دور کے کیلنڈر دن",
   "hrm.pay.input.working_days": "دور کے طے شدہ کام کے دن",
   "hrm.pay.input.employed_days": "دور میں ملازمت کے دن",

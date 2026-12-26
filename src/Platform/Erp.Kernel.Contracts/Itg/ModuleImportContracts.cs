@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace Erp.Kernel.Contracts.Itg;
 
-/// <summary>A row as the import engine hands it to a module's writer (CR-123): field values by the write request's property names (camelCase) after mapping, transformation and lookups. <see cref="DryRun"/> is the validation run, whose transaction is rolled back; <see cref="KnownKeys"/> the keys of rows that were fine earlier in that run.</summary>
-public sealed record ModuleImportRow(int RowNumber, JsonObject Values, bool DryRun, IReadOnlySet<string>? KnownKeys);
+/// <summary>A row as the import engine hands it to a module's writer (CR-123): field values by the write request's property names (camelCase) after mapping, transformation and lookups. <see cref="DryRun"/> is the validation run, whose transaction is rolled back; <see cref="KnownKeys"/> the keys of rows that were fine earlier in that run; <see cref="BatchId"/> the import batch the row belongs to (<c>itg.import_batches</c>; additive, S1.86, CR-212), for a module that keeps where a record came from.</summary>
+public sealed record ModuleImportRow(int RowNumber, JsonObject Values, bool DryRun, IReadOnlySet<string>? KnownKeys, Guid? BatchId = null);
 
 /// <summary>One problem of a row; <see cref="Message"/> is a localization key.</summary>
 public sealed record ModuleImportError(string? Field, string Message);

@@ -155,6 +155,7 @@
   "errors.hrm.pay.input.duplicate": "An input for this source and component already exists.",
   "errors.hrm.pay.input.consumed": "A run has already used this input.",
   "errors.hrm.pay.input.cancelled": "The input is already cancelled.",
+  "errors.hrm.pay.input.period_unknown": "This pay group has no pay period that starts on this day.",
   "hrm.pay.input.period_days": "Calendar days of the period",
   "hrm.pay.input.working_days": "Planned working days of the period",
   "hrm.pay.input.employed_days": "Days employed in the period",

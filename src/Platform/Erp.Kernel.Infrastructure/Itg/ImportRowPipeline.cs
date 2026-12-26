@@ -30,6 +30,7 @@ public sealed class ImportRowPipeline
     private readonly IImportRowWriter _writer;
     private readonly KernelDbContext _db;
     private readonly ICallerAccess? _access;
+    private readonly Guid? _batchId;
     private readonly int[] _sourceIndex;
     private readonly TemplateColumn?[] _mapped;
     private readonly Dictionary<string, Guid?> _lookups = new(StringComparer.Ordinal);
@@ -39,7 +40,7 @@ public sealed class ImportRowPipeline
     private readonly Dictionary<string, HashSet<string>> _uniqueSeen = new(StringComparer.Ordinal);
     private int _savepoints;
 
-    public ImportRowPipeline(ImportTypeDefinition type, TemplateMapping mapping, string mode, IReadOnlyList<string> headers, IImportRowWriter writer, KernelDbContext db, ICallerAccess? access = null)
+    public ImportRowPipeline(ImportTypeDefinition type, TemplateMapping mapping, string mode, IReadOnlyList<string> headers, IImportRowWriter writer, KernelDbContext db, ICallerAccess? access = null, Guid? batchId = null)
     {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(mapping);
@@ -50,6 +51,7 @@ public sealed class ImportRowPipeline
         _writer = writer;
         _db = db;
         _access = access;
+        _batchId = batchId;
         _mapped = [.. type.Columns.Select(c => mapping.Columns.FirstOrDefault(m => string.Equals(m.Field, c.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Field, c.Field, StringComparison.OrdinalIgnoreCase)))];
         _sourceIndex = [.. _mapped.Select(m => m is null || string.IsNullOrWhiteSpace(m.Source) ? -1 : IndexOf(headers, m.Source))];
     }
@@ -201,7 +203,7 @@ public sealed class ImportRowPipeline
         ImportRowOutcome outcome;
         try
         {
-            outcome = await _writer.WriteAsync(new ImportRow(rowNo, values, dryRun, dryRun ? _known : null), existing, ct).ConfigureAwait(false);
+            outcome = await _writer.WriteAsync(new ImportRow(rowNo, values, dryRun, dryRun ? _known : null, _batchId), existing, ct).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException and not Erp.Kernel.Contracts.Jobs.JobStoppedException)
         {

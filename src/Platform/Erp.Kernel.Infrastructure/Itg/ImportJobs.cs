@@ -209,7 +209,7 @@ public sealed class ImportValidateJob : IJobHandler
                 var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    var pipeline = new ImportRowPipeline(data.Type, data.Mapping, data.Mode, sheet.Headers, ImportWriters.Generated(run.Services, data.Type.Writer ?? data.Type.Table), db, run.Services.GetRequiredService<ICallerAccess>());
+                    var pipeline = new ImportRowPipeline(data.Type, data.Mapping, data.Mode, sheet.Headers, ImportWriters.Generated(run.Services, data.Type.Writer ?? data.Type.Table), db, run.Services.GetRequiredService<ICallerAccess>(), data.BatchId);
                     foreach (var (rowNo, cells) in sheet.Rows())
                     {
                         var result = await pipeline.ProcessAsync(rowNo, cells, dryRun: true, mapOnly: false, cancellationToken).ConfigureAwait(false);
@@ -421,7 +421,7 @@ public sealed class ImportCommitJob : IJobHandler
         var db = run.Db;
         db.Database.SetDbConnection(conn);
         await db.Database.UseTransactionAsync(tx, ct).ConfigureAwait(false);
-        var pipeline = new ImportRowPipeline(data.Type, data.Mapping, data.Mode, headers, ImportWriters.Generated(run.Services, data.Type.Writer ?? data.Type.Table), db, run.Services.GetRequiredService<ICallerAccess>());
+        var pipeline = new ImportRowPipeline(data.Type, data.Mapping, data.Mode, headers, ImportWriters.Generated(run.Services, data.Type.Writer ?? data.Type.Table), db, run.Services.GetRequiredService<ICallerAccess>(), data.BatchId);
         var clock = run.Services.GetRequiredService<IClock>();
         var by = run.Services.GetRequiredService<ICurrentActor>().UserId;
         var problems = new List<(int, ImportRowError)>();

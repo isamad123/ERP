@@ -20,6 +20,8 @@ internal sealed partial class EmploymentService
 {
     private const int ListDefault = 50;
     private const int ListMax = 200;
+    private const int ListIds = 100;
+    private const string TooManyIds = "errors.hrm.employment.too_many_ids";
     private const char CursorSeparator = '|';
 
     public async Task<PeopleResult> EmployeeListAsync(EmployeeListQuery query, CancellationToken cancellationToken)
@@ -59,6 +61,16 @@ internal sealed partial class EmploymentService
         if (query.CompanyId is { } company)
         {
             rows = rows.Where(r => r.e.CompanyId == company);
+        }
+
+        if (query.Ids is { Count: > 0 } ids)
+        {
+            if (ids.Count > ListIds)
+            {
+                return Field("ids", TooManyIds);
+            }
+
+            rows = rows.Where(r => ids.Contains(r.e.Id));
         }
 
         if (query.UserId is { } linkedUser)
