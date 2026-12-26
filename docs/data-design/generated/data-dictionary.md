@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 402 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 403 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 25 |
 | customer | doc | 9 |
-| customer | hrm | 258 |
+| customer | hrm | 259 |
 | customer | iam | 32 |
 | customer | itg | 23 |
 | customer | job | 5 |
@@ -6710,7 +6710,7 @@ Loan ledger (disbursement, recovery, adjustment, write-off); balance is the sum.
 
 Constraints:
 
-- `ck_loan_transactions_kind` CHECK ((kind = ANY (ARRAY['disbursement'::text, 'recovery'::text, 'early_settlement'::text, 'adjustment'::text, 'write_off'::text, 'settlement_recovery'::text])))
+- `ck_loan_transactions_kind` CHECK ((kind = ANY (ARRAY['disbursement'::text, 'recovery'::text, 'early_settlement'::text, 'adjustment'::text, 'write_off'::text, 'settlement_recovery'::text, 'transfer_out'::text, 'transfer_in'::text])))
 - `fk_loan_transactions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_loan_transactions_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
 - `pk_loan_transactions` PRIMARY KEY (id)
@@ -6795,11 +6795,13 @@ Requirements: LON-01, LON-02, LON-03, LON-05. Source: hrm-pay.yaml.
 | row_version | bigint | no | 1 |  |
 | reason | text | yes |  | the applicant's reason (S1.41) |
 | interest_method | text | yes |  | frozen from the loan policy when the loan is applied for (S1.41) |
+| transferred_from_loan_id | uuid | yes |  | the loan of the person's earlier company whose rest this loan carries on (S1.75b, FR-XM-30; a plain uuid: the two loans belong to two companies) |
+| transfer_waiting | text | yes |  | why the loan of a person who moved to another company is still with the earlier one, as last worked out; null for every other loan (S1.75b, R-2181) |
 
 Constraints:
 
 - `ck_loans_interest_method` CHECK ((interest_method = ANY (ARRAY['none'::text, 'flat'::text, 'reducing'::text])))
-- `ck_loans_status` CHECK ((status = ANY (ARRAY['applied'::text, 'approved'::text, 'rejected'::text, 'disbursed'::text, 'active'::text, 'settled'::text, 'written_off'::text, 'cancelled'::text])))
+- `ck_loans_status` CHECK ((status = ANY (ARRAY['applied'::text, 'approved'::text, 'rejected'::text, 'disbursed'::text, 'active'::text, 'settled'::text, 'written_off'::text, 'cancelled'::text, 'transferred'::text])))
 - `fk_loans_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_loans_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_loans_guarantor_employment_id` FOREIGN KEY (company_id, guarantor_employment_id) REFERENCES hrm.employments(company_id, id)
@@ -6817,6 +6819,7 @@ Indexes:
 - `ix_loans_company_id_loan_type_id` CREATE INDEX ix_loans_company_id_loan_type_id ON hrm.loans USING btree (company_id, loan_type_id)
 - `ix_loans_company_id_start_period_id` CREATE INDEX ix_loans_company_id_start_period_id ON hrm.loans USING btree (company_id, start_period_id)
 - `ix_loans_company_id_workflow_instance_id` CREATE INDEX ix_loans_company_id_workflow_instance_id ON hrm.loans USING btree (company_id, workflow_instance_id)
+- `uq_loans_transferred_from_loan_id` CREATE UNIQUE INDEX uq_loans_transferred_from_loan_id ON hrm.loans USING btree (transferred_from_loan_id) NULLS NOT DISTINCT WHERE (transferred_from_loan_id IS NOT NULL)
 
 Triggers:
 
@@ -7680,12 +7683,14 @@ Requirements: PAY-01, PAY-13. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| rounding_mode | text | yes |  | how amounts of the group are rounded; empty = the company's setting hrm.pay.rounding_mode (S1.75b) |
 
 Constraints:
 
 - `ck_pay_groups_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
 - `ck_pay_groups_frequency` CHECK ((frequency = ANY (ARRAY['monthly'::text, 'semi_monthly'::text, 'bi_weekly'::text, 'weekly'::text])))
 - `ck_pay_groups_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_pay_groups_rounding_mode` CHECK ((rounding_mode = ANY (ARRAY['half_away_from_zero'::text, 'half_even'::text])))
 - `fk_pay_groups_company_bank_account_id` FOREIGN KEY (company_id, company_bank_account_id) REFERENCES org.company_bank_accounts(company_id, id)
 - `fk_pay_groups_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_pay_groups_currency_code` FOREIGN KEY (currency_code) REFERENCES ref.currencies(code)
@@ -7757,6 +7762,54 @@ Indexes:
 Triggers:
 
 - `tg_pay_inputs_closed_period` CREATE TRIGGER tg_pay_inputs_closed_period BEFORE INSERT OR UPDATE ON hrm.pay_inputs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_periods_closed_period_guard()
+
+### hrm.pay_period_rates
+
+The approved rate of a pay period for pay agreed in another currency. Requirements: PAY-37. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| pay_period_id | uuid | no |  | fk hrm.pay_periods |
+| from_currency | character(3) | no |  | fk ref.currencies |
+| to_currency | character(3) | no |  | fk ref.currencies |
+| rate | numeric(19,10) | no |  | units of to_currency (the pay group's) for one unit of from_currency |
+| rate_date | date | no |  | the day the rate is of, as the person says |
+| source_kind | text | no |  |  |
+| reference_rate_id | uuid | yes |  | the row of ref.exchange_rates the person picked (a plain uuid: kernel data) |
+| source_text | text | yes |  | where a typed rate comes from |
+| approved_by | uuid | no |  |  |
+| superseded_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_pay_period_rates_pair` CHECK (((from_currency <> to_currency) AND (rate > (0)::numeric)))
+- `ck_pay_period_rates_reference` CHECK (((source_kind = 'reference'::text) = (reference_rate_id IS NOT NULL)))
+- `ck_pay_period_rates_source` CHECK (((source_kind = 'reference'::text) OR (source_text IS NOT NULL)))
+- `ck_pay_period_rates_source_kind` CHECK ((source_kind = ANY (ARRAY['reference'::text, 'manual'::text])))
+- `fk_pay_period_rates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_pay_period_rates_from_currency` FOREIGN KEY (from_currency) REFERENCES ref.currencies(code)
+- `fk_pay_period_rates_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_pay_period_rates_to_currency` FOREIGN KEY (to_currency) REFERENCES ref.currencies(code)
+- `pk_pay_period_rates` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_pay_period_rates_company_id` CREATE INDEX ix_pay_period_rates_company_id ON hrm.pay_period_rates USING btree (company_id)
+- `ix_pay_period_rates_company_id_pay_period_id` CREATE INDEX ix_pay_period_rates_company_id_pay_period_id ON hrm.pay_period_rates USING btree (company_id, pay_period_id)
+- `ix_pay_period_rates_from_currency` CREATE INDEX ix_pay_period_rates_from_currency ON hrm.pay_period_rates USING btree (from_currency)
+- `ix_pay_period_rates_to_currency` CREATE INDEX ix_pay_period_rates_to_currency ON hrm.pay_period_rates USING btree (to_currency)
+- `uq_pay_period_rates_pay_period_id_from_currency` CREATE UNIQUE INDEX uq_pay_period_rates_pay_period_id_from_currency ON hrm.pay_period_rates USING btree (pay_period_id, from_currency) WHERE (superseded_at IS NULL)
+
+Triggers:
+
+- `tg_pay_period_rates_rules` CREATE TRIGGER tg_pay_period_rates_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_period_rates FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_period_rates_rules()
 
 ### hrm.pay_periods
 
@@ -15615,6 +15668,7 @@ Constraints:
 - `hrm.tg_parallel_runs_rules` 
 - `hrm.tg_pay_component_versions_bases` 
 - `hrm.tg_pay_groups_rules` 
+- `hrm.tg_pay_period_rates_rules` 
 - `hrm.tg_pay_periods_closed_period_guard` 
 - `hrm.tg_pay_periods_fixed` 
 - `hrm.tg_pay_result_reversals_before_payment` 

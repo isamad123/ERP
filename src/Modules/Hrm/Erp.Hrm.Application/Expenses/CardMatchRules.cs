@@ -3,7 +3,7 @@ namespace Erp.Hrm.Application.Expenses;
 /// <summary>One card transaction as the matching rule sees it (slice S1.75d, FR-HRM-EXP-08).</summary>
 public sealed record CardTransaction(Guid Id, Guid? EmploymentId, DateOnly Date, decimal Amount, string CurrencyCode, string? Reference)
 {
-    /// <summary>The same transaction (person, day, amount, currency) is on another statement of the company too: perhaps the same purchase listed twice.</summary>
+    /// <summary>The same transaction (day, amount, currency; the same person, or a copy that names nobody and was decided on) is on another statement of the company too: perhaps the same purchase listed twice.</summary>
     public bool OnAnotherStatement { get; init; }
 }
 

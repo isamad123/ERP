@@ -15,7 +15,7 @@ import { LookProvider } from './ui';
 const baseState: RuntimeState = {
   active: true, syncing: false, sync: { waiting: 2, uploading: 0, accepted: 1, rejected: 1, inReview: 0, failing: 0, conflicts: 1, lastSyncedAt: '2026-12-14T07:50:00.000Z', clockSkewSeconds: 600, clockFlagged: true, reasons: ['clock', 'conflicts'], upToDate: false },
   widgets: [{ widget: { code: 'pending_sync', title: 'widget.pending.title', permission: null, feature: 'platform.base', offline: 'local', load: async () => ({}) }, state: { code: 'pending_sync', data: { waiting: 2 }, fetchedAt: '2026-12-14T07:55:00.000Z', error: null } }],
-  uploads: [], branding: { name: null, primary: null, logoPath: null }, push: 'not_enabled', permissions: new Set(), timeZone: 'Asia/Karachi', languages: ['en', 'ur'], outcome: null,
+  uploads: [], branding: { name: null, primary: null, logoPath: null }, push: 'not_enabled', permissions: new Set(), name: null, timeZone: 'Asia/Karachi', languages: ['en', 'ur'], outcome: null,
 };
 
 const item = (over: Partial<OutboxItem>): OutboxItem => ({ key: 'k', command: 'hrm.attendance.punch', method: 'POST', path: '/p', body: {}, capturedAt: '2026-12-14T07:00:00.000Z', evidence: [], state: 'captured', attempts: 0, failures: 0, nextAttemptAt: null, reason: null, conflict: null, receivedAt: null, clockFlagged: false, skewSeconds: null, resultRef: null, replacesKey: null, ...over });
@@ -23,7 +23,7 @@ const item = (over: Partial<OutboxItem>): OutboxItem => ({ key: 'k', command: 'h
 function runtime(items: OutboxItem[] = []): ShellRuntime {
   const registry = new ScreenRegistry();
   return {
-    onOpen: () => undefined,
+    onOpen: () => undefined, may: () => false, open: () => undefined,
     state: baseState, screens: registry, subscribe: () => () => undefined, items: async () => items, syncNow: async () => 'done', pushTypes: async () => [], apiForSettings: () => ({ json: async () => ({ body: [{ id: 'a', model: 'Pixel', current: true }, { id: 'b', model: 'Old phone', current: false }] }) }),
     resubmit: async () => undefined, discard: async () => undefined, registerPush: async () => 'registered', turnPushOff: async () => undefined, unsent: async () => 0, signOut: async () => undefined,
   } as unknown as ShellRuntime;
@@ -199,3 +199,15 @@ describe('S1.69d: the My view / workspace switch (FR-HRM-MUX-02, MOB-34, WSP-27)
   });
 });
 
+describe('the home\'s approvals button (S1.79e, MUX-03)', () => {
+  it('opens the person\'s workspace, where the approvals are', async () => {
+    let opener: ((link: string) => void) | null = null;
+    const rt = runtime();
+    Object.assign(rt, { state: { ...baseState, permissions: new Set(['hrm.team.read']) } });
+    rt.screens.register('workspace.manager', () => <Text>the team workspace</Text>);
+    (rt as unknown as { onOpen: (o: typeof opener) => void }).onOpen = (o) => { if (o) opener = o; };
+    await wrap('en', 'light', <Shell {...shellProps(rt)} />);
+    await act(async () => { opener!('erpmobile://workspace.manager'); });
+    expect(screen.getByText('the team workspace')).toBeTruthy();
+  });
+});

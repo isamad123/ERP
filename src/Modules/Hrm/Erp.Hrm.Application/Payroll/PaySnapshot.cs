@@ -39,6 +39,13 @@ public sealed record PaySnapshot(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public decimal? RecoveryCapPercent { get; init; }
 
+    /// <summary>
+    /// S1.75b (R-2064, R-2065; FR-HRM-PAY-37): the approved rates of the pay period into the run's currency, for the currencies of the employee's compensation rows that differ
+    /// from it. Null (not written, so every snapshot without another currency keeps its stored form) when none differs or no rate was approved when the snapshot was taken.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SnapshotRate>? Rates { get; init; }
+
     /// <summary>Whether the employee is paid only the run's own inputs (an off-cycle run's employee, S1.39b; S1.62b: a pass-through employee too).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool InputsOnly => Scope is PayMemberScopes.Inputs or PayMemberScopes.PassThrough;
@@ -65,6 +72,9 @@ public static class PayMemberScopes
 public sealed record SnapshotRun(
     Guid RunId, string Kind, Guid CompanyId, Guid PayGroupId, Guid PayPeriodId, int TaxYear, int PeriodNo, DateOnly PeriodStart, DateOnly PeriodEnd,
     string CurrencyCode, int CurrencyDecimals, string RoundingMode);
+
+/// <summary>An approved rate of the pay period (S1.75b): units of the run's currency for one unit of <c>FromCurrency</c>, with the row it was read from.</summary>
+public sealed record SnapshotRate(Guid RateId, string FromCurrency, decimal Rate, DateOnly RateDate);
 
 /// <summary>An inclusive range of dates.</summary>
 public sealed record DateRange(DateOnly From, DateOnly To);

@@ -484,6 +484,17 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             values["original_pay_period_id"] = await prepare.ExecuteScalarAsync(ct).ConfigureAwait(false);
         }
 
+        if (table.FullName == "hrm.pay_period_rates" && values.TryGetValue("pay_period_id", out var ratePeriod))
+        {
+            // S1.75b: a rate is approved by a second person and converts into the currency of the period's pay group, of the same company (tg_pay_period_rates_rules).
+            await using var into = new NpgsqlCommand("select g.currency_code::text from hrm.pay_periods p join hrm.pay_groups g on g.id = p.pay_group_id where p.id = @period", connection, transaction);
+            into.Parameters.Add(new NpgsqlParameter("period", NpgsqlDbType.Uuid) { Value = ratePeriod });
+            values["to_currency"] = await into.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            values["approved_by"] = Guid.Parse("01930000-0000-7000-8000-00000000075b");
+            values["reference_rate_id"] = values["source_kind"] is "reference" ? Guid.CreateVersion7() : null;
+            values["source_text"] = "TEST";
+        }
+
         if (table.FullName == "hrm.pay_result_reversals" && values.TryGetValue("result_id", out var reversed))
         {
             // S1.39b: only a result of a finalized run is reversed (tg_pay_result_reversals_before_payment); the generated result's run is locked first.

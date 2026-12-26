@@ -104,6 +104,14 @@
         {
           "value": "settlement_recovery",
           "labelKey": "options.hrm.loan_transactions.kind.settlement_recovery"
+        },
+        {
+          "value": "transfer_out",
+          "labelKey": "options.hrm.loan_transactions.kind.transfer_out"
+        },
+        {
+          "value": "transfer_in",
+          "labelKey": "options.hrm.loan_transactions.kind.transfer_in"
         }
       ],
       "sortable": true

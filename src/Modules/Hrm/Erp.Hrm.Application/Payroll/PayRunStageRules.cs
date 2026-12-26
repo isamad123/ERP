@@ -49,6 +49,9 @@ public static class PayFlags
     /// <summary>S1.54b G9: the check is on but the minimum of the employee's region cannot be read (no table in force, no row for the region, no work location).</summary>
     public const string MinimumWageUnknown = "minimum_wage_unknown";
 
+    /// <summary>S1.75b (R-2064): the period's approved rate is another than the one the employee was calculated with; blocking: recalculate with a fresh snapshot.</summary>
+    public const string ExchangeRateChanged = "exchange_rate_changed";
+
     /// <summary>An employee the run excluded because they left its eligibility after a calculation (S1.35b).</summary>
     public const string NotEligible = "not_eligible";
 
@@ -59,7 +62,7 @@ public static class PayFlags
     public const string AcceptedPrefix = "accepted:";
 
     /// <summary>Blocking flags, in display order: never accepted (BR-10 for a negative net).</summary>
-    public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate, DeductionAboveLimitBlocking, BelowMinimumWageBlocking];
+    public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate, DeductionAboveLimitBlocking, BelowMinimumWageBlocking, ExchangeRateChanged];
 
     /// <summary>Approvals (S1.54b): they stop validation until approved by a person with the flag's own permission (<see cref="ApprovalPermission"/>).</summary>
     public static IReadOnlyList<string> Approvals { get; } = [AbsentDeduction];

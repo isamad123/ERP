@@ -81,5 +81,10 @@
   "errors.hrm.loan.change.count_above": "The number of installments is above the longest repayment this loan type allows.",
   "errors.hrm.loan.change.count_required": "Say how many installments.",
   "errors.hrm.loan.change.pending": "A change of this loan is already waiting for approval.",
-  "errors.hrm.loan.change.not_pending": "This request is no longer waiting."
+  "errors.hrm.loan.change.not_pending": "This request is no longer waiting.",
+  "permissions.hrm.loans.transfer": "Move the loans of a person to another company of the group",
+  "errors.hrm.loan.transfer.none": "This person did not move to another company of the group.",
+  "errors.hrm.loan.transfer.not_mappable": "This loan does not wait for a loan type.",
+  "errors.hrm.loan.transfer.type": "Choose an active loan type of the new company, of the same kind.",
+  "errors.hrm.loan.transfer.own": "You cannot move your own loans."
 }
