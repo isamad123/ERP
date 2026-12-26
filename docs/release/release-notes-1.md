@@ -1,0 +1,53 @@
+# Release notes, Release 1
+
+**Draft of the first rehearsal round, 2026-12-26. Release 1 is not finished and not ready.** Parts of it are still being built (section "Still being built"). These notes are made final with the last round.
+
+There is one Release 1 (R-1990). It holds everything that was planned under the names 1.0, 1.1 and 1.2, and these are its only notes. What must happen before anybody uses it for real: `go-live-checklist-1.md`. Every requirement with its state and proof: `release-1-requirements.csv`; what is missing: `release-1-missing.md` (both kept by the vendor, not in the package).
+
+## What the product does
+An HR and payroll system for companies in Pakistan, in English and Urdu, on the web and as an Android app. It is run by us for many customers, or by a customer on its own servers. Every customer has its own database.
+
+| Area | In plain words |
+| --- | --- |
+| **People** | Employee records with their history, positions and planned staff numbers, documents with expiry reminders, letters, policies that people accept, joining and leaving with checklists, ID cards, bulk changes and reorganisations |
+| **Time** | Check-in by web, QR code, kiosk, fingerprint device and phone; shifts, rosters, holidays and Ramzan times; lateness, overtime, corrections; the month is locked when payroll is calculated |
+| **Location** (off until switched on) | Sites with boundaries, punches judged against them, a map of punches, journeys of field staff; work-time trails only for chosen people who agreed |
+| **Leave** | Types and balances, requests and approvals, the year end, blackout days, what the company owes in leave |
+| **Payroll** | Monthly runs from calculation to lock with two people, income tax and contributions from tables, gratuity, arrears, bonuses, salary holds, corrections, final settlement, loans, expense claims, travel advances and company cards, bank files, payslips, a journal file for the accounts, comparison with the old system, "what if" calculations, several companies and currencies |
+| **Pay and benefits** | Pay ranges, increment rounds, benefits, provident fund, a statement of everything a person gets |
+| **Performance and learning** | Goals, reviews with anonymous colleagues' answers, calibration, talent grid, improvement plans, courses, compulsory training, training bonds |
+| **Recruitment** | Requests to hire, a public careers page, interviews with score cards, offers accepted online, reports |
+| **Employee relations** | Confidential cases, anonymous reports, a helpdesk, company assets (partly without screens), announcements, polls and surveys |
+| **Field work** | Tasks with photographs, signature and place, reviewed by a supervisor |
+| **For everyone** | A page of one's own, a manager's page, workspaces for HR and payroll, a dashboard for directors that hides small groups |
+| **Android app** | Attendance, leave, payslips, documents, tasks, requests, learning, reviews, approvals, resignation and own grievances; it works without a connection and sends later |
+| **Safety** | Roles, record and field rules, a second person for sensitive changes, conflict-of-duty rules, a change log that cannot be altered unseen, privacy tools, encrypted backups |
+| **For the operator** | A console for customers and licences, upgrades in steps with test customers first, test copies with masked data, support access only with the customer's consent |
+
+## Known limits
+**Nobody qualified has checked the Pakistan tax and contribution values yet.** They are drafts. No official bank file, tax return or tax certificate layout is included; each is loaded when a professional or the bank supplies it. Retention periods are empty until the customer's lawyer gives them.
+
+What a customer will notice first (the full list is `release-1-missing.md`):
+- **There is no screen to enter a salary, to set up pay components and salary structures, or to enter a one-time payment** (R-2396; waiting for a decision).
+- No web screens yet for overtime claims, waiving a lateness deduction, one's own attendance days, company assets, privacy requests, the security overview and alerts, scheduled reports and the full data export.
+- No iPhone app, no Arabic, no SMS or WhatsApp, no sign-in through the company's own identity provider, no direct link to banks or tax offices.
+- Pay in another currency cannot be calculated when it counts for tax or contributions (the person is stopped, never guessed).
+- The program limits wrong passwords per account, not per network address; the web server in front must do that.
+- An administrator can open masked personal fields for themselves (R-2140), and an auditor can open some attached files (R-2002). Everything is logged.
+- At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
+- Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
+
+## Still being built on 2026-12-26
+Early salary release (#392, screens to follow); administration screens for search, comparison of settings, connectors and currencies (#416, more to follow); recording a trail on the phone (#419); the monthly tie-out report; the security review and test brief (#420); the load test on the final code.
+
+## For operators
+- **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.
+- **Upgrades from now on: databases first, servers after.** The old servers work on an upgraded database; the new servers do not work on one that is not upgraded (R-2392). `docs/runbooks/fleet-releases.md` gives the order; `install.sh --control-plane-only yes` prepares it.
+- **Going back to a backup:** `docs/runbooks/tenant-backup-restore.md`, with `deploy/put-in-service.sh`.
+- **The Pakistan pack's rules start on the day it is installed.** For a month before that day, copy the tax rule into a policy of the company (R-2400).
+- **The staff directory** is off for a customer whose database is older than the directory; new customers start with it on (R-1651).
+- **Journal file:** claims paid by payroll and released salaries need accounts of their own before the file can be made (R-741).
+- A development or test database migrated between #316 and the restore of `V202612121411__kernel__design_s1_74b.sql` refuses to upgrade (`checksum_changed`): make it again (R-1607).
+
+## Runbooks in the package
+Installation `release-and-install.md`; customers and commands `tenant-operations.md`; console `platform-console.md`; upgrades of many customers `fleet-releases.md`; backups `tenant-backup-restore.md`; test copies `environments.md`; support access `support-access.md`; files and virus scan `file-store.md`; mail `mail-setup.md`; PDFs `pdf-rendering.md`; payslips `payslips.md`; phone app `mobile-release.md`, `mobile-setup.md`, `mobile-support.md`; push for on-premises `push-relay.md`; interfaces `api-clients.md`, `api-versioning.md`, `webhooks.md`, `file-exchange.md`; sizes `sizing-guide.md`.

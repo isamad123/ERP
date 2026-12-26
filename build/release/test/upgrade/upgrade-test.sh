@@ -9,8 +9,9 @@
 #  1. installs the old release with its own install.sh, and makes a customer with the Pakistan pack through its own commands
 #  2. fills the customer through the old release's API and worker (customer.py): people, attendance, leave, two locked payroll months, payslips
 #  3. stops the old release; writes down every table and the business totals (snapshot.py); takes the old release's encrypted backup
-#  4. SaaS: starts the new API on the customer's database before it is migrated (a rolling upgrade) and reads everything through it
-#  5. upgrades: on premises with the new install.sh (every customer at once), SaaS with a fleet run (an empty customer as canary, a second person's approval)
+#  4. SaaS: the old API keeps serving the customers; the new release runs beside it for the vendor's console only (docs/runbooks/fleet-releases.md)
+#  5. upgrades: on premises with the new install.sh (every customer at once), SaaS with a fleet run (an empty customer as canary, a second person's approval),
+#     after which the OLD API reads everything from the upgraded database: the order "databases first, hosts after" needs that
 #  6. compares every table and total, checks the audit chain, starts the new hosts, runs the smoke suite, reads every payslip again (same PDF bytes)
 #  7. the customer goes on working on the new release: the waiting approval, a raise, the next payroll month locked
 #  8. restores the backup taken before the upgrade into a new database and compares it with step 3; backs up and restores the upgraded customer
@@ -41,7 +42,7 @@ log() { echo "[$(( $(date +%s) - started ))s] $*"; }
 die() { echo "UPGRADE REHEARSAL FAILED: $*" >&2; exit 2; }
 
 stop_hosts() {
-  for p in api worker; do
+  for p in api worker console; do
     if [ -f "$STATE/$p.pid" ]; then
       kill "$(cat "$STATE/$p.pid")" 2>/dev/null || true
       for _ in $(seq 1 40); do kill -0 "$(cat "$STATE/$p.pid")" 2>/dev/null || break; sleep 0.5; done
@@ -53,11 +54,11 @@ HELPERS=()
 finish() { stop_hosts; for p in "${HELPERS[@]}"; do kill "$p" 2>/dev/null || true; done; }
 trap finish EXIT
 
-start_host() { # api|worker, release folder, folder of the settings files: started as install.sh starts it
-  local name dll user; name="$1"; dll="Erp.Host.$( [ "$1" = api ] && echo Api || echo Worker ).dll"; user="$(stat -c %U "$STATE")"
-  (set -a; . "$3/$name.env"; set +a; cd "$2/$name"
-   if [ "$(id -u)" = 0 ]; then nohup runuser -p -u "$user" -- dotnet "$dll" >> "$STATE/logs/$name.log" 2>&1 & echo $! > "$STATE/$name.pid"
-   else nohup dotnet "$dll" >> "$STATE/logs/$name.log" 2>&1 & echo $! > "$STATE/$name.pid"; fi)
+start_host() { # api|worker, release folder, folder of the settings files [, name of the process, its address]: started as install.sh starts it
+  local dll user label; dll="Erp.Host.$( [ "$1" = api ] && echo Api || echo Worker ).dll"; user="$(stat -c %U "$STATE")"; label="${4:-$1}"
+  (set -a; . "$3/$1.env"; set +a; [ -z "${5:-}" ] || export ASPNETCORE_URLS="$5"; cd "$2/$1"
+   if [ "$(id -u)" = 0 ]; then nohup runuser -p -u "$user" -- dotnet "$dll" >> "$STATE/logs/$label.log" 2>&1 & echo $! > "$STATE/$label.pid"
+   else nohup dotnet "$dll" >> "$STATE/logs/$label.log" 2>&1 & echo $! > "$STATE/$label.pid"; fi)
 }
 wait_api() {
   for _ in $(seq 1 90); do curl -fsS -o /dev/null "$URL/health" 2>/dev/null && break; sleep 1; done
@@ -80,6 +81,9 @@ OLD_VERSION="$(cat "$OLD_RELEASE/VERSION")" NEW_VERSION="$(cat "$NEW_RELEASE/VER
 cp "$ENT_KEY" "$KEYS/ent-private.pem"
 openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -out "$KEYS/pack-private.pem"
 for k in ent pack; do openssl ec -in "$KEYS/$k-private.pem" -pubout -out "$KEYS/$k-public.pem" 2>/dev/null; done
+for port in "$API_PORT" "$SMTP_PORT" "$SCAN_PORT"; do
+  ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || die "port $port is in use (a leftover of another run?)"
+done
 python3 "$TOOLS/smtp_sink.py" --port "$SMTP_PORT" --out "$WORK/mails" & HELPERS+=($!)
 python3 "$HERE/scanner_stand_in.py" --port "$SCAN_PORT" & HELPERS+=($!)
 sed -e "s|^ERP_PG_HOST=.*|ERP_PG_HOST=$PGH|" -e "s|^ERP_PG_PORT=.*|ERP_PG_PORT=$PGP|" -e "s|^ERP_PG_ADMIN_USER=.*|ERP_PG_ADMIN_USER=$PGU|" \
@@ -92,7 +96,6 @@ sed -e "s|^ERP_PG_HOST=.*|ERP_PG_HOST=$PGH|" -e "s|^ERP_PG_PORT=.*|ERP_PG_PORT=$
     -e "s|^ERP_SMTP_HOST=.*|ERP_SMTP_HOST=127.0.0.1|" -e "s|^ERP_SMTP_PORT=.*|ERP_SMTP_PORT=$SMTP_PORT|" -e "s|^ERP_SMTP_SECURITY=.*|ERP_SMTP_SECURITY=none|" \
     -e "s|^ERP_MAIL_FROM=.*|ERP_MAIL_FROM=no-reply@install.test|" -e "s|^ERP_SCAN_HOST=.*|ERP_SCAN_HOST=127.0.0.1|" -e "s|^ERP_SCAN_PORT=.*|ERP_SCAN_PORT=$SCAN_PORT|" \
     "$OLD_RELEASE/deploy/profiles/$PROFILE.env.example" > "$ENV"
-grep -q '^ERP_CP_CONSOLE_PASSWORD=' "$ENV" || true
 echo "ERP_PDF_NO_SANDBOX=true" >> "$ENV" # test machines only: a container has no user namespaces for the browser's sandbox
 chmod 600 "$ENV"
 "$OLD_RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --generate-keys yes --start yes > "$OUT/01-install-old.log" 2>&1 || { tail -20 "$OUT/01-install-old.log" >&2; die "install of $OLD_VERSION"; }
@@ -101,11 +104,11 @@ wait_health
 LINK="$(migrator "$OLD_RELEASE" platform admin-link --email admin@install.test --host "$CONSOLE" | grep -o 'token=[^ ]*' | cut -d= -f2)"
 TOKEN="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "$LINK")"
 person() { python3 "$TOOLS/platform_admin.py" "$@"; }
-person activate --url "$URL" --host "$CONSOLE" --token "$TOKEN" --password "Install-Test-2026!" --state "$WORK/admin.json" > /dev/null
-for role in provisioning support licensing; do # licensing waits for a second admin (R-1511 rules): not used
-  [ "$role" = licensing ] && continue
+# A token may begin with a hyphen: always --token=<value>.
+person activate --url "$URL" --host "$CONSOLE" --token="$TOKEN" --password "Install-Test-2026!" --state "$WORK/admin.json" > /dev/null
+for role in provisioning support; do
   person invite --url "$URL" --host "$CONSOLE" --state "$WORK/admin.json" --email "$role@install.test" --role "$role" > /dev/null
-  person activate --url "$URL" --host "$CONSOLE" --token "$(person link --mails "$WORK/mails" --to "$role@install.test")" --password "Install-$role-2026!" --state "$WORK/$role.json" > /dev/null
+  person activate --url "$URL" --host "$CONSOLE" --token="$(person link --mails "$WORK/mails" --to "$role@install.test")" --password "Install-$role-2026!" --state "$WORK/$role.json" > /dev/null
 done
 
 log "   the Pakistan pack and the customer, by the old release's commands"
@@ -131,7 +134,7 @@ ADMIN_TOKEN="$(grep -o 'token=[^ ]*' "$WORK/provision-acme.log" | head -1 | cut 
 ADMIN_TOKEN="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "$ADMIN_TOKEN")"
 
 log "2. the customer's own people fill it through $OLD_VERSION"
-customer fill --admin-token "$ADMIN_TOKEN"
+customer fill --admin-token="$ADMIN_TOKEN"
 customer read --out "$OUT/people-saw-before.json"
 
 log "3. $OLD_VERSION stops; every table is written down and the customer is backed up"
@@ -142,27 +145,26 @@ snapshot take --psql "$DB" --out "$OUT/before.json" | tee "$OUT/03-before.txt"
 migrator "$OLD_RELEASE" tenant backup --code acme --out "$WORK/acme-before-upgrade.dump.enc" --as support@install.test --otp "$(otp support)" | tee "$OUT/03-backup.txt"
 
 if [ "$PROFILE" = saas ]; then
-  log "4. $NEW_VERSION is installed, the customers' databases are still those of $OLD_VERSION"
+  log "4. $NEW_VERSION is installed beside $OLD_VERSION: the customers stay on the old API, the new one serves the console only"
   "$NEW_RELEASE/deploy/install.sh" --profile saas --env "$ENV" --generate-keys yes --start no --control-plane-only yes > "$OUT/04-install-new.log" 2>&1 || { tail -20 "$OUT/04-install-new.log" >&2; die "install of $NEW_VERSION"; }
-  start_host api "$NEW_RELEASE" "$STATE"; wait_api
-  customer read --out "$OUT/people-saw-between.json"
-  python3 "$HERE/people_compare.py" "$OUT/people-saw-before.json" "$OUT/people-saw-between.json" || die "the new release shows the not yet upgraded customer something else"
-  stop_hosts
-  snapshot take --psql "$DB" --out "$OUT/before.json" > /dev/null # reading writes sessions and access log rows
+  CONSOLE_URL="http://127.0.0.1:$((API_PORT + 1))"
+  start_host api "$OLD_RELEASE" "$WORK/old-settings"; start_host api "$NEW_RELEASE" "$STATE" console "$CONSOLE_URL"; wait_api
+  for _ in $(seq 1 90); do curl -fsS -o /dev/null "$CONSOLE_URL/health" 2>/dev/null && break; sleep 1; done
+  sleep 35 # the new API learns the host names within its host cache time
+  early="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $HOST" "$CONSOLE_URL/api/kernel/branding")"
+  echo "   the new API asked for a customer that is not upgraded yet answers $early (R-2392: it cannot serve one; the proxy must not send it customers before the run is over)"
   log "5. the release goes out as a fleet run: the canary first, a second person approves"
-  start_host api "$NEW_RELEASE" "$STATE"; wait_api
   upgrade_started=$(date +%s)
   migrator "$NEW_RELEASE" fleet plan --limit 10 --parallel 1 --canaries beta --as provisioning@install.test --otp "$(otp provisioning)"
   migrator "$NEW_RELEASE" fleet start --run 1 --reason rehearsal --as provisioning@install.test --otp "$(otp provisioning)"
-  person approve --url "$URL" --host "$CONSOLE" --state "$WORK/admin.json" --email admin@install.test --password "Install-Test-2026!" --kind fleet_run
+  person approve --url "$CONSOLE_URL" --host "$CONSOLE" --state "$WORK/admin.json" --email admin@install.test --password "Install-Test-2026!" --kind fleet_run
   for _ in $(seq 1 300); do
     migrator "$NEW_RELEASE" fleet status --run 1 > "$OUT/05-fleet.txt" 2>&1 && break
     grep -q "in maintenance, [1-9]\|[1-9][0-9]* failed\|stopped" "$OUT/05-fleet.txt" && break; sleep 2
   done
   cat "$OUT/05-fleet.txt"
   migrator "$NEW_RELEASE" fleet status --run 1 > /dev/null || die "the fleet run did not finish"
-  log "   both customers upgraded in $(( $(date +%s) - upgrade_started )) s"
-  stop_hosts
+  log "   both customers upgraded in $(( $(date +%s) - upgrade_started )) s, the old API running all the time"
 else
   log "4. (a rolling upgrade is the SaaS way: on premises the hosts stand still)"
   log "5. $NEW_VERSION's install.sh upgrades the installation and its customer"
@@ -174,7 +176,16 @@ fi
 
 log "6. nothing the customer had is different"
 snapshot compare --psql "$DB" --before "$OUT/before.json" --report "$OUT/06-compare.txt" || die "the upgraded database differs"
-migrator "$NEW_RELEASE" audit verify --tenant acme --as support@install.test --otp "$(otp support)" | tee "$OUT/06-audit.txt"
+if [ "$PROFILE" = saas ]; then
+  log "   the old API on the upgraded database (the time between the run and the change of the hosts)"
+  customer read --out "$OUT/people-saw-between.json"
+  python3 "$HERE/people_compare.py" "$OUT/people-saw-before.json" "$OUT/people-saw-between.json" || die "the old release shows the upgraded customer something else"
+  stop_hosts
+fi
+audit_chain() { # release: the chain of the change log from the day before the run until now
+  migrator "$1" audit verify --tenant acme --from "$(date -u -d yesterday +%F)" --to "$(date -u +%F)" --as support@install.test --otp "$(otp support)"
+}
+audit_chain "$NEW_RELEASE" | tee "$OUT/06-audit.txt"
 start_host api "$NEW_RELEASE" "$STATE"; start_host worker "$NEW_RELEASE" "$STATE"; wait_api
 "$NEW_RELEASE/deploy/smoke.sh" --url "$URL" --console "$CONSOLE" --customer "$HOST" | tee "$OUT/06-smoke.txt"
 customer read --out "$OUT/people-saw-after.json"
@@ -188,23 +199,23 @@ sleep 5; stop_hosts
 
 log "8. backups: the one taken before the upgrade, and one of the upgraded customer"
 restore() { # file, target, label
-  migrator "$NEW_RELEASE" tenant restore --code acme --file "$1" --target-database "$2" --as support@install.test --otp "$(otp support)" | tee -a "$OUT/08-restore.txt"
+  (set -a; . "$STATE/migrator.env"; set +a; "$NEW_RELEASE/deploy/tenant-restore.sh" acme "$1" "$2" --as support@install.test --otp "$(otp support)") | tee -a "$OUT/08-restore.txt"
   [ "${PIPESTATUS[0]}" = 0 ] || die "restore of $3"
 }
 restore "$WORK/acme-before-upgrade.dump.enc" erp_r_acme_before "the backup taken before the upgrade"
-if [ "$PROFILE" = onprem ]; then # on SaaS step 4 read through the API after the backup, so the live tables had moved on
-  snapshot compare --psql "${DB%erp_t_acme}erp_r_acme_before" --before "$OUT/before.json" --exact yes | tee -a "$OUT/08-restore.txt"; [ "${PIPESTATUS[0]}" = 0 ] || die "the restored database differs from the one written down"
-fi
+snapshot compare --psql "${DB%erp_t_acme}erp_r_acme_before" --before "$OUT/before.json" --exact yes | tee -a "$OUT/08-restore.txt"; [ "${PIPESTATUS[0]}" = 0 ] || die "the restored database differs from the one written down"
 snapshot take --psql "$DB" --out "$OUT/upgraded.json" > /dev/null
-migrator "$NEW_RELEASE" tenant backup --code acme --out "$WORK/acme-after-upgrade.dump.enc" --as support@install.test --otp "$(otp support)" | tee -a "$OUT/08-restore.txt"
+(set -a; . "$STATE/migrator.env"; set +a; "$NEW_RELEASE/deploy/tenant-backup.sh" acme "$WORK/acme-after-upgrade.dump.enc" --as support@install.test --otp "$(otp support)") | tee -a "$OUT/08-restore.txt"
 restore "$WORK/acme-after-upgrade.dump.enc" erp_r_acme_after "the backup of the upgraded customer"
 snapshot compare --psql "${DB%erp_t_acme}erp_r_acme_after" --before "$OUT/upgraded.json" --exact yes | tee -a "$OUT/08-restore.txt"; [ "${PIPESTATUS[0]}" = 0 ] || die "the restored upgraded database differs"
 
 log "9. the way back: the restored database under $OLD_VERSION"
-ERP_PG_ADMIN_PASSWORD="$PGPW" "$TOOLS/../put-in-service.sh" --code acme --restored erp_r_acme_before --pg-host "$PGH" --pg-port "$PGP" --pg-admin-user "$PGU" | tee "$OUT/09-way-back.txt"
+ERP_PG_ADMIN_PASSWORD="$PGPW" "$NEW_RELEASE/deploy/put-in-service.sh" --code acme --restored erp_r_acme_before --pg-host "$PGH" --pg-port "$PGP" --pg-admin-user "$PGU" | tee "$OUT/09-way-back.txt"
 start_host api "$OLD_RELEASE" "$WORK/old-settings"; start_host worker "$OLD_RELEASE" "$WORK/old-settings"; wait_api
 customer read --out "$OUT/people-saw-way-back.json"
 python3 "$HERE/people_compare.py" "$OUT/people-saw-before.json" "$OUT/people-saw-way-back.json" | tee -a "$OUT/09-way-back.txt"
 [ "${PIPESTATUS[0]}" = 0 ] || die "the way back shows something else"
+stop_hosts
+audit_chain "$OLD_RELEASE" | tee -a "$OUT/09-way-back.txt" || true
 
 log "upgrade rehearsal $OLD_VERSION -> $NEW_VERSION ($PROFILE) passed; reports in $OUT"

@@ -241,14 +241,14 @@ def set_up(c):
     units = [c.post("admin", "/api/org/org-units", {"companyId": s["company"], "code": code, "nameI18n": {"en": name, "ur": ur}, "unitTypeId": unit_type, "isActive": True})["id"]
              for code, name, ur in (("OPS", "Operations", "آپریشنز"), ("FIN", "Finance", "مالیات"))]
 
-    # Two whole months are paid on the old release, the third on the new one.
+    # Two whole months are paid on the old release, the third (the one before today's) on the new one.
     from_date = month_start(today, 26)
     group = c.post("payroll", "/api/hrm/pay-groups", {"companyId": s["company"], "code": "MONTHLY", "nameI18n": {"en": "Monthly staff", "ur": "ماہانہ عملہ"}, "frequency": "monthly", "taxYearStartMonth": 7})["id"]
     s["group"] = group
     tax_year = today.year if today.month >= 7 else today.year - 1
     for year in (tax_year - 1, tax_year, tax_year + 1):
         c.post("payroll", f"/api/hrm/pay-groups/{group}/periods/generate", {"taxYear": year})
-    s["periods"] = [c.sql(f"select id from hrm.pay_periods where pay_group_id = '{group}' and start_date = '{iso(month_start(today, back))}'") for back in (2, 1, 0)]
+    s["periods"] = [c.sql(f"select id from hrm.pay_periods where pay_group_id = '{group}' and start_date = '{iso(month_start(today, back))}'") for back in (3, 2, 1)]
 
     # Components, the Pakistan pack's income tax and EOBI (draft values of the pack: a rehearsal, not a check of the law).
     taxed = {"taxable": True, "basic": True, "eobi_salary": True}
@@ -280,7 +280,8 @@ def set_up(c):
     # The pack's policies are in force from the day the pack was installed (R-962), its tables from July 2026: the rehearsal's payroll months are earlier, so
     # the customer keeps the pack's rule as a policy of its own from the start of the tax year.
     rule = json.loads(c.sql("select v.parameters from hrm.policies p join hrm.policy_versions v on v.policy_id = p.id where p.policy_type = 'tax_rule' and p.code = 'pk_salaried'"))
-    policy("tax_rule", "OWN_TAX_RULE", rule, dt.date(tax_year, 7, 1))
+    first = month_start(today, 3)
+    policy("tax_rule", "OWN_TAX_RULE", rule, dt.date(first.year if first.month >= 7 else first.year - 1, 7, 1))
     policy("attendance", "ATTENDANCE", {"lateGraceMinutes": 10, "earlyGraceMinutes": 10, "absentBelowMinutes": 240, "breakMode": "fixed", "breakMinutes": 60, "roundingMode": "none",
                                         "shiftWindowMinutes": 120, "weeklyOffWork": "record", "holidayWork": "record"}, from_date)
     leave_type = c.post("hr", "/api/hrm/leave-types", {"companyId": s["company"], "code": "ANNUAL", "nameI18n": {"en": "Annual leave", "ur": "سالانہ رخصت"}, "isPaid": True, "counting": "working_days",
@@ -314,7 +315,7 @@ def hire(c):
                "lines": [{"componentId": basic, "amount": 40000 + 7350 * i}]})
         c.post("hr", f"/api/hrm/employments/{employment}/bank-accounts", {"reason": "salary account", "duplicates": "review", "changes": [
             {"action": "add", "paymentMode": "bank_transfer", "bankId": bank, "accountTitle": f"Rehearsal account {i + 1}", "iban": iban(rng), "splitKind": "remainder", "priority": 1, "validFrom": iso(month_start(today, 18))}]})
-        for year in sorted({month_start(today, 2).year, today.year}):
+        for year in sorted({month_start(today, 3).year, today.year}):
             c.post("hr", f"/api/hrm/employments/{employment}/leave-ledger", {"leaveTypeId": leave_type, "kind": "opening", "quantity": 14, "entryDate": iso(dt.date(year, 1, 1)), "reason": "Opening balance"})
     s["employments"] = employments
     for who, employment in (("manager", employments[0]), ("emp1", employments[1]), ("emp2", employments[2])):
@@ -323,29 +324,33 @@ def hire(c):
 
 
 def attend(c):
-    s, today, rng = c.state, today_there(), random.Random(77)
-    employments, units, shift = s["employments"], s["units"], s["shift"]
-    anchor = month_start(today, 2)
-    # Attendance of the first six people over the two months: roster, punches, the engine's day results.
-    days = [anchor + dt.timedelta(days=n) for n in range((month_start(today) - anchor).days)]
-    timed = employments[:6]
-    roster = c.post("hr", "/api/hrm/rosters", {"companyId": s["company"], "name": "Rehearsal roster", "orgUnitId": units[0], "periodStart": iso(days[0]), "periodEnd": iso(days[-1])})["id"]
-    for month in sorted({d.replace(day=1) for d in days}):
+    today = today_there()
+    work_time(c, month_start(today, 3), month_start(today, 1))
+
+
+def work_time(c, start, end):
+    """Attendance of the first six people from the day until (not including) the other: roster, punches, the engine's day results."""
+    s, rng = c.state, random.Random(str(start))
+    timed, shift = s["employments"][:6], s["shift"]
+    days = [start + dt.timedelta(days=n) for n in range((end - start).days)]
+    roster = c.post("hr", "/api/hrm/rosters", {"companyId": s["company"], "name": f"Rehearsal roster {iso(start)}", "orgUnitId": s["units"][0], "periodStart": iso(days[0]), "periodEnd": iso(days[-1])})["id"]
+    months = [[d for d in days if d.replace(day=1) == m] for m in sorted({d.replace(day=1) for d in days})]
+    for month in months:
         c.put("hr", f"/api/hrm/rosters/{roster}/days", {"changes": [
             {"employmentId": e, "workDate": iso(d), "dayType": "weekly_off" if d.weekday() == 6 else "working", "shiftId": None if d.weekday() == 6 else shift, "reason": None}
-            for e in timed for d in days if d.replace(day=1) == month]})
+            for e in timed for d in month]})
     c.post("hr", f"/api/hrm/rosters/{roster}/publish", {"rowVersion": int(c.sql(f"select row_version from hrm.rosters where id = '{roster}'"))})
     for n, employment in enumerate(timed):
         events = []
         for d in days:
             if d.weekday() == 6 or rng.random() < 0.03:
                 continue
-            start = dt.datetime(d.year, d.month, d.day, 9, 0, tzinfo=KARACHI) + dt.timedelta(minutes=rng.randrange(-5, 25))
-            for at, way in ((start, "in"), (start + dt.timedelta(hours=8, minutes=rng.randrange(0, 15)), "out")):
+            at_in = dt.datetime(d.year, d.month, d.day, 9, 0, tzinfo=KARACHI) + dt.timedelta(minutes=rng.randrange(-5, 25))
+            for at, way in ((at_in, "in"), (at_in + dt.timedelta(hours=8, minutes=rng.randrange(0, 15)), "out")):
                 events.append({"employmentId": employment, "eventAt": at.isoformat(), "direction": way, "source": "hr_entry", "idempotencyKey": f"reh:{n}:{iso(d)}:{way}"})
         c.post("hr", "/api/hrm/attendance/events", {"events": events})
-        c.post("hr", f"/api/hrm/employments/{employment}/attendance-days/process", {"from": iso(days[0]), "to": iso(days[30])})
-        c.post("hr", f"/api/hrm/employments/{employment}/attendance-days/process", {"from": iso(days[31]), "to": iso(days[-1])})
+        for month in months:
+            c.post("hr", f"/api/hrm/employments/{employment}/attendance-days/process", {"from": iso(month[0]), "to": iso(month[-1])})
     print(f"attendance: {len(days)} days of {len(timed)} people rostered, punched and worked out")
 
 
@@ -353,7 +358,7 @@ def ask(c):
     s, today = c.state, today_there()
     employments, leave_type = s["employments"], s["leaveType"]
     # Leave taken in the first month (asked by the employee, approved by the manager), and one request left waiting over the upgrade.
-    first = month_start(today, 2) + dt.timedelta(days=(7 - month_start(today, 2).weekday()) % 7)
+    first = month_start(today, 3) + dt.timedelta(days=(7 - month_start(today, 3).weekday()) % 7)
     taken = c.post("emp1", "/api/hrm/leave-requests", {"employmentId": employments[1], "leaveTypeId": leave_type, "startDate": iso(first), "endDate": iso(first + dt.timedelta(days=1)), "submit": True, "reason": "Family event"})["id"]
     c.approve("manager", "hrm.leave_request", taken)
     later = today if today.weekday() != 6 else today - dt.timedelta(days=1)  # this leave year still has the opening balance
@@ -397,7 +402,7 @@ def read(c):
         "letter": c.get("hr", f"/api/hrm/letters/{s['letter']}"),
         "waitingLeaveStatus": c.get("emp2", f"/api/hrm/leave-requests/{s['waitingLeave']}")["status"],
         "whoIsEmp1": c.get("emp1", "/api/hrm/me/profile"),
-        "attendanceOfEmp1": c.get("hr", f"/api/hrm/employments/{s['employments'][1]}/attendance-days?from={month_start(dt.date.today(), 1)}&to={month_start(dt.date.today()) - dt.timedelta(days=1)}"),
+        "attendanceOfEmp1": c.get("hr", f"/api/hrm/employments/{s['employments'][1]}/attendance-days?from={month_start(today_there(), 3)}&to={month_start(today_there(), 2) - dt.timedelta(days=1)}"),
     }
     with open(c.a.out, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1, ensure_ascii=False)
@@ -406,11 +411,12 @@ def read(c):
 
 def work(c):
     s = c.state
-    today = dt.datetime.now(KARACHI).date()
+    today = today_there()
     c.approve("manager", "hrm.leave_request", s["waitingLeave"])
     print("the leave request that waited over the upgrade was approved by the manager")
-    c.post("payroll", f"/api/hrm/employments/{s['employments'][3]}/compensation", {"structureId": s["structure"], "validFrom": iso(month_start(today)), "reasonCode": "increment",
+    c.post("payroll", f"/api/hrm/employments/{s['employments'][3]}/compensation", {"structureId": s["structure"], "validFrom": iso(month_start(today, 1)), "reasonCode": "increment",
            "lines": [{"componentId": s["basic"], "amount": 99000}]})
+    work_time(c, month_start(today, 1), month_start(today))
     s["runs"].append(c.run_month(s["periods"][2]))
     print("the next payroll month was calculated, approved and locked on the new release, payslips made")
     c.save()

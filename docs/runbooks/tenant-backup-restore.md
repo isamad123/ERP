@@ -20,7 +20,10 @@ enrolled authenticator app is unreadable (each user then needs an MFA reset) and
   secret store (sign in with a test user that has an authenticator app enrolled).
 
 ## Back up
-`scripts/tenant-backup.sh acme /backups/acme-2026-11-15.dump.enc`
+`deploy/tenant-backup.sh acme /backups/acme-2026-11-15.dump.enc --as <platform e-mail> --otp <authenticator code>`
+
+In a release the scripts are in `deploy/` (in the repository: `scripts/`). Load the operator's settings first: `set -a; . $ERP_STATE/migrator.env; set +a`. The person needs the platform role `support`
+(the role `provisioning` cannot take a backup). Before S1.76d the scripts were missing from the package and did not pass the two options on, so they were always refused (R-2393).
 
 Runs `pg_dump` as the customer's own backup login (read-only), encrypts the stream into the file, and records
 `last_backup_at` on `cp.tenant_databases` and a `tenant.backup` entry in `cp.platform_audit`. A failed backup leaves no file.
@@ -31,7 +34,7 @@ count and content checksum, taken in the same database snapshot that `pg_dump` d
 authenticated like the dump. The customer may keep working during the backup.
 
 ## Restore drill (do this regularly; the result is shown as "last restore test")
-`scripts/tenant-restore.sh acme /backups/acme-2026-11-15.dump.enc erp_r_acme`
+`deploy/tenant-restore.sh acme /backups/acme-2026-11-15.dump.enc erp_r_acme --as <platform e-mail> --otp <authenticator code>`
 
 1. Creates the new database `erp_r_acme` (a restore never overwrites an existing database), owned by the customer's owner login.
    The name must not start with `erp_t_`, which is reserved for customer databases.
@@ -42,6 +45,19 @@ authenticated like the dump. The customer may keep working during the backup.
 
 The drill compares with the backup as it was taken, not with the live database, so it can run at any time on a busy
 customer. Drop the drill database when done: `drop database erp_r_acme with (force)`.
+
+## When a customer must go back to a backup (S1.76d, R-2394)
+A restore makes a copy; it never replaces the database in service. To put the copy in service:
+1. Tell the customer: **everything entered after the backup was taken is not in it.** Stop the API and worker hosts (all customers of these hosts are then offline).
+2. Restore into a new database as above and wait for `N tables match the source`.
+3. `ERP_PG_ADMIN_PASSWORD=... deploy/put-in-service.sh --code acme --restored erp_r_acme --pg-host <h> --pg-port 5432 --pg-admin-user postgres`. It gives the copy the login rights and the name of the present
+   database, in one step. The present database is kept as `erp_out_acme_<time>`. It refuses while a host is still connected.
+4. Start the hosts: **the release the backup belongs to**, or run the new release's `migrate` first. New hosts do not work on a database of an older release (R-2392).
+5. Check: sign in, open a payslip. `M audit verify` for the days before the backup must say `intact`. Files stored after the backup stay in the file store without a record: harmless.
+6. Go through what was entered after the backup with the customer (it is in `erp_out_acme_<time>`). Drop that database only when they agree.
+
+For a customer whose upgrade in a fleet run failed, use **Roll back** of the run instead (`fleet-releases.md`): two people decide it in the console and it is written into the platform audit. The script above is
+an operator's step outside the console and leaves no audit entry: note who did it, when and why.
 
 ## Evidence from the S1.03 drill (2026-11-15, local PostgreSQL 16)
 ```

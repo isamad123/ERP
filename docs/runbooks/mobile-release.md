@@ -95,4 +95,4 @@ The signed APK or AAB is hosted by the customer's IT or by the vendor on a link 
 - The supported Android versions are reviewed (`docs/runbooks/mobile-support.md`); until the owner supplies a device survey the floor is the placeholder Android 8 (API 26).
 - Nothing of the app is copied to a cloud backup or to a new phone: after building, `pnpm build:android` reads the package's merged manifest and the rules file it was built from (`res/xml/erp_no_transfer.xml`), not the finished package, and fails when they are weaker (R-1803). It builds the APK only: for a store bundle (AAB) look at the rules inside the bundle by hand.
 - Firebase file present for the real build, absent for CI builds.
-- The release checklist `docs/release/release-checklist-1.1.md` is complete.
+- The release checklist `docs/release/go-live-checklist-1.md` is complete.

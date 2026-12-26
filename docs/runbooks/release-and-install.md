@@ -9,8 +9,8 @@ the same kind of key as the S1.03 entitlement key; `SHA256SUMS.key-id` names the
 | --- | --- |
 | `api/`, `worker/`, `migrator/` | The three hosts (framework-dependent .NET 10, Release build). The migrator carries the migration files, access manifests and edition templates. |
 | `web/` | The web application (production build within its size budgets) and `shipped-texts.json` |
-| `deploy/install.sh` | Install from scratch (below); `deploy/smoke.sh` the smoke suite; `deploy/profiles/{onprem,saas}.env.example`; `deploy/systemd/` units; `deploy/containers/Dockerfile` |
-| `docs/` | Release notes and go-live checklist (`docs/release/`), the operator runbooks, the security review, the restore drill report, the data classification |
+| `deploy/install.sh` | Install from scratch (below); `deploy/smoke.sh` the smoke suite; `deploy/tenant-backup.sh`, `tenant-restore.sh` and `put-in-service.sh` (tenant-backup-restore.md); `deploy/profiles/{onprem,saas}.env.example`; `deploy/systemd/` units; `deploy/containers/Dockerfile` |
+| `docs/` | The release notes, the go-live checklist and the acceptance script (`docs/release/`; the vendor's own ledgers and test plans stay out, R-2395), the operator runbooks, the security review, the restore drill report, the data classification |
 | `licences/` | The NuGet and npm licence inventories (the licence gates' tables; every package passed D-09), `dependencies.md`, the allow list |
 | `release-manifest.json` | Every file of the folder with its SHA-256 and size, the version, the source commit and the build time; covered by the signed `SHA256SUMS` through the archive (the per-file check after unpacking) |
 | `VERSION` | The version |
@@ -70,7 +70,7 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
    `M tenant provision --code <c> ... --entitlement <file> --as <their e-mail> --otp <authenticator code>` (`docs/runbooks/tenant-operations.md`).
    SaaS: they create customers in the console wizard (`docs/runbooks/platform-console.md`).
 5. `deploy/smoke.sh --url http://127.0.0.1:5080 --console <console host> --customer <customer host>` must report `0 check(s) failed`.
-6. Work through `docs/release/go-live-checklist-1.0.md`.
+6. Work through `docs/release/go-live-checklist-1.md`.
 
 ## The install test
 `build/release/test/install-test.sh --archive <archive> --profile onprem|saas --pg-host ... --pg-port ... --pg-admin-user ... --pg-admin-password ...`
@@ -79,6 +79,22 @@ on a **new** PostgreSQL server: checks `SHA256SUMS`, unpacks, plays the vendor (
 waits for the worker to run the customer's scheduled jobs. Evidence of the S1.53b runs: `docs/handoff/2026-12-07-S1.53b.md`.
 
 ## Upgrades
-Install the new release folder beside the old one, verify it, stop the hosts, run the new migrator's `migrate` (customers one at a time, in a maintenance
-window for large ones: `docs/performance/release-1.0-load-report.md`, upgrade note), point the units at the new folder and start them. The API version rule
-(`docs/runbooks/api-versioning.md`) keeps integrations working across a major version for one release.
+Always: **the databases first, the hosts after.** The old hosts work on an upgraded database; the new hosts do not work on one that is not upgraded (R-2392).
+
+**One customer on its own servers** (rehearsed with data, S1.76d: `docs/release/rehearsal-1-round-1.md`):
+1. Unpack the new release beside the old one (never over it) and check it as above. Take a backup (`tenant-backup-restore.md`) and copy `api.env`, `worker.env` and `migrator.env`.
+2. Stop the hosts. Run the new release's `deploy/install.sh --profile onprem --env /etc/erp/erp.env --generate-keys yes --start no` with the settings file of the first installation:
+   it upgrades the control plane and the customer, and writes the settings files and units for the new folder. A large customer needs a time window
+   (`docs/performance/release-1.0-load-report.md`, upgrade note).
+3. Read the lines `REVIEW role` and `WARNING` it prints, copy the units, start the hosts, run `deploy/smoke.sh`.
+4. If it went wrong: `tenant-backup-restore.md`, "When a customer must go back to a backup", with the old folder and the copied settings files. Keep both until the customer has worked for some days.
+
+**Many customers:** `install.sh ... --control-plane-only yes` prepares the new release without touching a customer; then `docs/runbooks/fleet-releases.md`.
+
+The API version rule (`docs/runbooks/api-versioning.md`) keeps integrations working across a major version for one release.
+
+## The upgrade rehearsal
+`build/release/test/upgrade/upgrade-test.sh --old <archive> --new <archive> --profile onprem|saas --packs packs --entitlement-key <test key> --pg-host ... ` on a **new** PostgreSQL server (about 5 minutes): installs the
+old release, fills a fictional customer through its API and worker, upgrades it, compares every table, 19 totals, every payslip PDF and what the people see, lets the customer go on working, restores the
+backup taken before the upgrade and tries the way back. A table may change only when `snapshot.py` names it with the reason: a new release that changes another one adds its line there after somebody has looked.
+**An old commit is packaged again only with `NuGetAudit=false`** (R-2391): a security warning published after it stops its build; the shipped programs are the same. Better: keep the archive of every release.
