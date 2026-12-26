@@ -11,6 +11,7 @@ import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i1
 import { ApiProblem } from '../../api/client';
 import { describeValue, packsApi, textOf, type AvailablePack, type InstalledPack, type PackActionAnswer, type PackContentCount, type PackItem } from '../../api/packs';
 import { useShell } from '../../shell/context';
+import { ResolveDialog } from './packs-resolve';
 import './packs-messages';
 import './users.css';
 import './configure.css';
@@ -25,6 +26,7 @@ export default function PacksScreen() {
   const { can, writable } = useShell();
   const overview = useQuery({ queryKey: OVERVIEW, queryFn: packsApi.overview, refetchOnMount: 'always' });
   const [pending, setPending] = useState<Pending | null>(null);
+  const [resolving, setResolving] = useState<PackItem | null>(null);
   const problem = overview.error instanceof ApiProblem ? overview.error : undefined;
   const mayInstall = writable && can('cfg.installed_packs.create');
   const mayUpgrade = writable && can('cfg.installed_packs.update');
@@ -61,7 +63,7 @@ export default function PacksScreen() {
               : overview.data.installed.map((p) => (
                 <InstalledCard key={p.packId} pack={p} mayUpgrade={mayUpgrade}
                   onUpgrade={(version) => setPending({ kind: 'upgrade', pack: p, version })}
-                  onTake={(item, name) => setPending({ kind: 'take', item, name })} />
+                  onTake={(item, name) => setPending({ kind: 'take', item, name })} onResolve={setResolving} />
               ))}
           </section>
           <section className="erp-stack" aria-labelledby="packs-available">
@@ -73,6 +75,7 @@ export default function PacksScreen() {
         </div>
       )}
       {pending && <ConfirmDialog pending={pending} onClose={() => setPending(null)} />}
+      {resolving && <ResolveDialog item={resolving} onClose={() => setResolving(null)} />}
     </div>
   );
 }
@@ -91,7 +94,7 @@ function Compatibility({ from, to }: { from: string; to: string | null }) {
 const TAX_PREVIEW = '/payroll/tax?tab=preview';
 const touchesTax = (pack: InstalledPack) => pack.updates.length > 0 && pack.contents.some((c) => c.type === 'statutory_table' || c.type === 'policy');
 
-function InstalledCard({ pack, mayUpgrade, onUpgrade, onTake }: { pack: InstalledPack; mayUpgrade: boolean; onUpgrade: (version: string) => void; onTake: (item: PackItem, name: string) => void }) {
+function InstalledCard({ pack, mayUpgrade, onUpgrade, onTake, onResolve }: { pack: InstalledPack; mayUpgrade: boolean; onUpgrade: (version: string) => void; onTake: (item: PackItem, name: string) => void; onResolve: (item: PackItem) => void }) {
   const { t } = useText();
   const { can } = useShell();
   const { locale, formatDate } = useDates();
@@ -134,12 +137,12 @@ function InstalledCard({ pack, mayUpgrade, onUpgrade, onTake }: { pack: Installe
         <Button variant={shown === 'changed' ? 'primary' : 'secondary'} aria-pressed={shown === 'changed'} onPress={() => setShown(shown === 'changed' ? null : 'changed')}>{t('packs.action.items')}</Button>
         <Button variant={shown === 'all' ? 'primary' : 'secondary'} aria-pressed={shown === 'all'} onPress={() => setShown(shown === 'all' ? null : 'all')}>{t('packs.action.items.all')}</Button>
       </div>
-      {shown && <ItemsTable pack={pack} name={name} changedOnly={shown === 'changed'} mayTake={mayUpgrade} onTake={(item) => onTake(item, name)} />}
+      {shown && <ItemsTable pack={pack} name={name} changedOnly={shown === 'changed'} mayTake={mayUpgrade} onTake={(item) => onTake(item, name)} onResolve={onResolve} />}
     </article>
   );
 }
 
-function ItemsTable({ pack, name, changedOnly, mayTake, onTake }: { pack: InstalledPack; name: string; changedOnly: boolean; mayTake: boolean; onTake: (item: PackItem) => void }) {
+function ItemsTable({ pack, name, changedOnly, mayTake, onTake, onResolve }: { pack: InstalledPack; name: string; changedOnly: boolean; mayTake: boolean; onTake: (item: PackItem) => void; onResolve: (item: PackItem) => void }) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
   const items = useQuery({ queryKey: ['cfg', 'packs', pack.packId, 'items', changedOnly], queryFn: () => packsApi.items(pack.packId, changedOnly) });
@@ -178,6 +181,7 @@ function ItemsTable({ pack, name, changedOnly, mayTake, onTake }: { pack: Instal
                     : <StatusChip status="inactive" label={t('packs.items.unvalidated')} />}
                 </td>
                 <td>
+                  {mayTake && !item.retiredIn && item.conflictVersion && <Button variant="secondary" aria-label={t('packs.resolve.aria', { key: item.key })} onPress={() => onResolve(item)}>{t('packs.resolve')}</Button>}
                   {mayTake && !item.retiredIn && (item.conflictVersion || item.changed) && (
                     <Button variant="secondary" aria-label={t('packs.action.take.aria', { key: item.key })} onPress={() => onTake(item)}>{t('packs.action.take')}</Button>
                   )}
@@ -263,10 +267,26 @@ function ConfirmDialog({ pending, onClose }: { pending: Pending; onClose: () => 
       )}>
       <div className="erp-stack">
         <p>{body}</p>
+        {pending.kind !== 'take' && <Impact packId={pending.pack.packId} version={pending.kind === 'install' ? pending.pack.version : pending.version} />}
         <TextAreaField label={t('packs.reason.label')} value={reason} onChange={setReason} maxLength={500} />
         {failed && <Banner tone="danger">{server(failed.key)}</Banner>}
       </div>
     </Dialog>
+  );
+}
+
+/** What the version would do, before anybody agrees to it (FR-ADM-PKG-02). A preview that cannot be loaded does not stop the person. */
+function Impact({ packId, version }: { packId: string; version: string }) {
+  const { t } = useText();
+  const impact = useQuery({ queryKey: ['cfg', 'packs', packId, 'impact', version], queryFn: () => packsApi.impact(packId, version), staleTime: 0 });
+  if (impact.isPending) return <Skeleton />;
+  if (impact.isError) return <p className="erp-small erp-muted">{t('packs.impact.failed')}</p>;
+  const n = (key: string) => impact.data.counts[key] ?? 0;
+  return (
+    <>
+      <p>{t('packs.impact', { added: n('add'), updated: n('update'), conflicts: n('keep'), retired: n('retire') + n('keep_retired'), same: n('unchanged') })}</p>
+      {impact.data.needsSecondApprover && <Banner tone="info">{t('packs.impact.second')}</Banner>}
+    </>
   );
 }
 

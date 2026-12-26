@@ -175,5 +175,8 @@
   "nav.announcements": "Announcements",
   "nav.polls": "Polls",
   "nav.directory": "Staff directory",
-  "nav.surveys": "Surveys"
+  "nav.surveys": "Surveys",
+  "nav.keys": "Encryption and keys",
+  "nav.scheduledReports": "Scheduled reports",
+  "nav.portableExport": "Copy of all data"
 }

@@ -155,3 +155,32 @@ describe('FR-ADM-PKG-01 the pack manager', () => {
     expect(describeValue(null, 'en')).toBe('');
   });
 });
+
+describe('FR-ADM-PKG-02 settling a conflict', () => {
+  const two: PackItem = { ...conflict, customerValue: { label: { en: 'Husband or wife' }, seq: 5 } };
+  const settle = async (item: PackItem) => {
+    const s: Server = { sent: [], overview: view({ installed: [installed({ conflicts: 1 })] }), items: [item] };
+    serve(s);
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Settle the conflict of relations:spouse' }));
+    return { s, user, dialog: await screen.findByRole('dialog', { name: 'Settle relations:spouse' }) };
+  };
+
+  it('takes each field from the side that was chosen', async () => {
+    const { s, user, dialog } = await settle(two);
+    expect(within(dialog).getByText('Husband or wife')).toBeTruthy();
+    expect(within(dialog).getByText('Spouse (married)')).toBeTruthy();
+    await user.click(within(dialog).getByRole('radio', { name: 'Choose field by field' }));
+    await user.click(within(within(dialog).getByRole('radiogroup', { name: 'Value of label' })).getByRole('radio', { name: "The pack's" }));
+    await user.click(within(dialog).getByRole('button', { name: 'Settle' }));
+    await waitFor(() => expect(s.sent).toEqual([{ method: 'POST', url: `/api/cfg/packs/items/${conflict.id}/resolve`, body: { resolution: 'merge', fields: { label: 'pack', seq: 'tenant' }, reason: null } }]));
+  });
+
+  it('keeps the own value by default, and offers no choice by field when only one differs', async () => {
+    const { s, user, dialog } = await settle(conflict);
+    expect(within(dialog).queryByRole('radio', { name: 'Choose field by field' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Settle' }));
+    await waitFor(() => expect(s.sent.map((x) => x.body)).toEqual([{ resolution: 'keep', fields: null, reason: null }]));
+  });
+});

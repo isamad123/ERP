@@ -326,5 +326,14 @@
   "syh.problem.behind": "Not synced",
   "syh.problem.conflicts": "Conflicts",
   "syh.problem.rejected": "Actions refused",
-  "syh.problem.clock": "Clock differs"
+  "syh.problem.clock": "Clock differs",
+  "lic.file": "New licence file",
+  "lic.file.label": "Licence file from your provider",
+  "lic.file.help": "For a renewal, more modules or more users. Nothing is installed again, and it also works while the licence is read-only or locked.",
+  "lic.file.send": "Use this licence",
+  "lic.file.done": "Licence version {version} is in place, in force from {date}.",
+  "lic.file.modules": "New modules:",
+  "lic.diagnostics.body": "For a question to your provider's support: versions, the licence state, health and failed jobs. It holds no names, no amounts and no passwords.",
+  "lic.diagnostics": "Download the diagnostic file",
+  "lic.diagnostics.done": "The diagnostic file is downloaded."
 }

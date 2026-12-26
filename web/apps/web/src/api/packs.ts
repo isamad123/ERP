@@ -70,6 +70,8 @@ export interface PackItems { packId: string; version: string; total: number; tru
 /** An action's answer: applied (with the server's report) or waiting for a second person. */
 export interface PackActionAnswer { status: 'applied' | 'pending'; requestId?: string; result?: { added?: number; updated?: number; kept?: number; retired?: number } }
 
+export type Resolution = 'keep' | 'take_pack' | 'merge';
+
 export const packsApi = {
   overview: () => requestJson<PackManagerView>('GET', '/api/cfg/packs'),
   items: (packId: string, changedOnly: boolean) => requestJson<PackItems>('GET', `/api/cfg/packs/${enc(packId)}/items${changedOnly ? '?changed=true' : ''}`),
@@ -79,6 +81,11 @@ export const packsApi = {
     requestJson<PackActionAnswer>('POST', `/api/cfg/packs/${enc(packId)}/upgrade`, { body: { version, reason: reason.trim() || null } }),
   takePackValue: (itemId: string, reason: string) =>
     requestJson<PackActionAnswer>('POST', `/api/cfg/packs/items/${enc(itemId)}/take-pack-value`, { body: { reason: reason.trim() || null } }),
+  /** Settles a conflict (FR-ADM-PKG-02, R-1517): `fields` only for a merge, each field from the customer (`tenant`) or the pack. */
+  resolve: (itemId: string, resolution: Resolution, fields: Record<string, 'tenant' | 'pack'> | null, reason: string) =>
+    requestJson<PackActionAnswer>('POST', `/api/cfg/packs/items/${enc(itemId)}/resolve`, { body: { resolution, fields, reason: reason.trim() || null } }),
+  /** What a version would add, change, keep and retire; nothing is written. */
+  impact: (packId: string, version: string) => requestJson<{ counts: Record<string, number>; needsSecondApprover: boolean }>('GET', `/api/cfg/packs/${enc(packId)}/impact?version=${enc(version)}`),
 };
 
 /** A name in the person's language, else English, else the first one given. */
