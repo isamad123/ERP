@@ -30,6 +30,10 @@ internal sealed class RewardsStatementReader(
     ISensitiveAccessLog accessLog)
 {
     public const string EntityType = "hrm.total_rewards";
+
+    /// <summary>The code of the statement's template (one per language).</summary>
+    public const string TemplateCode = "total_rewards";
+
     public const string YearInvalid = "errors.hrm.rewards.year_invalid";
     public const string NoSalaryAccess = "errors.hrm.comp.salary_class_required";
 
@@ -234,7 +238,7 @@ internal sealed class RewardsService(
         }
 
         var lang = string.Equals(language, "ur", StringComparison.OrdinalIgnoreCase) ? "ur" : "en";
-        var template = await templates.FindActiveAsync("total_rewards", lang, RewardsStatementReader.EntityType, view!.CompanyId, cancellationToken).ConfigureAwait(false);
+        var template = await templates.FindActiveAsync(RewardsStatementReader.TemplateCode, lang, RewardsStatementReader.EntityType, view!.CompanyId, cancellationToken).ConfigureAwait(false);
         if (template is null || template.ActiveVersionId is null)
         {
             return PeopleResult.Conflict(TemplateMissing);

@@ -200,9 +200,11 @@ public sealed partial class TemplateService(
         var now = clock.UtcNow;
         var limits = await LimitsAsync(c, template.CompanyId, now, cancellationToken).ConfigureAwait(false);
         CheckBody(version.Body, version.OutputFormat, template.Language, FindProvider(template.EntityType)?.Fields ?? [], template.Kind == TemplateKinds.Part, limits.MaxKb, now, cancellationToken);
-        var summary = await ChangesAsync(c, template, version, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext('doc.template_versions'))", cancellationToken).ConfigureAwait(false);
+        // Under the lock: another draft may have been activated since the template was read (review L6).
+        template = (await FindTemplateAsync(c, template.Id, cancellationToken).ConfigureAwait(false))!;
+        var summary = await ChangesAsync(c, template, version, cancellationToken).ConfigureAwait(false);
         var retired = await NotificationConsumer.ReadAsync(c, tx, """
             update doc.template_versions set status = 'retired', updated_at = $2, updated_by = $3, row_version = row_version + 1
             where template_id = $1 and status = 'active' returning id
@@ -217,7 +219,7 @@ public sealed partial class TemplateService(
         await IdentityDb.ExecuteAsync(c, tx, "update doc.templates set active_version_id = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = $1", cancellationToken, template.Id, versionId, now, actor.UserId).ConfigureAwait(false);
         var entries = retired.Select(id => Change("doc.template_versions", id, "status", new JsonObject { ["field"] = "status", ["before"] = "active", ["after"] = "retired" }, now, template.CompanyId)).ToList();
         entries.Add(Change("doc.template_versions", versionId, "status", new JsonObject { ["field"] = "status", ["before"] = "draft", ["after"] = "active" }, now, template.CompanyId));
-        entries.Add(Change("doc.template_versions", versionId, "update", new JsonObject { ["field"] = "changes", ["after"] = JsonSerializer.SerializeToNode(summary, JsonSerializerOptions.Web) }, now, template.CompanyId));
+        entries.Add(Change("doc.template_versions", versionId, "update", new JsonObject { ["field"] = "body", ["after"] = JsonSerializer.SerializeToNode(summary, JsonSerializerOptions.Web) }, now, template.CompanyId));
         await AuditDb.AppendChangesAsync(c, tx, entries, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return (await FindVersionAsync(c, null, versionId, cancellationToken).ConfigureAwait(false))!;

@@ -174,6 +174,11 @@ public sealed class WorkflowAdministrationTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal("draft", await _w.H.ScalarAsync<string>("select status from wf.workflow_versions where id = $1", Ct, draft));
         Assert.Equal("wf.version.activate", await _w.H.ScalarAsync<string>("select action_type from iam.maker_checker_requests where id = $1", Ct, request));
 
+        // FR-ADM-NAV-07 (review S1.74d2 L9): the second administrator gets the draft's id, so the approval shows the same summary.
+        var inbox = (await _w.GetAsync(checker, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == request);
+        Assert.Equal(draft, inbox.GetProperty("versionId").GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await _w.GetAsync(checker, $"/api/wf/versions/{draft}/changes", Ct)).Status);
+
         Assert.Equal(HttpStatusCode.Forbidden, (await _w.PostAsync(maker, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "mine" }, Ct)).Status);
         var approved = await _w.PostAsync(checker, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "checked" }, Ct);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
@@ -183,6 +188,7 @@ public sealed class WorkflowAdministrationTests(TenancyFixture fx) : IAsyncLifet
         // FR-ADM-NAV-04, FR-ADM-NAV-07 (S1.74d2): the summary of a first version says that it is one, and it is stored with the activation that the second administrator approved.
         var stored = await _w.H.ScalarAsync<string>("select changes::text from aud.change_log where entity_id = $1 and changes::text like '%steps[payroll]%'", Ct, draft);
         Assert.Contains("steps[payroll].approver", stored, StringComparison.Ordinal);
+        Assert.Contains("\"field\": \"definition\"", stored, StringComparison.Ordinal); // the column's own name, so the change log's field rules apply to it (review M2)
 
         // A draft edited after the request was made cannot be activated by approving the old request.
         var second = (await _w.PostAsync(maker, $"/api/wf/definitions/{definition}/versions", new { copyOf = draft }, Ct)).Json.GetProperty("id").GetGuid();

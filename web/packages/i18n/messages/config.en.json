@@ -396,6 +396,7 @@
   "settings.compare.company": "Another company",
   "settings.compare.file": "A settings file",
   "settings.compare.export": "Save these settings as a file",
+  "settings.compare.origin": "{environment, select, production {This file comes from production} uat {This file comes from a UAT copy} sandbox {This file comes from a sandbox} other {This file comes from another environment}} and was made on {when}.",
   "settings.compare.same": "The settings are the same.",
   "settings.compare.differences": "Settings that differ",
   "settings.compare.setting": "Setting",

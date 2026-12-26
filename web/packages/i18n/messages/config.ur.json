@@ -396,6 +396,7 @@
   "settings.compare.company": "دوسری کمپنی",
   "settings.compare.file": "ترتیبات کی فائل",
   "settings.compare.export": "ان ترتیبات کو فائل میں محفوظ کریں",
+  "settings.compare.origin": "{environment, select, production {یہ فائل پروڈکشن سے ہے} uat {یہ فائل یو اے ٹی نقل سے ہے} sandbox {یہ فائل سینڈ باکس سے ہے} other {یہ فائل کسی دوسرے ماحول سے ہے}} اور {when} کو بنائی گئی۔",
   "settings.compare.same": "ترتیبات ایک جیسی ہیں۔",
   "settings.compare.differences": "مختلف ترتیبات",
   "settings.compare.setting": "ترتیب",

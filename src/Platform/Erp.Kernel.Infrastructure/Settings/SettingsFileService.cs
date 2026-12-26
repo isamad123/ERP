@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Tenancy;
@@ -10,19 +11,20 @@ namespace Erp.Kernel.Infrastructure.Settings;
 
 /// <summary>
 /// Settings beside each other and settings as a file (slice S1.74d2; FR-ADM-SET-05, FR-ADM-SET-09, R-2083, R-2190): two companies, or this environment and a file another one made. It only reads: a value is copied
-/// by the ordinary change of that one setting, with its permission, its reason, its history and its second person. What a person chose for themselves is never in it, and no setting of the product holds a secret.
+/// by the ordinary change of that one setting, with its permission, its reason, its history and its second person. What a person chose for themselves is never in it. No setting is meant for a secret; the one address that may carry an access key, the map's, stays here.
 /// </summary>
 public sealed class SettingsFileService(ISettingsAdministration settings, IClock clock, ITenantContext tenant) : ISettingsFileService
 {
     private const int MostSettings = 2000;
 
     /// <summary>
-    /// Values that mean something only where they were given: the id of a file in this file store, a customer's consent to the vendor, and the statement that a lawyer looked at this installation's use of
-    /// trails. They are neither written into a file nor offered for copying.
+    /// Values that mean something only where they were given (R-2190, R-2196): the id of a file in this file store, a customer's consent to the vendor, the statement that a lawyer looked at this installation's use
+    /// of trails, the map's address (it may carry an access key), the address printed on ID cards, and the name and answer address of this environment's mail. They are neither written into a file nor offered for copying.
     /// </summary>
     private static readonly HashSet<string> StaysHere = new(StringComparer.Ordinal)
     {
-        "cfg.branding.logo_file_id", "cfg.licence.online_activation", "cfg.licence.usage_reporting", "hrm.trail.legal_review_by", "hrm.trail.legal_review_on",
+        "cfg.branding.logo_file_id", "cfg.licence.online_activation", "cfg.licence.usage_reporting", "cfg.map.tile_url", "hrm.idcard.verify_base_url", "hrm.trail.legal_review_by", "hrm.trail.legal_review_on",
+        "ntf.email.reply_to", "ntf.email.sender_name",
     };
 
     public async Task<SettingsFile> ExportAsync(Guid? companyId, CancellationToken cancellationToken)
@@ -49,7 +51,17 @@ public sealed class SettingsFileService(ISettingsAdministration settings, IClock
                 throw new SettingsFileException(SettingsErrors.FileInvalid);
             }
 
-            if (!string.Equals(Checksum(values), file.Checksum, StringComparison.OrdinalIgnoreCase))
+            string sum;
+            try
+            {
+                sum = Checksum(values);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                throw new SettingsFileException(SettingsErrors.FileInvalid); // half a character ("\ud800") cannot be written again: no file of ours has one
+            }
+
+            if (!string.Equals(sum, file.Checksum, StringComparison.OrdinalIgnoreCase))
             {
                 throw new SettingsFileException(SettingsErrors.FileChanged); // damaged or edited: nobody can tell what it was meant to say
             }
@@ -80,7 +92,10 @@ public sealed class SettingsFileService(ISettingsAdministration settings, IClock
         return rows;
     }
 
-    /// <summary>SHA-256 over the settings alone, written without spaces: it says whether the file is whole and unedited, not who made it.</summary>
+    /// <summary>
+    /// SHA-256 over the settings alone, written without spaces and with numbers in one form (7.50 and 7.5 are the same number, and programs write it either way): it says whether the file is whole and unedited, not
+    /// who made it.
+    /// </summary>
     internal static string Checksum(IReadOnlyList<SettingsFileValue> values)
     {
         using var stream = new MemoryStream();
@@ -90,12 +105,44 @@ public sealed class SettingsFileService(ISettingsAdministration settings, IClock
             foreach (var value in values.OrderBy(v => v.Key, StringComparer.Ordinal))
             {
                 writer.WritePropertyName(value.Key);
-                value.Value.WriteTo(writer);
+                Write(writer, value.Value);
             }
 
             writer.WriteEndObject();
         }
 
         return Convert.ToHexStringLower(SHA256.HashData(stream.ToArray()));
+    }
+
+    private static void Write(Utf8JsonWriter writer, JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in value.EnumerateObject())
+                {
+                    writer.WritePropertyName(property.Name);
+                    Write(writer, property.Value);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in value.EnumerateArray())
+                {
+                    Write(writer, item);
+                }
+
+                writer.WriteEndArray();
+                break;
+            case JsonValueKind.Number when value.TryGetDecimal(out var number):
+                writer.WriteRawValue(number.ToString("0.############################", CultureInfo.InvariantCulture));
+                break;
+            default:
+                value.WriteTo(writer);
+                break;
+        }
     }
 }

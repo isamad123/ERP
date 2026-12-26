@@ -174,7 +174,7 @@ internal sealed class PolicyVersionChangeHandler(IServiceProvider services, IDat
             new("hrm.policy.detail.effective_from", "date", Date: plan.EffectiveFrom),
             new("hrm.policy.detail.parameters", "text", Text: version?.Parameters.RootElement.GetRawText()),
         };
-        return new HeldChangeDescription(policy is null ? null : Names(policy.NameI18n), details);
+        return new HeldChangeDescription(policy is null ? null : Names(policy.NameI18n), details, version?.Id);
     }
 }
 
