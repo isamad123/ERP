@@ -36,7 +36,7 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - For a customer with several companies: somebody who sees all companies in one role and may act for one company in another role can still act on records of the other companies, for example check their pay run (R-2296). Approvals are closed already (R-2288); the rest follows as S1.84c. With one company, or the same roles for every company, this does not happen.
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
 - The phone app checks the server's certificate as Android does, against the authorities Android trusts. It cannot be tied to one certificate ("pinning"); the product owner accepted this for Release 1 (R-2313).
-- **An old part inside the phone app** (R-1804): the OpenSSL inside the encrypted store on the phone has six published security warnings, about functions the store does not use. There is no newer version to take yet. The three other old parts (`commons-io`, `gson`, `guava`) are raised.
+- **An old part inside the phone app** (R-1804): one library the app brings in is no longer maintained. Its published warnings are about functions the app does not use, and there is no newer version to take yet. The other old parts are raised.
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-26

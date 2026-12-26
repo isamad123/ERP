@@ -18,7 +18,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 namespace Erp.IntegrationTests.Devices;
 
 /// <summary>
-/// The server half of the Release 1.1 mobile security review (slice S1.76b, finding 6; docs/security/release-1.1-mobile-review.md) through the real pipeline and a real
+/// The server half of the Release 1.1 mobile security review (slice S1.76b, finding 6) through the real pipeline and a real
 /// database: a phone's tokens of one customer do nothing on another customer's host, an altered device claim and a copied refresh token are refused, every limit of the phone
 /// rates answers with a retry hint, one address cannot go on guessing sign-ins (R-574), every sign-in, failure, registration, refusal, revoke and wipe is a security event tied to
 /// its request by the correlation id the phone was answered, and no token, password, installation identifier or idempotency key reaches a log line at any level.
