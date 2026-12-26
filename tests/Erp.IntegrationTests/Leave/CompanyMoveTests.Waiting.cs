@@ -126,6 +126,34 @@ public sealed partial class CompanyMoveTests
         Assert.Equal(rows, await _h.ScalarAsync<long>("select count(*) from hrm.leave_ledger where company_id in ($1, $2)", Ct, r.Company, there.Company));
     }
 
+    /// <summary>R-2555: all the leave expires, part of it went along, and then HR takes a used day back. That day of the same lot follows with its own expiry, and the list has nothing left to do.</summary>
+    [Fact]
+    public async Task FR_XM_30_FR_HRM_LVE_03_S183f_a_used_day_taken_back_after_the_move_follows_with_its_own_expiry()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        var there = await SecondCompanyAsync(r);
+        var code = SettlementRig.Code("WE");
+        var (type, typeThere) = (await TypeAsync(r, r.Company, code), await TypeAsync(r, there.Company, code));
+        await LeavePolicyAsync(r, r.Today.AddYears(-10), new { leaveType = code, entitlement = new { model = "per_days_worked", quantity = 0.5, per = 1 } });
+        var (e, _) = await r.HireAsync(r.LastMonth.AddYears(-3), 60_000m);
+        var expires = r.LastMonth.AddMonths(4);
+        var opening = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{e}/leave-ledger", new { leaveTypeId = type, kind = "opening", quantity = 3m, entryDate = SettlementRig.Iso(r.LastMonth), expiresOn = SettlementRig.Iso(expires), reason = "TEST" }, Ct);
+        Assert.True(opening.Status == HttpStatusCode.Created, opening.Body);
+        await EntryAsync(r, e, type, "adjustment", -1m, r.LastMonth.AddDays(4));
+        var next = await MoveAsync(r, there, e, r.LastMonth.AddMonths(1), "carry");
+        await DispatchAsync();
+        Assert.Equal("transfer_in:2", await KindsAsync(next, typeThere));
+
+        var used = await _h.ScalarAsync<Guid>("select id from hrm.leave_ledger where employment_id = $1 and quantity = -1", Ct, e);
+        var back = await _h.PostAsync(r.Hr, $"/api/hrm/leave-ledger/{used}/reverse", new { reason = "TEST not taken" }, Ct);
+        Assert.True(back.Status is HttpStatusCode.OK or HttpStatusCode.Created, back.Body);
+        await JobAsync("hrm.leave_accrual", new { employment_id = e });
+        await JobAsync("hrm.leave_accrual", new { employment_id = e });
+        Assert.Equal("transfer_in:3", await KindsAsync(next, typeThere));
+        Assert.Equal((2L, 2L), (await _h.ScalarAsync<long>("select count(*) from hrm.leave_ledger where employment_id = $1 and expires_on = $2", Ct, next, expires), await _h.ScalarAsync<long>("select count(distinct source_id) from hrm.leave_ledger where employment_id = $1", Ct, next)));
+        Assert.Equal("WE:waiting_payroll:3", await ItemsAsync(r, e));
+    }
+
     /// <summary>R-2551: HR says late what becomes of some leave, or a last period closes without a payroll. A closed month takes nothing: the first one that is not closed does, and without one the balance waits for it.</summary>
     [Fact]
     public async Task FR_XM_30_FR_XM_05_FR_HRM_LVE_13_S183e_a_late_mapping_never_writes_into_a_closed_month()
