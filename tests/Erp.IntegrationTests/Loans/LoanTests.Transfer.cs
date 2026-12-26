@@ -484,6 +484,11 @@ public sealed partial class LoanTests
         Assert.Equal(("active", "failed"), (await StatusAsync(loan), await WaitingAsync(loan)));
         Assert.Contains($"{staff.Employment}: errors.numbering.no_active_scheme", await DailyAsync(), StringComparison.Ordinal);
         Assert.Equal(("active", "failed"), (await StatusAsync(loan), await WaitingAsync(loan)));
+
+        // With a series again the next daily pass moves it (and no other test's daily job meets a loan that cannot move; R-2467).
+        await _h.ExecAsync("update cfg.numbering_schemes set status = 'active' where document_type = 'hrm.loan_no' and company_id = $1", Ct, second.Company);
+        await DailyAsync();
+        Assert.Equal("transferred", await StatusAsync(loan));
     }
 
     [Fact]
