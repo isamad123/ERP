@@ -11,7 +11,7 @@ namespace Erp.IntegrationTests.Devices;
 /// </summary>
 public sealed partial class MobileEndpointTests
 {
-    /// <summary>What the app calls before a session exists or after it ended. A new entry is a security decision: note it in docs/security/release-1.1-mobile-review.md.</summary>
+    /// <summary>What the app calls before a session exists or after it ended. A new entry is a security decision: note it in the mobile security review, kept privately by the product owner (R-2640).</summary>
     private static readonly HashSet<string> BeforeASession = new(StringComparer.Ordinal)
     {
         "/api/iam/auth/sign-in", "/api/iam/auth/mfa", "/api/iam/auth/mfa/email-code", "/api/iam/auth/password-change", "/api/iam/auth/refresh", "/api/iam/auth/device-wipe",
