@@ -502,19 +502,9 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         await AccountAsync(s, unsalaried, NewIban(), from: month.AddDays(9));
         var later = await EmployeeAsync(s, 30_000m, joining: month.AddMonths(1));
 
-        async Task<List<(Guid Employee, string Months)>> NamedAsync(Guid run)
-        {
-            var validated = await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/validate", null, Ct);
-            Assert.True(validated.Json.GetProperty("passed").GetBoolean(), validated.Body); // a warning: it stops nobody's pay
-            var flags = await _h.GetAsync(s.Rig.Manager, $"{Runs}/{run}/flags?flag=locked_month_unpaid", Ct);
-            Assert.True(flags.Status == HttpStatusCode.OK, flags.Body);
-            return [.. flags.Json.GetProperty("items").EnumerateArray().Select(i => (i.GetProperty("employmentId").GetGuid(),
-                string.Join(',', i.GetProperty("lockedMonths").EnumerateArray().Select(m => m.GetProperty("start").GetString() + "/" + m.GetProperty("end").GetString()))))];
-        }
-
         var named = $"{PayRunRig.Iso(month)}/{PayRunRig.Iso(month.AddMonths(1).AddDays(-1))}";
         var next = await CalculatedAsync(s, second);
-        Assert.Equal([(late, named)], await NamedAsync(next));
+        Assert.Equal([(late, named)], await NamedAsync(s, next));
         Assert.DoesNotContain(later, (await FlagsAsync(s, next)).Where(f => f.Value.Contains("locked_month_unpaid")).Select(f => f.Key));
 
         // Accepted with a reason, and that run locked: the months after it do not ask again. A month locked again since does.
@@ -522,17 +512,66 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);
         await LockAsync(next, 20);
         var last = await CalculatedAsync(s);
-        Assert.Empty(await NamedAsync(last));
+        Assert.Empty(await NamedAsync(s, last));
         await LockAsync(locked, 10);
-        Assert.Equal([(late, named)], await NamedAsync(last));
+        Assert.Equal([(late, named)], await NamedAsync(s, last));
 
         // A run that is not a month's payroll asks nothing.
         await _h.ExecAsync("update hrm.pay_runs set kind = 'bonus' where id = $1", Ct, last);
         await _h.ExecAsync("update hrm.pay_run_employees set run_kind = 'bonus' where pay_run_id = $1", Ct, last);
-        Assert.Empty(await NamedAsync(last));
+        Assert.Empty(await NamedAsync(s, last));
+    }
+
+    [Fact]
+    public async Task S187_FR_HRM_PAY_11_an_acceptance_covers_only_the_months_it_was_given_for()
+    {
+        var s = await StageAsync();
+        await EmployeeAsync(s, 50_000m);
+        var (first, one) = await PeriodAsync(s, 3);
+        var (second, two) = await PeriodAsync(s, 2);
+        var (third, _) = await PeriodAsync(s, 1);
+        await LockAsync(await CalculatedAsync(s, first), 60);
+        var middle = await CalculatedAsync(s, second);
+        await LockAsync(middle, 50);
+        string Named(DateOnly start) => $"{PayRunRig.Iso(start)}/{PayRunRig.Iso(start.AddMonths(1).AddDays(-1))}";
+        Task GroupFromAsync(Guid e, DateOnly day) => _h.ExecAsync("update hrm.employment_assignments set valid_from = $2 where employment_id = $1", Ct, e, day);
+
+        // Joined in the first month, by mistake in the pay group from the second month only: that one is named, accepted and settled by the lock.
+        var late = await EmployeeAsync(s, 40_000m, joining: one.AddDays(9));
+        await GroupFromAsync(late, two);
+        var accepting = await _h.UserAsync(Ct, null, "payroll_manager");
+        var next = await CalculatedAsync(s, third);
+        Assert.Equal([(late, Named(two))], await NamedAsync(s, next));
+        Assert.Equal(HttpStatusCode.OK, (await ResolveAsync(accepting, next, "accept", [late], PayFlags.LockedMonthUnpaid, "Paid with a one-time input")).Status);
+        await LockAsync(next, 40);
+
+        // The mistake is corrected: the first month was never paid, never shown and never accepted, so the next run names it, and only it.
+        await GroupFromAsync(late, one.AddDays(9));
+        var last = await CalculatedAsync(s);
+        Task<bool> AcceptedAsync() => _h.ScalarAsync<bool>("select $3 = any(validation_flags) from hrm.pay_run_employees where pay_run_id = $1 and employment_id = $2", Ct, last, late, PayFlags.AcceptedPrefix + PayFlags.LockedMonthUnpaid);
+        Assert.Equal([(late, Named(one))], await NamedAsync(s, last));
+        Assert.Equal(HttpStatusCode.OK, (await ResolveAsync(accepting, last, "accept", [late], PayFlags.LockedMonthUnpaid, "Paid by hand")).Status);
+        Assert.Equal([(late, Named(one))], await NamedAsync(s, last)); // validated again: still accepted
+        Assert.True(await AcceptedAsync());
+
+        // Another month appears in the same run after the acceptance: the warning is open again, for both.
+        await LockAsync(middle, 10);
+        Assert.Equal([(late, Named(one) + "," + Named(two))], await NamedAsync(s, last));
+        Assert.False(await AcceptedAsync());
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>Validates the run again and lists who was not paid for a locked month, with the months.</summary>
+    private async Task<List<(Guid Employee, string Months)>> NamedAsync(Stage s, Guid run)
+    {
+        var validated = await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/validate", null, Ct);
+        Assert.True(validated.Json.GetProperty("passed").GetBoolean(), validated.Body); // a warning: it stops nobody's pay
+        var flags = await _h.GetAsync(s.Rig.Manager, $"{Runs}/{run}/flags?flag=locked_month_unpaid", Ct);
+        Assert.True(flags.Status == HttpStatusCode.OK, flags.Body);
+        return [.. flags.Json.GetProperty("items").EnumerateArray().Select(i => (i.GetProperty("employmentId").GetGuid(),
+            string.Join(',', i.GetProperty("lockedMonths").EnumerateArray().Select(m => m.GetProperty("start").GetString() + "/" + m.GetProperty("end").GetString()))))];
+    }
 
     /// <summary>The group's period so many months before the rig's.</summary>
     private async Task<(Guid Id, DateOnly Start)> PeriodAsync(Stage s, int monthsBack)

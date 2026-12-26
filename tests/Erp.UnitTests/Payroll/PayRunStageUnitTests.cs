@@ -20,6 +20,20 @@ public sealed class PayRunStageUnitTests
     // ------------------------------------------------------------------ flags (PAY-11, BR-10)
 
     [Fact]
+    public void S187_FR_HRM_PAY_11_the_acceptance_of_an_unpaid_month_falls_away_when_another_month_is_named()
+    {
+        var (one, two) = (Guid.NewGuid(), Guid.NewGuid());
+        string[] accepted = [PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(one), PayFlags.LockedMonth(two), PayFlags.AcceptedPrefix + PayFlags.LockedMonthUnpaid];
+        Assert.Equal([one, two], PayFlags.LockedMonthsOf(accepted));
+        Assert.Equal(accepted, PayFlags.Merge(accepted[..3], accepted));
+        Assert.Equal([PayFlags.LockedMonthUnpaid], PayFlags.AcceptedOf(PayFlags.Merge([PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(two)], accepted))); // fewer months: nothing unseen
+        var other = PayFlags.Merge([PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(one), PayFlags.LockedMonth(Guid.NewGuid())], accepted);
+        Assert.Equal([PayFlags.LockedMonthUnpaid], PayFlags.Open(other));
+        Assert.Equal(3, other.Length);
+        Assert.Empty(PayFlags.Merge([], accepted));
+    }
+
+    [Fact]
     public void FR_HRM_PAY_11_BR_10_negative_net_missing_bank_duplicate_and_incomplete_block_and_the_other_flags_are_warnings()
     {
         // S1.54b: the deduction limit and the minimum wage block when the company's setting says block.
