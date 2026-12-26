@@ -33,6 +33,13 @@
       "measuredKb": 91.6,
       "allowanceKb": 99
     },
+    "work-trails": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(trail|trails|my-trails)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 19.5,
+      "allowanceKb": 21
+    },
     "leave": {
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(leave)(?=[-._A-Z]|$)"
