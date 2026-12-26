@@ -12,7 +12,7 @@ export interface HireForm {
   firstName: string; middleName: string; lastName: string; nameLocal: string; fatherOrSpouseName: string; gender: string; dateOfBirth: string; maritalStatus: string;
   idKind: string; idCountry: string; idValue: string; idExpiry: string;
   mobile: string; emailPersonal: string; addressLine: string; addressCity: string;
-  companyId: string; employeeType: string; joiningDate: string; employeeNo: string; reasonCode: string; orgUnitId: string; branchId: string; title: string; managerId: string; managerLabel: string;
+  companyId: string; employeeType: string; joiningDate: string; employeeNo: string; reasonCode: string; orgUnitId: string; branchId: string; title: string; managerId: string; managerLabel: string; payGroupId: string;
   bankUse: boolean; paymentMode: string; bankId: string; accountTitle: string; iban: string; accountNumber: string;
   duplicates: '' | 'review';
 }
@@ -20,7 +20,7 @@ export interface HireForm {
 export const emptyHire = (): HireForm => ({
   step: 0, personId: '', personLabel: '', firstName: '', middleName: '', lastName: '', nameLocal: '', fatherOrSpouseName: '', gender: '', dateOfBirth: '', maritalStatus: '',
   idKind: '', idCountry: '', idValue: '', idExpiry: '', mobile: '', emailPersonal: '', addressLine: '', addressCity: '',
-  companyId: '', employeeType: '', joiningDate: '', employeeNo: '', reasonCode: '', orgUnitId: '', branchId: '', title: '', managerId: '', managerLabel: '',
+  companyId: '', employeeType: '', joiningDate: '', employeeNo: '', reasonCode: '', orgUnitId: '', branchId: '', title: '', managerId: '', managerLabel: '', payGroupId: '',
   bankUse: false, paymentMode: 'bank_transfer', bankId: '', accountTitle: '', iban: '', accountNumber: '', duplicates: '',
 });
 
@@ -107,6 +107,7 @@ export function toHireBody(form: HireForm): HireBody {
   if (form.branchId) assignment.branchId = form.branchId;
   if (clean(form.title)) assignment.title = form.title.trim();
   if (form.managerId) assignment.managerEmploymentId = form.managerId;
+  if (form.payGroupId) assignment.payGroupId = form.payGroupId;
   return {
     ...(form.personId ? { personId: form.personId } : { person: toPerson(form) }),
     companyId: form.companyId, employeeType: form.employeeType, joiningDate: form.joiningDate,

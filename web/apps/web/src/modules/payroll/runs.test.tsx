@@ -102,6 +102,18 @@ describe('FR-HRM-PAY-10 the run page and its stage bar', () => {
     expect(screen.getByText('3 in the run')).toBeTruthy();
   });
 
+  it('S1.87 FR-HRM-PAY-10 R-2427 a calculated run that pays nobody says why; one with people, or not calculated yet, does not', async () => {
+    const nobody = /Nobody is in this run/;
+    await open('calculated', { employeeCount: 0 });
+    expect(await screen.findByText(nobody)).toBeTruthy();
+    cleanup();
+    await open('calculated', { employeeCount: 3 });
+    expect(screen.queryByText(nobody)).toBeNull();
+    cleanup();
+    await open('created', { employeeCount: 0 });
+    expect(screen.queryByText(nobody)).toBeNull();
+  });
+
   it('GHR-06 says amounts are hidden, and shows none, when the server left them out', async () => {
     await open('validated', { totalGross: undefined, totalNet: undefined, totalEmployer: undefined });
     expect(screen.getByText(/You may see the counts and stages of this run, not the amounts/)).toBeTruthy();
@@ -297,6 +309,29 @@ describe('the run list', () => {
     await userEvent.click(button('Start run'));
     await vi.waitFor(() => expect(sent.some((c) => c.method === 'POST' && c.url.endsWith('/api/hrm/pay-runs'))).toBe(true));
     expect(sent.find((c) => c.method === 'POST')!.body).toEqual({ payGroupId: 'g1', payPeriodId: 'p1' });
+  });
+
+  it('S1.87 FR-HRM-PAY-10 R-2428 the first payroll of a pay group can be started: a period that has not opened yet is offered, a closed one is not', async () => {
+    const calendar = (statuses: string[]) => serve((_m, url) => {
+      if (url.includes('/api/hrm/pay-groups')) return json({ items: [{ id: 'g1', code: 'MONTHLY', nameI18n: {}, frequency: 'monthly', isActive: true }] });
+      if (url.includes('/api/hrm/pay-calendar')) return json({ items: statuses.map((status, i) => ({ id: `p${i}`, periodNo: i + 1, startDate: '2026-07-01', endDate: '2026-07-31', status })), more: false });
+      if (url.includes('/api/cfg/saved-views')) return json([]);
+      return json({ items: [], next: null });
+    });
+    const start = async () => {
+      show(<RunsScreen />, shell(['hrm.pay_runs.read', 'hrm.pay.run']), '/');
+      await userEvent.click(await screen.findByRole('button', { name: /^New/ }));
+      await userEvent.click(await screen.findByRole('button', { name: /Pay group/ }));
+      await userEvent.click(await screen.findByRole('option', { name: 'MONTHLY' }));
+    };
+    calendar(['closed', 'processing', 'open', 'future']);
+    await start();
+    await userEvent.click(await screen.findByRole('button', { name: /Pay period/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent!.slice(0, 1))).toEqual(['2', '3', '4']);
+    cleanup();
+    calendar(['closed']);
+    await start();
+    expect(await screen.findByText(/no period left to pay/)).toBeTruthy();
   });
 });
 

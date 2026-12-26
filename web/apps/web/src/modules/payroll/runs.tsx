@@ -78,7 +78,8 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
   const components = useQuery({ queryKey: ['hrm', 'pay', 'components', companyId], queryFn: () => offCycleApi.components(companyId ?? ''), enabled: kind === 'advance' && companyId !== null });
   const componentOptions: Option[] = (components.data?.items ?? []).filter((c) => c.isActive !== false && (c.kind === 'earning' || c.kind === 'reimbursement')).map((c) => ({ id: c.id, label: c.code }));
   const kindOptions: Option[] = ['regular', 'correction', 'advance'].map((k) => ({ id: k, label: kinds.kind(k) }));
-  const periods = (calendar.data?.items ?? []).filter((p) => p.status === 'open' || p.status === 'processing');
+  // What the server accepts: every period that is not closed. The first period of a pay group is never "open": only closing the one before opens the next (R-2428, R-2544).
+  const periods = (calendar.data?.items ?? []).filter((p) => p.status !== 'closed');
   const periodOptions: Option[] = periods.map((p) => ({ id: p.id, label: `${p.periodNo} · ${day(p.startDate)} – ${day(p.endDate)}` }));
   const start = async () => {
     if (!group || !period || (kind === 'advance' && !component)) return;

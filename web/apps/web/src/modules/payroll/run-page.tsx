@@ -206,6 +206,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
           </dl>
         ) : <p className="erp-muted" role="status">{t('run.amounts.hidden')}</p>}
         <p>{t('run.employees.count', { count: count(run.employeeCount ?? 0) })}</p>
+        {status === 'calculated' && run.employeeCount === 0 && !run.calculation?.running && <Banner tone="warning">{t('run.employees.nobody')}</Banner>}
         <ul className="erp-row erp-wrap">
           {Object.entries(run.employees).map(([s, n]) => <li key={s}>{t('run.employees.status', { status: statusText(t, s), count: count(n) })}</li>)}
         </ul>

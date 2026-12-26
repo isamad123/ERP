@@ -80,8 +80,8 @@ export function useUnitTypes() {
   const list = useQuery({ queryKey: ['org', 'unit-types'], queryFn: () => typeApi.list({ limit: 200, sort: 'code' }), staleTime: 60_000 });
   return useMemo(() => {
     const items = (list.data?.items ?? []).map((u) => ({ id: u.id, code: u.code, name: u.nameI18n[locale] ?? u.nameI18n.en ?? u.code, isActive: u.isActive }));
-    return { items, name: new Map(items.map((i) => [i.id, i.name])), isPending: list.isPending };
-  }, [list.data, list.isPending, locale]);
+    return { items, name: new Map(items.map((i) => [i.id, i.name])), isPending: list.isPending, isNone: list.isSuccess && items.length === 0 };
+  }, [list.data, list.isPending, list.isSuccess, locale]);
 }
 
 function useSites() {
@@ -119,9 +119,13 @@ function UnitList() {
 }
 
 function UnitTypeSelect({ label, value, onChange, readOnly, error, help }: FieldEditorProps) {
+  const { t } = useText();
+  const { can, writable } = useShell();
   const types = useUnitTypes();
   const options = useMemo<Option[]>(() => types.items.filter((i) => i.isActive || i.id === value).map((i) => ({ id: i.id, label: i.name, detail: i.code })), [types.items, value]);
-  return <SelectField label={label} isRequired isDisabled={readOnly} options={options} value={typeof value === 'string' ? value : null} onChange={onChange} error={error} {...(help ? { help } : {})} />;
+  const select = <SelectField label={label} isRequired isDisabled={readOnly} options={options} value={typeof value === 'string' ? value : null} onChange={onChange} error={error} {...(help ? { help } : {})} />;
+  // A new customer has no unit types: say so, and take a person who may make one to the page (R-2429 c).
+  return !types.isNone ? select : <div className="erp-stack">{select}<p>{t('units.type.none')}{writable && can('org.org_unit_types.create') && <> <Link href={`${UNIT_TYPES_PATH}/new`}>{t('units.type.none.link')}</Link></>}</p></div>;
 }
 
 function SiteSelect({ label, value, onChange, readOnly, error, help, values }: FieldEditorProps) {

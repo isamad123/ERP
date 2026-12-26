@@ -301,4 +301,16 @@ describe('FR-ADM-ORG-04 unit types, hierarchies and units', () => {
     const link = await screen.findByRole('link', { name: 'Rename a standard term' });
     expect(link.getAttribute('href')).toBe('/settings/labels?table=org.org_units');
   });
+
+  it('S1.87 FR-ADM-ORG-04 R-2429 a new customer without unit types is told so on the unit form, with the way to make one for a person who may', async () => {
+    const none = /There is no unit type yet/;
+    serve({ 'GET /api/org/org-unit-types': () => json({ items: [], next: null }) });
+    show('/organization/org-units/new', '/organization/org-units/*', <UnitsScreen />);
+    expect(await screen.findByText(none)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Make the first one' }).getAttribute('href')).toBe('/organization/org-units/types/new');
+    cleanup();
+    show('/organization/org-units/new', '/organization/org-units/*', <UnitsScreen />, shell(ALL.filter((p) => p !== 'org.org_unit_types.create')));
+    expect(await screen.findByText(none)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Make the first one' })).toBeNull();
+  });
 });

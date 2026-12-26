@@ -5,9 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
 import { branches as branchApi, orgUnits as unitApi } from '@erp/generated/api/org';
 import { banks as bankApi } from '@erp/generated/api/ref';
-import { ComboBoxField, DateField, SelectField, type Option } from '@erp/ui';
-import { useLocaleSettings } from '@erp/i18n';
+import { payGroups as payGroupApi } from '@erp/generated/api/hrm';
+import { Banner, ComboBoxField, DateField, SelectField, type Option } from '@erp/ui';
+import { useLocaleSettings, useText } from '@erp/i18n';
 import { employeesApi, type EmployeeRow } from '../../api/employees';
+import { useShell } from '../../shell/context';
 import './employees-messages';
 
 /** A date field that holds an ISO text ("" when empty), so forms and drafts keep plain strings. */
@@ -30,6 +32,40 @@ export function useCompanyOptions(kind: 'units' | 'branches', companyId: string)
   });
   const options = useMemo(() => (list.data ?? []).map((x) => ({ id: x.id, label: nameOf(x.nameI18n, lang, x.code), detail: x.code })), [list.data, lang]);
   return { options, isPending: companyId !== '' && list.isPending };
+}
+
+/** The pay groups of a company the person may see; a switched-off group is only found by its id (an earlier change may name it). */
+export function usePayGroups(companyId: string): { may: boolean; options: Option[]; nameOfGroup: (id: string) => string; isPending: boolean } {
+  const { can } = useShell();
+  const { locale } = useLocaleSettings();
+  const lang = locale === 'ur' ? 'ur' : 'en';
+  const may = companyId !== '' && can('hrm.pay_groups.read', companyId);
+  const list = useQuery({ queryKey: ['hrm', 'pick', 'pay-groups', companyId], enabled: may, queryFn: async () => (await payGroupApi.list({ companyId, limit: 200, sort: 'code' })).items });
+  return useMemo(() => {
+    const all = (list.data ?? []).map((g) => ({ id: g.id, label: nameOf(g.nameI18n, lang, g.code), detail: g.code, isActive: g.isActive }));
+    return { may, isPending: may && list.isPending, options: all.filter((g) => g.isActive).map(({ id, label, detail }) => ({ id, label, detail })), nameOfGroup: (id: string) => all.find((g) => g.id === id)?.label ?? id };
+  }, [list.data, list.isPending, lang, may]);
+}
+
+const NO_GROUP = '__none';
+/**
+ * The pay group of a new employment or of a change (slice S1.87, R-2541): never required, and never silently missing. A new employment without one is said to be paid by nobody; a change says which group the
+ * person is in now and leaves it when nothing is chosen. A correction keeps what the
+ * earlier change recorded (`recorded`) unless another one is chosen, so it offers no way to take a group away, and names the recorded one also when it is switched off by now.
+ */
+export function PayGroupField({ companyId, value, onChange, error, fresh = false, present, recorded }: { companyId: string; value: string; onChange: (id: string) => void; error?: string | null; fresh?: boolean; present?: string | null; recorded?: string | undefined }) {
+  const { t } = useText();
+  const groups = usePayGroups(companyId);
+  if (companyId === '') return null;
+  if (!groups.may) return fresh && value === '' ? <p className="erp-muted">{t('emp.payGroup.denied')}</p> : null;
+  const first: Option = recorded ? { id: recorded, label: groups.nameOfGroup(recorded) } : { id: NO_GROUP, label: t(fresh ? 'emp.payGroup.none' : 'emp.payGroup.keep') };
+  return (
+    <div className="erp-stack">
+      <SelectField label={t('emp.field.payGroup')} options={[first, ...groups.options.filter((g) => g.id !== first.id)]} value={value || NO_GROUP} onChange={(v) => onChange(v === NO_GROUP ? '' : v)} error={error ?? null} isDisabled={groups.isPending}
+        {...(fresh || recorded !== undefined || present === undefined ? {} : { help: present ? t('emp.payGroup.now', { group: groups.nameOfGroup(present) }) : t('emp.payGroup.nowNone') })} />
+      {fresh && value === '' && !groups.isPending && <Banner tone="warning">{t(groups.options.length === 0 ? 'emp.payGroup.noGroups' : 'emp.payGroup.warning')}</Banner>}
+    </div>
+  );
 }
 
 export function useBankOptions(): Option[] {

@@ -163,5 +163,7 @@
   "imp.emp.col.required": "Needed",
   "imp.emp.col.example": "Example",
   "imp.emp.yes": "Yes",
-  "imp.emp.no": "No"
+  "imp.emp.no": "No",
+  "chg.timeline.payGroup": "a pay group",
+  "imp.emp.rule.payGroup": "The column pay_group is optional. Payroll will not pay an employee without a pay group until one is chosen on the employee's page."
 }

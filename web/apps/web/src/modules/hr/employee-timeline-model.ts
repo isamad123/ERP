@@ -35,7 +35,7 @@ export function timelineRows(events: readonly TimelineEvent[], today: string): T
 export const kindsOf = (events: readonly TimelineEvent[]): string[] => [...new Set(events.map((e) => e.kind))].sort();
 
 /** Id fields whose value is a record of another table: the screen shows a name for them. */
-export const REFERENCE_FIELDS: Record<string, 'unit' | 'branch' | 'employment'> = { org_unit_id: 'unit', branch_id: 'branch', manager_employment_id: 'employment' };
+export const REFERENCE_FIELDS: Record<string, 'unit' | 'branch' | 'employment' | 'payGroup'> = { org_unit_id: 'unit', branch_id: 'branch', pay_group_id: 'payGroup', manager_employment_id: 'employment' };
 
 export function plainValue(value: unknown): string {
   if (value === null || value === undefined) return '';

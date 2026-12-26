@@ -11,7 +11,7 @@ import { dayIn } from '../../shell/licence';
 import { systemClock } from '../../session/clock';
 import { useShell } from '../../shell/context';
 import { kindsOf, plainValue, REFERENCE_FIELDS, timelineRows, type ChangedField } from './employee-timeline-model';
-import { nameOf, useCompanyOptions } from './employee-pickers';
+import { nameOf, useCompanyOptions, usePayGroups } from './employee-pickers';
 import { useRefusal } from './employees-common';
 import './employee-changes-messages';
 import './employees.css';
@@ -39,6 +39,7 @@ export default function TimelineTab({ employmentId, companyId }: { employmentId:
   const current = useQuery({ queryKey: ['hrm', 'as-of', employmentId, ''], queryFn: ({ signal }) => employeesApi.asOf(employmentId, undefined, signal) });
   const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000 });
   const units = useCompanyOptions('units', companyId);
+  const groups = usePayGroups(companyId);
   const branches = useCompanyOptions('branches', companyId);
   const rows = useMemo(() => timelineRows(timeline.data?.items ?? [], today), [timeline.data, today]);
   // The old value of a field is worked out over every event, so a filter by kind never changes what an event says.
@@ -51,6 +52,7 @@ export default function TimelineTab({ employmentId, companyId }: { employmentId:
     const ref = REFERENCE_FIELDS[f.field];
     if (ref === 'unit') return units.options.find((o) => o.id === v)?.label ?? String(v);
     if (ref === 'branch') return branches.options.find((o) => o.id === v)?.label ?? String(v);
+    if (ref === 'payGroup') return groups.may ? groups.nameOfGroup(String(v)) : t('chg.timeline.payGroup');
     if (ref === 'employment') return t('chg.timeline.manager');
     if (f.field === 'employee_type') return nameOf(catalogue.data?.employeeTypes.find((x) => x.code === v)?.name, lang, String(v));
     return plainValue(v);

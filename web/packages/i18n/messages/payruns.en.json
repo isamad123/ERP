@@ -4,7 +4,7 @@
   "run.new.title": "Start a payroll run",
   "run.new.group": "Pay group",
   "run.new.period": "Pay period",
-  "run.new.period.none": "This pay group has no open period. Generate its periods on the payroll calendar first.",
+  "run.new.period.none": "This pay group has no period left to pay: none was made yet, or every one is closed. Make its periods on the payroll calendar first.",
   "run.new.start": "Start run",
   "run.new.done": "Run {run} started.",
   "run.cancel": "Cancel",
@@ -249,5 +249,6 @@
   "run.open.reason": "Reason",
   "run.open.reason.help": "Kept with the attendance lock. Do not write an amount here.",
   "run.open.reason.missing": "Give the reason.",
-  "run.open.accept": "Accept and calculate"
+  "run.open.accept": "Accept and calculate",
+  "run.employees.nobody": "Nobody is in this run, so it pays nobody. Put employees into the pay group from a day in this period, then recalculate with fresh data."
 }

@@ -15,6 +15,8 @@ import './pay-messages';
 
 const metadata = metadataJson as TableMetadata;
 const schema = schemaJson as ValidationSchema;
+/** A new group takes the company's currency when none is typed (S1.34 Q2); an existing one always has its own. */
+const newSchema: ValidationSchema = { ...schema, required: schema.required.filter((f) => f !== 'currencyCode') };
 const api: EngineApi = { send: sendText };
 export const PAY_GROUPS_PATH = '/payroll/pay-groups';
 
@@ -71,7 +73,7 @@ function GroupForm() {
   const inHand = creatable.find((c) => c.id === activeCompany?.id);
   const defaults = { companyId: inHand?.id ?? creatable[0]?.id ?? null, isActive: true, nameI18n: {} };
   return (
-    <FormPage metadata={metadata} schema={schema} id={id ?? null}
+    <FormPage metadata={metadata} schema={creating ? newSchema : schema} id={id ?? null}
       fields={['companyId', 'code', 'nameI18n', 'frequency', 'currencyCode', 'taxYearStartMonth', 'cutOffDay', 'paymentDay', 'companyBankAccountId', 'approvalThreshold', 'roundingMode', 'isActive']}
       defaults={defaults} companies={creating ? creatable : all}
       canCreate={writable && creatable.length > 0} canUpdate={writable && can('hrm.pay_groups.update')} canDelete={false}
