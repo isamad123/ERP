@@ -1,6 +1,6 @@
 // The runtime of the signed-in shell (S1.65c items 13, 16, 17, 18): it owns the encrypted store, the outbox, the sync coordinator, the home widgets and the push registration
 // while the session is open, and closes the database whenever the session locks or ends. It holds no business rule: it asks the server and shows what the server says.
-import { Outbox, SyncCoordinator, outboxStoreOf, registerPush, unregisterPush, readPolicy, offlineLocked } from '@erp/mobile-api-client';
+import { Outbox, SyncCoordinator, outboxStoreOf, registerPush, unregisterPush, readPolicy, offlineLocked, offers } from '@erp/mobile-api-client';
 import type { ApiClient, Clock, KeyValueStore, OfflineStore, OutboxPreparer, PolicyView, PushRegistration, SyncOutcome, SyncStatus, UploadProgress } from '@erp/mobile-api-client';
 import { UploadTracker } from '@erp/mobile-api-client';
 import type { DatabaseKeeper } from '../offline/keeper';
@@ -20,6 +20,8 @@ export interface RuntimeState {
   branding: Branding;
   push: PushRegistration | 'unknown';
   permissions: ReadonlySet<string>;
+  /** The person's own name for the greeting; null until known. */
+  name: string | null;
   /** The company's time zone and the languages it enabled (`GET /api/kernel/me`); defaults until the first answer. */
   timeZone: string;
   languages: string[];
@@ -39,8 +41,9 @@ export interface RuntimeDeps {
   schedule(ms: number, run: () => void): () => void;
 }
 
+const ME = 'home.me';
 const DAY = 24 * 3_600_000;
-const nobody = (): RuntimeState => ({ active: false, syncing: false, sync: null, widgets: [], uploads: [], branding: { name: null, primary: null, logoPath: null }, push: 'unknown', permissions: new Set(), timeZone: 'UTC', languages: ['en', 'ur'], outcome: null });
+const nobody = (): RuntimeState => ({ active: false, syncing: false, sync: null, widgets: [], uploads: [], branding: { name: null, primary: null, logoPath: null }, push: 'unknown', permissions: new Set(), name: null, timeZone: 'UTC', languages: ['en', 'ur'], outcome: null });
 
 export class ShellRuntime {
   readonly screens = new ScreenRegistry();
@@ -175,9 +178,14 @@ export class ShellRuntime {
     this.outbox.setPreparer(this.prepare);
     this.coordinator = new SyncCoordinator(api, store, this.outbox, this.d.clock);
     this.coordinator.subscribe(() => void this.refreshStatus());
-    await this.loadMe(api);
+    // MOB-33, MUX-09: what the phone already holds is shown first, then the answer of now (R-2231).
+    const person = this.person;
+    await this.recallMe();
     await this.showCachedHome();
     this.set({ active: true, branding: readBranding(this.rawPolicy, 'light') });
+    await this.loadMe(api);
+    if (person !== this.person) return;
+    await this.showCachedHome();
     void this.syncNow(false);
     this.cancelTimer = this.d.schedule(this.d.syncEveryMs, () => void this.tick());
   }
@@ -201,18 +209,37 @@ export class ShellRuntime {
   private async loadMe(api: ApiClient): Promise<void> {
     const person = this.person;
     try {
-      const me = (await api.json<{ permissions?: { code?: string }[]; timeZone?: string; languages?: { enabled?: string[] } }>('GET', '/api/kernel/me')).body;
+      const me = (await api.json<{ displayName?: string; permissions?: { code?: string }[]; timeZone?: string; languages?: { enabled?: string[] } }>('GET', '/api/kernel/me')).body;
       if (person !== this.person) return;
       const codes = new Set((me?.permissions ?? []).map((p) => p.code).filter((c): c is string => typeof c === 'string'));
       const enabled = (me?.languages?.enabled ?? []).filter((l) => l === 'en' || l === 'ur');
-      this.set({ permissions: codes, timeZone: typeof me?.timeZone === 'string' ? me.timeZone : 'UTC', languages: enabled.length ? enabled : ['en'] });
+      const known = { permissions: [...codes], name: me?.displayName || null, timeZone: typeof me?.timeZone === 'string' ? me.timeZone : 'UTC' };
+      await this.store?.set(ME, JSON.stringify(known));
+      if (person !== this.person) return;
+      this.set({ ...known, permissions: codes, languages: enabled.length ? enabled : ['en'] });
     } catch {
-      // offline: the permissions of the last visit are not kept on the phone, so permitted widgets wait for the next connection
+      // offline: what the last visit left in the encrypted store stands (the server still decides everything it is asked)
     }
   }
 
+  /** Which cards the person had and their name, from the encrypted store: erased with it at sign-out, wipe and another person's sign-in (R-1802). */
+  private async recallMe(): Promise<void> {
+    try {
+      const raw = await this.store?.get(ME);
+      if (!raw) return;
+      const k = JSON.parse(raw) as { permissions: string[]; name: string | null; timeZone: string };
+      this.set({ permissions: new Set(k.permissions), name: k.name, timeZone: k.timeZone });
+    } catch {
+      // a damaged entry counts as none
+    }
+  }
+
+  /** May the person, on this licence and in this build, use this? An empty permission asks only about the screen. */
+  readonly may = (permission: string, feature?: string, screen?: string): boolean =>
+    (permission === '' || this.current.permissions.has(permission)) && (feature === undefined || offers(this.policy, feature)) && (screen === undefined || this.screens.has(screen));
+
   private visible(): MobileWidget[] {
-    return visibleWidgets(this.widgetRegistry, this.policy, this.current.permissions, widgetOrderOf(this.rawPolicy));
+    return visibleWidgets(this.widgetRegistry, this.policy, this.current.permissions, widgetOrderOf(this.rawPolicy), this.may);
   }
 
   private async showCachedHome(): Promise<void> {
@@ -236,7 +263,7 @@ export class ShellRuntime {
       if (outcome.result === 'done') await this.d.controller.recordContact();
       const online = outcome.result === 'done';
       const widgets = this.visible();
-      const refreshed = await refreshWidgets(store, widgets, { api, clock: this.d.clock, syncStatus: () => coordinator.status() }, this.current.widgets.map((w) => w.state), online);
+      const refreshed = await refreshWidgets(store, widgets, { api, clock: this.d.clock, syncStatus: () => coordinator.status(), may: this.may }, this.current.widgets.map((w) => w.state), online);
       const sync = await coordinator.status();
       if (person !== this.person) return outcome.result;
       this.set({ widgets: widgets.map((widget, i) => ({ widget, state: refreshed[i] as WidgetState })), outcome: outcome.result, sync, uploads: this.uploads.list() });
