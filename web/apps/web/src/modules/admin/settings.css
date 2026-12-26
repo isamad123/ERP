@@ -65,3 +65,8 @@
   max-block-size: 6rem;
   object-fit: contain;
 }
+
+/* A long text shown whole beside another one (settings compared, S1.74d2). */
+.erp-pre-line {
+  white-space: pre-line;
+}

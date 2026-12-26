@@ -56,10 +56,11 @@ export function uiLocale(display: Display): UiLocale {
   }
 }
 
-export function applyDisplay(display: Display, locale: UiLocale): void {
+/** Direction: the language's own, or the one an administrator chose for a preview (FR-ADM-LOC-06). */
+export function applyDisplay(display: Display, locale: UiLocale, direction: 'ltr' | 'rtl' = locale === 'en' ? 'ltr' : 'rtl'): void {
   const root = document.documentElement;
   root.lang = locale === 'pseudo' ? 'en-XA' : locale;
-  root.dir = locale === 'en' ? 'ltr' : 'rtl';
+  root.dir = direction;
   if (display.theme === 'system') root.removeAttribute('data-theme');
   else root.setAttribute('data-theme', display.theme);
   if (display.density === 'standard') root.removeAttribute('data-density');

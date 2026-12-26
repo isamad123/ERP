@@ -45,7 +45,8 @@ internal sealed partial class PolicyService(
     IOrgStructure org,
     ICustomFieldCatalog customFields,
     IPolicyResolver resolver,
-    Erp.Kernel.Contracts.Packs.IPackManager packs) : IPolicyService
+    Erp.Kernel.Contracts.Packs.IPackManager packs,
+    Erp.Kernel.Contracts.Audit.IAuditEvents events) : IPolicyService
 {
     public const string VersionKind = "hrm.policy.version_activation";
     public const string SetKind = "hrm.policy.assignment_activation";
@@ -54,7 +55,7 @@ internal sealed partial class PolicyService(
 
     private DbContextScopeSource Source => new(db);
 
-    private PolicyWriter Writer => new(db, types, org, customFields);
+    private PolicyWriter Writer => new(db, types, org, customFields, events);
 
     // ================================================================== types and reads
 
@@ -283,6 +284,23 @@ internal sealed partial class PolicyService(
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.NoContent);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> ChangesAsync(Guid versionId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(PolicyPermissions.Read, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var version = await db.Set<PolicyVersion>().AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, cancellationToken).ConfigureAwait(false);
+        var policy = version is null ? null : await db.Set<Policy>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == version.PolicyId && !p.IsDeleted, cancellationToken).ConfigureAwait(false);
+        if (policy is null || !await scope.AllowsAsync(policy, PolicyAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: PolicyWriter.Changes(await Writer.LatestAsync(policy.Id, cancellationToken).ConfigureAwait(false), version!));
     }
 
     public async Task<PeopleResult> ActivateAsync(Guid versionId, PolicyDateRequest request, CancellationToken cancellationToken)

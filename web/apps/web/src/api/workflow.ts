@@ -165,6 +165,8 @@ export interface ChangeRequest {
   details: ChangeDetail[];
   canApprove: boolean;
   approveProblem: string | null;
+  /** The draft that a held activation publishes (S1.74d2). */
+  versionId?: string | null;
 }
 
 export interface PendingChanges {

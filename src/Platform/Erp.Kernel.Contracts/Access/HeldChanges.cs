@@ -27,7 +27,7 @@ public sealed record HeldChangeProblem(string ErrorKey, bool Forbidden = false);
 public sealed record HeldChangeDetail(string Label, string Type, string? Text = null, DateOnly? Date = null, IReadOnlyDictionary<string, string>? Names = null, IReadOnlyList<string>? Items = null);
 
 /// <summary>What a held change is about (by name in each language) and what it changes.</summary>
-public sealed record HeldChangeDescription(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<HeldChangeDetail> Details);
+public sealed record HeldChangeDescription(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<HeldChangeDetail> Details, Guid? VersionId = null);
 
 /// <summary>A change of one record that still waits for its second person: the request, when it was asked for and whether the signed-in person asked for it. No content (S1.21a, R-233).</summary>
 public sealed record PendingHeldChange(Guid RequestId, DateTimeOffset RequestedAt, bool Mine);

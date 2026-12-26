@@ -604,6 +604,11 @@
   .erp-topbar-company-name {
     max-inline-size: calc(var(--space-8) * 1.75);
   }
+
+  /* The switcher gives way, not the page: its name is shortened further beside the search button (S1.74d2). */
+  .erp-topbar .erp-button:has(.erp-topbar-company-name) {
+    min-inline-size: 0;
+  }
 }
 
 /* The sign-in page's branding block (logo, banner, terms; slice S1.15a, FR-ADM-SEC-08). */

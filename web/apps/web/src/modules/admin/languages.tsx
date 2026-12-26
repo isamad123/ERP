@@ -12,6 +12,7 @@ import './languages-messages';
 
 // The customer's own wording (S1.19c) is its own chunk: it loads only when the tab opens, so the shell and this screen keep their size.
 const LanguageTexts = lazy(() => import('./language-texts'));
+const PreviewTab = lazy(() => import('./configure-preview'));
 
 interface Row { kind: string; module: string; total: number; ur: number }
 const KINDS = ['web', 'server', 'labels', 'notifications', 'documents', 'configuration'] as const;
@@ -62,6 +63,7 @@ export default function LanguagesScreen() {
           )}
           </div> },
           ...(can('cfg.text_overrides.read') ? [{ id: 'texts', title: t('lang.tab.texts'), content: <Suspense fallback={<Skeleton lines={4} />}><LanguageTexts /></Suspense> }] : []),
+          { id: 'preview', title: t('lang.tab.preview'), content: <Suspense fallback={<Skeleton lines={4} />}><PreviewTab /></Suspense> },
         ]} />
       )}
     </div>

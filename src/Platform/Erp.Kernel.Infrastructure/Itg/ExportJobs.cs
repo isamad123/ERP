@@ -217,11 +217,20 @@ public sealed class ExportExpireJob : IJobHandler
             r => (Id: r.GetGuid(0), File: r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1), Company: r.GetGuid(2)), cancellationToken, now).ConfigureAwait(false);
         var system = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId;
         var expired = 0;
+        var failures = new List<Exception>(); // one file that cannot be deleted stops neither the others nor the archive copies below; the job then fails, is seen and tried again
         foreach (var item in due)
         {
-            if (item.File is { } file)
+            try
             {
-                await files.PurgeAsync(file, system, cancellationToken).ConfigureAwait(false);
+                if (item.File is { } file)
+                {
+                    await files.PurgeAsync(file, system, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                failures.Add(e);
+                continue;
             }
 
             await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -236,16 +245,26 @@ public sealed class ExportExpireJob : IJobHandler
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var portable = await Portable.PortableExportExpiry.RunAsync(c, files, now,
-            (await sp.GetRequiredService<ISettings>().GetAsync(KernelSettingKeys.ItgExportKeepDays, (Guid?)null, cancellationToken).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.Number } k && k.TryGetInt32(out var keepDays) ? keepDays : 7,
-            system, cancellationToken).ConfigureAwait(false); // S1.74b2 (R-1518)
+        var portable = 0;
+        try
+        {
+            portable = await Portable.PortableExportExpiry.RunAsync(c, files, now,
+                (await sp.GetRequiredService<ISettings>().GetAsync(KernelSettingKeys.ItgExportKeepDays, (Guid?)null, cancellationToken).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.Number } k && k.TryGetInt32(out var keepDays) ? keepDays : 7,
+                system, cancellationToken).ConfigureAwait(false); // S1.74b2 (R-1518)
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            failures.Add(e);
+        }
+
         var archiveDays = (await sp.GetRequiredService<ISettings>().GetAsync(KernelSettingKeys.ItgFileExchangeArchiveDays, (Guid?)null, cancellationToken).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.Number } a && a.TryGetInt32(out var ad)
             ? ad : throw new InvalidOperationException("The setting itg.file_exchange.archive_days has no value."); // never a guessed date for destroying files
-        var (copies, failures) = await FileExchange.FileExchangeArchives.PurgeAsync(c, files, now.AddDays(-archiveDays), system, cancellationToken).ConfigureAwait(false); // S1.74d (R-2085)
+        var (copies, notDeleted) = await FileExchange.FileExchangeArchives.PurgeAsync(c, files, now.AddDays(-archiveDays), system, cancellationToken).ConfigureAwait(false); // S1.74d (R-2085)
         await job.LogAsync("info", $"{expired} export files, {portable} portable exports and {copies} copies of exchanged files past their keeping date were deleted.", cancellationToken).ConfigureAwait(false);
+        failures.AddRange(notDeleted);
         if (failures.Count > 0)
         {
-            throw new AggregateException($"{failures.Count} copies of exchanged files could not be deleted; they are due again at the next run.", failures); // a failed job is seen and tried again
+            throw new AggregateException($"{failures.Count} files could not be deleted; the next run tries again.", failures);
         }
     }
 }
