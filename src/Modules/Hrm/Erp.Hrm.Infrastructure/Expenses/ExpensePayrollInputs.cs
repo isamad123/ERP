@@ -60,7 +60,7 @@ internal static class ExpensePayrollInputs
         }
 
         var period = await db.Set<PayPeriod>().AsNoTracking()
-            .Where(p => p.PayGroupId == groupId && p.Status != "closed" && p.EndDate >= today && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && FinalRunStates.Contains(r.Status)))
+            .Where(p => p.PayGroupId == groupId && p.Status != "closed" && p.EndDate >= today && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && FinalRunStates.Contains(r.Status)))
             .OrderBy(p => p.StartDate).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (period is null)
         {

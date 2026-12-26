@@ -46,6 +46,7 @@
   "errors.hrm.return.run_not_final": "ریٹرن صرف ان پے رنز سے بنتا ہے جو لاک یا اس سے آگے ہوں۔",
   "errors.hrm.return.run_other_company": "ہر پے رن سانچے کی کمپنی کا ہونا چاہیے۔",
   "errors.hrm.return.run_pass_through": "روکی گئی تنخواہ کا رن ریٹرن میں شامل نہیں ہوتا: اس کی ادا کردہ تنخواہ اسی رن میں رپورٹ ہوتی ہے جس نے اسے روکا تھا۔",
+  "errors.hrm.return.run_early_salary": "قبل از وقت تنخواہ کا پے رن ریٹرن میں شامل نہیں ہوتا: اس کے اعداد عارضی ہیں، اور اس مدت کا معمول کا پے رن مہینہ رپورٹ کرتا ہے۔",
   "errors.hrm.return.period_required": "وہ مدت بتائیں جس کا ریٹرن ہے (زیادہ سے زیادہ 40 حروف)۔",
   "errors.hrm.return.tax_year_required": "ٹیکس سال بتائیں۔",
   "errors.hrm.return.company_required": "کمپنی منتخب کریں۔",

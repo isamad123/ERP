@@ -35,6 +35,7 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["hrm.payment_lines"] = "update hrm.payment_lines set status = 'failed' where id = $1",
         ["hrm.payslips"] = "update hrm.payslips set status = 'superseded', superseded_at = now() where id = $1", // S1.40b: one current payslip per result
         ["hrm.final_settlements"] = "update hrm.final_settlements set status = 'cancelled', cancelled_at = now(), cancel_reason = 'TEST' where id = $1", // S1.43: one live settlement per employment
+        ["hrm.early_salary_releases"] = "update hrm.early_salary_releases set status = 'cancelled' where id = $1", // S1.82a: one live release per employment and period
         ["hrm.tax_elections"] = "update hrm.tax_elections set status = 'withdrawn' where id = $1", // S1.54d: one live election per employment, tax year and kind
         ["hrm.parallel_runs"] = "update hrm.parallel_runs set status = 'superseded', superseded_at = now() where id = $1", // S1.62a: a copy is the next version of the pay run's comparison
         // S1.64a: one version in force per site and boundary where not withdrawn, so the original is withdrawn first (the one change its rules allow).

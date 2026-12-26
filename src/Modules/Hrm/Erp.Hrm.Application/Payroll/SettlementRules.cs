@@ -411,18 +411,18 @@ public static class SettlementRules
     public const string CurrencyKey = P + "currency_differs";
 
     /// <summary>The open-item sources of the clearance contract (S1.25b) and the settlement's own unreturned assets.</summary>
-    public static IReadOnlyList<string> Sources { get; } = ["clearance", "approval", "loans", "expenses", "assets", "tasks", "compliance"];
+    public static IReadOnlyList<string> Sources { get; } = ["clearance", "approval", "loans", "expenses", "assets", "tasks", "compliance", "early_salary"];
 
     /// <summary>
     /// Which resolutions a source takes (CR-099 S1.43 detail b): a loan or advance is recovered by a settlement line or written off; an unreturned asset likewise; an expense
     /// claim is recovered only when the settlement run pays it (approved for payroll, its input in the run's period; the service checks, review S1.43 finding 3) or written off; a
     /// clearance task, another task the leaver owns or a compliance task of theirs is reassigned to a named person or written off; an approval task is reassigned (handed over in the approval engine) or written off; a request the leaver raised cannot be
-    /// handed over and is written off (or withdrawn, after which it is gone). Every write-off needs a reason and an approval.
+    /// handed over and is written off (or withdrawn, after which it is gone). S1.82a: a salary paid early and not balanced yet is recovered or written off, as a loan. Every write-off needs a reason and an approval.
     /// </summary>
     public static bool Allows(string source, string resolution, bool approvalRequest = false) => (source, resolution) switch
     {
         (_, SettlementStatuses.WrittenOff) => true,
-        ("loans" or "assets" or "expenses", SettlementStatuses.Recovered) => true,
+        ("loans" or "assets" or "expenses" or "early_salary", SettlementStatuses.Recovered) => true,
         ("clearance" or "tasks" or "compliance", SettlementStatuses.Reassigned) => true,
         ("approval", SettlementStatuses.Reassigned) => !approvalRequest,
         _ => false,

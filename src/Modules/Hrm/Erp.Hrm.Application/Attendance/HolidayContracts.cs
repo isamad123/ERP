@@ -66,6 +66,9 @@ public sealed record EffectiveShift(
 public interface IEffectiveShiftReader
 {
     Task<EffectiveShift?> ReadAsync(Guid employmentId, DateOnly day, CancellationToken cancellationToken);
+
+    /// <summary>The same for every day of a range (both ends included), read once for all of them; empty when the employment does not exist (S1.82a).</summary>
+    Task<IReadOnlyDictionary<DateOnly, EffectiveShift>> ReadRangeAsync(Guid employmentId, DateOnly firstDay, DateOnly lastDay, CancellationToken cancellationToken);
 }
 
 /// <summary>The effective-shift answer for the screens and the API, with the caller's permission and data scope.</summary>

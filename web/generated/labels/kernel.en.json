@@ -1172,6 +1172,7 @@
   "options.iam.users.status.disabled": "Disabled",
   "options.iam.users.status.invited": "Invited",
   "options.iam.users.status.locked": "Locked",
+  "options.itg.account_mappings.source_kind.early_salary_payment": "Early salary payment",
   "options.itg.account_mappings.source_kind.expense": "Expense",
   "options.itg.account_mappings.source_kind.expense_reimbursement": "Expense reimbursement",
   "options.itg.account_mappings.source_kind.held_salary_release": "Held salary release",

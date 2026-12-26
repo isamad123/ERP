@@ -260,8 +260,8 @@ internal static class LoanTransfers
         return id is null ? null : await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == id, ct).ConfigureAwait(false);
     }
 
-    /// <summary>The periods of the new pay group, from the one that holds the first day, that no run holds yet.</summary>
+    /// <summary>The periods of the new pay group, from the one that holds the first day, that no run holds yet; an early salary run recovers no installment, so it holds none (S1.82a, as in <see cref="LoanFacts"/>).</summary>
     private static IQueryable<PayPeriod> FreePeriods(HrmDbContext db, Guid payGroupId, DateOnly firstDay) =>
         db.Set<PayPeriod>().AsNoTracking().Where(p => p.PayGroupId == payGroupId && p.EndDate >= firstDay && (p.Status == "future" || p.Status == "open")
-                                                       && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Status != "cancelled"));
+                                                       && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != PayRunKinds.EarlySalary && r.Status != "cancelled"));
 }

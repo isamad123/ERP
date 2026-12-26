@@ -135,6 +135,10 @@
         {
           "value": "asset_recovery",
           "labelKey": "options.hrm.final_settlement_lines.kind.asset_recovery"
+        },
+        {
+          "value": "early_salary_recovery",
+          "labelKey": "options.hrm.final_settlement_lines.kind.early_salary_recovery"
         }
       ]
     },

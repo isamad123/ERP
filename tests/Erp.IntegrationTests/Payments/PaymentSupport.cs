@@ -23,6 +23,8 @@ internal sealed class PaymentRig
         + "T{{ batch.count | math.format \"000000\" }}\n";
 
     private readonly AccessHarness _h;
+    private bool _live;
+
     private PaymentRig(AccessHarness h, PayRunRig rig)
     {
         _h = h;
@@ -45,9 +47,9 @@ internal sealed class PaymentRig
 
     public static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static async Task<PaymentRig> CreateAsync(AccessHarness h, TenancyFixture fx)
+    public static async Task<PaymentRig> CreateAsync(AccessHarness h, TenancyFixture fx, bool thisMonth = false)
     {
-        var rig = await PayRunRig.CreateAsync(h, fx, lanes: 1);
+        var rig = await PayRunRig.CreateAsync(h, fx, lanes: 1, thisMonth: thisMonth);
         await rig.SettingAsync("hrm.bank_accounts.requires_approval", false);
         var pay = new PaymentRig(h, rig);
         var from = rig.Period.Start.AddDays(-400);
@@ -147,7 +149,12 @@ internal sealed class PaymentRig
             order by t.created_at desc limit 1
             """, Ct, run, approver);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = Rig.Company }, Ct)).Status);
+        if (!_live) // a company goes live once; S1.82a locks an early salary run and the month's regular run
+        {
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(Rig.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = Rig.Company }, Ct)).Status);
+            _live = true;
+        }
+
         var locked = await _h.PostAsync(Rig.Manager, $"{Runs}/{run}/lock", null, Ct);
         Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
         return run;

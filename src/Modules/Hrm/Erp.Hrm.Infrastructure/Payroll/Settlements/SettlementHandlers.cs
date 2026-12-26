@@ -181,6 +181,26 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
             }
         }
 
+        // S1.82a (R-2106): what is left of a salary paid early is written off in its ledger.
+        if (item.Source == EarlySalary.EarlySalaryCodes.OpenItemSource && Guid.TryParse(item.ItemKey, out var releaseId))
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.early_salary_releases where id = {releaseId} for update", ct).ConfigureAwait(false);
+            var balance = await EarlySalary.EarlySalaryLedger.BalanceAsync(db, releaseId, ct).ConfigureAwait(false);
+            if (balance > (item.Amount ?? 0m))
+            {
+                // R-2174: the balance can grow again (the month's run was reopened, its result reversed); only the amount that was asked for and shown is approved, and the route was chosen by it.
+                throw new WorkflowException(SettlementService.WriteOffGrew);
+            }
+
+            if (balance > 0m)
+            {
+                var today = await ActivatorUtilities.CreateInstance<EmploymentApplier>(services, db).TodayAsync(settlement.CompanyId, now, ct).ConfigureAwait(false);
+                db.Add(EarlySalary.EarlySalaryLedger.Entry(settlement.CompanyId, releaseId, EarlySalary.EarlySalaryCodes.WriteOff, -balance, today, null, null, item.Id, now, by));
+            }
+
+            item.Amount = balance;
+        }
+
         if (item.Source == TravelAdvanceOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var tripId))
         {
             // Review S1.75d M3 (R-2132): the ledger closes with the approved write-off and the journal gets the loss; never more than was approved: money paid out since stays open, and so does the item.
