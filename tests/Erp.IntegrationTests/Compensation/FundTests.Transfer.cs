@@ -1,5 +1,6 @@
 using System.Net;
 using Erp.Hrm.Contracts.Payroll;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Jobs;
 using Erp.Kernel.Infrastructure.Jobs;
@@ -90,6 +91,18 @@ public sealed partial class FundTests
             where a.employment_id = $1 and o.kind = 'transfer_out' and i.kind = 'transfer_in' and b.employment_id = $2 and b.company_id = $3 and b.status = 'active' and a.closed_on = o.entry_date and o.entry_date >= $4
               and b.opened_on = $4 and b.scheme_code = a.scheme_code and b.currency_code = a.currency_code
             """, Ct, employment, next, second.Rig.Company, first.Rig.Period.End.AddDays(1)));
+
+        // Each entry says when the person moved and names the employment on the other side.
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.provident_fund_ledger where source_type = 'hrm.provident_fund_transfer' and company_id in ($1, $2) and reference like '%, ' || $3", Ct,
+            first.Rig.Company, second.Rig.Company, Iso(first.Rig.Period.End.AddDays(1))));
+
+        // A run that is paid and booked would let a payslip nobody was paid for be reversed; its contribution is in the other company now, so the reversal is refused in words (R-2651).
+        await InCustomerScopeAsync(sp => sp.GetRequiredService<IPayRunStages>().MarkPostedAsync(run, Guid.CreateVersion7(), first.Rig.Admin, null, Ct));
+        var officer = await _h.UserAsync(Ct, null, "payroll_officer");
+        async Task<Answer> ReverseAsync(Guid who) => await _h.PostAsync(officer, $"/api/hrm/pay-results/{await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, who)}/reverse", new { reason = "TEST keyed wrong" }, Ct);
+        var refused = await ReverseAsync(employment);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.fund.moved_away"), (refused.Status, refused.Json.GetProperty("title").GetString()));
+        Assert.Equal(HttpStatusCode.Accepted, (await ReverseAsync(stays)).Status); // the other person's can
 
         // The job again, and the database itself, move nothing a second time.
         await DailyAsync();

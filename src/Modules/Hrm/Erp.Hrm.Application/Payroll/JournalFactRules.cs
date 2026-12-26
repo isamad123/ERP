@@ -268,7 +268,7 @@ public static class JournalFactRules
         }
 
         var key = Text(p, "direction") == "out" ? FundTransferOut : FundTransferIn;
-        return new JournalEventDraft("hrm.provident_fund.transfer", eventId, "FUNDMOVE-" + eventId.ToString("N")[^8..], date.Value, currency, company.Value, [new JournalFact(KindLiability, key, null, null, Amount(p, "amount"), key)]);
+        return new JournalEventDraft("hrm.provident_fund.transfer", eventId, "FUNDMOVE-" + (Text(p, "movedOn") ?? date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + "-" + eventId.ToString("N")[^8..], date.Value, currency, company.Value, [new JournalFact(KindLiability, key, null, null, Amount(p, "amount"), key)]);
     }
 
     /// <summary>

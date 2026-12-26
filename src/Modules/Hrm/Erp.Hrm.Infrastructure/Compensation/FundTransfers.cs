@@ -17,14 +17,17 @@ using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Compensation;
 
-/// <summary>An open account of somebody who moved: the move, where it stands, and the account in the new company when there is one.</summary>
-internal sealed record FundTransferItem(ProvidentFundAccount Account, Employment From, Employment To, EmploymentEvent Separation, string State, ProvidentFundAccount? Target);
+/// <summary>
+/// An open account of somebody who moved: the move away from its company, where it stands, the account in the new company when there is one, and the day of the entries. <paramref name="Arrival"/> is the move into
+/// <paramref name="To"/>: another one when the person moved on and the fund with them (R-2653).
+/// </summary>
+internal sealed record FundTransferItem(ProvidentFundAccount Account, Employment From, Employment To, EmploymentEvent Separation, EmploymentEvent Arrival, string State, ProvidentFundAccount? Target, decimal Balance, DateOnly? On);
 
 /// <summary>
 /// The provident fund of a person who moves to another company of the group (slice S1.83f, FR-XM-30, FR-HRM-CMP-04; the approved design of <c>hrm.provident_fund_accounts</c>): the old account closes with a
 /// <c>transfer_out</c> entry of its whole balance and the new one opens with the same balance as <c>transfer_in</c>. Both entries name the move as their source, so the ledger refuses a second one, and
-/// nothing written before is changed (FR-XM-05). It moves once every payroll of the first company that holds the person is paid (R-2561). What the design does not say is never guessed: such an account stays
-/// with its reason, for HR (R-2562).
+/// nothing written before is changed (FR-XM-05). It moves once every payroll of the first company that holds the person is paid (R-2561) and no salary there is held, unpaid or reversed (R-2651). What the
+/// design does not say is never guessed: such an account stays with its reason, for HR (R-2562).
 /// </summary>
 internal static class FundTransfers
 {
@@ -39,7 +42,7 @@ internal static class FundTransfers
                                                   && db.Set<Employment>().Any(next => next.PreviousEmploymentId == a.EmploymentId));
 
     /// <summary>Where an open account stands; null when its employment did not end with a move to another company.</summary>
-    public static async Task<FundTransferItem?> PlanAsync(HrmDbContext db, IHeldChanges held, ProvidentFundAccount account, CancellationToken ct)
+    public static async Task<FundTransferItem?> PlanAsync(HrmDbContext db, IHeldChanges held, ProvidentFundAccount account, DateOnly today, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(account);
         if (await LoanTransfers.FindAsync(db, account.EmploymentId, ct).ConfigureAwait(false) is not var (from, to, separation) || from.Id != account.EmploymentId)
@@ -47,25 +50,72 @@ internal static class FundTransfers
             return null;
         }
 
-        var there = await db.Set<ProvidentFundAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.EmploymentId == to.Id && a.SchemeCode == account.SchemeCode, ct).ConfigureAwait(false);
+        // The company where the fund is now: when the person moved on from there and took that fund along already, this balance follows them (R-2653).
+        var (arrival, kept) = (separation, TransferApplier.CarryOver(separation)?.Service == "keep");
+        var there = await AccountAsync(db, to.Id, account.SchemeCode, ct).ConfigureAwait(false);
+        var seen = new HashSet<Guid> { from.Id, to.Id };
+        while (there is { Status: "closed" } && await FundLedger.MovedAsync(db, there.Id, ct).ConfigureAwait(false)
+               && await LoanTransfers.FindAsync(db, to.Id, ct).ConfigureAwait(false) is var (step, next, onward) && step.Id == to.Id && seen.Add(next.Id))
+        {
+            (to, arrival, kept) = (next, onward, kept && TransferApplier.CarryOver(onward)?.Service == "keep");
+            there = await AccountAsync(db, to.Id, account.SchemeCode, ct).ConfigureAwait(false);
+        }
+
         var waiting = (await held.PendingAsync(FundEvents.EntryKind, account.Id, ct).ConfigureAwait(false)).Count > 0
             || (await held.PendingAsync(FundEvents.EntryKind, account.CompanyId, ct).ConfigureAwait(false)).Count > 0; // a profit allocation of the company counts this balance
-        var state = FundTransferRules.Decide(new FundTransferFacts(
-            TransferApplier.CarryOver(separation)?.Service == "keep",
-            await PayrollPaidAsync(db, from.Id, separation.EffectiveDate.AddDays(-1), ct).ConfigureAwait(false),
+        var (lastDay, first) = (separation.EffectiveDate.AddDays(-1), arrival.EffectiveDate);
+        var balance = await FundLedger.BalanceAsync(db, account.Id, ct).ConfigureAwait(false);
+        var last = await db.Set<ProvidentFundLedger>().AsNoTracking().Where(t => t.AccountId == account.Id).MaxAsync(t => (DateOnly?)t.EntryDate, ct).ConfigureAwait(false);
+        var months = await MonthsAsync(db, from.Id, lastDay, ct).ConfigureAwait(false);
+        var on = balance > 0m
+            ? FundTransferRules.DateOf(first, last, there?.OpenedOn, months, await MonthsAsync(db, to.Id, first, ct).ConfigureAwait(false))
+            : FundTransferRules.DateOf(separation.EffectiveDate, last, null); // it only closes: no entry, so no month is asked
+        var natural = FundTransferRules.DateOf(first, last, there?.OpenedOn);
+        var state = FundTransferRules.Decide(new FundTransferFacts(balance <= 0m, kept,
+            await PayrollPaidAsync(db, from.Id, lastDay, ct).ConfigureAwait(false),
+            !await SalaryOpenAsync(db, from.Id, ct).ConfigureAwait(false),
             waiting, account.CurrencyCode.Trim(),
-            await HasSchemeAsync(db, to.CompanyId, account.SchemeCode, separation.EffectiveDate, ct).ConfigureAwait(false),
-            there?.CurrencyCode.Trim() ?? await PayCurrencyAsync(db, to.Id, separation.EffectiveDate, ct).ConfigureAwait(false),
-            there?.Status));
-        return new FundTransferItem(account, from, to, separation, state, there);
+            await HasSchemeAsync(db, to.CompanyId, account.SchemeCode, first, ct).ConfigureAwait(false),
+            there?.CurrencyCode.Trim() ?? await PayCurrencyAsync(db, to.Id, first, ct).ConfigureAwait(false),
+            there?.Status,
+            on is { } day && (balance <= 0m || day == natural || day <= today))); // a day moved on past a closed month is waited for
+        return new FundTransferItem(account, from, to, separation, arrival, state, there, balance, on);
     }
 
+    private static Task<ProvidentFundAccount?> AccountAsync(HrmDbContext db, Guid employmentId, string scheme, CancellationToken ct) =>
+        db.Set<ProvidentFundAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.EmploymentId == employmentId && a.SchemeCode == scheme, ct);
+
+    /// <summary>The pay periods of the pay group the person has on the day, from the one that holds it on; none without a pay group.</summary>
+    private static async Task<IReadOnlyList<FundMonth>> MonthsAsync(HrmDbContext db, Guid employmentId, DateOnly day, CancellationToken ct) =>
+        await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
+               join p in db.Set<PayPeriod>().AsNoTracking() on a.PayGroupId equals (Guid?)p.PayGroupId
+               where a.EmploymentId == employmentId && a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day) && p.EndDate >= day
+               orderby p.StartDate
+               select new FundMonth(p.StartDate, p.EndDate, p.Status == "closed")).ToListAsync(ct).ConfigureAwait(false);
+
+    /// <summary>
+    /// Whether a salary the first company worked out for the person can still be reversed or come once more, although its run counts as paid (R-2651): it is held, or released and not yet paid, or it was reversed
+    /// and no correction pays it yet. A closed run or period takes no reversal and no correction any more, so then there is nothing to wait for.
+    /// </summary>
+    private static async Task<bool> SalaryOpenAsync(HrmDbContext db, Guid employmentId, CancellationToken ct) =>
+        await (from h in db.Set<SalaryHold>().AsNoTracking()
+               join r in db.Set<PayRun>().AsNoTracking() on h.HeldFromRunId equals r.Id
+               where h.EmploymentId == employmentId && h.Status != "released_paid" && r.Status != "cancelled" && r.Status != "closed"
+                     && !db.Set<PaymentLine>().Any(l => l.Status == "paid" && db.Set<PayResult>().Any(x => x.Id == l.ResultId && x.PayRunId == r.Id && x.EmploymentId == employmentId))
+               select h.Id).AnyAsync(ct).ConfigureAwait(false)
+        || await (from x in db.Set<PayResult>().AsNoTracking()
+                  join r in db.Set<PayRun>().AsNoTracking() on x.PayRunId equals r.Id
+                  join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                  where x.EmploymentId == employmentId && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && p.Status != "closed" && db.Set<PayResultReversal>().Any(v => v.ResultId == x.Id)
+                        && !db.Set<PayResult>().Any(c => c.CorrectsResultId == x.Id && db.Set<PayRun>().Any(cr => cr.Id == c.PayRunId && cr.Status != "cancelled"))
+                  select x.Id).AnyAsync(ct).ConfigureAwait(false);
+
     /// <summary>Moves one account in the caller's transaction when it is due; the account row is held first, so an entry, a withdrawal or a second run is before or after, never in between.</summary>
-    public static async Task<FundTransferItem?> FollowAsync(HrmDbContext db, IHeldChanges held, Guid accountId, DateTimeOffset now, Guid actor, CancellationToken ct)
+    public static async Task<FundTransferItem?> FollowAsync(HrmDbContext db, IHeldChanges held, EmploymentApplier days, Guid accountId, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
         await FundLedger.LockAsync(db, accountId, ct).ConfigureAwait(false);
         var account = await Waiting(db).FirstOrDefaultAsync(a => a.Id == accountId, ct).ConfigureAwait(false);
-        if (account is null || await PlanAsync(db, held, account, ct).ConfigureAwait(false) is not { } item)
+        if (account is null || await PlanAsync(db, held, account, await days.TodayAsync(account.CompanyId, now, ct).ConfigureAwait(false), ct).ConfigureAwait(false) is not { } item)
         {
             return null;
         }
@@ -80,20 +130,18 @@ internal static class FundTransfers
 
     private static async Task MoveAsync(HrmDbContext db, FundTransferItem item, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
-        var (old, to, separation) = (item.Account, item.To, item.Separation);
+        var (old, to, separation, balance, date) = (item.Account, item.To, item.Separation, item.Balance, item.On!.Value);
         if (item.Target is { } there)
         {
-            await FundLedger.LockAsync(db, there.Id, ct).ConfigureAwait(false);
+            await FundLedger.LockAsync(db, there.Id, ct).ConfigureAwait(false); // closed meanwhile: the ledger refuses the entry, and the next run looks again
         }
 
-        var balance = await FundLedger.BalanceAsync(db, old.Id, ct).ConfigureAwait(false);
-        var last = await db.Set<ProvidentFundLedger>().AsNoTracking().Where(t => t.AccountId == old.Id).MaxAsync(t => (DateOnly?)t.EntryDate, ct).ConfigureAwait(false);
-        var date = FundTransferRules.DateOf(separation.EffectiveDate, last, item.Target?.OpenedOn);
+        var moved = item.Arrival.EffectiveDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         if (balance > 0m)
         {
             var account = item.Target ?? new ProvidentFundAccount
             {
-                Id = Guid.CreateVersion7(now), CompanyId = to.CompanyId, EmploymentId = to.Id, SchemeCode = old.SchemeCode, OpenedOn = separation.EffectiveDate, CurrencyCode = old.CurrencyCode, Status = "active",
+                Id = Guid.CreateVersion7(now), CompanyId = to.CompanyId, EmploymentId = to.Id, SchemeCode = old.SchemeCode, OpenedOn = item.Arrival.EffectiveDate, CurrencyCode = old.CurrencyCode, Status = "active",
                 CreatedAt = now, CreatedBy = actor, UpdatedAt = now, UpdatedBy = actor,
             };
             if (item.Target is null)
@@ -102,8 +150,8 @@ internal static class FundTransfers
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
             }
 
-            db.Add(FundLedger.Entry(old, FundRules.KindTransferOut, -balance, date, Source, separation.Id, item.To.EmployeeNo, now, actor));
-            db.Add(FundLedger.Entry(account, FundRules.KindTransferIn, balance, date, Source, separation.Id, item.From.EmployeeNo, now, actor));
+            db.Add(FundLedger.Entry(old, FundRules.KindTransferOut, -balance, date, Source, separation.Id, $"{item.To.EmployeeNo}, {moved}", now, actor));
+            db.Add(FundLedger.Entry(account, FundRules.KindTransferIn, balance, date, Source, separation.Id, $"{item.From.EmployeeNo}, {moved}", now, actor));
             foreach (var (a, direction) in new[] { (old, "out"), (account, "in") })
             {
                 db.Add(new OutboxMessage
@@ -111,7 +159,7 @@ internal static class FundTransfers
                     Id = Guid.CreateVersion7(now), OccurredAt = now, EventType = FundEvents.Transferred, AggregateType = FundEvents.AccountAggregate, AggregateId = a.Id,
                     Payload = JsonSerializer.SerializeToDocument(new
                     {
-                        accountId = a.Id, companyId = a.CompanyId, schemeCode = a.SchemeCode, direction, amount = balance, currencyCode = a.CurrencyCode.Trim(), entryDate = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        accountId = a.Id, companyId = a.CompanyId, schemeCode = a.SchemeCode, direction, amount = balance, currencyCode = a.CurrencyCode.Trim(), entryDate = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), movedOn = moved,
                     }, JsonSerializerOptions.Web),
                     Headers = JsonSerializer.SerializeToDocument(new { actor }, JsonSerializerOptions.Web),
                 });
@@ -161,7 +209,7 @@ internal static class FundTransfers
     }
 
     /// <summary>The currency the new company pays the person in, and so contributes in; null without a pay group.</summary>
-    private static async Task<string?> PayCurrencyAsync(HrmDbContext db, Guid employmentId, DateOnly day, CancellationToken ct) =>
+    public static async Task<string?> PayCurrencyAsync(HrmDbContext db, Guid employmentId, DateOnly day, CancellationToken ct) =>
         (await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
                 join g in db.Set<PayGroup>().AsNoTracking() on a.PayGroupId equals (Guid?)g.Id
                 where a.EmploymentId == employmentId && a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day)
@@ -195,6 +243,7 @@ internal sealed class FundTransferJob(IClock clock) : IJobHandler
             {
                 var (db, _) = context.Open(connection);
                 await using var owned = db;
+                var days = ActivatorUtilities.CreateInstance<EmploymentApplier>(job.Services, db); // each company's own day
                 var tx = (await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false))!;
                 var query = FundTransfers.Waiting(db).AsNoTracking();
                 if (start is { } cursor)
@@ -210,7 +259,7 @@ internal sealed class FundTransferJob(IClock clock) : IJobHandler
                     await tx.CreateSavepointAsync(Savepoint, ct).ConfigureAwait(false);
                     try
                     {
-                        var item = await FundTransfers.FollowAsync(db, held, id, context.Now, context.Actor, ct).ConfigureAwait(false);
+                        var item = await FundTransfers.FollowAsync(db, held, days, id, context.Now, context.Actor, ct).ConfigureAwait(false);
                         moved += item?.State == FundTransferStates.Due ? 1 : 0;
                         if (item is not null && item.State != FundTransferStates.Due)
                         {

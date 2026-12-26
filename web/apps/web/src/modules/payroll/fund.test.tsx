@@ -61,7 +61,7 @@ describe('FR-HRM-CMP-04 the provident fund accounts for HR', () => {
     expect(rows[0]!.textContent).toContain('open an account with this code there');
     expect(rows[1]!.textContent).toContain('when the last payroll here is paid');
     expect(rows[2]!.textContent).not.toContain('another company');
-    for (const state of ['due', 'waiting_payroll', 'waiting_request', 'service_restarted', 'no_scheme', 'other_currency', 'account_closed']) {
+    for (const state of ['due', 'waiting_payroll', 'waiting_request', 'service_restarted', 'no_scheme', 'other_currency', 'account_closed', 'waiting_salary', 'waiting_period', 'no_pay_group']) {
       expect((en as Record<string, string>)[`fnd.transfer.${state}`]).toBeTruthy();
       expect((ur as Record<string, string>)[`fnd.transfer.${state}`]).toMatch(/[\u0600-\u06FF]/);
     }
@@ -153,7 +153,7 @@ describe('FR-HRM-CMP-04 my own provident fund', () => {
 describe('FR-HRM-CMP-04 the profit allocation', () => {
   it('shows the shares first and asks for approval only after them; the rate is the customer\'s own and is never filled in', async () => {
     serveFund({}, (m, u, b) => {
-      if (m === 'POST' && u.endsWith('/pf/allocations')) return b?.preview === true ? json({ companyId: COMPANY, schemeCode: 'test_pf', ratePercent: 2.5, date: '2027-03-31', accounts: 1, shares: [{ accountId: 'ac1', employmentId: 'e1', balance: 20000, amount: 500 }], total: 500 }) : json({ status: 'pending', requestId: 'r9', accounts: 1, total: 500 }, 202);
+      if (m === 'POST' && u.endsWith('/pf/allocations')) return b?.preview === true ? json({ companyId: COMPANY, schemeCode: 'test_pf', ratePercent: 2.5, date: '2027-03-31', accounts: 1, shares: [{ accountId: 'ac1', employmentId: 'e1', balance: 20000, amount: 500 }], total: 500, leftOut: [{ accountId: 'ac7', employeeNo: 'E-007', name: 'Bilal Raza', balance: 1000, currencyCode: 'PKR' }] }) : json({ status: 'pending', requestId: 'r9', accounts: 1, total: 500 }, 202);
       return undefined;
     });
     show(<FundScreen />, shell(HR));
@@ -170,6 +170,7 @@ describe('FR-HRM-CMP-04 the profit allocation', () => {
     expect((screen.getByRole('button', { name: 'Send for approval' }) as HTMLButtonElement).disabled).toBe(true); // not before the shares were shown
     await userEvent.click(screen.getByRole('button', { name: 'Show the shares' }));
     expect(await screen.findByText(/500/)).toBeTruthy();
+    expect(screen.getByText(/E-007 · Bilal Raza/).closest('li')?.textContent).toMatch(/1,000/); // an account closed since is named, not left out in silence (R-2650)
     await userEvent.click(screen.getByRole('button', { name: 'Send for approval' }));
     await vi.waitFor(() => expect(posts().filter((p) => p.url.endsWith('/pf/allocations')).map((p) => p.body?.preview)).toEqual([true, undefined]));
   });

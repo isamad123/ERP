@@ -113,6 +113,10 @@ internal sealed class PayRunReopenHandler(IServiceProvider services, IDataScopeF
         {
             return new HeldChangeProblem("errors.hrm.fund.reopen_withdrawn");
         }
+        catch (Compensation.FundRefusedException refusedByFund)
+        {
+            return new HeldChangeProblem(refusedByFund.ErrorKey);
+        }
 
         // S1.39a (slice S1.39 Build item 2): the retroactive adjustments the run paid are let go, now that it is no longer locked; the recalculation reads them again.
         await Retro.RetroLocking.ReleaseAsync(db, run.Id, now, by, ct).ConfigureAwait(false);
