@@ -61,6 +61,13 @@
       "measuredKb": 106.3,
       "allowanceKb": 115
     },
+    "salary-pages": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(salary)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 22,
+      "allowanceKb": 24
+    },
     "tax-compliance": {
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(tax|my-tax|compliance|returns|my-certificates)(?=[-._A-Z]|$)"
