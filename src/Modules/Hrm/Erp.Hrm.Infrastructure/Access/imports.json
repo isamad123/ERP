@@ -259,6 +259,18 @@
             "ur": "لائن مینیجر کا ملازم نمبر"
           },
           "example": ""
+        },
+        {
+          "name": "pay_group",
+          "field": "assignment.payGroupId",
+          "type": "text",
+          "required": false,
+          "label": {
+            "en": "Pay group code (without one the employee is not paid)",
+            "ur": "پے گروپ کا کوڈ (اس کے بغیر ملازم کو ادائیگی نہیں ہوتی)"
+          },
+          "example": "",
+          "lookup": "hrm.pay_groups"
         }
       ],
       "commitReview": [

@@ -172,6 +172,42 @@ public sealed class EmployeeImportTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S187_FR_HRM_EMP_07_FR_HRM_PAY_01_a_file_may_name_the_pay_group_by_its_code_and_a_wrong_one_is_refused_next_to_its_column()
+    {
+        // MON is a group of this company and of another one; THEIRS only of the other one.
+        var maker = await _rig.Docs.UserAsync(Ct, "payroll_manager");
+        var other = (await _rig.UnitSetupAsync(Ct)).CompanyB;
+        async Task<Guid> Group(Guid company, string code)
+        {
+            var made = await _rig.PostJsonAsync("/api/hrm/pay-groups", new { companyId = company, code, nameI18n = new { en = code }, frequency = "monthly", taxYearStartMonth = 7 }, Ct, maker);
+            Assert.True(made.Status == HttpStatusCode.Created, made.Text);
+            return made.Json.GetProperty("id").GetGuid();
+        }
+
+        var mine = await Group(_companyId, "MON");
+        await Group(other, "MON");
+        await Group(other, "THEIRS");
+
+        var lines = new[]
+        {
+            Line("Paid", "One", "1992-06-01", Cnic(9001)) + ",MON",
+            Line("Unpaid", "Two", "1992-06-02", Cnic(9002)) + ",",
+            Line("Wrong", "Three", "1992-06-03", Cnic(9003)) + ",NOSUCH",
+            Line("Foreign", "Four", "1992-06-04", Cnic(9004)) + ",THEIRS",
+        };
+        var file = Encoding.UTF8.GetBytes(Header + ",pay_group\r\n" + string.Join("\r\n", lines) + "\r\n");
+        var (id, batch) = await _rig.UploadAndValidateAsync("hrm.employees", "groups.csv", file, Ct, _hr);
+        Assert.True(batch.GetProperty("status").GetString() == "validated", batch.ToString());
+        var errors = (await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors?limit=100", Ct, _hr)).Json.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal([3, 4], errors.Select(e => e.GetProperty("rowNo").GetInt32() - 1).Order());
+        Assert.All(errors, e => Assert.Equal("pay_group", e.GetProperty("field").GetString()));
+        await _rig.CommitAsync(id, Ct, skipErrors: true, user: _hr);
+        Task<string> GroupOf(string name) => _rig.ScalarAsync<string>("select coalesce(a.pay_group_id::text, 'none') from hrm.employment_assignments a join hrm.employments e on e.id = a.employment_id join hrm.persons p on p.id = e.person_id where p.first_name = $1", Ct, name);
+        Assert.Equal(mine.ToString(), await GroupOf("Paid"));
+        Assert.Equal("none", await GroupOf("Unpaid"));
+    }
+
+    [Fact]
     public async Task S121b_FR_HRM_EMP_07_FR_KRN_IAM_13_a_person_without_the_hire_permission_cannot_import_employees()
     {
         var clerk = await _rig.Docs.UserAsync(Ct, "tenant_admin");
@@ -185,6 +221,6 @@ public sealed class EmployeeImportTests(TenancyFixture fx) : IAsyncLifetime
 
         var hr = (await _rig.GetAsync("/api/itg/imports/types", Ct, _hr)).Json.EnumerateArray().Single(t => t.GetProperty("code").GetString() == "hrm.employees");
         Assert.True(hr.GetProperty("canRun").GetBoolean());
-        Assert.Equal(20, hr.GetProperty("columns").GetArrayLength());
+        Assert.Equal(21, hr.GetProperty("columns").GetArrayLength());
     }
 }

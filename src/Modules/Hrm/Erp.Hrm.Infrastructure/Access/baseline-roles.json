@@ -402,6 +402,7 @@
         "hrm.service_requests.read",
         "hrm.employee_letters.read",
         "hrm.grades.read",
+        "hrm.pay_groups.read",
         "hrm.positions.read",
         "hrm.headcount_budgets.read",
         "hrm.policies.read",
