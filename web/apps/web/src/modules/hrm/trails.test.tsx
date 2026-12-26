@@ -6,6 +6,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, focusManager } from '@tanstack/react-query';
 import TrailsScreen from './trails';
+import { stretchesOf } from './trail-parts';
 import menu from '../../../../../../src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/menu.json';
 import type { TeamTrail, TrailAssignment, TrailPolicy } from '../../api/trails';
 import { COMPANY, json, posts, problem, sent, serve, shell, show } from './expense-test-kit';
@@ -146,6 +147,7 @@ describe('Work trails: setting up', () => {
       await user.click(within(last).getByRole('spinbutton', { name: new RegExp(`^${name},`, 'i') }));
       await user.keyboard(text);
     }
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Check who this covers' }).hasAttribute('disabled')).toBe(false));
     await user.click(within(dialog).getByRole('button', { name: 'Check who this covers' }));
     expect(await within(dialog).findByText('A second person must approve it in the approvals screen.')).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
@@ -350,9 +352,100 @@ describe('Work trails: review findings', () => {
   });
 });
 
-async function typeDate(user: ReturnType<typeof userEvent.setup>, group: HTMLElement) {
-  for (const [name, text] of [['month', '04'], ['day', '30'], ['year', '2027']] as const) {
+async function typeDate(user: ReturnType<typeof userEvent.setup>, group: HTMLElement, year = '2027') {
+  for (const [name, text] of [['month', '04'], ['day', '30'], ['year', year]] as const) {
     await user.click(within(group).getByRole('spinbutton', { name: new RegExp(`^${name},`, 'i') }));
     await user.keyboard(text);
   }
 }
+
+describe('Work trails: re-check findings', () => {
+  const show_ = (permission: string) => show(<TrailsScreen />, shell([permission]), '/time/trails');
+  const disabled = (name: string) => screen.getByRole('button', { name }).hasAttribute('disabled');
+
+  it('CR_199_M3 asks nothing for a day with a two-digit year, on both tabs: it is not today', async () => {
+    server();
+    const user = userEvent.setup();
+    for (const [permission, group] of [['hrm.trails.read_person', 'Day'], ['hrm.trails.read_team', 'From']] as const) {
+      show_(permission);
+      await choose(user);
+      if (group === 'Day') await user.type(screen.getByRole('textbox', { name: 'Why are you looking?' }), 'x');
+      expect(disabled('Show')).toBe(false);
+      await typeDate(user, screen.getByRole('group', { name: group }), '27');
+      expect(disabled('Show')).toBe(true);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(sent.some((c) => /date=00|from=00|to=00/.test(c.url))).toBe(false);
+      expect(looks()).toHaveLength(0);
+      cleanup();
+    }
+  });
+
+  it('CR_199_L9_L10 keeps one person named: a number empties the choice, two numbers name nobody, the answer is dropped when the number changes, and only a whole number matches', async () => {
+    server({ people: () => json({ date: '2027-03-10', total: 250, people: [PERSON] }) });
+    const user = userEvent.setup();
+    show_('hrm.trails.read_team');
+    await choose(user);
+    const number = await screen.findByRole('textbox', { name: 'Employee number of somebody not listed' });
+    await user.type(number, 'E-0250');
+    expect(screen.getByRole('button', { name: /Employee/ }).textContent).toContain('Choose');
+    // still being looked up: no look can be asked
+    expect(disabled('Show')).toBe(true);
+    await waitFor(() => expect(disabled('Show')).toBe(false));
+    await user.click(screen.getByRole('button', { name: 'Show' }));
+    expect(await screen.findByText(/company’s rules show you/)).toBeTruthy();
+    await user.type(number, ' E-102');
+    expect(screen.queryByText(/company’s rules show you/)).toBeNull();
+    expect(await screen.findByText('Type one employee number.')).toBeTruthy();
+    expect(disabled('Show')).toBe(true);
+    await user.clear(number);
+    await user.type(number, 'E-10');
+    expect(await screen.findByText('Unknown employee number: E-10')).toBeTruthy();
+    expect(disabled('Show')).toBe(true);
+    await choose(user);
+    expect((number as HTMLInputElement).value).toBe('');
+    expect(looks()).toHaveLength(1);
+  });
+
+  const guarded: TrailPolicy = { ...RULES, rules: { ...RULES.rules!, protectedEmploymentIds: ['e250'] } };
+
+  it('CR_199_L10 keeps the protected field off while ids are looked up, and does not save after a failed look-up', async () => {
+    serve((method, url) => {
+      if (url.includes('/trails/policy')) return method === 'GET' ? json(guarded) : json({ status: 'done' });
+      if (url.includes('/api/hrm/employments/')) return json({ employeeNo: 'E-0250' });
+      if (url.includes('/api/hrm/employee-list')) return problem('errors.access.forbidden', 500);
+      return json({ items: [] });
+    });
+    const user = userEvent.setup();
+    show_('hrm.trails.configure');
+    const field = await screen.findByRole('textbox', { name: 'Protected employees (numbers)' });
+    expect((field as HTMLInputElement).disabled).toBe(true);
+    await waitFor(() => expect((field as HTMLInputElement).disabled).toBe(false));
+    await user.type(field, ' E-777');
+    await waitFor(() => expect(disabled('Save the rules')).toBe(true));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(disabled('Save the rules')).toBe(true);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('CR_199_L10 wants the check of an assignment again after the new numbers are found', async () => {
+    server({ assignments: [assignment()] });
+    const user = userEvent.setup();
+    show_('hrm.trails.assign');
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog');
+    const check = () => within(dialog).getByRole('button', { name: 'Check who this covers' });
+    await waitFor(() => expect(check().hasAttribute('disabled')).toBe(false));
+    await user.click(check());
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Employee numbers' }), ' E-102');
+    await waitFor(() => expect(check().hasAttribute('disabled')).toBe(false));
+    expect(within(dialog).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('CR_199_L5 does not break the route at the edge of a gap, as the server', () => {
+    const point = (at: string) => ({ capturedAt: `2027-03-10T${at}:00Z`, latitude: 24.8, longitude: 67, accuracyM: 5, mock: false, deviceRisk: false });
+    const gap = { from: '2027-03-10T10:00:00Z', to: '2027-03-10T10:30:00Z' };
+    expect(stretchesOf([point('10:30'), point('10:35'), point('10:40')], [gap])).toHaveLength(1);
+    expect(stretchesOf([point('09:55'), point('10:35')], [gap])).toHaveLength(2);
+  });
+});

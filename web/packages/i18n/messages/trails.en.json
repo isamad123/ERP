@@ -220,5 +220,6 @@
   "trail.protected.hidden": "{count, plural, one {# protected person you may not see stays on the list.} other {# protected people you may not see stay on the list.}}",
   "trail.more.people": "{count, plural, one {And # more person not shown here.} other {And # more people not shown here.}}",
   "trail.rules.stops": "Rules that record or keep more, or show a role more, stop recording for everybody until a new notice is published and accepted.",
-  "trail.my.answerSeen": "Your manager and HR see your answer as one word, never a reason, and nothing else in the software changes."
+  "trail.my.answerSeen": "Your manager and HR see your answer as one word, never a reason. Declining changes nothing else in the software.",
+  "trail.number.one": "Type one employee number."
 }

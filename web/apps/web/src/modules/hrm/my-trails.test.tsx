@@ -82,6 +82,20 @@ describe('My work trail', () => {
     await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ['hrm', 'trails', 'my-day'] })).toHaveLength(0));
   });
 
+  it('CR_199_L8 says inside the dialog that a withdrawal failed', async () => {
+    serve((method, url) => {
+      if (url.includes('/trails/my/day')) return json({ employmentId: 'e1', date: '2027-03-10', map: { tileUrl: null, attribution: null }, sessions: [] });
+      if (method === 'POST') return problem('errors.hrm.trail.notice.nothing_to_withdraw', 409);
+      return json(mine({ decision: 'accepted', decidedAt: '2027-03-02T05:00:00Z', why: null, recorded: true }));
+    });
+    const user = userEvent.setup();
+    show(<MyTrailsScreen />, shell(['hrm.attendance.punch']), '/me/trails');
+    await user.click(await screen.findByRole('button', { name: 'Withdraw my agreement' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Withdraw my agreement' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBeTruthy();
+  });
+
   it('CR_199 asks nothing without the right to record attendance, and reads in Urdu', async () => {
     server(mine());
     show(<MyTrailsScreen />, shell([]), '/me/trails', 'ur');

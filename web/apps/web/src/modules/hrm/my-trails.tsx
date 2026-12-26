@@ -83,7 +83,7 @@ function Notice({ data }: { data: MyTrail }) {
       <div className="erp-row erp-wrap">
         {!accepted && <Button variant="primary" isDisabled={!writable} isPending={decide.isPending} onPress={() => decide.mutate('accepted')}>{t('trail.accept')}</Button>}
         {!accepted && data.decision !== 'declined' && data.decision !== 'withdrawn' && <Button variant="secondary" isDisabled={!writable} isPending={decide.isPending} onPress={() => decide.mutate('declined')}>{t('trail.decline')}</Button>}
-        {accepted && <Button variant="secondary" isDisabled={!writable} onPress={() => setWithdrawing(true)}>{t('trail.withdraw')}</Button>}
+        {accepted && <Button variant="secondary" isDisabled={!writable} onPress={() => { decide.reset(); setWithdrawing(true); }}>{t('trail.withdraw')}</Button>}
       </div>
       {withdrawing && (
         <Dialog title={t('trail.withdraw')} role="alertdialog" isOpen onOpenChange={(open) => { if (!open) setWithdrawing(false); }}
@@ -91,6 +91,7 @@ function Notice({ data }: { data: MyTrail }) {
             <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
             <Button variant="primary" isPending={decide.isPending} onPress={() => decide.mutate('withdrawn')}>{t('trail.withdraw')}</Button>
           </>)}>
+          {decide.isError && <Banner tone="danger" title={refusal(decide.error)}>{null}</Banner>}
           <p>{t('trail.withdraw.body')}</p>
         </Dialog>
       )}
