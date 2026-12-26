@@ -202,6 +202,32 @@ public sealed class RestructureTests(TenancyFixture fx) : IAsyncLifetime
         _ = s1;
     }
 
+    /// <summary>R-2207: a restructure that moves a position with its holders to another unit takes the cost split made at their hire along; one HR entered stays.</summary>
+    [Fact]
+    public async Task FR_HRM_POS_05_FR_HRM_PAY_30_S183d_holders_moved_with_their_position_take_their_cost_split_along()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var o = await OrgAsync();
+        var position = await PositionAsync(hr, o, "CS-A", 2m);
+        var (follows, entered) = (await HireInAsync(hr, o, position), await HireInAsync(hr, o, position));
+        var split = await _h.PostAsync(hr, $"/api/hrm/employments/{entered}/events", new
+        {
+            kind = "transfer", reasonCode = "business_need", effectiveDate = Iso(Today.AddDays(-50)), assignment = new { costAllocation = new[] { new { costCenterRef = "CC-1", percent = 100 } } },
+            rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.employments where id = $1", Ct, entered),
+        }, Ct);
+        Assert.True(split.Status == HttpStatusCode.Created, split.Body);
+        var id = await DraftAsync(hr, o, [Step("move", new { position = "CS-A", orgUnitId = o.SecondUnit, moveHolders = true })]);
+        await ApprovedAsync(hr, approver, id);
+        var published = await _h.PostAsync(hr, $"{Restructures}/{id}/publish", new { }, Ct);
+        Assert.True(published.Status == HttpStatusCode.OK, published.Body);
+
+        Task<string> NowAsync(Guid employment) => _h.ScalarAsync<string>(
+            "select org_unit_id || '|' || coalesce(cost_allocation -> 0 ->> 'department', cost_allocation -> 0 ->> 'cost_center_ref') from hrm.employment_assignments where employment_id = $1 and valid_to is null", Ct, employment);
+        Assert.Equal($"{o.SecondUnit}|{o.SecondUnit}", await NowAsync(follows));
+        Assert.Equal($"{o.SecondUnit}|CC-1", await NowAsync(entered));
+    }
+
     [Fact]
     public async Task FR_HRM_POS_05_a_step_that_cannot_run_at_publication_undoes_every_step_before_it()
     {

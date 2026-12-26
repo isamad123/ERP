@@ -233,7 +233,7 @@ internal sealed partial class EmploymentService : IEmploymentMoves
         }
 
         var denied = await NotEditableInCompanyAsync(EmploymentAccess.Fields, "transfer", target, ["employee_no", "employee_type", "joining_date", "service_start_date"], ct).ConfigureAwait(false);
-        denied.AddRange(await NotEditableInCompanyAsync(EmploymentAssignmentAccess.Fields, "read", target, [.. delta.Select(d => d.Key)], ct).ConfigureAwait(false));
+        denied.AddRange(await NotEditableInCompanyAsync(EmploymentAssignmentAccess.Fields, "read", target, Named(delta, r.Assignment), ct).ConfigureAwait(false));
         denied.AddRange(await NotEditableAsync(EmploymentAccess.Fields, EmploymentAccess.Scope, from, ["status", "separation_date"], ct).ConfigureAwait(false));
         if (denied.Count > 0)
         {
