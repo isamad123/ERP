@@ -85,12 +85,12 @@ set -a; . "$STATE/migrator.env"; set +a
 log "5. the first platform admin activates (password and authenticator)"
 LINK="$("${M[@]}" platform admin-link --email admin@install.test --host "$CONSOLE" | grep -o 'token=[^ ]*' | cut -d= -f2)"
 TOKEN="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]))' "$LINK")"
-python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token "$TOKEN" --password "Install-Test-2026!" --state "$WORK/admin.json"
+python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token="$TOKEN" --password "Install-Test-2026!" --state "$WORK/admin.json"
 
 log "6. the admin invites a provisioning person (the admin's role may not create customers); the link arrives by e-mail"
 python3 "$HERE/platform_admin.py" invite --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --state "$WORK/admin.json" --email prov@install.test --role provisioning
 PROV_TOKEN="$(python3 "$HERE/platform_admin.py" link --mails "$WORK/mails" --to prov@install.test)"
-python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token "$PROV_TOKEN" --password "Install-Prov-2026!" --state "$WORK/prov.json"
+python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token="$PROV_TOKEN" --password "Install-Prov-2026!" --state "$WORK/prov.json"
 
 log "7. the customer: a signed entitlement and provisioning through the command line"
 "${M[@]}" entitlement draft --edition business --tenant acme --out "$WORK/acme-payload.json"
