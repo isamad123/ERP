@@ -26,10 +26,11 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 While a change waits for the second payroll manager, no other change of the same salary or structure is offered.
 
 **A month that was locked before the employee was in it is not paid later.** Payroll works out differences only for people who had a payslip in the locked run. Somebody hired after the lock, with a joining day in the locked month, gets nothing for
-that month from their salary: the form warns. Pay that month with a one-time input in the next open period (R-2421).
+that month from their salary: the form warns, and the validation of every later payroll run names the employee and the month under Flags. Pay that month with a one-time input in the next open period, then accept the warning with the
+reason; it is asked again until that run is locked (R-2421, R-2547).
 
 ## One-time inputs from a file
-"Import from a file" on the inputs page opens the import centre at the right type (it needs the right `itg.imports.manage`, which Tenant Admin has). Columns:
+"Import from a file" on the inputs page opens the import centre at the right type (Payroll Manager may do this; HR Admin imports employees the same way, and neither sees the other's files). Columns:
 
 | Column | What it is |
 | --- | --- |
