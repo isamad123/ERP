@@ -4,8 +4,11 @@
 #   BEFORE unpacking (no code of the release runs for it; review S1.53b finding 1):
 #     openssl dgst -sha256 -verify release-public.pem -signature SHA256SUMS.sig SHA256SUMS && sha256sum -c SHA256SUMS
 #   then:
-#     deploy/install.sh --profile onprem|saas --env /etc/erp/erp.env [--generate-keys yes] [--start yes]
+#     deploy/install.sh --profile onprem|saas --env /etc/erp/erp.env [--generate-keys yes] [--start yes] [--control-plane-only yes]
 #
+# --control-plane-only yes (S1.76d): an upgrade that leaves every customer's database as it is, for a release that goes to the customers in a fleet run
+# with canaries (docs/runbooks/fleet-releases.md). Without it, step 5 migrates every customer at once. The old hosts keep running meanwhile, so the new
+# settings files and units go into a folder of their own, <ERP_STATE>/release-<version>/: an old host that restarts must read its own files, not the new ones.
 # Steps: check the tools; check every unpacked file against the release manifest (accidental damage; the signature was checked above); create the
 # control-plane database and its owner login when missing; `migrate` (control plane, platform admin, module catalogue, token signing key); register
 # the database server (cluster) and the entitlement (and pack) signing keys; create the API's and the worker's least-privilege control-plane logins; write the hosts'
@@ -17,16 +20,19 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-PROFILE="" ENV_FILE="" GENERATE="no" START="no"
+PROFILE="" ENV_FILE="" GENERATE="no" START="no" CONTROL_PLANE_ONLY="no"
 while [ $# -gt 0 ]; do
   case "$1" in
     --profile) PROFILE="$2"; shift 2 ;;
     --env) ENV_FILE="$2"; shift 2 ;;
     --generate-keys) GENERATE="$2"; shift 2 ;;
     --start) START="$2"; shift 2 ;;
+    --control-plane-only) CONTROL_PLANE_ONLY="$2"; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 1 ;;
   esac
 done
+case "$CONTROL_PLANE_ONLY" in yes|no) ;; *) echo "--control-plane-only is yes or no" >&2; exit 1 ;; esac
+[ "$CONTROL_PLANE_ONLY$START" != yesyes ] || { echo "--control-plane-only yes and --start yes exclude each other: the customers are not upgraded yet, the new hosts cannot serve them (R-2392)" >&2; exit 1; }
 case "$PROFILE" in onprem|saas) ;; *) echo "--profile is onprem or saas" >&2; exit 1 ;; esac
 [ -f "$ENV_FILE" ] || { echo "--env names the settings file (start from deploy/profiles/$PROFILE.env.example)" >&2; exit 1; }
 step() { echo "== $*"; }
@@ -35,8 +41,11 @@ fail() { echo "install stopped: $*" >&2; exit 2; }
 # Keys the operator has not set yet are made here when asked, written to the settings file only (mode 600), never printed.
 if [ "$GENERATE" = "yes" ]; then
   chmod 600 "$ENV_FILE"
+  # An installation that already keeps secrets has its keys: a new one could open neither the key store nor the backups made so far.
+  store="$(set -a; . "$ENV_FILE"; printf '%s' "${ERP_SECRETS_FILE:-}")"
   for key in ERP_SECRETS_KEY ERP_BACKUP_KEY; do
     if ! grep -q "^$key=." "$ENV_FILE"; then
+      [ -z "$store" ] || [ ! -e "$store" ] || fail "$key is missing in $ENV_FILE, but this installation already has a key store ($store): put the key back from the operations vault; a new one is never made here"
       sed -i "/^$key=/d" "$ENV_FILE"; echo "$key=$(openssl rand -base64 32)" >> "$ENV_FILE"
       echo "   $key generated into $ENV_FILE: copy it to the operations vault, away from backups (docs/runbooks/tenant-backup-restore.md)"
     fi
@@ -127,10 +136,15 @@ mkdir -p "$(dirname "$ERP_SECRETS_FILE")" "$ERP_STATE"
 chmod 700 "$ERP_STATE"
 
 step "4. maintenance of each customer's licence against this release (FR-KRN-ENT-09; nothing replaced yet)"
-"${M[@]}" release maintenance-check || fail "a customer's maintenance ended before this release: keep the installed release, or apply a renewed licence first"
+"${M[@]}" release maintenance-check \
+  || fail "the check above did not pass, its own words say why. If it names a customer whose maintenance ended before this release: keep the installed release, or apply a renewed licence first"
 
-step "5. migrate the control plane"
-"${M[@]}" migrate
+case "$CONTROL_PLANE_ONLY" in
+  yes) step "5. migrate the control plane (the customers wait for a fleet run)"
+       "${M[@]}" migrate --control-plane-only yes ;;
+  no) step "5. migrate the control plane and every customer"
+      "${M[@]}" migrate ;;
+esac
 
 step "6. database server, signing keys"
 ERP_CLUSTER_ADMIN_PASSWORD="$ERP_PG_ADMIN_PASSWORD" "${M[@]}" cluster add --name "$ERP_CLUSTER_NAME" --region "$ERP_REGION" --host "$ERP_PG_HOST" \
@@ -152,6 +166,9 @@ CONSOLE_LINE="ConnectionStrings__ControlPlaneConsole=Host=$ERP_PG_HOST;Port=$ERP
 
 step "8. host settings"
 umask 077
+SETTINGS="$ERP_STATE"
+[ "$CONTROL_PLANE_ONLY" = no ] || SETTINGS="$ERP_STATE/release-$(cat "$HERE/VERSION")"
+mkdir -p "$SETTINGS"
 FILES_ROOT="${ERP_FILES_ROOT:-$ERP_STATE/files}"
 mkdir -p "$FILES_ROOT" "$ERP_STATE/backups" "$ERP_STATE/logs"
 common() {
@@ -186,7 +203,7 @@ EOF
   echo "ERP_BACKUP_KEY=$ERP_BACKUP_KEY"
   echo "Network__TrustedProxies=${ERP_TRUSTED_PROXIES:-}"
   echo "ASPNETCORE_URLS=${ERP_API_URLS:-http://127.0.0.1:5080}"
-} > "$ERP_STATE/api.env"
+} > "$SETTINGS/api.env"
 {
   common
   # R-578: the worker's own login (role cp_worker: reads customers and licences, writes licence states, licence events, usage readings,
@@ -195,20 +212,22 @@ EOF
   echo "ERP_CONTROL_PLANE=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_worker;Password=$ERP_CP_WORKER_PASSWORD"
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
   echo "Alerts__OperatorEmail=${ERP_OPERATOR_EMAIL:-}"
-} > "$ERP_STATE/worker.env"
+} > "$SETTINGS/worker.env"
 {
   echo "ERP_CONTROL_PLANE=$ERP_CONTROL_PLANE"
   echo "ERP_SECRETS_FILE=$ERP_SECRETS_FILE"
   echo "ERP_SECRETS_KEY=$ERP_SECRETS_KEY"
   echo "ERP_BACKUP_KEY=$ERP_BACKUP_KEY"
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
+  echo "ERP_PLATFORM_ADMIN_EMAIL=$ERP_PLATFORM_ADMIN_EMAIL" # `migrate` by hand asks for both
+  echo "ERP_PLATFORM_ADMIN_NAME=$ERP_PLATFORM_ADMIN_NAME"
   echo "Deployment__Mode=$DEPLOYMENT_MODE"
-} > "$ERP_STATE/migrator.env"
+} > "$SETTINGS/migrator.env"
 # Values are single-quoted: a connection string holds ';', and a shell that sources the file must read '$' or '`' in a password literally, as systemd
 # does (finding 11). A value holding a single quote is refused.
 for f in api worker migrator; do
-  if grep -q "^[A-Za-z_][A-Za-z0-9_]*=.*'" "$ERP_STATE/$f.env"; then fail "a setting of $f.env holds a single quote; choose another value"; fi
-  sed -i -E "s/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\\1='\\2'/" "$ERP_STATE/$f.env"
+  if grep -q "^[A-Za-z_][A-Za-z0-9_]*=.*'" "$SETTINGS/$f.env"; then fail "a setting of $f.env holds a single quote; choose another value"; fi
+  sed -i -E "s/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\\1='\\2'/" "$SETTINGS/$f.env"
 done
 umask 022
 
@@ -219,25 +238,26 @@ if [ "$(id -u)" = 0 ]; then
 else
   SERVICE_USER="$(id -un)" # not root: the hosts run as the user who installs
 fi
-echo "   written: $ERP_STATE/api.env, worker.env, migrator.env (mode 600, owner $SERVICE_USER; they hold secrets)"
+echo "   written: $SETTINGS/api.env, worker.env, migrator.env (mode 600, owner $SERVICE_USER; they hold secrets)"
 for unit in erp-api erp-worker; do
-  sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$ERP_STATE|g" -e "s|@USER@|$SERVICE_USER|g" "$HERE/deploy/systemd/$unit.service" > "$ERP_STATE/$unit.service"
+  sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" "$HERE/deploy/systemd/$unit.service" > "$SETTINGS/$unit.service"
 done
-echo "   systemd units: $ERP_STATE/erp-api.service, erp-worker.service (run as $SERVICE_USER; copy to /etc/systemd/system and enable them)"
+echo "   systemd units: $SETTINGS/erp-api.service, erp-worker.service (run as $SERVICE_USER; copy to /etc/systemd/system and enable them)"
 
 if [ "$START" = "yes" ]; then
   step "9. start the hosts (as $SERVICE_USER)"
+  # As the systemd units start them: each host gets the settings of its own file and nothing else. This script's environment holds the database
+  # administrator's and the control-plane owner's passwords; a host must never inherit them.
+  run_host='set -a; . "$1"; set +a; cd "$2" && exec dotnet "$3"'
+  clean=(env -i "PATH=$PATH" "HOME=$ERP_STATE" "LANG=${LANG:-C.UTF-8}")
+  [ -z "${DOTNET_ROOT:-}" ] || clean+=("DOTNET_ROOT=$DOTNET_ROOT")
+  as_user=()
+  [ "$(id -u)" != 0 ] || as_user=(runuser -u "$SERVICE_USER" --)
   for host in api worker; do
     dll="Erp.Host.$( [ $host = api ] && echo Api || echo Worker ).dll"
-    if [ "$(id -u)" = 0 ]; then
-      (set -a; . "$ERP_STATE/$host.env"; set +a; cd "$HERE/$host"
-       nohup runuser -p -u "$SERVICE_USER" -- dotnet "$dll" > "$ERP_STATE/logs/$host.log" 2>&1 & echo $! > "$ERP_STATE/$host.pid")
-    else
-      (set -a; . "$ERP_STATE/$host.env"; set +a; cd "$HERE/$host"
-       nohup dotnet "$dll" > "$ERP_STATE/logs/$host.log" 2>&1 & echo $! > "$ERP_STATE/$host.pid")
-    fi
+    (nohup "${clean[@]}" "${as_user[@]}" bash -c "$run_host" host "$SETTINGS/$host.env" "$HERE/$host" "$dll" > "$ERP_STATE/logs/$host.log" 2>&1 & echo $! > "$ERP_STATE/$host.pid")
   done
-  URL="$(set -a; . "$ERP_STATE/api.env"; echo "${ASPNETCORE_URLS%%;*}")"
+  URL="$(set -a; . "$SETTINGS/api.env"; echo "${ASPNETCORE_URLS%%;*}")"
   for _ in $(seq 1 60); do
     if curl -fsS -o /dev/null "$URL/health" 2>/dev/null; then break; fi; sleep 1
   done
@@ -248,7 +268,7 @@ if [ "$START" = "yes" ]; then
 fi
 
 step "next: activate the first platform admin (a person: password and authenticator app)"
-echo "   (set -a; . $ERP_STATE/migrator.env; set +a; dotnet $HERE/migrator/Erp.Host.Migrator.dll platform admin-link --email $ERP_PLATFORM_ADMIN_EMAIL --host $ERP_CONSOLE_HOST)"
+echo "   (set -a; . $SETTINGS/migrator.env; set +a; dotnet $HERE/migrator/Erp.Host.Migrator.dll platform admin-link --email $ERP_PLATFORM_ADMIN_EMAIL --host $ERP_CONSOLE_HOST)"
 if [ "$PROFILE" = "onprem" ]; then
   echo "   then the admin invites a person with the provisioning role in the console (the admin role may not create customers; the link is e-mailed),"
   echo "   and that person provisions the customer: entitlement draft and sign (vendor), tenant provision ... --as <their e-mail> --otp <authenticator code>"
