@@ -96,12 +96,24 @@ test('FR-HRM-PAY-02 to PAY-07 FR-XM-32 from a component to a calculated run: set
   await list.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(/waits for another person to approve it/)).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Change the components' })).toHaveCount(0); // a second change would drop the one that waits (review M4)
   await approve(second.page, STAFF, [BASIC, HOUSE]);
   await page.reload();
   await expect(page.getByRole('table')).toContainText(HOUSE);
   await expect(page.getByText(/waits for another person/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Change the components' })).toBeVisible();
+  await typeDate(page.getByRole('main'), /Show the list as of/, '2019-03-31'); // the year is typed digit by digit: no half-typed day is asked for (review M5; noProblems below)
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await typeDate(page.getByRole('main'), /Show the list as of/, seed.start);
+  await expect(page.getByRole('table')).toContainText(HOUSE);
 
-  // 3. The salary, on the employee's page; the maker cannot approve it.
+  // 3. The step after a hire has an address of its own, which a reload keeps (review M1); it may be left for later. Then the salary, on the employee's page; the maker cannot approve it.
+  await page.goto(`/people/employees/new/salary/${seed.employment}`);
+  await expect(page.getByRole('heading', { name: 'Give the new employee a salary' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Give a salary' })).toBeVisible();
+  await accessible(page, 'salary step after a hire');
+  await page.getByRole('button', { name: 'Later' }).click();
+  await expect(page).toHaveURL(new RegExp(`/people/employees/${seed.employment}$`));
   await page.goto(`/people/employees/${seed.employment}`);
   await page.getByRole('tab', { name: 'Salary', exact: true }).click();
   await page.getByRole('button', { name: 'Give a salary' }).click();

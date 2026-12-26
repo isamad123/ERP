@@ -18,6 +18,7 @@ import './employees.css';
 
 const api: EngineApi = { send: sendText };
 const Hire = lazy(() => import('./employee-hire'));
+const SalaryStep = lazy(() => import('../payroll/salary-hire'));
 const Profile = lazy(() => import('./employee-profile'));
 const Lazy = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<div className="erp-page"><Skeleton /></div>}>{children}</Suspense>;
 
@@ -27,6 +28,7 @@ export default function EmployeesScreen() {
       <Routes>
         <Route index element={<EmployeeList />} />
         <Route path="new" element={<Lazy><Hire /></Lazy>} />
+        <Route path="new/salary/:id" element={<Lazy><SalaryStep /></Lazy>} />
         <Route path=":id" element={<Lazy><Profile /></Lazy>} />
       </Routes>
     </EngineProvider>

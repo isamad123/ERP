@@ -184,5 +184,10 @@
   "sal.in.cancel.title": "Cancel this input?",
   "sal.in.cancel.body": "The input of {who} will not be paid or deducted. It stays in the list as cancelled.",
   "sal.in.cancelled": "The input is cancelled.",
-  "sal.in.keep": "Keep it"
+  "sal.in.keep": "Keep it",
+  "sal.need.one": "Give at least one value. The others may stay empty: they take the structure's default.",
+  "sal.str.until": "Already ends on {day}. If you change nothing here, it still does.",
+  "sal.give.locked": "Payroll has already locked the months until {day} without this employee. This salary pays nothing for them, and payroll does not work it out later. Pay those months with one-time inputs.",
+  "sal.give.without": "Also in this salary, without a value here: {codes}. Payroll works them out, or they are entered for each period.",
+  "sal.in.either": "Give an amount or units, not both."
 }

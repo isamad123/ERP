@@ -6,14 +6,18 @@ import type { Method, SalaryRow, StructureLine, VersionRow } from '../../api/sal
 const western = (text: string) => text.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/٬/g, ',').replace(/٫/g, '.');
 
 /**
- * The exact decimal text of what was typed, or null when it is not a plain number of at most four decimals. Thousands may be separated in the international or the lakh way (1,50,000); anything
- * else with a comma ("1,5") is refused, never guessed.
+ * The exact decimal text of what was typed, or null when it is not a plain number of at most four decimals. Thousands may be separated in the international (1,250,000) or the lakh way (12,50,000);
+ * anything else with a comma ("1,5") is refused, never guessed, as in a file of the import centre.
  */
 export function decimalText(typed: string): string | null {
   const text = western(typed).trim();
   if (/^\d{1,15}(\.\d{1,4})?$/.test(text)) return text;
-  return /^\d{1,3}(,\d{2,3})*,\d{3}(\.\d{1,4})?$/.test(text) && text.length <= 24 ? text.replace(/,/g, '') : null;
+  const plain = text.replace(/,/g, '');
+  return /^(\d{1,3}(,\d{3})*|\d{1,2}(,\d{2})*),\d{3}(\.\d{1,4})?$/.test(text) && /^\d{1,15}(\.|$)/.test(plain) ? plain : null;
 }
+
+/** Whether a day is complete: while a year is being typed the field gives the years 2, 20 and 202 first (review M5). */
+export const isDay = (iso: string) => iso >= '1900-01-01' && iso < '2200-01-01';
 
 export type ValueField = 'amount' | 'percent';
 

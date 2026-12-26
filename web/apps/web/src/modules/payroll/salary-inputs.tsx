@@ -5,10 +5,10 @@ import { useNavigate } from 'react-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, PageHeader, ScrollRegion, SelectField, StatusChip, TextField, useToast, type Option, type Status } from '@erp/ui';
-import { useText } from '@erp/i18n';
+import { useLocaleSettings, useText } from '@erp/i18n';
 import { payApi, type CalendarPeriod } from '../../api/pay';
 import { salaryApi, type InputRow, type PersonOf } from '../../api/salary';
-import { useShell } from '../../shell/context';
+import { companyName, useShell } from '../../shell/context';
 import { EmployeePicker } from '../hr/employee-pickers';
 import { decimalText } from './salary-model';
 import { ChangeDialog, CONFIDENTIAL, LoadProblem, Loading, SALARY_KEY, useCode, useSalaryRefusal, useShown, useTodayIso } from './salary-parts';
@@ -18,7 +18,8 @@ const ALL = 'all';
 
 export default function InputsScreen() {
   const { t } = useText();
-  const { can, writable } = useShell();
+  const { locale } = useLocaleSettings();
+  const { me, can, writable } = useShell();
   const navigate = useNavigate();
   const shown = useShown();
   const today = useTodayIso();
@@ -28,6 +29,9 @@ export default function InputsScreen() {
   const [status, setStatus] = useState(ALL);
   const [adding, setAdding] = useState(false);
   const groups = useQuery({ queryKey: ['hrm', 'pay', 'groups'], queryFn: () => payApi.groups(), retry: false });
+  // Two companies may both have a group MONTHLY: then each is named with its company (review L5).
+  const companies = new Set(groups.data?.items.map((g) => g.companyId));
+  const companyOf = (id: string | undefined) => { const c = me.companies.find((x) => x.id === id); return c ? companyName(c, locale) : ''; };
   const group = groups.data?.items.find((g) => g.id === groupId) ?? groups.data?.items.find((g) => g.isActive) ?? null;
   const calendar = useQuery({ queryKey: ['hrm', 'pay', 'calendar', group?.id, null], queryFn: () => payApi.calendar(group?.id ?? null, null), enabled: group !== null, retry: false });
   const periods = calendar.data?.items ?? [];
@@ -47,7 +51,7 @@ export default function InputsScreen() {
         <>
           {mayAdd && can('itg.imports.manage') && <p className="erp-muted">{t('sal.in.import.help')}</p>}
           <div className="erp-row erp-wrap">
-            <SelectField label={t('sal.in.group')} options={(groups.data?.items ?? []).map((g) => ({ id: g.id, label: g.code }))} value={group?.id ?? null} onChange={(id) => { setGroupId(id); setPeriodId(null); }} />
+            <SelectField label={t('sal.in.group')} options={(groups.data?.items ?? []).map((g) => ({ id: g.id, label: companies.size > 1 ? `${g.code} · ${companyOf(g.companyId)}` : g.code }))} value={group?.id ?? null} onChange={(id) => { setGroupId(id); setPeriodId(null); }} />
             <SelectField label={t('sal.in.period')} options={periods.map((p) => ({ id: p.id, label: span(p) }))} value={period?.id ?? null} onChange={setPeriodId} />
             <SelectField label={t('sal.in.status')} options={[ALL, 'pending', 'consumed', 'cancelled'].map((s) => ({ id: s, label: t(`sal.status.${s as 'all'}`) }))} value={status} onChange={setStatus} />
           </div>
@@ -160,9 +164,10 @@ function AddDialog({ period, span, onClose }: { period: CalendarPeriod; span: st
   });
   const bad = (x: string) => x.trim() !== '' && decimalText(x) === null;
   const neither = amount.trim() === '' && units.trim() === '';
+  const both = amount.trim() !== '' && units.trim() !== '';
   return (
     <ChangeDialog title={t('sal.in.add')} action={t('sal.save')} help={t('sal.in.add.help', { period: span })} onClose={onClose}
-      ready={() => { setTried(true); return who !== null && componentId !== null && !neither && !bad(amount) && !bad(units); }}
+      ready={() => { setTried(true); return who !== null && componentId !== null && !neither && !both && !bad(amount) && !bad(units); }}
       send={() => salaryApi.addInput({
         employmentId: who?.id ?? '', payPeriodId: period.id, componentId: componentId ?? '', sourceType: source as 'manual' | 'bonus',
         ...(amount.trim() ? { amount: decimalText(amount) ?? '' } : {}), ...(units.trim() ? { units: decimalText(units) ?? '' } : {}),
@@ -172,7 +177,7 @@ function AddDialog({ period, span, onClose }: { period: CalendarPeriod; span: st
       <SelectField label={t('sal.col.component')} isRequired options={choices.map((c) => ({ id: c.id, label: c.code }))} value={componentId} onChange={setComponentId} error={tried && componentId === null ? t('sal.need.choice') : null}
         help={t(versions.isSuccess && components.isSuccess && choices.length === 0 ? 'sal.in.noComponents' : 'sal.in.component.help')} />
       <TextField label={t('sal.col.amount')} autoComplete="off" maxLength={24} value={amount} onChange={setAmount} error={tried && (bad(amount) || neither) ? t(neither ? 'sal.in.need' : 'sal.need.number') : null} />
-      <TextField label={t('sal.col.units')} autoComplete="off" maxLength={24} value={units} onChange={setUnits} help={t('sal.in.units.help')} error={tried && bad(units) ? t('sal.need.number') : null} />
+      <TextField label={t('sal.col.units')} autoComplete="off" maxLength={24} value={units} onChange={setUnits} help={t('sal.in.units.help')} error={tried && (bad(units) || both) ? t(both ? 'sal.in.either' : 'sal.need.number') : null} />
       <SelectField label={t('sal.in.source')} options={['manual', 'bonus'].map((s) => ({ id: s, label: code('source', s) }))} value={source} onChange={setSource} />
     </ChangeDialog>
   );

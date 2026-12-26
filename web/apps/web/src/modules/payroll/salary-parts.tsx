@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { parseDate } from '@internationalized/date';
 import { useMutation } from '@tanstack/react-query';
 import { Banner, Button, DateField, Dialog, ErrorPanel, SelectField, Skeleton } from '@erp/ui';
-import { formatDate, formatDecimal, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { currencyDecimals, formatDate, formatDecimal, formatMoney, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { nameIn } from '@erp/engine';
 import { ApiProblem } from '../../api/client';
 import type { Names } from '../../api/salary';
@@ -22,10 +22,13 @@ export const CONFIDENTIAL = { gcTime: 0, staleTime: Infinity, retry: false, refe
 export function useShown() {
   const { locale, timeZone, numbers } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
+  const decimal = (value: string) => formatDecimal(value.includes('.') ? value.replace(/\.?0+$/, '') : value, numbers);
   return {
     day: (iso: string | null | undefined) => (iso ? formatDate(`${iso.slice(0, 10)}T12:00:00Z`, lang, timeZone, numbers) : ''),
-    money: (value: string, currency: string) => formatMoney(value, currency, lang, numbers),
-    decimal: (value: string) => formatDecimal(value.includes('.') ? value.replace(/\.?0+$/, '') : value, numbers),
+    // Every digit that is kept is shown: 1,250.5075 is not 1,250.51 (review L3).
+    money: (value: string, currency: string) => ((value.includes('.') ? value.replace(/0+$/, '').split('.')[1] ?? '' : '').length > currencyDecimals(currency)
+      ? isolate(lang === 'ur' ? `${decimal(value)} ${currency}` : `${currency} ${decimal(value)}`) : formatMoney(value, currency, lang, numbers)),
+    decimal,
     name: (names: Names) => nameIn(names, locale),
   };
 }

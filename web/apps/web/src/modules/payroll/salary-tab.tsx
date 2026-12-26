@@ -1,9 +1,9 @@
-// The Salary tab of the employee's page and the salary step after a hire (slice S1.86 items 3 and 4; FR-HRM-PAY-04, -06, GHR-06, FR-XM-32): the salary in force, every earlier and later one with its day,
+// The Salary tab of the employee's page, also shown by the salary step after a hire (slice S1.86 items 3 and 4; FR-HRM-PAY-04, -06, GHR-06, FR-XM-32): the salary in force, every earlier and later one with its day,
 // reason and values, a change that waits for a second person, and the action to give or change it. Amounts show only when the server sends them and the action only when the server says this person may
 // change this employee's salary. Every read is written to the access log by the server, so the page never reads again by itself.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Banner, Button, EmptyState, PageHeader, ScrollRegion, StatusChip } from '@erp/ui';
+import { Banner, Button, EmptyState, ScrollRegion, StatusChip } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { salaryApi, type SalaryLine, type SalaryRow } from '../../api/salary';
 import { useShell } from '../../shell/context';
@@ -29,7 +29,7 @@ export default function SalaryPanel({ employmentId, companyId, startOn, onSaved 
     <div className="erp-stack">
       <h2 className="erp-emp-h3">{t('sal.tab')}</h2>
       {a.pending > 0 && <Banner tone="info" title={t('sal.waiting')}>{t('sal.waiting.salary')}</Banner>}
-      {a.mayChange && writable && can('hrm.salary_structures.read', companyId) && <div><Button variant="primary" onPress={() => setGiving(true)}>{t(latest ? 'sal.give.change' : 'sal.give.first')}</Button></div>}
+      {a.mayChange && a.pending === 0 && writable && can('hrm.salary_structures.read', companyId) && <div><Button variant="primary" onPress={() => setGiving(true)}>{t(latest ? 'sal.give.change' : 'sal.give.first')}</Button></div>}
       {a.history.length === 0 ? <EmptyState title={t('sal.none')} /> : a.current === null && <Banner tone="info">{t('sal.none.now')}</Banner>}
       {[...a.history].reverse().map((r) => (
         <section key={r.id} className="erp-card erp-stack erp-sal-card" aria-labelledby={`erp-sal-${r.id}`}>
@@ -44,7 +44,7 @@ export default function SalaryPanel({ employmentId, companyId, startOn, onSaved 
           <Values row={r} label={t('sal.values', { day: shown.day(r.validFrom) })} />
         </section>
       ))}
-      {giving && <SalaryDialog employmentId={employmentId} companyId={companyId} inForce={latest} {...(startOn && !latest ? { startOn } : {})} onClose={() => setGiving(false)} onSaved={() => { setGiving(false); onSaved?.(); }} />}
+      {giving && <SalaryDialog employmentId={employmentId} companyId={companyId} inForce={latest} lockedUntil={a.lockedUntil ?? null} {...(startOn && !latest ? { startOn } : {})} onClose={() => setGiving(false)} onSaved={() => { setGiving(false); onSaved?.(); }} />}
     </div>
   );
 }
@@ -62,16 +62,5 @@ function Values({ row, label }: { row: SalaryRow; label: string }) {
         <tbody>{row.lines.map((l) => <tr key={l.id}><th scope="row"><bdi className="erp-code">{l.componentCode}</bdi></th><td>{code('kind', l.kind)}</td><td className="erp-run-num">{value(l)}</td></tr>)}</tbody>
       </table>
     </ScrollRegion>
-  );
-}
-
-/** After a hire (item 4): the employee is saved already; the salary is a call of its own and may be left for later. */
-export function SalaryAfterHire({ employmentId, companyId, joiningDate, onDone }: { employmentId: string; companyId: string; joiningDate: string; onDone: () => void }) {
-  const { t } = useText();
-  return (
-    <div className="erp-page erp-stack">
-      <PageHeader title={t('sal.hire.title')} description={t('sal.hire.help')} actions={<Button variant="secondary" onPress={onDone}>{t('sal.hire.later')}</Button>} />
-      <SalaryPanel employmentId={employmentId} companyId={companyId} startOn={joiningDate} onSaved={onDone} />
-    </div>
   );
 }

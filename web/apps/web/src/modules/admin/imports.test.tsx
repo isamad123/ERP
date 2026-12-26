@@ -7,7 +7,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { I18nRoot } from '@erp/i18n';
+import { I18nRoot, serverTextsReady } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
 import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
@@ -150,6 +150,16 @@ describe('FR-KRN-INT-03 validation summary, problems and commit', () => {
     expect((screen.getByRole('button', { name: 'Save the records' }) as HTMLButtonElement).disabled).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Download the error file' }));
     await waitFor(() => expect(calls.some((c) => c.endsWith('/errors.csv'))).toBe(true));
+  });
+
+  it('S1.86 review M6 FR-KRN-INT-03 says the problem of a row in words, a module\'s own refusals too', async () => {
+    await serverTextsReady;
+    serve((path) => (path === '/api/itg/imports/batches/b1' ? json(batch())
+      : path === '/api/itg/imports/batches/b1/errors' ? json({ items: [{ rowNo: 7, field: 'employee_no', message: 'errors.hrm.pay.input.own_pay', phase: 'validate' }, { rowNo: 8, field: 'amount', message: 'errors.import.number_ambiguous', phase: 'validate' }], next: null }) : undefined));
+    show('/admin/imports/batches/b1');
+    expect(await screen.findByText('You cannot enter inputs to your own pay.')).toBeTruthy();
+    expect(screen.getByText(/can be read in two ways/)).toBeTruthy();
+    expect(screen.queryByText(/errors\./)).toBeNull();
   });
 
   it('keeps commit off until the file is checked, then commits only after a good validation', async () => {

@@ -1,7 +1,7 @@
 // The hire form (slice S1.21a Build items 2 and 3; FR-HRM-EMP-02, -04, -07, -18, FR-ADM-UXA-05, GHR-02): six steps, a draft kept on the server every few seconds and when a step is left, so closing the browser
 // loses nothing (the draft is the owner's alone and is deleted when the hire is done). A refused hire says why in the server's words: a duplicate identifier names the person only when the server
 // allows it; a possible duplicate (same name and birth date) offers "same person" (hire as an existing person) or "different person" (hire and send the pair to HR's review queue).
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
@@ -16,8 +16,7 @@ import { DRAFTS_KEY, EMPLOYEES_PATH } from './employees-common';
 import './employees-messages';
 import './employees.css';
 
-// S1.86 (FR-HRM-PAY-04): after the hire is saved, a person who may give salaries is offered the salary; it is a call of its own, so the hire never fails because of it.
-const SalaryAfterHire = lazy(() => import('../payroll/salary-tab').then((m) => ({ default: m.SalaryAfterHire })));
+// S1.86 (FR-HRM-PAY-04): after the hire is saved, a person who may give salaries goes to the salary step, an address of its own (it survives a reload and needs no draft, review M1).
 const SALARY_RIGHTS = ['hrm.pay.compensation.read', 'hrm.compensation_assignments.create', 'hrm.compensation_lines.create', 'hrm.salary_structures.read'];
 
 const AUTOSAVE_MS = 4000;
@@ -45,7 +44,6 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
   const toast = useToast();
   const queryClient = useQueryClient();
   const { can, capabilities } = useShell();
-  const [hired, setHired] = useState<string | null>(null);
   const [form, setForm] = useState<HireForm>(initial);
   const [own, setOwn] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<ApiProblem | null>(null);
@@ -108,12 +106,13 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
       dirty.current = false;
       toast.success(t('emp.hire.done'));
       if (bankFailed) toast.error(t('emp.hire.bankFailed'));
-      await queryClient.invalidateQueries({ queryKey: ['hrm', 'employees'] });
-      await queryClient.invalidateQueries({ queryKey: DRAFTS_KEY });
       const payroll = id !== '' && capabilities.features.includes('hrm.payroll');
-      if (payroll && SALARY_RIGHTS.every((p) => can(p, form.companyId))) { setHired(id); return; }
-      if (payroll) toast.info(t('emp.hire.salaryLater'));
-      void navigate(id ? `${EMPLOYEES_PATH}/${id}` : EMPLOYEES_PATH);
+      const salary = payroll && SALARY_RIGHTS.every((p) => can(p, form.companyId));
+      if (payroll && !salary) toast.info(t('emp.hire.salaryLater'));
+      // Away from the form first: the draft is gone, and the form of a draft that is gone says so.
+      await navigate(salary ? `${EMPLOYEES_PATH}/new/salary/${id}` : id ? `${EMPLOYEES_PATH}/${id}` : EMPLOYEES_PATH, { replace: true });
+      void queryClient.invalidateQueries({ queryKey: ['hrm', 'employees'] });
+      void queryClient.invalidateQueries({ queryKey: DRAFTS_KEY });
     },
     onError: (e) => {
       const refused = e instanceof ApiProblem ? e : null;
@@ -140,14 +139,6 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
 
   const general = problem && problem.key !== POSSIBLE && problem.key !== IDENTIFIER && Object.keys(problem.fieldErrors).length === 0 ? (server(problem.key) ?? t('emp.error.generic')) : null;
   const savedText = useMemo(() => t(`emp.draft.${saved}` as MessageKey), [saved, t]);
-
-  if (hired) {
-    return (
-      <Suspense fallback={<div className="erp-page"><Skeleton /></div>}>
-        <SalaryAfterHire employmentId={hired} companyId={form.companyId} joiningDate={form.joiningDate} onDone={() => { void navigate(`${EMPLOYEES_PATH}/${hired}`); }} />
-      </Suspense>
-    );
-  }
 
   return (
     <div className="erp-page">

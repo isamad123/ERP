@@ -17,7 +17,7 @@ import './users.css';
 
 export function BatchPage() {
   const { id = '' } = useParams();
-  const { t } = useText();
+  const { t, server } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const { writable } = useShell();
   const nameOf = useNameOf();
@@ -127,7 +127,7 @@ export function BatchPage() {
                     <tr key={`${e.rowNo}-${e.field ?? ''}-${index}`}>
                       <th scope="row">{formatInteger(e.rowNo, numbers)}</th>
                       <td>{e.field ? <bdi className="erp-code">{e.field}</bdi> : <span className="erp-muted">{t('imp.errors.wholeRow')}</span>}</td>
-                      <td><bdi>{e.message}</bdi></td>
+                      <td><bdi>{server(e.message) ?? e.message}</bdi></td>
                     </tr>
                   ))}
                 </tbody>

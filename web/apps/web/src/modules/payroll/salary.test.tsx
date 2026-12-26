@@ -14,7 +14,8 @@ import { ShellValueProvider, type ShellValue } from '../../shell/context';
 import ComponentsScreen from './salary-components';
 import StructuresScreen from './salary-structures';
 import InputsScreen from './salary-inputs';
-import SalaryPanel, { SalaryAfterHire } from './salary-tab';
+import SalaryPanel from './salary-tab';
+import SalaryAfterHire from './salary-hire';
 
 /** The body as it was sent, digit by digit (a parsed number would hide a rounded one). */
 const raw: string[] = [];
@@ -120,9 +121,10 @@ describe('FR-HRM-PAY-02 FR-HRM-PAY-03 FR-HRM-PAY-05 pay components', () => {
 describe('FR-HRM-PAY-04 FR-XM-32 salary structures', () => {
   it('says that a change waits, sends the whole list with exact defaults and keeps the currency of the list', async () => {
     let pending = 0;
+    const usd = <T extends object>(c: T) => ({ ...c, currencyCode: 'USD' });
     api((m, u) => {
       if (m === 'PUT') { pending = 1; return json({ status: 'pending', requestId: 'r' }, 202); }
-      return u.includes('/salary-structures/s1/detail') ? json({ ...STRUCTURE, pending, components: STRUCTURE.components.map((c) => ({ ...c, currencyCode: 'USD' })) }) : null;
+      return u.includes('/salary-structures/s1/detail') ? json({ ...STRUCTURE, pending, components: STRUCTURE.components.map(usd), history: STRUCTURE.history.map(usd) }) : null;
     });
     open(<StructuresScreen />, shell(ALL), '/s1');
     await userEvent.click(await screen.findByRole('button', { name: 'Change the components' }));
@@ -148,6 +150,42 @@ describe('FR-HRM-PAY-04 FR-XM-32 salary structures', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
     expect(sent.find((c) => c.method === 'PUT')!.body).toMatchObject({ components: { items: [{ componentId: 'basic' }, { componentId: 'house', defaultAmount: null, defaultPercent: null }] } });
+  });
+
+  it('review M4: starts from the newest list whatever day is on show, keeps a component that starts later, and offers nothing while a change waits', async () => {
+    const later = line('bonus', { evaluationOrder: 30, validFrom: '2098-07-01' });
+    const ending = line('house', { evaluationOrder: 20, defaultPercent: 45, validTo: '2099-01-01' });
+    const list = { ...STRUCTURE, components: [STRUCTURE.components[0], ending], history: [STRUCTURE.history[0], ending, later, line('levy', { validTo: '2026-02-01' })] };
+    api((m, u) => (m === 'PUT' ? json(list) : u.includes('/salary-structures/s1/detail') ? json(list) : null));
+    open(<StructuresScreen />, shell(ALL), '/s1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Change the components' }));
+    const dialog = await screen.findByRole('dialog');
+    const names = () => within(dialog).getAllByRole('group').map((g) => g.querySelector('legend')?.textContent).filter(Boolean);
+    expect(names()).toEqual(['BASIC', 'HOUSE', 'BONUS']); // not the one that has ended
+    expect(within(dialog).getByText(/Already ends on 1 January 2099/)).toBeTruthy();
+    await typeDate(dialog, /Applies from/, '2099-09-01');
+    expect(names()).toEqual(['BASIC', 'BONUS']); // it has ended by then
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
+    expect((sent.find((c) => c.method === 'PUT')!.body as { components: { items: { componentId: string }[] } }).components.items.map((i) => i.componentId)).toEqual(['basic', 'bonus']);
+    cleanup();
+    api((_m, u) => (u.includes('/salary-structures/s1/detail') ? json({ ...list, pending: 1 }) : null));
+    open(<StructuresScreen />, shell(ALL), '/s1');
+    expect(await screen.findByText(/waits for another person to approve it/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Change the components' })).toBeNull();
+  });
+
+  it('review M5: another day can be typed: the field stays, and the server is asked for whole years only', async () => {
+    api();
+    open(<StructuresScreen />, shell(ALL), '/s1');
+    const group = await screen.findByRole('group', { name: /Show the list as of/ });
+    const year = within(group).getAllByRole('spinbutton').find((x) => x.getAttribute('data-type') === 'year')!;
+    year.focus();
+    await userEvent.keyboard('2027');
+    expect(year.isConnected).toBe(true);
+    expect(year.textContent).toBe('2027');
+    await vi.waitFor(() => expect(sent.some((c) => c.url.includes('asOf=2027-12-26'))).toBe(true));
+    expect(sent.filter((c) => /asOf=0/.test(c.url))).toEqual([]);
   });
 
   it('GHR-06 hides defaults the server did not send, and sends nothing for them', async () => {
@@ -198,17 +236,49 @@ describe('FR-HRM-PAY-06 GHR-06 the salary of an employee', () => {
     expect(await screen.findAllByText('Not shown to you')).toHaveLength(2);
   });
 
-  it('after a hire the joining date is filled in, and "Later" leaves without a salary', async () => {
-    const done = vi.fn();
-    api();
-    show(<SalaryAfterHire employmentId="emp1" companyId={COMPANY} joiningDate="2026-12-15" onDone={done} />, shell(ALL));
+  it('review M1: the step after a hire has an address of its own, fills in the joining date, and "Later" leaves for the employee without a salary', async () => {
+    api((_m, u) => (u.endsWith('/employments/emp1') ? json({ id: 'emp1', companyId: COMPANY, personId: 'p', joiningDate: '2026-12-15' }) : null));
+    const router = createMemoryRouter([{ path: '/people/employees/new/salary/:id', element: <SalaryAfterHire /> }, { path: '/people/employees/:id', element: <p>the profile</p> }], { initialEntries: ['/people/employees/new/salary/emp1'] });
+    render(
+      <I18nRoot locale="en"><ToastProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ShellValueProvider value={shell(ALL)}><RouterProvider router={router} /></ShellValueProvider>
+      </QueryClientProvider></ToastProvider></I18nRoot>,
+    );
     await userEvent.click(await screen.findByRole('button', { name: 'Give a salary' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(within(dialog).getByRole('group', { name: /Applies from/ })).getAllByRole('spinbutton').map((x) => x.textContent).join('')).toMatch(/15/);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await userEvent.click(screen.getByRole('button', { name: 'Later' }));
-    expect(done).toHaveBeenCalledOnce();
+    expect(await screen.findByText('the profile')).toBeTruthy();
     expect(posts()).toEqual([]);
+  });
+
+  it('review M7: warns that a month payroll has locked without the employee will not be paid, for a first salary too', async () => {
+    api((_m, u) => (u.includes('/compensation') ? json(answerOf({ lockedUntil: '2026-11-30' })) : null));
+    show(<SalaryPanel employmentId="emp1" companyId={COMPANY} startOn="2026-11-01" />, shell(ALL));
+    await userEvent.click(await screen.findByRole('button', { name: 'Give a salary' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/already locked the months until 30 November 2026 without this employee/)).toBeTruthy();
+    await typeDate(dialog, /Applies from/, '2026-12-01');
+    expect(within(dialog).queryByText(/already locked/)).toBeNull();
+  });
+
+  it('review L1, L2, L3 and N1: at least one value, no second change while one waits, every digit shown, and what the salary pays without a value', async () => {
+    const all = [...STRUCTURE.components.map((c) => ({ ...c, isMandatory: false })), line('bonus', { evaluationOrder: 30 })];
+    api((_m, u) => (u.includes('/salary-structures/s1/detail') ? json({ ...STRUCTURE, components: all, history: all }) : null));
+    show(<SalaryPanel employmentId="emp1" companyId={COMPANY} startOn="2026-12-01" />, shell(ALL));
+    await userEvent.click(await screen.findByRole('button', { name: 'Give a salary' }));
+    const dialog = await screen.findByRole('dialog');
+    await pick(dialog, /Salary structure/, /STAFF/);
+    expect(await within(dialog).findByText(/without a value here: BONUS/)).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText(/Give at least one value/)).toBeTruthy();
+    expect(posts()).toEqual([]);
+    cleanup();
+    api((_m, u) => (u.includes('/compensation') ? json(answerOf({ current: { ...SALARY, grossAmount: 1250.5075 }, history: [{ ...SALARY, grossAmount: 1250.5075 }], pending: 1 })) : null));
+    show(<SalaryPanel employmentId="emp1" companyId={COMPANY} />, shell(ALL));
+    expect(await screen.findByText(/1,250\.5075/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /salary/i })).toBeNull();
   });
 });
 
@@ -232,6 +302,20 @@ describe('FR-HRM-PAY-07 FR-XM-32 one-time pay inputs', () => {
     await vi.waitFor(() => expect(posts()).toHaveLength(1));
     expect(raw.at(-1)).toBe('{"items":[{"employmentId":"emp1","payPeriodId":"p1","componentId":"bonus","sourceType":"manual","amount":150000.1234}]}');
     expect((await within(dialog).findByRole('alert')).textContent).toMatch(/your own pay/i);
+  });
+
+  it('review L4 and L5: an amount or units, never both; groups of several companies are named with their company', async () => {
+    const other = '00000000-0000-7000-8000-000000000002';
+    api((_m, u) => (u.includes('/pay-groups') ? json({ items: [COMPANY, other].map((companyId, i) => ({ id: `g${i + 1}`, companyId, code: 'M', nameI18n: { en: 'Monthly' }, frequency: 'monthly', isActive: true })) }) : null));
+    show(<InputsScreen />, shell(ALL));
+    expect(await screen.findByRole('button', { name: /M · .*Pay group/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Add an input' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Amount' }), '10');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Units/ }), '2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Give an amount or units, not both.')).toBeTruthy();
+    expect(posts()).toEqual([]);
   });
 
   it('cancels only after asking, and only an input no run has used', async () => {
