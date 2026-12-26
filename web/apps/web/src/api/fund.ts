@@ -12,6 +12,8 @@ export const LIABILITY_KINDS = ['gratuity', 'leave_encashment'] as const;
 export interface FundAccount {
   id: string; companyId: string; employmentId: string; employeeNo: string | null; name: string | null; schemeCode: string; openedOn: string; closedOn: string | null;
   currencyCode: string; status: 'active' | 'closed'; rowVersion: number; balance?: number;
+  /** Only for an open account of somebody who moved to another company: why it has not gone along yet (S1.83f). */
+  transfer?: string;
 }
 export interface FundEntryRow { id: string; date: string; kind: string; amount: number | null; reference: string | null }
 export interface FundStatement {

@@ -56,7 +56,7 @@ export default function FundScreen() {
                 {accounts.data.accounts.map((a) => (
                   <tr key={a.id}>
                     <th scope="row">{a.employeeNo}<span className="erp-muted"> · {a.name}</span></th>
-                    <td>{a.schemeCode}</td><td>{shown.day(a.openedOn)}</td><td>{t(`fnd.status.${a.status}` as MessageKey)}</td>
+                    <td>{a.schemeCode}</td><td>{shown.day(a.openedOn)}</td><td>{t(`fnd.status.${a.status}` as MessageKey)}{a.transfer && <p className="erp-muted">{t(`fnd.transfer.${a.transfer}` as MessageKey)}</p>}</td>
                     <td>{a.balance === undefined ? t('fnd.hiddenShort') : shown.money(a.balance, a.currencyCode)}</td>
                     <td>
                       <div className="erp-row">
