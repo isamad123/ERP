@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDownloadFailure } from './downloads.mjs';
 import { BACKGROUND, mergedManifestProblems, permissionSourceProblems, transferProblems } from './permissions.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,6 +78,11 @@ if (process.argv[2] === '--self-test') {
     [closed, rules.replace(/<device-transfer>.*<\/device-transfer>/, '')], [closed, rules.replace('<exclude domain="database" path="." />', '')], [closed, rules.replace('</device-transfer>', '<include domain="file" path="." /></device-transfer>')]]) {
     if (transferProblems(m, r).length !== 1) failures.push(`weaker backup rules were not caught once: ${m} ${r}`);
   }
+  // R-2204: the phone build is tried again after a failed download only
+  for (const text of ["Plugin [id: 'x', version: '1.0.0'] was not found in any of the following sources:", "Could not GET 'https://repo.example/x.pom'. Received status code 503 from server", 'Could not resolve com.example:x:1.0'])
+    if (!isDownloadFailure(text)) failures.push(`a failed download was not recognised: ${text}`);
+  for (const text of ["Execution failed for task ':app:compileReleaseKotlin'. Compilation error. See log for more details", ''])
+    if (isDownloadFailure(text)) failures.push(`a build error was taken for a failed download: ${text}`);
   if (failures.length) { console.error('gates self-test FAILED:\n  ' + failures.join('\n  ')); process.exit(1); }
   console.log('gates self-test passed');
 } else {
