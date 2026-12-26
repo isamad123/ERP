@@ -204,3 +204,12 @@ public sealed class CurrentDeviceSession
         StepUpAt = stepUpAt;
     }
 }
+
+/// <summary>
+/// Records in the customer's security events that one caller address reached the limit of a sign-in step (slice S1.76b, review L2): the step, the limit and the address, once per address,
+/// step and minute. Sign-in failures have their own events; the other steps and the refused requests have only this one.
+/// </summary>
+public interface ISignInLimitLog
+{
+    Task RecordAsync(string signInStep, int limit, string? address, CancellationToken cancellationToken);
+}

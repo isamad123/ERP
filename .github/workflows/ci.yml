@@ -179,6 +179,9 @@ jobs:
           python3 build/licence-gate.py | tee logs/licence-report.txt
           exit "${PIPESTATUS[0]}"
 
+      - name: The proxies the installer trusts (S1.76b, review M2 and L6)
+        run: bash build/release/test/trusted-proxies-test.sh
+
       - name: Known vulnerabilities of the NuGet packages (S1.53b security review; fails on any advisory, direct or transitive)
         run: |
           set -o pipefail

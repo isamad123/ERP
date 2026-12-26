@@ -112,7 +112,7 @@ public static class IdentityEndpoints
         {
             await s.RequestPasswordResetAsync(body.Login, ct).ConfigureAwait(false);
             return Results.Accepted(); // the same answer whether or not the account exists
-        }));
+        }).WithMetadata(new EveryCallCountsMetadata()));
         Anonymous(auth.MapPost("/password/reset", async (ResetPasswordRequest body, IIdentityEmailService s, CancellationToken ct) =>
         {
             try

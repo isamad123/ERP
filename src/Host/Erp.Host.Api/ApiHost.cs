@@ -369,8 +369,12 @@ public static partial class ApiHost
             PerAddressPerMinute = config.GetValue("Platform:EndpointLookup:PerAddressPerMinute", 10),
             PerMinute = config.GetValue("Platform:EndpointLookup:PerMinute", 600),
         });
-        services.AddSingleton<Erp.Kernel.Domain.Identity.FailedSignInCounters>(); // S1.76b (R-574, R-1801)
-        services.AddSingleton(new Erp.Kernel.Api.Identity.SignInThrottleOptions { FailuresPerAddressPerMinute = config.GetValue("SignIn:FailuresPerAddressPerMinute", 60) });
+        services.AddSingleton(new Erp.Kernel.Domain.Identity.FailedSignInCounters(TimeProvider.System)); // S1.76b (R-574, R-1801)
+        services.AddSingleton(new Erp.Kernel.Api.Identity.SignInThrottleOptions
+        {
+            FailuresPerAddressPerMinute = config.GetValue("SignIn:FailuresPerAddressPerMinute", 60),
+            PasswordLinksPerAddressPerMinute = config.GetValue("SignIn:PasswordLinksPerAddressPerMinute", 20),
+        });
 
         // Slice S1.63b (Build item 10): support grants. The vendor asks and opens on the console; the customer decides on its own host; the gate checks the control
         // plane on every request under a grant (the sign-in login of the control plane reads and writes cp.support_grants only).
@@ -584,7 +588,9 @@ public static partial class ApiHost
             return;
         }
 
-        var options = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
+        // No fixed number of steps (review S1.76b M2): the header is followed from the end for as long as the sender of each step is a listed proxy, so a load balancer in front of the
+        // machine's own proxy works, and what a caller wrote into the header is never reached.
+        var options = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = null };
         options.KnownProxies.Clear();
         options.KnownIPNetworks.Clear();
         foreach (var entry in entries)

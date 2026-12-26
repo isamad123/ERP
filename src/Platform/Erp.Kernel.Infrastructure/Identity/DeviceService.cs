@@ -500,6 +500,7 @@ public static class DeviceRegistration
         services.TryAddScoped<IDeviceRequestChecker, DeviceRequestChecker>();
         services.TryAddScoped<IDeviceSessionGate, DeviceSessionGate>();
         services.TryAddScoped<ICurrentDevice, CurrentDevice>();
+        services.TryAddScoped<ISignInLimitLog, SignInLimitLog>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IHeldChangeHandler, DeviceTrustHandler>());
         return services;
     }

@@ -339,6 +339,29 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, await CallBehindAsync("10.9.9.9", "10.1.2.9")); // a forged header from anywhere else does not help
     }
 
+    [Theory]
+    [InlineData("10.0.0.5,127.0.0.1,::1", "10.1.2.9, 10.0.0.5", HttpStatusCode.NotFound)] // both listed: the real caller behind them
+    [InlineData("10.0.0.5,127.0.0.1,::1", "10.9.9.9, 10.0.0.5", HttpStatusCode.Forbidden)]
+    [InlineData("10.0.0.5,127.0.0.1,::1", "10.1.2.9, 10.9.9.9, 10.0.0.5", HttpStatusCode.Forbidden)] // what the caller wrote itself (the first entry) is never reached
+    [InlineData("127.0.0.1,::1", "10.1.2.9, 10.0.0.5", HttpStatusCode.Forbidden)] // the load balancer is not listed: its own address counts, for everybody (the runbook says to name it)
+    public async Task S176b_M2_FR_ADM_SEC_02_with_a_load_balancer_in_front_of_the_machines_own_proxy_the_real_callers_address_counts(string trusted, string forwarded, HttpStatusCode expected)
+    {
+        var made = await CreateAsync();
+        await using var behind = await fx.StartAppAsync(null, Ct, services =>
+        {
+            services.RemoveAll<IClock>();
+            services.AddSingleton<IClock>(_h.Clock);
+            services.AddTransient<IStartupFilter, TestRemoteAddressFilter>();
+        }, realAccess: true, settings: new Dictionary<string, string?> { ["Network:TrustedProxies"] = trusted });
+        using var client = TenancyFixture.Client(behind, TenancyFixture.HostOf(_h.Code));
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/hrm/attendance/devices/{Guid.NewGuid()}/push") { Content = new StringContent("""{"records":[]}""", Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Authorization", "ApiKey " + made.ApiKey);
+        request.Headers.Add("X-Test-Remote-Address", "127.0.0.1");
+        request.Headers.Add("X-Forwarded-For", forwarded);
+        using var response = await client.SendAsync(request, Ct);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     // ------------------------------------------------------------------ scopes (SEC-02)
 
     [Fact]

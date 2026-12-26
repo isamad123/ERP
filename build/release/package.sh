@@ -80,7 +80,7 @@ cp build/licence-allowlist.json "$STAGE/licences/licence-allowlist.json"
 
 # 4. Deployment files and the operator documents.
 mkdir -p "$STAGE/deploy" "$STAGE/docs/runbooks" "$STAGE/docs/release" "$STAGE/docs/security"
-cp build/release/install.sh build/release/smoke.sh "$STAGE/deploy/"
+cp build/release/install.sh build/release/smoke.sh build/release/trusted-proxies.sh "$STAGE/deploy/"
 cp -r build/release/profiles build/release/systemd build/release/containers "$STAGE/deploy/"
 cp docs/runbooks/*.md "$STAGE/docs/runbooks/"
 cp docs/release/*.md "$STAGE/docs/release/"

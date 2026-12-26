@@ -32,6 +32,8 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
     /// <summary>The limit of this host: the shipped one (asserted below) would only make the test slower.</summary>
     private const int Failures = 6;
 
+    private const int Links = 3;
+
     private readonly Capture _logs = new();
     private SignInThrottleOptions _shipped = null!;
     private IdentityHarness h = null!;
@@ -72,7 +74,7 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
             services.AddSingleton<ILoggerProvider>(_logs);
             _shipped = (SignInThrottleOptions)services.Single(d => d.ServiceType == typeof(SignInThrottleOptions)).ImplementationInstance!;
             services.RemoveAll<SignInThrottleOptions>();
-            services.AddSingleton(new SignInThrottleOptions { FailuresPerAddressPerMinute = Failures });
+            services.AddSingleton(new SignInThrottleOptions { FailuresPerAddressPerMinute = Failures, PasswordLinksPerAddressPerMinute = Links });
             services.Configure<LoggerFilterOptions>(o =>
             {
                 o.Rules.Clear();
@@ -241,6 +243,61 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((long)Failures, await h.CountAsync(C, "select count(*) from iam.login_attempts where outcome <> 'success' and ip_address = $1", Ct, IPAddress.Parse(Attacker)));
         h.Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(HttpStatusCode.OK, (await SignInAsync(C, phone.Login, phone.Install, address: Attacker)).Status);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-08")]
+    [Trait("Requirement", "FR-HRM-API-05")]
+    public async Task FR_HRM_MSEC_08_R_574_S176b_M1_guesses_sent_at_the_same_time_are_stopped_at_the_limit_and_an_office_signing_in_together_is_not()
+    {
+        const string Attacker = "203.0.113.17";
+        const string Office = "203.0.113.18";
+        var phone = await PhoneAsync(C);
+        h.Clock.Advance(TimeSpan.FromSeconds(60 - h.Clock.UtcNow.Second));
+
+        // Many times the limit at once, each against another name: exactly the limit is checked, and nothing else reaches a password check.
+        var guesses = await Task.WhenAll(Enumerable.Range(0, Failures * 8).Select(i => SignInAsync(C, "burst" + i, phone.Install, "Wrong-Pass-1", Attacker)));
+        Assert.Equal(Failures, guesses.Count(g => g.Status == HttpStatusCode.Unauthorized));
+        Assert.Equal(Failures * 7, guesses.Count(g => g.Status == HttpStatusCode.TooManyRequests));
+        Assert.Equal((long)Failures, await h.CountAsync(C, "select count(*) from iam.login_attempts where ip_address = $1", Ct, IPAddress.Parse(Attacker)));
+
+        // The people of an office share one address: more right passwords than the limit in the same moment, and everybody is in.
+        var (_, first, _) = await h.ActiveUserAsync(C, Ct);
+        var (_, second, _) = await h.ActiveUserAsync(C, Ct);
+        var office = await Task.WhenAll(Enumerable.Range(0, Failures * 3).Select(i => SendAsync(C, HttpMethod.Post, "/api/iam/auth/sign-in", new { login = i % 2 == 0 ? first : second, password = IdentityHarness.Password }, address: Office)));
+        Assert.All(office, o => Assert.True(o.Status == HttpStatusCode.OK, o.Body));
+
+        // The customer sees who it was: one security event with the address (review L2).
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from aud.security_events where event_type = 'iam.sign_in.limit_reached' and details->>'ip_address' = $1 and subject = '/api/iam/auth/sign-in' and severity = 'warning'", Ct, Attacker));
+        Assert.Equal(0L, await h.CountAsync(C, "select count(*) from aud.security_events where event_type = 'iam.sign_in.limit_reached' and details->>'ip_address' = $1", Ct, Office));
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-08")]
+    [Trait("Requirement", "FR-HRM-API-05")]
+    public async Task FR_HRM_MSEC_08_S176b_L1_requests_for_a_password_link_are_limited_by_a_number_of_their_own_although_they_always_answer_the_same()
+    {
+        const string Address = "203.0.113.27";
+        var phone = await PhoneAsync(C);
+        h.Clock.Advance(TimeSpan.FromSeconds(60 - h.Clock.UtcNow.Second));
+        Assert.Equal(20, _shipped.PasswordLinksPerAddressPerMinute); // on without any setting
+        Task<Reply> ForgotAsync(string login, string address) => SendAsync(C, HttpMethod.Post, "/api/iam/auth/password/forgot", new { login }, address: address);
+
+        for (var i = 0; i < Links; i++)
+        {
+            Assert.Equal(HttpStatusCode.Accepted, (await ForgotAsync("nobody" + i, Address)).Status);
+        }
+
+        // A known and an unknown name get the same refusal; other addresses and the sign-in of this one go on.
+        foreach (var login in new[] { phone.Login, "nobody" })
+        {
+            var stopped = await ForgotAsync(login, Address);
+            Assert.Equal(HttpStatusCode.TooManyRequests, stopped.Status);
+            Assert.Equal("60", stopped.RetryAfter);
+        }
+
+        Assert.Equal(HttpStatusCode.Accepted, (await ForgotAsync("nobody", "203.0.113.28")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(C, phone.Login, phone.Install, address: Address)).Status);
     }
 
     [Fact]

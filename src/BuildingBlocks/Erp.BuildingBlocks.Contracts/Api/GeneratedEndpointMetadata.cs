@@ -151,3 +151,9 @@ public sealed record WithheldClientAddressMetadata;
 /// and it fails in normal use (a refresh of a session that ended, a phone's wipe confirmation), so counting it could keep an office's people from signing in.
 /// </summary>
 public sealed record UncountedSignInMetadata;
+
+/// <summary>
+/// Marks an anonymous sign-in step that answers the same whether it did anything or not (the request for a password link), so no failure can be seen: every call counts, against a number
+/// of its own (review S1.76b L1).
+/// </summary>
+public sealed record EveryCallCountsMetadata;
