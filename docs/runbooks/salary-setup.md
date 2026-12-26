@@ -16,7 +16,7 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 3. **The employee's page, Salary tab:** "Give a salary". Choose the structure, the day and the reason, and fill in the values. An empty optional value means the structure's default. The second payroll manager sees the amounts and approves.
    Right after a hire the same form is offered to a person who may give salaries; "Later" leaves it for the tab.
 4. **Payroll, One-time pay inputs:** a bonus, an adjustment or a deduction for one period. The component must allow one-time amounts, or be "Entered for each period".
-5. **Payroll, Payroll runs:** start the run and calculate.
+5. **Payroll, Payroll runs:** start the run and calculate. The calculation locks the attendance and leave of the month. If days are not processed or exceptions are open, the page says how many and asks for a reason; the reason stays with the lock (**Time, Attendance periods**).
 
 ## Changing a salary
 "Change the salary" makes a new salary from a day; the earlier one stays as it was. The day must be later than the start of the latest one. For a day in a month that was already paid, payroll works out the difference and brings it into a later run.
