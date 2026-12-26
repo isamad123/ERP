@@ -20,12 +20,20 @@ public static class DeviceGate
     /// <summary>Revealing a statutory registration number in full (review S1.61a M1: personal, restricted, the same exposure as an account number).</summary>
     public const string RegistrationReveal = "hrm.registration.reveal";
 
-    /// <summary>Asks the kernel's device gate for <paramref name="functionCode"/> before the endpoint runs; a refusal is 403 with the gate's key.</summary>
-    public static RouteHandlerBuilder RequireDeviceGate(this RouteHandlerBuilder endpoint, string functionCode)
+    /// <summary>
+    /// Asks the kernel's device gate for <paramref name="functionCode"/> before the endpoint runs; a refusal is 403 with the gate's key. With <paramref name="when"/> only for the records it
+    /// names (a letter that shows a salary, S1.76b).
+    /// </summary>
+    public static RouteHandlerBuilder RequireDeviceGate(this RouteHandlerBuilder endpoint, string functionCode, Func<HttpContext, Task<bool>>? when = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         return endpoint.WithMetadata(new DeviceGateMetadata(functionCode)).AddEndpointFilter(async (context, next) =>
         {
+            if (when is not null && !await when(context.HttpContext).ConfigureAwait(false))
+            {
+                return await next(context).ConfigureAwait(false);
+            }
+
             var gate = context.HttpContext.RequestServices.GetRequiredService<IDeviceSessionGate>();
             var result = await gate.CheckAsync(functionCode, context.HttpContext.RequestAborted).ConfigureAwait(false);
             return result.Allowed

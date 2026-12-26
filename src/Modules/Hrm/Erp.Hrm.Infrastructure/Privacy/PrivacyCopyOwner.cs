@@ -17,11 +17,14 @@ namespace Erp.Hrm.Infrastructure.Privacy;
 /// approved request is being completed, by a holder of the manage permission whose scope covers the request, never the person themself; that
 /// person can also read the file until the request is completed, which is what storing it needs.
 /// </summary>
-internal sealed class PrivacyCopyOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner
+internal sealed class PrivacyCopyOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner, IDeviceGatedAttachmentOwner
 {
     public const string Type = "hrm.privacy_requests";
 
     public string OwnerType => Type;
+
+    /// <summary>The copy holds the person's pay as well (S1.76b, FR-HRM-MSEC-09, R-2318).</summary>
+    public string DeviceFunction => "hrm.payslip.view";
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {

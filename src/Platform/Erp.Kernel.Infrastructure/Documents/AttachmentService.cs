@@ -388,7 +388,7 @@ public sealed class AttachmentService(
         }
 
         // The owner's files are a gated function on phones (slice S1.61a, review M1): asked before the owner, so the refusal says why.
-        if (owner is IDeviceGatedAttachmentOwner gated && deviceGate is not null
+        if (owner is IDeviceGatedAttachmentOwner gated && deviceGate is not null && await gated.AsksAsync(ownerId, ct).ConfigureAwait(false)
             && await deviceGate.CheckAsync(gated.DeviceFunction, ct).ConfigureAwait(false) is { Allowed: false } refused)
         {
             throw new DocumentException(refused.ErrorKey!, 403);

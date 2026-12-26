@@ -65,8 +65,8 @@ internal static class RetroAdjustmentEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/hrm/retro-adjustments").WithTags(Resource);
-        group.MapGet("/", ListAsync).WithName("hrm.retro_adjustments.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.retro_adjustments.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.retro_adjustments.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.retro_adjustments.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
+        group.MapGet("/", ListAsync).WithName("hrm.retro_adjustments.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.retro_adjustments.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
+        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.retro_adjustments.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.retro_adjustments.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] RetroAdjustmentListQuery query, global::Erp.Hrm.Application.Generated.IRetroAdjustmentRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>

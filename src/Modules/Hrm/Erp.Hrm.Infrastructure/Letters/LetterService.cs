@@ -112,6 +112,9 @@ internal sealed class LetterService(
         return new PeopleResult(PeopleOutcome.Done, Body: new LetterDetail(entry, row.Data.RootElement.Clone(), stored));
     }
 
+    public async Task<bool> ShowsSalaryAsync(Guid id, CancellationToken cancellationToken) =>
+        await VisibleRowAsync(id, "read", false, cancellationToken).ConfigureAwait(false) is { ContainsSalary: true };
+
     public async Task<PeopleResult> PreviewAsync(Guid id, CancellationToken cancellationToken)
     {
         var row = await VisibleRowAsync(id, "read", false, cancellationToken).ConfigureAwait(false);

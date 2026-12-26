@@ -50,7 +50,7 @@ public static class LoanEndpoints
             PersonEndpoints.Answer(await s.AdjustAsync(id, installmentId, body, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.InstallmentsAdjust); // S1.75c
 
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/loan-transfer", async (Guid id, ILoanTransferService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.LoansRead); // S1.75b, FR-XM-30
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Loans, LoanPermissions.LoansRead); // S1.75b, FR-XM-30
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/loan-transfer", async (Guid id, LoanTransferInput body, ILoanTransferService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MoveAsync(id, body, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.Transfer);
 

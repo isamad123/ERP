@@ -4,10 +4,12 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.Audit;
 using Erp.Kernel.Contracts.Audit;
+using Erp.Kernel.Contracts.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Kernel.Api.Audit;
 
@@ -41,7 +43,8 @@ public static class AuditEndpoints
 
         Tag(aud.MapGet("/history/{entityType}/{id:guid}", (string entityType, Guid id, IAuditQueryService s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, AuditPermissions.ViewHistory, async () =>
-                await s.HistoryAsync(entityType, id, ct).ConfigureAwait(false) is { } items ? Results.Ok(items) : NotFound(), ct)),
+                await s.HistoryAsync(entityType, id, ct).ConfigureAwait(false) is { } items ? Results.Ok(items) : NotFound(), ct))
+            .WithMetadata(new DeviceGateMetadata(PayFunction)).AddEndpointFilter(HistoryOfPayAsync),
             "record", "aud.change_log", AuditPermissions.ViewHistory);
 
         Tag(aud.MapGet("/access-log", (
@@ -130,6 +133,26 @@ public static class AuditEndpoints
         {
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: ex.ErrorCode);
         }
+    }
+
+    /// <summary>The phone gate's function of a person's pay (the default of <c>iam.device.trusted_functions</c> and <c>iam.step_up.actions</c>).</summary>
+    private const string PayFunction = "hrm.payslip.view";
+
+    /// <summary>
+    /// S1.76b (FR-HRM-MSEC-09, R-2318): the history of a record whose table has a salary-class field shows the amounts themselves, so a phone is asked for it exactly as for the record; the
+    /// history of every other record answers without the gate, and a browser is never asked.
+    /// </summary>
+    private static async ValueTask<object?> HistoryOfPayAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        if (http.Request.RouteValues["entityType"]?.ToString() is { } type
+            && http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { } resource && resource.Fields.Fields.Any(f => f.FieldClass == "salary")
+            && await http.RequestServices.GetRequiredService<IDeviceSessionGate>().CheckAsync(PayFunction, http.RequestAborted).ConfigureAwait(false) is { Allowed: false } refused)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: refused.ErrorKey, extensions: new Dictionary<string, object?> { ["function"] = PayFunction });
+        }
+
+        return await next(context).ConfigureAwait(false);
     }
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>

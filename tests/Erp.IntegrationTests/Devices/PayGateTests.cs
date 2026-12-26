@@ -1,0 +1,210 @@
+using System.Reflection;
+using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
+using Erp.IntegrationTests.Tenancy.Isolation;
+using Erp.Kernel.Contracts.Documents;
+
+namespace Erp.IntegrationTests.Devices;
+
+/// <summary>
+/// The phone gate of a person's own pay, judged by what the endpoints answer and not by their names (review S1.76b M4, R-2318; FR-HRM-MSEC-09, MOB-81): a generated endpoint of a table
+/// with a salary-class field asks the gate, and every other read the shipped employee role reaches either asks it or stands on the reviewed list below with the reason why it shows no pay.
+/// A browser passes the gate untouched (<c>DeviceTests</c>).
+/// </summary>
+public sealed class PayGateTests
+{
+    /// <summary>
+    /// The hand-written reads the employee role reaches without the gate, by the reason why they show no pay of the person. <b>A new entry is a security decision</b>: read what the
+    /// endpoint answers (not its name), and if any answer holds a salary, a deduction, a tax or a net, let it ask <c>RequireDeviceGate(DeviceGate.PayslipView)</c> instead.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> ShowsNoPay = new(StringComparer.Ordinal)
+    {
+        ["Own account, sessions, phones and delegations; no figure of any kind."] =
+        [
+            "/api/aud/my-sign-ins", "/api/iam/me/delegations/", "/api/iam/me/devices",
+            "/api/iam/me/mfa-devices", "/api/iam/me/sessions", "/api/iam/me/trusted-devices",
+            "/api/ntf/push-tokens/", "/api/platform/me",
+        ],
+        ["The shell's texts, menu, settings and reference data; no person's record."] =
+        [
+            "/api/cfg/me/settings/{key}", "/api/cfg/saved-views/", "/api/cfg/saved-views/roles",
+            "/api/kernel/capabilities", "/api/kernel/custom-fields/{entityType}", "/api/kernel/labels",
+            "/api/kernel/me", "/api/kernel/menu", "/api/kernel/mobile/policy",
+            "/api/kernel/texts", "/api/ref/currencies", "/api/ref/exchange-rate-gaps",
+        ],
+        ["What the person typed and has not sent; nothing the company worked out."] =
+        [
+            "/api/cfg/drafts/", "/api/cfg/drafts/{id:guid}",
+        ],
+        ["No pay table is offered to phones (no IMobileSyncSource of one exists); a receipt repeats the answer to the phone's own command."] =
+        [
+            "/api/sync/entities", "/api/sync/receipts", "/api/sync/uploads/{id:guid}",
+            "/api/sync/{entity}",
+        ],
+        ["Requests and tasks: titles, states and the few fields a type declares in workflow.json. An approver must see a loan's requested principal to decide; no pay, tax or net of the person themselves."] =
+        [
+            "/api/wf/inbox", "/api/wf/inbox/counts", "/api/wf/inbox/summary",
+            "/api/wf/instances", "/api/wf/instances/{id:guid}", "/api/wf/my-requests",
+            "/api/wf/tasks/{id:guid}",
+        ],
+        ["Things and rooms: tag, condition, dates; the recovery value is null without hrm.assets.read_value, which only HR holds."] =
+        [
+            "/api/hrm/assets/consumables/{employmentId:guid}", "/api/hrm/assets/my", "/api/hrm/assets/my-bookings",
+            "/api/hrm/assets/resources", "/api/hrm/assets/resources/{id:guid}/bookings",
+        ],
+        ["Days, hours, shifts, places and holidays; payroll works the money out elsewhere."] =
+        [
+            "/api/hrm/attendance/exceptions", "/api/hrm/attendance/location-notice", "/api/hrm/attendance/my-day",
+            "/api/hrm/attendance/my-journey", "/api/hrm/attendance/my-location-exceptions", "/api/hrm/attendance/my-locations",
+            "/api/hrm/attendance/punch-log", "/api/hrm/employments/{id:guid}/attendance-days", "/api/hrm/employments/{id:guid}/attendance-days/{date}/explain",
+            "/api/hrm/employments/{id:guid}/holidays", "/api/hrm/holidays", "/api/hrm/me/attendance/days/{date}",
+            "/api/hrm/me/attendance/month", "/api/hrm/shifts/effective", "/api/hrm/trails/my",
+            "/api/hrm/trails/my/day",
+        ],
+        ["Leave in days and hours, never its value in money."] =
+        [
+            "/api/hrm/employments/{id:guid}/leave-balances", "/api/hrm/employments/{id:guid}/leave-transfer", "/api/hrm/leave-calendar",
+            "/api/hrm/leave-requests/{id:guid}/coverage", "/api/hrm/leave-requests/{id:guid}/details", "/api/hrm/me/leave/requests",
+            "/api/hrm/me/leave/summary", "/api/hrm/my/leave-balances",
+        ],
+        ["The person's record: names, contacts, job, documents by title. The bank accounts are masked here (the reveal asks its own gate), the payslip password is only \"set or not\"."] =
+        [
+            "/api/hrm/directory", "/api/hrm/document-types", "/api/hrm/documents",
+            "/api/hrm/documents/{id:guid}", "/api/hrm/employee-list", "/api/hrm/employment-catalogue",
+            "/api/hrm/employments/{id:guid}/as-of", "/api/hrm/me/bank-accounts", "/api/hrm/me/change-requests",
+            "/api/hrm/me/change-rules", "/api/hrm/me/employments", "/api/hrm/me/functions",
+            "/api/hrm/me/home", "/api/hrm/me/preboarding", "/api/hrm/me/profile",
+            "/api/hrm/me/profile/summary", "/api/hrm/me/search", "/api/hrm/me/service-kinds",
+            "/api/hrm/me/service-requests", "/api/hrm/my/payslip-password",
+        ],
+        ["The list names a letter and says that it states the salary; the letter itself and its file ask the gate."] =
+        [
+            "/api/hrm/letter-types", "/api/hrm/letters",
+        ],
+        ["Dates, states and counts; open items carry a title and never an amount (S1.25b, S1.71c)."] =
+        [
+            "/api/hrm/employments/{id:guid}/checklists", "/api/hrm/employments/{id:guid}/clearance", "/api/hrm/me/exit",
+            "/api/hrm/my/separation", "/api/hrm/onboarding/checklists", "/api/hrm/separation-catalogue",
+            "/api/hrm/separations", "/api/hrm/separations/{id:guid}", "/api/hrm/checklist-tasks",
+            "/api/hrm/my/buddy-of",
+        ],
+        ["Claim numbers and states, and what a new claim may choose from; the amounts of a claim ask the gate."] =
+        [
+            "/api/hrm/employments/{id:guid}/open-expense-claims", "/api/hrm/expense-claims/new-context",
+        ],
+        ["Announcements, polls, surveys, forms, policies, helpdesk and grievances: texts."] =
+        [
+            "/api/hrm/engagement/my/announcements", "/api/hrm/engagement/my/polls", "/api/hrm/engagement/my/surveys",
+            "/api/hrm/form-responses/mine", "/api/hrm/form-responses/{id:guid}/detail", "/api/hrm/form-versions/{id:guid}/preview",
+            "/api/hrm/helpdesk/categories", "/api/hrm/helpdesk/kb", "/api/hrm/helpdesk/kb/by-code/{code}",
+            "/api/hrm/helpdesk/my-tickets", "/api/hrm/helpdesk/suggestions", "/api/hrm/helpdesk/tickets/{id:guid}",
+            "/api/hrm/policy-publications/mine", "/api/hrm/case-types/raisable", "/api/hrm/my/cases",
+        ],
+        ["Courses, results and certificates; a cost shown here is the course's, not the person's."] =
+        [
+            "/api/hrm/learning/catalogue", "/api/hrm/learning/certifications", "/api/hrm/learning/my",
+            "/api/hrm/learning/my/certifications", "/api/hrm/learning/my/requirements", "/api/hrm/learning/reports/budget-actual",
+            "/api/hrm/learning/reports/compliance", "/api/hrm/learning/reports/expiring", "/api/hrm/learning/reports/hours-cost",
+            "/api/hrm/learning/requirements", "/api/hrm/learning/sessions", "/api/hrm/learning/sessions/{id:guid}",
+            "/api/hrm/learning/sessions/{id:guid}/enrolment-check", "/api/hrm/learning/team",
+        ],
+        ["Goals, reviews, feedback and plans: ratings and texts; a raise that follows is compensation, behind the gate."] =
+        [
+            "/api/hrm/my/check-ins", "/api/hrm/my/feedback", "/api/hrm/my/improvement-plans",
+            "/api/hrm/performance/assignments/{id:guid}/form", "/api/hrm/performance/cycles/{id:guid}/goal-tree", "/api/hrm/performance/cycles/{id:guid}/participants",
+            "/api/hrm/performance/cycles/{id:guid}/reviews", "/api/hrm/performance/goals", "/api/hrm/performance/goals/{id:guid}",
+            "/api/hrm/performance/goals/{id:guid}/progress", "/api/hrm/performance/my", "/api/hrm/performance/my-reviews",
+            "/api/hrm/performance/participants/{id:guid}/results", "/api/hrm/performance/participants/{id:guid}/reviews",
+        ],
+        ["Internal postings, own applications and an interviewer's scorecards: no pay range and no offer."] =
+        [
+            "/api/hrm/me/internal-applications", "/api/hrm/me/internal-jobs", "/api/hrm/me/internal-jobs/{id:guid}",
+            "/api/hrm/recruitment/applications/{id:guid}/scorecards", "/api/hrm/recruitment/my/scorecards", "/api/hrm/recruitment/scorecards/{id:guid}",
+        ],
+        ["Field work: titles, places and states."] =
+        [
+            "/api/hrm/my/task-activity", "/api/hrm/my/tasks", "/api/hrm/task-blockers",
+            "/api/hrm/tasks/{id:guid}/my-locations", "/api/hrm/tasks/{id:guid}/visibility",
+        ],
+    };
+
+    private static readonly HashSet<string> NoPay = [.. ShowsNoPay.Values.SelectMany(p => p).Select(p => "GET " + p)];
+
+    /// <summary>The files a phone opens without the gate, by their owner: papers people hand in, evidence and company files. An owner whose files state a person's pay asks it.</summary>
+    private static readonly HashSet<string> FilesWithoutGate = new(StringComparer.Ordinal)
+    {
+        // Papers a person hands in or is given that are not a statement of pay: bills, medical notes, proofs of a deduction, certificates of a course, the photo and the card.
+        "BenefitClaimAttachmentOwner", "ExpenseClaimAttachmentOwner", "TaxDeclarationFileOwner", "LeaveRequestAttachmentOwner", "EmployeeDocumentAttachmentOwner", "LearningFileOwner",
+        "PersonPhotoAttachmentOwner", "IdCardAttachmentOwner",
+        // Evidence of work, time and performance.
+        "RegularizationAttachmentOwner", "DutyRequestAttachmentOwner", "LocationExceptionAttachmentOwner", "TaskFileOwner", "ChecklistItemFileOwner", "PerformanceFileOwner",
+        // Cases and candidates: their own rules, and no pay.
+        "CaseFileOwner", "CaseNoteFileOwner", "CaseExportFileOwner", "ApplicationFileOwner", "AssessmentFileOwner", "ReferenceCheckFileOwner",
+        // The company's files: filings, policies, the base of a company fund, branding, papers of a company or an approval.
+        "ComplianceFileOwner", "PublicationAttachmentOwner", "CompanyFundFileOwner", "CompanyAttachmentOwner", "BrandingAttachmentOwner", "WorkflowTaskOwner",
+    };
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_MOB_81_S176b_every_generated_endpoint_of_a_salary_class_table_asks_the_gate()
+    {
+        var salary = SalaryTables();
+        Assert.True(salary.Count >= 30, $"only {salary.Count} tables with a salary-class field were found");
+        Assert.Contains("hrm.pay_results", salary);
+        var generated = EndpointInventory.All.Where(e => e.Generated && e.Resource is not null && salary.Contains(e.Resource)).ToList();
+        Assert.True(generated.Count >= 40, $"only {generated.Count} generated endpoints of such tables were found");
+        Assert.Empty(generated.Where(e => e.DeviceGate is null).Select(e => e.Key));
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_MOB_81_S176b_every_read_the_employee_role_reaches_asks_the_gate_or_was_judged_to_show_no_pay()
+    {
+        var role = EmployeePermissions();
+        var salary = SalaryTables();
+        var reads = EndpointInventory.All.Where(e => e.Method == "GET" && !e.Anonymous && (string.IsNullOrEmpty(e.Permission) || role.Any(p => Matches(p, e.Permission)))).ToList();
+        Assert.True(reads.Count > 150, $"only {reads.Count} reads were found");
+        // A generated read answers its table's own columns, so the design's classes decide it (the test above); the rest was read by a person.
+        var open = reads.Where(e => e.DeviceGate is null && !(e.Generated && !salary.Contains(e.Resource!))).Select(e => e.Key).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.True(open.TrueForAll(NoPay.Contains), "These reads neither ask the phone gate nor were judged: ask it (RequireDeviceGate) or say on the list why they show no pay."
+            + Environment.NewLine + string.Join(Environment.NewLine, open.Where(k => !NoPay.Contains(k))));
+        Assert.Empty(NoPay.Except(open, StringComparer.Ordinal)); // nothing on the list that is gone or asks the gate by now
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_MOB_81_S176b_every_owner_of_files_asks_the_gate_or_was_judged_to_hold_no_statement_of_pay()
+    {
+        var owners = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name is "Erp.Hrm.Infrastructure" or "Erp.Kernel.Infrastructure").SelectMany(a => a.GetTypes())
+            .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IAttachmentOwner).IsAssignableFrom(t)).ToList();
+        Assert.True(owners.Count >= 25, $"only {owners.Count} owners of files were found");
+        var open = owners.Where(t => !typeof(IDeviceGatedAttachmentOwner).IsAssignableFrom(t)).Select(t => t.Name).Order(StringComparer.Ordinal).ToList();
+        Assert.Empty(open.Except(FilesWithoutGate, StringComparer.Ordinal));
+        Assert.Empty(FilesWithoutGate.Except(open, StringComparer.Ordinal));
+    }
+
+    private static bool Matches(string pattern, string permission)
+    {
+        var star = pattern.IndexOf('*', StringComparison.Ordinal);
+        return star < 0 ? pattern == permission : permission.StartsWith(pattern[..star], StringComparison.Ordinal) && permission.EndsWith(pattern[(star + 1)..], StringComparison.Ordinal);
+    }
+
+    /// <summary>The tables of the data design with a salary-class field, read from the generated field catalogues.</summary>
+    private static HashSet<string> SalaryTables() => [.. AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name is "Erp.Hrm.Application" or "Erp.Kernel.Application")
+        .SelectMany(a => a.GetTypes())
+        .Select(t => t.GetProperty("Fields", BindingFlags.Public | BindingFlags.Static)).Where(p => p?.PropertyType == typeof(FieldCatalog))
+        .Select(p => (FieldCatalog)p!.GetValue(null)!).Where(c => c.DesignFields.Any(f => f.FieldClass == "salary")).Select(c => c.Resource)];
+
+    private static List<string> EmployeePermissions()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(d!.FullName, "Erp.sln")))
+        {
+            d = d.Parent;
+        }
+
+        using var roles = JsonDocument.Parse(File.ReadAllText(Path.Combine(d.FullName, "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/baseline-roles.json")));
+        var list = roles.RootElement.ValueKind == JsonValueKind.Array ? roles.RootElement : roles.RootElement.GetProperty("roles");
+        return [.. list.EnumerateArray().Single(r => r.GetProperty("code").GetString() == "employee").GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!)];
+    }
+}

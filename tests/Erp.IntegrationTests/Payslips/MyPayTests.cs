@@ -66,6 +66,51 @@ public sealed class MyPayTests(TenancyFixture fx) : IAsyncLifetime
         return new Phone(device, session, _h.Fixture.SessionToken(_h.Code, user, session, device));
     }
 
+    /// <summary>
+    /// Review S1.76b M4: every other door to the same pay, with a real locked run and the shipped employee role. A phone waiting for approval, and a trusted one without a fresh proof, get
+    /// nothing from any of them; the same person in a browser reads them as before, and so does the phone after the proof.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    [Trait("Requirement", "FR-HRM-MOB-81")]
+    public async Task FR_HRM_MSEC_09_MOB_81_S176b_M4_no_address_gives_a_phone_its_owners_pay_before_it_is_trusted_and_the_password_proven_and_a_browser_reads_as_before()
+    {
+        var r = await SlipsAsync();
+        var phone = await PhoneAsync(r.UserA);
+        var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, r.Run, r.A);
+        var line = await _h.ScalarAsync<Guid>("select id from hrm.pay_result_lines where result_id = $1 limit 1", Ct, result);
+        var year = await _h.ScalarAsync<int>("select tax_year from hrm.pay_results where id = $1", Ct, result);
+        string[] pay =
+        [
+            "/api/hrm/pay-results", $"/api/hrm/pay-results/{result}", "/api/hrm/pay-result-lines", $"/api/hrm/pay-result-lines/{line}", $"/api/hrm/rewards/{r.A}/{year}",
+            $"/api/aud/history/hrm.pay_results/{result}",
+        ];
+        async Task RefusedAsync(string title)
+        {
+            foreach (var path in pay.Append($"/api/hrm/employments/{r.A}/payslips")) // the last one is HR's, with the same amounts
+            {
+                var got = await GetAsync(phone.Token, path);
+                Assert.True(got.Status == HttpStatusCode.Forbidden && Title(got.Body) == title, $"{path}: {(int)got.Status} {got.Body}");
+            }
+        }
+
+        await _h.ExecAsync("update iam.devices set trust_state = 'pending' where id = $1", Ct, phone.Device);
+        await RefusedAsync("errors.iam.device.not_trusted");
+        // What is not pay stays open to that phone, the history of such a record too.
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(phone.Token, $"/api/aud/history/hrm.employments/{r.A}")).Status);
+        await _h.ExecAsync("update iam.devices set trust_state = 'trusted' where id = $1", Ct, phone.Device);
+        await RefusedAsync("errors.iam.step_up.required");
+
+        await StepUpAsync(phone);
+        foreach (var path in pay)
+        {
+            var byPhone = await GetAsync(phone.Token, path);
+            var byBrowser = await GetAsync(_h.Token(r.UserA), path);
+            Assert.True(byBrowser.Status == HttpStatusCode.OK, $"{path}: {(int)byBrowser.Status} {byBrowser.Body}");
+            Assert.True(byPhone.Status == HttpStatusCode.OK, $"{path}: {(int)byPhone.Status} {byPhone.Body}");
+        }
+    }
+
     private Task StepUpAsync(Phone phone, TimeSpan ago = default) =>
         _h.ExecAsync("update iam.sessions set step_up_at = $2 where id = $1", Ct, phone.Session, _h.Clock.UtcNow - ago);
 

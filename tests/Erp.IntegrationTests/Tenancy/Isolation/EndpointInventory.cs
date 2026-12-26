@@ -163,7 +163,7 @@ public enum EndpointKind
 }
 
 /// <summary>One API endpoint as the API host maps it: method, route and the table it serves.</summary>
-public sealed record ApiEndpoint(string Method, string Pattern, string? Resource, bool Anonymous, string? IdentityKind = null, string? AccessKind = null, string? AuditKind = null, string? NumberingKind = null, string? SettingsKind = null, string? LicenceKind = null, string? WorkflowKind = null, string? JobKind = null, string? NotificationKind = null, string? HrmKind = null, string? SetupKind = null, string? PackKind = null, string? PlatformKind = null, string? PlatformPermission = null, string? SyncKind = null, string? Permission = null, string? MobileCommand = null)
+public sealed record ApiEndpoint(string Method, string Pattern, string? Resource, bool Anonymous, string? IdentityKind = null, string? AccessKind = null, string? AuditKind = null, string? NumberingKind = null, string? SettingsKind = null, string? LicenceKind = null, string? WorkflowKind = null, string? JobKind = null, string? NotificationKind = null, string? HrmKind = null, string? SetupKind = null, string? PackKind = null, string? PlatformKind = null, string? PlatformPermission = null, string? SyncKind = null, string? Permission = null, string? MobileCommand = null, string? DeviceGate = null, bool Generated = false)
 {
     private const string IdSegment = "/{id:guid}";
 
@@ -492,7 +492,8 @@ public static class EndpointInventory
             foreach (var method in methods is { Count: > 0 } ? methods : ["*"])
             {
                 list.Add(new ApiEndpoint(method, "/" + endpoint.RoutePattern.RawText!.TrimStart('/'), resource, anonymous, identity, access?.Kind, audit?.Kind, numbering?.Kind, settings?.Kind, licence?.Kind, workflow?.Kind, job?.Kind, notification?.Kind, hrm?.Kind, setup?.Kind, pack?.Kind, platform?.Kind, platform?.Permission, sync?.Kind, permission,
-                    endpoint.Metadata.GetMetadata<Erp.Kernel.Contracts.Sync.MobileCommandMetadata>()?.Command));
+                    endpoint.Metadata.GetMetadata<Erp.Kernel.Contracts.Sync.MobileCommandMetadata>()?.Command,
+                    endpoint.Metadata.GetMetadata<Erp.Kernel.Contracts.Identity.DeviceGateMetadata>()?.FunctionCode, endpoint.Metadata.GetMetadata<GeneratedEndpointMetadata>() is not null)); // S1.76b: read by the pay gate test only
             }
         }
 

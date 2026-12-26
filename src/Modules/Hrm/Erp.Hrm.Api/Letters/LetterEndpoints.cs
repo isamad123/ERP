@@ -7,6 +7,7 @@ using Erp.Hrm.Contracts.Letters;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Api.Letters;
 
@@ -28,12 +29,12 @@ public static class LetterEndpoints
             PersonEndpoints.Answer(await s.ListAsync(new LetterQuery(q.EmploymentId, q.Status, q.LetterType, q.Mine ?? false, q.ToAcknowledge ?? false, q.Page ?? 1, q.PageSize ?? 50), ct).ConfigureAwait(false))),
             "catalog", LetterPermissions.Read);
         Tag(app.MapGet("/api/hrm/letters/{id:guid}", async (Guid id, ILetterService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", LetterPermissions.Read);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView, ShowsSalary), "record_action", LetterPermissions.Read);
         Tag(app.MapGet("/api/hrm/letters/{id:guid}/preview", async (Guid id, ILetterService s, CancellationToken ct) =>
         {
             var result = await s.PreviewAsync(id, ct).ConfigureAwait(false);
             return result.Outcome == PeopleOutcome.Done && result.Body is byte[] pdf ? Results.File(pdf, "application/pdf") : PersonEndpoints.Answer(result);
-        }), "record_action", LetterPermissions.Read);
+        }).RequireDeviceGate(DeviceGate.PayslipView, ShowsSalary), "record_action", LetterPermissions.Read);
         Tag(app.MapPost("/api/hrm/letters", async (LetterDraftInput body, ILetterService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DraftAsync(body, ct).ConfigureAwait(false))), "create", LetterPermissions.Create);
         Tag(app.MapPost("/api/hrm/letters/from-event/{eventId:guid}", async (Guid eventId, EventBody body, ILetterService s, CancellationToken ct) =>
@@ -56,6 +57,11 @@ public static class LetterEndpoints
             PersonEndpoints.Answer(await s.SaveTypeAsync(code, body, ct).ConfigureAwait(false))), "record_action", LetterPermissions.ManageTypes);
         return app;
     }
+
+    /// <summary>S1.76b (FR-HRM-MSEC-09, R-2318): a letter that states the salary is a view of the person's pay; every other letter opens without the phone gate.</summary>
+    private static async Task<bool> ShowsSalary(HttpContext http) =>
+        Guid.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id)
+        && await http.RequestServices.GetRequiredService<ILetterService>().ShowsSalaryAsync(id, http.RequestAborted).ConfigureAwait(false);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string permission) =>
         endpoint.WithTags(Resource).WithMetadata(new HrmEndpointMetadata(kind, Resource, permission), Core);
