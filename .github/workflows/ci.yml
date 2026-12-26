@@ -341,12 +341,12 @@ jobs:
           echo "ERP_TEST_PYTHON=$RUNNER_TEMP/pdfvenv/bin/python" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/pdfvenv/bin/python" -P -c "import pypdf; print('pypdf', pypdf.__version__)"
 
-      - name: Integration tests, shard ${{ matrix.shard.name }} (PostgreSQL 16; the tenant-isolation suite and the browser tests run in their own jobs, the load test only in load-test.yml)
+      - name: Integration tests, shard ${{ matrix.shard.name }} (PostgreSQL 16; the tenant-isolation suite and the browser tests run in their own jobs, the load test only in load-test.yml, the year simulation only in year-cycle.yml)
         # R-1697: no test finishing for 10 minutes (the longest takes under 5) ends the run and names the test in <process>_hang.log beside a small dump of its threads; a shard that
         # is only slow stops after 35 minutes, so the results of the finished tests are written and uploaded before the job's own 40-minute limit, which leaves nothing.
         env:
           SHARD_FILTER: ${{ matrix.shard.filter }}
-        run: dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-not-trait "Suite=TenantIsolation" --filter-not-trait "Suite=WebE2E" --filter-not-trait "Suite=Load" $SHARD_FILTER --timeout 35m --hangdump --hangdump-timeout 10m --hangdump-type Mini --report-xunit-trx --results-directory logs/test-results
+        run: dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-not-trait "Suite=TenantIsolation" --filter-not-trait "Suite=WebE2E" --filter-not-trait "Suite=Load" --filter-not-trait "Suite=YearCycle" $SHARD_FILTER --timeout 35m --hangdump --hangdump-timeout 10m --hangdump-type Mini --report-xunit-trx --results-directory logs/test-results
 
       - name: Name the test that stopped answering, if one did
         if: failure()
