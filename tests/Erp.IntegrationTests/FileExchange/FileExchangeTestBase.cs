@@ -30,7 +30,11 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
         Directory.CreateDirectory(Path.Combine(Own, "in"));
         Directory.CreateDirectory(Path.Combine(Own, "out"));
         Worker();
+        await PauseLeftAsync();
     }
+
+    /// <summary>The tests of a class share one customer: an exchange that an earlier test left active would take this test's files at the minute it is due (R-2469).</summary>
+    protected Task PauseLeftAsync() => Rig.ExecAsync("update itg.file_exchanges set status = 'paused' where status = 'active'", Ct);
 
     /// <summary>The worker with the shared folder of this test, and what else a test puts in the place of the real thing.</summary>
     protected void Worker(Action<IServiceCollection>? extra = null) => Rig.NewWorker(extra: s =>
@@ -61,6 +65,12 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
         return user;
     }
 
+    /// <summary>
+    /// A run time half an hour away from now, whatever the time of day (R-2469): the tests start at the real time and move their clock by seconds, so an exchange with a fixed run time came due by itself in a test
+    /// that started just before it, and ran once more than the test asked.
+    /// </summary>
+    protected string AwayFromNow => TimeZoneInfo.ConvertTime(Rig.Docs.Clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).AddMinutes(30).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
     protected Task<Guid> SenderAsync() => PersonAsync(null, "itg.file_exchanges.manage", "itg.exports.run", "org.branches.read");
 
     protected async Task<object> InboundAsync(bool autoCommit, string folder = "in", string pattern = "*.csv", Guid? connector = null, string? name = null, long? rowVersion = null) => new
@@ -75,7 +85,7 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
         templateId = await Rig.TemplateAsync("users", Ct),
         autoCommit,
         frequency = "hourly",
-        runTime = "00:10",
+        runTime = AwayFromNow,
         timeZone = "Asia/Karachi",
         rowVersion,
     };
@@ -94,7 +104,7 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
         columns = columns ?? ["code", "nameI18n"],
         language = "en",
         frequency = "daily",
-        runTime = "08:00",
+        runTime = AwayFromNow,
         timeZone = "Asia/Karachi",
         rowVersion,
     };
@@ -137,7 +147,7 @@ public abstract class FileExchangeTestBase(TenancyFixture fx, string prefix) : I
 
     protected Task<long> UsersAsync(string prefix) => Rig.ScalarAsync<long>("select count(*) from iam.users where username like $1 || '%'", Ct, prefix);
 
-    /// <summary>One file taken by an exchange of its own. The folder is the test's own too: after a jump of 90 days the other tests' exchanges are due as well, and theirs take every file of "in".</summary>
+    /// <summary>One file taken by an exchange of its own. The folder is its own too: after a jump of 90 days every exchange of the test is due, and one over "in" takes every file there.</summary>
     protected async Task<JsonElement> TakeAsync(string prefix)
     {
         await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(Path.Combine(Own, "kept")).FullName, prefix + ".csv"), ImportRig.UsersCsv(prefix, 1), Ct);

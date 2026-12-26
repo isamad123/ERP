@@ -1,0 +1,7 @@
+/* Results of the administration search (S1.74d2, FR-UX-A11Y-12): each one is as tall as a finger needs, however short its name is. */
+.erp-search-hits .erp-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch-target);
+  min-inline-size: var(--touch-target);
+}
