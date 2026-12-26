@@ -2,6 +2,7 @@
 // reason and values, a change that waits for a second person, and the action to give or change it. Amounts show only when the server sends them and the action only when the server says this person may
 // change this employee's salary. Every read is written to the access log by the server, so the page never reads again by itself.
 import { useState } from 'react';
+import { Navigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Banner, Button, EmptyState, ScrollRegion, StatusChip } from '@erp/ui';
 import { useText } from '@erp/i18n';
@@ -11,7 +12,7 @@ import { SalaryDialog } from './salary-form';
 import { CONFIDENTIAL, LoadProblem, Loading, SALARY_KEY, useCode, useShown } from './salary-parts';
 import './salary-tab.css';
 
-export default function SalaryPanel({ employmentId, companyId, startOn, onSaved }: { employmentId: string; companyId: string; startOn?: string; onSaved?: () => void }) {
+export default function SalaryPanel({ employmentId, companyId, startOn, onSaved, otherwise }: { employmentId: string; companyId: string; startOn?: string; onSaved?: () => void; /** Where to go when this person may not give the salary (review N3). */ otherwise?: string }) {
   const { t, server } = useText();
   const { can, writable } = useShell();
   const shown = useShown();
@@ -21,6 +22,7 @@ export default function SalaryPanel({ employmentId, companyId, startOn, onSaved 
   if (answer.isPending) return <Loading />;
   if (answer.isError) return <LoadProblem error={answer.error} retry={() => { void answer.refetch(); }} />;
   const a = answer.data;
+  if (otherwise && !a.mayChange) return <Navigate to={otherwise} replace />;
   const structure = (id: string) => { const s = structures.data?.find((x) => x.id === id); return s ? `${s.code} ${shown.name(s.nameI18n)}`.trim() : ''; };
   const why = (r: SalaryRow) => (r.reasonCode ? server(`hrm.pay.reason.${r.reasonCode}`) ?? r.reasonCode : '');
   // The newest arrangement, not only the one in force: a change always follows the last one recorded.

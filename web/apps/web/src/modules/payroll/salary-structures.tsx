@@ -214,7 +214,8 @@ function ComponentsDialog({ structure, onClose }: { structure: StructureDetail; 
   const today = useTodayIso();
   const changed = useChanged(onClose);
   // The newest list, whatever day is on show: a change always follows the last one recorded, so a component that starts later is in it, and one that ends later stays until that day (review M4).
-  const [newest] = useState(() => structure.history.filter((l) => l.validTo === null || l.validTo > today).sort((a, b) => a.evaluationOrder - b.evaluationOrder));
+  // Of a component whose default changes on a later day only the row that starts last is listed: the change follows that one (review L8).
+  const [newest] = useState(() => structure.history.filter((l) => (l.validTo === null || l.validTo > today) && !structure.history.some((o) => o.componentId === l.componentId && o.validFrom > l.validFrom)).sort((a, b) => a.evaluationOrder - b.evaluationOrder));
   const [from, setFrom] = useState('');
   const [reason, setReason] = useState('');
   const [currency, setCurrency] = useState(newest.at(-1)?.currencyCode ?? '');
