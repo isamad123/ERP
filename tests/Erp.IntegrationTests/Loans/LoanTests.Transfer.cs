@@ -462,6 +462,35 @@ public sealed partial class LoanTests
         Assert.EndsWith("-00001", await _h.ScalarAsync<string>("select loan_no from hrm.loans where transferred_from_loan_id = $1", Ct, loan), StringComparison.Ordinal);
     }
 
+    /// <summary>Review of S1.85, N2 (R-2430): a move that gets no number says why in the job's log; the loan stays where it is.</summary>
+    [Fact]
+    public async Task S185_R_2430_FR_XM_30_FR_KRN_NUM_02_a_move_that_gets_no_number_names_the_reason_in_the_job_log()
+    {
+        var (first, second) = await GroupOfCompaniesAsync();
+        var code = Code("LT");
+        var type = await TypeOfAsync(first, code);
+        await TypeOfAsync(second, code);
+        var staff = await StaffAsync(first, Today.AddYears(-1));
+        var loan = await ApplyAndApproveAsync(first, staff, type, 60_000m, 2);
+        await DisburseAsync(first, loan);
+        await TransferAsync(first, second, staff.Employment, first.Next.Start, "carry");
+        await _h.ExecAsync("delete from cfg.numbering_schemes where document_type = 'hrm.loan_no' and company_id = $1", Ct, second.Company);
+        await _h.ExecAsync("""
+            insert into cfg.numbering_schemes (id, company_id, branch_id, document_type, pattern, reset_rule, gap_free, start_value, status, created_at, created_by, updated_at, updated_by, row_version)
+            select gen_random_uuid(), $1, null, document_type, pattern, reset_rule, gap_free, start_value, 'retired', created_at, created_by, updated_at, updated_by, 1
+            from cfg.numbering_schemes where document_type = 'hrm.loan_no' and company_id = $2 limit 1
+            """, Ct, second.Company, first.Company);
+        await LastPayrollAsync(first);
+        Assert.Equal(("active", "failed"), (await StatusAsync(loan), await WaitingAsync(loan)));
+        Assert.Contains($"{staff.Employment}: errors.numbering.no_active_scheme", await DailyAsync(), StringComparison.Ordinal);
+        Assert.Equal(("active", "failed"), (await StatusAsync(loan), await WaitingAsync(loan)));
+
+        // With a series again the next daily pass moves it (and no other test's daily job meets a loan that cannot move; R-2467).
+        await _h.ExecAsync("update cfg.numbering_schemes set status = 'active' where document_type = 'hrm.loan_no' and company_id = $1", Ct, second.Company);
+        await DailyAsync();
+        Assert.Equal("transferred", await StatusAsync(loan));
+    }
+
     [Fact]
     public async Task S185_review_S175b_L11_FR_XM_30_FR_KRN_NUM_06_a_busy_gap_free_counter_is_tried_again_and_never_called_a_failed_move()
     {
