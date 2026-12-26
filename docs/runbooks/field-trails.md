@@ -58,6 +58,7 @@ One line per role: {role, reach, periods, route, times}. The role also needs the
 | Many gaps "app stopped" | The phone's battery saver closes apps, or the person swipes the app away and Android ends it. Ask them to exclude the app from battery saving; the next opening goes on. |
 | Gap "no signal" all day | Only the approximate location is allowed, or the accuracy in your rules is too strict for the places they work in. |
 | Someone joined an assigned unit | They are covered from that day, but only recorded after they accepted. A protected person is not covered unless a second person approved the assignment. |
+| Somebody on the protected list has left | They stay on the list and stop nothing: the rules can still be changed. Take their number out when you like; that needs no second person. |
 | The switch is on, nothing is recorded | `GET /api/hrm/trails/policy` answers `missing`: most often a notice newer than the last wider rules. |
 
 ## Jobs

@@ -5,7 +5,7 @@ import { useText } from '@erp/i18n';
 import { useRefused } from './config-parts';
 
 /** Asks before an action whose effect should be read first; a refusal of the server stays in the dialog. */
-export function ConfirmDialog({ title, effect, confirmLabel, danger, onClose, onConfirm }: { title: string; effect: ReactNode; confirmLabel: string; danger?: boolean; onClose: () => void; onConfirm: () => Promise<void> }) {
+export function ConfirmDialog({ title, effect, confirmLabel, danger, onClose, onConfirm, children }: { title: string; effect: ReactNode; children?: ReactNode; confirmLabel: string; danger?: boolean; onClose: () => void; onConfirm: () => Promise<void> }) {
   const { t } = useText();
   const refused = useRefused();
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export function ConfirmDialog({ title, effect, confirmLabel, danger, onClose, on
           <Button variant={danger ? 'danger' : 'primary'} isPending={busy} onPress={() => { void run(); }}>{confirmLabel}</Button>
         </>
       )}>
-      <div className="erp-stack"><p>{effect}</p>{error && <p role="alert" className="erp-error">{error}</p>}</div>
+      <div className="erp-stack"><p>{effect}</p>{children}{error && <p role="alert" className="erp-error">{error}</p>}</div>
     </Dialog>
   );
 }

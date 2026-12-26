@@ -510,6 +510,84 @@ public sealed class FileExchangeReviewTests(TenancyFixture fx) : FileExchangeTes
         }
     }
 
+    // ------------------------------------------------------------------ the re-check: N1, N2, N3, N5
+
+    [Fact]
+    public async Task FR_KRN_INT_06_N1_a_person_can_also_stop_an_exchange_that_paused_itself()
+    {
+        var folder = Folder("itself");
+        var exchange = await CreateAsync(Outbound("itself"));
+        await RunAsync(exchange, ticks: 1);
+        await Rig.ExecAsync("update itg.file_exchanges set status = 'paused', paused_reason = 'errors.file_exchange.too_many_failures', consecutive_failures = 3 where id = $1", Ct, exchange);
+        var paused = await Rig.PostJsonAsync($"{Base}/{exchange}/pause", null, Ct);
+        Assert.True(paused.Status == HttpStatusCode.OK, paused.Text);
+        Assert.Equal("errors.file_exchange.paused_by_person", Text(paused.Json, "pausedReason"));
+        await TickAsync();
+        await TickAsync();
+        Assert.Empty(Names(folder));
+        Assert.Equal(("failed", "errors.file_exchange.paused_by_person"), End(Assert.Single(await RunsAsync(exchange))));
+        await ExpectAsync(HttpStatusCode.Conflict, "errors.file_exchange.not_active", Rig.PostJsonAsync($"{Base}/{exchange}/pause", null, Ct)); // stopped already
+        Assert.Contains("paused_reason", await Rig.ScalarAsync<string>("select changes::text from aud.change_log where entity_id = $1 order by occurred_at desc, id desc limit 1", Ct, exchange), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FR_KRN_INT_06_N2_N5_the_run_names_its_kept_copy_so_it_can_be_held_and_a_slow_store_holds_nobody_up()
+    {
+        var (held, plain) = (await TakeAsync("frv"), await TakeAsync("frw"));
+        var holder = await PersonAsync(null, "doc.files.legal_hold");
+        var hold = await Rig.PutJsonAsync($"/api/doc/attachments/{Text(held, "archiveFileId")}/legal-hold", new { hold = true, reason = "a dispute" }, Ct, holder);
+        Assert.True(hold.Status is HttpStatusCode.OK or HttpStatusCode.NoContent, hold.Text);
+        var exchange = await CreateAsync(Outbound());
+        var others = 0;
+        Worker(s => s.Replace(ServiceDescriptor.Singleton<IFileStore>(new HookedStore(new LocalFolderFileStore(Rig.Docs.Root))
+        {
+            // While the content is being removed somebody changes something else: the change log is free for them.
+            Deleting = async key =>
+            {
+                Assert.Equal(HttpStatusCode.OK, (await Rig.PostJsonAsync($"{Base}/{exchange}/{(others++ % 2 == 0 ? "pause" : "resume")}", null, Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct)).Status);
+            },
+        })));
+        Rig.Docs.Clock.Advance(TimeSpan.FromDays(91));
+        await PurgeAsync();
+        Assert.True(others > 0);
+        var after = Assert.Single(await RunsAsync(ExchangeOf(plain)));
+        Assert.Equal((false, JsonValueKind.Null), (after.GetProperty("archived").GetBoolean(), after.GetProperty("archiveFileId").ValueKind));
+        Assert.True(Assert.Single(await RunsAsync(ExchangeOf(held))).GetProperty("archived").GetBoolean());
+    }
+
+    [Fact]
+    public async Task FR_KRN_INT_06_N3_an_export_that_cannot_be_deleted_does_not_keep_the_archive_copies()
+    {
+        var copy = await TakeAsync("fry");
+        var asked = await Rig.PostJsonAsync("/api/itg/exports", new { source = "org.branches", format = "csv", columns = new[] { new { field = "code" } }, companyId = Company, language = "en" }, Ct);
+        Assert.True(asked.Status is HttpStatusCode.Accepted or HttpStatusCode.Created, asked.Text);
+        var export = asked.Json.GetProperty("id").GetGuid();
+        await Rig.RunJobsAsync(Ct);
+        var stuck = await Rig.ScalarAsync<string>("select f.storage_key from itg.export_jobs x join doc.files f on f.id = x.file_id where x.id = $1", Ct, export);
+        Worker(s => s.Replace(ServiceDescriptor.Singleton<IFileStore>(new HookedStore(new LocalFolderFileStore(Rig.Docs.Root)) { Deleting = key => key == stuck ? throw new IOException("the store does not answer") : Task.CompletedTask })));
+        Rig.Docs.Clock.Advance(TimeSpan.FromDays(91));
+        await PurgeAsync();
+        Assert.False(Assert.Single(await RunsAsync(ExchangeOf(copy))).GetProperty("archived").GetBoolean());
+        Assert.NotEqual("succeeded", await Rig.ScalarAsync<string>("select r.status from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'kernel.export_expire' order by r.created_at desc, r.id desc limit 1", Ct)); // seen, not hidden
+    }
+
+    private sealed class HookedStore(IFileStore inner) : IFileStore
+    {
+        public Func<string, Task> Deleting { get; init; } = _ => Task.CompletedTask;
+
+        public Task PutAsync(string key, byte[] content, CancellationToken cancellationToken) => inner.PutAsync(key, content, cancellationToken);
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken cancellationToken) => inner.GetAsync(key, cancellationToken);
+
+        public async Task DeleteAsync(string key, CancellationToken cancellationToken)
+        {
+            await Deleting(key);
+            await inner.DeleteAsync(key, cancellationToken);
+        }
+
+        public Task<bool> ExistsAsync(string key, CancellationToken cancellationToken) => inner.ExistsAsync(key, cancellationToken);
+    }
+
     // ------------------------------------------------------------------ doubles
 
     private sealed class HookedScanner : IVirusScanner

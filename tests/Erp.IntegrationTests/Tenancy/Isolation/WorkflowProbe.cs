@@ -125,6 +125,7 @@ public sealed class WorkflowProbe(IsolationFixture fx, WebApplication app)
             "POST /api/wf/definitions/{id:guid}/versions" => ($"/api/wf/definitions/{m.Definition}/versions", $$"""{"route": {{route}}}""", false),
             "POST /api/wf/definitions/{id:guid}/deactivate" => ($"/api/wf/definitions/{m.Definition}/deactivate", Json(new { reason = "probe", rowVersion = 1 }), false),
             "PUT /api/wf/versions/{id:guid}" => ($"/api/wf/versions/{m.Draft}", $$"""{"rowVersion": 1, "route": {{route}}}""", false),
+            "GET /api/wf/versions/{id:guid}/changes" => ($"/api/wf/versions/{m.Draft}/changes", null, false), // S1.74d2
             "POST /api/wf/versions/{id:guid}/check" => ($"/api/wf/versions/{m.Draft}/check", "{}", false),
             "POST /api/wf/versions/{id:guid}/simulate" => ($"/api/wf/versions/{m.Draft}/simulate", Json(new { companyId = m.Company }), false),
             "POST /api/wf/versions/{id:guid}/activate" => ($"/api/wf/versions/{m.Draft}/activate", Json(new { rowVersion = 1 }), false),

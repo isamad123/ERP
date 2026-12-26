@@ -55,7 +55,10 @@ export const capabilitiesKey = ['kernel', 'capabilities'] as const;
 export function SessionWatch() {
   const { status } = useSessionState();
   const client = useQueryClient();
-  const { setFormats, setOverrides } = useDisplay();
+  const { setFormats, setOverrides, preview, setPreview } = useDisplay();
+  useEffect(() => {
+    if (preview && (status === 'signedOut' || status === 'expired')) setPreview(null); // the next person sees their own language
+  }, [status, preview, setPreview]);
   useEffect(() => {
     if (status === 'signedOut' || status === 'expired') {
       client.clear();

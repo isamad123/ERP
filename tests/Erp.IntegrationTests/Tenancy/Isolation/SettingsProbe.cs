@@ -104,6 +104,8 @@ public sealed class SettingsProbe(IsolationFixture fx, WebApplication app)
         return (endpoint.Method + " " + endpoint.Pattern) switch
         {
             "GET /api/cfg/settings" => ($"{path}?companyId={m.CompanyId}&search={m.Key}", null),
+            "GET /api/cfg/settings/file" => ($"{path}?companyId={m.CompanyId}", null), // S1.74d2
+            "POST /api/cfg/settings/compare" => (path, Json(new { otherCompanyId = m.CompanyId })),
             "GET /api/cfg/settings/{key}" => ($"{path}?companyId={m.CompanyId}", null),
             "PUT /api/cfg/settings/{key}" => (path, Json(new { layer = "company", scopeId = m.CompanyId, value = 7, reason = "probe" })),
             "POST /api/cfg/settings/{key}/reset" => (path, Json(company)),

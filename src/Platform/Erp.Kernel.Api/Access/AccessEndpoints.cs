@@ -1,6 +1,8 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Metadata;
 using Erp.Kernel.Application.Access;
+using Erp.Kernel.Contracts.Metadata;
 using Erp.Kernel.Contracts.Access;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -75,6 +77,8 @@ public static class AccessEndpoints
         Tag(role.MapGet("/{id:guid}/summary", async (Guid id, IRoleService s, IPermissionChecker p, CancellationToken ct) =>
             !await p.HasPermissionAsync("iam.roles.read", ct).ConfigureAwait(false) ? ForbiddenResult()
                 : await s.SummaryAsync(id, ct).ConfigureAwait(false) is { } summary ? Results.Ok(summary) : NotFoundResult()), "record_action", roles, "iam.roles.read");
+        Tag(role.MapGet("/{id:guid}/uses", (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
+            DependencyAnswers.UsesAsync(DependencyKinds.Role, "iam.roles.read", id, s, p, ct)), "record_action", roles, "iam.roles.read"); // S1.74d2 (FR-ADM-NAV-06)
         Tag(role.MapGet("/compare", async ([FromQuery] Guid? left, [FromQuery] Guid? right, IRoleService s, IPermissionChecker p, CancellationToken ct) =>
             !await p.HasPermissionAsync("iam.roles.read", ct).ConfigureAwait(false) ? ForbiddenResult()
                 : left is null || right is null ? Invalid("errors.data.invalid_request")
@@ -97,6 +101,8 @@ public static class AccessEndpoints
             Answer(s.CreateGroupAsync(body.Code, body.Name, ct), created: "/api/iam/user-groups/")), "create", groups, manageGroups);
         Tag(group.MapPut("/{id:guid}", (Guid id, RenameRequest body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.RenameGroupAsync(id, body.Name, body.RowVersion, ct))), "record_action", groups, manageGroups);
+        Tag(group.MapGet("/{id:guid}/uses", (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
+            DependencyAnswers.UsesAsync(DependencyKinds.UserGroup, "iam.user_groups.read", id, s, p, ct)), "record_action", groups, "iam.user_groups.read"); // S1.74d2 (FR-ADM-NAV-06)
         Tag(group.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.ArchiveGroupAsync(id, body.Reason, ct))), "record_action", groups, manageGroups);
         Tag(group.MapPost("/{id:guid}/members", (Guid id, MemberRequest body, IAssignmentService s, CancellationToken ct) =>
