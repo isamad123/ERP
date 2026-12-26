@@ -504,6 +504,20 @@ describe('review H1, R-2275: whoever checked out on this phone is not recorded, 
     expect([r.phone.s.begun.length, r.phone.s.open]).toEqual([begun, false]);
   });
 
+  it.each([['a new notice waits and is accepted', { why: 'not_answered' }], ['the company switches off and on', { why: 'off' }], ['the licence is gone and comes back', { licensed: false }]] as const)('review M5: a late check-out stands while the server only hides the session: %s', async (what, hidden) => {
+    const { r, app, begun } = await gone();
+    Object.assign(r.server, { minutes: 30, refuse: 'errors.sync.online_only', ...hidden });
+    await r.unlock(app);
+    await app.runtime.syncNow(true);
+    await turns();
+    if (what.includes('notice')) await app.trails.answer('accepted');
+    else Object.assign(r.server, { why: null, licensed: true });
+    await app.trails.open();
+    await app.runtime.stop();
+    const again = await r.open();
+    expect([again.trails.my?.session?.id, r.phone.s.begun.length, r.phone.s.open]).toEqual(['s1', begun, false]);
+  });
+
   it('review L7: the encrypted store does not open: the server\'s word that no session is open still stops the service', async () => {
     const r = rig();
     const app = await r.open();

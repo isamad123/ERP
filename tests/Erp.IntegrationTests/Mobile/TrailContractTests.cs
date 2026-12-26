@@ -45,6 +45,7 @@ public sealed class TrailContractTests(TenancyFixture fx) : IAsyncLifetime
         "trail_notice_is_answered_then_a_check_in_opens_a_session_for_this_phone_only",
         "trail_points_and_gaps_reach_the_server_once_and_leave_the_phone",
         "trail_batch_queued_offline_by_a_phone_with_a_wrong_clock_is_judged_by_the_real_times",
+        "trail_late_check_out_is_refused_and_a_hidden_session_comes_back",
         "trail_taken_back_or_switched_off_refuses_what_the_phone_still_holds",
     ];
 
@@ -87,6 +88,17 @@ public sealed class TrailContractTests(TenancyFixture fx) : IAsyncLifetime
             case "trail_clock":
                 _rig!.ClockTo((string)ask["at"]!);
                 return Now();
+            case "trail_no_offline_time":
+            {
+                // As a new installation; the next rig sets it again.
+                var off = await _h.PutAsync(_rig!.Location.Admin, "/api/cfg/settings/itg.mobile.max_offline_hours", new { layer = "tenant", value = 0, reason = "trail test" }, Ct);
+                Assert.True(off.Status == HttpStatusCode.OK, off.Body);
+                return [];
+            }
+
+            case "trail_new_notice":
+                await _rig!.NoticeAsync();
+                return [];
             case "trail_switch_off":
                 await _rig!.SwitchOffAsync();
                 return [];

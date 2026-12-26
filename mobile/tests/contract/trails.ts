@@ -113,6 +113,27 @@ export const trailScenarios: Record<string, (w: World) => Promise<void>> = {
     assert.deepEqual(marks.map((m: any) => m.at.slice(11, 16)), ['03:30', '04:00']); // 08:30 and 09:00 in the company, not two hours later
   },
 
+  // Why the phone keeps to a check-out the server never took (R-2275, review M4 and M5): the session stays open, is hidden while a new notice waits, and comes back with the answer.
+  async trail_late_check_out_is_refused_and_a_hidden_session_comes_back(w) {
+    const { api, s, c, outbox, punch, later } = await trailWorld(w, { accept: true });
+    await punch('in');
+    const { session } = await c.fetchMyTrail(api, 'en');
+    await w.ask('trail_no_offline_time');
+    await later('09:00');
+    await outbox.enqueue(c.punchRequest({ companyId: s.companyId, direction: 'out', location: { ...s.inside, accuracyM: 8, mock: false }, offline: true })); // no connection now
+    await later('09:30');
+    await outbox.flush(true);
+    const out = (await outbox.list()).pop();
+    assert.deepEqual([out.state, out.reason], ['rejected', 'errors.sync.online_only']);
+    assert.equal((await c.fetchMyTrail(api, 'en')).session.id, session.id);
+    await w.ask('trail_new_notice');
+    const hidden = await c.fetchMyTrail(api, 'en');
+    assert.deepEqual([hidden.why, hidden.session], ['not_answered', null]);
+    await c.decideTrail(api, s.companyId, hidden.notice.versionNo, 'en', 'accepted');
+    const back = await c.fetchMyTrail(api, 'en');
+    assert.deepEqual([back.why, back.session.id, back.session.thisPhone], [null, session.id, true]);
+  },
+
   async trail_taken_back_or_switched_off_refuses_what_the_phone_still_holds(w) {
     const { api, s, c, send, punch, later, point } = await trailWorld(w, { accept: true });
     await punch('in');

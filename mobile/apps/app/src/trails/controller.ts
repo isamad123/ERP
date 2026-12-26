@@ -226,10 +226,11 @@ export class TrailsController extends Guarded {
         return false;
       }
     }
-    // What the person tapped meanwhile. Their own check-out stands against an answer that may be older (R-2275); once the server holds no session and nothing waits, it has no use any more.
+    // What the person tapped meanwhile. Their own check-out stands against an answer that may be older (R-2275); once the server holds no session and nothing
+    // waits, it has no use any more. With a `why` the server only hides a session that may still be open: a new notice, the switch (review M5); 403 and 404 say nothing about one.
     await this.follow();
     const outbox = this.d.outbox();
-    const over = !my?.session && !/ (captured|uploading)$/.test(this.punch ?? '');
+    const over = my?.why === null && !my.session && !/ (captured|uploading)$/.test(this.punch ?? '');
     const { out } = await this.note((n) => { if (over) delete n.out; });
     if (person !== this.person) return false;
     await this.keep(my);
