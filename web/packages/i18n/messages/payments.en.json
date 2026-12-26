@@ -228,5 +228,6 @@
   "payx.failed.corrected.no": "Not corrected yet",
   "payx.failed.batch.aria": "Open batch {no}",
   "payx.failed.more": "Show more",
-  "payx.failed.shown": "{shown} of {total} shown"
+  "payx.failed.shown": "{shown} of {total} shown",
+  "payx.make.nothing": "Nothing is left to pay: early payments covered it. The run is marked paid."
 }

@@ -15,6 +15,7 @@ import { useShell } from '../../shell/context';
 import { RunJournal, JOURNAL_STATUSES } from './run-journal';
 import { FlagsPart, LogPart, ReviewPart, VariancePart } from './run-parts';
 import { CancelRunButton, HoldsReversalsPart } from './run-offcycle';
+import { EarlyReleasesPart } from './payroll-early';
 import { useOffCycleCodes } from './offcycle-support';
 import { RUNS_PATH, RUN_CHIP, STAGES, useCodeText, useMoney, useRefusal } from './run-support';
 import './pay-messages';
@@ -62,7 +63,8 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
   const { can, writable } = useShell();
   const [dialogue, setDialogue] = useState<Dialogue>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const [tab, setTab] = useState('flags');
+  const early = run.kind === 'early_salary';
+  const [tab, setTab] = useState(early ? 'early' : 'flags');
   const [fresh, setFresh] = useState(false);
   const canRun = writable && can('hrm.pay.run');
   const groups = useQuery({ queryKey: ['hrm', 'pay', 'groups'], queryFn: () => payApi.groups() });
@@ -133,7 +135,7 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
     if (status === 'approved') actions.push(press('lock', t('run.action.lock')));
   }
   if (run.kind !== 'regular') actions.push(<CancelRunButton key="cancelRun" run={run} onDone={refresh} />);
-  if (writable && can('hrm.pay.run.reopen') && ['locked'].includes(status)) actions.push(<Button key="reopen" variant="secondary" onPress={() => setDialogue('reopen')}>{t('run.action.reopen')}</Button>);
+  if (writable && can('hrm.pay.run.reopen') && !early && status === 'locked') actions.push(<Button key="reopen" variant="secondary" onPress={() => setDialogue('reopen')}>{t('run.action.reopen')}</Button>);
   if (writable && can('hrm.pay.run.close') && ['locked', 'paid', 'posted'].includes(status)) actions.push(<Button key="close" variant="secondary" onPress={() => setDialogue('close')}>{t('run.action.close')}</Button>);
 
   const lastLog = run.stageLog.at(-1);
@@ -218,11 +220,14 @@ function Run({ run, refresh }: { run: RunSummary; refresh: () => Promise<unknown
 
       {JOURNAL_STATUSES.includes(status) && can('hrm.pay.journal.read') && <RunJournal runId={run.id} currency={run.currencyCode} refresh={refresh} />}
 
+      {early && <Banner tone="info">{t('early.run.note')}</Banner>}
+
       <Tabs label={t('run.tab.label')} selectedKey={tab} onSelectionChange={setTab} tabs={[
+        ...(early ? [{ id: 'early', title: t('early.tab'), content: <EarlyReleasesPart run={run} /> }] : []),
         { id: 'flags', title: t('run.tab.flags'), content: <FlagsPart run={run} onChanged={refresh} /> },
         { id: 'variance', title: t('run.tab.variance'), content: <VariancePart run={run} /> },
         { id: 'review', title: t('run.tab.review'), content: <ReviewPart run={run} /> },
-        { id: 'holds', title: t('ofc.run.tab'), content: <HoldsReversalsPart run={run} onChanged={refresh} /> },
+        { id: 'holds', title: t(early ? 'ofc.run.reversals' : 'ofc.run.tab'), content: <HoldsReversalsPart run={run} onChanged={refresh} /> },
         { id: 'log', title: t('run.tab.log'), content: <LogPart run={run} /> },
       ]} />
 

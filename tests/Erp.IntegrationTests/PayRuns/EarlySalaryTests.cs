@@ -128,6 +128,21 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         await LockAsync(p.Rig, regular);
         Assert.Equal(6_000m, await BalanceAsync(early));
 
+        // R-2302 (S1.82b): there is no earlier month to compare with, and the report still says per person what was taken off; without the salary class it says no amount (GHR-06), and each view is logged.
+        const string Views = "select count(*) from aud.access_log where entity_type = 'hrm.pay_results' and actor_user_id = $1";
+        var before = await _h.ScalarAsync<long>(Views, Ct, p.Rig.Manager);
+        var report = await _h.GetAsync(p.Rig.Manager, $"{Runs}/{regular}/variance", Ct);
+        Assert.True(report.Status == HttpStatusCode.OK, report.Body);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, report.Json.GetProperty("compareTo").ValueKind);
+        var taken = report.Json.GetProperty("earlyPaid");
+        var person = Assert.Single(taken.GetProperty("employees").EnumerateArray());
+        Assert.Equal((employee, basic - 6_000m, basic - 6_000m, 1), (person.GetProperty("employmentId").GetGuid(), person.GetProperty("alreadyPaid").GetDecimal(), taken.GetProperty("alreadyPaid").GetDecimal(),
+            taken.GetProperty("total").GetInt32()));
+        Assert.Equal(before + 1, await _h.ScalarAsync<long>(Views, Ct, p.Rig.Manager));
+        var masked = await _h.GetAsync(plain, $"{Runs}/{regular}/variance", Ct);
+        Assert.True(masked.Status == HttpStatusCode.OK, masked.Body);
+        Assert.DoesNotContain("alreadyPaid", masked.Body, StringComparison.Ordinal);
+
         // Nothing is left to pay for anybody: asking for the batches makes none and marks the run paid, so the period can close (R-2109).
         var nothing = await p.BatchesAsync(regular);
         Assert.True(nothing.Status == HttpStatusCode.OK, nothing.Body);
@@ -167,6 +182,42 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
                 join hrm.pay_results x on x.pay_run_id = $3 and x.employment_id = r.employment_id where r.pay_run_id = $2
                 """, Guid.CreateVersion7(), early, next);
         }
+    }
+
+    [Fact]
+    public async Task FR_HRM_PAY_13_GHR_06_R_2522_roles_are_not_merged_across_people_in_the_amounts_paid_early()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var month = p.Rig.Period;
+        var one = await p.EmployeeAsync(60_000m, p.Offline("cash"));
+        var two = await p.EmployeeAsync(40_000m, p.Offline("cash"));
+        var parts = await PartsAsync(p.Rig);
+        await SwitchAsync(p.Rig.Group, on: true);
+        var early = await CreatedAsync(p.Rig, month.Id, month.Start.AddDays(14), parts, employmentIds: [one, two], share: 50m);
+        await CalculatedAsync(p.Rig, early);
+        await LockAsync(p.Rig, early);
+        AfterMonth(month);
+        var regular = await p.Rig.RunAsync(month.Id);
+        await CalculatedAsync(p.Rig, regular);
+
+        // Every result without the salary class, and the person's own result with it.
+        var user = await _h.UserAsync(Ct);
+        await _h.ScalarAsync<object>("update hrm.employments set user_ref = $1 where id = $2 returning id", Ct, user, one);
+        var from = p.Rig.Today.AddDays(-1);
+        string[] read = ["hrm.pay.results.read", "hrm.pay_runs.read", "hrm.pay_results.read"];
+        await _h.AssignAsync(user, await _h.RoleAsync(Ct, read, [("*", "all")], [("hrm.pay_results", "class:salary", "hidden")]), null, from, null, Ct);
+        await _h.AssignAsync(user, await _h.RoleAsync(Ct, read, [("*", "own")], [("hrm.pay_results", "class:salary", "read_only")]), null, from, null, Ct);
+        var own = await _h.GetAsync(user, $"{Runs}/{regular}/variance", Ct);
+        Assert.True(own.Status == HttpStatusCode.OK, own.Body);
+        var taken = own.Json.GetProperty("earlyPaid");
+        var row = Assert.Single(taken.GetProperty("employees").EnumerateArray());
+        Assert.Equal((one, 1, row.GetProperty("alreadyPaid").GetDecimal()), (row.GetProperty("employmentId").GetGuid(), taken.GetProperty("total").GetInt32(), taken.GetProperty("alreadyPaid").GetDecimal()));
+        Assert.DoesNotContain(two.ToString(), own.Body, StringComparison.Ordinal);
+        var other = await _h.GetAsync(user, $"{Runs}/{regular}/variance?employmentId={two}", Ct);
+        Assert.DoesNotContain("alreadyPaid", other.Body, StringComparison.Ordinal);
+
+        var paged = await _h.GetAsync(p.Rig.Manager, $"{Runs}/{regular}/variance?limit=1", Ct);
+        Assert.Equal((1, 2), (paged.Json.GetProperty("earlyPaid").GetProperty("employees").GetArrayLength(), paged.Json.GetProperty("earlyPaid").GetProperty("total").GetInt32()));
     }
 
     // ------------------------------------------------------------------ one per period, the order of the runs, exclusion, cancellation, reversal

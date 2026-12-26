@@ -228,5 +228,6 @@
   "payx.failed.corrected.no": "ابھی درست نہیں ہوا",
   "payx.failed.batch.aria": "بیچ {no} کھولیں",
   "payx.failed.more": "مزید دکھائیں",
-  "payx.failed.shown": "{total} میں سے {shown} دکھائے گئے"
+  "payx.failed.shown": "{total} میں سے {shown} دکھائے گئے",
+  "payx.make.nothing": "ادا کرنے کو کچھ باقی نہیں: قبل از وقت ادائیگیوں سے پورا ہو گیا۔ پے رن ادا شدہ درج ہو گیا ہے۔"
 }

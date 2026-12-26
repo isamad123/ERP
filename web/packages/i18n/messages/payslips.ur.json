@@ -166,5 +166,6 @@
   "rpt.tot.status_excluded": "خارج",
   "rpt.tot.status_held": "روکا ہوا",
   "rpt.tot.status_error": "نامکمل",
-  "rpt.tot.status_cancelled": "منسوخ"
+  "rpt.tot.status_cancelled": "منسوخ",
+  "psl.early": "قبل از وقت ادائیگی، عارضی"
 }
