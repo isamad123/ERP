@@ -395,6 +395,12 @@ internal sealed class PayRunStageService(
             }
         }
 
+        // S1.87 (R-2547): a month payroll locked without the employee is paid by nobody; somebody enters it as a one-time input, or accepts that nothing is owed.
+        foreach (var month in await LockedMonths.ToNameAsync(db, run, ids, ct).ConfigureAwait(false))
+        {
+            flags[month.EmploymentId].AddRange([PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(month.RunId)]);
+        }
+
         // S1.39b: the contribution checks compare a scheme with the period's pay; an off-cycle employee is paid none.
         foreach (var (id, snapshot) in snapshots.Where(x => x.Value.InputsOnly))
         {
@@ -543,6 +549,8 @@ internal sealed class PayRunStageService(
         var listed = rows.Where(r => flag is null || r.ValidationFlags.Contains(flag)).OrderBy(r => r.EmploymentId).ToList();
         var shownIds = listed.Take(FlagsShown).Select(r => r.EmploymentId).ToList();
         var numbers = await db.Set<Employment>().AsNoTracking().Where(e => shownIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);
+        // The months the last validation named: exactly what an acceptance covers (review S1.87 M1).
+        var months = await LockedMonths.DaysAsync(db, [.. listed.Take(FlagsShown).SelectMany(r => PayFlags.LockedMonthsOf(r.ValidationFlags)).Distinct()], cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
         {
             ["runId"] = run!.Id,
@@ -562,6 +570,7 @@ internal sealed class PayRunStageService(
                 ["accepted"] = PayFlags.AcceptedOf(r.ValidationFlags),
                 ["approved"] = PayFlags.ApprovedOf(r.ValidationFlags),
                 ["blocking"] = PayFlags.Open(r.ValidationFlags).Any(PayFlags.Stops),
+                ["lockedMonths"] = PayFlags.LockedMonthsOf(r.ValidationFlags).Select(m => months[m]).OrderBy(m => m.End).Select(m => new { start = m.Start, end = m.End }).ToList(), // S1.87: the months behind the flag locked_month_unpaid
                 ["excludedAs"] = r.Status == "excluded" ? r.ValidationFlags.FirstOrDefault(f => f is PayFlags.Excluded or PayFlags.NotEligible) : null,
             }).ToList(),
         });

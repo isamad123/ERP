@@ -17,7 +17,7 @@ import './users.css';
 
 export function BatchPage() {
   const { id = '' } = useParams();
-  const { t } = useText();
+  const { t, server } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const { writable } = useShell();
   const nameOf = useNameOf();
@@ -59,6 +59,7 @@ export function BatchPage() {
     );
   }
   const b = batch.data;
+  const unread = b.unreadColumns ?? [];
   const when = (value: string | null) => (value ? formatDateTime(value, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) : null);
   const count = (value: number | null) => (value === null ? '–' : formatInteger(value, numbers));
   const pct = Math.round(b.progressPct ?? 0);
@@ -92,6 +93,7 @@ export function BatchPage() {
       </dl>
       {b.status === 'validated' && (b.errorRows ?? 0) === 0 && <Banner tone="success" title={t('imp.validated.good')}>{t('imp.validated.good.body', { count: count(b.okRows) })}</Banner>}
       {b.status === 'validated' && (b.errorRows ?? 0) > 0 && <Banner tone="warning" title={t('imp.validated.bad', { count: count(b.errorRows) })}>{t('imp.validated.bad.body')}</Banner>}
+      {unread.length > 0 && !isRunning(b.status) && <Banner tone="warning" title={t('imp.unread')}>{t('imp.unread.body', { columns: unread.join(', ') })}</Banner>}
       {b.status === 'failed' && <Banner tone="danger" title={t('imp.failed')}>{t('imp.failed.body')}</Banner>}
       {writable && (
         <div className="erp-row erp-wrap">
@@ -127,7 +129,7 @@ export function BatchPage() {
                     <tr key={`${e.rowNo}-${e.field ?? ''}-${index}`}>
                       <th scope="row">{formatInteger(e.rowNo, numbers)}</th>
                       <td>{e.field ? <bdi className="erp-code">{e.field}</bdi> : <span className="erp-muted">{t('imp.errors.wholeRow')}</span>}</td>
-                      <td><bdi>{e.message}</bdi></td>
+                      <td><bdi>{server(e.message) ?? e.message}</bdi></td>
                     </tr>
                   ))}
                 </tbody>

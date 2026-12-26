@@ -81,7 +81,9 @@ describe('FR-ADM-UXA-05 FR-HRM-EMP-18 the hire form', () => {
   const full = emptyHire();
   const ready = { ...full, step: 5, firstName: 'Ali', lastName: 'Khan', gender: 'male', dateOfBirth: '1990-04-02', companyId: '00000000-0000-7000-8000-000000000001', employeeType: 'permanent', joiningDate: '2026-12-01', orgUnitId: 'u1', branchId: 'b1' };
   const hireServer = (answer: () => Response) => serve((method, url) => {
-    if (url.startsWith('/api/cfg/drafts') && method === 'GET') return json([draft(ready)]);
+    // As the real server: a deleted draft is gone from the list (review S1.86 M1).
+    if (url.startsWith('/api/cfg/drafts') && method === 'GET') return json(sent.some((c) => c.method === 'DELETE' && c.url === '/api/cfg/drafts/d1') ? [] : [draft(ready)]);
+    if (url === '/api/hrm/employments/e6') return json({ id: 'e6', companyId: '00000000-0000-7000-8000-000000000001', personId: 'p10', joiningDate: '2026-12-15' });
     if (url.startsWith('/api/cfg/drafts') && method === 'PUT') return json(draft(ready), 200);
     if (url.startsWith('/api/cfg/drafts/') && method === 'DELETE') return new Response(null, { status: 204 });
     if (url === '/api/hrm/employments' && method === 'POST') return answer();
@@ -148,6 +150,38 @@ describe('FR-ADM-UXA-05 FR-HRM-EMP-18 the hire form', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Hire' }));
     await vi.waitFor(() => expect(sent.some((c) => c.method === 'DELETE' && c.url === '/api/cfg/drafts/d1')).toBe(true));
     expect(sent.find((c) => c.method === 'POST' && c.url === '/api/hrm/employments')!.body).toMatchObject({ person: { firstName: 'Ali' }, companyId: '00000000-0000-7000-8000-000000000001', joiningDate: '2026-12-01' });
+  });
+
+  describe('FR-HRM-PAY-04 the salary after a hire (S1.86)', () => {
+    const RIGHTS = ['hrm.pay.compensation.read', 'hrm.compensation_assignments.create', 'hrm.compensation_lines.create', 'hrm.salary_structures.read'];
+    const licensed = (permissions: string[], features: string[]) => { const s = shell(permissions); return { ...s, capabilities: { ...s.capabilities, features } }; };
+    const hireAs = async (permissions: string[], features: string[]) => {
+      hireServer(() => json({ person: { id: 'p10' }, employment: { id: 'e6', employeeNo: 'E-6' } }, 201));
+      show(<Routes><Route path="/people/employees/*" element={<EmployeesScreen />} /></Routes>, licensed([...HIRE, ...permissions], features), '/people/employees/new?draft=d1');
+      await userEvent.click(await screen.findByRole('button', { name: 'Hire' }));
+      await vi.waitFor(() => expect(sent.some((c) => c.method === 'DELETE' && c.url === '/api/cfg/drafts/d1')).toBe(true));
+    };
+
+    it('is offered once the hire is saved to a person who may give salaries; the hire is one call and carries no salary', async () => {
+      await hireAs(RIGHTS, ['hrm.payroll']);
+      expect(await screen.findByRole('heading', { name: 'Give the new employee a salary' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Later' })).toBeTruthy();
+      expect(screen.queryByText(/no longer there/)).toBeNull();
+      const posted = sent.filter((c) => c.method === 'POST');
+      expect(posted.map((c) => c.url)).toEqual(['/api/hrm/employments']);
+      expect(JSON.stringify(posted[0]!.body)).not.toMatch(/salary|amount|structure/i);
+    });
+
+    it('is not offered to HR without the right to give salaries, who are told who does it, nor without the payroll licence', async () => {
+      await hireAs([], ['hrm.payroll']);
+      expect(await screen.findByText('The payroll team gives the salary on the Salary tab.')).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: 'Give the new employee a salary' })).toBeNull();
+      cleanup();
+      await hireAs(RIGHTS, []);
+      expect(await screen.findByText('The employee is hired.')).toBeTruthy();
+      expect(screen.queryByText(/payroll team/)).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Give the new employee a salary' })).toBeNull();
+    });
   });
 });
 

@@ -44,6 +44,7 @@
   "errors.hrm.employment.after_end": "ملازمت اس تاریخ سے پہلے ختم ہو جاتی ہے، اس لیے اس سے کوئی تبدیلی نہیں ہو سکتی۔",
   "errors.hrm.employment.already_confirmed": "یہ ملازمت پہلے ہی مستقل ہو چکی ہے۔ اس کے بجائے تصدیق کی درستی کریں۔",
   "errors.hrm.employment.already_employed": "اس شخص کی پہلے ہی ایک موجودہ بنیادی ملازمت ہے۔",
+  "errors.hrm.employment.too_many_ids": "ایک وقت میں زیادہ سے زیادہ 100 ملازمین شناخت کے ذریعے مانگیں۔",
   "errors.hrm.employment.before_joining": "تبدیلی شمولیت کی تاریخ سے پہلے نافذ نہیں ہو سکتی۔",
   "errors.hrm.employment.confirmation_before_joining": "تصدیق کی تاریخ شمولیت کی تاریخ سے پہلے نہیں ہو سکتی۔",
   "errors.hrm.employment.confirmation_before_new_joining": "تصدیق کی تاریخ شمولیت کی تاریخ سے پہلے ہو جائے گی۔ پہلے تصدیق کی درستی کریں۔",

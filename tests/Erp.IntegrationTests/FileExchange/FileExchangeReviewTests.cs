@@ -157,6 +157,27 @@ public sealed class FileExchangeReviewTests(TenancyFixture fx) : FileExchangeTes
     }
 
     [Fact]
+    public async Task S187_FR_KRN_INT_06_FR_KRN_INT_03_a_file_with_a_column_the_template_leaves_out_waits_for_a_person_instead_of_losing_it()
+    {
+        // The customer's own template reads every column of the users file but one.
+        var own = Guid.CreateVersion7();
+        await Rig.ExecAsync("""
+            insert into itg.import_templates (id, code, name_i18n, entity_type, format, mapping, version, mode, is_default, is_active, created_at, created_by, updated_at, updated_by, row_version)
+            select $1, 'less' || left(replace($1::text, '-', ''), 20), name_i18n, entity_type, format,
+                   jsonb_set(mapping, '{columns}', (select jsonb_agg(c) from jsonb_array_elements(mapping->'columns') c where c->>'field' <> 'access_valid_to')), 1, mode, false, true, now(), created_by, now(), created_by, 1
+            from itg.import_templates where code = 'default.users'
+            """, Ct, own);
+        var folder = Folder("less");
+        await PutAsync(folder, "l.csv", ImportRig.UsersCsv("frl", 1));
+        var body = JsonSerializer.SerializeToNode(await InboundAsync(autoCommit: true, folder: "less"))!;
+        body["templateId"] = own;
+        var exchange = await CreateAsync(body);
+        await RunAsync(exchange);
+        Assert.Equal("attention", Text(Assert.Single(await RunsAsync(exchange)), "status"));
+        Assert.Equal(0, await UsersAsync("frl"));
+    }
+
+    [Fact]
     public async Task FR_KRN_INT_06_H1_a_file_claimed_by_a_worker_that_stopped_is_taken_up_again_under_its_own_name()
     {
         var folder = Folder("stopped");

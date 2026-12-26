@@ -3,7 +3,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
-import { formatDateTime, formatInteger, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDate, formatDateTime, formatInteger, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { payRunApi, type FlagChoice, type FlagItem, type RunSummary, type VarianceEmployee } from '../../api/payruns';
 import { useShell } from '../../shell/context';
@@ -32,7 +32,8 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
   const { t } = useText();
   const codes = useCodeText();
   const { can, writable } = useShell();
-  const { numbers } = useLocaleSettings();
+  const { numbers, locale, timeZone } = useLocaleSettings();
+  const day = (d: string) => formatDate(`${d}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers);
   const [flag, setFlag] = useState(ALL);
   const [acting, setActing] = useState<{ action: FlagChoice; item: FlagItem } | null>(null);
   const flags = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'flags', flag, run.rowVersion, run.status], queryFn: ({ signal }) => payRunApi.flags(run.id, flag === ALL ? null : flag, signal) });
@@ -63,6 +64,7 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
                       {(item.approved ?? []).map((f) => <li key={`p-${f}`}><StatusChip status="approved" label={`${codes.flag(f)} · ${t('run.flags.approved')}`} /></li>)}
                       {item.accepted.map((f) => <li key={`a-${f}`}><StatusChip status="approved" label={`${codes.flag(f)} · ${t('run.flags.accepted')}`} /></li>)}
                     </ul>
+                    {item.lockedMonths?.map((m) => <p key={m.start}>{t('run.flags.lockedMonth', { from: day(m.start), to: day(m.end) })}</p>)}
                   </td>
                   <td>
                     <div className="erp-row erp-wrap">

@@ -133,7 +133,7 @@ internal sealed class ModuleImportWriterAdapter(IModuleImportWriter inner, Kerne
     {
         ArgumentNullException.ThrowIfNull(row);
         var transaction = db.Database.CurrentTransaction?.GetDbTransaction() ?? throw new InvalidOperationException("A module's import writer runs inside the import transaction.");
-        var outcome = await inner.WriteAsync(new ModuleImportRow(row.RowNumber, row.Values, row.DryRun, row.KnownKeys), existingId, transaction, cancellationToken).ConfigureAwait(false);
+        var outcome = await inner.WriteAsync(new ModuleImportRow(row.RowNumber, row.Values, row.DryRun, row.KnownKeys, row.BatchId), existingId, transaction, cancellationToken).ConfigureAwait(false);
         return new ImportRowOutcome([.. outcome.Errors.Select(e => new ImportRowError(e.Field, e.Message))], outcome.Action, [.. outcome.Records.Select(r => new ImportWrittenRecord(r.Table, r.Id, null))], outcome.KeepsWrites);
     }
 }

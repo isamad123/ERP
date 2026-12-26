@@ -59,7 +59,14 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(pay|payruns|runs|run|calendar|whatif|offcycle|parallel|journals|payments|payment|payslips|payslip|payroll|my-payslips|contributions|gratuity)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 106.3,
-      "allowanceKb": 119
+      "allowanceKb": 121
+    },
+    "salary-pages": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(salary)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 22,
+      "allowanceKb": 24
     },
     "tax-compliance": {
       "match": [
@@ -177,7 +184,7 @@
         "^generated/"
       ],
       "measuredKb": 280.5,
-      "allowanceKb": 305
+      "allowanceKb": 315
     }
   }
 }

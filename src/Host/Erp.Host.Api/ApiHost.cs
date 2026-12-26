@@ -185,6 +185,7 @@ public static partial class ApiHost
         services.AddScoped<AccessAdministrationService>();
         services.AddScoped<IRoleService>(sp => sp.GetRequiredService<AccessAdministrationService>());
         services.AddScoped<IAssignmentService>(sp => sp.GetRequiredService<AccessAdministrationService>());
+        services.AddSingleton<Erp.Kernel.Api.Access.HeldChangePermissions>();
         services.AddScoped<IMakerCheckerService>(sp => sp.GetRequiredService<AccessAdministrationService>());
         services.AddScoped<IAccessPreviewService>(sp => sp.GetRequiredService<AccessAdministrationService>());
         services.AddScoped<IUserConsoleService, UserConsoleService>();

@@ -48,6 +48,9 @@ public sealed class ImportSheet : IDisposable
     /// <summary>The trimmed header texts, in file order.</summary>
     public IReadOnlyList<string> Headers { get; }
 
+    /// <summary>The cells are separated by semicolons, as a spreadsheet with a decimal comma writes them, so "12,500" can be read in two ways (review S1.86 M3).</summary>
+    public bool CommaMayBeDecimal { get; init; }
+
     /// <summary>The data rows with their row number in the file (the header is row 1, the first data row 2). Rows with no value at all are skipped.</summary>
     public IEnumerable<(int RowNo, string?[] Cells)> Rows()
     {
@@ -118,7 +121,8 @@ public sealed class ImportSheet : IDisposable
             string s => s.Length > _limits.MaxCellChars + 1 ? s[..(_limits.MaxCellChars + 1)] : s,
             DateTime dt => dt.TimeOfDay == TimeSpan.Zero ? dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : dt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             bool b => b ? "true" : "false",
-            double d => d.ToString("R", CultureInfo.InvariantCulture),
+            // A spreadsheet shows and compares 15 digits: 0.1 + 0.2 is 0.3 there, not 0.30000000000000004 (review S1.86 M3: more decimals than the field keeps are refused).
+            double d => d.ToString(d == Math.Truncate(d) ? "R" : "G15", CultureInfo.InvariantCulture),
             float f => f.ToString("R", CultureInfo.InvariantCulture),
             IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
             _ => Convert.ToString(v, CultureInfo.InvariantCulture),
@@ -219,7 +223,7 @@ public static class ImportFileReader
             var delimiter = mapping.Delimiter ?? Sniff(content);
             var text = new StreamReader(stream, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true);
             var csv = CsvDataReader.Create(text, new CsvDataReaderOptions { Delimiter = delimiter, HasHeaders = true, MaxBufferSize = 1024 * 1024 });
-            return new ImportSheet(csv, stream, limits);
+            return new ImportSheet(csv, stream, limits) { CommaMayBeDecimal = delimiter == ';' };
         }
         catch (Exception e) when (e is InvalidDataException or CsvRecordTooLargeException or FormatException or EndOfStreamException or XmlException)
         {
