@@ -6,7 +6,8 @@
   python3 build/release/scope-ledger.py --self-test
 
 Sources: docs/registers/requirements.csv (release 1.0, 1.1, 1.2 or 1: all of them are Release 1, R-1990), the test files that name a requirement, and
-docs/release/release-1-findings.csv: what a person found when a requirement was looked at one by one (state, proof, what is missing, who must act, source).
+docs/release/release-1-findings.csv: what was found when a requirement was looked at one by one (state, proof, what is missing, who must act, source; a number in
+"first" puts it in the short list at the top).
 Rule: a requirement that no test names and nobody looked at is an error, never "done". A test that names a requirement shows that some of it is checked, not that
 all of it is built: that is what the findings are for. A finding is judged again in the final round.
 """
@@ -89,13 +90,13 @@ def ledger():
             errors.append(f"{r['id']}: no test names it and nobody looked at it")
         shown = "; ".join(tests[:4]) + (f"; and {len(tests) - 4} more" if len(tests) > 4 else "")
         out.append({"id": r["id"], "area": r["area"], "priority": r["priority"], "earlier_release_name": r["release"], "summary": r["summary"], "state": f["state"] if f else "done",
-                    "proof": (f["proof"] if f and f["proof"] else shown), "missing": f["missing"] if f else "", "who": f["who"] if f else "", "source": f["source"] if f else ""})
+                    "proof": (f["proof"] if f and f["proof"] else shown), "missing": f["missing"] if f else "", "who": f["who"] if f else "", "source": f["source"] if f else "", "first": f["first"] if f else ""})
     return out, errors
 
 
 def as_csv(rows):
     text = io.StringIO()
-    w = csv.DictWriter(text, fieldnames=list(rows[0]), lineterminator="\n")
+    w = csv.DictWriter(text, fieldnames=[c for c in rows[0] if c != "first"], extrasaction="ignore", lineterminator="\n")
     w.writeheader()
     w.writerows(rows)
     return text.getvalue()
@@ -112,6 +113,9 @@ def as_missing(rows):
     lines += [f"| **All of Release 1** | **{len(rows)}** |", "",
               "\"A test names it\" means that at least part of the requirement is checked automatically. The open points below were found by reading the handoff notes, the register and the code; "
               "a requirement that is not listed can still have a gap nobody has written down.", ""]
+    first = sorted((r for r in rows if r["first"]), key=lambda r: int(r["first"]))
+    if first:
+        lines += ["## Look at these first", ""] + [f"{n}. {r['missing']} ({r['id']}; {r['who']})" for n, r in enumerate(first, 1)] + [""]
     groups = [("not_built", "Not built"), ("in_progress", "Being built (open pull requests)"), ("partly", "Partly built"), ("built_no_test", "Built without a test"),
               ("mechanism_only", "Waits for data or a check from outside"), ("person", "Only a person can do it")]
     for state, title in groups:

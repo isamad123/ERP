@@ -5,10 +5,14 @@ they succeed, and a customer whose migration fails is put aside in **maintenance
 FR-ADM-PLT-05; rulings R-670 to R-680 in `docs/registers/risks-and-changes.md`). Nothing is rolled back automatically.
 
 ## Before a release
-1. Install the new release on the hosts (`docs/runbooks/release-and-install.md`). Migrations are expand-only, so the new hosts keep serving every
-   customer whose database is not yet migrated.
-2. Bring the control plane up to date without touching any customer: `Erp.Host.Migrator migrate --control-plane-only yes` (plain `migrate` would migrate
-   every customer at once, without canaries).
+**Databases first, hosts after (corrected by S1.76d, R-2392).** This runbook used to say that new hosts keep serving customers whose database is not migrated yet. They do not: every request of such a customer
+fails (500). The other direction works, because migrations only add: **the old hosts keep serving everybody while and after the databases are migrated.** So the customers stay on the old hosts until the run is
+over. Rehearsed with data on 2026-12-26: `docs/release/rehearsal-1-round-1.md`.
+
+1. Install the new release beside the old one without starting it: `deploy/install.sh --profile saas --env ... --start no --control-plane-only yes` (keep copies of the old settings files first).
+   It brings the control plane up to date and touches no customer; a plain `migrate` would migrate every customer at once, without canaries. The old hosts keep running.
+2. Start **one API host of the new release for the vendor's console only** (its own address, `ASPNETCORE_URLS`; the proxy sends it the console's host name and no customer's). The run is planned, approved and
+   carried out there. Do not start the new worker yet; the old one keeps running (tried on an upgraded database: its jobs succeed).
 3. Mark canaries: `update cp.tenant_databases set is_canary = true where ...` (or name them in the plan). Non-production copies (S1.63b) go first anyway.
 4. Backups: the API host and the migrator need the same backup folder (`Backup__Folder` / `ERP_BACKUP_FOLDER`), key (`ERP_BACKUP_KEY`) and
    PostgreSQL 16 tools (`Backup__PostgresBin` / `ERP_PG_BIN`). A rollback reads the backup a run took, so the folder must be the same place.
@@ -60,6 +64,8 @@ FR-ADM-PLT-05; rulings R-670 to R-680 in `docs/registers/risks-and-changes.md`).
   it succeeds. Name the customers with `--tenant` when some must stay off (review L3; R-686).
 
 ## After the run
+**Change the hosts now, not before:** when `fleet status --run N` ends with exit code 0, start the new API and worker hosts for the customers and stop the old ones. Stop the old worker before you start the new one.
+
 `fleet status --run N` (exit 3 when anything is not migrated) or the console's run page: each customer's outcome, versions, attempts. The platform audit
 holds every step (`platform.fleet.*`, `tenant.migrate`, `tenant.migrate.failed`).
 **Look at the role notes of each customer (S1.81c):** `fleet status` and the run page do not show them. Open the console's audit page with the action `tenant.migrate`; the details hold

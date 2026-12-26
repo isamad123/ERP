@@ -11,6 +11,12 @@ on:
       version:
         description: "Release version (1.0.0)"
         default: "1.0.0"
+      upgrade_from:
+        description: "Commit or tag of the older release for the upgrade rehearsal (S1.76d; empty: no upgrade rehearsal). The default is the last commit of the old 1.0."
+        default: "6d5919132830d3eb9b7579869ae4925b5cd63d0f"
+      upgrade_from_version:
+        description: "Its version"
+        default: "1.0.0"
 
 permissions:
   contents: read
@@ -148,4 +154,93 @@ jobs:
         with:
           name: install-logs-${{ matrix.profile }}
           path: ${{ runner.temp }}/install/state/logs
+          retention-days: 14
+
+  # S1.76d: a fictional customer made and filled by the older release is upgraded to this one; every table, total and payslip is compared, the customer goes on
+  # working, the backup is restored and the way back is tried (docs/runbooks/release-and-install.md, "The upgrade rehearsal").
+  older-release:
+    if: inputs.upgrade_from != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.upgrade_from }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - name: Package the older release (without the audit of today's advisories, R-2391; the programs are the same)
+        env:
+          NuGetAudit: "false"
+          VERSION: ${{ inputs.upgrade_from_version }}
+        run: build/release/package.sh --version "$VERSION" --out out/old
+      - uses: actions/upload-artifact@v4
+        with:
+          name: older-release
+          path: |
+            out/old/*-onprem.tar.gz
+            out/old/SHA256SUMS
+          retention-days: 3
+
+  upgrade-test:
+    needs: [package, older-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [onprem, saas]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: install-test-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: The server tools (PostgreSQL 16 client, QPDF; Chrome is on the runner)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q && sudo apt-get install -y -q postgresql-client-16 qpdf
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: older-release
+          path: older
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.profile == 'onprem' && 'release-test' || 'release' }}-${{ inputs.version }}
+          path: newer
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-test-${{ inputs.version }}
+          path: release-test
+      - name: Upgrade rehearsal (${{ matrix.profile }})
+        env:
+          VERSION: ${{ inputs.version }}
+          OLD_VERSION: ${{ inputs.upgrade_from_version }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          build/release/test/upgrade/upgrade-test.sh --old "older/erp-$OLD_VERSION-onprem.tar.gz" --new "newer/erp-$VERSION-onprem.tar.gz" --profile "$PROFILE" --packs packs \
+            --entitlement-key release-test/ent-private.pem --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir "$RUNNER_TEMP/upgrade"
+      - name: Reports and host logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-report-${{ matrix.profile }}
+          path: |
+            ${{ runner.temp }}/upgrade/report
+            ${{ runner.temp }}/upgrade/state/logs
           retention-days: 14

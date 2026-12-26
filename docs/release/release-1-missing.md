@@ -20,6 +20,28 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 "A test names it" means that at least part of the requirement is checked automatically. The open points below were found by reading the handoff notes, the register and the code; a requirement that is not listed can still have a gap nobody has written down.
 
+## Look at these first
+
+1. Salary structures cannot be created or given to employees on any screen, and hiring on the web records no salary. (FR-HRM-PAY-04; build session)
+2. Pay components can only be created and changed through the programming interface; the web has no screen for it. (FR-HRM-PAY-02; build session)
+3. Payroll inputs cannot be imported from a file, and there is no screen to type a one-off adjustment. (FR-HRM-PAY-07; build session)
+4. Income tax runs on Pakistan values that no professional has checked and that have no worked examples. (FR-HRM-PAY-17; payroll and tax professional)
+5. EOBI, social security and company fund rates are unchecked drafts, and some cells are empty. (FR-HRM-PAY-20; payroll and tax professional)
+6. No real bank payment file layout is loaded; only a neutral example ships. (FR-HRM-PAY-23; customer's bank)
+7. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
+8. No outside penetration test or mobile security review has been done, and known security items are accepted. (NFR-05; outside security tester)
+9. Sign-in attempts are not limited per network address by the product; the web server in front must do it. (FR-HRM-MSEC-08; hosting)
+10. An administrator can unmask personal fields for themselves, and an auditor can open some files that field rules should hide. (FR-KRN-IAM-13; build session)
+11. There is no screen to claim overtime or ask for it in advance. (FR-HRM-ATT-12; build session)
+12. There is no screen for an approver to waive a lateness deduction. (FR-HRM-ATT-13; build session)
+13. The web has no screen that shows a day's attendance result and why. (FR-HRM-ATT-10; build session)
+14. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
+15. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
+16. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
+17. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
+18. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
+19. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
+
 ## Not built (20)
 
 | Requirement | What is missing | Who must act | Source |
@@ -96,7 +118,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-AST-02 (must) | Unreturned company assets are in clearance, but HR has no web screen to record them in the asset register. | build session | R-1561; no web screen found in web/apps/web/src for /api/hrm/assets |
 | FR-HRM-AST-05 (must) | The asset import template and link repair have no screen. | build session | R-1563; R-1564 |
 | FR-HRM-ATT-01 (must) | Attendance cannot be captured with a selfie photo. | build session | CR-088 Q2; R-884; AttendanceCaptureService.cs |
-| FR-HRM-ATT-10 (must) | The web has no screen showing a day's result and why; the Attendance menu item has no page behind it. | build session | code check: web/apps/web/src/modules/hrm.ts has no component for menu id attendance; no web call to attendance-days |
+| FR-HRM-ATT-10 (must) | The web has no screen that shows a day's attendance result and why. | build session | code check: web/apps/web/src/modules/hrm.ts has no component for menu id attendance; no web call to attendance-days |
 | FR-HRM-ATT-12 (must) | There is no screen to claim overtime or ask for it in advance. | build session | R-316; no web screen found in web/apps/web/src for overtime claim and requests |
 | FR-HRM-ATT-13 (must) | There is no screen for an approver to waive a lateness deduction. | build session | R-316; no web screen found in web/apps/web/src for penalty waiver |
 | FR-HRM-ATT-24 (must) | A site has no list of its own authorised administrators; who may manage sites is decided by role. | build session | R-797 |
@@ -135,11 +157,11 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-NTF-01 (must) | SMS and WhatsApp messages cannot be sent. | product owner | CR-009; R-858; R-934 |
 | FR-HRM-NTF-02 (must) | There are no attendance reminders and no 'attendance accepted or failed' notices. | build session | code check: jobs.json and notification-events.json |
 | FR-HRM-NTF-04 (must) | A person can only choose e-mail and quiet hours. Phone push alerts cannot be switched per group (the server rejects it, so the app's switches never appear), push ignores quiet hours, and the web has no preferences screen. | build session | Found by reading the code: NotificationContracts.cs (channels = in-app, e-mail), runtime.ts pushTypes; R-717 |
-| FR-HRM-PAY-02 (must) | Pay components can only be created and changed through the programming interface; the web has no screen for it. | build session | R-285; CR-087 k; web menu.json |
-| FR-HRM-PAY-03 (must) | The ways of calculating a component (fixed, percentage, formula, table) work, but there is no screen to set them up. | build session | R-285; CR-087 k; web menu.json |
-| FR-HRM-PAY-04 (must) | Salary structures cannot be created or given to employees on any screen, and hiring on the web records no salary. | build session | R-285; CR-087 k; no web screen found in web/apps/web/src (employee hire and profile) |
-| FR-HRM-PAY-06 (must) | A salary cannot be revised for one employee on screen (only increment cycles and the programming interface). | build session | R-285; CR-087 k |
-| FR-HRM-PAY-07 (must) | Payroll inputs cannot be imported from a file, and there is no screen to type a one-off adjustment. | build session | R-174; review S1.35a finding 13; imports.json has no pay inputs; no web screen found in web/apps/web/src for /pay-inputs |
+| FR-HRM-PAY-02 (must) | Pay components can only be created and changed through the programming interface; the web has no screen for it. | build session | R-285; CR-087 k; web menu.json; R-2396 |
+| FR-HRM-PAY-03 (must) | The ways of calculating a component (fixed, percentage, formula, table) work, but there is no screen to set them up. | build session | R-285; CR-087 k; web menu.json; R-2396 |
+| FR-HRM-PAY-04 (must) | Salary structures cannot be created or given to employees on any screen, and hiring on the web records no salary. | build session | R-285; CR-087 k; no web screen found in web/apps/web/src (employee hire and profile); R-2396 |
+| FR-HRM-PAY-06 (must) | A salary cannot be revised for one employee on screen (only increment cycles and the programming interface). | build session | R-285; CR-087 k; R-2396 |
+| FR-HRM-PAY-07 (must) | Payroll inputs cannot be imported from a file, and there is no screen to type a one-off adjustment. | build session | R-174; review S1.35a finding 13; imports.json has no pay inputs; no web screen found in web/apps/web/src for /pay-inputs; R-2396 |
 | FR-HRM-PAY-28 (must) | Payslips are e-mailed only as a link to sign in, not as a password-protected PDF attachment. | build session | R-381 |
 | FR-HRM-PAY-37 (must) | An employee paid in another currency whose pay counts for tax or contributions cannot be calculated; the run marks them incomplete. | payroll and tax professional | R-2057; R-2066; docs/handoff/2026-12-25-S1.75b.md |
 | FR-HRM-PAY-39 (must) | Pay records are kept, restricted and audited. There is no archiving and no legal keeping period taken from the country pack. | build session | R-1340 |

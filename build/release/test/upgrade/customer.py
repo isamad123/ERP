@@ -172,6 +172,8 @@ class Customer:
             self.post("payroll", f"/api/hrm/pay-runs/{run}/payslips", {})
             people = int(self.sql(f"select count(*) from hrm.pay_results where pay_run_id = '{run}'"))
             self.wait("the payslips", lambda: int(self.sql(f"select count(*) from hrm.payslips p join hrm.pay_results r on r.id = p.result_id where r.pay_run_id = '{run}' and p.status = 'generated'")) == people, 600)
+            # The notices go out in a job of their own: what people see is stable only after it.
+            self.wait("the payslip notices", lambda: int(self.sql(f"select count(*) from hrm.payslip_deliveries d join hrm.payslips p on p.id = d.payslip_id where p.pay_run_id = '{run}'")) >= people, 300)
         return run
 
     def component(self, code, kind, order, version, one_time=False):

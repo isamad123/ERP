@@ -180,6 +180,11 @@ if [ "$PROFILE" = saas ]; then
   log "   the old API on the upgraded database (the time between the run and the change of the hosts)"
   customer read --out "$OUT/people-saw-between.json"
   python3 "$HERE/people_compare.py" "$OUT/people-saw-before.json" "$OUT/people-saw-between.json" || die "the old release shows the upgraded customer something else"
+  jobs() { psql "$DB" -v ON_ERROR_STOP=1 -qAt -F ' ' -c "select r.status, count(*) from job.runs r where r.created_at > '$1' group by 1 order by 1" | tr '\n' ';'; }
+  since="$(psql "$DB" -qAtc 'select now()')"
+  start_host worker "$OLD_RELEASE" "$WORK/old-settings"; sleep 90
+  echo "   the old worker on the upgraded database for 90 s, its jobs: $(jobs "$since")" | tee "$OUT/06-old-worker.txt"
+  psql "$DB" -qAt -F ' ' -c "select distinct d.code, left(r.error, 200) from job.runs r join job.definitions d on d.id = r.definition_id where r.created_at > '$since' and r.status = 'failed'" | tee -a "$OUT/06-old-worker.txt"
   stop_hosts
 fi
 audit_chain() { # release: the chain of the change log from the day before the run until now
