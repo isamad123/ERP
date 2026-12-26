@@ -182,7 +182,7 @@ public sealed class OffCycleUnitTests
     [Fact]
     public void FR_HRM_PAY_15_run_kinds_lock_attendance_and_pay_the_period_only_for_regular_and_final_settlement_runs()
     {
-        Assert.Equal(["regular", "bonus", "correction", "final_settlement", "advance", "expense_payment", "held_release"], PayRunKinds.All); // S1.62b added the last two
+        Assert.Equal(["regular", "bonus", "correction", "final_settlement", "advance", "expense_payment", "held_release", "early_salary"], PayRunKinds.All); // S1.62b added two, S1.82a the last
         Assert.True(PayRunKinds.LocksAttendance(PayRunKinds.Regular) && PayRunKinds.LocksAttendance(PayRunKinds.FinalSettlement));
         Assert.False(PayRunKinds.LocksAttendance(PayRunKinds.Bonus) || PayRunKinds.LocksAttendance(PayRunKinds.Advance) || PayRunKinds.LocksAttendance(PayRunKinds.Correction));
         Assert.True(PayRunKinds.PaysPeriod(PayRunKinds.FinalSettlement));

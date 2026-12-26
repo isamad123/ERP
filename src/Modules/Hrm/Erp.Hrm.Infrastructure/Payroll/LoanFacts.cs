@@ -73,7 +73,7 @@ internal sealed class LoanFacts(HrmDbContext db, ISettings settings)
     {
         var free = db.Set<PayPeriod>().AsNoTracking()
             .Where(p => p.PayGroupId == payGroupId && (p.Status == "future" || p.Status == "open")
-                        && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Status != "cancelled"));
+                        && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && r.Status != "cancelled"));
         var start = from is { } f ? await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == f && p.PayGroupId == payGroupId).Select(p => (DateOnly?)p.StartDate).FirstOrDefaultAsync(ct).ConfigureAwait(false) : null;
         var periods = start is { } s
             ? await free.Where(p => p.StartDate >= s).OrderBy(p => p.StartDate).Take(count).ToListAsync(ct).ConfigureAwait(false)
@@ -91,7 +91,7 @@ internal sealed class LoanFacts(HrmDbContext db, ISettings settings)
     {
         var periods = await db.Set<PayPeriod>().AsNoTracking()
             .Where(p => p.PayGroupId == payGroupId && (p.Status == "future" || p.Status == "open") && p.StartDate > after
-                        && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Status != "cancelled"))
+                        && !db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind != Erp.Hrm.Contracts.Payroll.PayRunKinds.EarlySalary && r.Status != "cancelled"))
             .OrderBy(p => p.StartDate).Take(count).ToListAsync(ct).ConfigureAwait(false);
         return new LoanPeriods(periods, periods.Count == count);
     }

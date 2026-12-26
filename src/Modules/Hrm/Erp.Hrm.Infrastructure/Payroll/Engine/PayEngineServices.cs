@@ -39,6 +39,10 @@ public static class PayEngineServices
         services.TryAddScoped<IOffCycleRuns>(sp => sp.GetRequiredService<OffCycle.OffCycleRunCreator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OffCycle.AdvanceInputProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OffCycle.HeldReleaseInputProvider>()); // S1.62b: held salaries of a held_release run
+        // S1.82a (CR-201): early salary runs, the balances a period-paying run takes off, and a leaver's open item.
+        services.TryAddScoped<EarlySalary.EarlySalaryRuns>();
+        services.TryAddScoped<IEarlySalaryService, EarlySalary.EarlySalaryService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, EarlySalary.EarlyReleaseInputProvider>());
         services.TryAddScoped<IPayInputService, PayInputService>();
         services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)
         services.TryAddScoped<IContributionService, Contributions.ContributionService>(); // S1.37a: the summary and the who-may-be-missing list

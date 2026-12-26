@@ -115,6 +115,11 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
                     problems.Add($"{where}: set needs a value");
                 }
 
+                if (column.Strategy == MaskingStrategies.JsonKeys && string.IsNullOrWhiteSpace(column.Value))
+                {
+                    problems.Add($"{where}: json_keys names its keys");
+                }
+
                 if (column.Encrypted != MaskingStrategies.EncryptedOnes.Contains(column.Strategy) && column.Strategy is not (MaskingStrategies.Null or MaskingStrategies.Derived))
                 {
                     problems.Add($"{where}: strategy {column.Strategy} {(column.Encrypted ? "cannot read" : "needs")} an encrypted value");
@@ -204,6 +209,12 @@ public static class MaskingStrategies
     /// </summary>
     public const string JsonText = "json_text";
 
+    /// <summary>
+    /// A json value of which only the text under the named keys (<see cref="ColumnRule.Value"/>, separated by commas) is masked, as <see cref="JsonText"/> does it, and everything else stays: for a
+    /// log whose codes the product reads (a payroll run's stages) and whose reasons and comments people write (S1.82a, R-2176).
+    /// </summary>
+    public const string JsonKeys = "json_keys";
+
     public const string DateShift = "date_shift";
     public const string FileName = "file_name";
 
@@ -229,6 +240,6 @@ public static class MaskingStrategies
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        Keep, Null, Name, LocalName, Email, Username, Phone, Contact, Shape, Iban, Text, Json, JsonText, DateShift, FileName, Set, RandomSecret, EncryptedShape, EncryptedIban, Rekey, Derived,
+        Keep, Null, Name, LocalName, Email, Username, Phone, Contact, Shape, Iban, Text, Json, JsonText, JsonKeys, DateShift, FileName, Set, RandomSecret, EncryptedShape, EncryptedIban, Rekey, Derived,
     };
 }
