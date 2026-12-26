@@ -5,20 +5,17 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, EmptyState, PageHeader, ScrollRegion, StatusChip, useToast } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
-import en from '@erp/i18n/messages/exports-admin.en.json';
+import { useText } from '@erp/i18n';
 import { portableApi, type PortableExport, type PortableWaiting } from '../../api/exports-admin';
 import { useShell } from '../../shell/context';
+import { partText } from './exports-areas';
 import { KB, Loaded, useFormats, useProblemText } from './ops-parts';
 import { ReasonDialog } from './users-parts';
-import './exports-admin-messages';
 import './configure.css';
 
 const KEY = ['itg', 'portable-exports'];
 const CHIP = { approved: 'info', queued: 'pending', running: 'pending', done: 'approved', failed: 'rejected', expired: 'inactive' } as const;
 const UNREADABLE = 'not_readable_by_requester';
-/** An area or reason of a later release may have no text yet: its code is shown. */
-const hasText = (key: string): key is MessageKey => key in en;
 const working = (rows: PortableExport[] | undefined) => rows?.some((r) => r.status === 'queued' || r.status === 'running') ?? false;
 
 export default function PortableScreen() {
@@ -108,8 +105,8 @@ function Copy({ copy: c, reload }: { copy: PortableExport; reload: () => Promise
 /** What the copy does not hold: first what the asker had no right to read, as a warning; then what stays out of every copy. */
 function LeftOut({ rows }: { rows: PortableExport['leftOut'] }) {
   const { t } = useText();
-  const name = (area: string) => { const key = `port.area.${area}`; return hasText(key) ? t(key) : area; };
-  const why = (reason: string) => { const key = `port.reason.${reason}`; return hasText(key) ? t(key) : reason; };
+  const name = (area: string) => partText(t, 'area', area);
+  const why = (reason: string) => partText(t, 'reason', reason);
   const of = (reason: string) => rows.filter((r) => r.reason === reason);
   const others = [...new Set(rows.map((r) => r.reason))].filter((r) => r !== UNREADABLE);
   return (

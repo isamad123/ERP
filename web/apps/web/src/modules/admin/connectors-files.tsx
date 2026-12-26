@@ -2,12 +2,13 @@
 // server decides every rule: folders, patterns, rights of the owner. An exchange is never deleted, only paused, so its history stays.
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useDocumentTitle } from '@erp/engine';
+import { useDocumentTitle, useLabel } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, Link, PageHeader, ScrollRegion, StatusChip, useToast } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { fileExchangesApi, type ExchangeRun, type FileExchange } from '../../api/connectors-files';
+import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
-import { FileExchangeForm } from './connectors-files-form';
+import { exchangeList, FileExchangeForm } from './connectors-files-form';
 import { KB, Loaded, useFormats, useProblemText } from './ops-parts';
 import './connectors-files-messages';
 import './exports-admin-messages';
@@ -39,6 +40,7 @@ function Exchange({ exchange: x, onEdit }: { exchange: FileExchange; onEdit: () 
   const { t, server } = useText();
   const { writable, me } = useShell();
   const { locale } = useLocaleSettings();
+  const label = useLabel();
   const f = useFormats();
   const toast = useToast();
   const client = useQueryClient();
@@ -66,13 +68,13 @@ function Exchange({ exchange: x, onEdit }: { exchange: FileExchange; onEdit: () 
       {x.pausedReason && <Banner tone="warning">{server(x.pausedReason) ?? x.pausedReason}</Banner>}
       {failure && <Banner tone="danger">{failure}</Banner>}
       <dl className="erp-row erp-wrap">
-        <div><dt className="erp-small erp-muted">{t('fex.what')}</dt><dd>{t(`fex.content.${x.content}`)}</dd></div>
+        <div><dt className="erp-small erp-muted">{t('fex.what')}</dt><dd>{t(`fex.content.${x.content}`)}{x.source && <>: <bdi>{exchangeList(label, x.source)}</bdi></>}{x.templateName && <>: <bdi>{nameOf(x.templateName, locale)}</bdi></>}</dd></div>
         <div><dt className="erp-small erp-muted">{t('fex.files')}</dt><dd><bdi dir="ltr" className="erp-code">{x.direction === 'inbound' ? x.filePattern : `${x.fileName}….${x.format}`}</bdi></dd></div>
         <div><dt className="erp-small erp-muted">{t('fex.place')}</dt><dd>{t(`fex.transport.${x.transport}`)} <bdi dir="ltr" className="erp-code">/{x.folder}</bdi></dd></div>
         <div><dt className="erp-small erp-muted">{t('sched.when')}</dt><dd>{when} <span className="erp-small erp-muted">(<bdi dir="ltr">{x.timeZone}</bdi>)</span></dd></div>
         <div><dt className="erp-small erp-muted">{t('sched.next')}</dt><dd>{active ? f.when(x.nextRunAt) : '–'}</dd></div>
         <div><dt className="erp-small erp-muted">{t('sched.last')}</dt><dd>{f.when(x.lastRunAt)}</dd></div>
-        <div><dt className="erp-small erp-muted">{t('fex.company')}</dt><dd><bdi>{company ? companyName(company, locale) : '–'}</bdi></dd></div>
+        <div><dt className="erp-small erp-muted">{t('fex.company')}</dt><dd>{x.allCompanies ? <StatusChip status="pending" label={t('fex.company.all')} /> : <bdi>{company ? companyName(company, locale) : '–'}</bdi>}</dd></div>
         <div><dt className="erp-small erp-muted">{t('fex.owner')}</dt><dd><bdi>{x.ownerName ?? '–'}</bdi></dd></div>
       </dl>
       <div className="erp-config-actions">

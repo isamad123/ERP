@@ -136,7 +136,7 @@ test('FR-ADM-NAV-01 FR-ADM-UXA-07 FR-ADM-LOC-03 FR-ADM-LOC-06 FR-ADM-INT-03 FR-A
   await form.getByRole('textbox', { name: /^Name/ }).fill('Units for another system');
   await form.getByRole('radio', { name: 'Goes out: a list' }).check({ force: true });
   await form.getByRole('button', { name: /^List|List$/ }).click();
-  await page.getByRole('option', { name: 'Org units', exact: true }).click();
+  await page.getByRole('option', { name: /^Org units/ }).click();
   await form.getByText('Code', { exact: true }).click();
   await form.getByRole('textbox', { name: /^Start of the file name/ }).fill('units');
   await form.getByRole('textbox', { name: /^Time/ }).fill('07:30');

@@ -10,7 +10,7 @@ import { COMPANY, json, shell, show } from './access-test-support';
 const exchange = (extra: Partial<FileExchange> = {}): FileExchange => ({
   id: 'x1', name: 'Employees from the old system', companyId: COMPANY, direction: 'inbound', transport: 'folder', connectorId: null, folder: 'hr/in', ownerId: 'u9', ownerName: 'Sara Khan', filePattern: '*.csv', templateId: 't1', autoCommit: false,
   fileName: null, source: null, format: null, definition: null, frequency: 'daily', runTime: '06:30', timeZone: 'Asia/Karachi', weekday: null, monthDay: null, status: 'active', pausedReason: null, consecutiveFailures: 0,
-  nextRunAt: '2026-12-27T01:30:00Z', lastRunAt: null, rowVersion: 4, content: 'import', ...extra,
+  nextRunAt: '2026-12-27T01:30:00Z', lastRunAt: null, rowVersion: 4, content: 'import', allCompanies: false, templateName: { en: 'Staff list' }, ...extra,
 });
 const run = (extra: Partial<ExchangeRun> = {}): ExchangeRun => ({ id: 'r1', dueAt: '2026-12-26T01:30:00Z', status: 'done', fileName: 'staff.csv', sizeBytes: 2048, archived: true, importBatchId: 'b1', errorKey: null, finishedAt: null, ...extra });
 const template = { id: 't1', code: 'staff', name: { en: 'Staff list' }, entityType: 'hrm.employees', format: 'csv', mode: 'create', isDefault: false, version: 1, isActive: true, rowVersion: 1, mapping: { delimiter: ',', sheet: null, headerRow: 1, columns: [] } };
@@ -19,6 +19,9 @@ const catalogue = [{ code: 'files', nameKey: 'x', connectors: [{ code: 'sftp', n
 const column = (field: string, key: string, extra = {}) => ({ field, key, fieldClass: null, access: 'visible', names: null, ...extra });
 const COLUMNS = [column('companyId', 'company_id'), column('code', 'code'), column('nameI18n', 'name_i18n', { access: 'masked' }), column('rowVersion', 'row_version'), column('custom.zone', 'custom.zone', { names: { en: 'Zone', ur: 'زون' } }), column('headUserId', 'head_user_id', { fieldClass: 'personal' })];
 
+const source = (code: string, area: string, extra = {}) => ({ code, area, alwaysHeld: false, limitedToCompany: true, ...extra });
+const SOURCES = [source('org.org_units', 'org'), source('hrm.employments', 'hrm.people', { alwaysHeld: true }), source('hrm.rpt_x', 'hrm'), source('ntf.subscriptions', 'ntf', { limitedToCompany: false })];
+let hold: Promise<void> | null = null; // the columns answer only after this
 let failing: string | null = null;
 const sent: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
 function open(rows: FileExchange[], runs: ExchangeRun[] = [], permissions = ['itg.file_exchanges.manage', 'itg.connectors.read', 'itg.imports.manage'], answer: () => Response | Promise<Response> = () => json(exchange()), columnsOf: unknown = COLUMNS) {
@@ -30,13 +33,13 @@ function open(rows: FileExchange[], runs: ExchangeRun[] = [], permissions = ['it
     if (url.includes('/templates')) return json([template, { ...template, id: 't2', code: 'pay', name: { en: 'Pay list' }, entityType: 'hrm.pay' }]);
     if (url.endsWith('/types')) return json([{ code: 'hrm.employees', canRun: true }, { code: 'hrm.pay', canRun: false }]);
     if (url.includes('connector-catalogue')) return json(catalogue);
-    if (url.endsWith('/exports/sources')) return json([{ code: 'org.org_units', alwaysHeld: false }, { code: 'hrm.employments', alwaysHeld: true }, { code: 'hrm.rpt_x', alwaysHeld: false }]);
-    if (url.includes('/exports/sources/')) return json(columnsOf);
+    if (url.endsWith('/exports/sources')) return json(SOURCES);
+    if (url.includes('/exports/sources/')) { await hold; return json(columnsOf); }
     return json(url.includes('/runs') ? runs : rows);
   }));
   show('/', '/', <FileExchangesScreen />, shell(permissions));
 }
-afterEach(() => { failing = null; cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { failing = null; hold = null; cleanup(); vi.unstubAllGlobals(); });
 const pick = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, field: RegExp, option: RegExp) => {
   await user.click(within(dialog).getByRole('button', { name: field }));
   await user.click(await screen.findByRole('option', { name: option }));
@@ -108,13 +111,13 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
   });
 
   it('keeps the list, its columns and its filter when an outgoing exchange is changed, and shows a refusal in plain words', async () => {
-    const out = exchange({ direction: 'outbound', content: 'export', filePattern: null, templateId: null, fileName: 'headcount', source: 'hrm.employments', format: 'xlsx', definition: { query: { status: 'active' }, search: null, sort: 'code', language: 'ur', columns: ['code', 'status'] } });
-    open([out], [], undefined, () => json({ title: 'errors.file_exchange.folder_invalid' }, 400));
+    const out = exchange({ direction: 'outbound', content: 'export', filePattern: null, templateId: null, fileName: 'headcount', source: 'hrm.employments', format: 'xlsx', allCompanies: true, templateName: null, definition: { query: { status: 'active' }, search: null, sort: 'code', language: 'ur', columns: ['code', 'status'] } });
+    open([out], [], ['itg.file_exchanges.manage', 'itg.exports.run'], () => json({ title: 'errors.file_exchange.folder_invalid' }, 400), [column('code', 'code'), column('status', 'status')]);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Change' }));
     const dialog = await screen.findByRole('dialog', { name: /^Change/ });
     expect(within(dialog).getByText('Employments')).toBeTruthy(); // the list by its name
-    expect(within(dialog).getByText('You need the right to export lists to change this.')).toBeTruthy(); // this person has no such right, so the list and its columns stay as they are
+    await waitFor(() => expect(within(dialog).getAllByRole('checkbox')).toHaveLength(3)); // its two columns, and "only the rows of the company"
     const folder = within(dialog).getByRole('textbox', { name: /^Folder/ });
     await user.clear(folder);
     await user.type(folder, '../secret');
@@ -136,8 +139,8 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     expect(within(dialog).getByText('Choose a list.')).toBeTruthy();
     await waitFor(() => expect(within(dialog).getByRole('button', { name: /^List|List/ })).toBeTruthy());
     await user.click(within(dialog).getByRole('button', { name: /List/ }));
-    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Org units']); // not one that always waits for a person, not a report without a name
-    await user.click(screen.getByRole('option', { name: 'Org units' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Org units (Companies and branches)', 'Subscriptions (Notifications)']); // with the area; not one that always waits for a person, not a report without a name
+    await user.click(screen.getByRole('option', { name: /^Org units/ }));
     const boxes = await within(dialog).findAllByRole('checkbox');
     expect(boxes).toHaveLength(4); // not how the system keeps the row, not the personal one
     expect(within(dialog).getByText(/Not possible here/)).toBeTruthy();
@@ -161,22 +164,85 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('says that a list without a company goes out with the rows of all companies, and asks for no company', async () => {
-    open([], [], ['itg.file_exchanges.manage', 'itg.exports.run'], undefined, [column('code', 'code')]);
+  const EXPORTER = ['itg.file_exchanges.manage', 'itg.exports.run'];
+  const outgoing = async (list: RegExp) => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'New exchange' }));
     const dialog = await screen.findByRole('dialog', { name: 'New exchange' });
     await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Units');
     await user.click(within(dialog).getByRole('radio', { name: 'Goes out: a list' }));
     await user.click(await within(dialog).findByRole('button', { name: /List/ }));
-    await user.click(await screen.findByRole('option', { name: 'Org units' }));
-    expect(await within(dialog).findByText(/every row you may see, in all your companies/)).toBeTruthy();
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Code' }));
+    await user.click(await screen.findByRole('option', { name: list }));
     await user.type(within(dialog).getByRole('textbox', { name: /^Start of the file name/ }), 'units');
     await user.type(within(dialog).getByRole('textbox', { name: /^Time/ }), '06:30');
+    return { user, dialog };
+  };
+
+  it('M1 (R-2570): a list that shows a company but cannot be limited to one goes out with a warning and without a company filter', async () => {
+    open([], [], EXPORTER);
+    const { user, dialog } = await outgoing(/^Subscriptions/);
+    expect(await within(dialog).findByText(/every row you may see, in all your companies/)).toBeTruthy();
+    await user.click((await within(dialog).findAllByRole('checkbox'))[0]!);
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent[0]?.body).toMatchObject({ query: {} }));
+    await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body!.query).toEqual({});
+  });
+
+  it('M2 (R-2571): nothing is saved while the columns of this list and company are read, nor when that failed', async () => {
+    let answer: () => void = () => undefined;
+    hold = new Promise((resolve) => { answer = resolve; });
+    open([], [], EXPORTER);
+    const first = await outgoing(/^Org units/);
+    await first.user.click(within(first.dialog).getByRole('button', { name: 'Save' }));
+    expect(within(first.dialog).getByText(/not read yet, or could not be read/)).toBeTruthy();
+    expect(sent).toEqual([]);
+    answer();
+    await first.user.click(await within(first.dialog).findByRole('checkbox', { name: 'Code' }));
+    await first.user.click(within(first.dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ query: { companyId: COMPANY } }));
+    cleanup();
+    failing = '/exports/sources/';
+    open([exchange({ direction: 'outbound', content: 'export', filePattern: null, templateId: null, templateName: null, fileName: 'units', source: 'org.org_units', format: 'csv', definition: { query: { companyId: COMPANY }, columns: ['code'] } })], [], EXPORTER);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Change/ });
+    await waitFor(() => expect(dialog.querySelector('.erp-skeleton')).toBeNull());
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText(/not read yet, or could not be read/)).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+
+  it('M3 (R-2572): taking over names the owner until now, says that the rows may change, and shows and repairs a missing company filter', async () => {
+    const out = exchange({ direction: 'outbound', content: 'export', filePattern: null, templateId: null, templateName: null, fileName: 'units', source: 'org.org_units', format: 'csv', allCompanies: true, definition: { query: { CompanyId: null, status: 'active' }, columns: ['code'] } });
+    open([out], [], EXPORTER);
+    const card = await screen.findByRole('article');
+    expect(within(card).getByText('Org units')).toBeTruthy(); // L1: which list, and that it holds all companies
+    expect(within(card).getByText('All companies the owner may see')).toBeTruthy();
+    const user = userEvent.setup();
+    await user.click(within(card).getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Change/ });
+    expect(within(dialog).getByText(/rights of Sara Khan.*the file holds the rows you may see/)).toBeTruthy();
+    expect(await within(dialog).findByText(/every row you may see, in all your companies/)).toBeTruthy();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Only the rows of the company chosen above' }));
+    expect(within(dialog).queryByText(/every row you may see/)).toBeNull();
+    await within(dialog).findByRole('checkbox', { name: 'Code' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body!.query).toEqual({ status: 'active', companyId: COMPANY });
+    cleanup();
+    open([exchange({ ownerId: 'u-me' })]);
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    expect(within(await screen.findByRole('dialog')).queryByText(/Until now it runs/)).toBeNull();
+  });
+
+  it('L3: says that somebody else changed it, not to try again', async () => {
+    open([exchange()], [], undefined, () => json({ title: 'errors.data.conflict' }, 409));
+    const user = userEvent.setup();
+    expect(await screen.findByText('Staff list')).toBeTruthy(); // L1: which template
+    await user.click(screen.getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Change/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText(/Somebody else changed this exchange/)).toBeTruthy();
   });
 
   it('names a column that is sent but not offered, so it can be taken out', async () => {

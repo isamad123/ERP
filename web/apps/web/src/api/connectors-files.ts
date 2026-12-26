@@ -12,6 +12,8 @@ export interface FileExchange extends Timing {
   id: string; name: string; companyId: string; direction: 'inbound' | 'outbound'; transport: 'folder' | 'sftp'; connectorId: string | null; folder: string; ownerName: string | null; ownerId: string;
   filePattern: string | null; templateId: string | null; autoCommit: boolean; fileName: string | null; source: string | null; format: 'csv' | 'xlsx' | null; definition: OutgoingList | null;
   status: 'active' | 'paused'; pausedReason: string | null; consecutiveFailures: number; nextRunAt: string; lastRunAt: string | null; rowVersion: number; content: ExchangeContent;
+  /** The file holds the rows of every company the owner may see, whatever company the exchange is filed under. */
+  allCompanies: boolean; templateName: Names | null;
 }
 export interface ExchangeWrite extends Timing {
   name: string; companyId: string; direction: 'inbound' | 'outbound'; transport: 'folder' | 'sftp'; connectorId: string | null; folder: string; content: ExchangeContent; rowVersion: number | null;
@@ -22,8 +24,8 @@ export interface ExchangeRun {
   errorKey: string | null; finishedAt: string | null;
 }
 
-/** What a new outgoing exchange can be made of (R-2208): the lists this person may export, and the columns they may see. A custom field brings its names; the others are labels. */
-export interface ExportSource { code: string; alwaysHeld: boolean }
+/** What a new outgoing exchange can be made of (R-2208): the lists this person may export, whether each can be limited to one company, and the columns they may see. A custom field brings its names; the others are labels. */
+export interface ExportSource { code: string; alwaysHeld: boolean; limitedToCompany: boolean; area: string }
 export interface ExportSourceColumn { field: string; key: string; fieldClass: string | null; access: 'visible' | 'masked'; names: Names | null }
 
 const base = '/api/itg/file-exchanges';
