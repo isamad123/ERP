@@ -113,12 +113,18 @@ public sealed record FieldAccessPart<T>(Expression<Func<T, bool>>? Covers, Field
 /// role's salary rule) never opens the fields of rows seen through another role. <see cref="Uniform"/> is set when the
 /// answer is the same for every row, which needs no query.
 /// </summary>
-public sealed class FieldAccessPlan<T>(FieldAccessMap? uniform, IReadOnlyList<FieldAccessPart<T>> parts)
+/// <remarks>
+/// <see cref="CoversEveryRow"/> (S1.84a, R-2285): whether the roles together cover every row. False: a row outside every part exists, and a reader that must close it asks
+/// <see cref="FieldAccessPlans.OfCovered{T}"/> or passes <c>coveredOnly</c>; the uniform answer alone does not say it.
+/// </remarks>
+public sealed class FieldAccessPlan<T>(FieldAccessMap? uniform, IReadOnlyList<FieldAccessPart<T>> parts, bool? coversEveryRow = null)
     where T : class
 {
     public FieldAccessMap? Uniform { get; } = uniform;
 
     public IReadOnlyList<FieldAccessPart<T>> Parts { get; } = parts;
+
+    public bool CoversEveryRow { get; } = coversEveryRow ?? parts.Any(p => p.Covers is null);
 }
 
 /// <summary>Resolves a <see cref="FieldAccessPlan{T}"/> for stored rows.</summary>
@@ -126,7 +132,22 @@ public static class FieldAccessPlans
 {
     /// <summary>A plan with the same answer for every row.</summary>
     public static FieldAccessPlan<T> Same<T>(FieldAccessMap map)
-        where T : class => new(map, []);
+        where T : class => new(map, [], coversEveryRow: true);
+
+    /// <summary>
+    /// The access to the fields of one row through the roles whose data scope covers that row, every field hidden when none does (S1.84a, R-2280, R-2285): for a reader that shows
+    /// something on the strength of a field rule alone, so an uncovered row must stay closed. The row may be one that is not stored (a probe with the locating columns). Only for a
+    /// table located by its own columns: the scope is judged in memory, as the scope check of one row does.
+    /// </summary>
+    public static FieldAccessMap OfCovered<T>(this FieldAccessPlan<T> plan, T row)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(row);
+        return plan is { Uniform: { } uniform, CoversEveryRow: true }
+            ? uniform
+            : FieldAccessMap.Merge([.. plan.Parts.Where(p => p.Covers is null || p.Covers.Compile()(row)).Select(p => p.Map)]);
+    }
 
     /// <summary>
     /// The field access of each stored row: one id query per part whose scope is not "every row". A row no part covers
@@ -183,12 +204,16 @@ public static class FieldAccessPlans
     /// row by row: a row gets the most open level of the parts that cover it (<see cref="FieldAccessMap.Merge"/>), and a row no part covers gets the most open
     /// level of all parts; so a row reaches the level when a part that covers it does, or when no part covers it and some part does.
     /// </summary>
-    public static Expression<Func<T, bool>> RowsWhere<T>(this FieldAccessPlan<T> plan, string field, FieldAccessLevel level)
+    /// <remarks>
+    /// <paramref name="coveredOnly"/> (S1.84a, R-2285): a row no part covers never reaches the level. For a list whose rows are located by another resource's scope than the one
+    /// whose field rules are asked (a report over employments that shows a person's date of birth): there the scope check does not answer for the uncovered row.
+    /// </remarks>
+    public static Expression<Func<T, bool>> RowsWhere<T>(this FieldAccessPlan<T> plan, string field, FieldAccessLevel level, bool coveredOnly = false)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(plan);
         var row = Expression.Parameter(typeof(T), "row");
-        if (plan.Uniform is { } uniform)
+        if (plan.Uniform is { } uniform && (!coveredOnly || plan.CoversEveryRow))
         {
             return Expression.Lambda<Func<T, bool>>(Expression.Constant(uniform.Of(field) >= level), row);
         }
@@ -207,9 +232,9 @@ public static class FieldAccessPlans
         Expression Covers(FieldAccessPart<T> part) =>
             part.Covers is null ? Expression.Constant(true) : new Rebind(part.Covers.Parameters[0], row).Visit(part.Covers.Body)!;
         var reached = opening.Select(Covers).Aggregate(Expression.OrElse);
-        if (plan.Parts.Any(p => p.Covers is null))
+        if (coveredOnly || plan.Parts.Any(p => p.Covers is null))
         {
-            return Expression.Lambda<Func<T, bool>>(reached, row); // every row is covered by some part: only the covering parts count
+            return Expression.Lambda<Func<T, bool>>(reached, row); // every row that counts is covered by some part: only the covering parts count
         }
 
         // A row none of the parts covers gets the merge of all, which an opening part reaches.

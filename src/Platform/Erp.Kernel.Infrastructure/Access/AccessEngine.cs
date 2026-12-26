@@ -367,7 +367,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         var grants = snapshot.Granting(catalog.Resource + "." + action).DistinctBy(g => (g.Assignment.RoleId, g.Assignment.CompanyId)).ToList();
         if (grants.Count == 0)
         {
-            return FieldAccessPlans.Same<T>(Merge(catalog, []));
+            return new FieldAccessPlan<T>(Merge(catalog, []), []);
         }
 
         var parts = new List<FieldAccessPart<T>>();
@@ -392,7 +392,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         if (parts.Count == 0)
         {
             // No assignment opens a row: the scope check answers for the row (403 or not found), not the field rules.
-            return FieldAccessPlans.Same<T>(Merge(catalog, grants.Select(g => g.Role).Distinct().ToList()));
+            return new FieldAccessPlan<T>(Merge(catalog, grants.Select(g => g.Role).Distinct().ToList()), []);
         }
 
         if (parts.TrueForAll(p => p.Covers is null))
@@ -400,7 +400,8 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
             return FieldAccessPlans.Same<T>(FieldAccessMap.Merge(parts.Select(p => p.Map).ToList()));
         }
 
-        return parts.TrueForAll(p => p.Map.SameAs(parts[0].Map)) ? FieldAccessPlans.Same<T>(parts[0].Map) : new FieldAccessPlan<T>(null, parts);
+        // The parts stay with a uniform answer: a reader that closes uncovered rows still needs to know which rows they cover (S1.84a, R-2285).
+        return new FieldAccessPlan<T>(parts.TrueForAll(p => p.Map.SameAs(parts[0].Map)) ? parts[0].Map : null, parts);
     }
 
     /// <summary>The fields of a resource as the given roles see them together (most open wins, Q4).</summary>
