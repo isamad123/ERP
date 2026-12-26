@@ -35,6 +35,12 @@ public sealed record AllowedWhenLockedMetadata;
 /// </summary>
 public sealed record AllowedWhenReadOnlyMetadata;
 
+/// <summary>
+/// Marks a step of the signed-in person that still answers while the customer is only read-only, never while it is locked or suspended (slice S1.76b, R-1979 (1), FR-KRN-TEN-09): the
+/// step-up. It proves who holds the phone and changes nothing of the customer's data; without it a person who unlocks the app with the password had to sign in again after every lock.
+/// </summary>
+public sealed record AllowedWhenReadOnlyNotLockedMetadata;
+
 /// <summary>One keyset page of results; <see cref="Next"/> is passed back as <c>after</c> to read the next page.</summary>
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, Guid? Next);
 
@@ -139,3 +145,9 @@ public sealed record PlatformEndpointMetadata(string Kind, string? Permission);
 /// request context then carries no address for the request, so no change-log row, access-log row or security event written while it runs names one. Additive.
 /// </summary>
 public sealed record WithheldClientAddressMetadata;
+
+/// <summary>
+/// Marks an anonymous sign-in step whose failures do not count towards the per-address limit of failed sign-ins (slice S1.76b, R-1801): its proof is a random token nobody can guess,
+/// and it fails in normal use (a refresh of a session that ended, a phone's wipe confirmation), so counting it could keep an office's people from signing in.
+/// </summary>
+public sealed record UncountedSignInMetadata;

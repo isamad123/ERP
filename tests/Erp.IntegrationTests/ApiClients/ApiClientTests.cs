@@ -304,8 +304,10 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(rotated.Text("apiKey"))).Status);
     }
 
-    [Fact]
-    public async Task S127c_FR_ADM_SEC_02_the_caller_address_is_taken_from_x_forwarded_for_only_when_the_request_comes_from_a_listed_proxy()
+    [Theory]
+    [InlineData("Network:TrustedProxies:0", "172.16.0.0/16")]
+    [InlineData("Network:TrustedProxies", "192.0.2.1, 172.16.0.0/16")] // S1.76b (R-2311): one value with commas, as deploy/install.sh writes it; it was silently ignored
+    public async Task S127c_FR_ADM_SEC_02_the_caller_address_is_taken_from_x_forwarded_for_only_when_the_request_comes_from_a_listed_proxy(string setting, string value)
     {
         var made = await CreateAsync();
         await using var behind = await fx.StartAppAsync(null, Ct, services =>
@@ -313,7 +315,7 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(_h.Clock);
             services.AddTransient<IStartupFilter, TestRemoteAddressFilter>();
-        }, realAccess: true, settings: new Dictionary<string, string?> { ["Network:TrustedProxies:0"] = "172.16.0.0/16" });
+        }, realAccess: true, settings: new Dictionary<string, string?> { [setting] = value });
 
         async Task<HttpStatusCode> CallBehindAsync(string remote, string? forwarded)
         {

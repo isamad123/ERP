@@ -58,6 +58,14 @@ ERP_CP_DATABASE="${ERP_CP_DATABASE:-erp_control_plane}"
 [[ -z "${ERP_PACK_KEY_ID:-}" || "$ERP_PACK_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || fail "ERP_PACK_KEY_ID: letters, digits, dot, underscore, hyphen"
 SERVICE_USER="${ERP_SERVICE_USER:-erp}"
 [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "ERP_SERVICE_USER is not a user name"
+API_URLS="${ERP_API_URLS:-http://127.0.0.1:5080}"
+# S1.76b (R-2311): the caller's address comes from the proxy, and the limits per address (sign-in, careers, phones' setup) count by it. An API that listens only on this machine is called
+# by the proxy on this machine, so that proxy is trusted; any other proxy must be named, else all callers share its address and one attacker can close sign-in for everybody.
+TRUSTED_PROXIES="${ERP_TRUSTED_PROXIES:-}"; TRUSTED_PROXIES="${TRUSTED_PROXIES// /}"
+if [ -z "$TRUSTED_PROXIES" ]; then
+  if [[ "$API_URLS" =~ ^http://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?/?$ ]]; then TRUSTED_PROXIES="127.0.0.1,::1"
+  else echo "   warning: ERP_TRUSTED_PROXIES is empty and the API listens beyond this machine: name every proxy in front of it (docs/runbooks/release-and-install.md)"; fi
+fi
 M=(dotnet "$HERE/migrator/Erp.Host.Migrator.dll")
 # S1.74a-r1 (FR-KRN-TEN-07, R-1253): the hosts' Deployment:Mode; on premises one customer, licences verified only against the vendor keys built into the release.
 DEPLOYMENT_MODE=saas
@@ -184,8 +192,8 @@ EOF
   echo "Migrations__Root=$HERE/migrator/migrations"
   echo "Backup__Folder=$ERP_STATE/backups"
   echo "ERP_BACKUP_KEY=$ERP_BACKUP_KEY"
-  echo "Network__TrustedProxies=${ERP_TRUSTED_PROXIES:-}"
-  echo "ASPNETCORE_URLS=${ERP_API_URLS:-http://127.0.0.1:5080}"
+  echo "Network__TrustedProxies=$TRUSTED_PROXIES"
+  echo "ASPNETCORE_URLS=$API_URLS"
 } > "$ERP_STATE/api.env"
 {
   common

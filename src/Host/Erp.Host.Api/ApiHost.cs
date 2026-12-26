@@ -366,6 +366,8 @@ public static partial class ApiHost
             PerAddressPerMinute = config.GetValue("Platform:EndpointLookup:PerAddressPerMinute", 10),
             PerMinute = config.GetValue("Platform:EndpointLookup:PerMinute", 600),
         });
+        services.AddSingleton<Erp.Kernel.Domain.Identity.FailedSignInCounters>(); // S1.76b (R-574, R-1801)
+        services.AddSingleton(new Erp.Kernel.Api.Identity.SignInThrottleOptions { FailuresPerAddressPerMinute = config.GetValue("SignIn:FailuresPerAddressPerMinute", 60) });
 
         // Slice S1.63b (Build item 10): support grants. The vendor asks and opens on the console; the customer decides on its own host; the gate checks the control
         // plane on every request under a grant (the sign-in login of the control plane reads and writes cp.support_grants only).
@@ -441,6 +443,7 @@ public static partial class ApiHost
         app.UseRouting();
         app.UseErpWithheldClientAddresses(); // S1.72b: an anonymous report's request records no client address anywhere
         app.UseErpLimitResponses();
+        Erp.Kernel.Api.Identity.SignInThrottle.UseErpSignInThrottle(app); // S1.76b (R-574): failed sign-ins per caller address, before any work
         app.UseErpTenantResolution(new TenantResolutionOptions { IsWebApplicationRequest = webRoot is null ? null : WebHosting.IsWebRequest, PlatformHosts = platformHosts });
         if (webRoot is not null)
         {
@@ -568,11 +571,11 @@ public static partial class ApiHost
 
     /// <summary>
     /// Takes the caller's address from <c>X-Forwarded-For</c> only when the request comes from a proxy the operator lists in <c>Network:TrustedProxies</c>
-    /// (addresses or CIDR ranges). With none listed the address is the one the server sees; the host name is never taken from a forwarded header.
+    /// (addresses or CIDR ranges; a list, or one text with commas as <c>install.sh</c> writes it, S1.76b R-2311). With none listed the address is the one the server sees; the host name is never taken from a forwarded header.
     /// </summary>
     private static void UseTrustedProxies(WebApplication app, ConfigurationManager config)
     {
-        var entries = config.GetSection("Network:TrustedProxies").Get<string[]>() ?? [];
+        var entries = TextList(config.GetSection("Network:TrustedProxies"));
         if (entries.Length == 0)
         {
             return;
@@ -759,6 +762,10 @@ public static partial class ApiHost
 
     private static void FleetWorkFailed(Microsoft.Extensions.Logging.ILogger logger, string errorType) => FleetWorkFailedMessage(logger, errorType, null);
 
+    /// <summary>A setting that is a list (<c>Name__0</c>, <c>Name__1</c>) or one text with commas, the form an environment file gives. Binding alone would drop the text without a word.</summary>
+    private static string[] TextList(IConfigurationSection section) =>
+        section.Get<string[]>() ?? (section.Value is { Length: > 0 } text ? text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : []);
+
     /// <summary>
     /// <c>Platform:HostNames</c> (a list, or one text with commas), normalized like customer host names. A name that is not a
     /// plausible DNS host name stops the start: a mistyped console name must not quietly turn the console off.
@@ -767,7 +774,7 @@ public static partial class ApiHost
     {
         ArgumentNullException.ThrowIfNull(config);
         var section = config.GetSection("Platform:HostNames");
-        var raw = section.Get<string[]>() ?? (section.Value is { Length: > 0 } text ? text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : []);
+        var raw = TextList(section);
         var set = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in raw)
         {
