@@ -1,7 +1,7 @@
 // The screens of the signed-in shell (S1.65c items 12 to 18). They render the runtime's state and call its actions; no rule lives here. All text is from the catalogues
 // (English and Urdu); amounts are never shown; a loading, empty, error and "not available" state exists for each.
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { minutesSince, plainReason, refusedWords } from '@erp/mobile-api-client';
 import type { OutboxItem, PolicyView, SyncStatus } from '@erp/mobile-api-client';
 import { formatDateTime, hasMessage } from '@erp/mobile-i18n';
@@ -12,9 +12,7 @@ import type { Availability, Destination } from './navigation';
 import { offlineMatrix, shellOfflineFeatures } from './offlineMatrix';
 import type { OfflineFeature } from './offlineMatrix';
 import type { RuntimeState, ShellRuntime } from './runtime';
-import { freshnessMinutes } from './widgets';
-import type { MobileWidget, WidgetState } from './widgets';
-import { Body, Button, Card, Chip, Page, colours, touchTarget, useLook } from './ui';
+import { Body, Button, Card, Chip, Page, colours, touchTarget, useLook, Text, TextInput } from './ui';
 
 // ------------------------------------------------------------------ the status bar and not available
 export function StatusBar({ status, onOpen }: { status: SyncStatus | null; onOpen: () => void }) {
@@ -51,58 +49,6 @@ export function NotAvailable({ destination, state, onHome }: { destination: Dest
         <Body>{t(key)}</Body>
       </Card>
       <Button label={t('shell.na.back')} secondary onPress={onHome} />
-    </Page>
-  );
-}
-
-// ------------------------------------------------------------------ home
-function WidgetBody({ widget, state, now }: { widget: MobileWidget; state: WidgetState; now: Date }) {
-  const { t, language } = useLook();
-  const data = state.data;
-  if (data === null) {
-    return <Body muted>{state.error === 'errors.client.offline' ? t('widget.offline') : state.error ? t('widget.error') : t('home.never')}</Body>;
-  }
-  switch (widget.code) {
-    case 'notifications': {
-      const items = (data.items as { id: string; title: string }[] | undefined) ?? [];
-      return items.length === 0 ? <Body muted>{t('widget.notifications.empty')}</Body> : (
-        <View style={styles.list}>
-          <Body muted>{t('widget.notifications.unread', { count: Number(data.unread ?? 0) })}</Body>
-          {items.map((i) => <Body key={i.id}>{i.title}</Body>)}
-        </View>
-      );
-    }
-    case 'payslip_notice':
-      return (
-        <View style={styles.list}>
-          <Body>{data.available ? t('widget.payslip.available') : t('widget.payslip.none')}</Body>
-          {typeof data.latest === 'string' ? <Body muted>{t('widget.payslip.latest', { period: data.latest })}</Body> : null}
-        </View>
-      );
-    case 'pending_sync':
-      return <Body>{t('widget.pending.body', { waiting: Number(data.waiting ?? 0) })}</Body>;
-    case 'last_synced':
-      return <Body>{typeof data.at === 'string' ? t('sync.last', { minutes: minutesSince(data.at, now) ?? 0 }) : t('widget.synced.never')}</Body>;
-    default:
-      return <Body muted>{formatDateTime(language, now, 'UTC')}</Body>;
-  }
-}
-
-export function Home({ runtime, state, now }: { runtime: ShellRuntime; state: RuntimeState; now: Date }) {
-  const { t } = useLook();
-  return (
-    <Page title={t('home.title')}>
-      <Button label={state.syncing ? t('sync.syncing') : t('home.refresh')} secondary busy={state.syncing} onPress={() => void runtime.syncNow(true)} />
-      {state.widgets.length === 0 ? <Body muted>{t('home.empty')}</Body> : null}
-      {state.widgets.map(({ widget, state: w }) => {
-        const age = freshnessMinutes(w, now);
-        return (
-          <Card key={widget.code} title={t(widget.title)}>
-            <WidgetBody widget={widget} state={w} now={now} />
-            {widget.offline !== 'local' ? <Body muted>{age === null ? t('home.never') : t('home.freshness', { minutes: age })}</Body> : null}
-          </Card>
-        );
-      })}
     </Page>
   );
 }
@@ -288,7 +234,7 @@ export function SettingsScreen(p: SettingsProps) {
       <Button label={t('settings.matrix')} secondary onPress={p.openMatrix} />
       <Button label={t('settings.sync')} secondary onPress={p.openSync} />
       {!p.managed ? <Button label={t('settings.change_host')} secondary onPress={p.changeHost} /> : null}
-      <Button label={t('settings.sign_out')} danger onPress={() => void signOut()} />
+      <Button label={t('settings.sign_out')} secondary danger onPress={() => void signOut()} />
     </Page>
   );
 }

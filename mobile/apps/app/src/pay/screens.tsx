@@ -4,13 +4,13 @@
 // company's idle seconds, and a tap shows them again. All text from the catalogues (English and Urdu), logical layout only, money as exact decimals through `formatMoney`.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { AppState, StyleSheet, TextInput, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import { payReason } from '@erp/mobile-api-client';
 import type { Breakdown, Clock, PayLine, PaySummary, PayslipRow } from '@erp/mobile-api-client';
 import { formatDay, formatMoney, formatNumber, formatTime } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, Row, colours, useLook } from '../shell/ui';
+import { Body, Button, Card, Chip, Row, colours, useLook, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import { FileViewer } from '../files/viewer';
 import { holdSecureWindow } from '../files/secure';

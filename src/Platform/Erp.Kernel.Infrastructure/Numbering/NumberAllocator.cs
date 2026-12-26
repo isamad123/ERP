@@ -122,6 +122,28 @@ public sealed class NumberAllocator(ITenantConnectionProvider tenant, IClock clo
         }
     }
 
+    public async Task PrepareAsync(NumberRequest request, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        var type = Check(request);
+        if (transaction is not NpgsqlTransaction tx || tx.Connection is not { } connection)
+        {
+            throw new ArgumentException("The change-log entry of the scheme needs the caller's open PostgreSQL transaction.", nameof(transaction));
+        }
+
+        var branch = type.HasBranch ? request.BranchId : null;
+        if (await NumberingDb.ActiveAsync(connection, tx, type.Code, request.CompanyId, branch, cancellationToken).ConfigureAwait(false) is null)
+        {
+            // The series is made and saved on its own connection (a gap-allowed number is taken on one too, which must see it) and only its change-log entry waits for nobody: it is this transaction's.
+            var now = clock.UtcNow;
+            await using var own = await OpenAsync(cancellationToken).ConfigureAwait(false);
+            if (await NumberingDb.InsertDefaultAsync(own, null, type, request.CompanyId, now, cancellationToken).ConfigureAwait(false) is { } made)
+            {
+                await NumberingDb.LogDefaultAsync(connection, tx, type, request.CompanyId, made, now, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
     public async Task<ManualNumberCheck> CheckManualAsync(NumberRequest request, string number, CancellationToken cancellationToken)
     {
         var type = Check(request);

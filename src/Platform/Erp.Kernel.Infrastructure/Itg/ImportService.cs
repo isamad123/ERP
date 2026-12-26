@@ -301,7 +301,7 @@ public sealed class ImportService(
 
     // ------------------------------------------------------------------ batches
 
-    public async Task<ImportBatchView> UploadAsync(Guid templateId, string fileName, byte[] content, CancellationToken cancellationToken)
+    public async Task<ImportBatchView> UploadAsync(Guid templateId, string fileName, byte[] content, CancellationToken cancellationToken, Guid? companyId = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         await RequireAsync(ImportPermissions.Manage, cancellationToken).ConfigureAwait(false);
@@ -316,7 +316,7 @@ public sealed class ImportService(
         var mapping = TemplateMapping.Parse(JsonSerializer.SerializeToElement(template.Mapping));
         var now = clock.UtcNow;
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        var company = await DefaultCompanyAsync(c, cancellationToken).ConfigureAwait(false);
+        var company = companyId ?? await DefaultCompanyAsync(c, cancellationToken).ConfigureAwait(false);
         var batchId = Guid.CreateVersion7(now);
         Guid fileId;
         string format;
@@ -569,11 +569,11 @@ public sealed class ImportService(
         return new ImportFileContent("errors-" + batch.FileName.Replace('.', '-') + ".csv", "text/csv; charset=utf-8", new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(text.ToString())).ToArray());
     }
 
-    public async Task<long> UploadLimitAsync(CancellationToken cancellationToken)
+    public async Task<long> UploadLimitAsync(CancellationToken cancellationToken, Guid? companyId = null)
     {
         await RequireAsync(ImportPermissions.Manage, cancellationToken).ConfigureAwait(false);
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        return await files.MaxBytesAsync(await DefaultCompanyAsync(c, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        return await files.MaxBytesAsync(companyId ?? await DefaultCompanyAsync(c, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
     }
 
     // ------------------------------------------------------------------ helpers

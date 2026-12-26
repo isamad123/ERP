@@ -109,5 +109,100 @@ public sealed class LeaveLiabilityAccrualTests(TenancyFixture fx) : IAsyncLifeti
         Assert.Null(figures[2].Amount); // never zero for a missing rule
         Assert.Equal("errors.hrm.leave.value.no_leave_policy", figures[2].ReasonKey);
         Assert.Equal(("not_entitled", 0m, "no balance"), (figures[3].Status, figures[3].Amount, figures[3].Basis)); // ledger balance as of the date
+
+        // S1.75b (review M4, R-2183): a salary agreed in another currency than the pay group pays in is no known wage; the days are reported, never valued.
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select code from ref.currencies where code <> pay_groups.currency_code order by code limit 1) where company_id = $1", Ct, r.Company);
+        var foreign = await InCustomerScopeAsync(sp => sp.GetServices<ILiabilityCalculator>().Single(c => c.Kind == "leave_encashment").CalculateAsync(valued, r.Today, Ct));
+        Assert.Equal(("rule_missing", (decimal?)null, "errors.hrm.pay.fx.wage_other_currency"), (foreign.Status, foreign.Amount, foreign.ReasonKey));
+    }
+
+    /// <summary>One payable TEST type and its policy: up to <paramref name="cap"/> days paid out, at most <paramref name="carry"/> carried over a year end.</summary>
+    private async Task<Guid> PayableTypeAsync(SettlementRig r, int cap, int? carry = null)
+    {
+        var type = await TypeAsync(r);
+        var code = await _h.ScalarAsync<string>("select code from hrm.leave_types where id = $1", Ct, type);
+        var from = r.Today.AddYears(-10);
+        object rule = carry is { } days
+            ? new { leaveType = code, entitlement = new { model = "manual" }, carryForward = new { cap = days, expiryMonths = 3 }, encashment = new { cap, rateBasis = "basic" } }
+            : new { leaveType = code, entitlement = new { model = "manual" }, encashment = new { cap } };
+        var (policy, _) = await _h.ActivePolicyAsync(r.Hr, r.Company, "leave", new { types = new[] { rule } }, from, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await _h.ActivateSetAsync(r.Hr, r.Company, "leave", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = Permanent }]))).Status);
+        return type;
+    }
+
+    private async Task EntryAsync(SettlementRig r, Guid employment, Guid type, string kind, decimal quantity, DateOnly date)
+    {
+        var entry = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{employment}/leave-ledger", new { leaveTypeId = type, kind, quantity, entryDate = SettlementRig.Iso(date), reason = "TEST entry" }, Ct);
+        Assert.True(entry.Status == HttpStatusCode.Created, entry.Body);
+    }
+
+    /// <summary>S1.83b (R-2146, D2): a figure of zero that names no currency is written in the currency of the balance it closes, never in a placeholder.</summary>
+    [Fact]
+    public async Task FR_HRM_LVE_13_FR_HRM_CMP_07_S183b_a_liability_that_falls_to_zero_keeps_the_currency_of_the_pay_group_on_the_row_and_in_the_event()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        var type = await PayableTypeAsync(r, 10);
+        var (e, _) = await r.HireAsync(r.LastMonth.AddYears(-3), 60_000m);
+        var before = r.LastMonth.AddMonths(-1);
+        await EntryAsync(r, e, type, "opening", 13m, before);
+        var currency = (await _h.ScalarAsync<string>("select currency_code from hrm.pay_groups where id = $1", Ct, r.O.PayGroup)).Trim();
+        await r.AccrueAsync(await r.RegularMonthAsync(before));
+        Assert.Equal($"20000:20000:{currency}", await r.LiabilityAsync(e, "leave_encashment")); // 10 payable days x 60,000 / 30 (TEST ONLY)
+
+        // All 13 days are gone a month later: nothing is payable, so the figure has no wage and no currency of its own.
+        await EntryAsync(r, e, type, "adjustment", -13m, r.LastMonth);
+        var period = await r.RegularMonthAsync(r.LastMonth);
+        await r.AccrueAsync(period);
+        Assert.Equal($"20000:20000:{currency},-20000:0:{currency}", await r.LiabilityAsync(e, "leave_encashment"));
+        Assert.Equal(currency, await _h.ScalarAsync<string>("select payload->>'currencyCode' from hrm.outbox_messages where event_type = 'hrm.liability.accrued' and aggregate_id = $1", Ct, period));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.liability_accruals where company_id = $1 and trim(currency_code) = 'XXX'", Ct, r.Company));
+    }
+
+    /// <summary>S1.83b (R-2147, D3): the year end takes the carried days out on the last day and enters them on the next; they are owed on both.</summary>
+    /// <remarks>With the month's payroll already locked, the payout is entered in the next month and is still owed on the last day too: 13 days, 26,000 (the figure put before the accountant in R-2147).</remarks>
+    [Theory]
+    [InlineData(false, 10_000)]
+    [InlineData(true, 26_000)]
+    public async Task FR_HRM_LVE_13_FR_HRM_LVE_11_S183b_on_the_last_day_of_a_leave_year_the_days_carried_over_are_still_owed_and_the_lapsed_and_paid_out_ones_are_not(bool monthLocked, int onTheLastDay)
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        var type = await PayableTypeAsync(r, 8, 5);
+        var year = r.Today.Year - 1;
+        var last = new DateOnly(year, 12, 31);
+        var (e, _) = await r.HireAsync(new DateOnly(year - 1, 1, 1), 60_000m);
+        await EntryAsync(r, e, type, "opening", 15m, new DateOnly(year, 6, 1));
+        var figures = async () => await InCustomerScopeAsync(async sp =>
+        {
+            var calculator = sp.GetServices<ILiabilityCalculator>().Single(c => c.Kind == "leave_encashment");
+            return new[] { (await calculator.CalculateAsync(e, last.AddDays(-1), Ct)).Amount, (await calculator.CalculateAsync(e, last, Ct)).Amount, (await calculator.CalculateAsync(e, last.AddDays(1), Ct)).Amount };
+        });
+        Assert.Equal([16_000m, 16_000m, 16_000m], await figures()); // 8 of the 15 days are payable x 60,000 / 30 (TEST ONLY)
+
+        if (monthLocked)
+        {
+            await r.RegularMonthAsync(new DateOnly(year, 12, 1));
+        }
+
+        // The year end, confirmed by a second person: 5 days carried over, 8 paid out, 2 lapsed.
+        await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await jobs.QueueAsync("hrm.leave_year_end", new { leave_year = year }, company: r.Company, ct: Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        var run = await _h.ScalarAsync<Guid>("select id from hrm.leave_year_end_runs where company_id = $1 and status = 'preview'", Ct, r.Company);
+        var held = await _h.PostAsync(r.Hr, $"/api/hrm/leave-year-end-runs/{run}/confirm", new { reason = "TEST year closed" }, Ct);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var second = await _h.UserAsync(Ct, null, "hr_admin");
+        var approved = await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Checked" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        Assert.Equal("-8:5", await _h.ScalarAsync<string>("select concat_ws(':', sum(quantity) filter (where kind = 'encashment')::int, sum(quantity) filter (where kind = 'carry_forward' and quantity > 0)::int) from hrm.leave_ledger where employment_id = $1", Ct, e));
+
+        // The day before: 16,000 as it was. The last day: the 5 days carried over, 10,000 (before S1.83b: nothing). The next day: the same 5 days, counted once.
+        var after = await figures();
+        Assert.Equal([16_000m, (decimal)onTheLastDay], after.Take(2).Select(a => a!.Value).ToList());
+        Assert.Equal(10_000m, after[2]);
     }
 }

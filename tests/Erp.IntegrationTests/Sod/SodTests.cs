@@ -374,7 +374,7 @@ public sealed class SodTests(TenancyFixture fx) : IAsyncLifetime
         var catalog = scope.ServiceProvider.GetRequiredService<Erp.Kernel.Infrastructure.Access.SodCatalog>();
         var routes = scope.ServiceProvider.GetRequiredService<Erp.Kernel.Infrastructure.Workflow.WorkflowCatalog>();
         var held = scope.ServiceProvider.GetServices<IHeldChangeHandler>().Select(h => h.Kind).ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(10, catalog.All.Count); // kernel 2, HR 8 (R-830)
+        Assert.Equal(11, catalog.All.Count); // kernel 2, HR 9 (R-830; the travel advance pair, R-2134)
         foreach (var suggestion in catalog.All)
         {
             foreach (var side in new[] { suggestion.Left, suggestion.Right })

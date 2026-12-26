@@ -24,7 +24,7 @@ public static partial class PortableExportRules
         asset_returns asset_types assets attendance_adjustments attendance_days attendance_devices attendance_events attendance_exceptions
         attendance_month_totals attendance_penalties attendance_periods attendance_sites benefit_claims benefit_enrollments benefit_plans
         bulk_update_items bulk_updates calibration_adjustments candidate_accounts candidate_consents candidates case_types certification_reminders
-        change_requests check_ins checklist_items checklist_template_items checklist_templates checklists company_contribution_shares
+        card_statement_lines card_statements change_requests check_ins checklist_items checklist_template_items checklist_templates checklists company_contribution_shares
         company_contribution_workers company_contributions compensation_assignments compensation_lines compliance_obligations compliance_tasks
         consumable_entitlements consumable_issues contracts course_sessions courses critical_roles device_user_maps duty_requests
         employee_bank_accounts employee_documents employee_letters employment_assignments employment_events employment_statutory_registrations
@@ -38,7 +38,7 @@ public static partial class PortableExportRules
         liability_accruals loan_adjustments loan_change_requests loan_installments loan_transactions loan_types loans location_acknowledgements
         location_evidence location_notices location_purposes location_use_acknowledgements mandatory_training_rules nominations offer_lines offers
         onboarding_buddies optional_holiday_choices overtime_entries parallel_run_differences parallel_run_lines parallel_run_mappings
-        parallel_runs pay_component_versions pay_components pay_groups pay_inputs pay_periods pay_result_lines pay_result_reversals pay_results
+        parallel_runs pay_component_versions pay_components pay_groups pay_inputs pay_period_rates pay_periods pay_result_lines pay_result_reversals pay_results
         pay_run_employees pay_runs pay_traces payment_batches payment_lines payslip_deliveries payslips person_addresses person_contacts
         person_duplicate_cases person_identifiers person_qualifications person_relations persons pipeline_stages pipelines policies
         policy_acknowledgements policy_assignments policy_audience policy_publications policy_versions poll_receipts polls positions
@@ -49,8 +49,9 @@ public static partial class PortableExportRules
         session_enrollments shifts site_applicability statutory_return_templates statutory_returns statutory_table_rows statutory_tables
         strength_exceptions succession_candidates survey_invites surveys talent_placements talent_pool_members talent_pools task_activity
         task_assignees task_checkpoints task_reminders task_submissions task_templates task_types tasks tax_declaration_lines tax_declarations
-        tax_election_years tax_elections taxpayer_class_records trail_acknowledgements trail_assignment_members trail_assignments trail_notices trail_policies
-        trail_protected_members trail_use_acknowledgements training_bonds training_requirements unmapped_punches
+        tax_election_years tax_elections taxpayer_class_records trail_acknowledgements trail_assignment_members trail_assignments trail_notices
+        trail_policies trail_protected_members trail_use_acknowledgements training_bonds training_requirements travel_advance_entries
+        travel_request_legs travel_requests unmapped_punches
         """,
         ["iam"] =
         """
@@ -59,7 +60,7 @@ public static partial class PortableExportRules
         """,
         ["itg"] =
         """
-        account_mappings accounting_event_exports accounting_events connectors export_jobs import_batch_errors import_batch_rows import_batches
+        account_mappings accounting_event_exports accounting_events connectors export_jobs file_exchanges import_batch_errors import_batch_rows import_batches
         import_templates journal_exports report_schedule_runs report_schedules webhook_attempts webhook_deliveries webhook_endpoints
         """,
         ["ntf"] =

@@ -36,6 +36,7 @@ internal sealed class ExpenseClaimLineConfiguration : IEntityTypeConfiguration<g
         builder.Property(e => e.DecisionReason).HasColumnName("decision_reason").HasColumnType("text");
         builder.Property(e => e.DecidedBy).HasColumnName("decided_by").HasColumnType("uuid");
         builder.Property(e => e.DecidedAt).HasColumnName("decided_at").HasColumnType("timestamptz");
+        builder.Property(e => e.CompanyPaid).HasColumnName("company_paid").HasColumnType("boolean");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");

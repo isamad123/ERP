@@ -62,6 +62,7 @@ public sealed class BaselineWildcardTests
         hrm.compensation_lines.read hrm.compliance_obligations.read hrm.compliance_risk.read hrm.compliance_tasks.read hrm.contracts.read hrm.course_sessions.read
         hrm.courses.read hrm.device_user_maps.read hrm.directory.read hrm.duty_requests.read hrm.employee_bank_accounts.read hrm.employee_documents.read
         hrm.employee_letters.read hrm.employment_assignments.read hrm.employment_events.read hrm.employment_statutory_registrations.read hrm.employments.read
+        hrm.card_statement_lines.read hrm.card_statements.read hrm.travel_advance_entries.read hrm.travel_requests.read
         hrm.exchange_rates.read hrm.executive_dashboard.read hrm.expense_categories.read hrm.expense_claim_lines.read hrm.expense_claims.read
         hrm.field_duty_assignments.read hrm.final_settlement_items.read hrm.final_settlement_lines.read hrm.final_settlements.read hrm.form_definitions.read
         hrm.form_versions.read hrm.goal_updates.read hrm.goals.read hrm.grades.read hrm.headcount_budgets.read hrm.holidays.read hrm.id_cards.read
@@ -72,7 +73,7 @@ public sealed class BaselineWildcardTests
         hrm.mandatory_training_rules.read hrm.nominations.read hrm.onboarding_buddies.read hrm.optional_holiday_choices.read hrm.overtime_entries.read
         hrm.parallel_run_differences.read hrm.parallel_run_lines.read hrm.parallel_run_mappings.read hrm.parallel_runs.read hrm.pay.compensation.read
         hrm.pay.gratuity.read hrm.pay.journal.read hrm.pay.results.read hrm.pay.trace.read hrm.pay_component_versions.read hrm.pay_components.read hrm.pay_groups.read
-        hrm.pay_inputs.read hrm.pay_periods.read hrm.pay_readiness.read hrm.pay_reports.read hrm.pay_result_lines.read hrm.pay_result_reversals.read hrm.pay_results.read
+        hrm.pay_inputs.read hrm.pay_period_rates.read hrm.pay_periods.read hrm.pay_readiness.read hrm.pay_reports.read hrm.pay_result_lines.read hrm.pay_result_reversals.read hrm.pay_results.read
         hrm.pay_run_employees.read hrm.pay_runs.read hrm.payment_batches.read hrm.payment_lines.read hrm.person_addresses.read hrm.person_contacts.read
         hrm.person_duplicate_cases.read hrm.person_identifiers.read hrm.person_qualifications.read hrm.person_relations.read hrm.persons.read hrm.pipeline_stages.read
         hrm.pipelines.read hrm.policies.read hrm.policy_assignments.read hrm.policy_publications.read hrm.policy_versions.read hrm.positions.read
@@ -158,7 +159,7 @@ public sealed class BaselineWildcardTests
         Assert.Contains("hrm.location_evidence.read", reserved);
         Assert.All(reserved, p => Assert.Equal(["hr_admin"], Manifests.Value.SelectMany(m => m.Roles).Where(r => r.Permissions.Contains(p)).Select(r => r.Code).Distinct()));
         Assert.All(reserved, p => Assert.Contains(p, Codes.Value));
-        Assert.Equal(17, Entries("auditor").Sum(r => r.Except?.Count ?? 0));
+        Assert.Equal(18, Entries("auditor").Sum(r => r.Except?.Count ?? 0)); // S1.75d (R-2060): the itinerary of a trip
     }
 
     private static string Root()

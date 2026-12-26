@@ -134,6 +134,7 @@
   "expc.categories.empty": "There are no expense categories",
   "expc.categories.empty.body": "HR has to add the categories of expense first. Ask HR.",
   "expc.card.title": "Expense claim",
+  "expc.card.advances": "This person has a travel advance that this claim does not use",
   "expc.card.flagged": "Policy flags on this claim",
   "expc.card.flagged.body": "Some lines are over the limit, use a receipt twice, miss a receipt or fall outside the claim period. Check them before you approve.",
   "expc.card.claimedIn": "claimed",

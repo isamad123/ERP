@@ -16,7 +16,7 @@ public sealed record ExpenseLineInput(
     string? CostCentre);
 
 /// <summary>A claim as sent by the claimant: for the caller's own employment unless one is named (and the data scope allows it), paid through payroll or a payment batch.</summary>
-public sealed record ExpenseClaimInput(Guid? EmploymentId, string? Title, string? ReimburseVia, IReadOnlyList<ExpenseLineInput>? Lines, long? RowVersion, bool Submit = false);
+public sealed record ExpenseClaimInput(Guid? EmploymentId, string? Title, string? ReimburseVia, IReadOnlyList<ExpenseLineInput>? Lines, long? RowVersion, bool Submit = false, Guid? TravelRequestId = null);
 
 /// <summary>An approver's decision on one line: the amount accepted (0 rejects the line) and the reason when it is less than claimed.</summary>
 public sealed record ExpenseLineDecisionInput(Guid? LineId, decimal? ApprovedAmount, string? Reason);

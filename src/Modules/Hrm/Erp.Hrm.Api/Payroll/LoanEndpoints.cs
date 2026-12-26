@@ -49,10 +49,17 @@ public static class LoanEndpoints
         Tag(app.MapPost("/api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust", async (Guid id, Guid installmentId, LoanInstallmentAdjustBody body, ILoanChangeService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AdjustAsync(id, installmentId, body, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.InstallmentsAdjust); // S1.75c
 
-        Tag(app.MapGet("/api/hrm/loan-reports/outstanding", async ([FromQuery] Guid? companyId, [FromQuery] int? limit, [FromQuery] int? offset, ILoanReportService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.OutstandingAsync(companyId, limit ?? 100, offset ?? 0, ct).ConfigureAwait(false))), "catalog", Loans, LoanPermissions.ReportsRead);
+        Tag(app.MapGet("/api/hrm/employments/{id:guid}/loan-transfer", async (Guid id, ILoanTransferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.LoansRead); // S1.75b, FR-XM-30
+        Tag(app.MapPost("/api/hrm/employments/{id:guid}/loan-transfer", async (Guid id, LoanTransferInput body, ILoanTransferService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.MoveAsync(id, body, ct).ConfigureAwait(false))), "record_action", Loans, LoanPermissions.Transfer);
+
+        Tag(app.MapGet("/api/hrm/loan-reports/outstanding", async ([FromQuery] Guid? companyId, [FromQuery] bool? stayedBehind, [FromQuery] int? limit, [FromQuery] int? offset, ILoanReportService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.OutstandingAsync(companyId, stayedBehind ?? false, limit ?? 100, offset ?? 0, ct).ConfigureAwait(false))), "catalog", Loans, LoanPermissions.ReportsRead);
         Tag(app.MapGet("/api/hrm/loan-reports/reconciliation", async ([FromQuery] Guid? companyId, ILoanReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReconciliationAsync(companyId, ct).ConfigureAwait(false))), "catalog", Loans, LoanPermissions.ReportsRead);
+        Tag(app.MapGet("/api/hrm/loan-reports/benefit-facts", async ([FromQuery] Guid? companyId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, ILoanReportService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.BenefitFactsAsync(companyId, from, to, ct).ConfigureAwait(false))), "catalog", Loans, LoanPermissions.ReportsRead); // S1.75d, FR-HRM-LON-06
         return app;
     }
 

@@ -24,6 +24,8 @@ public static class HrmPermissions
         new("hrm.benefit_plans.read", "hrm", "permissions.hrm.benefit_plans.read", false),
         new("hrm.bulk_update_items.read", "hrm", "permissions.hrm.bulk_update_items.read", false),
         new("hrm.bulk_updates.read", "hrm", "permissions.hrm.bulk_updates.read", false),
+        new("hrm.card_statement_lines.read", "hrm", "permissions.hrm.card_statement_lines.read", true),
+        new("hrm.card_statements.read", "hrm", "permissions.hrm.card_statements.read", false),
         new("hrm.certification_reminders.read", "hrm", "permissions.hrm.certification_reminders.read", false),
         new("hrm.change_requests.read", "hrm", "permissions.hrm.change_requests.read", false),
         new("hrm.checklist_templates.read", "hrm", "permissions.hrm.checklist_templates.read", false),
@@ -115,6 +117,7 @@ public static class HrmPermissions
         new("hrm.pay_components.read", "hrm", "permissions.hrm.pay_components.read", false),
         new("hrm.pay_groups.read", "hrm", "permissions.hrm.pay_groups.read", true),
         new("hrm.pay_inputs.read", "hrm", "permissions.hrm.pay_inputs.read", true),
+        new("hrm.pay_period_rates.read", "hrm", "permissions.hrm.pay_period_rates.read", false),
         new("hrm.pay_periods.read", "hrm", "permissions.hrm.pay_periods.read", false),
         new("hrm.pay_result_lines.read", "hrm", "permissions.hrm.pay_result_lines.read", true),
         new("hrm.pay_result_reversals.read", "hrm", "permissions.hrm.pay_result_reversals.read", false),
@@ -176,6 +179,9 @@ public static class HrmPermissions
         new("hrm.taxpayer_class_records.read", "hrm", "permissions.hrm.taxpayer_class_records.read", true),
         new("hrm.training_bonds.read", "hrm", "permissions.hrm.training_bonds.read", true),
         new("hrm.training_requirements.read", "hrm", "permissions.hrm.training_requirements.read", false),
+        new("hrm.travel_advance_entries.read", "hrm", "permissions.hrm.travel_advance_entries.read", true),
+        new("hrm.travel_request_legs.read", "hrm", "permissions.hrm.travel_request_legs.read", false),
+        new("hrm.travel_requests.read", "hrm", "permissions.hrm.travel_requests.read", true),
         new("hrm.unmapped_punches.read", "hrm", "permissions.hrm.unmapped_punches.read", false),
     ];
 }

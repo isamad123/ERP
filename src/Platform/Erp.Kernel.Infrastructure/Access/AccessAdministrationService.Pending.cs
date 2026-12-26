@@ -79,7 +79,7 @@ public sealed partial class AccessAdministrationService
             }
 
             var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
-            string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.Id, cancellationToken).ConfigureAwait(false);
+            string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.By, row.Id, cancellationToken).ConfigureAwait(false);
             (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem));
         }
 
@@ -88,9 +88,9 @@ public sealed partial class AccessAdministrationService
     }
 
     /// <summary>The first refusal <see cref="ApproveAsync"/> would give for this change now, or null (the same checks, in its order).</summary>
-    private async Task<string?> ApproveProblemAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid approver, Guid requestId, CancellationToken ct) =>
+    private async Task<string?> ApproveProblemAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid approver, Guid requester, Guid requestId, CancellationToken ct) =>
         (await ValidateAsync(c, tx, change, ct).ConfigureAwait(false)
-            ?? await CheckGrantsAsync(c, tx, change, ct).ConfigureAwait(false)
+            ?? (await CheckGrantsAsync(c, tx, change, requester, lockGate: false, ct).ConfigureAwait(false)).Refused
             ?? await ApproverProblemAsync(c, tx, change, approver, ct).ConfigureAwait(false))?.Error
         ?? await SodProblemAsync(c, tx, change, requestId, ct).ConfigureAwait(false);
 
@@ -183,6 +183,16 @@ public sealed partial class AccessAdministrationService
             case AccessChange.AddMember:
             case AccessChange.RemoveMember:
                 details.Add(new ChangeDetail("changes.detail.member", "names", Names: await Names(UserName, change.UserId).ConfigureAwait(false)));
+                if (change.Kind == AccessChange.AddMember)
+                {
+                    // What the person gets by joining (review CR-210 H1): the approver decides on these roles, not on a group's name.
+                    foreach (var (role, company, _, _) in await SodStore.GroupRolesAsync(c, tx, change.GroupId!.Value, today, ct).ConfigureAwait(false))
+                    {
+                        await Role(role).ConfigureAwait(false);
+                        await Company(company).ConfigureAwait(false);
+                    }
+                }
+
                 return (await Names(GroupName, change.GroupId).ConfigureAwait(false), details);
 
             case AccessChange.SetSetting:

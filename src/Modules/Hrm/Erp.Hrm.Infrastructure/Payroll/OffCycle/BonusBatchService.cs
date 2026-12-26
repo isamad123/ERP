@@ -276,7 +276,7 @@ internal sealed class BonusBatchService(
 
         var decimals = (await db.Database.SqlQuery<int>($"select decimals as \"Value\" from ref.currencies where code = {payGroup.CurrencyCode}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault(2);
         var modeValue = (await settings.GetAsync(HrmSettingKeys.HrmPayRoundingMode, new SettingContext(payGroup.CompanyId, null), ct).ConfigureAwait(false)).Value;
-        var mode = modeValue.ValueKind == JsonValueKind.String ? modeValue.GetString()! : PayRounding.HalfAwayFromZero;
+        var mode = payGroup.RoundingMode ?? (modeValue.ValueKind == JsonValueKind.String ? modeValue.GetString()! : PayRounding.HalfAwayFromZero);
         var basis = await BasisAsync(people.Select(e => e.Id).ToList(), payGroup.CompanyId, rules.BasisComponentCode, asOf, ct).ConfigureAwait(false);
         var excluded = (input.ExcludedEmploymentIds ?? []).ToHashSet();
         var me = actor.UserId;
@@ -301,8 +301,12 @@ internal sealed class BonusBatchService(
                 }
                 else
                 {
-                    var (amount, isPercent) = basis.GetValueOrDefault(e.Id);
+                    var (amount, isPercent, currency) = basis.GetValueOrDefault(e.Id);
                     line = BonusRules.Line(e.Id, rules, e.JoiningDate, asOf, amount, isPercent, decimals, mode);
+                    if (line.BasisAmount is not null && currency != payGroup.CurrencyCode)
+                    {
+                        line = new BonusLine(e.Id, null, null, BonusRules.BasisCurrency, $"{rules.BasisComponentCode} is agreed in {currency}, the pay group pays in {payGroup.CurrencyCode}"); // R-2066
+                    }
                 }
             }
 
@@ -313,9 +317,9 @@ internal sealed class BonusBatchService(
     }
 
     /// <summary>The monthly amount of the basis component in each employee's pay in force on the day: the employee's own line, else the structure's default; or a percent.</summary>
-    private async Task<Dictionary<Guid, (decimal? Amount, bool IsPercent)>> BasisAsync(List<Guid> ids, Guid companyId, string? code, DateOnly on, CancellationToken ct)
+    private async Task<Dictionary<Guid, (decimal? Amount, bool IsPercent, string? Currency)>> BasisAsync(List<Guid> ids, Guid companyId, string? code, DateOnly on, CancellationToken ct)
     {
-        var answer = new Dictionary<Guid, (decimal?, bool)>();
+        var answer = new Dictionary<Guid, (decimal?, bool, string?)>();
         if (string.IsNullOrEmpty(code) || ids.Count == 0)
         {
             return answer;
@@ -338,11 +342,11 @@ internal sealed class BonusBatchService(
         {
             var line = lines.FirstOrDefault(l => l.AssignmentId == a.Id);
             var row = rows.FirstOrDefault(r => r.StructureId == a.StructureId);
-            answer[a.EmploymentId] = line?.Amount is { } amount ? (amount, false)
-                : line?.Percent is not null ? (null, true)
-                : row?.DefaultAmount is { } fallback ? (fallback, false)
-                : row?.DefaultPercent is not null ? (null, true)
-                : (null, false);
+            answer[a.EmploymentId] = line?.Amount is { } amount ? (amount, false, a.CurrencyCode)
+                : line?.Percent is not null ? (null, true, a.CurrencyCode)
+                : row?.DefaultAmount is { } fallback ? (fallback, false, a.CurrencyCode)
+                : row?.DefaultPercent is not null ? (null, true, a.CurrencyCode)
+                : (null, false, a.CurrencyCode);
         }
 
         return answer;

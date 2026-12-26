@@ -5,6 +5,7 @@ using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
+using Erp.Hrm.Infrastructure.Separations;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -149,6 +150,7 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
             return;
         }
 
+        var rest = false;
         if (item.Source == "loans" && Guid.TryParse(item.ItemKey, out var loanId))
         {
             await LoanLedger.LockAsync(db, loanId, ct).ConfigureAwait(false);
@@ -179,7 +181,34 @@ internal sealed class SettlementWriteOffHandler(IServiceProvider services, ICloc
             }
         }
 
-        item.Status = "resolved";
+        if (item.Source == TravelAdvanceOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var tripId))
+        {
+            // Review S1.75d M3 (R-2132): the ledger closes with the approved write-off and the journal gets the loss; never more than was approved: money paid out since stays open, and so does the item.
+            var trip = (await db.Set<TravelRequest>().FromSqlInterpolated($"select * from hrm.travel_requests where id = {tripId} for update").AsNoTracking().ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
+            var open = trip is null ? 0m : Math.Min(await Expenses.ExpenseSettlement.OpenAdvanceAsync(db, tripId, ct).ConfigureAwait(false), item.Amount ?? 0m);
+            if (open > 0m)
+            {
+                var today = await new EmploymentApplier(db, services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>(), Policies.PolicyResolver.For(db, services)).TodayAsync(item.CompanyId, now, ct).ConfigureAwait(false);
+                Expenses.ExpenseSettlement.AddEntry(db, trip!, "written_off", open, today, item.Id.ToString(), null, now, by);
+            }
+
+            item.Amount = open;
+            if (trip is not null && await Expenses.ExpenseSettlement.OpenAdvanceAsync(db, tripId, ct).ConfigureAwait(false) - open > 0m)
+            {
+                rest = true; // re-review N3: money was paid out after the write-off was asked for; it was not part of the decision, so the item is open again for the rest
+            }
+        }
+
+        if (rest)
+        {
+            (item.Status, item.Resolution, item.Reason, item.Amount) = ("open", null, null, null);
+            (item.ResolvedAt, item.ResolvedBy, item.WorkflowInstanceId) = (null, null, null);
+        }
+        else
+        {
+            item.Status = "resolved";
+        }
+
         EmploymentApplier.Bump(item, now, by);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
 

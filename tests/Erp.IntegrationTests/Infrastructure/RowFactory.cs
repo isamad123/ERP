@@ -96,7 +96,12 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
     /// <summary>Optional columns a database check needs filled (S1.64a: a circle has its radius, ck_geo_fences_shape_parts; a row names a rule when it names no employment, ck_site_applicability_target).</summary>
     private static readonly Dictionary<string, object> KnownOptional = new(StringComparer.Ordinal)
     {
+        ["itg.file_exchanges.source"] = "org.branches", // S1.74d (ck_file_exchanges_content_fields)
+        ["itg.file_exchanges.format"] = "csv",
+        ["itg.file_exchanges.definition"] = new Json("{}"),
+        ["itg.file_exchanges.file_name"] = "branches",
         ["hrm.geo_fences.radius_m"] = 100m,
+        ["hrm.travel_advance_entries.reference"] = "PROBE", // S1.75d: a payout names its payment
         ["hrm.site_applicability.rule"] = new Json("{\"conditions\": []}"),
         // S1.67a: a task event's evidence names its task (a plain uuid, no key) and the event (ck_location_evidence_subject).
         ["hrm.location_evidence.task_id"] = Guid.Parse("01930000-0000-7000-8000-000000000067"),
@@ -180,6 +185,16 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.location_use_acknowledgements.language"] = _ => "en",
         // S1.62a: a mapping of a component code names net pay or a component (ck_parallel_run_mappings_target); a difference is written for the comparison number its run has (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_mappings.is_net"] = _ => true,
+        // S1.75d: nothing is set against a claim that is not approved (ck_expense_claims_payable); a trip starts as a draft; a ledger entry is a payout of its approved parent's advance.
+        ["hrm.expense_claims.company_paid_total"] = _ => 0m,
+        ["hrm.expense_claims.advance_applied_total"] = _ => 0m,
+        ["hrm.expense_claim_lines.company_paid"] = _ => false,
+        ["hrm.card_statement_lines.already_reimbursed"] = _ => false,
+        ["hrm.travel_requests.status"] = _ => "draft",
+        ["hrm.travel_requests.estimated_cost"] = _ => 1000m,
+        ["hrm.travel_request_legs.seq"] = n => n,
+        ["hrm.travel_advance_entries.kind"] = _ => "paid",
+        ["hrm.travel_advance_entries.amount"] = _ => 1m,
         ["hrm.parallel_run_differences.compare_no"] = _ => 0,
         // S1.61b: an idempotency key has 8 to 100 characters and the first answer a real HTTP status (ck_client_actions_*); an upload names its chunks as an array
         // and never counts more bytes than declared (ck_upload_sessions_*).
@@ -192,6 +207,11 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["itg.report_schedules.recipients"] = _ => new[] { Guid.NewGuid() },
         ["itg.report_schedules.run_time"] = _ => "08:00",
         ["itg.report_schedules.frequency"] = _ => "daily",
+        // S1.74d: an outgoing exchange over a shared folder names its list, format, definition and file name, and no template or server (ck_file_exchanges_*).
+        ["itg.file_exchanges.direction"] = _ => "outbound",
+        ["itg.file_exchanges.transport"] = _ => "folder",
+        ["itg.file_exchanges.content"] = _ => "export",
+        ["itg.file_exchanges.auto_commit"] = _ => false,
         ["itg.client_actions.idempotency_key"] = n => "probe-key-" + n.ToString(CultureInfo.InvariantCulture),
         ["itg.client_actions.response_status"] = _ => 201,
         ["itg.upload_sessions.chunk_hashes"] = _ => new Json("[null]"),
@@ -302,6 +322,8 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.talent_pool_members.consent_id"] = new Dictionary<string, object?> { ["kind"] = "talent_pool", ["action"] = "given" },
         // S1.62a: differences are written only for an imported or compared comparison (tg_parallel_run_differences_rules).
         ["hrm.parallel_run_differences.parallel_run_id"] = new Dictionary<string, object?> { ["status"] = "imported", ["compare_no"] = 0 },
+        // S1.75d: money is advanced only for an approved trip and within what was allowed (tg_travel_advance_entries_balance).
+        ["hrm.travel_advance_entries.request_id"] = new Dictionary<string, object?> { ["status"] = "approved", ["advance_requested"] = 500m, ["advance_approved"] = 500m },
         // S1.38b: a payment line is made only for a finalized run (tg_payment_lines_final_run).
         ["hrm.payment_lines.source_run_id"] = new Dictionary<string, object?> { ["status"] = "locked" },
         // S1.40b: a payslip is made only for a finalized run (tg_payslips_rules).
@@ -460,6 +482,17 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             prepare.Parameters.Add(new NpgsqlParameter("run", NpgsqlDbType.Uuid) { Value = run });
             prepare.Parameters.Add(new NpgsqlParameter("employment", NpgsqlDbType.Uuid) { Value = employment });
             values["original_pay_period_id"] = await prepare.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        }
+
+        if (table.FullName == "hrm.pay_period_rates" && values.TryGetValue("pay_period_id", out var ratePeriod))
+        {
+            // S1.75b: a rate is approved by a second person and converts into the currency of the period's pay group, of the same company (tg_pay_period_rates_rules).
+            await using var into = new NpgsqlCommand("select g.currency_code::text from hrm.pay_periods p join hrm.pay_groups g on g.id = p.pay_group_id where p.id = @period", connection, transaction);
+            into.Parameters.Add(new NpgsqlParameter("period", NpgsqlDbType.Uuid) { Value = ratePeriod });
+            values["to_currency"] = await into.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            values["approved_by"] = Guid.Parse("01930000-0000-7000-8000-00000000075b");
+            values["reference_rate_id"] = values["source_kind"] is "reference" ? Guid.CreateVersion7() : null;
+            values["source_text"] = "TEST";
         }
 
         if (table.FullName == "hrm.pay_result_reversals" && values.TryGetValue("result_id", out var reversed))

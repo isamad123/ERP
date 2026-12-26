@@ -81,6 +81,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.card_statement_lines.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.card_statement_lines.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.card_statements.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.card_statements.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.certification_reminders.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.certification_reminders.read",
@@ -627,6 +639,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.pay_period_rates.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay_period_rates.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.pay_periods.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay_periods.read",
@@ -991,6 +1009,24 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.training_requirements.read",
       "sensitive": false
+    },
+    {
+      "code": "hrm.travel_advance_entries.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_advance_entries.read",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.travel_request_legs.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_request_legs.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.travel_requests.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.read",
+      "sensitive": true
     },
     {
       "code": "hrm.unmapped_punches.read",

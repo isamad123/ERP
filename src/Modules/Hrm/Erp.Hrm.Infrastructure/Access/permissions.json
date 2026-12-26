@@ -640,6 +640,18 @@
       "sensitive": false
     },
     {
+      "code": "hrm.pay_period_rates.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay_period_rates.manage",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.pay_period_rates.approve",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay_period_rates.approve",
+      "sensitive": true
+    },
+    {
       "code": "hrm.pay.run",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay.run",
@@ -760,9 +772,21 @@
       "sensitive": false
     },
     {
+      "code": "hrm.loans.transfer",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.loans.transfer",
+      "sensitive": true
+    },
+    {
       "code": "hrm.loans.installments_adjust",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.loans.installments_adjust",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.card_statements.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.card_statements.manage",
       "sensitive": true
     },
     {
@@ -776,6 +800,24 @@
       "module": "hrm",
       "descriptionKey": "permissions.hrm.expense_claims.create",
       "sensitive": false
+    },
+    {
+      "code": "hrm.travel_requests.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.travel_requests.decide",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.decide",
+      "sensitive": true
+    },
+    {
+      "code": "hrm.travel_requests.settle",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.travel_requests.settle",
+      "sensitive": true
     },
     {
       "code": "hrm.expense_claims.decide",

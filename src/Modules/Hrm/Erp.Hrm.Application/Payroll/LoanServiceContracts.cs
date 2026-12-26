@@ -68,10 +68,16 @@ public interface ILoanService
 public interface ILoanReportService
 {
     /// <summary>The open loans in the caller's data scope, with what is outstanding.</summary>
-    Task<PeopleResult> OutstandingAsync(Guid? companyId, int limit, int offset, CancellationToken cancellationToken);
+    Task<PeopleResult> OutstandingAsync(Guid? companyId, bool stayedBehind, int limit, int offset, CancellationToken cancellationToken);
 
     /// <summary>Per company: ledger total against disbursed less recovered, and the installments against the ledger; differences listed.</summary>
     Task<PeopleResult> ReconciliationAsync(Guid? companyId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// S1.75d (FR-HRM-LON-06, R-2054): per loan of a company the balances, the ledger movements and the interest charged between two dates, with the versions of the benchmark rate table in
+    /// force. Facts only: no benefit and no tax is worked out, and no pay run reads this.
+    /// </summary>
+    Task<PeopleResult> BenefitFactsAsync(Guid? companyId, DateOnly? periodStart, DateOnly? periodEnd, CancellationToken cancellationToken);
 }
 
 /// <summary>An employee's request to change how a loan is repaid (FR-HRM-LON-04): <c>skipCount</c> for a skip, <c>newInstallments</c> for a restructure, nothing more for an early settlement.</summary>

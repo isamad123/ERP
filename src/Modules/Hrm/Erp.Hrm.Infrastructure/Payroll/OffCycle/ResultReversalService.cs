@@ -16,6 +16,7 @@ using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Audit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Infrastructure.Payroll.OffCycle;
 
@@ -200,7 +201,8 @@ internal sealed class ResultReversalService(
     /// counts and holds the result against a new line), its payslip superseded, the one-time inputs the result used given back (pending, for any run of the period that
     /// pays them: the correction run), the journal's event of the figures booked back, and a security event of kind <c>override</c> for the FR-XM-32 exception report.
     /// </summary>
-    internal static async Task<HeldChangeProblem?> ApplyAsync(HrmDbContext db, ReversalPlan plan, HeldChange change, Guid approver, DateTimeOffset now, bool apply, IAuditEvents audit, DbTransaction transaction, CancellationToken ct)
+    internal static async Task<HeldChangeProblem?> ApplyAsync(HrmDbContext db, ReversalPlan plan, HeldChange change, Guid approver, DateTimeOffset now, bool apply, IAuditEvents audit, DbTransaction transaction,
+        IReadOnlyList<IStatutoryCalculator> calculators, CancellationToken ct)
     {
         var reason = change.Reason?.Trim();
         if (string.IsNullOrEmpty(reason))
@@ -210,6 +212,11 @@ internal sealed class ResultReversalService(
 
         if (apply)
         {
+            // The period and the later ones of the tax year first, in their order: a run of them that is being locked waits and then sees the reversal, or is locked before it (R-2129, review E3).
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                select 1 from hrm.pay_periods p join hrm.pay_results r on r.id = {plan.ResultId} join hrm.pay_periods own on own.id = r.pay_period_id
+                where p.pay_group_id = own.pay_group_id and p.tax_year = own.tax_year and p.start_date >= own.start_date order by p.start_date for no key update of p
+                """, ct).ConfigureAwait(false);
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.pay_results where id = {plan.ResultId} for no key update", ct).ConfigureAwait(false);
         }
 
@@ -272,6 +279,13 @@ internal sealed class ResultReversalService(
         catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { ConstraintName: "ck_provident_fund_ledger_balance" })
         {
             return new HeldChangeProblem("errors.hrm.fund.reversal_withdrawn");
+        }
+
+        // S1.83b (R-2143): differences already worked out for the period compare with a result that no longer stands: they are taken back, for the correction run pays the month whole.
+        if (run.Kind is PayRunKinds.Regular or PayRunKinds.Correction)
+        {
+            await new Retro.RetroTrueUp(db, calculators).RunAsync(result.EmploymentId, DateOnly.MinValue, run.PayPeriodId, new Retro.RetroCause(RetroRules.Causes.Lock, run.Id), approver, now, write: true, adjust: null, ct)
+                .ConfigureAwait(false);
         }
 
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
@@ -355,7 +369,18 @@ internal sealed class ResultReversalHandler(IServiceProvider services, IDataScop
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
-        return await ResultReversalService.ApplyAsync(db, plan, change, actor.UserId, clock.UtcNow, apply, audit, transaction, ct).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        var problem = await ResultReversalService.ApplyAsync(db, plan, change, actor.UserId, now, apply, audit, transaction,
+            [.. services.GetServices<IStatutoryCalculator>().OrderBy(c => c.Code, StringComparer.Ordinal)], ct).ConfigureAwait(false);
+        if (problem is null && apply)
+        {
+            // The claims the result paid wait again: what the company paid to the card issuer meanwhile comes off them first (review S1.75d M1).
+            var person = await db.Set<PayResult>().AsNoTracking().Where(r => r.Id == plan.ResultId).Select(r => r.EmploymentId).FirstAsync(ct).ConfigureAwait(false);
+            var today = await new EmploymentApplier(db, services.GetRequiredService<Erp.Kernel.Contracts.Settings.ISettings>(), Policies.PolicyResolver.For(db, services)).TodayAsync(plan.CompanyId, now, ct).ConfigureAwait(false);
+            await Expenses.ExpenseSettlement.RetryLateAsync(db, [person], today, now, actor.UserId, ct).ConfigureAwait(false);
+        }
+
+        return problem;
     }
 
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)

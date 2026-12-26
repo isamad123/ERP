@@ -2,16 +2,16 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 394 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 403 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 25 |
 | customer | doc | 9 |
-| customer | hrm | 253 |
+| customer | hrm | 259 |
 | customer | iam | 32 |
-| customer | itg | 20 |
+| customer | itg | 23 |
 | customer | job | 5 |
 | customer | meta | 4 |
 | customer | ntf | 8 |
@@ -2553,6 +2553,89 @@ Indexes:
 - `ix_candidates_national_id_hmac` CREATE INDEX ix_candidates_national_id_hmac ON hrm.candidates USING btree (national_id_hmac)
 - `ix_candidates_phone_hash` CREATE INDEX ix_candidates_phone_hash ON hrm.candidates USING btree (phone_hash)
 
+### hrm.card_statement_lines
+
+One transaction of a corporate card statement and what it was matched to. Requirements: EXP-08. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| statement_id | uuid | no |  | fk hrm.card_statements |
+| employment_id | uuid | yes |  | fk hrm.employments; the cardholder when the statement names one |
+| txn_date | date | no |  |  |
+| amount | numeric(19,4) | no |  |  |
+| currency_code | character(3) | no |  |  |
+| merchant | text | yes |  |  |
+| reference | text | yes |  | the reference the cardholder or issuer put on the transaction (an expense claim number) |
+| match_status | text | no | 'unmatched'::text | default unmatched |
+| match_method | text | yes |  |  |
+| claim_line_id | uuid | yes |  | the expense claim line this transaction was matched to (a plain uuid) |
+| matched_at | timestamp with time zone | yes |  |  |
+| already_reimbursed | boolean | no | false | default false; matched on a statement the company pays after the claim line was paid to the employee or taken by a pay run: listed for finance, never recovered automatically (R-2051) |
+| ignore_reason | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_card_statement_lines_amount` CHECK ((amount <> (0)::numeric))
+- `ck_card_statement_lines_ignored` CHECK (((match_status = 'ignored'::text) = (ignore_reason IS NOT NULL)))
+- `ck_card_statement_lines_match_method` CHECK ((match_method = ANY (ARRAY['reference'::text, 'amount_date'::text, 'manual'::text])))
+- `ck_card_statement_lines_match_status` CHECK ((match_status = ANY (ARRAY['unmatched'::text, 'matched'::text, 'ignored'::text])))
+- `ck_card_statement_lines_matched` CHECK (((match_status = 'matched'::text) = (claim_line_id IS NOT NULL)))
+- `ck_card_statement_lines_method` CHECK (((match_status = 'matched'::text) = (match_method IS NOT NULL)))
+- `ck_card_statement_lines_reimbursed` CHECK (((NOT already_reimbursed) OR (match_status = 'matched'::text)))
+- `fk_card_statement_lines_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_card_statement_lines_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_card_statement_lines_statement_id` FOREIGN KEY (company_id, statement_id) REFERENCES hrm.card_statements(company_id, id)
+- `pk_card_statement_lines` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_card_statement_lines_company_id` CREATE INDEX ix_card_statement_lines_company_id ON hrm.card_statement_lines USING btree (company_id)
+- `ix_card_statement_lines_company_id_employment_id` CREATE INDEX ix_card_statement_lines_company_id_employment_id ON hrm.card_statement_lines USING btree (company_id, employment_id)
+- `ix_card_statement_lines_company_id_statement_id` CREATE INDEX ix_card_statement_lines_company_id_statement_id ON hrm.card_statement_lines USING btree (company_id, statement_id)
+- `ix_card_statement_lines_statement_id` CREATE INDEX ix_card_statement_lines_statement_id ON hrm.card_statement_lines USING btree (statement_id)
+- `uq_card_statement_lines_claim_line_id` CREATE UNIQUE INDEX uq_card_statement_lines_claim_line_id ON hrm.card_statement_lines USING btree (claim_line_id) NULLS NOT DISTINCT WHERE (match_status = 'matched'::text)
+
+### hrm.card_statements
+
+One imported corporate card statement and who pays its issuer. Requirements: EXP-08. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| statement_ref | text | no |  | the issuer's statement reference or the file's own |
+| card_issuer | text | yes |  |  |
+| currency_code | character(3) | no |  | the currency the lines are in unless a line says otherwise |
+| paid_by | text | no |  | who pays the card issuer; stated by finance, no default (R-2051) |
+| period_start | date | yes |  |  |
+| period_end | date | yes |  |  |
+| line_count | integer | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_card_statements_lines` CHECK ((line_count >= 0))
+- `ck_card_statements_paid_by` CHECK ((paid_by = ANY (ARRAY['company'::text, 'employee'::text])))
+- `ck_card_statements_period` CHECK (((period_start IS NULL) OR (period_end IS NULL) OR (period_end >= period_start)))
+- `fk_card_statements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_card_statements` PRIMARY KEY (id)
+- `uq_card_statements_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `uq_card_statements_company_id_statement_ref` CREATE UNIQUE INDEX uq_card_statements_company_id_statement_ref ON hrm.card_statements USING btree (company_id, lower(statement_ref))
+
 ### hrm.case_actions
 
 A disciplinary action a decided outcome proposes (warning, suspension, termination): a proposal only, which the case owner starts in the existing HR flows or dismisses; nothing is applied by the case (ERL-02, finding 6). Requirements: ERL-02. Source: hrm-relations.yaml.
@@ -4323,6 +4406,7 @@ Requirements: EXP-02, EXP-03. Source: hrm-pay.yaml.
 | decision_reason | text | yes |  | required when the approved amount is less than the amount |
 | decided_by | uuid | yes |  |  |
 | decided_at | timestamp with time zone | yes |  |  |
+| company_paid | boolean | no | false | default false; matched to a transaction of a card statement the company pays: approved, but not reimbursed (S1.75d, R-2051) |
 
 Constraints:
 
@@ -4373,6 +4457,9 @@ Requirements: EXP-02, EXP-05, EXP-06. Source: hrm-pay.yaml.
 | payment_reference | text | yes |  | reference of the payment line, set by the payment return (S1.40a) |
 | payment_line_id | uuid | yes |  | reserved for the payment batch line of S1.40a (no foreign key until that table exists) |
 | payment_run_id | uuid | yes |  | fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review) |
+| travel_request_id | uuid | yes |  | fk hrm.travel_requests; the approved trip this claim settles (S1.75d, FR-HRM-EXP-04) |
+| company_paid_total | numeric(19,4) | no | 0 | default 0; approved amounts of lines the company paid to the card issuer, not reimbursed (S1.75d, R-2051) |
+| advance_applied_total | numeric(19,4) | no | 0 | default 0; the travel advance set against this claim (S1.75d, R-2052) |
 
 Constraints:
 
@@ -4385,6 +4472,7 @@ Constraints:
 - `fk_expense_claims_pay_input_id` FOREIGN KEY (company_id, pay_input_id) REFERENCES hrm.pay_inputs(company_id, id)
 - `fk_expense_claims_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
 - `fk_expense_claims_payment_run_id` FOREIGN KEY (company_id, payment_run_id) REFERENCES hrm.pay_runs(company_id, id)
+- `fk_expense_claims_travel_request_id` FOREIGN KEY (company_id, travel_request_id) REFERENCES hrm.travel_requests(company_id, id)
 - `fk_expense_claims_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_expense_claims` PRIMARY KEY (id)
 - `uq_expense_claims_company_id_claim_no` UNIQUE (company_id, claim_no)
@@ -4397,10 +4485,12 @@ Indexes:
 - `ix_expense_claims_company_id_pay_input_id` CREATE INDEX ix_expense_claims_company_id_pay_input_id ON hrm.expense_claims USING btree (company_id, pay_input_id)
 - `ix_expense_claims_company_id_pay_period_id` CREATE INDEX ix_expense_claims_company_id_pay_period_id ON hrm.expense_claims USING btree (company_id, pay_period_id)
 - `ix_expense_claims_company_id_payment_run_id` CREATE INDEX ix_expense_claims_company_id_payment_run_id ON hrm.expense_claims USING btree (company_id, payment_run_id)
+- `ix_expense_claims_company_id_travel_request_id` CREATE INDEX ix_expense_claims_company_id_travel_request_id ON hrm.expense_claims USING btree (company_id, travel_request_id)
 - `ix_expense_claims_company_id_workflow_instance_id` CREATE INDEX ix_expense_claims_company_id_workflow_instance_id ON hrm.expense_claims USING btree (company_id, workflow_instance_id)
 
 Triggers:
 
+- `tg_expense_claims_payable` CREATE TRIGGER tg_expense_claims_payable BEFORE INSERT OR UPDATE ON hrm.expense_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_expense_claims_payable()
 - `tg_expense_claims_payment_run` CREATE TRIGGER tg_expense_claims_payment_run BEFORE INSERT OR UPDATE ON hrm.expense_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_expense_claims_payment_run()
 
 ### hrm.expiry_reminders
@@ -6620,7 +6710,7 @@ Loan ledger (disbursement, recovery, adjustment, write-off); balance is the sum.
 
 Constraints:
 
-- `ck_loan_transactions_kind` CHECK ((kind = ANY (ARRAY['disbursement'::text, 'recovery'::text, 'early_settlement'::text, 'adjustment'::text, 'write_off'::text, 'settlement_recovery'::text])))
+- `ck_loan_transactions_kind` CHECK ((kind = ANY (ARRAY['disbursement'::text, 'recovery'::text, 'early_settlement'::text, 'adjustment'::text, 'write_off'::text, 'settlement_recovery'::text, 'transfer_out'::text, 'transfer_in'::text])))
 - `fk_loan_transactions_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_loan_transactions_loan_id` FOREIGN KEY (company_id, loan_id) REFERENCES hrm.loans(company_id, id)
 - `pk_loan_transactions` PRIMARY KEY (id)
@@ -6705,11 +6795,13 @@ Requirements: LON-01, LON-02, LON-03, LON-05. Source: hrm-pay.yaml.
 | row_version | bigint | no | 1 |  |
 | reason | text | yes |  | the applicant's reason (S1.41) |
 | interest_method | text | yes |  | frozen from the loan policy when the loan is applied for (S1.41) |
+| transferred_from_loan_id | uuid | yes |  | the loan of the person's earlier company whose rest this loan carries on (S1.75b, FR-XM-30; a plain uuid: the two loans belong to two companies) |
+| transfer_waiting | text | yes |  | why the loan of a person who moved to another company is still with the earlier one, as last worked out; null for every other loan (S1.75b, R-2181) |
 
 Constraints:
 
 - `ck_loans_interest_method` CHECK ((interest_method = ANY (ARRAY['none'::text, 'flat'::text, 'reducing'::text])))
-- `ck_loans_status` CHECK ((status = ANY (ARRAY['applied'::text, 'approved'::text, 'rejected'::text, 'disbursed'::text, 'active'::text, 'settled'::text, 'written_off'::text, 'cancelled'::text])))
+- `ck_loans_status` CHECK ((status = ANY (ARRAY['applied'::text, 'approved'::text, 'rejected'::text, 'disbursed'::text, 'active'::text, 'settled'::text, 'written_off'::text, 'cancelled'::text, 'transferred'::text])))
 - `fk_loans_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_loans_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
 - `fk_loans_guarantor_employment_id` FOREIGN KEY (company_id, guarantor_employment_id) REFERENCES hrm.employments(company_id, id)
@@ -6727,6 +6819,7 @@ Indexes:
 - `ix_loans_company_id_loan_type_id` CREATE INDEX ix_loans_company_id_loan_type_id ON hrm.loans USING btree (company_id, loan_type_id)
 - `ix_loans_company_id_start_period_id` CREATE INDEX ix_loans_company_id_start_period_id ON hrm.loans USING btree (company_id, start_period_id)
 - `ix_loans_company_id_workflow_instance_id` CREATE INDEX ix_loans_company_id_workflow_instance_id ON hrm.loans USING btree (company_id, workflow_instance_id)
+- `uq_loans_transferred_from_loan_id` CREATE UNIQUE INDEX uq_loans_transferred_from_loan_id ON hrm.loans USING btree (transferred_from_loan_id) NULLS NOT DISTINCT WHERE (transferred_from_loan_id IS NOT NULL)
 
 Triggers:
 
@@ -7590,12 +7683,14 @@ Requirements: PAY-01, PAY-13. Source: hrm-pay.yaml.
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| rounding_mode | text | yes |  | how amounts of the group are rounded; empty = the company's setting hrm.pay.rounding_mode (S1.75b) |
 
 Constraints:
 
 - `ck_pay_groups_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
 - `ck_pay_groups_frequency` CHECK ((frequency = ANY (ARRAY['monthly'::text, 'semi_monthly'::text, 'bi_weekly'::text, 'weekly'::text])))
 - `ck_pay_groups_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_pay_groups_rounding_mode` CHECK ((rounding_mode = ANY (ARRAY['half_away_from_zero'::text, 'half_even'::text])))
 - `fk_pay_groups_company_bank_account_id` FOREIGN KEY (company_id, company_bank_account_id) REFERENCES org.company_bank_accounts(company_id, id)
 - `fk_pay_groups_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_pay_groups_currency_code` FOREIGN KEY (currency_code) REFERENCES ref.currencies(code)
@@ -7667,6 +7762,54 @@ Indexes:
 Triggers:
 
 - `tg_pay_inputs_closed_period` CREATE TRIGGER tg_pay_inputs_closed_period BEFORE INSERT OR UPDATE ON hrm.pay_inputs FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_periods_closed_period_guard()
+
+### hrm.pay_period_rates
+
+The approved rate of a pay period for pay agreed in another currency. Requirements: PAY-37. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| pay_period_id | uuid | no |  | fk hrm.pay_periods |
+| from_currency | character(3) | no |  | fk ref.currencies |
+| to_currency | character(3) | no |  | fk ref.currencies |
+| rate | numeric(19,10) | no |  | units of to_currency (the pay group's) for one unit of from_currency |
+| rate_date | date | no |  | the day the rate is of, as the person says |
+| source_kind | text | no |  |  |
+| reference_rate_id | uuid | yes |  | the row of ref.exchange_rates the person picked (a plain uuid: kernel data) |
+| source_text | text | yes |  | where a typed rate comes from |
+| approved_by | uuid | no |  |  |
+| superseded_at | timestamp with time zone | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_pay_period_rates_pair` CHECK (((from_currency <> to_currency) AND (rate > (0)::numeric)))
+- `ck_pay_period_rates_reference` CHECK (((source_kind = 'reference'::text) = (reference_rate_id IS NOT NULL)))
+- `ck_pay_period_rates_source` CHECK (((source_kind = 'reference'::text) OR (source_text IS NOT NULL)))
+- `ck_pay_period_rates_source_kind` CHECK ((source_kind = ANY (ARRAY['reference'::text, 'manual'::text])))
+- `fk_pay_period_rates_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_pay_period_rates_from_currency` FOREIGN KEY (from_currency) REFERENCES ref.currencies(code)
+- `fk_pay_period_rates_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
+- `fk_pay_period_rates_to_currency` FOREIGN KEY (to_currency) REFERENCES ref.currencies(code)
+- `pk_pay_period_rates` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_pay_period_rates_company_id` CREATE INDEX ix_pay_period_rates_company_id ON hrm.pay_period_rates USING btree (company_id)
+- `ix_pay_period_rates_company_id_pay_period_id` CREATE INDEX ix_pay_period_rates_company_id_pay_period_id ON hrm.pay_period_rates USING btree (company_id, pay_period_id)
+- `ix_pay_period_rates_from_currency` CREATE INDEX ix_pay_period_rates_from_currency ON hrm.pay_period_rates USING btree (from_currency)
+- `ix_pay_period_rates_to_currency` CREATE INDEX ix_pay_period_rates_to_currency ON hrm.pay_period_rates USING btree (to_currency)
+- `uq_pay_period_rates_pay_period_id_from_currency` CREATE UNIQUE INDEX uq_pay_period_rates_pay_period_id_from_currency ON hrm.pay_period_rates USING btree (pay_period_id, from_currency) WHERE (superseded_at IS NULL)
+
+Triggers:
+
+- `tg_pay_period_rates_rules` CREATE TRIGGER tg_pay_period_rates_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.pay_period_rates FOR EACH ROW EXECUTE FUNCTION hrm.tg_pay_period_rates_rules()
 
 ### hrm.pay_periods
 
@@ -11997,6 +12140,136 @@ Indexes:
 - `ix_training_requirements_company_id_learning_record_id` CREATE INDEX ix_training_requirements_company_id_learning_record_id ON hrm.training_requirements USING btree (company_id, learning_record_id)
 - `ix_training_requirements_company_id_rule_id` CREATE INDEX ix_training_requirements_company_id_rule_id ON hrm.training_requirements USING btree (company_id, rule_id)
 
+### hrm.travel_advance_entries
+
+Ledger of a travel advance (paid out, applied to the trip's claim, returned, written off in a final settlement); the open balance is paid less all the others. Requirements: EXP-04. Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| request_id | uuid | no |  | fk hrm.travel_requests |
+| kind | text | no |  |  |
+| amount | numeric(19,4) | no |  | always above zero; the kind gives the direction |
+| entry_date | date | no |  |  |
+| reference | text | yes |  | payment or receipt reference of a payout or a return, or the settlement item of a write-off |
+| claim_id | uuid | yes |  | fk hrm.expense_claims; the claim an applied amount was set against |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_travel_advance_entries_amount` CHECK ((amount > (0)::numeric))
+- `ck_travel_advance_entries_claim` CHECK (((kind = 'applied'::text) = (claim_id IS NOT NULL)))
+- `ck_travel_advance_entries_kind` CHECK ((kind = ANY (ARRAY['paid'::text, 'applied'::text, 'returned'::text, 'written_off'::text])))
+- `ck_travel_advance_entries_reference` CHECK (((kind = 'applied'::text) = (reference IS NULL)))
+- `fk_travel_advance_entries_claim_id` FOREIGN KEY (company_id, claim_id) REFERENCES hrm.expense_claims(company_id, id)
+- `fk_travel_advance_entries_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_travel_advance_entries_request_id` FOREIGN KEY (company_id, request_id) REFERENCES hrm.travel_requests(company_id, id)
+- `pk_travel_advance_entries` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_travel_advance_entries_company_id` CREATE INDEX ix_travel_advance_entries_company_id ON hrm.travel_advance_entries USING btree (company_id)
+- `ix_travel_advance_entries_company_id_claim_id` CREATE INDEX ix_travel_advance_entries_company_id_claim_id ON hrm.travel_advance_entries USING btree (company_id, claim_id)
+- `ix_travel_advance_entries_company_id_request_id` CREATE INDEX ix_travel_advance_entries_company_id_request_id ON hrm.travel_advance_entries USING btree (company_id, request_id)
+- `ix_travel_advance_entries_request_id_entry_date` CREATE INDEX ix_travel_advance_entries_request_id_entry_date ON hrm.travel_advance_entries USING btree (request_id, entry_date)
+- `uq_travel_advance_entries_claim_id` CREATE UNIQUE INDEX uq_travel_advance_entries_claim_id ON hrm.travel_advance_entries USING btree (claim_id) NULLS NOT DISTINCT WHERE (kind = 'applied'::text)
+
+Triggers:
+
+- `tg_travel_advance_entries_append_only` CREATE TRIGGER tg_travel_advance_entries_append_only BEFORE DELETE OR UPDATE ON hrm.travel_advance_entries FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_travel_advance_entries_balance` CREATE TRIGGER tg_travel_advance_entries_balance BEFORE INSERT OR DELETE OR UPDATE ON hrm.travel_advance_entries FOR EACH ROW EXECUTE FUNCTION hrm.tg_travel_advance_entries_balance()
+- `tg_travel_advance_entries_no_truncate` CREATE TRIGGER tg_travel_advance_entries_no_truncate BEFORE TRUNCATE ON hrm.travel_advance_entries FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.travel_request_legs
+
+The itinerary of a travel request, one row per leg. Requirements: EXP-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| request_id | uuid | no |  | fk hrm.travel_requests |
+| seq | integer | no |  |  |
+| from_place | text | no |  |  |
+| to_place | text | no |  |  |
+| travel_on | date | no |  |  |
+| mode | text | no |  |  |
+| notes | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_travel_request_legs_mode` CHECK ((mode = ANY (ARRAY['air'::text, 'rail'::text, 'road'::text, 'sea'::text, 'other'::text])))
+- `ck_travel_request_legs_seq` CHECK ((seq >= 1))
+- `fk_travel_request_legs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_travel_request_legs_request_id` FOREIGN KEY (company_id, request_id) REFERENCES hrm.travel_requests(company_id, id)
+- `pk_travel_request_legs` PRIMARY KEY (id)
+- `uq_travel_request_legs_request_id_seq` UNIQUE (request_id, seq)
+
+Indexes:
+
+- `ix_travel_request_legs_company_id` CREATE INDEX ix_travel_request_legs_company_id ON hrm.travel_request_legs USING btree (company_id)
+- `ix_travel_request_legs_company_id_request_id` CREATE INDEX ix_travel_request_legs_company_id_request_id ON hrm.travel_request_legs USING btree (company_id, request_id)
+
+### hrm.travel_requests
+
+An employee's request to travel: purpose, dates, estimate and the advance asked for and approved. Requirements: EXP-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| request_no | text | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| purpose | text | no |  |  |
+| start_date | date | no |  |  |
+| end_date | date | no |  |  |
+| currency_code | character(3) | no |  | the claim currency of the employee when the request is made (the pay group's) |
+| estimated_cost | numeric(19,4) | no |  |  |
+| advance_requested | numeric(19,4) | yes |  | null or above zero: an advance is asked for and the route adds finance |
+| advance_approved | numeric(19,4) | yes |  | what the approvers allow, at most what was asked for; set when the request is approved |
+| submitted_at | timestamp with time zone | yes |  |  |
+| approved_at | timestamp with time zone | yes |  | when the route approved it: no payout or return is dated before that day |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| closed_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_travel_requests_advance` CHECK (((advance_requested IS NULL) OR ((advance_requested > (0)::numeric) AND (advance_requested <= estimated_cost))))
+- `ck_travel_requests_approved` CHECK (((advance_approved IS NULL) OR ((advance_requested IS NOT NULL) AND (advance_approved >= (0)::numeric) AND (advance_approved <= advance_requested))))
+- `ck_travel_requests_closed` CHECK (((status = 'closed'::text) = (closed_at IS NOT NULL)))
+- `ck_travel_requests_dates` CHECK ((end_date >= start_date))
+- `ck_travel_requests_estimate` CHECK ((estimated_cost >= (0)::numeric))
+- `ck_travel_requests_status` CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text, 'approved'::text, 'rejected'::text, 'cancelled'::text, 'closed'::text])))
+- `fk_travel_requests_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_travel_requests_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_travel_requests_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_travel_requests` PRIMARY KEY (id)
+- `uq_travel_requests_company_id_id` UNIQUE (company_id, id)
+- `uq_travel_requests_company_id_request_no` UNIQUE (company_id, request_no)
+
+Indexes:
+
+- `ix_travel_requests_company_id_employment_id` CREATE INDEX ix_travel_requests_company_id_employment_id ON hrm.travel_requests USING btree (company_id, employment_id)
+- `ix_travel_requests_company_id_workflow_instance_id` CREATE INDEX ix_travel_requests_company_id_workflow_instance_id ON hrm.travel_requests USING btree (company_id, workflow_instance_id)
+- `ix_travel_requests_employment_id_start_date` CREATE INDEX ix_travel_requests_employment_id_start_date ON hrm.travel_requests USING btree (employment_id, start_date)
+
+Triggers:
+
+- `tg_travel_requests_rules` CREATE TRIGGER tg_travel_requests_rules BEFORE DELETE OR UPDATE ON hrm.travel_requests FOR EACH ROW EXECUTE FUNCTION hrm.tg_travel_requests_rules()
+
 ### hrm.unmapped_punches
 
 Device punches whose user number maps to no employment yet, kept until mapped or discarded (ATT-03). Requirements: ATT-03. Source: hrm-time.yaml.
@@ -13161,6 +13434,41 @@ Triggers:
 
 - `tg_client_actions_rules` CREATE TRIGGER tg_client_actions_rules BEFORE UPDATE ON itg.client_actions FOR EACH ROW EXECUTE FUNCTION itg.tg_client_actions_rules()
 
+### itg.connector_events
+
+Health checks of connectors: when, who asked and the result (S1.74d, FR-ADM-INT-03). Requirements: ADM-INT-03. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| catalogue_code | text | no |  | the connector's code in the shipped catalogue |
+| connector_id | uuid | yes |  | fk itg.connectors; null for a connector the operator configures for the installation |
+| occurred_at | timestamp with time zone | no |  |  |
+| outcome | text | no |  |  |
+| error_key | text | yes |  |  |
+| requested_by | uuid | no |  | fk iam.users |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_connector_events_catalogue_code_code` CHECK ((((length(catalogue_code) >= 1) AND (length(catalogue_code) <= 40)) AND (catalogue_code = btrim(catalogue_code))))
+- `ck_connector_events_outcome` CHECK ((outcome = ANY (ARRAY['ok'::text, 'failed'::text, 'not_configured'::text, 'paused'::text, 'blocked'::text])))
+- `fk_connector_events_connector_id` FOREIGN KEY (connector_id) REFERENCES itg.connectors(id)
+- `fk_connector_events_requested_by` FOREIGN KEY (requested_by) REFERENCES iam.users(id)
+- `pk_connector_events` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_connector_events_catalogue_code_occurred_at` CREATE INDEX ix_connector_events_catalogue_code_occurred_at ON itg.connector_events USING btree (catalogue_code, occurred_at)
+- `ix_connector_events_connector_id` CREATE INDEX ix_connector_events_connector_id ON itg.connector_events USING btree (connector_id)
+- `ix_connector_events_requested_by` CREATE INDEX ix_connector_events_requested_by ON itg.connector_events USING btree (requested_by)
+
+Triggers:
+
+- `tg_connector_events_append_only` CREATE TRIGGER tg_connector_events_append_only BEFORE DELETE OR UPDATE ON itg.connector_events FOR EACH ROW EXECUTE FUNCTION itg.tg_refuse_change()
+- `tg_connector_events_no_truncate` CREATE TRIGGER tg_connector_events_no_truncate BEFORE TRUNCATE ON itg.connector_events FOR EACH STATEMENT EXECUTE FUNCTION itg.tg_refuse_change()
+
 ### itg.connectors
 
 Configured connectors (biometric devices, email gateway) in 1.0. Requirements: KRN-INT-05, HRM-ATT-03. Source: kernel.yaml.
@@ -13186,7 +13494,7 @@ Configured connectors (biometric devices, email gateway) in 1.0. Requirements: K
 Constraints:
 
 - `ck_connectors_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
-- `ck_connectors_kind` CHECK ((kind = ANY (ARRAY['biometric'::text, 'email'::text, 'sms'::text])))
+- `ck_connectors_kind` CHECK ((kind = ANY (ARRAY['biometric'::text, 'email'::text, 'sms'::text, 'sftp'::text])))
 - `ck_connectors_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
 - `ck_connectors_provider_code` CHECK ((((length(provider) >= 1) AND (length(provider) <= 40)) AND (provider = btrim(provider))))
 - `ck_connectors_status` CHECK ((status = ANY (ARRAY['active'::text, 'disabled'::text, 'error'::text])))
@@ -13240,6 +13548,116 @@ Indexes:
 - `ix_export_jobs_company_id` CREATE INDEX ix_export_jobs_company_id ON itg.export_jobs USING btree (company_id)
 - `ix_export_jobs_company_id_file_id` CREATE INDEX ix_export_jobs_company_id_file_id ON itg.export_jobs USING btree (company_id, file_id)
 - `ix_export_jobs_job_run_id` CREATE INDEX ix_export_jobs_job_run_id ON itg.export_jobs USING btree (job_run_id)
+
+### itg.file_exchange_runs
+
+One file of a file exchange, or a run that failed before a file: its state, its archive copy and the import or export it became (S1.74d). Requirements: KRN-INT-06. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| exchange_id | uuid | no |  | fk itg.file_exchanges |
+| owner_user_id | uuid | no |  | fk iam.users; the person this run acted as |
+| due_at | timestamp with time zone | no |  | the run time this row is for |
+| file_name | text | yes |  | the name in the folder |
+| size_bytes | bigint | yes |  |  |
+| sha256 | text | yes |  | hex SHA-256 of the content |
+| archive_file_id | uuid | yes |  | fk doc.files; the encrypted copy |
+| import_batch_id | uuid | yes |  | fk itg.import_batches |
+| export_id | uuid | yes |  | fk itg.export_jobs |
+| attempts | integer | no | 0 | default 0; deliveries tried when the server could not be reached |
+| next_attempt_at | timestamp with time zone | yes |  |  |
+| error_key | text | yes |  |  |
+| finished_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_file_exchange_runs_status` CHECK ((status = ANY (ARRAY['checking'::text, 'committing'::text, 'attention'::text, 'exporting'::text, 'done'::text, 'duplicate'::text, 'failed'::text])))
+- `fk_file_exchange_runs_archive_file_id` FOREIGN KEY (archive_file_id) REFERENCES doc.files(id)
+- `fk_file_exchange_runs_exchange_id` FOREIGN KEY (exchange_id) REFERENCES itg.file_exchanges(id)
+- `fk_file_exchange_runs_export_id` FOREIGN KEY (export_id) REFERENCES itg.export_jobs(id)
+- `fk_file_exchange_runs_import_batch_id` FOREIGN KEY (import_batch_id) REFERENCES itg.import_batches(id)
+- `fk_file_exchange_runs_owner_user_id` FOREIGN KEY (owner_user_id) REFERENCES iam.users(id)
+- `pk_file_exchange_runs` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_file_exchange_runs_archive_file_id` CREATE INDEX ix_file_exchange_runs_archive_file_id ON itg.file_exchange_runs USING btree (archive_file_id)
+- `ix_file_exchange_runs_exchange_id_due_at` CREATE INDEX ix_file_exchange_runs_exchange_id_due_at ON itg.file_exchange_runs USING btree (exchange_id, due_at)
+- `ix_file_exchange_runs_exchange_id_sha256` CREATE INDEX ix_file_exchange_runs_exchange_id_sha256 ON itg.file_exchange_runs USING btree (exchange_id, sha256)
+- `ix_file_exchange_runs_export_id` CREATE INDEX ix_file_exchange_runs_export_id ON itg.file_exchange_runs USING btree (export_id)
+- `ix_file_exchange_runs_import_batch_id` CREATE INDEX ix_file_exchange_runs_import_batch_id ON itg.file_exchange_runs USING btree (import_batch_id)
+- `ix_file_exchange_runs_owner_user_id` CREATE INDEX ix_file_exchange_runs_owner_user_id ON itg.file_exchange_runs USING btree (owner_user_id)
+- `ix_file_exchange_runs_status_next_attempt_at` CREATE INDEX ix_file_exchange_runs_status_next_attempt_at ON itg.file_exchange_runs USING btree (status, next_attempt_at)
+
+### itg.file_exchanges
+
+Scheduled inbound and outbound file jobs over a shared folder or SFTP (S1.74d, FR-KRN-INT-06). Requirements: KRN-INT-06. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| name | text | no |  |  |
+| direction | text | no |  |  |
+| content | text | no |  | what the files hold: rows for an import template, exchange rates (FR-ADM-LOC-03), or an export |
+| transport | text | no |  |  |
+| connector_id | uuid | yes |  | fk itg.connectors; the SFTP server; null for a shared folder |
+| folder | text | no |  | relative to the customer's own folder or the SFTP sign-in folder; empty means that folder itself |
+| owner_user_id | uuid | no |  | fk iam.users; the person the runs act as |
+| file_pattern | text | yes |  | inbound: which file names are taken, with * and ? |
+| template_id | uuid | yes |  | fk itg.import_templates; content import |
+| auto_commit | boolean | no | false | default false; inbound: commit without a person when no row has an error |
+| file_name | text | yes |  | outbound: the start of the file name; date and time follow |
+| source | text | yes |  | outbound: the export type (an IExportRowReader code) |
+| format | text | yes |  | outbound |
+| definition | jsonb | yes |  | outbound: the list's query, search, sort, columns and language as the export centre takes them |
+| frequency | text | no |  |  |
+| run_time | text | no |  | HH:mm in time_zone; hourly uses the minutes |
+| time_zone | text | no |  |  |
+| weekday | integer | yes |  | 1 (Monday) to 7 (Sunday) for weekly |
+| month_day | integer | yes |  | 1 to 28 for monthly |
+| next_run_at | timestamp with time zone | no |  |  |
+| last_run_at | timestamp with time zone | yes |  |  |
+| consecutive_failures | integer | no | 0 | default 0 |
+| paused_reason | text | yes |  | localization key of why the exchange was paused |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_file_exchanges_connector` CHECK (((transport = 'sftp'::text) = (connector_id IS NOT NULL)))
+- `ck_file_exchanges_content` CHECK ((content = ANY (ARRAY['import'::text, 'exchange_rates'::text, 'export'::text])))
+- `ck_file_exchanges_content_fields` CHECK ( CASE content     WHEN 'import'::text THEN ((direction = 'inbound'::text) AND (template_id IS NOT NULL) AND (file_pattern IS NOT NULL) AND (source IS NULL))     WHEN 'exchange_rates'::text THEN ((direction = 'inbound'::text) AND (template_id IS NULL) AND (file_pattern IS NOT NULL) AND (source IS NULL) AND auto_commit)     ELSE ((direction = 'outbound'::text) AND (source IS NOT NULL) AND (format IS NOT NULL) AND (definition IS NOT NULL) AND (file_name IS NOT NULL) AND (template_id IS NULL) AND (NOT auto_commit)) END)
+- `ck_file_exchanges_direction` CHECK ((direction = ANY (ARRAY['inbound'::text, 'outbound'::text])))
+- `ck_file_exchanges_format` CHECK ((format = ANY (ARRAY['csv'::text, 'xlsx'::text])))
+- `ck_file_exchanges_frequency` CHECK ((frequency = ANY (ARRAY['hourly'::text, 'daily'::text, 'weekly'::text, 'monthly'::text])))
+- `ck_file_exchanges_name_length` CHECK (((length(name) >= 1) AND (length(name) <= 100)))
+- `ck_file_exchanges_status` CHECK ((status = ANY (ARRAY['active'::text, 'paused'::text])))
+- `ck_file_exchanges_transport` CHECK ((transport = ANY (ARRAY['folder'::text, 'sftp'::text])))
+- `fk_file_exchanges_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_file_exchanges_connector_id` FOREIGN KEY (connector_id) REFERENCES itg.connectors(id)
+- `fk_file_exchanges_owner_user_id` FOREIGN KEY (owner_user_id) REFERENCES iam.users(id)
+- `fk_file_exchanges_template_id` FOREIGN KEY (template_id) REFERENCES itg.import_templates(id)
+- `pk_file_exchanges` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_file_exchanges_connector_id` CREATE INDEX ix_file_exchanges_connector_id ON itg.file_exchanges USING btree (connector_id)
+- `ix_file_exchanges_owner_user_id` CREATE INDEX ix_file_exchanges_owner_user_id ON itg.file_exchanges USING btree (owner_user_id)
+- `ix_file_exchanges_status_next_run_at` CREATE INDEX ix_file_exchanges_status_next_run_at ON itg.file_exchanges USING btree (status, next_run_at)
+- `ix_file_exchanges_template_id` CREATE INDEX ix_file_exchanges_template_id ON itg.file_exchanges USING btree (template_id)
+- `uq_file_exchanges_company_id_name` CREATE UNIQUE INDEX uq_file_exchanges_company_id_name ON itg.file_exchanges USING btree (company_id, lower(name))
 
 ### itg.import_batch_errors
 
@@ -14794,10 +15212,15 @@ Kinds of exchange rate, for example daily, average, budget (FR-KRN-LOC-04; slice
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| expected_interval | text | yes |  | how often a rate is expected; empty means the gap report does not check the type |
+| expected_weekdays | text | yes |  | working_day: the weekdays a rate is expected on, as digits in order, 1 (Monday) to 7 (Sunday), for example 12345 |
+| calendar_id | uuid | yes |  | plain uuid of ref.calendars, checked by the service (a foreign key cannot be added to a table of an earlier slice); working_day: public and religious holidays of this calendar expect no rate |
 
 Constraints:
 
 - `ck_exchange_rate_types_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_exchange_rate_types_expected` CHECK ( CASE     WHEN (expected_interval = 'working_day'::text) THEN ((calendar_id IS NOT NULL) AND (expected_weekdays IS NOT NULL) AND (expected_weekdays ~ '^1?2?3?4?5?6?7?$'::text) AND (expected_weekdays <> ''::text))     ELSE ((calendar_id IS NULL) AND (expected_weekdays IS NULL)) END)
+- `ck_exchange_rate_types_expected_interval` CHECK ((expected_interval = ANY (ARRAY['day'::text, 'working_day'::text, 'month'::text])))
 - `ck_exchange_rate_types_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
 - `pk_exchange_rate_types` PRIMARY KEY (id)
 
@@ -15204,6 +15627,7 @@ Constraints:
 - `hrm.tg_employment_assignments_cost_allocation_sum` 
 - `hrm.tg_employment_assignments_manager_cycle` 
 - `hrm.tg_employment_events_fixed` 
+- `hrm.tg_expense_claims_payable` 
 - `hrm.tg_expense_claims_payment_run` 
 - `hrm.tg_field_journeys_rules` 
 - `hrm.tg_final_settlement_items_frozen` 
@@ -15244,6 +15668,7 @@ Constraints:
 - `hrm.tg_parallel_runs_rules` 
 - `hrm.tg_pay_component_versions_bases` 
 - `hrm.tg_pay_groups_rules` 
+- `hrm.tg_pay_period_rates_rules` 
 - `hrm.tg_pay_periods_closed_period_guard` 
 - `hrm.tg_pay_periods_fixed` 
 - `hrm.tg_pay_result_reversals_before_payment` 
@@ -15291,6 +15716,8 @@ Constraints:
 - `hrm.tg_trail_points_rules` 
 - `hrm.tg_trail_policies_frozen` 
 - `hrm.tg_trail_sessions_rules` 
+- `hrm.tg_travel_advance_entries_balance` 
+- `hrm.tg_travel_requests_rules` 
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `iam.tg_refuse_change` 

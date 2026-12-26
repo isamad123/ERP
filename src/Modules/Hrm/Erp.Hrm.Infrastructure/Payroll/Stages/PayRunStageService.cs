@@ -48,7 +48,8 @@ internal sealed class PayRunStageService(
     PaySnapshotBuilder builder,
     PayVarianceReader variance,
     IEnumerable<IPayInputProvider> providers,
-    IOrgStructure org) : IPayRunStageService
+    IOrgStructure org,
+    EmploymentApplier applier) : IPayRunStageService
 {
     public const string NotValidatable = "errors.hrm.pay.run.not_validatable";
     public const string NotResolvable = "errors.hrm.pay.run.not_resolvable";
@@ -210,7 +211,8 @@ internal sealed class PayRunStageService(
             duplicates.UnionWith(shared.Select(x => x.EmploymentId));
         }
 
-        // The same employee and one-time component paid by another run of the period that is not cancelled (ruling Q4; one-time inputs only).
+        // The same employee and one-time component paid by another run of the period that is not cancelled (ruling Q4; one-time inputs only). A reversed result paid nothing: what it used was given back for the
+        // correction run to pay (S1.39b), which this flag would stop for good (S1.83b, R-2143).
         var oneTime = await db.Set<PayInput>().AsNoTracking().Where(i => i.ConsumedByRunId == run.Id && i.Status == "consumed")
             .Select(i => new { i.EmploymentId, i.ComponentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
         if (oneTime.Count > 0)
@@ -222,6 +224,7 @@ internal sealed class PayRunStageService(
                                    join other in db.Set<PayRun>().AsNoTracking() on r.PayRunId equals other.Id
                                    where other.Id != run.Id && other.PayPeriodId == run.PayPeriodId && other.Status != "cancelled"
                                          && employments.Contains(r.EmploymentId) && componentIds.Contains(l.ComponentId) && l.Amount != 0m
+                                         && !db.Set<PayResultReversal>().Any(v => v.ResultId == r.Id)
                                    select new { r.EmploymentId, l.ComponentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
             var pairs = oneTime.Select(o => (o.EmploymentId, o.ComponentId)).ToHashSet();
             duplicates.UnionWith(elsewhere.Where(e => pairs.Contains((e.EmploymentId, e.ComponentId))).Select(e => e.EmploymentId));
@@ -348,6 +351,21 @@ internal sealed class PayRunStageService(
             }
         }
 
+        // S1.75b (R-2064): the rate each employee was converted at is still the period's approved one; a correction approved since needs a new calculation.
+        var foreign = snapshots.Values.SelectMany(s => s.Compensation).Select(c => c.CurrencyCode).Where(c => c != run.CurrencyCode).Distinct().ToList();
+        if (foreign.Count > 0)
+        {
+            var live = await PeriodRates.InForceAsync(db, run.PayPeriodId, run.CurrencyCode, foreign, ct).ConfigureAwait(false);
+            foreach (var (id, snapshot) in snapshots)
+            {
+                var needed = snapshot.Compensation.Select(c => c.CurrencyCode).ToHashSet(StringComparer.Ordinal);
+                if (!live.Where(r => needed.Contains(r.FromCurrency)).Select(r => r.RateId).ToHashSet().SetEquals((snapshot.Rates ?? []).Select(r => r.RateId)))
+                {
+                    flags[id].Add(PayFlags.ExchangeRateChanged);
+                }
+            }
+        }
+
         // S1.39b (CR-112 S1.39a detail m): pending retroactive adjustments the run leaves out (it cannot pay them, or they were deferred from it) are a warning: they wait.
         if (run.Kind is PayRunKinds.Regular or PayRunKinds.Correction or PayRunKinds.FinalSettlement && snapshots.Count > 0)
         {
@@ -456,6 +474,12 @@ internal sealed class PayRunStageService(
             var tables = new Dictionary<DateOnly, FrozenStatutoryTable?>();
             foreach (var (id, snapshot) in full)
             {
+                if (snapshot.Rates is not null)
+                {
+                    flags[id].Add(PayFlags.MinimumWageUnknown); // S1.75b (R-2066): converted pay is not compared with a statutory minimum
+                    continue;
+                }
+
                 var day = lastDay[id];
                 if (!tables.TryGetValue(day, out var table))
                 {
@@ -669,6 +693,7 @@ internal sealed class PayRunStageService(
 
         await PayCalculator.RemoveResultsAsync(db, providers, run.Id, rows, PayFlags.Excluded, now, user, ct).ConfigureAwait(false);
         await OffCycle.PaymentRunSources.ReleaseAsync(db, run, [.. rows.Select(r => r.EmploymentId)], now, user, ct).ConfigureAwait(false); // S1.62b: their claims and holds wait for another run
+        await Expenses.ExpenseSettlement.RetryLateAsync(db, [.. rows.Select(r => r.EmploymentId)], await applier.TodayAsync(run.CompanyId, now, ct).ConfigureAwait(false), now, user, ct).ConfigureAwait(false);
         await audit.RecordAsync("hrm.pay_run.employees_excluded", PayRunEvents.AggregateType, run.Id,
             new { pay_run_id = run.Id, run_no = run.RunNo, employment_ids = rows.Select(r => r.EmploymentId).ToList(), reason }, db.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
         if (run.Status is "calculated" or "validated")

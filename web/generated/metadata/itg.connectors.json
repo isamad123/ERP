@@ -103,6 +103,10 @@
         {
           "value": "sms",
           "labelKey": "options.itg.connectors.kind.sms"
+        },
+        {
+          "value": "sftp",
+          "labelKey": "options.itg.connectors.kind.sftp"
         }
       ]
     },

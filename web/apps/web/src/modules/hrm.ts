@@ -24,6 +24,9 @@ const LocationMapScreen = lazy(() => import('./hrm/location-map'));
 // S1.81a (CR-199 Part A): the stops of an assigned person's day, and who is assigned.
 const FieldJourneysScreen = lazy(() => import('./hrm/location-journeys'));
 const MyLocationsScreen = lazy(() => import('./hrm/my-locations'));
+// S1.81d (CR-199 Part B3): the work trails.
+const TrailsScreen = lazy(() => import('./hrm/trails'));
+const MyTrailsScreen = lazy(() => import('./hrm/my-trails'));
 const LocationPurposesScreen = lazy(() => import('./hrm/location-purposes'));
 const LocationNoticesScreen = lazy(() => import('./hrm/location-notices'));
 // S1.28b: shifts (engine), the roster grid and the optional holidays with the shift of a day, loaded with their routes.
@@ -109,6 +112,7 @@ registerApprovalCard('hrm.leave_cancellation', LeaveApprovalCard);
 // S1.34a: the pay groups (made by the engine) and the payroll calendar with its readiness list, loaded with their routes.
 const PayGroupsScreen = lazy(() => import('./payroll/pay-groups'));
 const PayCalendarScreen = lazy(() => import('./payroll/calendar'));
+const PayCompaniesScreen = lazy(() => import('./payroll/pay-companies')); // S1.75b: every company's payroll on one screen
 // S1.38c: the payroll runs list and the run page (stages, flags, variance, review, lock, reopen, close), loaded with their routes.
 const PayRunsScreen = lazy(() => import('./payroll/runs'));
 // S1.45: payroll journals (waiting events, preview, export, account mapping, export history), loaded with their route.
@@ -146,6 +150,10 @@ const ExchangeRatesScreen = lazy(() => import('./hrm/expense-admin').then((m) =>
 // S1.42: the approvals inbox shows this card (lines, flags, receipts and the approver's line decisions) under the fields of an expense claim (lazy, so the shell does not grow).
 const ExpenseApprovalCard = lazy(() => import('./hrm/expense-approval-card'));
 registerApprovalCard('hrm.expense_claim', ExpenseApprovalCard);
+// S1.75d: travel requests with their approval card, and corporate card statements.
+const TripsScreen = lazy(() => import('./hrm/trips'));
+const CardStatementsScreen = lazy(() => import('./hrm/card-statements'));
+registerApprovalCard('hrm.travel_request', lazy(() => import('./hrm/trip-approval-card')));
 // S1.73e: calibration with the 9-box grid, feedback, one-on-ones, improvement plans, headcount plans and succession, loaded with their routes.
 const CalibrationScreen = lazy(() => import('./hrm/calibration'));
 const FeedbackScreen = lazy(() => import('./hrm/feedback'));
@@ -288,6 +296,8 @@ export const hrmComponents: ScreenComponents = {
   sites: SitesScreen,
   'location-map': LocationMapScreen,
   'field-journeys': FieldJourneysScreen,
+  trails: TrailsScreen,
+  'my-trails': MyTrailsScreen,
   'location-purposes': LocationPurposesScreen,
   'location-notices': LocationNoticesScreen,
   shifts: ShiftsScreen,
@@ -309,9 +319,12 @@ export const hrmComponents: ScreenComponents = {
   // S1.34a (FR-HRM-PAY-01, FR-HRM-PAY-38): the more specific routes win over the placeholder below, which S1.35 replaces.
   'pay-groups': PayGroupsScreen,
   'pay-calendar': PayCalendarScreen,
+  'pay-companies': PayCompaniesScreen, // S1.75b
   // S1.42 (FR-HRM-EXP-01 to -03, -05): claims, payments and the master data behind them; the more specific routes win over the placeholder below.
   expenses: ExpensesScreen,
   'expense-payments': ExpenseFinanceScreen,
+  trips: TripsScreen,
+  'card-statements': CardStatementsScreen,
   'expense-categories': ExpenseCategoriesScreen,
   'exchange-rates': ExchangeRatesScreen,
   // S1.50a (FR-HRM-LND-01 to LND-03, GHR-09): learning; each entry needs the read permission of what it shows.
