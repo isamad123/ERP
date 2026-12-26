@@ -6,6 +6,8 @@ import './employees-messages';
 
 export const DRAFTS_KEY = ['hrm', 'hire-drafts'] as const;
 export const EMPLOYEES_PATH = '/people/employees';
+/** Many employees into one pay group (S1.87b); also the link of a bulk update's approval. */
+export const BULK_PATH = `${EMPLOYEES_PATH}/bulk`;
 export const UNFINISHED_PATH = '/people/unfinished-hires';
 export const EMPLOYMENT_STATUSES = ['pre_joining', 'active', 'on_notice', 'separated', 'cancelled'] as const;
 const TONE: Record<string, Status> = { pre_joining: 'pending', active: 'active', on_notice: 'on_hold', separated: 'inactive', cancelled: 'rejected' };

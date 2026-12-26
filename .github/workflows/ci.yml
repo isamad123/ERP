@@ -630,7 +630,7 @@ jobs:
       matrix:
         shard:
           - name: 1
-            files: "access attendance-periods documents exports letters loans portal publications notify-templates sign-in trails"
+            files: "access attendance-periods bulk-pay-group documents exports letters loans portal publications notify-templates sign-in trails"
           - name: 2
             files: "checklists compliance custom-fields employee-changes employees field-tasks hr-dashboard leave-admin separations setup shell users"
           - name: 3
