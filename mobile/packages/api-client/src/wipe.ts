@@ -1,7 +1,8 @@
 // Erasing the company's data from the phone (slice S1.65b Build item 10; MOB-28, OFF-12, MSEC-04). Two causes: the server ordered it (the phone was revoked:
 // 401 `errors.iam.device.wipe_required`), or the person moves the phone to another company's host (a host change always wipes first). The order matters:
 // the refresh token that proves the wipe to the server is read first, then the database, files and keys go, then the server is told. If the network fails
-// at that last step, only that one token is kept, under its own key, and sent again at the next start; nothing else of the company stays.
+// at that last step, only that one token is kept, under its own key, and sent again at the next start. Nothing else of the company stays
+// but one thing (S1.81e, R-2276): that a person took back their agreement to be recorded at work and the company has not heard it yet (the person's id, the company's and the notice's number).
 
 export type WipeCause = 'revoked' | 'host_change';
 

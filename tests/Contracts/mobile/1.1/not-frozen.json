@@ -17,5 +17,9 @@
   "/api/iam/auth/mfa/email-code": "No contract scenario makes it yet: it needs a person with a second factor; the server's own tests cover the answers (Identity).",
   "/api/iam/auth/password-change": "No contract scenario makes it yet: it needs a person whose password must be changed; the server's own tests cover the answers (Identity).",
   "/api/iam/me/delegations/*/revoke": "No contract scenario makes it yet: it needs a delegation in force.",
-  "/api/ntf/push-tokens/*": "No contract scenario makes it yet: the scenario registers a push token and never ends it."
+  "/api/ntf/push-tokens/*": "No contract scenario makes it yet: the scenario registers a push token and never ends it.",
+  "/api/hrm/trails/my": "S1.81e: newer than the frozen release; the released app never called it. TrailContractTests runs the app's own client against it.",
+  "/api/hrm/trails/my/day": "S1.81e: newer than the frozen release; the released app never called it. TrailContractTests runs the app's own client against it.",
+  "/api/hrm/trails/my/decision": "S1.81e: newer than the frozen release; the released app never called it. TrailContractTests runs the app's own client against it.",
+  "/api/hrm/trails/points": "S1.81e: newer than the frozen release; the released app never called it. TrailContractTests runs the app's own client against it."
 }

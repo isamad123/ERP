@@ -1,0 +1,14 @@
+// The recorder's rules on the JVM (slice S1.81e): `./gradlew -p <this folder> run`, called by mobile/scripts/build-android.mjs. The recorder has nothing of Android in it, and the checks need no
+// test library (the usual ones are not on the D-09 licence list); a check that fails ends the run with an error.
+plugins {
+  id 'org.jetbrains.kotlin.jvm' version '2.2.21'
+  id 'application'
+}
+
+repositories { mavenCentral() }
+
+layout.buildDirectory = file("${System.getProperty('java.io.tmpdir')}/erp-trail-checks")
+sourceSets.main.kotlin.srcDirs = ['src']
+sourceSets.main.kotlin.srcDir('../android/src/main/java')
+sourceSets.main.kotlin.include('**/TrailRecorder.kt', '**/TrailRecorderChecks.kt')
+application { mainClass = 'expo.modules.erptrail.TrailRecorderChecksKt' }

@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" />
+  <!-- as in the module's own manifest -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <application android:label="Trail check" android:debuggable="true">
+    <activity android:name="expo.modules.erptrail.CheckActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <service android:name="expo.modules.erptrail.TrailService" android:exported="false" android:foregroundServiceType="location" />
+  </application>
+  <instrumentation android:name="expo.modules.erptrail.TrailDeviceCheck" android:targetPackage="com.miworx.erpplatform.trailcheck" />
+</manifest>

@@ -264,6 +264,16 @@ test('FR-ADM-PLT-05 the fleet dashboard shows the release and the customers with
     if (language === 'ur') await expect(admin.page.locator('html')).toHaveAttribute('dir', 'rtl');
     await fitsWidth(admin.page);
     await accessible(admin.page, `console-fleet-${width}`);
+    // S1.74d3 (FR-ADM-PLT-04, -06, -08): issued licences, the pack catalogue and capacity.
+    await admin.page.goto('/estate');
+    for (const tab of ['Licences', 'Packs', 'Capacity']) {
+      await admin.page.getByRole('tab').nth(['Licences', 'Packs', 'Capacity'].indexOf(tab)).click();
+      await expect(admin.page.locator('main .erp-skeleton')).toHaveCount(0);
+      await fitsWidth(admin.page);
+      await accessible(admin.page, `console-estate-${tab}-${width}`);
+      if (width < 1024) await expect.poll(() => admin.page.locator('main table td:not([data-column])').filter({ hasText: /\S/ }).count()).toBe(0); // a value in a card names its column
+      await shot(admin.page, `console-estate-${tab.toLowerCase()}-${width}`);
+    }
     await shot(admin.page, `console-fleet-${language}-${width}`);
     noProblems(admin.page);
     await admin.context.close();

@@ -72,8 +72,8 @@ internal static class LoanTransferFollower
     private static bool Busy(Exception e) => e is NumberingException { ErrorKey: LoanTransfers.NumbersBusy } || (e as NpgsqlException ?? e.InnerException as NpgsqlException) is { } n
         && (n is PostgresException { SqlState: PostgresErrorCodes.QueryCanceled or PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure } || n is not PostgresException);
 
-    /// <summary>The kind of the error with the database's code and constraint: enough to find the cause, and nothing of the row.</summary>
-    private static string Code(Exception e) =>
+    /// <summary>The kind of the error with the database's code and constraint, or the key of a numbering refusal (R-2430): enough to find the cause, and nothing of the row.</summary>
+    private static string Code(Exception e) => e is NumberingException numbering ? numbering.ErrorKey :
         (e as PostgresException ?? e.InnerException as PostgresException) is { } p ? $"{p.SqlState} {p.ConstraintName}".TrimEnd() : e.GetType().Name;
 
     /// <summary>Writes on each loan that stays with the first company why it stays; a loan that came to a state a person has to act on is told to payroll, once. Returns how many stay.</summary>

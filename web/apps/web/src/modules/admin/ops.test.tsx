@@ -59,7 +59,7 @@ const SYNC: SyncHealth = {
   deviceDetails: true,
 };
 const LICENCE: Licence = {
-  edition: 'Business', version: 3, deployment: 'saas', modules: ['kernel', 'hrm'], features: ['hrm.core'], packs: [], addons: [], supportTier: 'standard',
+  edition: 'Business', version: 3, deployment: 'saas', onPremises: false, modules: ['kernel', 'hrm'], features: ['hrm.core'], packs: [], addons: [], supportTier: 'standard',
   limits: [{ key: 'users.named', max: 50, used: 47, percent: 94 }, { key: 'companies', max: 3, used: 3, percent: 100 }, { key: 'storage.gb', max: null, used: 12, percent: null }],
   effectiveFrom: '2026-01-01', expiresAt: '2026-12-31', maintenanceExpiresAt: '2026-12-31', state: 'warning', nextState: 'grace', nextStateOn: '2027-01-01', scheduledFrom: null,
 };

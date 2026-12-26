@@ -42,7 +42,9 @@ export interface AvailablePack {
   contents: PackContentCount[];
 }
 
-export interface PendingPackChange { requestId: string; action: 'install' | 'upgrade' | 'take_value'; packId: string; version: string | null; itemId: string | null; requestedAt: string; mine: boolean }
+export interface PendingPackChange { requestId: string; action: 'install' | 'upgrade' | 'take_value'; packId: string; version: string | null; itemId: string | null; requestedAt: string; mine: boolean;
+  /** Of an object: which, and how it would be settled. `outdated`: the pack offers another value since, so this request can only be refused. */
+  key?: string | null; resolution?: Resolution | null; outdated?: boolean }
 
 export interface PackManagerView { productVersion: string; installed: InstalledPack[]; available: AvailablePack[]; pending: PendingPackChange[]; approvalRequired: boolean }
 
@@ -70,6 +72,8 @@ export interface PackItems { packId: string; version: string; total: number; tru
 /** An action's answer: applied (with the server's report) or waiting for a second person. */
 export interface PackActionAnswer { status: 'applied' | 'pending'; requestId?: string; result?: { added?: number; updated?: number; kept?: number; retired?: number } }
 
+export type Resolution = 'keep' | 'take_pack' | 'merge';
+
 export const packsApi = {
   overview: () => requestJson<PackManagerView>('GET', '/api/cfg/packs'),
   items: (packId: string, changedOnly: boolean) => requestJson<PackItems>('GET', `/api/cfg/packs/${enc(packId)}/items${changedOnly ? '?changed=true' : ''}`),
@@ -79,6 +83,11 @@ export const packsApi = {
     requestJson<PackActionAnswer>('POST', `/api/cfg/packs/${enc(packId)}/upgrade`, { body: { version, reason: reason.trim() || null } }),
   takePackValue: (itemId: string, reason: string) =>
     requestJson<PackActionAnswer>('POST', `/api/cfg/packs/items/${enc(itemId)}/take-pack-value`, { body: { reason: reason.trim() || null } }),
+  /** Settles a conflict (FR-ADM-PKG-02, R-1517): `fields` only for a merge, each field from the customer (`tenant`) or the pack. */
+  resolve: (itemId: string, resolution: Resolution, fields: Record<string, 'tenant' | 'pack'> | null, reason: string) =>
+    requestJson<PackActionAnswer>('POST', `/api/cfg/packs/items/${enc(itemId)}/resolve`, { body: { resolution, fields, reason: reason.trim() || null } }),
+  /** What a version would add, change, keep and retire; nothing is written. */
+  impact: (packId: string, version: string) => requestJson<{ counts: Record<string, number>; needsSecondApprover: boolean }>('GET', `/api/cfg/packs/${enc(packId)}/impact?version=${enc(version)}`),
 };
 
 /** A name in the person's language, else English, else the first one given. */
@@ -92,6 +101,18 @@ export const textOf = (texts: Texts | null | undefined, locale: string): string 
 export function describeValue(value: Record<string, JsonValue> | null, locale: string): string {
   if (!value) return '';
   return Object.entries(value).map(([field, v]) => `${field}: ${show(v, locale)}`).join(' · ');
+}
+
+/** One field of the two values of a conflict, told apart: a text in every language that differs, anything else as it is stored. */
+export function describeField(a: JsonValue | undefined, b: JsonValue | undefined, locale: string, language: (code: string) => string): [string, string] {
+  const texts = (v: JsonValue | undefined): v is Texts => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).every((k) => k === 'en' || k === 'ur');
+  if (texts(a) && texts(b)) {
+    const codes = ['en', 'ur'].filter((k) => a[k] !== b[k]);
+    const side = (v: Texts) => codes.map((k) => `${language(k)}: ${v[k] ?? '–'}`).join(' · ');
+    return [side(a), side(b)];
+  }
+  const plain = (v: JsonValue | undefined) => (v === undefined ? '–' : show(v, locale));
+  return plain(a) === plain(b) ? [JSON.stringify(a) ?? '–', JSON.stringify(b) ?? '–'] : [plain(a), plain(b)];
 }
 
 function show(v: JsonValue, locale: string): string {

@@ -1,0 +1,8 @@
+{
+  "name": "erp-trail",
+  "version": "1.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Local native module of the Android app (slice S1.81e, CR-199 Part B2): the foreground service that records a work-time trail while the server says a session is open. No third-party native library.",
+  "main": "src/index.ts"
+}

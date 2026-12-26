@@ -6,11 +6,12 @@ name: mobile-device-test
 # hosted Linux runners provide. Nothing here is signed with a store key (debug signing only).
 # S1.76a item 4: job `offline` runs the native cases of the offline matrix (encrypted queue, kill, restart, clock, erase) in a test package of its own
 # (mobile/scripts/device-offline.sh, docs/runbooks/mobile-assurance.md). `suite` chooses the jobs.
+# S1.81e: job `trail` runs the work-time trail's foreground service on Android 14 in a small app of its own (mobile/scripts/device-trail.sh; R-2260 to R-2269).
 on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "all, spike (start time and capabilities) or offline (the offline matrix's native cases)"
+        description: "all, spike (start time and capabilities), offline (the offline matrix's native cases) or trail (the trail's foreground service)"
         default: "all"
       api-level:
         description: "Android API level of the emulator image (26 is the floor placeholder; 34 a current phone)"
@@ -24,7 +25,7 @@ permissions:
 
 jobs:
   spike:
-    if: ${{ inputs.suite != 'offline' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'spike' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -84,7 +85,7 @@ jobs:
           retention-days: 14
 
   offline:
-    if: ${{ inputs.suite != 'spike' }}
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'offline' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -142,4 +143,56 @@ jobs:
         with:
           name: mobile-offline-report
           path: offline-report
+          retention-days: 14
+
+  trail:
+    if: ${{ inputs.suite == 'all' || inputs.suite == 'trail' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install from the lockfile and generate the Android project (its Gradle wrapper builds the check app)
+        working-directory: mobile
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm run prepare-sources
+          pnpm prebuild:android
+
+      - name: Android SDK platform and build tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the trail service on Android 14
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash mobile/scripts/device-trail.sh trail-report
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-trail-report
+          path: trail-report
           retention-days: 14

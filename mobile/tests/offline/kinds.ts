@@ -46,6 +46,10 @@ export const kinds: Record<string, Kind> = {
   'hrm.task.submit': simple(async ({ c }, s) => c.submitRequest(s.id, { summary: 'All done', workMinutes: 60 })),
   'hrm.task.cannot_perform': simple(async ({ c }, s) => c.cannotPerformRequest(s.id, s.blocker, 'The gate is locked')),
   'hrm.task.rework': simple(async ({ c }, s) => c.reworkRequest(s.id, 'Doing it again')),
+  // One point of an hour ago, as the phone's service hands it over (S1.81e).
+  'hrm.trail.points': simple(async ({ c, clock }, s) => c.trailBatch([{
+    session: s.id, at: clock.now().getTime() - 3_600_000, latitude: Number(s.latitude), longitude: Number(s.longitude), accuracyM: 8, mock: false,
+  }]).request),
   'sync.upload.open': {
     async build(phone, s) {
       const ref = `photo-${s.id}`;

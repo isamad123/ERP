@@ -45,6 +45,9 @@
     {"id": "api-clients", "path": "/admin/api-clients", "labelKey": "nav.apiClients", "icon": "Plug", "group": "administration", "permission": "iam.api_clients.read"},
     {"id": "sod", "path": "/admin/sod", "labelKey": "nav.sod", "icon": "ShieldCheck", "group": "administration", "permission": "iam.sod.read"},
     {"id": "support-access", "path": "/settings/support-access", "labelKey": "nav.supportAccess", "icon": "LifeBuoy", "group": "administration", "permission": "iam.support_grants.read", "allowedWhenLocked": true},
+    {"id": "keys", "path": "/admin/keys", "labelKey": "nav.keys", "icon": "KeyRound", "group": "administration", "permission": "iam.keys.read"},
+    {"id": "scheduled-reports", "path": "/admin/scheduled-reports", "labelKey": "nav.scheduledReports", "icon": "CalendarClock", "group": "administration", "permission": "itg.report_schedules.manage"},
+    {"id": "portable-export", "path": "/admin/portable-export", "labelKey": "nav.portableExport", "icon": "Package", "group": "administration", "permission": "itg.portable_exports.manage", "allowedWhenLocked": true},
     {"id": "admin-help", "path": "/admin/help", "labelKey": "nav.adminHelp", "icon": "LifeBuoy", "group": "administration", "permission": "cfg.setting_values.read"},
     {"id": "quarantine", "path": "/admin/documents/quarantine", "labelKey": "nav.quarantine", "icon": "ShieldAlert", "comesWith": "S1.16"},
     {"id": "document", "path": "/documents/:id", "labelKey": "nav.document", "icon": "FileText", "comesWith": "S1.24"}

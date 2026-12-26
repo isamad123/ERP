@@ -73,6 +73,8 @@ export interface LimitUse { key: string; max: number | null; used: number | null
 export interface Licence {
   edition: string | null; version: number | null; deployment: string; modules: string[]; features: string[]; packs: string[]; addons: string[]; limits: LimitUse[];
   effectiveFrom: string | null; expiresAt: string | null; maintenanceExpiresAt: string | null; supportTier: string | null; state: string; nextState: string | null; nextStateOn: string | null; scheduledFrom: string | null;
+  /** The installation's own mode, known also when no licence can be read. */
+  onPremises: boolean;
 }
 export interface UsageLine { meter: string; value: number; limitKey: string | null; limit: number | null; percent: number | null }
 export interface UsageStatement { period: string; lines: UsageLine[]; highestPercent: number | null }
@@ -81,7 +83,13 @@ export const PAGE_SIZE = 25;
 const jobs = '/api/jobs';
 const id = (value: string) => encodeURIComponent(value);
 
+/** The answer to an uploaded licence file (S1.74a2, FR-KRN-ENT-08, R-1257). */
+export interface LicenceUploaded { version: number; status: string; effectiveFrom: string; modulesInstalled: string[] }
+
+const licenceForm = (file: File) => { const form = new FormData(); form.append('file', file); return form; };
+
 export const opsApi = {
+  uploadLicence: (file: File) => requestJson<LicenceUploaded>('POST', '/api/cfg/licence/file', { form: licenceForm(file) }),
   definitions: () => requestJson<JobDefinition[]>('GET', `${jobs}/definitions`),
   changeSchedule: (definitionId: string, body: { schedule: Schedule | null; isEnabled: boolean; rowVersion: number }) =>
     requestJson<JobDefinition>('PUT', `${jobs}/definitions/${id(definitionId)}/schedule`, { body }),
