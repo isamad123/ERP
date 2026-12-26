@@ -3,6 +3,7 @@ import { subjectOf } from '@erp/mobile-api-client';
 import type { HttpRequest, HttpResponse, Transport } from '@erp/mobile-api-client';
 import { sqlitePort } from '../../../../tests/support/sqlPort';
 import { DatabaseKeeper } from '../offline/keeper';
+import { NOTES } from '../offline/trail';
 import { ShellRuntime } from '../shell/runtime';
 import { SessionController, StoreKeys } from './controller';
 import { gcmCipher } from './crypto';
@@ -424,6 +425,19 @@ describe('Session controller (S1.65b items 6 to 10)', () => {
     r.srv.s.down = true;
     r.advance(-60_000);
     expect((await r.controller.unlockWithBiometric()).name).toBe('offline_locked');
+  });
+
+  it('S1.81e review L8, R-2276: a wipe takes what the trail remembered too, but for a yes taken back that the company has not heard', async () => {
+    const wipedWith = async (notes: object) => {
+      const r = await signedIn();
+      r.p.store.set(NOTES, JSON.stringify(notes));
+      await r.controller.wipe('revoked');
+      expect(r.controller.state.name).toBe('wiped');
+      return r.p.store.get(NOTES);
+    };
+    const withdrawn = { companyId: 'c1', versionNo: 2 };
+    expect(JSON.parse((await wipedWith({ a: { out: 'k1' }, b: { out: 'k2', withdrawn } }))!)).toEqual({ b: { withdrawn } });
+    expect(await wipedWith({ a: { out: 'k1' } })).toBeUndefined();
   });
 
   it('FR-HRM-MOB-28 (review M3): an erase step that failed keeps the app on the wiped screen until a retry succeeds, also after a restart', async () => {

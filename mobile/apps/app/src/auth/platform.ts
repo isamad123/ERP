@@ -6,7 +6,8 @@ import { Paths } from 'expo-file-system';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { fetchTransport } from '@erp/mobile-api-client';
-import { managedConfig, riskSignals, setSecureWindow } from '../../modules/erp-security/src';
+import { managedConfig, riskSignals } from '../../modules/erp-security/src';
+import { secureSession } from '../files/secure';
 import { dropDatabase } from '../offline/sqlite';
 import { endPushToken } from '../push/platform';
 import type { NetworkPorts, PhonePlatform, SecureKeyStore } from './ports';
@@ -44,7 +45,7 @@ export function phonePlatform(appVersion: string, offline: OfflineHooks): PhoneP
     biometricAvailable: async () => (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync()) && SecureStore.canUseBiometricAuthentication(),
     managedConfig,
     riskSignals,
-    setSecureWindow,
+    setSecureWindow: secureSession,
     openUrl: async (url) => {
       await Linking.openURL(url);
     },

@@ -42,6 +42,11 @@ describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41,
   for (const language of ['en', 'ur'] as const) {
     const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate(language, key, values);
 
+    it.each(['errors.sync.online_only', 'errors.sync.outside_backdating_window', 'errors.hrm.location.offline_not_allowed'])(`${language}: S1.81e review M4: a punch refused for coming late (%s) says that it does not count and that a correction is needed`, async (reason) => {
+      await wrap(language, fake({ punches: jest.fn(async () => [{ ...refused, direction: 'out', reason }]) }));
+      expect((await screen.findAllByText(t('att.reason.late_punch'))).length).toBeGreaterThan(0);
+    });
+
     it(`${language}: the punch buttons have names, the last punch shows the server's verdict, distance and both times, and the layout follows the language`, async () => {
       const controller = fake();
       await wrap(language, controller);

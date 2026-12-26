@@ -56,11 +56,10 @@ internal sealed class TrailRig
     }
 
     /// <summary>The company with everything but its trails.</summary>
-    public static async Task<TrailRig> BareAsync(AccessHarness h)
-    {
-        var rig = new TrailRig(h, await LocationRig.CreateAsync(h, LocationRig.Policy("C", reason: false))) { Second = await h.UserAsync(Ct, null, "hr_admin") };
-        return rig;
-    }
+    public static async Task<TrailRig> BareAsync(AccessHarness h) => await OnAsync(h, await LocationRig.CreateAsync(h, LocationRig.Policy("C", reason: false)));
+
+    /// <summary>The same over a company another suite has made (the offline matrix, S1.81e).</summary>
+    public static async Task<TrailRig> OnAsync(AccessHarness h, LocationRig location) => new(h, location) { Second = await h.UserAsync(Ct, null, "hr_admin") };
 
     public static async Task<TrailRig> CreateAsync(AccessHarness h, bool accept = true, int retentionDays = 30, bool pauses = true, int sampleMinutes = 5, int movementM = 20)
     {
@@ -217,6 +216,15 @@ internal sealed class TrailRig
     }
 
     public static object Point(DateTimeOffset at, (decimal Lat, decimal Lon) where, decimal accuracyM = 10m, bool mock = false) => new { at, latitude = where.Lat, longitude = where.Lon, accuracyM, mock };
+
+    /// <summary>The person's own page as a phone reads it.</summary>
+    public async Task<JsonElement> MineOnAsync(string token)
+    {
+        using var client = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), token);
+        using var response = await client.GetAsync(new Uri(Root + "/my", UriKind.Relative), Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return new Answer(response.StatusCode, await response.Content.ReadAsStringAsync(Ct)).Json;
+    }
 
     /// <summary>A batch of the mobile command as the phone sends it.</summary>
     public async Task<Answer> SendAsync(Guid session, object[] points, object[]? gaps = null, string? key = null, string? token = null)

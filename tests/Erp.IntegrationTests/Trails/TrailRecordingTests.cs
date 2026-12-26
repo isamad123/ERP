@@ -76,6 +76,12 @@ public sealed class TrailRecordingTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("shift_end", await _h.ScalarAsync<string>("select must_close_reason from hrm.trail_sessions where id = $1", Ct, session));
         var mine = await _h.GetAsync(r.Location.User, $"{Root}/my", Ct);
         Assert.Equal(session, mine.Json.GetProperty("session").GetProperty("sessionId").GetGuid());
+
+        // S1.81e, R-2270: the server's own time, and whether the phone that asks is the one the session belongs to (a browser and the person's other phone are not).
+        Assert.Equal(_h.Clock.UtcNow, mine.Json.GetProperty("asOf").GetDateTimeOffset(), TimeSpan.FromMilliseconds(1));
+        Assert.False(mine.Json.GetProperty("session").GetProperty("thisPhone").GetBoolean());
+        Assert.True((await r.MineOnAsync(r.Location.PhoneToken)).GetProperty("session").GetProperty("thisPhone").GetBoolean());
+        Assert.False((await r.MineOnAsync((await r.Location.AnotherPhoneAsync()).Token)).GetProperty("session").GetProperty("thisPhone").GetBoolean());
         await LeaveAsync(r);
 
         // Approved leave today: an ordinary punch and nothing else. An ended assignment: the same.
