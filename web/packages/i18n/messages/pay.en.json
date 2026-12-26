@@ -172,5 +172,7 @@
   "pay.gratuity.steps": "How it was worked out",
   "pay.gratuity.preview": "Preview of policy version {version}: nothing is saved and the policy in force is unchanged.",
   "pay.gratuity.previewVersion": "Preview a draft policy version",
-  "pay.gratuity.previewNone": "In force (no preview)"
+  "pay.gratuity.previewNone": "In force (no preview)",
+  "pay.groups.help.early": "Allows paying part of a month before it ends. A second person approves every change.",
+  "pay.groups.earlyPending": "{group}: the change of early salary release waits for a second person."
 }

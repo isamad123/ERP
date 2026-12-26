@@ -172,5 +172,7 @@
   "pay.gratuity.steps": "یہ کیسے نکالی گئی",
   "pay.gratuity.preview": "پالیسی نسخہ {version} کا پیش منظر: کچھ محفوظ نہیں ہوتا اور نافذ پالیسی نہیں بدلتی۔",
   "pay.gratuity.previewVersion": "پالیسی کے مسودہ نسخے کا پیش منظر",
-  "pay.gratuity.previewNone": "نافذ (پیش منظر نہیں)"
+  "pay.gratuity.previewNone": "نافذ (پیش منظر نہیں)",
+  "pay.groups.help.early": "مہینہ ختم ہونے سے پہلے تنخواہ کا حصہ ادا کرنے کی اجازت۔ ہر تبدیلی کی منظوری دوسرا شخص دیتا ہے۔",
+  "pay.groups.earlyPending": "{group}: قبل از وقت تنخواہ کی تبدیلی دوسرے شخص کی منظوری کی منتظر ہے۔"
 }

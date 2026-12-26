@@ -133,12 +133,15 @@ export function VariancePart({ run }: { run: RunSummary }) {
   if (variance.isError) return <Failed error={variance.error} deniedText={t('run.variance.denied')} retry={() => { void variance.refetch(); }} />;
   const v = variance.data;
   const pct = (p: number | null | undefined) => (p === null || p === undefined ? '—' : `${formatDecimal(String(p), numbers, 1)}%`);
-  const changed = v.employees.filter((e) => e.difference !== 0 || e.components.some((c) => c.current !== c.previous) || e.causes.length > 0);
+  // S1.82b (CR-201): what this month's run takes off for early payments, per person and in total; the nets compared are those before it (R-2177).
+  const early = v.employees.some((e) => e.alreadyPaid);
+  const changed = v.employees.filter((e) => e.alreadyPaid || e.difference !== 0 || e.components.some((c) => c.current !== c.previous) || e.causes.length > 0);
   return (
     <div className="erp-stack">
       <h2 className="erp-h3">{t('run.variance.title')}</h2>
       {!v.compareTo ? <p className="erp-muted" role="status">{t('run.variance.none')}</p> : <p>{t('run.variance.compare', { run: v.compareTo.runNo })}</p>}
       {v.totals && <p role="status">{t('run.variance.totals', { net: money(v.totals.net), previous: money(v.totals.previousNet), difference: money(v.totals.difference), percent: pct(v.totals.percent) })}</p>}
+      {v.totals?.alreadyPaid ? <p>{t('early.variance.total', { amount: money(v.totals.alreadyPaid) })}</p> : null}
       {v.compareTo && changed.length === 0 ? <EmptyState title={t('run.variance.empty')} /> : changed.length > 0 && (
         <ScrollRegion label={t('run.variance.table')}>
           <table className="erp-table erp-run-table">
@@ -147,6 +150,7 @@ export function VariancePart({ run }: { run: RunSummary }) {
               <tr>
                 <th scope="col">{t('run.variance.col.employee')}</th><th scope="col" className="erp-run-num">{t('run.variance.col.net')}</th><th scope="col" className="erp-run-num">{t('run.variance.col.previous')}</th>
                 <th scope="col" className="erp-run-num">{t('run.variance.col.difference')}</th><th scope="col" className="erp-run-num">{t('run.variance.col.percent')}</th>
+                {early && <th scope="col" className="erp-run-num">{t('early.variance.col')}</th>}
                 <th scope="col">{t('run.variance.col.causes')}</th><th scope="col">{t('run.variance.col.trace')}</th>
               </tr>
             </thead>
@@ -155,6 +159,7 @@ export function VariancePart({ run }: { run: RunSummary }) {
                 <tr key={e.employmentId}>
                   <th scope="row"><bdi>{e.employeeNo ?? e.employmentId}</bdi></th>
                   <td className="erp-run-num">{money(e.net)}</td><td className="erp-run-num">{money(e.previousNet)}</td><td className="erp-run-num">{money(e.difference)}</td><td className="erp-run-num">{pct(e.percent)}</td>
+                  {early && <td className="erp-run-num">{money(e.alreadyPaid)}</td>}
                   <td>{e.causes.map((c) => codes.cause(c)).join(' · ')}</td>
                   <td>{e.resultId && can('hrm.pay.trace.read') && <Button variant="secondary" aria-label={t('run.variance.trace.aria', { employee: e.employeeNo ?? '' })} onPress={() => setTrace(e)}>{t('run.variance.trace')}</Button>}</td>
                 </tr>
@@ -204,6 +209,7 @@ function TraceDialog({ employee, currency, onClose }: { employee: VarianceEmploy
 // ---------------------------------------------------------------------------------------------------------------- review
 export function ReviewPart({ run }: { run: RunSummary }) {
   const { t } = useText();
+  const money = useMoney(run.currencyCode);
   const { locale, timeZone, numbers } = useLocaleSettings();
   const sent = ['in_review', 'approved', 'locked', 'paid', 'posted', 'closed'].includes(run.status) || run.stageLog.some((s) => s.stage === 'in_review');
   const review = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'review', run.status], queryFn: ({ signal }) => payRunApi.reviewDocument(run.id, signal), enabled: sent, retry: false });
@@ -214,13 +220,15 @@ export function ReviewPart({ run }: { run: RunSummary }) {
     return <Failed error={review.error} deniedText={t('run.page.denied')} retry={() => { void review.refetch(); }} />;
   }
   const r = review.data;
-  const doc = (r.document ?? {}) as { warningsOpen?: number; accepted?: number; resultsFingerprint?: string };
+  const doc = (r.document ?? {}) as { warningsOpen?: number; accepted?: number; resultsFingerprint?: string; alreadyPaid?: number; preparersPaid?: unknown[] };
   return (
     <div className="erp-stack">
       <h2 className="erp-h3">{t('run.review.doc.title')}</h2>
       <p>{r.dualApproval ? t('run.review.doc.dual') : t('run.review.doc.single')}</p>
       {r.reviewedAt && <p>{t('run.review.doc.reviewedAt', { at: formatDateTime(r.reviewedAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) })}</p>}
       {doc.warningsOpen !== undefined && <p>{t('run.review.doc.warnings', { count: formatInteger(doc.warningsOpen, numbers), accepted: formatInteger(doc.accepted ?? 0, numbers) })}</p>}
+      {doc.alreadyPaid ? <p>{t('early.variance.total', { amount: money(doc.alreadyPaid) })}</p> : null}
+      {doc.preparersPaid?.length ? <Banner tone="warning">{t('early.review.preparerPaid')}</Banner> : null}
       {doc.resultsFingerprint && <p className="erp-muted"><bdi>{t('run.review.doc.fingerprint', { hash: doc.resultsFingerprint.slice(0, 16) })}</bdi></p>}
     </div>
   );

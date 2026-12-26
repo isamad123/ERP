@@ -139,7 +139,8 @@ function MakeDialog({ runId, onClose }: { runId: string; onClose: () => void }) 
       return paymentsApi.make(runId, body);
     },
     onSuccess: async (answer) => {
-      toast.success(t('payx.make.done', { count: formatInteger(answer.items.length) }));
+      toast.success(answer.nothingToPay ? t('payx.make.nothing') : t('payx.make.done', { count: formatInteger(answer.items.length) }));
+      await queryClient.invalidateQueries({ queryKey: ['hrm', 'payrun', runId] });
       await queryClient.invalidateQueries({ queryKey: ['hrm', 'payments', runId] });
       onClose();
     },

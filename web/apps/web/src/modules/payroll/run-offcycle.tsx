@@ -41,7 +41,7 @@ export function HoldsReversalsPart({ run, onChanged }: { run: RunSummary; onChan
   const items = useMemo<RunResult[]>(() => results.data?.pages.flatMap((p) => p.items) ?? [], [results.data]);
   const holds = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'holds'], queryFn: ({ signal }) => offCycleApi.holds(null, run.payGroupId, signal), enabled: can('hrm.salary_holds.read') });
   const reversals = useQuery({ queryKey: ['hrm', 'payrun', run.id, 'reversals'], queryFn: ({ signal }) => offCycleApi.reversals(run.id, signal) });
-  const mayHold = writable && can('hrm.pay.hold.manage');
+  const mayHold = writable && run.kind !== 'early_salary' && can('hrm.pay.hold.manage'); // an early run takes no salary hold (S1.82a)
   const mayReverse = writable && can('hrm.pay.result.reverse');
   const refreshed = async () => { await queryClient.invalidateQueries({ queryKey: ['hrm', 'payrun', run.id] }); await onChanged(); };
 

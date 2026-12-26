@@ -15,6 +15,7 @@ import { RUNS_PATH, useRefusal } from './run-support';
 import { useOffCycleCodes } from './offcycle-support';
 import './pay-messages';
 import './runs-messages';
+import { EarlyStartFields, useEarlyStart } from './payroll-early-start';
 
 const metadata = metadataJson as TableMetadata;
 const api: EngineApi = { send: sendText };
@@ -55,7 +56,7 @@ function RunList() {
 
 /**
  * Start a run: a pay group and one of its periods that is open or being processed, and its kind (S1.39b): a regular run, a correction run (the people whose result was reversed and those
- * with retroactive adjustments waiting) or an advance run (approved salary advances paid out as the chosen component). The server checks everything again and picks the people itself;
+ * with retroactive adjustments waiting), an advance run (approved salary advances paid out as the chosen component) or an early salary run (S1.82b, CR-201: part of a month paid before it ends). The server checks everything again and picks the people itself;
  * bonus runs come from an approved bonus batch and final-settlement runs from the separation, not from here.
  */
 function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (id: string) => void }) {
@@ -75,21 +76,23 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
   const day = (d: string) => formatDate(`${d}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers);
   const groupOptions: Option[] = (groups.data?.items ?? []).filter((g) => g.isActive).map((g) => ({ id: g.id, label: g.code }));
   const companyId = groups.data?.items.find((g) => g.id === group)?.companyId ?? null;
-  const components = useQuery({ queryKey: ['hrm', 'pay', 'components', companyId], queryFn: () => offCycleApi.components(companyId ?? ''), enabled: kind === 'advance' && companyId !== null });
+  const components = useQuery({ queryKey: ['hrm', 'pay', 'components', companyId], queryFn: () => offCycleApi.components(companyId ?? ''), enabled: (kind === 'advance' || kind === 'early_salary') && companyId !== null });
+  const early = useEarlyStart(companyId);
   const componentOptions: Option[] = (components.data?.items ?? []).filter((c) => c.isActive !== false && (c.kind === 'earning' || c.kind === 'reimbursement')).map((c) => ({ id: c.id, label: c.code }));
-  const kindOptions: Option[] = ['regular', 'correction', 'advance'].map((k) => ({ id: k, label: kinds.kind(k) }));
+  const kindOptions: Option[] = ['regular', 'correction', 'advance', 'early_salary'].map((k) => ({ id: k, label: kinds.kind(k) }));
   const periods = (calendar.data?.items ?? []).filter((p) => p.status === 'open' || p.status === 'processing');
   const periodOptions: Option[] = periods.map((p) => ({ id: p.id, label: `${p.periodNo} · ${day(p.startDate)} – ${day(p.endDate)}` }));
+  const ready = (kind !== 'advance' || component !== null) && (kind !== 'early_salary' || early.ready);
   const start = async () => {
-    if (!group || !period || (kind === 'advance' && !component)) return;
+    if (!group || !period || !ready) return;
     setBusy(true);
     setProblem(null);
     try {
-      const run = await offCycleApi.createRun({ payGroupId: group, payPeriodId: period, ...(kind === 'regular' ? {} : { kind }), ...(kind === 'advance' && component ? { advanceComponentId: component } : {}) });
+      const run = await offCycleApi.createRun({ payGroupId: group, payPeriodId: period, ...(kind === 'regular' ? {} : { kind }), ...(kind === 'advance' && component ? { advanceComponentId: component } : {}), ...(kind === 'early_salary' ? early.body() : {}) });
       toast.success(kind === 'regular' ? t('run.new.done', { run: run.runNo ?? '' }) : t('ofc.new.done', { run: run.runNo ?? '', count: String(run.members ?? 0) }));
       onStarted(run.id);
     } catch (e) {
-      setProblem(refusal(e));
+      setProblem(early.refused(e, refusal(e)));
       setBusy(false);
     }
   };
@@ -98,18 +101,24 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
       actions={() => (
         <>
           <Button variant="secondary" onPress={onClose}>{t('run.cancel')}</Button>
-          <Button variant="primary" isPending={busy} isDisabled={!group || !period || (kind === 'advance' && !component)} onPress={() => { void start(); }}>{t('run.new.start')}</Button>
+          <Button variant="primary" isPending={busy} isDisabled={!group || !period || !ready} onPress={() => { void start(); }}>{t('run.new.start')}</Button>
         </>
       )}>
       <div className="erp-stack">
         {problem && <Banner tone="danger">{problem}</Banner>}
         <SelectField label={t('ofc.new.kind')} options={kindOptions} value={kind} onChange={(v) => { setKind(v); setComponent(null); }} />
         {kind !== 'regular' && <p className="erp-muted">{t(`ofc.new.kind.help.${kind}` as 'ofc.new.kind.help.correction')}</p>}
-        <SelectField label={t('run.new.group')} options={groupOptions} {...(group ? { value: group } : {})} onChange={(v) => { setGroup(v); setPeriod(null); }} />
+        <SelectField label={t('run.new.group')} options={groupOptions} {...(group ? { value: group } : {})} onChange={(v) => { setGroup(v); setPeriod(null); setComponent(null); early.reset(); }} />
         {group && !calendar.isPending && periodOptions.length === 0 && <p className="erp-muted" role="status">{t('run.new.period.none')}</p>}
         {group && periodOptions.length > 0 && <SelectField label={t('run.new.period')} options={periodOptions} {...(period ? { value: period } : {})} onChange={setPeriod} />}
         {kind === 'advance' && group && components.isSuccess && componentOptions.length === 0 && <p className="erp-muted" role="status">{t('ofc.new.component.none')}</p>}
         {kind === 'advance' && componentOptions.length > 0 && <SelectField label={t('ofc.new.component')} help={t('ofc.new.component.help')} options={componentOptions} {...(component ? { value: component } : {})} onChange={setComponent} isRequired />}
+        {kind === 'early_salary' && group && (
+          <>
+            {groups.data?.items.find((g) => g.id === group)?.earlyReleaseEnabled === false && <Banner tone="warning">{t('early.off')}</Banner>}
+            <EarlyStartFields state={early} components={components.data?.items ?? []} />
+          </>
+        )}
       </div>
     </Dialog>
   );

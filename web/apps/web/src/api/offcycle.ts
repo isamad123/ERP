@@ -50,6 +50,14 @@ export interface ReversalView {
 export interface RunResult { id: string; employmentId: string; employeeNo: string | null; correctsResultId: string | null; net?: number }
 export interface ComponentOption { id: string; code: string; kind: string; isActive?: boolean }
 export interface Pending { requestId: string }
+/** S1.82b: the terms of an early salary run. Share and cap are sent as the exact decimal text typed. */
+export interface EarlySalaryTerms {
+  releaseDate: string; sharePercent?: string; capAmount?: string; reason: string; paymentComponentId: string; recoveryComponentId: string; rule?: { conditions: unknown[] }; unitIds?: string[];
+}
+export interface EarlyRelease {
+  id: string; employmentId: string; employeeNo: string | null; status: string; releaseDate: string; sharePercent?: number | null; capAmount?: number | null; projectedGross?: number | null;
+  projectedDeductions?: number | null; projectedNet?: number | null; provisionalTax?: number | null; provisionalContributions?: number | null; amount?: number | null; balance?: number | null;
+}
 export interface RetroDifference { componentId: string; code: string; kind: string; paid: number; shouldBe: number; adjusted: number; difference: number }
 export interface RetroPeriod { payPeriodId: string; runId: string; runNo: string; start: string; end: string; problems: { key: string; subject: string | null }[]; differences: RetroDifference[]; steps: { component: string; step: string; text: string }[] }
 export interface RunRow { id: string; runNo: string; kind: string; status: string; payGroupId: string; payPeriodId: string }
@@ -82,8 +90,10 @@ export const offCycleApi = {
   results: (runId: string, offset: number, limit: number, search: string, signal?: AbortSignal) =>
     requestJson<{ items: RunResult[]; more?: boolean; next?: number | null }>('GET',
       `/api/hrm/pay-runs/${enc(runId)}/results?${new URLSearchParams({ limit: String(limit), offset: String(offset), ...(search ? { search } : {}) }).toString()}`, { signal }),
+  earlyReleases: (runId: string, offset: number, limit: number, signal?: AbortSignal) =>
+    requestJson<{ total: number; items: EarlyRelease[] }>('GET', `/api/hrm/pay-runs/${enc(runId)}/early-releases?limit=${limit}&offset=${offset}`, { signal }),
   cancelRun: (runId: string, reason: string) => requestJson<{ status: string }>('POST', `/api/hrm/pay-runs/${enc(runId)}/cancel`, { body: { reason } }),
-  createRun: (body: { payGroupId: string; payPeriodId: string; kind?: string; advanceComponentId?: string; claimIds?: string[]; holdIds?: string[]; releaseComponentId?: string }) =>
+  createRun: (body: { payGroupId: string; payPeriodId: string; kind?: string; advanceComponentId?: string; claimIds?: string[]; holdIds?: string[]; releaseComponentId?: string; employmentIds?: string[]; earlySalary?: EarlySalaryTerms }) =>
     requestJson<{ id: string; runNo?: string; members?: number }>('POST', '/api/hrm/pay-runs', { body }),
   runs: (payGroupId: string, signal?: AbortSignal) => requestJson<{ items: RunRow[] }>('GET', `/api/hrm/pay-runs?payGroupId=${enc(payGroupId)}&limit=100`, { signal }),
   components: (companyId: string) => requestJson<{ items: ComponentOption[] }>('GET', `/api/hrm/pay-components?companyId=${enc(companyId)}&limit=200`),

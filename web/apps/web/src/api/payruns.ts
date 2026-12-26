@@ -26,11 +26,11 @@ export interface ValidateAnswer { id: string; status: RunStatus; passed: boolean
 export interface VarianceComponent { componentId: string; code: string; kind: string; current: number; previous: number; difference: number; percent: number | null; cause: string | null }
 export interface VarianceEmployee {
   employmentId: string; employeeNo: string | null; resultId: string | null; previousResultId: string | null; gross: number; previousGross: number; net: number; previousNet: number;
-  difference: number; percent: number | null; causes: string[]; components: VarianceComponent[];
+  difference: number; percent: number | null; alreadyPaid?: number; previousAlreadyPaid?: number; causes: string[]; components: VarianceComponent[];
 }
 export interface VarianceAnswer {
   runId: string; runNo: string; status: RunStatus; currencyCode: string; compareTo: { id: string; runNo: string; payPeriodId: string; status: string } | null;
-  totals?: { net: number; previousNet: number; difference: number; percent: number | null; gross: number; previousGross: number }; total: number; changed?: number; employees: VarianceEmployee[];
+  totals?: { net: number; previousNet: number; difference: number; percent: number | null; gross: number; previousGross: number; alreadyPaid?: number }; total: number; changed?: number; employees: VarianceEmployee[];
 }
 
 export interface ReviewAnswer { runId: string; status: RunStatus; instanceId: string | null; reviewedAt: string | null; reviewedBy: string | null; dualApproval: boolean | null; documentHash: string | null; document: Record<string, unknown> | null }

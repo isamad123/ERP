@@ -49,6 +49,7 @@ function SlipList({ items, password }: { items: MySlip[]; password: PasswordStat
   const [problem, setProblem] = useState<string | null>(null);
   const day = (d: string) => formatDate(`${d.slice(0, 10)}T12:00:00Z`, lang, timeZone, numbers);
   const period = (s: MySlip) => t('psl.period', { year: formatInteger(s.taxYear, numbers).replace(/[,٬]/g, ''), no: formatInteger(s.periodNo, numbers) });
+  const named = (s: MySlip) => (s.provisional ? `${period(s)} (${t('psl.early')})` : period(s));
   const download = useMutation({
     mutationFn: async ({ slip, protectedCopy }: { slip: MySlip; protectedCopy: boolean }) => {
       saveFile(await payslipsApi.file(slip.id, protectedCopy), `payslip-${slip.taxYear}-${String(slip.periodNo).padStart(2, '0')}${protectedCopy ? '-protected' : ''}.pdf`);
@@ -63,6 +64,7 @@ function SlipList({ items, password }: { items: MySlip[]; password: PasswordStat
       {items[0] && (
         <div className="erp-slip-head">
           <p className="erp-slip-period">{period(items[0])}</p>
+          {items[0].provisional && <StatusChip status="pending" label={t('psl.early')} />}
           <p className="erp-slip-label">{t('psl.col.net')}</p>
           <p className="erp-slip-net">{items[0].net == null ? <span aria-label={t('psl.hidden')}>—</span> : <bdi>{formatMoney(String(items[0].net), items[0].currencyCode, lang, numbers)}</bdi>}</p>
           <p className="erp-slip-paid">{t('psl.col.paid')}: {day(items[0].paymentDate)}</p>
@@ -79,15 +81,15 @@ function SlipList({ items, password }: { items: MySlip[]; password: PasswordStat
             <tbody>
               {items.map((s) => (
                 <tr key={s.id}>
-                  <th scope="row">{period(s)}</th>
+                  <th scope="row">{period(s)}{s.provisional && <><br /><span className="erp-muted">{t('psl.early')}</span></>}</th>
                   <td>{day(s.paymentDate)}</td>
                   <td>{s.net == null ? <span aria-label={t('psl.hidden')}>—</span> : <bdi>{formatMoney(String(s.net), s.currencyCode, lang, numbers)}</bdi>}</td>
                   <td>{formatInteger(s.version, numbers)}</td>
                   <td><StatusChip status={s.readAt ? 'inactive' : 'pending'} label={s.readAt ? t('psl.seen') : t('psl.new')} /></td>
                   <td>
                     <div className="erp-row erp-wrap">
-                      <Button variant="secondary" aria-label={t('psl.download.aria', { period: period(s) })} isDisabled={download.isPending} onPress={() => download.mutate({ slip: s, protectedCopy: false })}>{t('psl.download')}</Button>
-                      {mayProtect && <Button variant="secondary" aria-label={t('psl.protected.aria', { period: period(s) })} isDisabled={download.isPending} onPress={() => download.mutate({ slip: s, protectedCopy: true })}>{t('psl.protected')}</Button>}
+                      <Button variant="secondary" aria-label={t('psl.download.aria', { period: named(s) })} isDisabled={download.isPending} onPress={() => download.mutate({ slip: s, protectedCopy: false })}>{t('psl.download')}</Button>
+                      {mayProtect && <Button variant="secondary" aria-label={t('psl.protected.aria', { period: named(s) })} isDisabled={download.isPending} onPress={() => download.mutate({ slip: s, protectedCopy: true })}>{t('psl.protected')}</Button>}
                     </div>
                   </td>
                 </tr>

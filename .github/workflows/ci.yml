@@ -629,7 +629,7 @@ jobs:
           - name: 2
             files: "checklists compliance custom-fields employee-changes employees field-tasks hr-dashboard leave-admin separations setup shell users"
           - name: 3
-            files: "approvals imports leave-screens numbering-routes ops pay-runs platform-console tax"
+            files: "approvals imports leave-screens numbering-routes ops pay-runs early-salary platform-console tax"
           - name: 4
             files: "attendance-screens branches expenses language-texts languages learning manager-portal org-chart organization platform-customers settings"
           - name: 5

@@ -180,5 +180,6 @@
   "ofc.release.component.help": "An earning or reimbursement component of the company that sets no tax, contribution or other flag.",
   "ofc.release.make": "Make a held-salary release run ({count} salaries)",
   "ofc.release.later": "{count} of these salaries were held in a later period; a release run of that period or later pays them.",
-  "ofc.release.made": "Held-salary release run {run} made for {count} people. Calculate it on the run page."
+  "ofc.release.made": "Held-salary release run {run} made for {count} people. Calculate it on the run page.",
+  "ofc.new.kind.help.early_salary": "Pays part of a month before it ends; the regular run of the month takes it off."
 }

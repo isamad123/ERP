@@ -773,7 +773,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
         // S1.38c: a pay group, an open pay period and a regular run of it already calculated (no employees: the stages, not the arithmetic, are on show; the arithmetic is
         // proved by the integration tests of S1.35 and S1.38). Answers the ids the browser tests open.
-        app.MapPost("/payroll/seed", async () =>
+        app.MapPost("/payroll/seed", async (string? kind) =>
         {
             try
             {
@@ -790,7 +790,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 var group = (Guid)(await Row("hrm.pay_groups", ("company_id", company), ("frequency", "monthly"), ("is_active", true)))["id"]!;
                 var period = (Guid)(await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", "open"), ("start_date", start), ("end_date", start.AddMonths(1).AddDays(-1)),
                     ("cut_off_date", start.AddMonths(1).AddDays(-1)), ("payment_date", start.AddMonths(1).AddDays(-1))))["id"]!;
-                var run = (Guid)(await Row("hrm.pay_runs", ("company_id", company), ("pay_group_id", group), ("pay_period_id", period), ("kind", "regular"), ("status", "calculated"),
+                var run = (Guid)(await Row("hrm.pay_runs", ("company_id", company), ("pay_group_id", group), ("pay_period_id", period), ("kind", kind ?? "regular"), ("status", "calculated"),
                     ("employee_count", 0), ("total_gross", 0m), ("total_net", 0m), ("total_employer", 0m)))["id"]!;
                 await tx.CommitAsync(Ct);
                 return Results.Ok(new { company, group, period, run });

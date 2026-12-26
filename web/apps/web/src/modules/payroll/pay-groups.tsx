@@ -69,20 +69,22 @@ function GroupForm() {
   const title = useGroupTitle();
   const creating = !id;
   const inHand = creatable.find((c) => c.id === activeCompany?.id);
-  const defaults = { companyId: inHand?.id ?? creatable[0]?.id ?? null, isActive: true, nameI18n: {} };
+  const defaults = { companyId: inHand?.id ?? creatable[0]?.id ?? null, isActive: true, earlyReleaseEnabled: false, nameI18n: {} };
   return (
     <FormPage metadata={metadata} schema={schema} id={id ?? null}
-      fields={['companyId', 'code', 'nameI18n', 'frequency', 'currencyCode', 'taxYearStartMonth', 'cutOffDay', 'paymentDay', 'companyBankAccountId', 'approvalThreshold', 'isActive']}
+      fields={['companyId', 'code', 'nameI18n', 'frequency', 'currencyCode', 'taxYearStartMonth', 'cutOffDay', 'paymentDay', 'companyBankAccountId', 'approvalThreshold', 'earlyReleaseEnabled', 'isActive']}
       defaults={defaults} companies={creating ? creatable : all}
       canCreate={writable && creatable.length > 0} canUpdate={writable && can('hrm.pay_groups.update')} canDelete={false}
       canHistory={can('aud.history.view')} recordTitle={title}
       help={{
         code: t('pay.groups.help.code'), currencyCode: t('pay.groups.help.currency'), taxYearStartMonth: t('pay.groups.help.startMonth'),
-        cutOffDay: t('pay.groups.help.cutOff'), paymentDay: t('pay.groups.help.payment'), approvalThreshold: t('pay.groups.help.threshold'),
+        cutOffDay: t('pay.groups.help.cutOff'), paymentDay: t('pay.groups.help.payment'), approvalThreshold: t('pay.groups.help.threshold'), earlyReleaseEnabled: t('pay.groups.help.early'),
       }}
       onSaved={(row, created, how) => {
         // S1.38a: a changed approval threshold waits for a second person (the answer is 202 with `approvalThresholdChange`); the form says so instead of "saved".
-        if (!created && row.approvalThresholdChange) toast.success(t('pay.groups.thresholdPending', { group: title(row) }));
+        // S1.82b: every change of the early release switch waits for a second person too (R-2099).
+        if (row.earlyReleaseChange) toast.success(t('pay.groups.earlyPending', { group: title(row) }));
+        else if (!created && row.approvalThresholdChange) toast.success(t('pay.groups.thresholdPending', { group: title(row) }));
         else toast.success(created ? t('pay.groups.created', { group: title(row) }) : how === 'activation'
           ? t(row.isActive ? 'pay.groups.activated' : 'pay.groups.deactivated', { group: title(row) }) : t('pay.groups.saved', { group: title(row) }));
         if (how === 'form') void navigate(created ? `${PAY_GROUPS_PATH}/${row.id}` : PAY_GROUPS_PATH, { replace: created });

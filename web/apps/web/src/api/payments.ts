@@ -44,7 +44,7 @@ export interface FailedItem {
 export interface Page<T> { total: number; items: T[] }
 
 export const paymentsApi = {
-  make: (runId: string, body: MakeBody) => requestJson<{ items: BatchSummary[] }>('POST', `/api/hrm/pay-runs/${enc(runId)}/payment-batches`, { body }),
+  make: (runId: string, body: MakeBody) => requestJson<{ items: BatchSummary[]; nothingToPay?: boolean }>('POST', `/api/hrm/pay-runs/${enc(runId)}/payment-batches`, { body }),
   coverage: (runId: string, signal?: AbortSignal) => requestJson<Coverage>('GET', `/api/hrm/pay-runs/${enc(runId)}/payment-coverage`, { signal }),
   batches: (runId: string, signal?: AbortSignal) => requestJson<Page<BatchSummary>>('GET', `/api/hrm/payment-batch-views${qs({ runId, limit: 200, offset: 0 })}`, { signal }),
   detail: (id: string, limit: number, offset: number, signal?: AbortSignal) => requestJson<BatchDetail>('GET', `/api/hrm/payment-batches/${enc(id)}/detail${qs({ limit, offset })}`, { signal }),
