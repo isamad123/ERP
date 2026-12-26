@@ -103,7 +103,7 @@ public static class WorkerHost
         services.AddScoped<Erp.Kernel.Application.Identity.IIdentityEmailService, IdentityEmailService>();
         services.AddKernelAccess();
         services.AddHrmAccess();
-        services.AddSingleton(new ResourceCatalog([.. KernelResourceCatalog.All, .. HrmResourceCatalog.All, .. Erp.Hrm.Infrastructure.Access.HrmFieldResources.All]));
+        services.AddSingleton(new ResourceCatalog([.. KernelResourceCatalog.All, .. HrmResourceCatalog.All, .. Erp.Hrm.Infrastructure.Access.HrmFieldResources.All], Erp.Hrm.Infrastructure.Access.HrmFieldResources.HandWritten));
         services.AddScoped<AccessAdministrationService>();
 
         services.AddSingleton(new SettingsCacheOptions(TimeSpan.FromMilliseconds(config.GetValue("Settings:RefreshMilliseconds", 1000))));

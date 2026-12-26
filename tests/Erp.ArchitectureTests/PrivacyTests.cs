@@ -57,6 +57,7 @@ public sealed partial class PrivacyTests
         ["iam.users.display_name"] = "the user's display name, usually the person's name; iam.users has no person locator, so the change log cannot keep it under the person's key: open question R-602 (R-533 review M1, L2)",
         ["org.company_bank_accounts.account_title"] = "a company's account title, not a person's",
         ["hrm.candidate_accounts.email_verified_at"] = "the time a candidate's address was proved by a code (S1.66a), not personal",
+        ["hrm.tasks.custom"] = "a customer's own fields, by the custom-field rules",
         ["hrm.task_submissions.answers"] = "a task's checklist answers about the work done (S1.67a, R-998), not about the person; read only with the task's evidence permission (hrm.tasks.view_evidence) or by its assignee and reviewer",
         ["hrm.survey_responses.answers"] = "the answers of one anonymous survey sheet (S1.72c instalment 2, R-1550): the sheet holds no person, user, token or time of day, so the answers belong to nobody; shown only as results of at least the minimum group, free text only in the overall result and in alphabetical order",
     };
@@ -246,6 +247,7 @@ public sealed partial class PrivacyTests
     {
         "hrm.payment_lines.account_title", "hrm.payment_lines.account_number", "hrm.payment_lines.iban", // the account paid: the original is in hrm.employee_bank_accounts, kept under the person's key
         "wf.workflow_instances.context", // the values of a request, of any kind and about any number of people; frozen in the row itself
+        "hrm.benefit_claims.file_ids", "hrm.parallel_runs.file_id", // which files a record has: the claim is located through its enrolment, a comparison is about many people (review S1.84 M2)
         "iam.maker_checker_requests.payload", // what a held change would write, of any kind; kept in the row itself
     };
 
@@ -285,6 +287,46 @@ public sealed partial class PrivacyTests
 
         Assert.True(copies.Count >= 15, $"{copies.Count} json columns read from the masking profiles");
         Assert.Equal(UnclassedJson.Keys.Order(StringComparer.Ordinal), copies.Where(c => !classed.Contains(c)).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The same for tables only hand-written code serves (review S1.84 M3: the metres of a task's punch stood in its history): json columns a test copy masks or clears, because they
+    /// hold what people did or said, without a class, each with who sees them.
+    /// </summary>
+    private static readonly Dictionary<string, string> HandServedJson = new(StringComparer.Ordinal)
+    {
+        ["aud.archives.verification"] = "counts and problem codes", ["aud.change_log.changes"] = "each value is protected by its own field's class (FR-KRN-AUD-05)",
+        ["aud.security_events.details"] = "security administration only; codes and ids",
+        ["cfg.custom_records.data"] = "a customer's own object: the role lists of the object decide (R-1700)",
+        ["hrm.case_notes.file_ids"] = "the members of the case only", ["hrm.helpdesk_tickets.kb_suggested"] = "article codes",
+        ["hrm.location_evidence.risk_flags"] = "yes or no only; read with the location evidence",
+        ["hrm.poll_votes.choices"] = "never shown with a name; results as the anonymity rules allow",
+        ["hrm.survey_responses.answers"] = "never shown with a name; results as the anonymity rules allow", ["hrm.survey_responses.segment"] = "as the answers",
+        ["hrm.task_activity.details"] = "TaskService.HistoryAsync leaves distance_m out for whoever does not read that person's location evidence (R-2284); the rest is codes, counts and ids",
+        ["hrm.tasks.custom"] = "a customer's own fields, by the custom-field rules",
+        ["hrm.task_submissions.answers"] = "who may see the evidence of the task", ["hrm.trail_assignments.rule"] = "a rule, no value of a person",
+        ["iam.support_grant_mirrors.scope"] = "module codes", ["itg.file_exchanges.definition"] = "the list, columns and filters of an exchange",
+        ["itg.portable_exports.manifest"] = "tables and counts", ["itg.portable_exports.parts"] = "file ids, sizes and check sums", ["itg.upload_sessions.chunk_hashes"] = "check sums",
+    };
+
+    [Fact]
+    public void GHR_02_R2001_every_json_column_hand_written_code_serves_and_a_test_copy_masks_is_decided_too()
+    {
+        var hand = TenantTables(Design.Value).Where(t => !CodeGen.Emit.CSharpEmitter.HasApi(Design.Value, t)).ToDictionary(t => t.FullName, StringComparer.Ordinal);
+        var copies = new List<string>();
+        foreach (var profile in Directory.GetFiles(RepositoryLayout.Src, "masking-profile.json", SearchOption.AllDirectories).Where(f => !f.Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj")))
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(profile));
+            foreach (var rule in document.RootElement.GetProperty("tables").EnumerateObject().Where(t => hand.ContainsKey(t.Name)))
+            {
+                var cleared = rule.Value.TryGetProperty("action", out var action) && action.GetString() == "clear";
+                var masked = rule.Value.TryGetProperty("columns", out var columns)
+                    ? columns.EnumerateObject().Where(c => c.Value.GetProperty("strategy").GetString() is "json" or "json_text").Select(c => c.Name).ToHashSet(StringComparer.Ordinal) : [];
+                copies.AddRange(hand[rule.Name].Columns.Where(c => c.SqlType == "jsonb" && c.FieldClass is null && (cleared || masked.Contains(c.Name))).Select(c => $"{rule.Name}.{c.Name}"));
+            }
+        }
+
+        Assert.Equal(HandServedJson.Keys.Order(StringComparer.Ordinal), copies.Order(StringComparer.Ordinal));
     }
 
     [Fact]

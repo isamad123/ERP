@@ -31,9 +31,9 @@ internal sealed class ParallelUploading
 
 /// <summary>
 /// The retained legacy file of a comparison (owner type <c>hrm.parallel_runs</c>, slice S1.62a; sensitive: it holds pay data of people): read with the read permission, the data scope of the
-/// comparison and the salary class of its summary, all of one role (S1.84a, R-2280: row by row), by whoever signs off comparisons or has a role that also shows its personal fields; only the parallel-run service adds one, in the call that imports it.
+/// comparison and the salary class of its summary, all of one role (S1.84a, R-2280: row by row), by whoever signs off comparisons of that company or has a role that also shows its personal fields; only the parallel-run service adds one, in the call that imports it.
 /// </summary>
-internal sealed class ParallelFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ParallelUploading uploading) : IAttachmentOwner
+internal sealed class ParallelFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ICallerAccess caller, ParallelUploading uploading) : IAttachmentOwner
 {
     public string OwnerType => ParallelNames.OwnerType;
 
@@ -54,7 +54,7 @@ internal sealed class ParallelFileOwner(HrmDbContext db, IPermissionChecker perm
         var read = await permissions.HasPermissionAsync(ParallelPermissions.Read, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(row, ParallelRunAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
         var salary = read && (await fields.PlanAsync(ParallelRunAccess.Fields, ParallelRunAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false)).OfCovered(row).Of("summary") >= FieldAccessLevel.ReadOnly;
-        var shown = salary && (await permissions.HasPermissionAsync(ParallelPermissions.Signoff, cancellationToken).ConfigureAwait(false)
+        var shown = salary && (await caller.CoversCompanyAsync(ParallelPermissions.Signoff, row.CompanyId, cancellationToken).ConfigureAwait(false) // of this company (review S1.84 M1)
             || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.ParallelRuns, ParallelRunAccess.Scope, "read", row, cancellationToken).ConfigureAwait(false));
         return new AttachmentOwnerAccess(row.CompanyId, shown, false, shown);
     }

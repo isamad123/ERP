@@ -173,7 +173,7 @@ internal static class LocationExceptionDecision
 
 /// <summary>
 /// Proof files of a location exception (owner type <c>hrm.attendance_exceptions</c>, the exception row; FR-HRM-ATT-56): the employee whose punch it is may add or remove
-/// files while the exception is open; the employee, the people with an open approval task of its review, whoever may decide exceptions and readers of attendance exceptions whose data scope covers
+/// files while the exception is open; the employee, the people with an open approval task of its review, whoever may decide this exception and readers of attendance exceptions whose data scope covers
 /// it and whose role shows personal fields of an exception (S1.84a, R-2280) may read; sensitive files are for the same people. Only location exceptions carry files.
 /// </summary>
 internal sealed class LocationExceptionAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner
@@ -190,7 +190,7 @@ internal sealed class LocationExceptionAttachmentOwner(HrmDbContext db, ICurrent
 
         var reader = await permissions.HasPermissionAsync(LocationPermissions.ExceptionsRead, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(x, AttendanceExceptionAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false)
-            && (await permissions.HasPermissionAsync(LocationPermissions.ExceptionsDecide, cancellationToken).ConfigureAwait(false)
+            && (await scope.AllowsAsync(x, AttendanceExceptionAccess.Scope, "decide", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false) // as the decision asks it: this record, not any record (review S1.84 M1)
                 || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.AttendanceExceptions, AttendanceExceptionAccess.Scope, "read", x, cancellationToken).ConfigureAwait(false));
         var employee = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == x.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var own = employee == actor.UserId;

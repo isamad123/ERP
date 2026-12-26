@@ -259,7 +259,7 @@ internal sealed class ReturnService(
         }
         catch (AttachmentUploadException e)
         {
-            return PeopleResult.Conflict(e.ErrorKey);
+            return e.Status == 404 ? PeopleResult.NotFound : PeopleResult.Conflict(e.ErrorKey); // refused and unknown read alike (review S1.84 L1)
         }
 
         await accessLog.RecordAsync(ReturnEvents.OwnerType, row.Id, ["file"], "export", 1, cancellationToken).ConfigureAwait(false);

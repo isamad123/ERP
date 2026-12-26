@@ -52,6 +52,10 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
             [("hrm.form_responses", "score")] = "read_only",
             [("hrm.review_assignments", "reviewer_employment_id")] = "read_only",
             [("hrm.increment_proposals", "rating")] = "read_only", // S1.84a (R-2281): the rating of the review they wrote, on the raise they recommend
+            [("hrm.leave_requests", "file_ids")] = "read_only", // S1.84a (R-2280): the files the manager opens for the team
+            [("hrm.regularization_requests", "file_ids")] = "read_only",
+            [("hrm.duty_requests", "file_ids")] = "read_only",
+            [("hrm.learning_records", "certificate_file_id")] = "read_only",
         },
     };
 
@@ -61,6 +65,9 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         ("hrm.persons", "date_of_birth"), ("hrm.persons", "religion"), ("hrm.person_relations", "date_of_birth"), ("hrm.person_relations", "gender"),
         ("hrm.review_participants", "final_rating"), ("hrm.review_participants", "final_score"), ("hrm.form_responses", "score"),
         ("hrm.increment_proposals", "rating"), ("hrm.attendance_exceptions", "distance_m"), ("wf.workflow_instances", "context"), ("wf.workflow_history", "details"), ("iam.maker_checker_requests", "payload"), // S1.84a (R-2281)
+        // Which files a record has: half an id says there is one, so it is hidden, not masked (S1.84a, review M2).
+        ("hrm.leave_requests", "file_ids"), ("hrm.attendance_exceptions", "file_ids"), ("hrm.regularization_requests", "file_ids"), ("hrm.duty_requests", "file_ids"), ("hrm.tax_elections", "file_ids"),
+        ("hrm.previous_employer_income", "file_id"), ("hrm.statutory_returns", "file_id"), ("hrm.learning_records", "certificate_file_id"), ("hrm.id_cards", "file_id"),
     ];
 
     /// <summary>Resources whose whole <c>class:personal</c> the four roles hide (a resource rule), so a personal column of theirs no role keeps is hidden, not masked.</summary>

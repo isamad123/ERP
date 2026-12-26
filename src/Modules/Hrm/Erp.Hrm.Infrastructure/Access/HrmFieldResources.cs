@@ -24,4 +24,11 @@ public static class HrmFieldResources
     [
         new(PayTraceResource, PayTrace, true, (sp, filter, limit, ct) => ScopePreviewQuery.RunAsync(sp.GetRequiredService<HrmDbContext>(), filter, PayResultAccess.Scope, limit, ct)),
     ];
+
+    /// <summary>
+    /// Every other field a service made by hand and asks field rules about (review S1.84 M2): both hosts join them to their resource's fields, so a rule may name them and
+    /// nobody opens for others what is closed to them. A new one is added here (architecture test <c>HandWrittenFieldTests</c>).
+    /// </summary>
+    public static IReadOnlyList<FieldCatalog> HandWritten { get; } =
+        [.. Documents.RecordFileRules.HandWritten, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields, Trails.TrailViews.PositionFields];
 }

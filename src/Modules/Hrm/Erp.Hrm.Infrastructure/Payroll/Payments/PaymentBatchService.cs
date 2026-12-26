@@ -342,7 +342,14 @@ internal sealed class PaymentBatchService(
                           select new { Line = l, r.EmploymentId, e.EmployeeNo }).Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 500)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
         var lineFields = await fields.PlanAsync(PaymentLineAccess.Fields, PaymentLineAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
-        var items = rows.Select(x => LineView(x.Line, x.EmploymentId, x.EmployeeNo, amounts, lineFields.OfCovered(x.Line), enc)).ToList();
+        var accounts = rows.Select(x => lineFields.OfCovered(x.Line)).ToList();
+        var items = rows.Select((x, i) => LineView(x.Line, x.EmploymentId, x.EmployeeNo, amounts, accounts[i], enc)).ToList();
+        var titles = rows.Where((x, i) => x.Line.AccountTitle is not null && accounts[i].Of("account_title") >= FieldAccessLevel.ReadOnly).Count();
+        if (titles > 0)
+        {
+            await accessLog.RecordAsync("hrm.payment_lines", null, TitleField, "view", titles, cancellationToken).ConfigureAwait(false); // before the answer leaves (GHR-02; review S1.84 L4)
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: new { batch = Summary(batch!, amounts), validation = batch!.Validation?.RootElement, lines = items, total = await lineQuery.CountAsync(cancellationToken).ConfigureAwait(false) });
     }
 
@@ -363,6 +370,8 @@ internal sealed class PaymentBatchService(
 
         return row;
     }
+
+    internal static readonly string[] TitleField = ["account_title"];
 
     /// <summary>The account title as the caller's roles show it on this line (S1.84a, R-2281): it is a copy of the employee's bank account and follows the same class. The numbers are always masked; hidden, they are left out.</summary>
     internal static string? Title(PaymentLine l, FieldAccessMap account) => account.Of("account_title") switch

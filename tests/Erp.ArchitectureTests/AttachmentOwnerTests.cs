@@ -36,6 +36,7 @@ public sealed class AttachmentOwnerTests
         ["hrm.reference_checks"] = "ReferenceChecks",
         ["hrm.parallel_runs"] = "ParallelRuns",
         ["hrm.expense_claims"] = "ExpenseClaims", // a receipt marked sensitive; an ordinary one is a paper of the company's spending
+        ["hrm.compliance_tasks"] = "ComplianceTasks", // a filing marked sensitive; an ordinary one is the company's proof that it filed (S1.46a)
     };
 
     /// <summary>Owner type → why its readers are not asked the field rules of files.</summary>
@@ -51,7 +52,6 @@ public sealed class AttachmentOwnerTests
         ["wf.workflow_tasks"] = "the people of the request only, whatever their role (ruling Q23)",
         ["hrm.tasks"] = "the people of the task, and hrm.tasks.view_evidence, a right made for exactly these files (S1.67a)",
         ["hrm.payment_batches"] = "hrm.pay.bankfile.download, a right made for exactly this file (S1.40a)",
-        ["hrm.compliance_tasks"] = "the company's proof that it filed with an authority (S1.46a)",
         ["hrm.company_contributions"] = "the company's figures behind a fund's base (S1.54d)",
         ["hrm.policy_publications"] = "a policy the company publishes to its people (S1.24c)",
         ["org.companies"] = "the company's logo (S1.14a)",

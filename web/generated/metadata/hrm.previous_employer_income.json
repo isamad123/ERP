@@ -122,6 +122,7 @@
       "system": false,
       "filter": true,
       "labelKey": "fields.hrm.previous_employer_income.file_id",
+      "fieldClass": "personal",
       "references": "doc.files"
     },
     {

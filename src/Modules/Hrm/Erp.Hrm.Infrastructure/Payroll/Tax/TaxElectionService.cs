@@ -778,11 +778,11 @@ internal sealed class TaxpayerClassEvaluator(HrmDbContext db, IPolicyResolver po
 }
 
 /// <summary>
-/// Proof files of tax elections (owner type <c>hrm.tax_elections</c>, owner id the employment): a reader of elections in scope reads them when they record or verify elections or their role shows
+/// Proof files of tax elections (owner type <c>hrm.tax_elections</c>, owner id the employment): a reader of elections in scope reads them when they record or verify elections of that company or their role shows
 /// personal fields of one (S1.84a, R-2280; sensitive: downloads are in the
 /// access log); a holder of the record permission in scope adds them. The employee does not file their own here (payroll records the written election).
 /// </summary>
-internal sealed class TaxElectionFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
+internal sealed class TaxElectionFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ICallerAccess caller) : IAttachmentOwner
 {
     public string OwnerType => TaxElections.OwnerType;
 
@@ -796,9 +796,9 @@ internal sealed class TaxElectionFileOwner(HrmDbContext db, IPermissionChecker p
 
         var probe = new TaxElection { CompanyId = e.CompanyId, EmploymentId = e.Id, Kind = string.Empty, CurrencyCode = string.Empty, Status = string.Empty };
         var inScope = await scope.AllowsAsync(probe, TaxElectionAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
-        var write = inScope && await permissions.HasPermissionAsync(TaxElectionPermissions.Record, cancellationToken).ConfigureAwait(false);
+        var write = inScope && await caller.CoversCompanyAsync(TaxElectionPermissions.Record, e.CompanyId, cancellationToken).ConfigureAwait(false); // both rights as the actions ask them (review S1.84 M1)
         var read = inScope && await permissions.HasPermissionAsync(TaxElectionPermissions.Read, cancellationToken).ConfigureAwait(false)
-            && (write || await permissions.HasPermissionAsync(TaxPermissions.Verify, cancellationToken).ConfigureAwait(false)
+            && (write || await caller.CoversCompanyAsync(TaxPermissions.Verify, e.CompanyId, cancellationToken).ConfigureAwait(false)
                 || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.TaxElections, TaxElectionAccess.Scope, "read", probe, cancellationToken).ConfigureAwait(false));
         return new AttachmentOwnerAccess(e.CompanyId, read, write, read);
     }
