@@ -327,6 +327,7 @@
           "name": "latitude",
           "field": "latitude",
           "type": "number",
+          "decimals": 6,
           "required": false,
           "label": {
             "en": "Fence centre latitude",
@@ -338,6 +339,7 @@
           "name": "longitude",
           "field": "longitude",
           "type": "number",
+          "decimals": 6,
           "required": false,
           "label": {
             "en": "Fence centre longitude",
@@ -349,6 +351,7 @@
           "name": "radius_m",
           "field": "radiusM",
           "type": "number",
+          "decimals": 2,
           "required": false,
           "label": {
             "en": "Fence radius (metres)",
@@ -491,6 +494,7 @@
           "name": "precedence",
           "field": "precedence",
           "type": "number",
+          "decimals": 0,
           "required": true,
           "label": {
             "en": "Precedence (1 wins)",
@@ -740,6 +744,7 @@
           "name": "amount",
           "field": "amount",
           "type": "number",
+          "decimals": 4,
           "required": false,
           "label": {
             "en": "Amount (or give units)",
@@ -751,6 +756,7 @@
           "name": "units",
           "field": "units",
           "type": "number",
+          "decimals": 4,
           "required": false,
           "label": {
             "en": "Units paid at the component's rate (or give an amount)",

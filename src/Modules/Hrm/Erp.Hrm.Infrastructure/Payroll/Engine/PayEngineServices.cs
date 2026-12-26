@@ -43,6 +43,7 @@ public static class PayEngineServices
         services.TryAddSingleton<IFormulaValidator>(sp => new FormulaValidator(sp.GetServices<PayInputNameSet>()));
         services.TryAddScoped<IPayInputService, PayInputService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportWriter, PayInputImportWriter>()); // S1.86: one-time inputs from a file (FR-HRM-PAY-07)
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportRowAccess, PayInputImportAccess>()); // and who reads its rows again (review S1.86 M2)
         services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)
         services.TryAddScoped<IContributionService, Contributions.ContributionService>(); // S1.37a: the summary and the who-may-be-missing list
         services.TryAddScoped<Gratuity.GratuityCalculator>(); // S1.37b: the gratuity of a person on a date (settlement S1.43, accrual S1.44b, HR's figure)

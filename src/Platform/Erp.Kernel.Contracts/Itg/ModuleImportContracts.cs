@@ -41,3 +41,22 @@ public interface IModuleImportWriter
 
     Task<ModuleImportOutcome> WriteAsync(ModuleImportRow row, Guid? existingId, DbTransaction transaction, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Who reads the rows of an uploaded file again (review S1.86 M2): the problem file of a batch repeats them, amounts included. A type whose rows hold sensitive values registers one, in the API host.
+/// The person who uploaded the file reads all of it; anybody else a row only when this check allows it, by the permission, data scope and field rules of the module's own page. Every problem file of
+/// such a type is written to the access log. A type without one follows the engine's rule alone (the read permission of the type and the batch's company).
+/// </summary>
+public interface IModuleImportRowAccess
+{
+    /// <summary>The code of the import type.</summary>
+    string Code { get; }
+
+    /// <summary>The table and the sensitive fields the access log names.</summary>
+    string Resource { get; }
+
+    IReadOnlyList<string> Fields { get; }
+
+    /// <summary>For each row (cell texts by column name of the type, after the template's transformations) whether the caller may read it. A row whose record cannot be found is not readable.</summary>
+    Task<IReadOnlyList<bool>> MayReadAsync(IReadOnlyList<IReadOnlyDictionary<string, string?>> rows, CancellationToken cancellationToken);
+}

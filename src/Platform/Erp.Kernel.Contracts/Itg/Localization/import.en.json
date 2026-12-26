@@ -34,5 +34,9 @@
   "errors.import.duplicate_in_file": "This key appears twice in the file.",
   "errors.import.row_failed": "The row could not be saved.",
   "errors.import.parent_change_not_supported": "Moving an existing unit to another parent is done on the move screen.",
-  "errors.import.company_forbidden": "You may not import data for this company."
+  "errors.import.company_forbidden": "You may not import data for this company.",
+  "errors.import.number_ambiguous": "This number can be read in two ways. Write it without separators for thousands and with a point before the decimals, for example 1250.50.",
+  "errors.import.too_many_decimals": "The number has more decimals than this field keeps.",
+  "errors.import.number_too_large": "The number is too large.",
+  "errors.import.row_not_shown": "You may not read this row."
 }

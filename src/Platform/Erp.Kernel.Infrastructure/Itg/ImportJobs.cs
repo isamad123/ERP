@@ -209,7 +209,7 @@ public sealed class ImportValidateJob : IJobHandler
                 var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    var pipeline = new ImportRowPipeline(data.Type, data.Mapping, data.Mode, sheet.Headers, ImportWriters.Generated(run.Services, data.Type.Writer ?? data.Type.Table), db, run.Services.GetRequiredService<ICallerAccess>(), data.BatchId);
+                    var pipeline = new ImportRowPipeline(data.Type, data.Mapping, data.Mode, sheet.Headers, ImportWriters.Generated(run.Services, data.Type.Writer ?? data.Type.Table), db, run.Services.GetRequiredService<ICallerAccess>(), data.BatchId, sheet.CommaMayBeDecimal);
                     foreach (var (rowNo, cells) in sheet.Rows())
                     {
                         var result = await pipeline.ProcessAsync(rowNo, cells, dryRun: true, mapOnly: false, cancellationToken).ConfigureAwait(false);
@@ -396,7 +396,7 @@ public sealed class ImportCommitJob : IJobHandler
 
             var next = state.Clone();
             next.LastRow = last;
-            await job.CommitChunkAsync(async (conn, tx, token) => await ApplyChunkAsync(job, data, sheet.Headers, chunk, next, reviewRows, conn, tx, token).ConfigureAwait(false), next,
+            await job.CommitChunkAsync(async (conn, tx, token) => await ApplyChunkAsync(job, data, sheet.Headers, sheet.CommaMayBeDecimal, chunk, next, reviewRows, conn, tx, token).ConfigureAwait(false), next,
                 data.Total == 0 ? 0 : Math.Min(99m, (state.Seen + chunk.Count) * 100m / Math.Max(1, data.OkRows)), ct).ConfigureAwait(false);
             state.CopyFrom(next);
         }
@@ -415,13 +415,13 @@ public sealed class ImportCommitJob : IJobHandler
         await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{state.Created} records created, {state.Updated} updated, {state.Errors} rows not saved"), ct).ConfigureAwait(false);
     }
 
-    private static async Task ApplyChunkAsync(IJobExecution job, ImportRunData data, IReadOnlyList<string> headers, List<(int RowNo, string?[] Cells)> chunk, ImportCommitState state, HashSet<int> reviewRows, DbConnection conn, DbTransaction tx, CancellationToken ct)
+    private static async Task ApplyChunkAsync(IJobExecution job, ImportRunData data, IReadOnlyList<string> headers, bool commaMayBeDecimal, List<(int RowNo, string?[] Cells)> chunk, ImportCommitState state, HashSet<int> reviewRows, DbConnection conn, DbTransaction tx, CancellationToken ct)
     {
         await using var run = ImportRunScope.Create(job.Services);
         var db = run.Db;
         db.Database.SetDbConnection(conn);
         await db.Database.UseTransactionAsync(tx, ct).ConfigureAwait(false);
-        var pipeline = new ImportRowPipeline(data.Type, data.Mapping, data.Mode, headers, ImportWriters.Generated(run.Services, data.Type.Writer ?? data.Type.Table), db, run.Services.GetRequiredService<ICallerAccess>(), data.BatchId);
+        var pipeline = new ImportRowPipeline(data.Type, data.Mapping, data.Mode, headers, ImportWriters.Generated(run.Services, data.Type.Writer ?? data.Type.Table), db, run.Services.GetRequiredService<ICallerAccess>(), data.BatchId, commaMayBeDecimal);
         var clock = run.Services.GetRequiredService<IClock>();
         var by = run.Services.GetRequiredService<ICurrentActor>().UserId;
         var problems = new List<(int, ImportRowError)>();

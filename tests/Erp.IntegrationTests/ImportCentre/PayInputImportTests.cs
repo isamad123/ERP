@@ -14,6 +14,7 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Header = "company,employee_no,pay_group,period_start,component,amount,units";
     private const string Csv = "inputs.csv";
+    private static readonly string[] ReadInputs = ["hrm.pay.compensation.read", "hrm.pay_inputs.read"];
 
     private ImportRig _rig = null!;
     private Guid _manager;
@@ -77,12 +78,13 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
 
     private async Task<string> HireAsync(string first, Guid unit, Guid branch, DateOnly today)
     {
-        // The tests of this class share one customer: a name and an identifier of their own each time.
+        // The tests of this class share one customer: a name, a birth date and an identifier of their own each time (two similar names with one birth date are a possible duplicate, which the hire refuses).
         first += Guid.NewGuid().ToString("N")[..6];
         var cnic = "35201" + System.Security.Cryptography.RandomNumberGenerator.GetInt32(10_000_000, 99_999_999).ToString(CultureInfo.InvariantCulture);
+        var born = new DateOnly(1970, 1, 1).AddDays(System.Security.Cryptography.RandomNumberGenerator.GetInt32(10_000));
         var answer = await _rig.PostJsonAsync("/api/hrm/employments", new
         {
-            person = new { firstName = first, lastName = "Paid", gender = "female", dateOfBirth = "1985-05-05", identifiers = new[] { new { kind = "cnic", countryCode = "PK", value = cnic } } },
+            person = new { firstName = first, lastName = "Paid", gender = "female", dateOfBirth = Iso(born), identifiers = new[] { new { kind = "cnic", countryCode = "PK", value = cnic } } },
             companyId = _companyId, employeeType = "permanent", joiningDate = Iso(today.AddDays(-90)), assignment = new { orgUnitId = unit, branchId = branch, title = "Clerk", payGroupId = _groupId },
         }, Ct, _hr);
         Assert.True(answer.Status == HttpStatusCode.Created, answer.Text);
@@ -108,7 +110,12 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
             Row(_asha), // 7: neither an amount nor units
             Row(_asha, amount: "-5"), // 8
             Row(_asha, amount: "10", start: "2026-01-02"), // 9: no period starts on this day
-            Row(_asha, amount: "abc")), Ct, _manager); // 10
+            Row(_asha, amount: "abc"), // 10
+            Row(_asha, amount: "\"12,50\""), // 11: 12.50 or 1250? refused, never guessed (review S1.86 M3)
+            Row(_asha, amount: "100.12345"), // 12: more than the field keeps
+            Row(_asha, units: "0.00004"), // 13
+            Row(_asha, amount: "1000000000000000"), // 14: too large (L6)
+            Row(_asha, amount: "10", units: "2")), Ct, _manager); // 15: payroll would ignore the units (L4)
         Assert.True(batch.GetProperty("status").GetString() == "validated", batch + await _rig.Jobs.DumpAsync(Ct, _rig.Code));
         var problems = await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors?limit=100", Ct, _manager);
         Assert.True(batch.GetProperty("okRows").GetInt32() == 2, problems.Text);
@@ -122,7 +129,17 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(("amount", "errors.hrm.pay.input.negative"), found[8]);
         Assert.Equal(("period_start", "errors.hrm.pay.input.period_unknown"), found[9]);
         Assert.Equal(("amount", "errors.import.not_a_number"), found[10]);
-        Assert.Equal(8, found.Count);
+        Assert.Equal(("amount", "errors.import.number_ambiguous"), found[11]);
+        Assert.Equal(("amount", "errors.import.too_many_decimals"), found[12]);
+        Assert.Equal(("units", "errors.import.too_many_decimals"), found[13]);
+        Assert.Equal(("amount", "errors.import.number_too_large"), found[14]);
+        Assert.Equal(("units", "errors.hrm.pay.input.amount_and_units"), found[15]);
+        Assert.Equal(13, found.Count);
+
+        // The problem file says it in words, the module's own refusals too (review S1.86 M6).
+        var file = (await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors.csv", Ct, _manager)).Text;
+        Assert.Contains("employee_no: You cannot enter inputs to your own pay.", file, StringComparison.Ordinal);
+        Assert.Contains("employee_no: This code does not exist.", file, StringComparison.Ordinal);
 
         await _rig.CommitAsync(id, Ct, skipErrors: true, user: _manager);
         Assert.Equal(2L, await CountAsync());
@@ -170,4 +187,48 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await CountAsync());
         Assert.Contains("errors.hrm.pay.input.period_closed", (await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors?limit=100", Ct, _manager)).Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task S186_review_M2_GHR_06_the_problem_file_shows_a_row_only_to_whom_the_page_shows_the_input_and_every_reading_is_logged()
+    {
+        var (id, _) = await _rig.UploadAndValidateAsync("hrm.pay_inputs", Csv, File(Row(_asha, _basic, "987654.32"), Row("E-NOBODY", amount: "111222.33")), Ct, _manager);
+        var path = $"/api/itg/imports/batches/{id}/errors.csv";
+        Task<long> LoggedAsync(Guid user) => _rig.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.pay_inputs' and entity_id = $2 and action = 'export'", Ct, user, id);
+
+        // The person who uploaded the file reads it back, and that is logged.
+        var own = await _rig.GetAsync(path, Ct, _manager);
+        Assert.Contains("987654.32", own.Text, StringComparison.Ordinal);
+        Assert.Contains("111222.33", own.Text, StringComparison.Ordinal);
+        Assert.Equal(1L, await LoggedAsync(_manager));
+
+        // Payroll of the same company reads the row of an employee who exists; the row of nobody belongs to nobody they could be allowed to see.
+        var colleague = await _rig.Docs.UserAsync(Ct, "payroll_officer", "tenant_admin");
+        var seen = await _rig.GetAsync(path, Ct, colleague);
+        Assert.Contains("987654.32", seen.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("111222.33", seen.Text, StringComparison.Ordinal);
+        Assert.Contains("You may not read this row.", seen.Text, StringComparison.Ordinal);
+        Assert.Equal(1L, await LoggedAsync(colleague));
+
+        // Payroll of another company only.
+        var elsewhere = await _rig.Docs.UserAsync(Ct, "tenant_admin");
+        await GiveAsync(elsewhere, await _rig.ScalarAsync<Guid>("select id from iam.roles where code = 'payroll_manager'", Ct), (await _rig.UnitSetupAsync(Ct)).CompanyB);
+        var hidden = await _rig.GetAsync(path, Ct, elsewhere);
+        Assert.Equal(HttpStatusCode.OK, hidden.Status);
+        Assert.DoesNotMatch("987654|111222|" + _asha, hidden.Text);
+        Assert.Equal(0L, await LoggedAsync(elsewhere)); // no value was shown
+
+        // The permission without the salary class.
+        var blind = await _rig.Docs.UserAsync(Ct, "tenant_admin");
+        var role = Guid.CreateVersion7();
+        await _rig.ExecAsync("insert into iam.roles (id, code, name_i18n, source, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"No amounts\"}', 'tenant', now(), $3, now(), $3)", Ct, role, "na" + Guid.NewGuid().ToString("N")[..10], _manager);
+        await _rig.ExecAsync("insert into iam.role_permissions (role_id, permission_id) select $1, id from iam.permissions where code = any($2)", Ct, role, ReadInputs);
+        await _rig.ExecAsync("insert into iam.role_data_scopes (role_id, resource_type, data_scope_id) select $1, '*', id from iam.data_scopes where code = 'all'", Ct, role);
+        await _rig.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) values (gen_random_uuid(), $1, '*', 'class:salary', 'hidden', now(), $2, now(), $2)", Ct, role, _manager);
+        await GiveAsync(blind, role, null);
+        Assert.DoesNotMatch("987654|111222", (await _rig.GetAsync(path, Ct, blind)).Text);
+        Assert.Equal(0L, await LoggedAsync(blind));
+    }
+
+    private Task GiveAsync(Guid user, Guid role, Guid? company) => _rig.ExecAsync(
+        "insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by) values (gen_random_uuid(), $1, $2, $3, 'test', current_date - 1, now(), $1, now(), $1)", Ct, user, role, company);
 }

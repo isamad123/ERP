@@ -40,6 +40,7 @@ public sealed record ImportTypeDefinition(
 /// One column of an import type. <see cref="Type"/> is text, number, date, bool or option. <see cref="Lookup"/> names the
 /// table whose <c>code</c> the cell holds (the engine turns it into the id in <see cref="Field"/>, for example
 /// <c>org.companies</c> into <c>companyId</c>); <see cref="Options"/> lists the allowed values of an option column.
+/// <see cref="Decimals"/> is how many decimals the field of a number column keeps: a number with more is refused, never rounded (review S1.86 M3).
 /// </summary>
 public sealed record ImportColumnDefinition(
     string Name,
@@ -49,7 +50,8 @@ public sealed record ImportColumnDefinition(
     IReadOnlyDictionary<string, string> Label,
     string? Lookup,
     IReadOnlyList<string>? Options,
-    string? Example);
+    string? Example,
+    int? Decimals = null);
 
 /// <summary>A row as the engine hands it to a writer (<see cref="DryRun"/>: the validation run, whose transaction is rolled back and restarted every few hundred rows; <see cref="KnownKeys"/>: the keys of rows that were fine earlier in the run, which a dry run no longer sees in the database; <see cref="BatchId"/>: the batch, null in the test of a template): field values by the write request's property names (camelCase), after mapping, transformation and lookups.</summary>
 public sealed record ImportRow(int RowNumber, JsonObject Values, bool DryRun = false, IReadOnlySet<string>? KnownKeys = null, Guid? BatchId = null)
