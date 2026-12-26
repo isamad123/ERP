@@ -17,7 +17,7 @@ HR Admin, Payroll Officer, Payroll Manager, Recruiter and Employee see what they
 | Payroll Approver, Finance Approver | photo files; the wording of change requests they are no part of | everything else, the pay trace included for the payroll approver |
 
 **Before the upgrade, look at the roles you changed or copied.** `migrate` updates untouched shipped roles only. A changed role that masks or hides personal fields closes these files and copies as well. To give them back, add a field rule to the role:
-`hrm.leave_requests` `file_ids`, `hrm.checklists` `class:personal`, `hrm.increment_proposals` `rating` (line manager) and `hrm.pay.trace` `trace` (payroll approver, auditor), each "read only".
+`hrm.checklists` `class:personal`, `hrm.increment_proposals` `rating` (line manager) and `hrm.pay.trace` `trace` (payroll approver, auditor), each "read only". Leave papers have no such rule: they are for the employee, whoever decides the request and HR.
 A person who holds one role for all companies and another for one company no longer uses the second outside its company: no files, no decision or payment mark on benefit claims there.
 A role of your own without field rules loses two things: the metres of a flagged punch need the right to read location evidence, and the bank advice shows account titles only with the right to read payment lines.
 
