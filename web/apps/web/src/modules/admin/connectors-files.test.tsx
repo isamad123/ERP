@@ -19,22 +19,24 @@ const catalogue = [{ code: 'files', nameKey: 'x', connectors: [{ code: 'sftp', n
 const column = (field: string, key: string, extra = {}) => ({ field, key, fieldClass: null, access: 'visible', names: null, ...extra });
 const COLUMNS = [column('companyId', 'company_id'), column('code', 'code'), column('nameI18n', 'name_i18n', { access: 'masked' }), column('rowVersion', 'row_version'), column('custom.zone', 'custom.zone', { names: { en: 'Zone', ur: 'زون' } }), column('headUserId', 'head_user_id', { fieldClass: 'personal' })];
 
+let failing: string | null = null;
 const sent: { method: string; url: string; body: Record<string, unknown> | null }[] = [];
-function open(rows: FileExchange[], runs: ExchangeRun[] = [], permissions = ['itg.file_exchanges.manage', 'itg.connectors.read', 'itg.imports.manage'], answer: () => Response = () => json(exchange())) {
+function open(rows: FileExchange[], runs: ExchangeRun[] = [], permissions = ['itg.file_exchanges.manage', 'itg.connectors.read', 'itg.imports.manage'], answer: () => Response | Promise<Response> = () => json(exchange()), columnsOf: unknown = COLUMNS) {
   sent.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     if (method !== 'GET') { sent.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null }); return answer(); }
+    if (failing && url.includes(failing)) return json({ title: 'errors.unexpected' }, 500);
     if (url.includes('/templates')) return json([template, { ...template, id: 't2', code: 'pay', name: { en: 'Pay list' }, entityType: 'hrm.pay' }]);
     if (url.endsWith('/types')) return json([{ code: 'hrm.employees', canRun: true }, { code: 'hrm.pay', canRun: false }]);
     if (url.includes('connector-catalogue')) return json(catalogue);
     if (url.endsWith('/exports/sources')) return json([{ code: 'org.org_units', alwaysHeld: false }, { code: 'hrm.employments', alwaysHeld: true }, { code: 'hrm.rpt_x', alwaysHeld: false }]);
-    if (url.includes('/exports/sources/')) return json(COLUMNS);
+    if (url.includes('/exports/sources/')) return json(columnsOf);
     return json(url.includes('/runs') ? runs : rows);
   }));
   show('/', '/', <FileExchangesScreen />, shell(permissions));
 }
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { failing = null; cleanup(); vi.unstubAllGlobals(); });
 const pick = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, field: RegExp, option: RegExp) => {
   await user.click(within(dialog).getByRole('button', { name: field }));
   await user.click(await screen.findByRole('option', { name: option }));
@@ -54,6 +56,7 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     expect(within(paused).queryByRole('button', { name: 'Run now' })).toBeNull();
     const user = userEvent.setup();
     await user.click(within(paused).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
     await user.click(within(card).getByRole('button', { name: 'Run now' }));
     await waitFor(() => expect(sent.map((s) => s.url)).toEqual(['/api/itg/file-exchanges/x2/resume', '/api/itg/file-exchanges/x1/run']));
   });
@@ -149,6 +152,54 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ method: 'POST', body: { direction: 'outbound', content: 'export', source: 'org.org_units', format: 'xlsx', fileName: 'units', query: { companyId: COMPANY }, columns: ['code', 'custom.zone'], language: 'en' } });
+  });
+
+  it('sends one request for a double press', async () => {
+    open([exchange()], [], undefined, () => new Promise((resolve) => { setTimeout(() => resolve(json(exchange())), 50); }));
+    await userEvent.dblClick(await screen.findByRole('button', { name: 'Run now' }));
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('says that a list without a company goes out with the rows of all companies, and asks for no company', async () => {
+    open([], [], ['itg.file_exchanges.manage', 'itg.exports.run'], undefined, [column('code', 'code')]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'New exchange' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New exchange' });
+    await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Units');
+    await user.click(within(dialog).getByRole('radio', { name: 'Goes out: a list' }));
+    await user.click(await within(dialog).findByRole('button', { name: /List/ }));
+    await user.click(await screen.findByRole('option', { name: 'Org units' }));
+    expect(await within(dialog).findByText(/every row you may see, in all your companies/)).toBeTruthy();
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Code' }));
+    await user.type(within(dialog).getByRole('textbox', { name: /^Start of the file name/ }), 'units');
+    await user.type(within(dialog).getByRole('textbox', { name: /^Time/ }), '06:30');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ query: {} }));
+    expect(sent[0]!.body!.query).toEqual({});
+  });
+
+  it('names a column that is sent but not offered, so it can be taken out', async () => {
+    open([exchange({ direction: 'outbound', content: 'export', filePattern: null, templateId: null, fileName: 'units', source: 'org.org_units', format: 'csv', definition: { query: {}, columns: ['code', 'secretCode'] } })], [], ['itg.file_exchanges.manage', 'itg.exports.run']);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Change/ });
+    await user.click(await within(dialog).findByRole('checkbox', { name: /^secretCode/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ columns: ['code'] }));
+  });
+
+  it('says when the templates or the servers could not be read, and when the right to import is missing', async () => {
+    failing = '/templates';
+    open([]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'New exchange' }));
+    expect(await within(await screen.findByRole('dialog')).findByText(/went wrong|could not|unexpected/i, { selector: '.erp-banner *' })).toBeTruthy();
+    cleanup();
+    failing = null;
+    open([], [], ['itg.file_exchanges.manage']);
+    await user.click(await screen.findByRole('button', { name: 'New exchange' }));
+    expect(await screen.findByText('You need the right to import to set this up.')).toBeTruthy();
   });
 
   it('shows what happened to each file, why one failed and where one waits', async () => {

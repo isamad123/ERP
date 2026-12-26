@@ -45,9 +45,11 @@ function Exchange({ exchange: x, onEdit }: { exchange: FileExchange; onEdit: () 
   const problemText = useProblemText();
   const [failure, setFailure] = useState<string | null>(null);
   const [log, setLog] = useState(false);
+  const [busy, setBusy] = useState(false);
   const act = async (action: 'pause' | 'resume' | 'run') => {
+    setBusy(true);
     setFailure(null);
-    try { await fileExchangesApi.act(x.id, action); await client.invalidateQueries({ queryKey: EXCHANGES }); toast.success(t(`fex.${action}.done`)); } catch (error) { setFailure(problemText(error)); }
+    try { await fileExchangesApi.act(x.id, action); await client.invalidateQueries({ queryKey: EXCHANGES }); toast.success(t(`fex.${action}.done`)); } catch (error) { setFailure(problemText(error)); } finally { setBusy(false); }
   };
   const minute = x.runTime.slice(-2);
   const when = x.frequency === 'hourly' ? t('fex.hourly', { minute }) : x.frequency === 'weekly' ? t('sched.weekly', { day: t(`sched.day.${x.weekday ?? 1}` as MessageKey), time: x.runTime })
@@ -76,8 +78,8 @@ function Exchange({ exchange: x, onEdit }: { exchange: FileExchange; onEdit: () 
       <div className="erp-config-actions">
         <Button variant="secondary" onPress={() => setLog(true)}>{t('fex.log')}</Button>
         {writable && <Button variant="secondary" onPress={onEdit}>{t('fex.change')}</Button>}
-        {writable && active && <Button variant="secondary" onPress={() => { void act('run'); }}>{t('fex.run')}</Button>}
-        {writable && <Button variant="quiet" onPress={() => { void act(active ? 'pause' : 'resume'); }}>{t(active ? 'sched.pause' : 'sched.resume')}</Button>}
+        {writable && active && <Button variant="secondary" isDisabled={busy} onPress={() => { void act('run'); }}>{t('fex.run')}</Button>}
+        {writable && <Button variant="quiet" isDisabled={busy} onPress={() => { void act(active ? 'pause' : 'resume'); }}>{t(active ? 'sched.pause' : 'sched.resume')}</Button>}
       </div>
       {log && <Log exchange={x} onClose={() => setLog(false)} />}
     </article>

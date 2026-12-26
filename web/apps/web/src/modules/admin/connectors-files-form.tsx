@@ -43,6 +43,11 @@ export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExcha
   // A list without a name in the product is a report that asks for its own dates; those are sent as scheduled reports.
   const lists = (sources.data ?? []).filter((s) => !s.alwaysHeld && label(`entities.${s.code}`) !== `entities.${s.code}`).map((s) => ({ id: s.code, label: label(`entities.${s.code}`) })).sort((a, b) => a.label.localeCompare(b.label, locale));
   const offered = (columns.data ?? []).filter((c) => !KEEPING.includes(c.key));
+  // What the exchange already sends and this person is not offered: it is named, so it can be taken out, and never dropped in silence.
+  const others = columns.data ? v.columns.filter((c) => !offered.some((o) => o.field === c && o.fieldClass === null)) : [];
+  // A list without a company of its own cannot be limited to one: the file then holds what the person may see in every company, and the form says so before anything leaves.
+  const everywhere = x === null && columns.data !== undefined && !offered.some((c) => c.field === 'companyId');
+  const unread = v.content === 'import' ? [templates, types].find((q) => q.isError) : undefined;
   const columnName = (c: ExportSourceColumn) => (c.names ? nameOf(c.names, locale) : label(`fields.${v.source}.${c.key}`));
   const mayRun = new Set(types.data?.filter((x2) => x2.canRun).map((x2) => x2.code));
   const sftp = servers.data?.flatMap((g) => g.connectors).find((c) => c.code === 'sftp')?.instances.filter((i) => i.id !== null) ?? [];
@@ -83,6 +88,8 @@ export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExcha
         {x === null
           ? <RadioGroupField label={t('fex.what')} value={v.content} onChange={(c) => set({ content: c as ExchangeContent, autoCommit: false })} options={(['import', 'exchange_rates', 'export'] as const).map((id) => ({ id, label: t(`fex.content.${id}`) }))} />
           : <p>{t(`fex.content.${v.content}`)}{outgoing && <>: <bdi>{label(`entities.${v.source}`) === `entities.${v.source}` ? v.source : label(`entities.${v.source}`)}</bdi></>}</p>}
+        {v.content === 'import' && !can('itg.imports.manage') && <Banner tone="warning">{t('fex.template.denied')}</Banner>}
+        {unread && <Banner tone="danger">{problemText(unread.error)}</Banner>}
         {v.content === 'import' && (
           <SelectField label={t('fex.template')} help={t('fex.template.help')} isRequired value={v.templateId || null} onChange={(templateId) => set({ templateId })}
             options={(templates.data ?? []).filter((x2) => (x2.isActive && mayRun.has(x2.entityType)) || x2.id === v.templateId).map((x2) => ({ id: x2.id, label: `${nameOf(x2.name, locale)} (${x2.code})` }))} />
@@ -92,6 +99,7 @@ export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExcha
         {outgoing && columns.isError && <Banner tone="danger">{problemText(columns.error)}</Banner>}
         {outgoing && x === null && sources.isLoading && <Skeleton lines={2} />}
         {outgoing && x === null && sources.data && <SelectField label={t('fex.list')} help={t('fex.list.help')} isRequired value={v.source || null} onChange={(source) => set({ source, columns: [] })} options={lists} />}
+        {outgoing && everywhere && <Banner tone="warning">{t('fex.list.everywhere')}</Banner>}
         {outgoing && columns.isLoading && <Skeleton lines={4} />}
         {outgoing && offered.length > 0 && (
           <fieldset className="erp-fieldset">
@@ -100,6 +108,7 @@ export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExcha
               <CheckboxField key={c.field} label={columnName(c)} {...(c.access === 'masked' ? { help: t('fex.column.masked') } : {})} isSelected={v.columns.includes(c.field)}
                 onChange={(on) => set({ columns: on ? [...v.columns, c.field] : v.columns.filter((f) => f !== c.field) })} />
             ))}
+            {others.map((c) => <CheckboxField key={c} label={c} help={t('fex.column.other')} isSelected onChange={() => set({ columns: v.columns.filter((f) => f !== c) })} />)}
             {offered.some((c) => c.fieldClass !== null) && <p className="erp-small erp-muted">{t('fex.columns.sensitive', { names: offered.filter((c) => c.fieldClass !== null).map(columnName).join(locale === 'ur' ? '، ' : ', ') })}</p>}
           </fieldset>
         )}
@@ -110,7 +119,8 @@ export function FileExchangeForm({ exchange: x, onClose }: { exchange: FileExcha
         {!outgoing && <CheckboxField label={t(v.content === 'import' ? 'fex.auto' : 'fex.auto.rates')} isSelected={v.autoCommit} onChange={(autoCommit) => set({ autoCommit })} />}
         {v.content === 'import' && <p className="erp-small erp-muted">{t('fex.auto.help')}</p>}
         <RadioGroupField label={t('fex.place')} value={v.transport} onChange={(c) => set({ transport: c === 'sftp' ? 'sftp' : 'folder' })} options={(['folder', 'sftp'] as const).map((id) => ({ id, label: t(`fex.transport.${id}`) }))} />
-        {v.transport === 'sftp' && (sftp.length > 0
+        {v.transport === 'sftp' && servers.isError && <Banner tone="danger">{problemText(servers.error)}</Banner>}
+        {v.transport === 'sftp' && !servers.isError && (sftp.length > 0
           ? <SelectField label={t('fex.server')} isRequired value={v.connectorId || null} onChange={(connectorId) => set({ connectorId })} options={sftp.map((i) => ({ id: i.id ?? '', label: i.name ?? '–', isDisabled: i.status !== 'active' }))} />
           : <Banner tone="warning">{t('fex.server.none')}</Banner>)}
         <TextField label={t('fex.folder')} help={t('fex.folder.help')} isCode maxLength={200} value={v.folder} onChange={(folder) => set({ folder })} />
