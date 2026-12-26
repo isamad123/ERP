@@ -10,14 +10,13 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Generated.Itg;
 
-/// <summary>API view of itg.webhook_deliveries. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of itg.webhook_deliveries. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: payload (CR-213).</summary>
 public sealed class WebhookDeliveryResponse
 {
     public global::System.Guid Id { get; init; }
     public global::System.Guid EndpointId { get; init; }
     public global::System.Guid EventId { get; init; }
     public string EventCode { get; init; } = null!;
-    public global::System.Text.Json.JsonElement Payload { get; init; }
     public int Attempts { get; init; }
     public global::System.DateTimeOffset? NextAttemptAt { get; init; }
     public int? LastHttpStatus { get; init; }
@@ -81,7 +80,6 @@ internal static class WebhookDeliveryEndpoints
         EndpointId = row.EndpointId,
         EventId = row.EventId,
         EventCode = row.EventCode,
-        Payload = row.Payload.RootElement.Clone(),
         Attempts = row.Attempts,
         NextAttemptAt = row.NextAttemptAt,
         LastHttpStatus = row.LastHttpStatus,

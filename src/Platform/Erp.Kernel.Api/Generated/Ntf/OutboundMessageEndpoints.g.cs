@@ -10,14 +10,13 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Generated.Ntf;
 
-/// <summary>API view of ntf.outbound_messages. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of ntf.outbound_messages. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: payload (CR-213).</summary>
 public sealed class OutboundMessageResponse
 {
     public global::System.Guid Id { get; init; }
     public string Channel { get; init; } = null!;
     public string Recipient { get; init; } = null!;
     public global::System.Guid? TemplateId { get; init; }
-    public global::System.Text.Json.JsonElement Payload { get; init; }
     public string? DedupKey { get; init; }
     public int Attempts { get; init; }
     public global::System.DateTimeOffset? NextAttemptAt { get; init; }
@@ -85,7 +84,6 @@ internal static class OutboundMessageEndpoints
         Channel = row.Channel,
         Recipient = row.Recipient,
         TemplateId = row.TemplateId,
-        Payload = row.Payload.RootElement.Clone(),
         DedupKey = row.DedupKey,
         Attempts = row.Attempts,
         NextAttemptAt = row.NextAttemptAt,

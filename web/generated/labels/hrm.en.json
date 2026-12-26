@@ -1290,7 +1290,6 @@
   "fields.hrm.id_cards.updated_at": "Updated at",
   "fields.hrm.id_cards.updated_by": "Updated by",
   "fields.hrm.id_cards.valid_to": "Valid to",
-  "fields.hrm.id_cards.verify_code": "Verify code",
   "fields.hrm.increment_cycles.basis_component_id": "Basis component",
   "fields.hrm.increment_cycles.budget_amount": "Budget amount",
   "fields.hrm.increment_cycles.company_id": "Company",

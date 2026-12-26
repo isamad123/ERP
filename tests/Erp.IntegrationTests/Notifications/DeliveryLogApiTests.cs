@@ -162,4 +162,31 @@ public sealed class DeliveryLogApiTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(today.GetProperty("failed").GetInt32() >= 1);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(employee, "/api/ntf/deliveries/daily", Ct)).Status);
     }
+
+    [Trait("Requirement", "GHR-06")]
+    [Fact]
+    public async Task R2577_GHR_06_the_generated_list_record_and_export_never_answer_the_text_of_a_message()
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var employee = await _h.UserAsync(Ct, null, "business_user");
+        var slip = await MessageAsync("sent", "payroll.payslip_ready", employee, subject: "Net pay 123456");
+        const string Generated = "/api/ntf/outbound-messages";
+        foreach (var path in new[] { Generated, $"{Generated}/{slip}" })
+        {
+            var answer = await _h.GetAsync(admin, path, Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            Assert.Contains("eventCode", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("payload", answer.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Net pay 123456", answer.Body, StringComparison.Ordinal);
+        }
+
+        Assert.Contains(slip.ToString(), (await _h.GetAsync(admin, $"{Generated}/{slip}", Ct)).Body, StringComparison.Ordinal);
+        var company = await _h.CompanyAsync(Ct);
+        object Export(string field) => new { source = "ntf.outbound_messages", format = "csv", companyId = company, columns = new[] { new { field, label = "x" } } };
+        var known = await _h.PostAsync(admin, "/api/itg/exports/check", Export("eventCode"), Ct);
+        Assert.True(known.Status == HttpStatusCode.OK, known.Body);
+        var refused = await _h.PostAsync(admin, "/api/itg/exports/check", Export("payload"), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        Assert.Equal("errors.export.column_unknown", refused.Text("title"));
+    }
 }

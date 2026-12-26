@@ -26,7 +26,7 @@ public static class CSharpEmitter
         HasRepository(t) && t.Database == DatabaseKind.Tenant && !model.Settings.ApiExcluded.Contains(t.FullName);
 
     /// <summary>Create and update endpoints need every required column; encrypted values need the key service (S1.06/S1.07).</summary>
-    private static bool Writable(Table t) => !t.Columns.Exists(c => c.IsSensitive && c.Required);
+    private static bool Writable(Table t) => !t.Columns.Exists(c => !c.IsAnswered && c.Required);
 
     public static bool CanCreate(Table t) => Writable(t) && t.AllowsApi("create");
 
@@ -88,9 +88,9 @@ public static class CSharpEmitter
     }
 
     public static IReadOnlyList<Column> WritableColumns(Table t, bool update) =>
-        t.Columns.Where(c => !AuditColumns.Contains(c.Name) && !c.IsGenerated && !c.IsSensitive && !c.ApiReadOnly && !(update && c.Name == "company_id")).ToList();
+        t.Columns.Where(c => !AuditColumns.Contains(c.Name) && !c.IsGenerated && c.IsAnswered && !c.ApiReadOnly && !(update && c.Name == "company_id")).ToList();
 
-    public static IReadOnlyList<Column> ResponseColumns(Table t) => t.Columns.Where(c => !c.IsSensitive).ToList();
+    public static IReadOnlyList<Column> ResponseColumns(Table t) => t.Columns.Where(c => c.IsAnswered).ToList();
 
     /// <summary>Equality filters on list endpoints: foreign-key columns, status and (S1.12c, the list engine's "Active" filter) is_active.</summary>
     public static IReadOnlyList<Column> FilterColumns(Table t)
@@ -118,7 +118,7 @@ public static class CSharpEmitter
     {
         var items = t.Uniques.SelectMany(u => u.Items).Concat(t.Indexes.SelectMany(i => i.Items)).ToHashSet(StringComparer.Ordinal);
         return t.Columns
-            .Where(c => c.Required && c.OptionalIn is null && !c.IsSensitive && !c.IsGenerated && c.Name != "id" && SortableKinds.Contains(c.Kind))
+            .Where(c => c.Required && c.OptionalIn is null && c.IsAnswered && !c.IsGenerated && c.Name != "id" && SortableKinds.Contains(c.Kind))
             .Where(c => items.Contains(c.Name) || items.Contains($"lower({c.Name})"))
             .Select(c => (c, items.Contains($"lower({c.Name})") && c.Kind is ColumnKind.Code or ColumnKind.Text))
             .ToList();
@@ -614,7 +614,7 @@ public static class CSharpEmitter
     }
 
     /// <summary>Fields the API shows (and field rules address): every returned column; custom fields by key; an encrypted column named in design key field_view (S1.14a: shown by hand-written views, masked by field security).</summary>
-    public static IReadOnlyList<Column> FieldColumns(Table t) => t.Columns.Where(c => !c.IsSensitive || c.InFieldCatalogue).ToList();
+    public static IReadOnlyList<Column> FieldColumns(Table t) => t.Columns.Where(c => c.IsAnswered || c.InFieldCatalogue).ToList();
 
     /// <summary>Data-scope locators (design key scope, CR-018) and the field catalogue (field_class) of one table (S1.06).</summary>
     private static void Access(CodeWriter w, Table t)
@@ -695,7 +695,7 @@ public static class CSharpEmitter
             .Line();
 
         // Response
-        w.Line($"/// <summary>API view of {CodeWriter.Xml(t.FullName)}. Encrypted and blind-index columns are never returned.</summary>");
+        w.Line($"/// <summary>API view of {CodeWriter.Xml(t.FullName)}. Encrypted and blind-index columns are never returned{(t.Columns.Exists(c => c.ApiWithheld) ? ", nor is what only a view of its own may show: " + string.Join(", ", t.Columns.Where(c => c.ApiWithheld).Select(c => c.Name)) + " (CR-213)" : string.Empty)}.</summary>");
         w.Open($"public sealed class {entity}Response");
         foreach (var c in ResponseColumns(t))
         {
@@ -1446,7 +1446,9 @@ public static class CSharpEmitter
             var company = t.HasColumn("company_id") ? "company_id" : t.ScopeLocators.GetValueOrDefault("company");
             var classes = t.Columns.Where(c => c.FieldClass is not null).Select(c => $"[{CodeWriter.CSharpString(c.Name)}] = {CodeWriter.CSharpString(c.FieldClass!)}").ToList();
             var classMap = classes.Count == 0 ? "null" : $"new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) {{ {string.Join(", ", classes)} }}";
-            w.Line($"    new(typeof({N.EntityFull(t)}), {CodeWriter.CSharpString(t.FullName)}, {(t.Audited ? "true" : "false")}, {Text(t.AuditReason)}, {Text(t.AuditKeyColumn)}, {Text(company)}, {Text(t.ScopeLocators.GetValueOrDefault("person"))}, {Text(t.ScopeLocators.GetValueOrDefault("employment"))}, {classMap}{(t.NeverDeleted ? ", true" : string.Empty)}),");
+            var kept = t.Columns.Where(c => c.ApiWithheld).Select(c => CodeWriter.CSharpString(c.Name)).ToList();
+            var withheld = kept.Count == 0 ? string.Empty : $", Withheld: [{string.Join(", ", kept)}]";
+            w.Line($"    new(typeof({N.EntityFull(t)}), {CodeWriter.CSharpString(t.FullName)}, {(t.Audited ? "true" : "false")}, {Text(t.AuditReason)}, {Text(t.AuditKeyColumn)}, {Text(company)}, {Text(t.ScopeLocators.GetValueOrDefault("person"))}, {Text(t.ScopeLocators.GetValueOrDefault("employment"))}, {classMap}{(t.NeverDeleted ? ", true" : string.Empty)}{withheld}),");
         }
 
         w.Line("];");

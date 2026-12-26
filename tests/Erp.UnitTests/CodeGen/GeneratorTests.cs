@@ -404,6 +404,22 @@ public sealed class GeneratorTests
         Assert.DoesNotContain("CredentialsRef", request[..request.IndexOf('}')], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("ntf.outbound_messages", "Ntf/OutboundMessage", "payload")]
+    [InlineData("itg.webhook_deliveries", "Itg/WebhookDelivery", "payload")]
+    [InlineData("wf.workflow_tasks", "Wf/WorkflowTask", "comment")]
+    public void CR213_a_withheld_column_is_in_no_generated_answer_field_catalogue_or_web_type(string table, string entity, string column)
+    {
+        var files = Generator.Generate(Root).Files;
+        var name = entity[(entity.IndexOf('/', StringComparison.Ordinal) + 1)..];
+        var endpoints = files[$"src/Platform/Erp.Kernel.Api/Generated/{entity}Endpoints.g.cs"];
+        Assert.DoesNotContain($" {char.ToUpperInvariant(column[0])}{column[1..]} ", endpoints, StringComparison.Ordinal);
+        Assert.DoesNotContain($"\"{column}\"", files[$"src/Platform/Erp.Kernel.Application/Generated/{entity[..entity.IndexOf('/', StringComparison.Ordinal)]}/I{name}Repository.g.cs"], StringComparison.Ordinal);
+        Assert.DoesNotContain($"\"{column}\"", files[$"web/generated/metadata/{table}.json"], StringComparison.Ordinal);
+        var domain = files.Single(f => f.Key.EndsWith($"/{name}.g.cs", StringComparison.Ordinal) && f.Key.Contains("Domain", StringComparison.Ordinal)).Value; // the product itself still reads it
+        Assert.Contains($" {char.ToUpperInvariant(column[0])}{column[1..]} ", domain, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void S107_CR026_CR029_later_columns_index_and_control_plane_table_go_to_new_files_and_frozen_files_stay()
     {

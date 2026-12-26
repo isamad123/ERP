@@ -6,7 +6,6 @@
   "required": [
     "companyId",
     "employmentId",
-    "verifyCode",
     "issuedOn",
     "language",
     "status"
@@ -19,9 +18,6 @@
     "employmentId": {
       "type": "string",
       "format": "uuid"
-    },
-    "verifyCode": {
-      "type": "string"
     },
     "issuedOn": {
       "type": "string",

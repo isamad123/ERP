@@ -55,6 +55,16 @@ public sealed class WorkflowEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal($"/test/expenses/{item.GetProperty("documentId").GetGuid()}", item.GetProperty("link").GetString());
 
         Assert.Equal(HttpStatusCode.OK, (await _w.PostAsync(head, $"/api/wf/tasks/{headTask}/approve", new { comment = "fine" }, Ct)).Status);
+        // R-2577: what an approver wrote stands with the request, not in the generated list or record of tasks.
+        Assert.Equal("fine", await _w.H.ScalarAsync<string>("select comment from wf.workflow_tasks where id = $1", Ct, headTask));
+        var reader = await _w.AdminAsync(Ct);
+        foreach (var path in new[] { "/api/wf/workflow-tasks", $"/api/wf/workflow-tasks/{headTask}" })
+        {
+            var read = await _w.GetAsync(reader, path, Ct);
+            Assert.True(read.Status == HttpStatusCode.OK, read.Body);
+            Assert.DoesNotContain("\"comment\"", read.Body, StringComparison.OrdinalIgnoreCase);
+        }
+
         var queueTask = Assert.Single(await _w.OpenTasksAsync(instance, Ct));
         Assert.Contains(queueTask, await _w.InboxAsync(finance, Ct)); // the role's queue: any holder may take it
         Assert.Equal(role.Id, await _w.H.ScalarAsync<Guid>("select assignee_role_id from wf.workflow_tasks where id = $1", Ct, queueTask));

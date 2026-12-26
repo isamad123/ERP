@@ -1264,6 +1264,8 @@
   added_in: {S1.10a: [info_requested_at, info_requested_by, claimed_at, escalation_level]}
   # S1.10b (CR-043): the escalation scan finds open tasks past their time limit.
   indexes_added_in: {S1.10b: [[status, due_at]]}
+  # what an approver wrote about a request: the request itself shows it to the people of the request (CR-213, R-2577).
+  api_withheld: [comment]
   api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: assignee_user_id}
@@ -1636,6 +1638,8 @@
   # S1.11b2 (CR-045, CR-049): delivery log columns; the queue is written only by the notification services and the sender job.
   added_in: {S1.11b-r1: [user_id, event_code, company_id, secret]}
   indexes_added_in: {S1.11b-r1: [[user_id], [event_code, created_at], [company_id]]}
+  # the text of messages: only the message log shows it, without salary and sign-in e-mails (CR-213, R-2577).
+  api_withheld: [payload]
   api_actions: [read]
   scope: {company: company_id}
   # S1.07 audit key (CR-026, CR-045, CR-049): the change log skips the queue rows; the sender writes one change-log entry per
@@ -1885,6 +1889,8 @@
     - [replay_of_id, uuid, opt, "the dead delivery this one replays"]
   unique: [[endpoint_id, event_id]]
   indexes: [[status, next_attempt_at], [endpoint_id, created_at]]
+  # a copy of values of the record behind the event (CR-213, R-2577).
+  api_withheld: [payload]
   api_actions: [read]
   audit: false
   audit_reason: "machinery: the delivery log; the endpoint's own changes are audited on itg.webhook_endpoints (S1.74b2)"

@@ -103,6 +103,20 @@ public sealed class IdCardTests(TenancyFixture fx) : IAsyncLifetime
         // The generated list reads it, the event is in the outbox with ids only.
         var list = await _h.GetAsync(hr, $"/api/hrm/id-cards?employmentId={employment}", Ct);
         Assert.Contains(list.Json.GetProperty("items").EnumerateArray(), c => c.GetProperty("id").GetGuid() == id);
+        // R-2577: the check code is on the printed card only; neither the list nor the record answers it.
+        var record = await _h.GetAsync(hr, $"/api/hrm/id-cards/{id}", Ct);
+        Assert.True(record.Status == HttpStatusCode.OK, record.Body);
+        var verify = await _h.ScalarAsync<string>("select verify_code from hrm.id_cards where id = $1", Ct, id);
+        foreach (var answer in new[] { list, record })
+        {
+            Assert.DoesNotContain("verifyCode", answer.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(verify, answer.Body, StringComparison.Ordinal);
+        }
+
+        // The change log says that the card got one, without the code.
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.id_cards' and entity_id = $1 and action = 'create' and changes @> '[{\"field\":\"verify_code\",\"redacted\":true}]'", Ct, id));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_id = $1 and position($2 in changes::text) > 0", Ct, id, verify));
+
         var payload = await _h.ScalarAsync<string>("select payload::text from hrm.outbox_messages where event_type = 'hrm.id_card.issued' and aggregate_id = $1", Ct, id);
         Assert.Contains(id.ToString(), payload, StringComparison.Ordinal);
         Assert.DoesNotContain("full_name", payload, StringComparison.Ordinal);

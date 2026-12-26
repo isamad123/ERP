@@ -23,7 +23,8 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
 {
     private const string Select = """
         select e.id, e.name, e.company_id, e.direction, e.transport, e.connector_id, e.folder, e.owner_user_id, u.display_name, e.file_pattern, e.template_id, e.auto_commit, e.file_name, e.source, e.format,
-               e.definition::text, e.frequency, e.run_time, e.time_zone, e.weekday, e.month_day, e.status, e.paused_reason, e.consecutive_failures, e.next_run_at, e.last_run_at, e.row_version, e.content, t.name_i18n::text
+               e.definition::text, e.frequency, e.run_time, e.time_zone, e.weekday, e.month_day, e.status, e.paused_reason, e.consecutive_failures, e.next_run_at, e.last_run_at, e.row_version, e.content, t.name_i18n::text,
+               case when e.consecutive_failures > 0 then (select r.error_key from itg.file_exchange_runs r where r.exchange_id = e.id and r.status = 'failed' order by r.created_at desc, r.id desc limit 1) end
         from itg.file_exchanges e left join iam.users u on u.id = e.owner_user_id left join itg.import_templates t on t.id = e.template_id
         """;
 
@@ -381,6 +382,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
             definition, r.GetString(16), r.GetString(17), r.GetString(18), Int(r, 19), Int(r, 20), r.GetString(21), Text(r, 22), r.GetInt32(23), r.GetFieldValue<DateTimeOffset>(24), Time(r, 25), r.GetInt64(26), r.GetString(27))
         {
             AllCompanies = r.GetString(3) == "outbound" && definition is { } d && OutgoingLists.CompanyFilters(d.TryGetProperty("query", out var q) ? q : default).Count == 0,
+            LastErrorKey = Text(r, 29),
             TemplateName = r.IsDBNull(28) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(28)),
         };
     }
