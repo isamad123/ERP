@@ -19,7 +19,7 @@ const OFFLINE_ORDER = ['attendance', 'tasks', 'leave', 'profile', 'documents', '
 export function choose(env) {
   const distribution = env.ERP_DISTRIBUTION === 'private' ? 'private' : 'store';
   const raw = (env.ERP_FEATURES ?? '').trim();
-  // CR-199 section 5 item 10 (R-2272): a package without work-time trails, for either distribution; plugins/erp-trail.js then leaves the service and its permissions out too.
+  // CR-199 section 5 item 10 (R-2272): a package without work-time trails, for either distribution; plugins/erp-trail.js then leaves the service and its permission out too.
   const all = env.ERP_WITHOUT_TRAILS === '1' ? ALL.filter((c) => c !== 'trails') : ALL;
   if (!raw) return { distribution, chosen: all };
   if (distribution !== 'private') throw new Error('ERP_FEATURES is only for ERP_DISTRIBUTION=private: a store build carries every function');
