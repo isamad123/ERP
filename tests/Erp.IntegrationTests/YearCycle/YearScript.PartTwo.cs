@@ -45,7 +45,7 @@ internal sealed partial class YearScript
             ],
         };
         yield return new Story("ABROAD", "Pay agreed in a second currency, another rate every month; a raise entered late", old,
-            [Since(old, 1_850.75m), new PayFrom(Day(2031, 12, 1), 2_010.35m, Day(2032, 1, 14))])
+            [Since(old, 1_852.78m), new PayFrom(Day(2031, 12, 1), 2_010.35m, Day(2032, 1, 14))])
         {
             Abroad = true,
             Opening = (1m, 1m),

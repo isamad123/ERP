@@ -19,7 +19,7 @@ internal sealed record StoredRun(Guid Id, string No, DateOnly Month, string Run,
 internal sealed record StoredPayment(Guid Batch, string Mode, DateOnly PaidIn, string PaidByRun, string Person, DateOnly ResultMonth, string ResultRun, decimal Amount, string Status, string Reference);
 
 /// <summary>A payment batch with the totals written on it.</summary>
-internal sealed record StoredBatch(Guid Id, string No, DateOnly Month, string Run, string Mode, decimal Total, int Lines);
+internal sealed record StoredBatch(Guid Id, string No, DateOnly Month, string Run, string Mode, decimal Total, int Lines, string PaidFrom);
 
 /// <summary>A row of a loan: its principal, or one ledger entry, or one installment.</summary>
 internal sealed record StoredLoan(Guid Id, string Person, decimal Principal, string Status);
@@ -155,9 +155,12 @@ internal sealed class YearFacts
                 """, company)).Select(r => new StoredResult((Guid)r[0]!, (Guid)r[1]!, Who(r[2]!), Date(r[3])!.Value, RunName((string)r[4]!), (int)r[5]!, (decimal)r[6]!, (decimal)r[7]!, (decimal)r[8]!, (decimal)r[9]!, (decimal)r[10]!,
                     (decimal)r[11]!, (decimal)r[12]!, (decimal)r[13]!, (bool)r[14]!, (string)r[15]!, (byte[])r[16]!, lines.GetValueOrDefault((Guid)r[0]!, [])))],
             Batches = [.. (await RowsAsync(c, """
-                select b.id, coalesce(b.batch_no, ''), p.start_date, r.kind, b.payment_mode, b.total_amount, b.line_count from hrm.payment_batches b join hrm.pay_runs r on r.id = b.pay_run_id
+                select b.id, coalesce(b.batch_no, ''), p.start_date, r.kind, b.payment_mode, b.total_amount, b.line_count,
+                       case when b.payment_mode <> 'bank_transfer' then 'cash'
+                            when exists (select 1 from org.company_bank_accounts a where a.id = b.company_bank_account_id and a.company_id = b.company_id) then 'the company''s own account' else 'another account' end
+                from hrm.payment_batches b join hrm.pay_runs r on r.id = b.pay_run_id
                 join hrm.pay_periods p on p.id = r.pay_period_id where b.company_id = $1 and b.status <> 'cancelled' order by b.batch_no
-                """, company)).Select(r => new StoredBatch((Guid)r[0]!, (string)r[1]!, Date(r[2])!.Value, RunName((string)r[3]!), (string)r[4]!, (decimal)r[5]!, (int)r[6]!))],
+                """, company)).Select(r => new StoredBatch((Guid)r[0]!, (string)r[1]!, Date(r[2])!.Value, RunName((string)r[3]!), (string)r[4]!, (decimal)r[5]!, (int)r[6]!, (string)r[7]!))],
             Payments = [.. (await RowsAsync(c, """
                 select l.batch_id, b.payment_mode, bp.start_date, br.kind, x.employment_id, sp.start_date, sr.kind, l.amount, l.status, coalesce(l.payment_reference, '')
                 from hrm.payment_lines l join hrm.payment_batches b on b.id = l.batch_id join hrm.pay_runs br on br.id = b.pay_run_id join hrm.pay_periods bp on bp.id = br.pay_period_id

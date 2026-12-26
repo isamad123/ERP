@@ -37,15 +37,15 @@ public sealed partial class YearCycleSmallTests
         var book = new YearBook(YearScript.Full("s183"));
         Assert.Equal((43.344494m, 44.296367m, 44.930949m), (YearScript.RateOf(YearScript.Day(2031, 7, 1)), YearScript.RateOf(YearScript.Day(2031, 10, 1)), YearScript.RateOf(YearScript.Day(2031, 12, 1))));
 
-        // 1,850.75 x 43.344494 = 80,219.82227...
+        // 1,852.78 x 43.344494 = 80,307.81159...
         var july = Of(book, "ABROAD", 2031, 7);
-        Assert.Equal((80_219.82m, 80_219.82m, 0m), (july.Of(Parts.Abroad), july.Net, july.Of(Parts.Tax)));
+        Assert.Equal((80_307.81m, 80_307.81m, 0m), (july.Of(Parts.Abroad), july.Net, july.Of(Parts.Tax)));
 
-        // October: 1,850.75 x 44.296367 = 81,981.5012 for the month; a day and a half of 31 not paid: x 29.5 / 31.
-        Assert.Equal(78_014.65m, Of(book, "ABROAD", 2031, 10).Of(Parts.Abroad));
+        // October: 1,852.78 x 44.296367 = 82,071.4229 for the month; a day and a half of 31 not paid: x 29.5 / 31. With 82,071.42 or without rounding first it would be 78,100.22 (R-2441).
+        Assert.Equal(78_100.23m, Of(book, "ABROAD", 2031, 10).Of(Parts.Abroad));
 
-        // December was paid at 1,850.75, and is 2,010.35 as entered in January: 90,326.93 less 83,155.95, at December's rate, on January's payslip.
-        Assert.Equal(7_170.98m, Of(book, "ABROAD", 2032, 1).Lines.Single(l => l.Key.For == YearScript.Day(2031, 12, 1)).Value);
+        // December was paid at 1,852.78, and is 2,010.35 as entered in January: 90,326.93 less 83,247.16, at December's rate, on January's payslip.
+        Assert.Equal(7_079.77m, Of(book, "ABROAD", 2032, 1).Lines.Single(l => l.Key.For == YearScript.Day(2031, 12, 1)).Value);
         Assert.Equal((0m, 0m), (book.SetAside("ABROAD", "gratuity", YearScript.Day(2031, 12, 1)), book.SetAside("ABROAD", "leave_encashment", YearScript.Day(2031, 12, 1))));
     }
 

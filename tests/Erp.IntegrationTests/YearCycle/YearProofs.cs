@@ -81,6 +81,13 @@ internal static partial class YearProofs
              where e.source_type = 'hrm.pay_run' and e.event_date = '2031-08-31'
              """, []),
         ]),
+        new("7", "a payroll recorded again under another name", "the company", August, "journal: an entry nobody expects, hrm.loan.receipt " + Parts.Basic, y =>
+        [
+            ("""
+             insert into itg.accounting_events select (jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'source_id', gen_random_uuid(), 'source_type', 'hrm.loan.receipt'))).* from itg.accounting_events e
+             where e.source_type = 'hrm.pay_run' and e.event_date = '2031-08-31' and e.company_id = $1
+             """, [y.Company]),
+        ]),
         new("7", "a journal file that does not balance", "the company", August, "debit equals credit", BreakFile: f => f.With(journal: text => string.Join('\n', text.Split('\n').Where((_, n) => n != 1)))),
         new("11", "a journal that names another tax than the payslips", "the company", August, "tie-out, income tax: payslips and journal", y =>
         [

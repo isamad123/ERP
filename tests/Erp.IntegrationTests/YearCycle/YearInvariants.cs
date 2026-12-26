@@ -239,6 +239,16 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
             c.Same(key.Person, prefix + "employer's cost", want.EmployerCost, r.EmployerCost);
         }
 
+        // The exchange rate the month's payroll stands on; one that was entered wrong first stays in the list as replaced.
+        if (script.People.Any(p => p.Abroad))
+        {
+            var rates = f.PartTwo.Rates.Where(r => r.Month == c.Month).ToList();
+            var inForce = rates.Where(r => !r.Replaced).ToList();
+            c.Same("the company", "exchange rates in force", 1, inForce.Count);
+            c.Same("the company", "exchange rate in force", YearScript.RateOf(c.Month), inForce.Sum(r => r.Rate));
+            c.Same("the company", "exchange rates replaced", c.Month == YearScript.RateCorrectedIn ? 1 : 0, rates.Count - inForce.Count);
+        }
+
         c.Figures.Add($"net by the book {MonthCheck.Text(expected.Values.Where(s => !s.Reversed).Sum(s => s.Net))}");
     }
 
@@ -284,6 +294,8 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
             {
                 continue;
             }
+
+            c.Same("the company", $"account the {batch.Run} run is paid from", "the company's own account", batch.PaidFrom);
 
             var file = files.Bank.GetValueOrDefault(batch.Id, string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries);
             var inFile = files.BankLines(batch.Id).GroupBy(l => l.Reference, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(l => l.Amount), StringComparer.Ordinal);
@@ -336,6 +348,9 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
             // The rest of a loan that moves with its person leaves one company and enters the other on the day of the move, once.
             c.Same(s.Key, "rest of the loan that moved with the person", book.OffsetsOf(c.Month).Concat(book.OffsetsOf(c.Month.AddMonths(1)).Where(o => o.On <= day)).Where(o => o.Person == s.Key && o.Key is Offsets.LoanIn or Offsets.LoanOut).Sum(o => o.Amount),
                 f.LoanEntries.Where(e => e.Person == s.Key && e.Kind is Offsets.LoanIn or Offsets.LoanOut && e.On >= c.Month && e.On <= day).Sum(e => Math.Abs(e.Amount)));
+
+            // What the loan's record says: a loan that has moved with its person is no longer one of this company.
+            c.Same(s.Key, "state of the loan", s.Leaves is { ToSecondCompany: true } gone && gone.LastDay <= YearScript.MonthEnd(c.Month) ? "transferred" : book.OwedAfter(s.Key, c.Month) == 0m ? "settled" : "active", loan.Status);
 
             // The schedule: the installments this month's payroll took are the book's, and those still open are what the ledger says is owed.
             var taken = f.Installments.Where(i => i.Person == s.Key && i.TakenIn == c.Month).ToList();
@@ -495,6 +510,11 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
                 var mine = latest.GetValueOrDefault(s.Key) ?? [];
                 c.Same(s.Key, name, book.SetAside(s.Key, kind, c.Month), mine.Count == 0 ? 0m : mine[^1].Balance);
                 c.Same(s.Key, name + ": movements added up", mine.Count == 0 ? 0m : mine[^1].Balance, mine.Sum(a => a.Movement));
+                if (s.Abroad)
+                {
+                    c.Same(s.Key, name + ": rows written although the wage is unknown", 0, mine.Count); // unknown is not nothing (R-2183)
+                }
+
                 foreach (var row in mine.Where(a => a.Month == c.Month))
                 {
                     c.Same(s.Key, name + ": currency", YearBook.CompanyCurrency, row.Currency == f.Currency ? YearBook.CompanyCurrency : row.Currency);
@@ -535,6 +555,11 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
             ofMonth.Where(e => e.Source == "hrm.expense_claim.approved").GroupBy(e => f.Claims.GetValueOrDefault(e.SourceId, "(nobody)")).ToDictionary(g => g.Key, g => g.SelectMany(e => e.Facts).Sum(x => x.Amount)),
             k => (k, "journal: claims approved"));
 
+        // And nothing else: an entry whose source or whose words nobody here expects would be counted by no other line (R-2440).
+        var funds = f.CompanyFunds.Select(x => x.Id).ToHashSet();
+        c.SameAll(new Dictionary<(string Source, string Key), decimal>(), ofMonth.SelectMany(e => e.Facts.Where(x => x.Amount != 0m && !Expected(e, x.Key, funds)).Select(x => (e.Source, x.Key, x.Amount))).GroupBy(x => (x.Source, x.Key)).ToDictionary(g => g.Key, g => g.Sum(x => Math.Abs(x.Amount))),
+            k => ("the company", $"journal: an entry nobody expects, {k.Item1} {k.Item2}"));
+
         // Every run the script makes this month (the book knows them) is recorded and exported once, and no other run is.
         var expected = book.Slips.Where(x => x.Month == c.Month).GroupBy(x => x.Run).ToDictionary(g => g.Key, g => (decimal)RunsMade(c.Month, g.Key));
         var exported = f.Runs.Where(r => r.Month == c.Month && live.Any(e => e.Source == "hrm.pay_run" && e.SourceId == r.Id && e.Export is not null)).GroupBy(r => r.Run).ToDictionary(g => g.Key, g => (decimal)g.Count());
@@ -571,6 +596,22 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
 
         c.Figures.Add($"debits in the month's files {MonthCheck.Text(debits)}");
     }
+
+    /// <summary>
+    /// The entries another line of the checks looks at, by source and, where a source has words of its own, by word. A new kind of entry in the journal belongs here only together with the check
+    /// that compares its amount.
+    /// </summary>
+    private static bool Expected(StoredEvent e, string word, HashSet<Guid> funds) => e.Source switch
+    {
+        "hrm.pay_run" or "hrm.pay_result_reversal" or "hrm.expense_claim.approved" => true, // every word is compared above
+        "hrm.loan.disbursed" => word == "disbursement",
+        "hrm.loan.transfer" => word is Offsets.LoanOut or Offsets.LoanIn,
+        "hrm.liability_accrual" => word is "gratuity" or "leave_encashment",
+        "hrm.expense_claim.company_paid" => word == Offsets.Card,
+        "hrm.travel_advance.recorded" => word is Offsets.AdvancePaid or Offsets.AdvanceUsed or Offsets.AdvanceReturned,
+        "hrm.company_contributions" => funds.Contains(e.SourceId),
+        _ => false,
+    };
 
     /// <summary>How many runs of a kind the script makes in a month: a settlement for each leaver, a payment run for each claim, one of every other kind.</summary>
     private int RunsMade(DateOnly month, string run) => run is Runs.Settlement or Runs.Expense or Runs.Release ? book.Slips.Count(x => x.Month == month && x.Run == run) : 1;

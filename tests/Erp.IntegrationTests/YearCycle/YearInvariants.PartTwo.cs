@@ -52,6 +52,10 @@ internal sealed partial class YearInvariants
         var live = f.Events.GroupBy(e => (e.Source, e.SourceId)).Select(g => g.OrderBy(e => e.Version).Last()).Where(e => In(e.On, c.Month));
         c.SameAll(book.OffsetsOf(c.Month).GroupBy(o => o.Key).ToDictionary(g => g.Key, g => g.Sum(o => o.Amount)),
             live.SelectMany(e => e.Facts).Where(x => JournalWords.Contains(x.Key)).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount)), k => ("the company", "journal: " + k.Replace('_', ' ')));
+        // The same entry by entry: one and the one that takes it back would otherwise be missed together, for they add up to nothing (R-2442).
+        static Dictionary<(string Key, decimal Amount), decimal> Each(IEnumerable<(string Key, decimal Amount)> entries) => entries.GroupBy(e => e).ToDictionary(g => g.Key, g => (decimal)g.Count());
+        c.SameAll(Each(book.OffsetsOf(c.Month).Select(o => (o.Key, o.Amount))), Each(live.SelectMany(e => e.Facts).Where(x => JournalWords.Contains(x.Key) && x.Amount != 0m).Select(x => (x.Key, x.Amount))),
+            k => ("the company", $"journal: entries {k.Key.Replace('_', ' ')} of {MonthCheck.Text(k.Amount)}"));
         c.Figures.Add($"travel advances still open {MonthCheck.Text(script.People.Sum(s => book.AdvanceOpen(s.Key, c.Month)))}");
     }
 

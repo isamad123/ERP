@@ -45,6 +45,9 @@ internal static class YearTieOut
         var inHand = f.Payments.Where(p => p.PaidIn == month && p.Mode != "bank_transfer").Sum(p => p.Amount);
         var earlier = f.Payments.Where(p => p.PaidIn == month && p.ResultMonth != month).Sum(p => p.Amount); // a salary of an earlier month released into this one's payment
         var later = f.Payments.Where(p => p.ResultMonth == month && p.PaidIn != month).Sum(p => p.Amount);
+
+        // Loan money the journal records outside the payroll's own entry: none here, for everybody repays through the payroll. A second entry of the same repayment would show (R-2440).
+        var repaid = facts.Where(x => x.Kind == "loan" && x.Source is not ("hrm.pay_run" or "hrm.pay_result_reversal" or "hrm.loan.disbursed" or "hrm.loan.transfer")).Sum(x => x.Amount);
         List<TieOutRow> rows =
         [
             new("net pay (a held salary counts as sent when it is paid)", [(Payslips, results.Sum(r => r.Net)), (Journal, net), (Bank, sent + inHand - earlier + later + held)]),
@@ -53,7 +56,7 @@ internal static class YearTieOut
             new("income tax", [(Payslips, Slip(Parts.Tax)), (Journal, Run(Parts.Tax))]),
             new("fund contributions, both shares", [(Payslips, Slip(Parts.FundEmployee, Parts.FundEmployer)), (Journal, Run(Parts.FundEmployee, Parts.FundEmployer)), (Ledger, f.Fund.Where(e => In(e.On) && e.Kind is "employee_contribution" or "employer_contribution").Sum(e => e.Amount))]),
             new("social contributions, both shares", [(Payslips, Slip(Parts.SocialEmployee, Parts.SocialEmployer)), (Journal, Run(Parts.SocialEmployee, Parts.SocialEmployer))]),
-            new("loans and advances taken back", [(Payslips, Slip(Parts.Loan, Parts.LeaverLoan)), (Journal, Run(Parts.Loan, Parts.LeaverLoan)), (Ledger, f.LoansTakenBack(month))]),
+            new("loans and advances taken back", [(Payslips, Slip(Parts.Loan, Parts.LeaverLoan)), (Journal, Run(Parts.Loan, Parts.LeaverLoan) + repaid), (Ledger, f.LoansTakenBack(month))]),
             new("salary advances paid", [(Payslips, Slip(Parts.AdvancePaid)), (Journal, Run(Parts.AdvancePaid)), (Ledger, Taken(advance: true))]),
             new("loans paid out", [(Ledger, Taken(advance: false)), (Journal, Entry("hrm.loan.disbursed", "disbursement"))]),
             new("loan moved to the second company", [(Ledger, -f.LoanEntries.Where(e => In(e.On) && e.Kind == Offsets.LoanOut).Sum(e => e.Amount)), (Journal, Entry("hrm.loan.transfer", Offsets.LoanOut))]),
