@@ -33,6 +33,8 @@ internal sealed class PayInputService(
     public const int MaxItems = 1000;
     public const string TooMany = "errors.hrm.pay.input.too_many";
     public const string AmountOrUnits = "errors.hrm.pay.input.amount_or_units";
+    public const string AmountAndUnits = "errors.hrm.pay.input.amount_and_units";
+    public const string TooLarge = "errors.hrm.pay.input.too_large";
     public const string Negative = "errors.hrm.pay.input.negative";
     public const string SourceTypeInvalid = "errors.hrm.pay.input.source_type";
     public const string NotInGroup = "errors.hrm.pay.input.not_in_group";
@@ -47,6 +49,9 @@ internal sealed class PayInputService(
 
     /// <summary>The source types a person may enter (the import centre writes <c>import</c>; providers of later slices use their own sources).</summary>
     public static readonly string[] EnteredSources = ["manual", "bonus"];
+
+    /// <summary>What <c>numeric(19,4)</c> holds: fifteen digits before the decimal sign.</summary>
+    private const decimal Limit = 1_000_000_000_000_000m;
 
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
 
@@ -164,6 +169,19 @@ internal sealed class PayInputService(
             if (item.Amount is null && item.Units is null)
             {
                 Fail("amount", AmountOrUnits);
+                continue;
+            }
+
+            // Payroll takes the amount and never looks at the units beside it: one of the two, so nobody expects both (review S1.86 L4).
+            if (item.Amount is not null && item.Units is not null)
+            {
+                Fail("units", AmountAndUnits);
+                continue;
+            }
+
+            if (item.Amount is >= Limit || item.Units is >= Limit)
+            {
+                Fail(item.Amount is >= Limit ? "amount" : "units", TooLarge);
                 continue;
             }
 

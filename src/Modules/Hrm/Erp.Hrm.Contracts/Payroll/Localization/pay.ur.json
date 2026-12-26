@@ -144,6 +144,8 @@
   "errors.hrm.pay.run.employee_in_other_run": "اس رن کا ایک ملازم انہی دنوں کے لیے کسی اور رن میں پہلے سے ہے۔",
   "errors.hrm.pay.input.too_many": "ایک وقت میں زیادہ سے زیادہ 1,000 اندراجات شامل کریں۔",
   "errors.hrm.pay.input.amount_or_units": "رقم یا اکائیوں کی تعداد دیں۔",
+  "errors.hrm.pay.input.amount_and_units": "رقم یا اکائیوں کی تعداد میں سے ایک دیں، دونوں نہیں۔",
+  "errors.hrm.pay.input.too_large": "یہ عدد بہت بڑا ہے۔",
   "errors.hrm.pay.input.negative": "رقوم اور اکائیاں منفی نہیں ہو سکتیں؛ جزو کی قسم بتاتی ہے کہ ادائیگی ہے یا کٹوتی۔",
   "errors.hrm.pay.input.source_type": "ماخذ دستی یا بونس ہونا چاہیے۔",
   "errors.hrm.pay.input.not_in_group": "ملازم اس دور کے پے گروپ میں نہیں۔",

@@ -144,6 +144,8 @@
   "errors.hrm.pay.run.employee_in_other_run": "An employee of this run is already in another run for the same days.",
   "errors.hrm.pay.input.too_many": "Add at most 1,000 inputs at a time.",
   "errors.hrm.pay.input.amount_or_units": "Give an amount or a number of units.",
+  "errors.hrm.pay.input.amount_and_units": "Give an amount or a number of units, not both.",
+  "errors.hrm.pay.input.too_large": "The number is too large.",
   "errors.hrm.pay.input.negative": "Amounts and units cannot be negative; the component's kind says whether it is paid or deducted.",
   "errors.hrm.pay.input.source_type": "The source must be manual or bonus.",
   "errors.hrm.pay.input.not_in_group": "The employee is not in the pay group of this period.",

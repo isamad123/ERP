@@ -182,6 +182,13 @@ internal sealed class CompensationService(
             return PeopleResult.NotFound;
         }
 
+        // The right to read salaries must cover this very employee: without this check the field plan answers for a row outside every payroll role from all the caller's roles together (review S1.86 H1).
+        var salary = new CompensationAssignment { CompanyId = employment.CompanyId, EmploymentId = employment.Id, CurrencyCode = string.Empty };
+        if (!await scope.AllowsAsync(salary, CompensationAssignmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
         var day = asOf ?? await applier.TodayAsync(employment.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var assignments = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employmentId).OrderBy(a => a.ValidFrom).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = assignments.Select(a => a.Id).ToList();
@@ -265,6 +272,7 @@ internal sealed class CompensationService(
             current = views.FirstOrDefault(v => (bool)v["current"]!),
             history = views,
             pending = waiting.Count,
+            lockedUntil = await LockedMonths.WithoutResultAsync(db, employmentId, cancellationToken).ConfigureAwait(false), // a salary from this day or before is not paid for the locked months (review S1.86 M7)
             mayChange = await MayChangeAsync(employment, cancellationToken).ConfigureAwait(false),
         });
     }

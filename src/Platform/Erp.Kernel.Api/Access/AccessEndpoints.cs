@@ -123,8 +123,8 @@ public static class AccessEndpoints
         // Slice S1.12d (Build item 22): pending requests in plain words for the inbox; approvers see those of others they may
         // decide, everyone with access to the requests sees their own (FR-KRN-IAM-14).
         // Holders of a module's approval permission (S1.20a held changes, e.g. hrm.persons.merge) see the list too.
-        Tag(decisions.MapGet("/pending", async (IMakerCheckerService s, IPermissionChecker p, IEnumerable<IHeldChangeHandler> held, CancellationToken ct) =>
-            await MaySeeChangesAsync(p, held, ct).ConfigureAwait(false)
+        Tag(decisions.MapGet("/pending", async (IMakerCheckerService s, IPermissionChecker p, HeldChangePermissions held, IServiceProvider request, CancellationToken ct) =>
+            await MaySeeChangesAsync(p, held, request, ct).ConfigureAwait(false)
                 ? Results.Ok(await s.PendingAsync(ct).ConfigureAwait(false))
                 : ForbiddenResult()), "catalog", requests, AccessControlPermissions.ApproveChanges);
 
@@ -179,8 +179,8 @@ public static class AccessEndpoints
     /// Who sees the list of held changes: administrators who approve or read them, and holders of any kind's own approval permission (S1.20a).
     /// The inbox counts say the same to the web page (<c>seesChanges</c>, S1.86 R-2419), so the page and the list never disagree.
     /// </summary>
-    internal static async Task<bool> MaySeeChangesAsync(IPermissionChecker p, IEnumerable<IHeldChangeHandler> held, CancellationToken ct) =>
-        await HoldsAnyAsync(p, held.Select(h => h.ApprovePermission).Prepend(MakerCheckerRead).Prepend(AccessControlPermissions.ApproveChanges).Distinct(StringComparer.Ordinal), ct).ConfigureAwait(false);
+    internal static async Task<bool> MaySeeChangesAsync(IPermissionChecker p, HeldChangePermissions held, IServiceProvider request, CancellationToken ct) =>
+        await HoldsAnyAsync(p, held.Of(request).Prepend(MakerCheckerRead).Prepend(AccessControlPermissions.ApproveChanges), ct).ConfigureAwait(false);
 
     private static async Task<bool> HoldsAnyAsync(IPermissionChecker p, IEnumerable<string> codes, CancellationToken ct)
     {

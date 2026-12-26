@@ -838,4 +838,75 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, tooMany.Status);
         Assert.Equal("errors.hrm.employment.too_many_ids", FieldError(tooMany, "ids"));
     }
+
+    /// <summary>A shipped role given for one company (null: all).</summary>
+    private async Task GiveAsync(Guid user, string role, Guid? company = null) =>
+        await _h.AssignAsync(user, await _h.ScalarAsync<Guid>("select id from iam.roles where code = $1", Ct, role), company, Today.AddDays(-1), null, Ct);
+
+    [Fact]
+    public async Task S186_review_H1_GHR_06_a_salary_is_read_only_where_the_right_to_read_salaries_covers_the_employee()
+    {
+        var (a, b) = (await RigAsync(approval: false), await RigAsync(approval: false));
+        var from = Today.AddDays(-100);
+        async Task<Guid> PaidAsync(Rig rig, decimal amount)
+        {
+            var s = await BasicStructureAsync(rig, from);
+            var employment = await HireAsync(rig);
+            var given = await _h.PostAsync(rig.Admin, $"{Employments}/{employment}/compensation", new { structureId = s.Structure, validFrom = Iso(from), reasonCode = "initial_pay", lines = new object[] { new { componentId = s.Basic, amount } } }, Ct);
+            Assert.True(given.Status == HttpStatusCode.Created, given.Body);
+            return employment;
+        }
+
+        Task<Answer> ReadAsync(Guid user, Guid employment) => _h.GetAsync(user, $"{Employments}/{employment}/compensation", Ct);
+        var (mine, other, second) = (await PaidAsync(a, 51234m), await PaidAsync(b, 61234m), await PaidAsync(a, 71234m));
+
+        // HR administrator of every company, payroll officer of company B only: the employee of company A is theirs to see, the salary is not.
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        await GiveAsync(hr, "payroll_officer", b.Company);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(hr, $"{Employments}/{mine}", Ct)).Status);
+        var refused = await ReadAsync(hr, mine);
+        Assert.Equal((HttpStatusCode.NotFound, false), (refused.Status, refused.Body.Contains("51234", StringComparison.Ordinal)));
+        Assert.Contains("61234", (await ReadAsync(hr, other)).Body, StringComparison.Ordinal);
+
+        // A line manager who may read their own salary reads their own, never that of the person who reports to them.
+        var manager = await _h.UserAsync(Ct, null, "employee", "line_manager");
+        await _h.AssignAsync(manager, await _h.RoleAsync(Ct, ["hrm.pay.compensation.read", "hrm.compensation_assignments.read", "hrm.compensation_lines.read"], [("*", "own")], [("*", "class:salary", "read_only")]), null, Today.AddDays(-1), null, Ct);
+        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, manager, mine);
+        await _h.ExecAsync("update hrm.employment_assignments set manager_employment_id = $1 where employment_id = $2", Ct, mine, second);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(manager, $"{Employments}/{second}", Ct)).Status);
+        Assert.Contains("51234", (await ReadAsync(manager, mine)).Body, StringComparison.Ordinal);
+        var report = await ReadAsync(manager, second);
+        Assert.Equal((HttpStatusCode.NotFound, false), (report.Status, report.Body.Contains("71234", StringComparison.Ordinal)));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = any($1) and entity_type = 'hrm.compensation_assignments' and entity_id = any($2)", Ct, new[] { hr, manager }, new[] { second }));
+    }
+
+    [Fact]
+    public async Task S186_review_M7_FR_HRM_PAY_06_a_salary_for_a_month_that_was_locked_without_the_employee_says_until_when()
+    {
+        var rig = await RigAsync(approval: false);
+        var group = await _h.PostAsync(rig.Admin, "/api/hrm/pay-groups", new { companyId = rig.Company, code = Code("G"), nameI18n = new { en = "Monthly", ur = "ماہانہ" }, frequency = "monthly", taxYearStartMonth = 7 }, Ct);
+        Assert.True(group.Status == HttpStatusCode.Created, group.Body);
+        var groupId = group.Json.GetProperty("id").GetGuid();
+        var periods = await _h.PostAsync(rig.Admin, $"/api/hrm/pay-groups/{groupId}/periods/generate", new { taxYear = Today.Month >= 7 ? Today.Year : Today.Year - 1 }, Ct);
+        Assert.True(periods.Status == HttpStatusCode.Created, periods.Body);
+        var employment = await HireAsync(rig);
+        await _h.ExecAsync("update hrm.employment_assignments set pay_group_id = $1 where employment_id = $2", Ct, groupId, employment);
+        var path = $"{Employments}/{employment}/compensation";
+        async Task<string?> UntilAsync() => (await _h.GetAsync(rig.Admin, path, Ct)).Json.GetProperty("lockedUntil").GetString();
+        Assert.Null(await UntilAsync());
+
+        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 order by start_date limit 1", Ct, groupId);
+        var end = await _h.ScalarAsync<DateOnly>("select end_date from hrm.pay_periods where id = $1", Ct, period);
+        async Task RunAsync(string kind, string status) => await _h.ExecAsync("""
+            insert into hrm.pay_runs (id, company_id, run_no, pay_group_id, pay_period_id, kind, currency_code, stage_log, status, created_at, created_by, updated_at, updated_by)
+            select gen_random_uuid(), company_id, $1, pay_group_id, id, $2, 'PKR', '[]'::jsonb, $3, now(), $4, now(), $4 from hrm.pay_periods where id = $5
+            """, Ct, "PR-" + Guid.NewGuid().ToString("N")[..10], kind, status, rig.Admin, period);
+        await RunAsync("bonus", "locked"); // only the regular run closes a month
+        Assert.Null(await UntilAsync());
+        await RunAsync("regular", "locked");
+        Assert.Equal(Iso(end), await UntilAsync());
+
+        // An employee who was not in the pay group is not concerned.
+        Assert.Null((await _h.GetAsync(rig.Admin, $"{Employments}/{await HireAsync(rig)}/compensation", Ct)).Json.GetProperty("lockedUntil").GetString());
+    }
 }
