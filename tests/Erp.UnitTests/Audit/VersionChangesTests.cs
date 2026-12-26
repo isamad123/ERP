@@ -26,6 +26,19 @@ public sealed class VersionChangesTests
         Assert.Equal(["months: 3 > -", "days: [1,2] > [1,3]"], Lines(VersionChanges.Of(1, JsonNode.Parse("""{"months":3,"days":[1,2]}"""), JsonNode.Parse("""{"days":[1,3]}"""))));
     }
 
+    [Theory] // review S1.74d2 M1: in a leave policy an empty part means "yes, without a limit" and a missing one means "no"
+    [InlineData("{\"days\":20}", "{\"days\":20,\"carryForward\":{},\"encashment\":{}}", "carryForward: - > {}|encashment: - > {}")]
+    [InlineData("{\"days\":20,\"encashment\":{}}", "{\"days\":20}", "encashment: {} > -")]
+    [InlineData("{\"encashment\":{\"max\":5}}", "{\"encashment\":{}}", "encashment.max: 5 > -|encashment: {…} > {}")]
+    [InlineData("{\"encashment\":{\"max\":5}}", "{}", "encashment.max: 5 > -")]
+    [InlineData("{\"encashment\":{}}", "{\"encashment\":{\"max\":5}}", "encashment.max: - > 5|encashment: {} > {…}")]
+    [InlineData("{\"elections\":{\"a\":1}}", "{\"elections\":{\"a\":1,\"arrearsOfEarlierYears\":{}}}", "elections.arrearsOfEarlierYears: - > {}")]
+    [InlineData("{\"tiers\":[{\"from\":1}]}", "{\"tiers\":[{\"from\":1},{}]}", "tiers[2]: - > {}")]
+    [InlineData("{\"tiers\":[{\"from\":1}]}", "{\"tiers\":[]}", "tiers[1].from: 1 > -|tiers: […] > []")]
+    [InlineData("{}", "{\"tiers\":[]}", "tiers: - > []")]
+    public void FR_ADM_NAV_07_a_part_without_values_that_comes_goes_or_is_emptied_is_a_change(string before, string after, string expected) =>
+        Assert.Equal(expected.Split('|'), Lines(VersionChanges.Of(1, JsonNode.Parse(before), JsonNode.Parse(after))));
+
     [Fact]
     public void FR_ADM_NAV_07_a_text_lists_the_lines_that_went_and_came_and_says_when_there_are_more()
     {

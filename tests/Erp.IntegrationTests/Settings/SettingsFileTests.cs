@@ -32,7 +32,7 @@ public sealed class SettingsFileTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("erp.settings/1", file.GetProperty("format").GetString());
         var keys = file.GetProperty("settings").EnumerateArray().Select(s => s.GetProperty("key").GetString()!).ToList();
         Assert.Contains("iam.session.idle_minutes", keys);
-        Assert.DoesNotContain(keys, k => k is "cfg.branding.logo_file_id" or "cfg.licence.online_activation" or "hrm.trail.legal_review_by");
+        Assert.DoesNotContain(keys, k => k is "cfg.map.tile_url" or "ntf.email.reply_to" or "ntf.email.sender_name" or "hrm.idcard.verify_base_url" or "cfg.branding.logo_file_id" or "cfg.licence.online_activation" or "hrm.trail.legal_review_by");
 
         // The same environment: nothing differs, though the file was written again with other spaces.
         Assert.Empty((await CompareAsync(admin, new { file = JsonNode.Parse(JsonNode.Parse(file.GetRawText())!.ToJsonString(new JsonSerializerOptions { WriteIndented = true })) })).EnumerateArray());
@@ -42,6 +42,30 @@ public sealed class SettingsFileTests(TenancyFixture fx) : IAsyncLifetime
         idle["value"] = 7;
         var refused = await _h.PostAsync(admin, Api + "/compare", new { file = edited }, Ct);
         Assert.Equal((HttpStatusCode.BadRequest, "errors.settings.file_changed"), (refused.Status, refused.Text("title")));
+        // Review M4: a program that reads the numbers and writes them again (7.50 as 7.5) has not changed the file. Review L2: half a character is no file of ours, and no fault of the server.
+        const string Hours = "hrm.leave.hours_per_day";
+        var set = await _h.PutAsync(admin, $"{Api}/{Hours}", """{"layer":"tenant","value":7.50,"reason":"as an API client writes it"}""", Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        try
+        {
+            var text = (await _h.GetAsync(admin, Api + "/file", Ct)).Body;
+            Assert.Contains("7.50", text, StringComparison.Ordinal);
+            Assert.Empty((await CompareAsync(admin, "{\"file\":" + text + "}")).EnumerateArray());
+            Assert.Empty((await CompareAsync(admin, "{\"file\":" + text.Replace("7.50", "7.5", StringComparison.Ordinal) + "}")).EnumerateArray());
+            var other = "{\"file\":" + text.Replace("7.50", "7.6", StringComparison.Ordinal) + "}";
+            Assert.Equal("errors.settings.file_changed", (await _h.PostAsync(admin, Api + "/compare", other, Ct)).Text("title"));
+        }
+        finally
+        {
+            await _h.PostAsync(admin, $"{Api}/{Hours}/reset", new { layer = "tenant", reason = "back" }, Ct);
+        }
+
+        foreach (var broken in new[] { """{"key":"a.b","value":"\ud800"}""", """{"key":"a.b","value":{"\ud800":1}}""", """{"key":"\ud800","value":1}""" })
+        {
+            var half = "{\"file\":{\"format\":\"erp.settings/1\",\"madeAt\":\"2026-01-01T00:00:00Z\",\"environment\":\"uat\",\"checksum\":\"x\",\"settings\":[" + broken + "]}}";
+            Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(admin, Api + "/compare", half, Ct)).Status);
+        }
+
         edited["format"] = "erp.settings/2";
         Assert.Equal("errors.settings.file_invalid", (await _h.PostAsync(admin, Api + "/compare", new { file = edited }, Ct)).Text("title"));
 

@@ -1,5 +1,5 @@
 // The summary shown in the dialog that publishes an approval route, a document template or a policy (S1.74d2; FR-ADM-NAV-04,
-// FR-ADM-NAV-07, R-2082): what is in force, what is new, and where. A summary that cannot be loaded does not stop the person.
+// FR-ADM-NAV-07, R-2082), and to the second person who approves it: what was, what is new, and where. A policy is compared with its latest version, which may start later or have ended (review L8). A summary that cannot be loaded does not stop the person.
 import { useQuery } from '@tanstack/react-query';
 import { useText } from '@erp/i18n';
 import { Banner, ScrollRegion, Skeleton } from '@erp/ui';
@@ -21,7 +21,7 @@ export function VersionChangesPanel({ kind, versionId }: { kind: PublishedKind; 
   return (
     <section className="erp-stack" aria-label={t('changes.title')}>
       <h3 className="erp-h3">{t('changes.title')}</h3>
-      <p>{against === null ? t('changes.first') : t('changes.against', { n: against })}</p>
+      <p>{against === null ? t('changes.first') : t(kind === 'policy' ? 'changes.againstLatest' : 'changes.against', { n: against })}</p>
       {against !== null && (
         <ScrollRegion className="erp-table-scroll" label={t('changes.title')}>
           <table className="erp-table erp-table-stack" aria-label={t('changes.title')}>

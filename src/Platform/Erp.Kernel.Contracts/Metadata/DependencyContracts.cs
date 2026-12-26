@@ -18,7 +18,8 @@ public static class DependencyKinds
 public sealed record DependencyTarget(string Kind, string ReadPermission, string Sql);
 
 /// <summary>
-/// One place where such an object may be used. <paramref name="Sql"/> gets the object's id, code and table (<c>$1</c> uuid, <c>$2</c> text, <c>$3</c> text) and gives a row per use: the name of what uses it (a names
+/// One place where such an object may be used. <paramref name="Sql"/> gets the object's id, code and table (<c>$1</c> uuid, <c>$2</c> text, <c>$3</c> text) and today (<c>$4</c> date, of the application's clock: a
+/// period ends before its <c>valid_to</c>), and gives a row per use: the name of what uses it (a names
 /// object, or null when it is only counted) and its company (or null). Without <paramref name="ReadPermission"/> the person learns the number, not the names.
 /// </summary>
 public sealed record DependencyQuery(string Target, string UsedBy, string ReadPermission, string Sql);

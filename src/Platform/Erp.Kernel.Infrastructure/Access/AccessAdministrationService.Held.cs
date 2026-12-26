@@ -105,7 +105,7 @@ public sealed partial class AccessAdministrationService
     /// on one request leaves the others listed: its work is rolled back to a savepoint and the request is shown as not decidable
     /// now (review S1.20a finding 11).
     /// </summary>
-    private static async Task<(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<ChangeDetail> Details, string? Problem)?> DescribeHeldAsync(
+    private static async Task<(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<ChangeDetail> Details, string? Problem, Guid? VersionId)?> DescribeHeldAsync(
         IHeldChangeHandler handler, NpgsqlTransaction tx, Guid id, string kind, Guid by, string payload, string? reason, bool own, CancellationToken ct)
     {
         var change = new HeldChange(id, kind, by, payload, reason);
@@ -120,12 +120,12 @@ public sealed partial class AccessAdministrationService
             var description = await handler.DescribeAsync(change, tx, ct).ConfigureAwait(false);
             var details = description.Details.Select(d => new ChangeDetail(d.Label, d.Type, d.Text, d.Date, d.Names, d.Items)).ToList();
             var problem = own ? OwnRequest : (await handler.CheckAsync(change, tx, ct).ConfigureAwait(false))?.ErrorKey;
-            return (description.Subject, details, problem);
+            return (description.Subject, details, problem, description.VersionId);
         }
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or System.Text.Json.JsonException or System.Data.Common.DbException)
         {
             await tx.RollbackAsync("held_change", ct).ConfigureAwait(false);
-            return (null, [], InvalidRequest);
+            return (null, [], InvalidRequest, null);
         }
     }
 }

@@ -33,6 +33,7 @@ public static class TrailServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddHrmTrailSessions();
+        services.AddSingleton<Erp.Kernel.Contracts.Metadata.IDependencySource, TrailDependencies>(); // S1.74d2 (FR-ADM-NAV-06)
         services.TryAddScoped<CaseCalendar>();
         services.TryAddScoped<PrivacyPlanner>();
         services.TryAddScoped<ITrailPolicyService, TrailPolicyService>();

@@ -245,7 +245,20 @@ public sealed class PolicyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((1, "days", "20", "25"), (summary.GetProperty("against").GetInt32(), change.GetProperty("path").GetString(), change.GetProperty("before").GetString(), change.GetProperty("after").GetString()));
         var activated = await _h.PostAsync(_hr, $"/api/hrm/policy-versions/{v2}/activate", new { effectiveFrom = Iso(start), rowVersion = edited.Json.GetProperty("rowVersion").GetInt64() }, Ct);
         Assert.True(activated.Status == HttpStatusCode.OK, activated.Body);
-        Assert.Contains("\"before\": \"20\"", await _h.ScalarAsync<string>("select details::text from aud.security_events where event_type = 'hrm.policy_version_activated' and details::text like '%' || $1 || '%'", Ct, v2.ToString()), StringComparison.Ordinal);
+        Assert.Contains("\"before\": \"20\"", await _h.ScalarAsync<string>("select changes::text from aud.change_log where entity_id = $1 and changes::text like '%\"more\"%'", Ct, v2), StringComparison.Ordinal);
+        // Review M2: the security event names the version and the day and no value; an administrator who may not read policies sees the entry in the change log and no value.
+        Assert.DoesNotContain("\"days\"", await _h.ScalarAsync<string>("select details::text from aud.security_events where event_type = 'hrm.policy_version_activated' and details::text like '%' || $1 || '%'", Ct, v2.ToString()), StringComparison.Ordinal);
+        var auditor = await _h.UserAsync(Ct, null, "tenant_admin");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(auditor, $"/api/hrm/policy-versions/{v2}/changes", Ct)).Status);
+        var logged = await _h.GetAsync(auditor, $"/api/aud/changes?entityType=hrm.policy_versions&entityId={v2}", Ct);
+        Assert.True(logged.Status == HttpStatusCode.OK, logged.Body);
+        Assert.Contains("\"parameters\",\"hidden\":true", logged.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"against\"", logged.Body.Replace("\"field\":\"against\"", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.DoesNotContain("\"before\":\"20\"", logged.Body, StringComparison.Ordinal);
+        var security = await _h.GetAsync(auditor, "/api/aud/security-events?eventType=hrm.policy_version_activated", Ct);
+        Assert.Equal(HttpStatusCode.OK, security.Status);
+        Assert.Contains(v2.ToString(), security.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"before\"", security.Body, StringComparison.Ordinal);
 
         var dayBefore = (await ExplainAsync(employee, "test_leave", start.AddDays(-1))).GetProperty("matches")[0];
         Assert.Equal(1, dayBefore.GetProperty("version").GetInt32());
