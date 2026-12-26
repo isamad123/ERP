@@ -471,8 +471,8 @@ internal sealed class ReferenceCheckService(
     }
 }
 
-/// <summary>Files attached to an assessment (owner type <c>hrm.assessments</c>): read by those who read assessments in scope, added by those who manage them; sensitive.</summary>
-internal sealed class AssessmentFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner
+/// <summary>Files attached to an assessment (owner type <c>hrm.assessments</c>): read by those who read assessments in scope and manage them or have a role that shows their personal fields (S1.84a, R-2280), added by those who manage them; sensitive.</summary>
+internal sealed class AssessmentFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => RecruitmentNames.AssessmentOwnerType;
 
@@ -490,12 +490,13 @@ internal sealed class AssessmentFileOwner(HrmDbContext db, IPermissionChecker pe
             && await scope.AllowsAsync(application, ApplicationAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
         var write = read && await permissions.HasPermissionAsync(RecruitmentPermissions.AssessmentsManage, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", source, cancellationToken).ConfigureAwait(false);
-        return new AttachmentOwnerAccess(application.CompanyId, read, write, true);
+        var shown = read && (write || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.Assessments, ApplicationAccess.Scope, "read", application, cancellationToken).ConfigureAwait(false));
+        return new AttachmentOwnerAccess(application.CompanyId, shown, write, true);
     }
 }
 
-/// <summary>Files attached to a reference or background check (owner type <c>hrm.reference_checks</c>): read only with the result permission, added by those who manage checks; sensitive.</summary>
-internal sealed class ReferenceCheckFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner
+/// <summary>Files attached to a reference or background check (owner type <c>hrm.reference_checks</c>): read only with the result permission through a role that shows restricted fields of a check (S1.84a, R-2280), added by those who manage checks; sensitive.</summary>
+internal sealed class ReferenceCheckFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => RecruitmentNames.ReferenceOwnerType;
 
@@ -510,7 +511,8 @@ internal sealed class ReferenceCheckFileOwner(HrmDbContext db, IPermissionChecke
 
         var source = new DbContextScopeSource(db);
         var inScope = await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", source, cancellationToken).ConfigureAwait(false);
-        var read = inScope && await permissions.HasPermissionAsync(RecruitmentPermissions.ReferenceChecksReadResult, cancellationToken).ConfigureAwait(false);
+        var read = inScope && await permissions.HasPermissionAsync(RecruitmentPermissions.ReferenceChecksReadResult, cancellationToken).ConfigureAwait(false)
+            && await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.ReferenceChecks, ApplicationAccess.Scope, "read_result", application, cancellationToken).ConfigureAwait(false);
         var write = inScope && await permissions.HasPermissionAsync(RecruitmentPermissions.ReferenceChecksManage, cancellationToken).ConfigureAwait(false);
         return new AttachmentOwnerAccess(application.CompanyId, read, write, true);
     }

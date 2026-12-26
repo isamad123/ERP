@@ -224,7 +224,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.leave_requests.file_ids"
+      "labelKey": "fields.hrm.leave_requests.file_ids",
+      "fieldClass": "personal"
     },
     {
       "column": "modifies_request_id",

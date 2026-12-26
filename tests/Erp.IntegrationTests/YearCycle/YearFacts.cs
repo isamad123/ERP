@@ -19,7 +19,7 @@ internal sealed record StoredRun(Guid Id, string No, DateOnly Month, string Run,
 internal sealed record StoredPayment(Guid Batch, string Mode, DateOnly PaidIn, string PaidByRun, string Person, DateOnly ResultMonth, string ResultRun, decimal Amount, string Status, string Reference);
 
 /// <summary>A payment batch with the totals written on it.</summary>
-internal sealed record StoredBatch(Guid Id, string No, DateOnly Month, string Run, string Mode, decimal Total, int Lines);
+internal sealed record StoredBatch(Guid Id, string No, DateOnly Month, string Run, string Mode, decimal Total, int Lines, string PaidFrom);
 
 /// <summary>A row of a loan: its principal, or one ledger entry, or one installment.</summary>
 internal sealed record StoredLoan(Guid Id, string Person, decimal Principal, string Status);
@@ -87,6 +87,9 @@ internal sealed class YearFacts
 
     public required IReadOnlyList<FinalRow> Final { get; init; }
 
+    /// <summary>Trips, card statements, held salaries and exchange rates (slice S1.83c).</summary>
+    public PartTwoFacts PartTwo { get; init; } = PartTwoFacts.Nothing;
+
     /// <summary>The currency of the company's payroll.</summary>
     public required string Currency { get; init; }
 
@@ -111,6 +114,7 @@ internal sealed class YearFacts
         "advance" => YearCycle.Runs.Advance,
         "expense_payment" => YearCycle.Runs.Expense,
         "held_release" => YearCycle.Runs.Release,
+        "early_salary" => YearCycle.Runs.Early,
         _ => kind,
     };
 
@@ -135,6 +139,7 @@ internal sealed class YearFacts
         return new YearFacts
         {
             Currency = y.Currency,
+            PartTwo = await PartTwoFacts.ReadAsync(c, company, Who),
             UnitOfCode = unitOfCode,
             Claims = (await RowsAsync(c, "select id, employment_id from hrm.expense_claims where company_id = $1", company)).ToDictionary(r => (Guid)r[0]!, r => Who(r[1]!)),
             Runs = [.. (await RowsAsync(c, """
@@ -150,9 +155,12 @@ internal sealed class YearFacts
                 """, company)).Select(r => new StoredResult((Guid)r[0]!, (Guid)r[1]!, Who(r[2]!), Date(r[3])!.Value, RunName((string)r[4]!), (int)r[5]!, (decimal)r[6]!, (decimal)r[7]!, (decimal)r[8]!, (decimal)r[9]!, (decimal)r[10]!,
                     (decimal)r[11]!, (decimal)r[12]!, (decimal)r[13]!, (bool)r[14]!, (string)r[15]!, (byte[])r[16]!, lines.GetValueOrDefault((Guid)r[0]!, [])))],
             Batches = [.. (await RowsAsync(c, """
-                select b.id, coalesce(b.batch_no, ''), p.start_date, r.kind, b.payment_mode, b.total_amount, b.line_count from hrm.payment_batches b join hrm.pay_runs r on r.id = b.pay_run_id
+                select b.id, coalesce(b.batch_no, ''), p.start_date, r.kind, b.payment_mode, b.total_amount, b.line_count,
+                       case when b.payment_mode <> 'bank_transfer' then 'cash'
+                            when exists (select 1 from org.company_bank_accounts a where a.id = b.company_bank_account_id and a.company_id = b.company_id) then 'the company''s own account' else 'another account' end
+                from hrm.payment_batches b join hrm.pay_runs r on r.id = b.pay_run_id
                 join hrm.pay_periods p on p.id = r.pay_period_id where b.company_id = $1 and b.status <> 'cancelled' order by b.batch_no
-                """, company)).Select(r => new StoredBatch((Guid)r[0]!, (string)r[1]!, Date(r[2])!.Value, RunName((string)r[3]!), (string)r[4]!, (decimal)r[5]!, (int)r[6]!))],
+                """, company)).Select(r => new StoredBatch((Guid)r[0]!, (string)r[1]!, Date(r[2])!.Value, RunName((string)r[3]!), (string)r[4]!, (decimal)r[5]!, (int)r[6]!, (string)r[7]!))],
             Payments = [.. (await RowsAsync(c, """
                 select l.batch_id, b.payment_mode, bp.start_date, br.kind, x.employment_id, sp.start_date, sr.kind, l.amount, l.status, coalesce(l.payment_reference, '')
                 from hrm.payment_lines l join hrm.payment_batches b on b.id = l.batch_id join hrm.pay_runs br on br.id = b.pay_run_id join hrm.pay_periods bp on bp.id = br.pay_period_id
@@ -210,6 +218,8 @@ internal sealed class YearFacts
         union all select 'leave ledger entry', l.employment_id, date_trunc('month', l.entry_date)::date, l.id, encode(sha256(convert_to(l::text, 'UTF8')), 'hex') from hrm.leave_ledger l where l.company_id = $1
         union all select 'loan ledger entry', o.employment_id, date_trunc('month', t.txn_date)::date, t.id, encode(sha256(convert_to(t::text, 'UTF8')), 'hex') from hrm.loan_transactions t join hrm.loans o on o.id = t.loan_id where t.company_id = $1
         union all select 'fund ledger entry', a.employment_id, date_trunc('month', l.entry_date)::date, l.id, encode(sha256(convert_to(l::text, 'UTF8')), 'hex') from hrm.provident_fund_ledger l join hrm.provident_fund_accounts a on a.id = l.account_id where l.company_id = $1
+        union all select 'travel advance entry', r.employment_id, date_trunc('month', t.entry_date)::date, t.id, encode(sha256(convert_to(t::text, 'UTF8')), 'hex') from hrm.travel_advance_entries t join hrm.travel_requests r on r.id = t.request_id where t.company_id = $1
+        union all select 'exchange rate of the payroll', null, p.start_date, x.id, encode(sha256(convert_to(x::text, 'UTF8')), 'hex') from hrm.pay_period_rates x join hrm.pay_periods p on p.id = x.pay_period_id where x.company_id = $1 and exists (select 1 from final_runs f where f.pay_period_id = p.id)
         union all select 'accounting event', null, date_trunc('month', e.event_date)::date, e.id, encode(sha256(convert_to(e::text, 'UTF8')), 'hex') from itg.accounting_events e where e.company_id = $1
         union all select 'journal export', null, date_trunc('month', e.period_to)::date, e.id, encode(sha256(convert_to(concat_ws('|', e.format, e.event_count, e.file_id, d.checksum), 'UTF8')), 'hex') from itg.journal_exports e join doc.files d on d.id = e.file_id where e.company_id = $1
         union all select 'tax certificate', s.employment_id, make_date(s.tax_year + 1, 6, 1), s.id, encode(sha256(convert_to(s::text, 'UTF8') || convert_to(d.checksum, 'UTF8')), 'hex') from hrm.statutory_returns s join doc.files d on d.id = s.file_id where s.company_id = $1

@@ -396,7 +396,7 @@ internal sealed class ResultReversalHandler(IServiceProvider services, IDataScop
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var result = await db.Set<PayResult>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == plan.ResultId && r.CompanyId == plan.CompanyId, cancellationToken).ConfigureAwait(false);
-        return result is not null && await scope.AllowsAsync(result, PayResultAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return result is not null && await scope.AllowsActionAsync(result, PayResultAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, false, cancellationToken);

@@ -390,6 +390,11 @@ export class Outbox {
     return true;
   }
 
+  /** Removes every action of one command, also those not sent yet: the person took back their agreement to it, or the company may no longer have it (S1.81e, R-2269). */
+  async forget(command: string): Promise<void> {
+    for (const item of await this.store.all()) if (item.command === command) await this.store.remove(item.key);
+  }
+
   /** Forgets accepted items older than the given age; the rest stays until the person or the server settles it. */
   async purgeAccepted(olderThanMs: number): Promise<number> {
     const limit = this.clock.now().getTime() - olderThanMs;

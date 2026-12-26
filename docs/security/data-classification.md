@@ -6,8 +6,8 @@ says it is personal has no class and no reviewed reason, or when a classed colum
 
 Columns: **stored** says how the value sits in its table (`encrypted`: field-level envelope encryption with the customer's key; `plain`: protected by the
 database's own storage and backup encryption, PRV-07); **change log** says how the audit log keeps it (`per person`: encrypted with the person's key, made
-unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns are recorded as
-changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is
+unreadable by an erasure, spec 03 R-21; `customer key`: salary values encrypted with the customer's key; `changed only`: encrypted columns, and copies on a
+table that names no person (R-2281), are recorded as changed without a value; `not audited`: the table's reason is in the design); **default** is what a role without a rule for the field sees (salary is
 hidden, GHR-06; personal and restricted values follow each role's field rules, see R-534); **access log** says who masks the value and logs showing it:
 `generated` (the generated field catalogue carries the class, so field rules apply and generated reads write `aud.access_log`; `generated, names rule`: a
 column that names the person, design key `names`, R-533: a list that shows only names is logged once per user, table and day) or `service` (the value
@@ -22,9 +22,12 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.applications.parsed` | personal | plain | per person | role rules | generated |
 | `hrm.assets.recovery_value` | salary | plain | customer key | hidden | generated |
 | `hrm.assets.serial` | unclassed: the manufacturer's serial number of a company asset (S1.72d, R-1561): sealed at rest under the customer's key, read only with hrm.assets.read_value and every read logged; it identifies a thing, not a person | encrypted | changed only | not in API | service |
+| `hrm.attendance_exceptions.distance_m` | personal | plain | per person | role rules | generated |
+| `hrm.attendance_exceptions.file_ids` | personal | plain | per person | role rules | generated |
 | `hrm.attendance_exceptions.reason` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
+| `hrm.benefit_claims.file_ids` | restricted | plain | changed only | role rules | generated |
 | `hrm.benefit_enrollments.employee_premium` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employer_premium` | salary | plain | customer key | hidden | generated |
 | `hrm.calibration_adjustments.new_rating` | personal | plain | per person | role rules | generated |
@@ -52,6 +55,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.compensation_assignments.gross_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.compensation_lines.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.compensation_lines.percent` | salary | plain | customer key | hidden | generated |
+| `hrm.duty_requests.file_ids` | personal | plain | per person | role rules | generated |
 | `hrm.early_salary_releases.cap_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.early_salary_releases.paid_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.early_salary_releases.projected_deductions` | salary | plain | customer key | hidden | generated |
@@ -88,6 +92,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.headcount_plans.budget_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.helpdesk_messages.body` | unclassed: what an employee and HR wrote to each other on a helpdesk ticket (S1.72c, R-1451): sealed at rest under the customer's key and answered only to the requester and the agents of the ticket's queue (an internal note never to the requester), so no field class applies; kept with the ticket (category helpdesk) | encrypted | not audited | not in API | service |
 | `hrm.helpdesk_ratings.comment` | unclassed: the requester's own words on a satisfaction answer (S1.72c, R-1451): sealed under the customer's key and answered to the agents' managers in the helpdesk report only as a count, never as text | encrypted | not audited | not in API | service |
+| `hrm.id_cards.file_id` | personal | plain | per person | role rules | generated |
 | `hrm.improvement_plan_items.note` | personal | plain | per person | role rules | generated |
 | `hrm.improvement_plan_items.title` | personal | plain | per person | role rules | generated |
 | `hrm.improvement_plans.outcome` | personal | plain | per person | role rules | generated |
@@ -98,7 +103,10 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.increment_proposals.current_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.proposed_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.increment_proposals.proposed_percent` | salary | plain | customer key | hidden | generated |
+| `hrm.increment_proposals.rating` | personal | plain | per person | role rules | generated |
 | `hrm.increment_proposals.suggested_percent` | salary | plain | customer key | hidden | generated |
+| `hrm.learning_records.certificate_file_id` | personal | plain | not audited | role rules | generated |
+| `hrm.leave_requests.file_ids` | personal | plain | per person | role rules | generated |
 | `hrm.liability_accruals.balance` | salary | plain | not audited | hidden | generated |
 | `hrm.liability_accruals.basis` | salary | plain | not audited | hidden | generated |
 | `hrm.liability_accruals.movement` | salary | plain | not audited | hidden | generated |
@@ -121,6 +129,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.parallel_run_lines.difference` | salary | plain | not audited | hidden | generated |
 | `hrm.parallel_run_lines.legacy_amount` | salary | plain | not audited | hidden | generated |
 | `hrm.parallel_run_lines.new_amount` | salary | plain | not audited | hidden | generated |
+| `hrm.parallel_runs.file_id` | personal | plain | changed only | role rules | generated |
 | `hrm.parallel_runs.summary` | salary | plain | customer key | hidden | generated |
 | `hrm.parallel_runs.tolerance` | salary | plain | customer key | hidden | generated |
 | `hrm.pay_groups.approval_threshold` | salary | plain | customer key | hidden | generated |
@@ -139,9 +148,10 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.pay_run_employees.snapshot` | salary | plain | customer key | hidden | generated |
 | `hrm.pay_traces.trace` | restricted | plain | not audited | role rules | service |
 | `hrm.payment_batches.total_amount` | salary | plain | customer key | hidden | generated |
-| `hrm.payment_lines.account_number` | unclassed: as hrm.payment_lines.iban | encrypted | changed only | not in API | service |
+| `hrm.payment_lines.account_number` | personal | encrypted | changed only | role rules | service |
+| `hrm.payment_lines.account_title` | personal | plain | changed only | role rules | generated |
 | `hrm.payment_lines.amount` | salary | plain | customer key | hidden | generated |
-| `hrm.payment_lines.iban` | unclassed: a payment record's snapshot of the account paid (S1.40a): never in a generated read, shown in full only through the access-logged reveal endpoint; kept with the payment (FR-XM-05) | encrypted | changed only | not in API | service |
+| `hrm.payment_lines.iban` | personal | encrypted | changed only | role rules | service |
 | `hrm.payslip_passwords.secret` | personal | encrypted | changed only | role rules | service |
 | `hrm.person_addresses.address` | personal | plain | per person | role rules | generated |
 | `hrm.person_contacts.value` | personal | plain | per person | role rules | generated |
@@ -158,13 +168,16 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.persons.last_name` | personal | plain | per person | role rules | generated, names rule |
 | `hrm.persons.middle_name` | personal | plain | per person | role rules | generated, names rule |
 | `hrm.persons.name_local` | personal | plain | per person | role rules | generated, names rule |
+| `hrm.persons.photo_file_id` | personal | plain | per person | role rules | generated |
 | `hrm.persons.religion` | personal | plain | per person | role rules | generated |
 | `hrm.poll_holds.choices` | unclassed: the choices of one anonymous vote waiting for its poll to close (R-1570): sealed; no voter | encrypted | not audited | not in API | service |
+| `hrm.previous_employer_income.file_id` | personal | plain | per person | role rules | generated |
 | `hrm.previous_employer_income.tax_deducted` | salary | plain | customer key | hidden | generated |
 | `hrm.previous_employer_income.taxable_income` | salary | plain | customer key | hidden | generated |
 | `hrm.provident_fund_ledger.amount` | salary | plain | not audited | hidden | generated |
 | `hrm.reference_checks.result_summary` | restricted | plain | per person | role rules | generated |
 | `hrm.reference_checks.subject_contact` | restricted | encrypted | changed only | role rules | service |
+| `hrm.regularization_requests.file_ids` | personal | plain | per person | role rules | generated |
 | `hrm.retro_adjustments.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.review_assignments.reviewer_employment_id` | restricted | plain | per person | role rules | generated |
 | `hrm.review_participants.final_rating` | personal | plain | per person | role rules | generated |
@@ -174,6 +187,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.separations.is_rehire_eligible` | restricted | plain | per person | role rules | generated |
 | `hrm.separations.rehire_note` | restricted | plain | per person | role rules | generated |
 | `hrm.statutory_returns.figures` | salary | plain | not audited | hidden | generated |
+| `hrm.statutory_returns.file_id` | personal | plain | not audited | role rules | generated |
 | `hrm.succession_candidates.note` | personal | plain | per person | role rules | generated |
 | `hrm.succession_candidates.readiness` | personal | plain | per person | role rules | generated |
 | `hrm.survey_holds.answers` | unclassed: the answers of one anonymous sheet waiting for its survey to close (S1.72c, R-1566, R-1570): sealed so a deleted or backed-up hold shows no answer without the key; no person, user, token or time of day | encrypted | not audited | not in API | service |
@@ -190,6 +204,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.tax_declaration_lines.verified_units` | salary | plain | customer key | hidden | generated |
 | `hrm.tax_election_years.tax` | salary | plain | customer key | hidden | generated |
 | `hrm.tax_election_years.taxable_income` | salary | plain | customer key | hidden | generated |
+| `hrm.tax_elections.file_ids` | personal | plain | per person | role rules | generated |
 | `hrm.taxpayer_class_records.other_income` | salary | plain | not audited | hidden | generated |
 | `hrm.taxpayer_class_records.salary_income` | salary | plain | not audited | hidden | generated |
 | `hrm.taxpayer_class_records.salary_share` | salary | plain | not audited | hidden | generated |
@@ -202,9 +217,12 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.travel_requests.estimated_cost` | salary | plain | customer key | hidden | generated |
 | `iam.devices.model` | personal | plain | not audited | role rules | generated |
 | `iam.devices.risk_signals` | personal | plain | not audited | role rules | generated |
+| `iam.maker_checker_requests.payload` | personal | plain | changed only | role rules | generated |
 | `iam.mfa_devices.secret` | unclassed: an authenticator secret, never shown or exported | encrypted | changed only | not in API | service |
 | `ntf.outbound_messages.secret` | unclassed: a one-time secret of an e-mail (sign-in link or code), never shown | encrypted | not audited | not in API | service |
 | `ntf.push_tokens.token` | unclassed: a push provider's token (S1.61b), sealed and read only by the push sender; never answered, logged, audited or exported | encrypted | not audited | not in API | service |
 | `org.company_bank_accounts.account_number` | unclassed: a company's account, not a person's | encrypted | changed only | not in API | service |
 | `org.company_bank_accounts.iban` | unclassed: a company's account, not a person's | encrypted | changed only | not in API | service |
 | `org.company_registrations.value` | unclassed: a company's registration number, not a person's | encrypted | changed only | not in API | service |
+| `wf.workflow_history.details` | personal | plain | not audited | role rules | generated |
+| `wf.workflow_instances.context` | personal | plain | changed only | role rules | generated |

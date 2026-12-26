@@ -15,15 +15,15 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
     {
         await using var run = await YearRun.CompleteAsync(fx, YearScript.Small("s183"), "ycs", check: true);
         Assert.True(run.Failure is null, run.Failure?.ToString());
-        Assert.Equal(20, run.Outcome.Checks.Count); // ten invariants after each of two months
-        Assert.Equal(YearInvariants.AskedAgain, run.Outcome.Again.Select(c => c.Id)); // and the first month once more at the end
+        Assert.Equal(22, run.Outcome.Checks.Count); // eleven invariants after each of two months; there is no trip in the small script for check 10
+        Assert.Equal(YearInvariants.AskedAgain.Where(id => YearInvariants.Asks(run.Outcome.Script, id)), run.Outcome.Again.Select(c => c.Id)); // and the first month once more at the end
         Assert.True(run.Outcome.New.Count == 0 && run.Outcome.Reported.Count == 0, string.Join(Environment.NewLine, run.Outcome.New.Concat(run.Outcome.Reported.Select(r => r.Finding)).Take(40)));
         foreach (var proof in YearProofs.OfTwoMonths)
         {
             await YearProofs.HoldsAsync(fx, run.Company, run.Invariants, run.Files, run.Facts, proof);
         }
 
-        Assert.Equal(YearInvariants.All.Select(a => a.Id).Where(id => id != "9"), YearProofs.OfTwoMonths.Select(p => p.Invariant).Distinct());
+        Assert.Equal(YearInvariants.All.Select(a => a.Id).Where(id => id != "9" && YearInvariants.Asks(run.Outcome.Script, id)).Order(StringComparer.Ordinal), YearProofs.OfTwoMonths.Select(p => p.Invariant).Distinct().Order(StringComparer.Ordinal));
     }
 
     /// <summary>R-2113: rows that are not there are not a pass. With nothing stored every invariant reports something, for the first month already.</summary>
@@ -32,7 +32,7 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
     {
         var script = YearScript.Small("s183");
         var checks = new YearInvariants(script, new YearBook(script), _ => throw new InvalidOperationException("no result to work out")).After(script.Months[^1], YearFacts.Nothing, new YearFiles());
-        Assert.Equal(10, checks.Count);
+        Assert.Equal(11, checks.Count);
         Assert.All(checks, c => Assert.NotEmpty(c.Findings));
     }
 
@@ -107,9 +107,11 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
     [Fact]
     public void FR_KRN_QAS_01_the_book_uses_no_product_code()
     {
-        foreach (var file in new[] { "YearBook.cs", "YearScript.cs", "YearScript.Later.cs" })
+        var pages = Directory.GetFiles(Path.Combine(Root(), "tests", "Erp.IntegrationTests", "YearCycle"), "Year*.cs").Where(p => Path.GetFileName(p).Split('.')[0] is "YearBook" or "YearScript").ToList();
+        Assert.True(pages.Count >= 5, "every part of the book and the script is looked at");
+        foreach (var file in pages)
         {
-            var text = File.ReadAllText(Path.Combine(Root(), "tests", "Erp.IntegrationTests", "YearCycle", file));
+            var text = File.ReadAllText(file);
             Assert.Equal(["Erp.IntegrationTests.YearCycle"], ProductName().Matches(text).Select(m => m.Value).Distinct());
         }
 
@@ -160,7 +162,7 @@ public sealed partial class YearCycleSmallTests(TenancyFixture fx)
         Assert.Equal(55_000m, book.OwedAfter("STEADY", YearScript.Day(2031, 8, 1)));
 
         // JOINER, 16 September: 15 of 30 days. UNPAID, August: three of 31 days not paid.
-        Assert.Equal(35_000m, Of("JOINER", 2031, 9).Of(Parts.Basic));
+        Assert.Equal(35_000.03m, Of("JOINER", 2031, 9).Of(Parts.Basic)); // half of 70,000.05 is 35,000.025, an exact half: rounded up (R-2249)
         Assert.Equal(67_741.94m, Of("UNPAID", 2031, 8).Of(Parts.Basic));
 
         // RAISE: 6,000 more from November, entered in January: December's payslip was made on 6 January and the raise entered on the 12th, so two months of 6,000 and 2,400 house are arrears of January's.

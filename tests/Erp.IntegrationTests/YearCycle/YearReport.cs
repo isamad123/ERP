@@ -9,6 +9,9 @@ internal sealed class YearOutcome
 {
     public required YearScript Script { get; init; }
 
+    /// <summary>The second company's people, or null when there is none.</summary>
+    public YearScript? Second { get; set; }
+
     public List<MonthCheck> Checks { get; } = [];
 
     /// <summary>The closed months asked again after the last one (<see cref="YearInvariants.Again"/>).</summary>
@@ -75,7 +78,7 @@ internal sealed class YearOutcome
 /// The report for the product owner (R-2118): one page that opens in any browser, and the same in Markdown. The answer first, then what is wrong in plain words, then a table of every
 /// month and check, then each month with its figures, and at the end what the suite does and does not look at.
 /// </summary>
-internal static class YearReport
+internal static partial class YearReport
 {
     private const int Shown = 200;
 
@@ -117,7 +120,7 @@ internal static class YearReport
                     ? $"The simulation could not finish: {why}"
                     : $"Something new is wrong. {N(compared)} figures were checked over {months.Count} months and {N(o.New.Count)} do not agree, beside {N(o.Reported.Count)} already reported.",
             }, State: state),
-            new("p", $"A small invented company of {o.Script.People.Count} people is run through {o.Script.Months.Count} months ({YearScript.Name(o.Script.Months[0])} to {YearScript.Name(o.Script.Months[^1])}) in the real system: hiring, raises, leave, loans, claims, payroll, bank files, journals, tax certificates and year ends. After every month each figure is compared with what a person working by hand would write down. All names, rates and rules are invented."),
+            new("p", $"A small invented company of {o.Script.People.Count} people {(o.Second is { } there ? $"and a second company of the same owner with {there.People.Count} people are" : "is")} run through {o.Script.Months.Count} months ({YearScript.Name(o.Script.Months[0])} to {YearScript.Name(o.Script.Months[^1])}) in the real system: hiring, raises, leave, loans, claims, payroll, bank files, journals, tax certificates and year ends. After every month each figure is compared with what a person working by hand would write down. All names, rates and rules are invented."),
         ];
 
         if (o.New.Count > 0)
@@ -164,6 +167,7 @@ internal static class YearReport
             .. months.Select(m => (IReadOnlyList<string>)[YearScript.Name(m), .. ids.Select(id => o.Checks.SingleOrDefault(c => c.Id == id && c.Month == m) is { } c ? $"{State(Fresh(id, m), Old(id, m), c.Compared)} {N(c.Compared)}" : string.Empty)]),
         ]));
 
+        b.AddRange(TieOutOfTheYear(o, months));
         b.Add(new("h2", "The closed months, asked again at the end"));
         b.Add(new("p", "After the last month every month before it is asked once more, with the books as they are then: it finds what somebody added to a month after it was closed. A difference found here stands above under its month. Check 3 is not asked again, because it reads what a loan owes today; check 8 looks at every closed month each time."));
         b.Add(new("table", string.Empty,
@@ -194,10 +198,11 @@ internal static class YearReport
                     c.Id, YearInvariants.All.Single(a => a.Id == c.Id).Question, State(Fresh(c.Id, m), Old(c.Id, m), c.Compared), N(c.Compared), N(c.Findings.Count), string.Join("; ", c.Figures),
                 ]),
             ]));
+            b.AddRange(TieOutOf(o, m));
         }
 
         b.Add(new("h2", "Who is in the simulation"));
-        b.Add(new("table", string.Empty, [["Person", "Story"], .. o.Script.People.Select(p => (IReadOnlyList<string>)[p.Key, p.Says])]));
+        b.Add(new("table", string.Empty, [["Person", "Story"], .. o.Script.People.Concat(o.Second?.People.Select(p => p with { Key = p.Key + MonthCheck.Second }) ?? []).Select(p => (IReadOnlyList<string>)[p.Key, p.Says])]));
         b.Add(new("h2", "Not covered"));
         b.Add(new("p", "Not in the simulation yet:"));
         b.Add(new("list", string.Empty, [.. YearScript.Later.Select(l => (IReadOnlyList<string>)[$"{l.What} ({l.WaitsFor})"])]));

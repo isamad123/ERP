@@ -277,6 +277,8 @@ public sealed class LicenceTrustTests(TenancyFixture fx)
             await TenancyFixture.ExecAsync(cp, "update cp.entitlements e set expires_at = date '2026-01-31' from cp.tenants t where t.id = e.tenant_id and t.code = $1 and e.status not in ('superseded', 'scheduled')", Ct, h.Code);
             TenancyFixture.ForgetCachedHosts(h.App);
             Assert.Contains("locked", (await h.GetAsync(admin, "/api/cfg/licence", Ct)).Body, StringComparison.Ordinal);
+            // Review S1.74d3 M1: the page offers the upload by the installation's own mode, also when no licence verifies.
+            Assert.True((await h.GetAsync(admin, "/api/cfg/licence", Ct)).Json.GetProperty("onPremises").GetBoolean());
 
             var next = version + 1;
             var file = fx.Sign(Payload(h.Code, next, Guid.CreateVersion7(), "on_prem"));

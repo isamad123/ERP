@@ -139,7 +139,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.payment_lines.account_title"
+      "labelKey": "fields.hrm.payment_lines.account_title",
+      "fieldClass": "personal"
     },
     {
       "column": "bank_id",

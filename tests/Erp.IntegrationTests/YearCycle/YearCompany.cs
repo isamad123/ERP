@@ -33,7 +33,7 @@ internal sealed record Hired(Story Story, Guid Employment, Guid User);
 /// <see cref="TestRules"/> (tax, contributions, leave, attendance, loans, settlement, fund), the people who act (HR, payroll, checkers, approvers, finance, a payment officer) and the line
 /// manager of everybody. The clock is the harness's, moved only forward to the script's dates (<see cref="At"/>).
 /// </summary>
-internal sealed class YearCompany : IAsyncDisposable
+internal sealed partial class YearCompany : IAsyncDisposable
 {
     private static readonly string[] Permanent = ["permanent"];
     private static readonly object[] Everybody = [new { attribute = "employee_type", @operator = "in", values = Permanent }];
@@ -140,7 +140,11 @@ internal sealed class YearCompany : IAsyncDisposable
         }
     }
 
-    public static async Task<YearCompany> CreateAsync(AccessHarness h, TenancyFixture fx, YearScript script)
+    /// <param name="h">The customer's harness.</param>
+    /// <param name="fx">The database fixture.</param>
+    /// <param name="script">The people of this company.</param>
+    /// <param name="first">The first company of the group when this is the second one: the same customer, clock and currency (R-2371).</param>
+    public static async Task<YearCompany> CreateAsync(AccessHarness h, TenancyFixture fx, YearScript script, YearCompany? first = null)
     {
         var y = new YearCompany(h, fx, script);
         y.At(YearScript.First, 6);
@@ -157,9 +161,15 @@ internal sealed class YearCompany : IAsyncDisposable
         y._dispatcher = provider.GetRequiredService<EventDispatcher>();
 
         y.Pay = await PayRunRig.CreateAsync(h, fx, lanes: 1);
+        if (first is not null)
+        {
+            await y.InCurrencyOfAsync(first);
+        }
+
         await y.PeopleWhoActAsync();
         await y.PlacesAsync();
         await y.PayStructureAsync();
+        await y.PartTwoPayAsync();
         await y.RulesAsync();
         await y.PaymentsSetUpAsync();
         var live = await y.PostAsync(y.Pay.Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = y.Company }, Ct);
@@ -357,7 +367,7 @@ internal sealed class YearCompany : IAsyncDisposable
             var (policy, _) = await _h.ActivePolicyAsync(Hr, Company, "loan", parameters, RulesFrom, Ct);
             LoanTypes[type] = await CreatedAsync("/api/hrm/loan-types", new
             {
-                companyId = Company, code = PayRunRig.Code("LT"), nameI18n = new { en = "TEST " + type, ur = "ٹیسٹ قرض" }, kind, policyId = policy, deductionComponentId = Components[Parts.Loan].Id,
+                companyId = Company, code = "YEAR-" + type.ToUpperInvariant(), nameI18n = new { en = "TEST " + type, ur = "ٹیسٹ قرض" }, kind, policyId = policy, deductionComponentId = Components[Parts.Loan].Id,
             });
         }
 
@@ -495,8 +505,14 @@ internal sealed class YearCompany : IAsyncDisposable
         var id = await EmployAsync(s.Joined, place, Pay.Group, _manager);
         var user = await _h.UserAsync(Ct, null, "employee");
         await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, user, id);
+        await StartAsync(s, id, user);
+    }
+
+    /// <summary>Everything an employment needs to be paid: the salary, the accounts, the registrations, what comes from an old system and what an earlier employer paid.</summary>
+    private async Task StartAsync(Story s, Guid id, Guid user)
+    {
         People[s.Key] = new Hired(s, id, user);
-        await Pay.PayAsync(id, Structure, s.Joined, (Components[Parts.Basic].Id, s.Pay[0].Basic));
+        await SalaryAsync(s, s.Pay[0]);
         object[] changes = [.. Script.AccountsOf(s.Key).Select((a, i) => a.Where == YearScript.Cash
             ? (object)new { action = "add", paymentMode = "cash", splitKind = "remainder", priority = i + 1, validFrom = Iso(s.Joined) }
             : new
@@ -522,8 +538,18 @@ internal sealed class YearCompany : IAsyncDisposable
             }
         }
 
+        if (s.From is null)
+        {
+            await EarlierEmployerAsync(s);
+        }
+    }
+
+    /// <summary>What an earlier employer of the tax year paid and deducted, typed by one person and agreed by another.</summary>
+    public async Task EarlierEmployerAsync(Story s)
+    {
         if (s.Before is { } before)
         {
+            var id = People[s.Key].Employment;
             var held = await PostAsync(Asker, $"/api/hrm/employments/{id}/previous-employer-income", new
             {
                 action = "add", taxYear = YearScript.TaxYear(s.Joined), employerName = "TEST Earlier employer", taxableIncome = before.Income, taxDeducted = before.Tax,

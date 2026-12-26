@@ -199,20 +199,22 @@ internal sealed class LocationRig
     }
 
     /// <summary>A registered phone and a device-bound session of the employee, valid for days on the harness clock (S1.61a).</summary>
-    private async Task PhoneAsync()
+    private async Task PhoneAsync() => (Device, Session, PhoneToken) = await AnotherPhoneAsync();
+
+    /// <summary>One more registered phone of the employee, with a session of its own.</summary>
+    public async Task<(Guid Device, Guid Session, string Token)> AnotherPhoneAsync()
     {
-        Device = Guid.CreateVersion7();
-        Session = Guid.CreateVersion7();
+        var (device, session) = (Guid.CreateVersion7(), Guid.CreateVersion7());
         var now = _h.Clock.UtcNow;
         await _h.ExecAsync("""
             insert into iam.devices (id, user_id, install_id_hash, platform, app_version, label, trust_state, risk_signals, registered_at, last_seen_at, created_at, created_by, updated_at, updated_by)
             values ($1, $2, $3, 'android', '1.4.0', 'Test phone', 'trusted', '{}'::jsonb, $4, $4, $4, $2, $4, $2)
-            """, Ct, Device, User, "h-" + Guid.NewGuid().ToString("N"), now);
+            """, Ct, device, User, "h-" + Guid.NewGuid().ToString("N"), now);
         await _h.ExecAsync("""
             insert into iam.sessions (id, user_id, issued_at, last_seen_at, expires_at, refresh_token_hash, device_id, created_at, created_by)
             values ($1, $2, $3, $3, $4, $5, $6, $3, $2)
-            """, Ct, Session, User, now, now.AddDays(30), "r-" + Guid.NewGuid().ToString("N"), Device);
-        PhoneToken = _h.Fixture.SessionToken(_h.Code, User, Session, Device);
+            """, Ct, session, User, now, now.AddDays(30), "r-" + Guid.NewGuid().ToString("N"), device);
+        return (device, session, _h.Fixture.SessionToken(_h.Code, User, session, device));
     }
 
     /// <summary>The instant <paramref name="hhmm"/> of a company day.</summary>
