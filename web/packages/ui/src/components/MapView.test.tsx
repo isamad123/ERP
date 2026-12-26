@@ -62,3 +62,16 @@ describe('MapView', () => {
     expect(point.longitude).toBeCloseTo(67.0011, 4);
   });
 });
+
+describe('MapView lines', () => {
+  it('CR_199 S1.81d draws a route as an open line with its row, and a single point as a dot', () => {
+    const { container } = render(<MapView label="Route" texts={{ ...texts, line: 'Route', lineNote: 'drawn on the map' }} shapes={[
+      { id: 'a', kind: 'line', label: 'Stretch 1', vertices: [{ latitude: 24.86, longitude: 67 }, { latitude: 24.87, longitude: 67.01 }] },
+      { id: 'b', kind: 'line', label: 'Stretch 2', vertices: [{ latitude: 24.88, longitude: 67.02 }] },
+    ]} />);
+    expect(container.querySelectorAll('.erp-map-line polyline')).toHaveLength(1);
+    expect(container.querySelectorAll('.erp-map-line circle')).toHaveLength(1);
+    expect(container.querySelector('.erp-map-shape polygon')).toBeNull();
+    expect(within(container).getByRole('row', { name: /Stretch 1 Route 24\.860000, 67\.000000 → 24\.870000, 67\.010000 drawn on the map/ })).toBeTruthy();
+  });
+});

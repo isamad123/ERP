@@ -39,13 +39,18 @@ continues with the payslips still missing. The notices go out through `hrm.paysl
 ## 7. Before the tax certificates of a year are made
 The year to date on payslips and certificates is the one stored with the last payslip of the year. The lock of a run checks it and sends the run back when another run of the year was locked, reopened, calculated again
 or reversed since (`errors.hrm.pay.run.year_to_date_changed`): recalculate with fresh data, validate, approve and lock again. A final settlement sent back is first undone by a checker.
-One case no lock can catch: a payslip of an earlier month reversed and paid again **after the last month of the tax year was locked**. The system compares the two figures for everybody before it makes certificates: where the
-year to date is not the income tax on the year's payslips added up, it makes no certificate for that person and makes everybody else's. Payroll > Compliance > Tax certificates, with the company and the tax year chosen, names
+One case no lock can catch: a payslip of an earlier month reversed and paid again **after the last month of the tax year was locked**. The system compares the figures for everybody before it makes certificates: where the
+year to date is not the income tax on the year's payslips added up, or the income it counted has changed since, it makes no certificate for that person and makes everybody else's. Payroll > Compliance > Tax certificates, with the company and the tax year chosen, names
 these people at the top of the list; the job's log gives their number (`errors.hrm.return.certificate_tax_differs`).
-What to do for each: add up the tax on the year's payslips yourself, compare it with the year to date on the last one, and take the difference to the payroll and tax professional. Nothing in the product changes the year to date
+What to do for each: add up the income and the tax on the year's payslips yourself, compare them with the year to date on the last one, and take the difference to the payroll and tax professional. Nothing in the product changes the year to date
 of a month that was paid, so the professional also says how that employee's certificate is given. If the list named somebody who already has a certificate made earlier, do not give that one out.
 
-## 8. Early salary slips (S1.82a)
+## 8. Final settlements in the first weeks of a leave year
+Somebody leaves in January and still has leave of the old leave year. Until HR has confirmed the year end of that leave year, the settlement's leave line says "confirm its leave year-end first" and the settlement cannot be sent: only the
+year end decides how many days are carried over, paid out or lapse. Confirm the year end (menu "Leave year-end"; a second person approves), then calculate the settlement again. Whoever leaves on the last day of the
+leave year or earlier is not concerned.
+
+## 9. Early salary slips (S1.82a)
 An early salary run uses its own template, code `payslip_early` (English and Urdu samples are shipped). Its slip says "early payment, provisional", lists the projected month and the amount paid now.
 With `hrm.pay.early_slip_show_provisional_tax` off, it shows only the amount paid early, its date and that it is provisional: no projected gross, deductions, tax or net, no share and no cap.
 The shipped month-end templates show what was already paid and what is carried to later months, only when there is something to show. **An upgrade never changes a template that already exists**, neither the company's own nor the shipped one (R-2178). A customer made before this version therefore keeps

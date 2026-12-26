@@ -23,6 +23,7 @@
   "errors.hrm.settlement.kind_not_manual": "Choose a kind of line HR may add: asset recovery, bonus, tax adjustment, provident fund payout or other.",
   "errors.hrm.settlement.leave_rule_missing": "Leave is to be paid out but the final settlement policy has no leave encashment rule.",
   "errors.hrm.settlement.leave_waits_for_separation": "Leave is paid out once the separation takes effect after the last working day.",
+  "errors.hrm.settlement.leave_waits_for_year_end": "The leaver still has leave of an earlier leave year, and that year is not closed. Confirm its leave year-end first, then calculate the settlement again.",
   "errors.hrm.settlement.line_without_component": "A line has an amount but no pay component to pay it.",
   "errors.hrm.settlement.lines_incomplete": "A settlement line has no rule configured or cannot be worked out.",
   "errors.hrm.settlement.loan_changed": "A loan or advance changed after the settlement was calculated (a repayment or a recovery): calculate the settlement and its run again.",

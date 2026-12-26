@@ -415,13 +415,13 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         var bonus = await TaxTestSupport.IrregularComponentAsync(t, "test_bonus");
         var hired = first.Start.AddDays(-30);
         var people = new List<Guid>();
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 5; i++)
         {
             people.Add(await t.Rig.HireAsync(hired));
-            await t.Rig.PayAsync(people[i], t.Structure, hired, (t.Basic, 100_000m));
+            await t.Rig.PayAsync(people[i], t.Structure, hired, (t.Basic, i == 4 ? 40_000m : 100_000m));
         }
 
-        var (sideBySide, corrected, steady, separateRate) = (people[0], people[1], people[2], people[3]);
+        var (sideBySide, corrected, steady, separateRate, untaxed) = (people[0], people[1], people[2], people[3], people[4]);
         await TaxTestSupport.InputAsync(_h, t, separateRate, first, bonus, 120_000m);
         var firstRun = await TaxTestSupport.CalculateAsync(t, first);
         await LockedBySqlAsync(firstRun);
@@ -444,10 +444,15 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         await LockedBySqlAsync(lastRun);
         await LockedBySqlAsync(bonusRun);
 
-        // After the last month: the first month of another person is reversed and paid again with a higher salary, so its tax is higher too.
+        // After the last month: the first month of two others is reversed and paid again with a higher salary. The one's tax is higher then; the other pays no tax all year, only the taxable income is (re-check, L5).
         await t.Rig.PayAsync(corrected, t.Structure, first.Start, (t.Basic, 160_000m));
-        var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, firstRun, corrected);
-        await ApprovedHeldAsync(await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_officer"), $"/api/hrm/pay-results/{result}/reverse", new { reason = "TEST keyed wrong" }, Ct), await _h.UserAsync(Ct, null, "payroll_manager"));
+        await t.Rig.PayAsync(untaxed, t.Structure, first.Start, (t.Basic, 45_000m));
+        foreach (var person in new[] { corrected, untaxed })
+        {
+            var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, firstRun, person);
+            await ApprovedHeldAsync(await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_officer"), $"/api/hrm/pay-results/{result}/reverse", new { reason = "TEST keyed wrong" }, Ct), await _h.UserAsync(Ct, null, "payroll_manager"));
+        }
+
         var created = await _h.PostAsync(t.Rig.Manager, PayRunRig.Runs, new { payGroupId = t.Rig.Group, payPeriodId = first.Id, kind = "correction" }, Ct);
         Assert.True(created.Status == HttpStatusCode.Created, created.Body);
         var correction = created.Json.GetProperty("id").GetGuid();
@@ -467,12 +472,12 @@ public sealed class ReturnTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(new[] { (steady, 5_000m), (separateRate, 17_000m) }.OrderBy(x => x.Item2),
             list.Json.GetProperty("items").EnumerateArray().Select(i => (i.GetProperty("employmentId").GetGuid(), Money(i.GetProperty("figures"), "taxDeducted"))).OrderBy(x => x.Item2));
 
-        // The two are named with the reason, in both languages, without an amount; the job's log says so too.
+        // The three are named with the reason, in both languages, without an amount; the job's log says so too.
         var withheld = list.Json.GetProperty("withheld").EnumerateArray().ToList();
-        Assert.Equal(new[] { sideBySide, corrected }.Order(), withheld.Select(w => w.GetProperty("employmentId").GetGuid()).Order());
+        Assert.Equal(new[] { sideBySide, corrected, untaxed }.Order(), withheld.Select(w => w.GetProperty("employmentId").GetGuid()).Order());
         Assert.All(withheld, w => Assert.Equal("errors.hrm.return.certificate_tax_differs", w.GetProperty("reason").GetString()));
         Assert.All(withheld, w => Assert.Equal(["employmentId", "employeeNo", "employeeName", "reason"], w.EnumerateObject().Select(p => p.Name)));
-        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from job.run_logs where message like 'errors.hrm.return.certificate_tax_differs: 2 employees%'", Ct));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from job.run_logs where message like 'errors.hrm.return.certificate_tax_differs: 3 employees%'", Ct));
 
         // Asked for alone, or as a new version, it is still not made; a person without the results sees nobody named.
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(officer, Certificates + "/generate", new { companyId = t.Rig.Company, taxYear = t.TaxYear, employmentId = corrected, regenerate = true, reason = "TEST" }, Ct)).Status);
