@@ -64,7 +64,14 @@ public static class SecurityAlertKinds
 /// purpose is that same name, in a table keyed by <c>id</c>. A module registers its own list in the hosts that run jobs. A column left out keeps its values
 /// under the old key version (still readable); the rotation's report names it.
 /// </summary>
-public sealed record FieldKeyColumns(string Module, IReadOnlyList<string> Columns);
+public sealed record FieldKeyColumns(string Module, IReadOnlyList<string> Columns)
+{
+    /// <summary>
+    /// Those of <see cref="Columns"/> whose table refuses a new value in every row (append-only evidence that may only be cleared). The rotation does not try them row by row: it counts them once, after
+    /// every other column, so many such rows never keep it from the values it can seal again (review S1.81b L8, R-2158; additive).
+    /// </summary>
+    public IReadOnlyList<string> NeverChanged { get; init; } = [];
+}
 
 /// <summary>Names of the field-key rotation (S1.74a2, R-1380).</summary>
 public static class FieldKeyRotationNames

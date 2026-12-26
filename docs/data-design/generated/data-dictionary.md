@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 397 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 402 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 25 |
 | customer | doc | 9 |
-| customer | hrm | 253 |
+| customer | hrm | 258 |
 | customer | iam | 32 |
 | customer | itg | 23 |
 | customer | job | 5 |
@@ -2553,6 +2553,89 @@ Indexes:
 - `ix_candidates_national_id_hmac` CREATE INDEX ix_candidates_national_id_hmac ON hrm.candidates USING btree (national_id_hmac)
 - `ix_candidates_phone_hash` CREATE INDEX ix_candidates_phone_hash ON hrm.candidates USING btree (phone_hash)
 
+### hrm.card_statement_lines
+
+One transaction of a corporate card statement and what it was matched to. Requirements: EXP-08. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| statement_id | uuid | no |  | fk hrm.card_statements |
+| employment_id | uuid | yes |  | fk hrm.employments; the cardholder when the statement names one |
+| txn_date | date | no |  |  |
+| amount | numeric(19,4) | no |  |  |
+| currency_code | character(3) | no |  |  |
+| merchant | text | yes |  |  |
+| reference | text | yes |  | the reference the cardholder or issuer put on the transaction (an expense claim number) |
+| match_status | text | no | 'unmatched'::text | default unmatched |
+| match_method | text | yes |  |  |
+| claim_line_id | uuid | yes |  | the expense claim line this transaction was matched to (a plain uuid) |
+| matched_at | timestamp with time zone | yes |  |  |
+| already_reimbursed | boolean | no | false | default false; matched on a statement the company pays after the claim line was paid to the employee or taken by a pay run: listed for finance, never recovered automatically (R-2051) |
+| ignore_reason | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_card_statement_lines_amount` CHECK ((amount <> (0)::numeric))
+- `ck_card_statement_lines_ignored` CHECK (((match_status = 'ignored'::text) = (ignore_reason IS NOT NULL)))
+- `ck_card_statement_lines_match_method` CHECK ((match_method = ANY (ARRAY['reference'::text, 'amount_date'::text, 'manual'::text])))
+- `ck_card_statement_lines_match_status` CHECK ((match_status = ANY (ARRAY['unmatched'::text, 'matched'::text, 'ignored'::text])))
+- `ck_card_statement_lines_matched` CHECK (((match_status = 'matched'::text) = (claim_line_id IS NOT NULL)))
+- `ck_card_statement_lines_method` CHECK (((match_status = 'matched'::text) = (match_method IS NOT NULL)))
+- `ck_card_statement_lines_reimbursed` CHECK (((NOT already_reimbursed) OR (match_status = 'matched'::text)))
+- `fk_card_statement_lines_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_card_statement_lines_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_card_statement_lines_statement_id` FOREIGN KEY (company_id, statement_id) REFERENCES hrm.card_statements(company_id, id)
+- `pk_card_statement_lines` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_card_statement_lines_company_id` CREATE INDEX ix_card_statement_lines_company_id ON hrm.card_statement_lines USING btree (company_id)
+- `ix_card_statement_lines_company_id_employment_id` CREATE INDEX ix_card_statement_lines_company_id_employment_id ON hrm.card_statement_lines USING btree (company_id, employment_id)
+- `ix_card_statement_lines_company_id_statement_id` CREATE INDEX ix_card_statement_lines_company_id_statement_id ON hrm.card_statement_lines USING btree (company_id, statement_id)
+- `ix_card_statement_lines_statement_id` CREATE INDEX ix_card_statement_lines_statement_id ON hrm.card_statement_lines USING btree (statement_id)
+- `uq_card_statement_lines_claim_line_id` CREATE UNIQUE INDEX uq_card_statement_lines_claim_line_id ON hrm.card_statement_lines USING btree (claim_line_id) NULLS NOT DISTINCT WHERE (match_status = 'matched'::text)
+
+### hrm.card_statements
+
+One imported corporate card statement and who pays its issuer. Requirements: EXP-08. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| statement_ref | text | no |  | the issuer's statement reference or the file's own |
+| card_issuer | text | yes |  |  |
+| currency_code | character(3) | no |  | the currency the lines are in unless a line says otherwise |
+| paid_by | text | no |  | who pays the card issuer; stated by finance, no default (R-2051) |
+| period_start | date | yes |  |  |
+| period_end | date | yes |  |  |
+| line_count | integer | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_card_statements_lines` CHECK ((line_count >= 0))
+- `ck_card_statements_paid_by` CHECK ((paid_by = ANY (ARRAY['company'::text, 'employee'::text])))
+- `ck_card_statements_period` CHECK (((period_start IS NULL) OR (period_end IS NULL) OR (period_end >= period_start)))
+- `fk_card_statements_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_card_statements` PRIMARY KEY (id)
+- `uq_card_statements_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `uq_card_statements_company_id_statement_ref` CREATE UNIQUE INDEX uq_card_statements_company_id_statement_ref ON hrm.card_statements USING btree (company_id, lower(statement_ref))
+
 ### hrm.case_actions
 
 A disciplinary action a decided outcome proposes (warning, suspension, termination): a proposal only, which the case owner starts in the existing HR flows or dismisses; nothing is applied by the case (ERL-02, finding 6). Requirements: ERL-02. Source: hrm-relations.yaml.
@@ -4323,6 +4406,7 @@ Requirements: EXP-02, EXP-03. Source: hrm-pay.yaml.
 | decision_reason | text | yes |  | required when the approved amount is less than the amount |
 | decided_by | uuid | yes |  |  |
 | decided_at | timestamp with time zone | yes |  |  |
+| company_paid | boolean | no | false | default false; matched to a transaction of a card statement the company pays: approved, but not reimbursed (S1.75d, R-2051) |
 
 Constraints:
 
@@ -4373,6 +4457,9 @@ Requirements: EXP-02, EXP-05, EXP-06. Source: hrm-pay.yaml.
 | payment_reference | text | yes |  | reference of the payment line, set by the payment return (S1.40a) |
 | payment_line_id | uuid | yes |  | reserved for the payment batch line of S1.40a (no foreign key until that table exists) |
 | payment_run_id | uuid | yes |  | fk hrm.pay_runs; S1.62b: the expense_payment run that pays a claim routed payment_batch (set when the run is made, cleared when it is cancelled before review) |
+| travel_request_id | uuid | yes |  | fk hrm.travel_requests; the approved trip this claim settles (S1.75d, FR-HRM-EXP-04) |
+| company_paid_total | numeric(19,4) | no | 0 | default 0; approved amounts of lines the company paid to the card issuer, not reimbursed (S1.75d, R-2051) |
+| advance_applied_total | numeric(19,4) | no | 0 | default 0; the travel advance set against this claim (S1.75d, R-2052) |
 
 Constraints:
 
@@ -4385,6 +4472,7 @@ Constraints:
 - `fk_expense_claims_pay_input_id` FOREIGN KEY (company_id, pay_input_id) REFERENCES hrm.pay_inputs(company_id, id)
 - `fk_expense_claims_pay_period_id` FOREIGN KEY (company_id, pay_period_id) REFERENCES hrm.pay_periods(company_id, id)
 - `fk_expense_claims_payment_run_id` FOREIGN KEY (company_id, payment_run_id) REFERENCES hrm.pay_runs(company_id, id)
+- `fk_expense_claims_travel_request_id` FOREIGN KEY (company_id, travel_request_id) REFERENCES hrm.travel_requests(company_id, id)
 - `fk_expense_claims_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
 - `pk_expense_claims` PRIMARY KEY (id)
 - `uq_expense_claims_company_id_claim_no` UNIQUE (company_id, claim_no)
@@ -4397,10 +4485,12 @@ Indexes:
 - `ix_expense_claims_company_id_pay_input_id` CREATE INDEX ix_expense_claims_company_id_pay_input_id ON hrm.expense_claims USING btree (company_id, pay_input_id)
 - `ix_expense_claims_company_id_pay_period_id` CREATE INDEX ix_expense_claims_company_id_pay_period_id ON hrm.expense_claims USING btree (company_id, pay_period_id)
 - `ix_expense_claims_company_id_payment_run_id` CREATE INDEX ix_expense_claims_company_id_payment_run_id ON hrm.expense_claims USING btree (company_id, payment_run_id)
+- `ix_expense_claims_company_id_travel_request_id` CREATE INDEX ix_expense_claims_company_id_travel_request_id ON hrm.expense_claims USING btree (company_id, travel_request_id)
 - `ix_expense_claims_company_id_workflow_instance_id` CREATE INDEX ix_expense_claims_company_id_workflow_instance_id ON hrm.expense_claims USING btree (company_id, workflow_instance_id)
 
 Triggers:
 
+- `tg_expense_claims_payable` CREATE TRIGGER tg_expense_claims_payable BEFORE INSERT OR UPDATE ON hrm.expense_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_expense_claims_payable()
 - `tg_expense_claims_payment_run` CREATE TRIGGER tg_expense_claims_payment_run BEFORE INSERT OR UPDATE ON hrm.expense_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_expense_claims_payment_run()
 
 ### hrm.expiry_reminders
@@ -11997,6 +12087,136 @@ Indexes:
 - `ix_training_requirements_company_id_learning_record_id` CREATE INDEX ix_training_requirements_company_id_learning_record_id ON hrm.training_requirements USING btree (company_id, learning_record_id)
 - `ix_training_requirements_company_id_rule_id` CREATE INDEX ix_training_requirements_company_id_rule_id ON hrm.training_requirements USING btree (company_id, rule_id)
 
+### hrm.travel_advance_entries
+
+Ledger of a travel advance (paid out, applied to the trip's claim, returned, written off in a final settlement); the open balance is paid less all the others. Requirements: EXP-04. Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| request_id | uuid | no |  | fk hrm.travel_requests |
+| kind | text | no |  |  |
+| amount | numeric(19,4) | no |  | always above zero; the kind gives the direction |
+| entry_date | date | no |  |  |
+| reference | text | yes |  | payment or receipt reference of a payout or a return, or the settlement item of a write-off |
+| claim_id | uuid | yes |  | fk hrm.expense_claims; the claim an applied amount was set against |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_travel_advance_entries_amount` CHECK ((amount > (0)::numeric))
+- `ck_travel_advance_entries_claim` CHECK (((kind = 'applied'::text) = (claim_id IS NOT NULL)))
+- `ck_travel_advance_entries_kind` CHECK ((kind = ANY (ARRAY['paid'::text, 'applied'::text, 'returned'::text, 'written_off'::text])))
+- `ck_travel_advance_entries_reference` CHECK (((kind = 'applied'::text) = (reference IS NULL)))
+- `fk_travel_advance_entries_claim_id` FOREIGN KEY (company_id, claim_id) REFERENCES hrm.expense_claims(company_id, id)
+- `fk_travel_advance_entries_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_travel_advance_entries_request_id` FOREIGN KEY (company_id, request_id) REFERENCES hrm.travel_requests(company_id, id)
+- `pk_travel_advance_entries` PRIMARY KEY (id)
+
+Indexes:
+
+- `ix_travel_advance_entries_company_id` CREATE INDEX ix_travel_advance_entries_company_id ON hrm.travel_advance_entries USING btree (company_id)
+- `ix_travel_advance_entries_company_id_claim_id` CREATE INDEX ix_travel_advance_entries_company_id_claim_id ON hrm.travel_advance_entries USING btree (company_id, claim_id)
+- `ix_travel_advance_entries_company_id_request_id` CREATE INDEX ix_travel_advance_entries_company_id_request_id ON hrm.travel_advance_entries USING btree (company_id, request_id)
+- `ix_travel_advance_entries_request_id_entry_date` CREATE INDEX ix_travel_advance_entries_request_id_entry_date ON hrm.travel_advance_entries USING btree (request_id, entry_date)
+- `uq_travel_advance_entries_claim_id` CREATE UNIQUE INDEX uq_travel_advance_entries_claim_id ON hrm.travel_advance_entries USING btree (claim_id) NULLS NOT DISTINCT WHERE (kind = 'applied'::text)
+
+Triggers:
+
+- `tg_travel_advance_entries_append_only` CREATE TRIGGER tg_travel_advance_entries_append_only BEFORE DELETE OR UPDATE ON hrm.travel_advance_entries FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_travel_advance_entries_balance` CREATE TRIGGER tg_travel_advance_entries_balance BEFORE INSERT OR DELETE OR UPDATE ON hrm.travel_advance_entries FOR EACH ROW EXECUTE FUNCTION hrm.tg_travel_advance_entries_balance()
+- `tg_travel_advance_entries_no_truncate` CREATE TRIGGER tg_travel_advance_entries_no_truncate BEFORE TRUNCATE ON hrm.travel_advance_entries FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.travel_request_legs
+
+The itinerary of a travel request, one row per leg. Requirements: EXP-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| request_id | uuid | no |  | fk hrm.travel_requests |
+| seq | integer | no |  |  |
+| from_place | text | no |  |  |
+| to_place | text | no |  |  |
+| travel_on | date | no |  |  |
+| mode | text | no |  |  |
+| notes | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_travel_request_legs_mode` CHECK ((mode = ANY (ARRAY['air'::text, 'rail'::text, 'road'::text, 'sea'::text, 'other'::text])))
+- `ck_travel_request_legs_seq` CHECK ((seq >= 1))
+- `fk_travel_request_legs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_travel_request_legs_request_id` FOREIGN KEY (company_id, request_id) REFERENCES hrm.travel_requests(company_id, id)
+- `pk_travel_request_legs` PRIMARY KEY (id)
+- `uq_travel_request_legs_request_id_seq` UNIQUE (request_id, seq)
+
+Indexes:
+
+- `ix_travel_request_legs_company_id` CREATE INDEX ix_travel_request_legs_company_id ON hrm.travel_request_legs USING btree (company_id)
+- `ix_travel_request_legs_company_id_request_id` CREATE INDEX ix_travel_request_legs_company_id_request_id ON hrm.travel_request_legs USING btree (company_id, request_id)
+
+### hrm.travel_requests
+
+An employee's request to travel: purpose, dates, estimate and the advance asked for and approved. Requirements: EXP-04. Source: hrm-pay.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| request_no | text | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| purpose | text | no |  |  |
+| start_date | date | no |  |  |
+| end_date | date | no |  |  |
+| currency_code | character(3) | no |  | the claim currency of the employee when the request is made (the pay group's) |
+| estimated_cost | numeric(19,4) | no |  |  |
+| advance_requested | numeric(19,4) | yes |  | null or above zero: an advance is asked for and the route adds finance |
+| advance_approved | numeric(19,4) | yes |  | what the approvers allow, at most what was asked for; set when the request is approved |
+| submitted_at | timestamp with time zone | yes |  |  |
+| approved_at | timestamp with time zone | yes |  | when the route approved it: no payout or return is dated before that day |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances |
+| closed_at | timestamp with time zone | yes |  |  |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_travel_requests_advance` CHECK (((advance_requested IS NULL) OR ((advance_requested > (0)::numeric) AND (advance_requested <= estimated_cost))))
+- `ck_travel_requests_approved` CHECK (((advance_approved IS NULL) OR ((advance_requested IS NOT NULL) AND (advance_approved >= (0)::numeric) AND (advance_approved <= advance_requested))))
+- `ck_travel_requests_closed` CHECK (((status = 'closed'::text) = (closed_at IS NOT NULL)))
+- `ck_travel_requests_dates` CHECK ((end_date >= start_date))
+- `ck_travel_requests_estimate` CHECK ((estimated_cost >= (0)::numeric))
+- `ck_travel_requests_status` CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text, 'approved'::text, 'rejected'::text, 'cancelled'::text, 'closed'::text])))
+- `fk_travel_requests_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_travel_requests_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_travel_requests_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_travel_requests` PRIMARY KEY (id)
+- `uq_travel_requests_company_id_id` UNIQUE (company_id, id)
+- `uq_travel_requests_company_id_request_no` UNIQUE (company_id, request_no)
+
+Indexes:
+
+- `ix_travel_requests_company_id_employment_id` CREATE INDEX ix_travel_requests_company_id_employment_id ON hrm.travel_requests USING btree (company_id, employment_id)
+- `ix_travel_requests_company_id_workflow_instance_id` CREATE INDEX ix_travel_requests_company_id_workflow_instance_id ON hrm.travel_requests USING btree (company_id, workflow_instance_id)
+- `ix_travel_requests_employment_id_start_date` CREATE INDEX ix_travel_requests_employment_id_start_date ON hrm.travel_requests USING btree (employment_id, start_date)
+
+Triggers:
+
+- `tg_travel_requests_rules` CREATE TRIGGER tg_travel_requests_rules BEFORE DELETE OR UPDATE ON hrm.travel_requests FOR EACH ROW EXECUTE FUNCTION hrm.tg_travel_requests_rules()
+
 ### hrm.unmapped_punches
 
 Device punches whose user number maps to no employment yet, kept until mapped or discarded (ATT-03). Requirements: ATT-03. Source: hrm-time.yaml.
@@ -15354,6 +15574,7 @@ Constraints:
 - `hrm.tg_employment_assignments_cost_allocation_sum` 
 - `hrm.tg_employment_assignments_manager_cycle` 
 - `hrm.tg_employment_events_fixed` 
+- `hrm.tg_expense_claims_payable` 
 - `hrm.tg_expense_claims_payment_run` 
 - `hrm.tg_field_journeys_rules` 
 - `hrm.tg_final_settlement_items_frozen` 
@@ -15441,6 +15662,8 @@ Constraints:
 - `hrm.tg_trail_points_rules` 
 - `hrm.tg_trail_policies_frozen` 
 - `hrm.tg_trail_sessions_rules` 
+- `hrm.tg_travel_advance_entries_balance` 
+- `hrm.tg_travel_requests_rules` 
 - `hrm.todo_nominations_shares_sum_to_one` Pending rule for hrm.nominations, owned by S1.20: deferred: shares per (person_id, scheme) on any date sum to 1
 - `hrm.todo_provident_fund_accounts_transfer` Pending rule for hrm.provident_fund_accounts, owned by S1.44: On intra-group transfer the old account closes with a transfer entry and the new account opens with the balance (employment_events.carry_over).
 - `iam.tg_refuse_change` 

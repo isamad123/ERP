@@ -350,4 +350,19 @@ public sealed class TaxUnitTests
             refundAtTrueUp = false,
             irregularPayments = new { kinds = Array.Empty<object>(), arrearsOfEarlierYear = new { treatment = "in_month" } },
         });
+
+    /// <summary>S1.83b (R-2129): what the lock compares: the money of the tax year to date, not how it was listed; a component without a flag is in no tax base.</summary>
+    [Fact]
+    public void FR_HRM_CPL_05_S183b_two_year_to_date_readings_are_the_same_when_the_flagged_money_is_the_same()
+    {
+        string[] taxable = ["taxable"];
+        string[] tax = ["statutory", "income_tax"];
+        TaxYearToDateLine[] one = [new("earning", taxable, 100m), new("deduction", tax, 10m)];
+        Assert.True(TaxYearToDate.Same(one, [new("deduction", ["income_tax", "statutory"], 10m), new("earning", taxable, 60m), new("earning", taxable, 40m) { RelatesTo = 2025 }]));
+        Assert.True(TaxYearToDate.Same(one, [.. one, new("reimbursement", [], 500m), new("earning", ["other"], 5m), new("earning", ["other"], -5m)])); // an expense paid back; lines that add up to nothing
+        Assert.False(TaxYearToDate.Same(one, [.. one, new("earning", taxable, 120m, "test_bonus")])); // a bonus run locked since
+        Assert.False(TaxYearToDate.Same(one, [one[0]]));
+        Assert.False(TaxYearToDate.Same(one, [new("earning", taxable, 100m, null, false, true), one[1]])); // arrears are another kind of money
+        Assert.True(TaxYearToDate.Same([], []));
+    }
 }

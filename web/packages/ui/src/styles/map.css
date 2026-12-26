@@ -66,6 +66,17 @@
   stroke: none;
 }
 
+.erp-map-line polyline {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.erp-map-line circle {
+  fill: var(--color-primary);
+}
+
 .erp-map-marker circle {
   fill: var(--color-info);
   stroke: var(--color-bg);

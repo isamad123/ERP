@@ -182,15 +182,15 @@ internal sealed class SettlementRig
         Assert.True(set.Status == HttpStatusCode.OK, set.Body);
     }
 
-    /// <summary>TEST ONLY <c>gratuity</c> policy (fictional): from 12 months, whole years, one TEST wage per year, no cap; or one that grants none.</summary>
-    public async Task GratuityPolicyAsync(bool grantsNone = false)
+    /// <summary>TEST ONLY <c>gratuity</c> policy (fictional): from 12 months, whole years, one TEST wage per year, no cap; or one that grants none, or nothing to the leaving kinds given.</summary>
+    public async Task GratuityPolicyAsync(bool grantsNone = false, params string[] excludedKinds)
     {
         var from = Today.AddYears(-10);
         object parameters = grantsNone
             ? new { entitlement = new { method = "none" } }
             : new
             {
-                entitlement = new { method = "service", minimumServiceMonths = 12, excludedSeparationKinds = Array.Empty<string>() },
+                entitlement = new { method = "service", minimumServiceMonths = 12, excludedSeparationKinds = excludedKinds },
                 service = new { partYear = "whole_years" },
                 wage = new { source = "compensation", include = new[] { "test_gratuity_wage" } },
                 amount = new { method = "formula", formula = "$wage" },
@@ -313,6 +313,32 @@ internal sealed class SettlementRig
         Assert.Equal("calculated", await _h.ScalarAsync<string>("select status from hrm.pay_runs where id = $1", Ct, run));
     }
 
+    /// <summary>The regular run of a month calculated by the real job, then finalized by SQL as the lock leaves it (what the liability accrual asks of a period); the period's id.</summary>
+    public async Task<Guid> RegularMonthAsync(DateOnly start)
+    {
+        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, O.PayGroup, start);
+        var created = await _h.PostAsync(Hr, "/api/hrm/pay-runs", new { payGroupId = O.PayGroup, payPeriodId = period }, Ct);
+        Assert.True(created.Status == HttpStatusCode.Created, created.Body);
+        var run = created.Json.GetProperty("id").GetGuid();
+        await CalculateRunAsync(run);
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'locked', 'at', now(), 'by', created_by)) where id = $1", Ct, run);
+        await _h.ExecAsync("update hrm.pay_run_employees set run_status = 'locked' where pay_run_id = $1 and status <> 'excluded'", Ct, run);
+        return period;
+    }
+
+    /// <summary>The liabilities of a period set aside through the API (S1.44b).</summary>
+    public async Task AccrueAsync(Guid period)
+    {
+        var done = await _h.PostAsync(Hr, "/api/hrm/liabilities/accrue", new { payPeriodId = period }, Ct);
+        Assert.True(done.Status == HttpStatusCode.OK, done.Body);
+    }
+
+    /// <summary>An employee's rows of a kind as "movement:balance:currency", oldest first.</summary>
+    public Task<string> LiabilityAsync(Guid employment, string kind) => _h.ScalarAsync<string>("""
+        select coalesce(string_agg(a.movement::numeric(19,0) || ':' || a.balance::numeric(19,0) || ':' || trim(a.currency_code), ',' order by p.end_date, a.seq), '')
+        from hrm.liability_accruals a join hrm.pay_periods p on p.id = a.pay_period_id where a.employment_id = $1 and a.kind = $2
+        """, Ct, employment, kind);
+
     /// <summary>The settlement's run calculated again with fresh snapshots (the answer is returned; the jobs run only when it was accepted).</summary>
     public async Task<Answer> RecalculateRunAsync(Guid run)
     {
@@ -337,7 +363,7 @@ internal sealed class SettlementRig
         var decided = await DecideAsync("hrm.pay_run", run, runApprover);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
         var live = await _h.PostAsync(Admin, "/api/cfg/readiness/hrm/go-live", new { companyId = Company }, Ct);
-        Assert.True(live.Status == HttpStatusCode.OK, live.Body);
+        Assert.True(live.Status == HttpStatusCode.OK || live.Body.Contains("errors.setup.already_live", StringComparison.Ordinal), live.Body); // live since the company's first lock
         return await _h.PostAsync(Hr, $"/api/hrm/pay-runs/{run}/lock", null, Ct);
     }
 

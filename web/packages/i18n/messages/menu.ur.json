@@ -99,6 +99,8 @@
   "nav.publications": "پالیسی کی اشاعتیں",
   "nav.expenses": "اخراجات کے دعوے",
   "nav.expenseFinance": "اخراجات کی ادائیگیاں",
+  "nav.trips": "سفر کی درخواستیں",
+  "nav.cardStatements": "کارڈ کے گوشوارے",
   "nav.expenseCategories": "اخراجات کے زمرے",
   "nav.exchangeRates": "شرحِ تبادلہ",
   "nav.learningCatalogue": "کورسز کی فہرست",
@@ -179,5 +181,7 @@
   "nav.keys": "خفیہ کاری اور کلیدیں",
   "nav.scheduledReports": "طے شدہ رپورٹیں",
   "nav.portableExport": "تمام ڈیٹا کی نقل",
-  "nav.fileExchanges": "فائلوں کا تبادلہ"
+  "nav.fileExchanges": "فائلوں کا تبادلہ",
+  "nav.trails": "کام کے راستے",
+  "nav.myTrails": "میرا کام کا راستہ"
 }

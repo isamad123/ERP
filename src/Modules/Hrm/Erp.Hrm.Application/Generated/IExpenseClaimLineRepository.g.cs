@@ -62,6 +62,7 @@ public static class ExpenseClaimLineAccess
         new("decision_reason", "DecisionReason", null),
         new("decided_by", "DecidedBy", null),
         new("decided_at", "DecidedAt", null),
+        new("company_paid", "CompanyPaid", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

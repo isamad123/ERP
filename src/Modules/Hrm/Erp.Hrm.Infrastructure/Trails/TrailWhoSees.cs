@@ -36,14 +36,17 @@ internal sealed class TrailWhoSees(IRoleDirectory roles)
 
     public static JsonDocument Json(IReadOnlyList<TrailViewer> viewers) => JsonSerializer.SerializeToDocument(viewers, JsonSerializerOptions.Web);
 
-    /// <summary>The refusal of lines that name a role that is not there or one that never sees a trail (CR-199 section 4), by field.</summary>
-    public async Task<IReadOnlyDictionary<string, string[]>> ProblemsAsync(IReadOnlyList<TrailViewer> viewers, CancellationToken ct)
+    /// <summary>
+    /// The refusal of lines that name a role that is not there or one that never sees a trail (CR-199 section 4), by field: <paramref name="written"/> are the role codes in the order the lines
+    /// were written, so a message points at its own line.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string[]>> ProblemsAsync(IReadOnlyList<string> written, CancellationToken ct)
     {
-        var known = (await roles.FindAsync([.. viewers.Select(v => v.Role)], ct).ConfigureAwait(false)).ToDictionary(r => r.Code, StringComparer.Ordinal);
+        var known = (await roles.FindAsync(written, ct).ConfigureAwait(false)).ToDictionary(r => r.Code, StringComparer.Ordinal);
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        for (var i = 0; i < viewers.Count; i++)
+        for (var i = 0; i < written.Count; i++)
         {
-            var role = known.GetValueOrDefault(viewers[i].Role);
+            var role = known.GetValueOrDefault(written[i]);
             if (role is null || TrailViewerRules.IsBarred(role.Code, role.BaselineCode))
             {
                 errors[$"viewers[{i}]"] = [role is null ? TrailErrors.ViewerRoleUnknown : TrailErrors.ViewerRoleBarred];

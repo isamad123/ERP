@@ -99,6 +99,8 @@
   "nav.publications": "Policy publications",
   "nav.expenses": "Expense claims",
   "nav.expenseFinance": "Expense payments",
+  "nav.trips": "Travel requests",
+  "nav.cardStatements": "Card statements",
   "nav.expenseCategories": "Expense categories",
   "nav.exchangeRates": "Exchange rates",
   "nav.learningCatalogue": "Course catalogue",
@@ -179,5 +181,7 @@
   "nav.keys": "Encryption and keys",
   "nav.scheduledReports": "Scheduled reports",
   "nav.portableExport": "Copy of all data",
-  "nav.fileExchanges": "File exchange"
+  "nav.fileExchanges": "File exchange",
+  "nav.trails": "Work trails",
+  "nav.myTrails": "My work trail"
 }

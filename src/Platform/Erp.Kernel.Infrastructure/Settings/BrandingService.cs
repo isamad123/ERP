@@ -36,7 +36,7 @@ public sealed class BrandingService(ISettings settings, ITenantConnectionProvide
         var accent = (await TextAsync(BrandingKeys.AccentColour, cancellationToken).ConfigureAwait(false)).Trim();
         var text = (await TextAsync(BrandingKeys.AccentTextColour, cancellationToken).ConfigureAwait(false)).Trim();
         return Erp.Kernel.Application.Settings.BrandingColours.IsColour(accent) && Erp.Kernel.Application.Settings.BrandingColours.IsColour(text)
-            && Erp.Kernel.Application.Settings.BrandingColours.Problem(accent, text) is null
+            && Erp.Kernel.Application.Settings.BrandingColours.Problem(accent, text, Erp.Kernel.Application.Settings.BrandingColours.CardSurface) is null
             ? new BrandingColoursPair(accent, text)
             : null;
     }

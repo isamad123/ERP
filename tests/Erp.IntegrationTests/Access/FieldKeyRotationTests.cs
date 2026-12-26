@@ -64,6 +64,8 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
             drop trigger if exists tg_test_locked_draft on cfg.form_drafts;
             create trigger tg_test_locked_draft before update on cfg.form_drafts for each row execute function cfg.tg_test_locked_draft();
             """, Ct);
+        // R-2158: evidence whose table refuses every new value: rows of each column the modules name as never changed.
+        var evidence = await EvidenceAsync(h);
         Assert.All((await VersionsAsync(h)).Values, v => Assert.Equal(1, v));
 
         // Only a holder of iam.keys.rotate asks, with a reason; the request waits for a second person and the asker cannot approve it (FR-XM-32).
@@ -87,13 +89,25 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
             values (gen_random_uuid(), 'server-2:own-secrets', 1, 1, now(), now(), $1, now(), $1)
             """, Ct, maker);
         var rig = await JobRig.ForExistingAsync(fx, h.Code, new TestClock(), Ct);
-        var stops = 1; // review M6: the worker stops once after the first re-encrypted chunk; the retry resumes from the checkpoint
+        // Review M6: the worker stops after the first re-encrypted chunk, and (review S1.81b-r1 L4) again after the first counted column, where the order of a rotation differs from the
+        // order by name; each time the retry resumes from the checkpoint.
+        var firstCounted = FieldKeyRotationJob.Order(Lists(), null).Count - Lists().Sum(l => l.NeverChanged.Count);
+        var (stopFirst, stopCounted) = (true, true);
+        var steps = new System.Collections.Concurrent.ConcurrentBag<int>(); // the column of every committed step: one per row here, one in all for a counted column
+        Task StepAsync(int column)
+        {
+            steps.Add(column);
+            var stop = (stopFirst, stopCounted && column == firstCounted);
+            (stopFirst, stopCounted) = (false, stopCounted && column != firstCounted);
+            return stop == (false, false) ? Task.CompletedTask : throw new InvalidOperationException("worker stopped");
+        }
+
         void OnPremises(IServiceCollection s)
         {
             s.RemoveAll<ControlPlaneOptions>();
             s.AddSingleton(new ControlPlaneOptions { ConnectionString = fx.WorkerControlPlane, DeploymentMode = DeploymentModes.OnPrem, Trust = trust });
             s.AddSingleton(new FieldKeyRotationOptions(TimeSpan.Zero, TimeSpan.FromMinutes(3), ChunkRows: 1,
-                AfterChunk: (_, _) => stops-- > 0 ? throw new InvalidOperationException("worker stopped") : Task.CompletedTask));
+                AfterChunk: (column, _) => StepAsync(column)));
         }
 
         var worker = rig.Worker(extra: OnPremises);
@@ -106,6 +120,8 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         Assert.All((await VersionsAsync(h)).Values, v => Assert.Equal(1, v));
 
         // The second server gets the shared secrets and acknowledges; the retry resumes (no third version), switches, and the worker stops after one chunk.
+        // (The attempt that only waited is taken off the count: the job allows three, and this test stops it twice more.)
+        await h.ExecAsync("update job.runs set attempt = 0 where id = $1", Ct, run);
         await h.ExecAsync("update iam.field_key_hosts set readable_max = 2, key_version = 2, seen_at = now() where host_id = 'server-2:own-secrets'", Ct);
         rig.Clock.Advance(TimeSpan.FromSeconds(61));
         await rig.RunUntilIdleAsync(worker, Ct);
@@ -114,7 +130,13 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         // One row handled (re-encrypted, or left and counted: the harness's customer also holds other tests' values, so the first row may be one the job must leave).
         Assert.Equal(1L, await HandledSoFarAsync(h, run));
 
-        // The last attempt resumes after that row: every value is re-encrypted once.
+        // The next attempt resumes after that row, goes through every column that can change, counts the first of the others and stops there.
+        rig.Clock.Advance(TimeSpan.FromSeconds(301));
+        await rig.RunUntilIdleAsync(worker, Ct);
+        Assert.Equal("queued", await rig.StatusAsync(run, Ct));
+        Assert.Equal((firstCounted, false), (steps.Max(), stopCounted));
+
+        // The last attempt goes on with the next counted column, in the order the rotation began with: every value is handled once.
         rig.Clock.Advance(TimeSpan.FromSeconds(301));
         await rig.RunUntilIdleAsync(worker, Ct);
         Assert.Equal("succeeded", await rig.StatusAsync(run, Ct));
@@ -125,14 +147,21 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
         Assert.Equal(2, versions[drafts[1]]);
         Assert.Equal(1, versions[drafts[2]]); // its table refused the change: kept, readable with version 1
         Assert.Equal(1, versions[broken]);    // never a valid seal: kept as it was
-        Assert.Equal(await VersionTwoValuesAsync(h), await ReencryptedSoFarAsync(h, run)); // counted once each: every version-2 value now is one the job re-encrypted
+
+        // R-2158: the evidence was counted in one step a column, never tried row by row, and only after every other column. What the report says was left is exactly what is left: a rotation
+        // that lost its order at the second stop would have counted a column twice or not at all.
+        var order = FieldKeyRotationJob.Order(Lists(), null);
+        Assert.Equal(Lists().SelectMany(l => l.NeverChanged).Order(StringComparer.Ordinal), order.Skip(firstCounted));
+        Assert.All(Enumerable.Range(firstCounted, order.Count - firstCounted), i => Assert.Equal(1, steps.Count(s => s == i)));
+        Assert.Equal(await ValuesAsync(h, 1), await HandledSoFarAsync(h, run) - await ReencryptedSoFarAsync(h, run));
+        Assert.Equal(await ValuesAsync(h, 2), await ReencryptedSoFarAsync(h, run)); // counted once each: every version-2 value now is one the job re-encrypted
 
         page = await h.GetAsync(maker, "/api/iam/keys", Ct);
         var rotation = page.Json.GetProperty("fieldKeyRotation");
         Assert.Equal(("approved", "succeeded", 100m), (rotation.GetProperty("requestStatus").GetString(), rotation.GetProperty("jobStatus").GetString(), rotation.GetProperty("progressPct").GetDecimal()));
         Assert.Equal((1, 2), (rotation.GetProperty("fromVersion").GetInt32(), rotation.GetProperty("toVersion").GetInt32()));
         Assert.True(rotation.GetProperty("reencrypted").GetInt64() >= 2);
-        Assert.True(rotation.GetProperty("keptLocked").GetInt64() >= 1);
+        Assert.True(rotation.GetProperty("keptLocked").GetInt64() >= 1 + evidence);
         Assert.True(rotation.GetProperty("keptUnreadable").GetInt64() >= 1);
         Assert.Equal("v2", page.Json.GetProperty("keys").EnumerateArray().Single(k => k.GetProperty("purpose").GetString() == "field_values").GetProperty("version").GetString());
         Assert.Equal(1L, await h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = $1", Ct, FieldKeyRotationNames.Finished));
@@ -160,6 +189,94 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
 
         Assert.Equal(2, (await TenantFieldKeys.IndexAsync(fx.Secrets, h.Code, Ct)).Current);
         await h.ExecAsync("drop trigger if exists tg_test_locked_draft on cfg.form_drafts; drop function if exists cfg.tg_test_locked_draft();", Ct);
+    }
+
+    private static List<FieldKeyColumns> Lists() =>
+        [Erp.Kernel.Infrastructure.Jobs.KernelJobs.FieldKeyColumns, .. new ServiceCollection().AddHrmAccess().Select(d => d.ImplementationInstance).OfType<FieldKeyColumns>()];
+
+    /// <summary>Rows of every column that is said never to change, with a value under version 1; each table is asked to take a new one and refuses. How many there are.</summary>
+    private static async Task<long> EvidenceAsync(AccessHarness h)
+    {
+        var company = await h.CompanyAsync(Ct);
+        var value = new byte[60];
+        (value[0], value[1]) = (1, 1);
+        var opened = h.Clock.UtcNow.AddHours(-3);
+        var session = (await h.RowAsync("hrm.trail_sessions", company, new Dictionary<string, object?>
+        {
+            ["session_date"] = DateOnly.FromDateTime(opened.UtcDateTime), ["opened_at"] = opened, ["must_close_at"] = opened.AddHours(9), ["must_close_reason"] = "shift_end", ["closed_at"] = null, ["close_reason"] = null,
+            ["forgotten"] = false, ["points_count"] = 3, ["refused_count"] = 0,
+        }, Ct))["id"];
+        await h.ExecAsync("""
+            insert into hrm.trail_points (id, company_id, session_id, employment_id, session_date, captured_at, received_at, position, accuracy_m, mock_reported, device_risk, retention_until, created_at, created_by)
+            select gen_random_uuid(), company_id, id, employment_id, session_date, opened_at + g * interval '10 minutes', now(), $2, 5, false, false, session_date + 30, now(), created_by
+            from hrm.trail_sessions, generate_series(1, 3) g where id = $1
+            """, Ct, session, value);
+        await h.RowAsync("hrm.payment_lines", company, new Dictionary<string, object?> { ["account_number"] = value, ["iban"] = value }, Ct);
+        await h.RowAsync("hrm.geo_fences", company, new Dictionary<string, object?> { ["geometry"] = value }, Ct);
+        await h.RowAsync("hrm.location_evidence", company, new Dictionary<string, object?> { ["position"] = value, ["retention_until"] = new DateOnly(2090, 1, 1), ["purged_at"] = null, ["purge_reason"] = null }, Ct);
+        var rows = 0L;
+        foreach (var column in Lists().SelectMany(l => l.NeverChanged))
+        {
+            var (table, name) = (column[..column.LastIndexOf('.')], column[(column.LastIndexOf('.') + 1)..]);
+            var here = await h.ScalarAsync<long>($"select count(*) from {table} where {name} is not null", Ct);
+            Assert.True(here > 0, column + " has no row to ask");
+            rows += here;
+            await Assert.ThrowsAsync<Npgsql.PostgresException>(() => h.ExecAsync($"update {table} set {name} = set_byte({name}, 1, 2) where {name} is not null", Ct));
+        }
+
+        return rows;
+    }
+
+    [Fact]
+    public async Task FR_ADM_SEC_04_R_2158_a_count_may_take_longer_than_the_customer_connection_allows_a_statement()
+    {
+        // Review S1.81b-r1 L1: the server's own limit, which every customer connection carries, here half a second instead of thirty.
+        var h = await AccessHarness.ForTenantAsync(fx, "fkt");
+        await EvidenceAsync(h);
+        await using var owner = await h.OwnerAsync(ct: Ct);
+        await using var limited = Npgsql.NpgsqlDataSource.Create(new Npgsql.NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = owner.Database, Options = "-c statement_timeout=500", Pooling = false });
+        const string Table = "\"hrm\".\"trail_points\"";
+        await using var hold = await owner.BeginTransactionAsync(Ct);
+        await using (var take = new Npgsql.NpgsqlCommand($"lock table {Table} in access exclusive mode", owner, hold))
+        {
+            await take.ExecuteNonQueryAsync(Ct);
+        }
+
+        var count = FieldKeyRotationJob.CountAsync(new Limited(limited), (Table, "\"position\""), 2, Ct);
+        await using (var watch = await h.OwnerAsync(ct: Ct))
+        {
+            await using var waiting = new Npgsql.NpgsqlCommand("select count(*) from pg_locks where not granted and relation = 'hrm.trail_points'::regclass", watch);
+            while ((long)(await waiting.ExecuteScalarAsync(Ct))! == 0)
+            {
+                Assert.False(count.IsCompleted, "the count did not wait for the table");
+                await Task.Delay(20, Ct);
+            }
+        }
+
+        // An ordinary statement that begins to wait after the count is stopped by the server's limit; the count, which has waited longer, is not.
+        await using (var plain = limited.CreateCommand($"select count(*) from {Table}"))
+        {
+            Assert.Equal("57014", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => plain.ExecuteScalarAsync(Ct))).SqlState);
+        }
+
+        Assert.False(count.IsCompleted);
+        await hold.RollbackAsync(Ct);
+        Assert.Equal(await h.ScalarAsync<long>("select count(*) from hrm.trail_points where get_byte(position, 1) = 1", Ct), await count);
+    }
+
+    /// <summary>A customer connection with its own limits.</summary>
+    private sealed class Limited(System.Data.Common.DbDataSource source) : Erp.BuildingBlocks.Application.Tenancy.ITenantConnectionProvider
+    {
+        public System.Data.Common.DbDataSource DataSource => source;
+    }
+
+    [Fact]
+    public void FR_ADM_SEC_04_R_2158_a_rotation_that_has_begun_keeps_its_order_and_a_new_column_comes_after_it()
+    {
+        FieldKeyColumns[] lists = [new("a", ["t.b.x", "t.a.x"]) { NeverChanged = ["t.a.x"] }, new("b", ["t.c.x"])];
+        Assert.Equal(["t.b.x", "t.c.x", "t.a.x"], FieldKeyRotationJob.Order(lists, null));
+        Assert.Equal(["t.a.x", "t.b.x", "t.c.x"], FieldKeyRotationJob.Order(lists, new FieldKeyRotationJob.RotationState { Column = 1 })); // begun before R-2158: by name
+        Assert.Equal(["t.c.x", "t.b.x", "t.a.x"], FieldKeyRotationJob.Order(lists, new FieldKeyRotationJob.RotationState { Column = 1, Columns = ["t.c.x", "t.b.x"] }));
     }
 
     [Fact]
@@ -202,17 +319,16 @@ public sealed class FieldKeyRotationTests(TenancyFixture fx)
     private static async Task<long> ReencryptedSoFarAsync(AccessHarness h, Guid run) =>
         long.Parse((await h.ScalarAsync<string>("select checkpoint ->> 'Reencrypted' from job.runs where id = $1", Ct, run))!, System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>Values of version 2 in every column a rotation covers (kernel and HR lists), before anything new is written.</summary>
-    private static async Task<long> VersionTwoValuesAsync(AccessHarness h)
+    /// <summary>Values of a version in every column a rotation covers (kernel and HR lists), before anything new is written.</summary>
+    private static async Task<long> ValuesAsync(AccessHarness h, int version)
     {
-        var columns = Erp.Kernel.Infrastructure.Jobs.KernelJobs.FieldKeyColumns.Columns
-            .Concat(new ServiceCollection().AddHrmAccess().Select(d => d.ImplementationInstance).OfType<FieldKeyColumns>().SelectMany(c => c.Columns));
+        var columns = Lists().SelectMany(c => c.Columns);
         long total = 0;
         foreach (var parts in columns.Select(c => c.Split('.')))
         {
             if (await h.ScalarAsync<bool>("select exists (select 1 from information_schema.columns where table_schema = $1 and table_name = $2 and column_name = $3)", Ct, parts[0], parts[1], parts[2]))
             {
-                total += await h.ScalarAsync<long>($"select count(*) from \"{parts[0]}\".\"{parts[1]}\" where length(\"{parts[2]}\") >= 30 and get_byte(\"{parts[2]}\", 0) = 1 and get_byte(\"{parts[2]}\", 1) = 2", Ct);
+                total += await h.ScalarAsync<long>($"select count(*) from \"{parts[0]}\".\"{parts[1]}\" where length(\"{parts[2]}\") >= 30 and get_byte(\"{parts[2]}\", 0) = 1 and get_byte(\"{parts[2]}\", 1) = $1", Ct, version);
             }
         }
 

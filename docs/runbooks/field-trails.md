@@ -1,24 +1,24 @@
-# Work-time trails: for HR and administrators (S1.81b, CR-199 Part B)
+# Work-time trails: for HR and administrators (S1.81b and S1.81d, CR-199 Part B)
 
 A trail is the way a chosen person took during work, from their check-in on their phone to their check-out. It is off everywhere until all steps below are done. **Do not start without your counsel's written view.**
 
 ## Switching on
-| Step | Who | Where (API until the web pages of part B3) |
+| Step | Who | Where (web: menu "Work trails"; the API beside it) |
 |---|---|---|
 | 1. Licence `hrm.field_trails` | Vendor | licence file |
-| 2. Record who confirmed the legal review and on which day | Holder of `hrm.trails.configure` | settings `hrm.trail.legal_review_by`, `hrm.trail.legal_review_on` (company) |
-| 3. Set the rules: interval, movement, accuracy, points and minutes a day, grace, days kept; optional delay, battery floor, pauses, number of people one person may assign, protected people, **who sees what** (below) | the same; a second person where the rules get looser, show a role more or keep more than 365 days | `POST /api/hrm/trails/policy` |
-| 4. Write and publish the notice, English at least (**the software adds who sees a trail**, in English and Urdu, from your rules) | the same | `POST /api/hrm/trails/notices`, then `/notices/publish` |
-| 5. Turn on `hrm.trail.enabled` for the company | One administrator asks, another approves | settings |
-| 6. Assign people: named employees, a rule or a unit, with a reason, a first and a last day | Holder of `hrm.trails.assign`; a second person above your number | `POST /api/hrm/trails/assignments` (`/preview` shows who and whether a second person is needed) |
-| 7. Each person reads the notice and accepts or declines | The person, on the phone | |
+| 2. Record who confirmed the legal review and on which day | Holder of `hrm.trails.configure` | settings tab Switch (settings `hrm.trail.legal_review_by`, `hrm.trail.legal_review_on`, company) |
+| 3. Set the rules: interval, movement, accuracy, points and minutes a day, grace, days kept; optional delay, battery floor, pauses, number of people one person may assign, protected people, **who sees what** (below) | the same; a second person where the rules get looser, show a role more or keep more than 365 days | tab Rules (`POST /api/hrm/trails/policy`) |
+| 4. Write and publish the notice, English at least (**the software adds who sees a trail**, in English and Urdu, from your rules) | the same | tab Notice (`POST /api/hrm/trails/notices`, then `/notices/publish`) |
+| 5. Turn on `hrm.trail.enabled` for the company | One administrator asks, another approves | tab Switch; the approval in Approvals |
+| 6. Assign people: named employees, a rule or a unit, with a reason, a first and a last day | Holder of `hrm.trails.assign`; a second person above your number | tab Who is recorded (`POST /api/hrm/trails/assignments`; `/preview` shows who and whether a second person is needed) |
+| 7. Each person reads the notice and accepts or declines | The person, in "My work trail" on the web or on the phone | |
 
 No number has a built-in value: the software refuses the rules until your company gives them. **Wider rules ask everybody again:** recording more often, more exactly or longer, keeping longer, allowing fewer pauses or showing a role more stops
 all trails until a new notice is published and accepted. Stricter rules apply without asking.
 
 ## Stopping
 - **Everybody, at once:** any holder of `hrm.trails.configure` turns `hrm.trail.enabled` off. No second person is needed. Points a phone still holds are refused, also when recording is on again before the phone sends them.
-- **One assignment, at once:** `POST /api/hrm/trails/assignments/{id}/end`.
+- **One assignment, at once:** tab Who is recorded, "End now" (`POST /api/hrm/trails/assignments/{id}/end`).
 - **One person:** they withdraw their agreement at any time. A person who declines or withdraws is not penalised by any rule in the software; what HR does is your policy, so write it down beforehand.
 - Positions already recorded stay until their last day. To remove them earlier, shorten the days kept (HR and managers stop seeing them at once; the next night clears them; a very large number may take more than one night, and the job's log says how many are left) or use an erasure request.
 

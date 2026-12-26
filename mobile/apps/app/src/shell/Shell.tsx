@@ -1,7 +1,7 @@
 // The shell of the signed-in app (S1.65c item 12; FR-HRM-MUX-01 to -04, MOB-11 to -14, MOB-34, MUX-10): a top bar with Services and Settings, the sync status bar, the content, and
 // five tabs at the bottom. A destination that is not licensed, not built or needs a trusted phone shows its own clear "not available" screen, never a blank page.
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StatusBar as SystemBar, StyleSheet, View } from 'react-native';
 import type { PolicyView } from '@erp/mobile-api-client';
 import type { MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
@@ -11,7 +11,7 @@ import type { OfflineFeature } from './offlineMatrix';
 import type { ShellRuntime } from './runtime';
 import { Home, MatrixScreen, NotAvailable, SettingsScreen, StatusBar, SyncScreen } from './screens';
 import type { SettingsProps } from './screens';
-import { Body, Button, Card, Page, colours, touchTarget, useLook } from './ui';
+import { Body, Button, Card, Page, Text, colours, touchTarget, useLook } from './ui';
 
 type Route = { kind: 'dest'; code: string; id?: string | null } | { kind: 'services' } | { kind: 'sync' } | { kind: 'settings' } | { kind: 'matrix' };
 
@@ -96,22 +96,23 @@ export function Shell(props: ShellProps) {
   const activeTab = route.kind === 'dest' ? route.code : '';
   return (
     <View style={[styles.flex, { backgroundColor: c.colorBg }]}>
-      <View style={[styles.topBar, { backgroundColor: c.colorSurface, borderColor: c.colorBorder }]}>
-        <Text accessibilityRole="header" style={[styles.brand, { color: c.colorText }]}>{props.appName ?? t('nav.home')}</Text>
+      <SystemBar barStyle="light-content" />
+      <View style={[styles.topBar, { backgroundColor: c.colorHeader }]}>
+        <Text accessibilityRole="header" style={[styles.brand, { color: c.colorOnHeader }]}>{props.appName ?? t('nav.home')}</Text>
         {available.length > 0 ? (
-          <Button label={view === 'my' ? t('nav.workspace.switch') : t(`nav.workspace.${view}` as MessageKey)} secondary onPress={() => setView(next(view, available))} />
+          <Button label={view === 'my' ? t('nav.workspace.switch') : t(`nav.workspace.${view}` as MessageKey)} onHeader onPress={() => setView(next(view, available))} />
         ) : null}
-        <Button label={t('nav.services')} secondary onPress={() => setRoute({ kind: 'services' })} />
-        <Button label={t('settings.title')} secondary onPress={() => setRoute({ kind: 'settings' })} />
+        <Button label={t('nav.services')} onHeader onPress={() => setRoute({ kind: 'services' })} />
+        <Button label={t('settings.title')} onHeader onPress={() => setRoute({ kind: 'settings' })} />
       </View>
       {props.updatePrompt ? <Body muted>{t(props.updateText)}</Body> : null}
       <StatusBar status={state.sync} onOpen={() => setRoute({ kind: 'sync' })} />
       <View style={styles.flex}>{content}</View>
-      <View accessibilityRole="tablist" accessibilityLabel={t('nav.menu_label')} style={[styles.tabs, { backgroundColor: c.colorSurface, borderColor: c.colorBorder }]}>
+      <View accessibilityRole="tablist" accessibilityLabel={t('nav.menu_label')} style={[styles.tabs, { backgroundColor: c.colorSurfaceRaised, borderColor: c.colorBorderSubtle }]}>
         {TABS.map((tab) => {
           const selected = activeTab === tab.code;
           return (
-            <Pressable key={tab.code} accessibilityRole="tab" accessibilityLabel={t(tab.label)} accessibilityState={{ selected }} onPress={() => { setView('my'); setRoute({ kind: 'dest', code: tab.code }); }} style={styles.tab}>
+            <Pressable key={tab.code} accessibilityRole="tab" accessibilityLabel={t(tab.label)} accessibilityState={{ selected }} onPress={() => { setView('my'); setRoute({ kind: 'dest', code: tab.code }); }} style={[styles.tab, selected && { borderTopColor: c.colorAccentGold }]}>
               <Text style={[styles.tabText, { color: selected ? c.colorPrimary : c.colorTextMuted }, selected && styles.tabSelected]}>{t(tab.label)}</Text>
             </Pressable>
           );
@@ -123,10 +124,10 @@ export function Shell(props: ShellProps) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: theme.scale.space2, paddingHorizontal: theme.scale.space2, borderBottomWidth: theme.scale.borderWidth, flexWrap: 'wrap' },
-  brand: { fontSize: theme.scale.fontSizeLg, fontWeight: 'bold', flexGrow: 1 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: theme.scale.space2, padding: theme.scale.space2, flexWrap: 'wrap' },
+  brand: { fontSize: theme.scale.fontSizeLg, fontWeight: '600', flexGrow: 1 },
   tabs: { flexDirection: 'row', borderTopWidth: theme.scale.borderWidth },
-  tab: { flex: 1, minHeight: touchTarget, justifyContent: 'center', alignItems: 'center', paddingVertical: theme.scale.space2 },
+  tab: { flex: 1, minHeight: touchTarget, justifyContent: 'center', alignItems: 'center', paddingVertical: theme.scale.space2, borderTopWidth: theme.scale.space1, borderTopColor: 'transparent' },
   tabText: { fontSize: theme.scale.fontSizeSm },
-  tabSelected: { fontWeight: 'bold', textDecorationLine: 'underline' },
+  tabSelected: { fontWeight: '700' },
 });

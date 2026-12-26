@@ -1031,6 +1031,39 @@
       }
     },
     {
+      "key": "hrm.loan.benchmark_table",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 60
+      },
+      "layers": [
+        "pack",
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.payroll",
+      "unit": null,
+      "name": {
+        "en": "Benchmark rate table for loans",
+        "ur": "قرضوں کے لیے معیاری شرح کی جدول"
+      },
+      "description": {
+        "en": "The code of the rate table shown next to each loan on the loan facts report; empty means none",
+        "ur": "شرح کی اس جدول کا کوڈ جو قرضوں کے حقائق کی رپورٹ میں ہر قرض کے ساتھ دکھائی جاتی ہے؛ خالی کا مطلب کوئی نہیں"
+      },
+      "help": {
+        "en": "The report lists balances, the interest charged and the rate versions in force, for a tax professional to work with. The product works out no benefit and no tax from them, and payroll does not read this setting.",
+        "ur": "رپورٹ میں بیلنس، وصول شدہ سود اور نافذ شرحیں دکھائی جاتی ہیں تاکہ ٹیکس کا ماہر ان پر کام کر سکے۔ پروڈکٹ ان سے کوئی فائدہ یا ٹیکس نہیں نکالتی اور تنخواہ کا نظام یہ ترتیب نہیں پڑھتا۔"
+      }
+    },
+    {
       "key": "hrm.loan.max_recovery_percent",
       "module": "hrm",
       "type": "decimal",
@@ -3080,6 +3113,39 @@
       "help": {
         "en": "The decision is taken when the claim is submitted: a claim below the amount is approved by the manager alone. The amount is compared with the claimed total, not the approved one. Who the finance step goes to is set in the approval route of expense claims.",
         "ur": "فیصلہ دعویٰ جمع کرتے وقت ہوتا ہے: اس رقم سے کم دعویٰ صرف مینیجر منظور کرتا ہے۔ رقم کا موازنہ دعوے کی کل رقم سے ہوتا ہے، منظور شدہ سے نہیں۔ مالیات کا مرحلہ کس کے پاس جائے یہ اخراجات کے دعووں کے منظوری راستے میں طے ہوتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.exp.card_match_days",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 31
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.expenses",
+      "unit": "days",
+      "name": {
+        "en": "Card transaction date tolerance (days)",
+        "ur": "کارڈ لین دین کی تاریخ کی رعایت (دن)"
+      },
+      "description": {
+        "en": "How many days apart a card transaction and an expense line may be and still match by amount and date; 0 means the same day",
+        "ur": "کارڈ کا لین دین اور اخراجات کی لائن رقم اور تاریخ سے ملنے کے لیے کتنے دن کے فرق پر بھی ملائی جا سکتی ہیں؛ 0 کا مطلب ایک ہی دن"
+      },
+      "help": {
+        "en": "A transaction is matched on its own only when exactly one claim line has the same amount and currency within this many days; with two or more it stays unmatched for a person to choose.",
+        "ur": "لین دین خود بخود تب ملایا جاتا ہے جب اتنے دنوں کے اندر ٹھیک ایک دعوے کی لائن کی رقم اور کرنسی وہی ہو؛ دو یا زیادہ ہوں تو وہ کسی شخص کے انتخاب کے لیے غیر ملائی رہتی ہے۔"
       }
     },
     {

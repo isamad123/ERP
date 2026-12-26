@@ -196,6 +196,19 @@
       "defaultPattern": "TSK-{yyyy}-{seq:6}",
       "defaultReset": "yearly",
       "hasBranch": false
+    },
+    {
+      "code": "hrm.travel_request_no",
+      "module": "hrm",
+      "table": "hrm.travel_requests",
+      "column": "request_no",
+      "assign": "post",
+      "gapFreeAllowed": true,
+      "overrideAllowed": false,
+      "tenantWide": false,
+      "defaultPattern": "TR-{yyyy}-{seq:5}",
+      "defaultReset": "yearly",
+      "hasBranch": false
     }
   ]
 }

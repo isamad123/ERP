@@ -78,7 +78,7 @@ export function lineBody(line: LineDraft, categories: Map<string, Category>): Cl
 
 export interface HeaderDraft { title: string; reimburseVia: ReimburseVia; employmentId?: string }
 
-export function claimBody(header: HeaderDraft, lines: LineDraft[], categories: Map<string, Category>, extra: { submit?: boolean; rowVersion?: number } = {}): ClaimBody {
+export function claimBody(header: HeaderDraft, lines: LineDraft[], categories: Map<string, Category>, extra: { submit?: boolean; rowVersion?: number; travelRequestId?: string } = {}): ClaimBody {
   return {
     ...(header.employmentId ? { employmentId: header.employmentId } : {}),
     ...(text(header.title) ? { title: text(header.title) as string } : {}),
@@ -86,6 +86,7 @@ export function claimBody(header: HeaderDraft, lines: LineDraft[], categories: M
     lines: lines.map((l) => lineBody(l, categories)),
     ...(extra.submit ? { submit: true } : {}),
     ...(extra.rowVersion !== undefined ? { rowVersion: extra.rowVersion } : {}),
+    ...(extra.travelRequestId ? { travelRequestId: extra.travelRequestId } : {}),
   };
 }
 
