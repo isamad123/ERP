@@ -124,6 +124,7 @@ internal sealed record FundEntry(string Person, DateOnly Month, string Kind, dec
 internal sealed class YearBook
 {
     private readonly YearScript _script;
+    private readonly bool _asBuilt;
     private readonly Dictionary<string, List<Installment>> _loans = new(StringComparer.Ordinal);
     private readonly List<LeaveEntry> _leave = [];
     private readonly List<Slip> _slips = [];
@@ -132,9 +133,14 @@ internal sealed class YearBook
     private readonly Dictionary<string, decimal> _paidOutOnLeaving = new(StringComparer.Ordinal);
 
     /// <param name="script">The people and dates.</param>
-    public YearBook(YearScript script)
+    /// <param name="asBuilt">
+    /// False: the right book, the one every figure is held against. True: the same book with the open defects of <see cref="YearDefects"/> repeated on purpose. It only tells a
+    /// difference that is exactly one of those from any other (R-2128): it never makes a figure right.
+    /// </param>
+    public YearBook(YearScript script, bool asBuilt = false)
     {
         _script = script;
+        _asBuilt = asBuilt;
         foreach (var s in script.People)
         {
             if (s.Loan is { } loan)

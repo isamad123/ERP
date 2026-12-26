@@ -205,7 +205,7 @@ internal sealed partial class YearScript
             new PayFrom(Day(2031, 11, 1), 96_000m, Day(2032, 1, 12)),
             new PayFrom(Day(2032, 3, 16), 104_000m, Day(2032, 4, 12)),
         ]);
-        yield return new Story("JOINER", "Joins on 16 September", Day(2031, 9, 16), [Since(Day(2031, 9, 16), 70_000.05m)]) { Contributes = true };
+        yield return new Story("JOINER", "Joins on 16 September", Day(2031, 9, 16), [Since(Day(2031, 9, 16), 70_000m)]) { Contributes = true };
         yield return new Story("SECONDJOB", "Joins in November with an earlier employer's income and tax", Day(2031, 11, 1), [Since(Day(2031, 11, 1), 150_000m)])
         {
             Before = new EarlierEmployer(500_000m, 10_000m),

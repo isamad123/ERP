@@ -3,11 +3,10 @@ name: year-cycle
 # Slice S1.83 (CR-202 part 1, R-2117; FR-KRN-QAS-01): the year simulation, every night and by hand ("Run workflow"); never part of the required checks and never run on a push or
 # pull request. A small fictional company goes through fourteen months of payroll, leave, loans, tax and year ends in the real system, twice, and after every month every figure is
 # compared with an independent book. The report for people is the artifact `year-cycle-report` (open year-cycle-report.html in any browser) and the summary of the run.
-# No defect the suite found is open today, so one part runs everything. While one is open (R-2120), run two parts that need nothing of each other: add
-#   --filter-not-method *reported_defect*   to the filter of the first, and a second line
-#   { name: "reported defects", artifact: "year-cycle-report-defects", known: true, filter: '--filter-method *reported_defect*' }
-# which does not count as a failed run (continue-on-error), so a new difference is never lost among known ones. The test runner takes an asterisk only at the start and the end of a name.
-# When a part that is not "known" fails, the job "tell" opens one GitHub issue, or adds a comment to the one still open (R-2244): the coordinator reads it and says who corrects what.
+# Two parts that need nothing of each other: "no new difference" is red when something new is wrong; "reported defects" is red while a defect the suite found is still open (R-2120).
+# The second one does not count as a failed run (continue-on-error), so a new difference is never lost among known ones. When no defect is open, drop its line and the filter
+# --filter-not-method of the first part. The test runner takes an asterisk only at the start and the end of a name.
+# When the first part fails, the job "tell" opens one GitHub issue, or adds a comment to the one still open (R-2244): the coordinator reads it and says who corrects what.
 on:
   schedule:
     - cron: "37 22 * * *" # 03:37 in Karachi
@@ -36,7 +35,8 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - { name: "no new difference", artifact: "year-cycle-report", known: false, filter: '--filter-trait Suite=YearCycle' }
+          - { name: "no new difference", artifact: "year-cycle-report", known: false, filter: '--filter-trait Suite=YearCycle --filter-not-method *reported_defect*' }
+          - { name: "reported defects", artifact: "year-cycle-report-defects", known: true, filter: '--filter-method *reported_defect*' }
     services:
       postgres:
         image: postgres:16

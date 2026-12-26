@@ -10,8 +10,7 @@ internal sealed record ReportedDefect(string Id, string Title, string What, stri
 /// The reported defects of the product. <b>Nothing here makes a check pass.</b> The right figure is always the book's (R-2128).
 /// <para>A corrected defect stays in the list: its case asks after every run that its figures were looked at and that none is wrong. If one is wrong again it is a new difference.</para>
 /// <para>An open defect counts a finding as "already reported" only when the stored figure is, to the last place, what a second book gives that repeats the defect on
-/// purpose (a switch <c>asBuilt</c> of the book, passed to <see cref="YearOutcome.Add"/> in <see cref="YearRun"/>). Any other difference is new. When it is corrected, its line here gets the ruling and the
-/// book loses the repetition. None is open now, so there is no second book; the workflow then runs everything in one part.</para>
+/// purpose (<c>new YearBook(script, asBuilt: true)</c>). Any other difference is new. When it is corrected, its line here gets the ruling and the book loses the repetition.</para>
 /// </summary>
 internal static class YearDefects
 {
