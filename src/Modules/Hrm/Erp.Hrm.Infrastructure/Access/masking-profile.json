@@ -684,6 +684,10 @@
     },
     "hrm.increment_proposals": {
       "columns": {
+        "rating": {
+          "strategy": "keep",
+          "reason": "a rating code the increment guideline reads, kept as the final rating it copies"
+        },
         "notes": {
           "strategy": "text"
         }
@@ -840,7 +844,7 @@
     "hrm.case_anonymous_reporters": {"action": "clear", "reason": "the keyed codes of anonymous reporters (S1.72b, finding 5)"},
     "hrm.location_evidence": {"action": "clear", "reason": "positions and device facts of people's phone punches (S1.64b); the punches in a copy keep only their verdicts"},
     "hrm.field_journeys": {"columns": {"note": {"strategy": "text"}}},
-    "hrm.attendance_exceptions": {"columns": {"reason": {"strategy": "text"}}},
+    "hrm.attendance_exceptions": {"columns": {"reason": {"strategy": "text"}, "distance_m": {"strategy": "null"}}},
     "hrm.trail_points": {"action": "clear", "reason": "where people were during work (S1.81b, CR-199)"},
     "hrm.trail_gaps": {"action": "clear", "reason": "when and why people were not recorded (S1.81b)"},
     "hrm.trail_sessions": {"action": "clear", "reason": "when people were recorded and by which phone (S1.81b)"},
