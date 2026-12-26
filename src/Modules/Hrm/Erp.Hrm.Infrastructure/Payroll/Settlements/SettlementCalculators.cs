@@ -4,7 +4,6 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Application.Payroll;
-using Erp.Kernel.Contracts.Attendance;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Contracts.Separations;
@@ -160,10 +159,7 @@ internal sealed class LeaveEncashmentCalculator(SettlementFacts facts, HrmDbCont
         var types = await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == employment.CompanyId && !t.IsDeleted).OrderBy(t => t.Code).ToListAsync(ct).ConfigureAwait(false);
 
         // R-146: the leaver correction of a yearly grant and the last month's accrual are posted by the monthly job after the last day; post them now for this employment.
-        var planner = new EntitlementPlanner(db, leavePolicies, years, services.GetRequiredService<IAttendancePeriodLock>(), new WorkedTimeReader(db));
-        var today = await new Employments.EmploymentApplier(db, settings, resolver).TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
-        var plan = await planner.PlanAsync(employment, [.. types.Where(t => t.IsActive)], today, ct).ConfigureAwait(false);
-        await AccrualPoster.PostAsync(db, employment, plan, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
+        await LeaverAccruals.PostAsync(db, services, employment, clock.UtcNow, actor.UserId, ct).ConfigureAwait(false);
 
         return await LeaverPayouts.ForAsync(db, leavePolicies, years, employment, types, lastDay, ct).ConfigureAwait(false);
     }
