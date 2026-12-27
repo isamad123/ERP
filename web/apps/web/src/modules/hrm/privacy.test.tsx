@@ -340,12 +340,17 @@ describe('FR-HRM-PRV-04 FR-XM-32 S189b the case record', () => {
     expect(new Set(told).size).toBe(1);
     expect(told[0]).toContain('Confidential');
 
-    const lines: (string | undefined)[] = [];
-    for (const [reason, until] of [['privacy.refused.kept_records_retention', 'payroll'], ['privacy.refused.retention_not_set', 'time'], ['privacy.refused.case_open', 'cases'], ['privacy.refused.case_open', null], ['privacy.refused.retention_not_set', 'cases']]) {
-      const items = [item('contact', 'allowed'), item('identity', 'refused', { action: 'anonymise', records: 1, reason, until })];
+    // The whole line, marks and classes included, not only its words; a day over, a day to come and none (today's plan and the stored one).
+    const lines: string[] = [];
+    for (const retainUntil of ['2026-05-22', '2031-05-22', null]) for (const [reason, until] of [['privacy.refused.kept_records_retention', 'payroll'], ['privacy.refused.retention_not_set', 'time'], ['privacy.refused.case_open', 'cases'], ['privacy.refused.case_open', null], ['privacy.refused.retention_not_set', 'cases']]) {
+      const items = [item('contact', 'allowed'), item('identity', 'refused', { action: 'anonymise', records: 1, reason, until, retainUntil, warnings: ['privacy.warning.retention_unvalidated'] }), item('cases', 'kept', { action: 'keep', records: until === 'cases' ? 2 : 0, reason: 'privacy.keep.cases' })];
       server({ r: { plan: { subjects: [{ personId: 'p1', personNo: 'P-1', items }] } } });
       open('/people/privacy/r1', HR, card);
-      lines.push(within(await screen.findByRole('table', { name: 'The plan' })).getAllByRole('row').at(-1)?.textContent ?? '');
+      lines.push((await screen.findByRole('table', { name: 'The plan' })).innerHTML);
+      cleanup();
+      server({ preview: () => json(preview({ items })) });
+      open('/people/privacy/r1');
+      lines.push((await screen.findByRole('table', { name: 'What may go today' })).innerHTML.replace('What may go today', 'The plan'));
       cleanup();
       server({ r: { status: 'completed', outcome: { subjects: [{ personId: 'p1', done: [], refused: [items[1]] }] } } });
       open('/people/privacy/r1');
@@ -356,6 +361,7 @@ describe('FR-HRM-PRV-04 FR-XM-32 S189b the case record', () => {
     }
     expect(new Set(lines).size).toBe(1);
     expect(lines[0]).toContain('Records that must stay linked to the person are still kept');
+    expect(lines[0]).not.toMatch(/Kept until|2026|2031/);
   });
 
   it('shows the approver the plan and that approving is the last stop', async () => {

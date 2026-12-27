@@ -18,6 +18,8 @@ export const CONFIDENTIAL = { gcTime: 0, staleTime: Infinity, retry: false, refe
 /** Kinds of data whose number of records is not shown to anybody here: that there is a case about somebody is for its team only (BR-14). */
 const UNCOUNTED = ['cases'];
 const SHARED_REASONS = ['privacy.refused.case_open', 'privacy.refused.kept_records_retention'];
+/** It waits for records of another kind. Such a line reads the same whichever kind it is: one sentence and no day (R-2811). */
+const waits = (i: Pick<PlanItem, 'reason' | 'until'>) => !!i.until || SHARED_REASONS.includes(i.reason ?? '');
 
 export function usePrivacyFormat() {
   const { locale, timeZone, numbers } = useLocaleSettings();
@@ -30,7 +32,7 @@ export function usePrivacyFormat() {
     count: (n: number) => formatInteger(n, numbers),
     category: (code: string) => server(`privacy.category.${code}`) ?? code,
     /** Why something stays. What waits for records of another kind is always told in the same words, whichever kind it is: naming it would say that there is a case about somebody (BR-14, R-2811). */
-    why: (i: Pick<PlanItem, 'reason' | 'until'>) => (i.until || SHARED_REASONS.includes(i.reason ?? '') ? t('prv.reason.linked') : i.reason ? server(i.reason) ?? t('prv.reason.unknown') : ''),
+    why: (i: Pick<PlanItem, 'reason' | 'until'>) => (waits(i) ? t('prv.reason.linked') : i.reason ? server(i.reason) ?? t('prv.reason.unknown') : ''),
     reason: (key: string) => server(key) ?? t('prv.reason.unknown'),
   };
 }
@@ -114,7 +116,7 @@ export function PlanTable({ items, label }: { items: PlanItem[]; label: string }
           <td><StatusChip status={CHIP[i.outcome] ?? 'info'} label={t(fateOf(i))} /></td>
           <td>
             {f.why(i) && <div>{f.why(i)}</div>}
-            {i.outcome === 'refused' && i.retainUntil && <div>{t('prv.until', { day: f.day(i.retainUntil) })}</div>}
+            {i.outcome === 'refused' && i.retainUntil && !waits(i) && <div>{t('prv.until', { day: f.day(i.retainUntil) })}</div>}
             {i.warnings.map((w) => <div key={w} className="erp-muted">{f.reason(w)}</div>)}
           </td>
         </tr>))}
