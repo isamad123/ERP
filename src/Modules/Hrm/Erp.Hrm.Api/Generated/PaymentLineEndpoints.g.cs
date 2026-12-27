@@ -134,6 +134,8 @@ internal static class PaymentLineEndpoints
 
         public bool IsTable => true;
 
+        public bool HoldsPay => true;
+
         public bool LimitsToCompany => true;
 
         public global::System.Collections.Generic.IReadOnlyCollection<string> NeverReturned => ["ibanHmac", "iban", "accountNumber"];

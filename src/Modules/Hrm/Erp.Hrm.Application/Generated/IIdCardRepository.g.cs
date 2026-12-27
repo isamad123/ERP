@@ -13,7 +13,7 @@ public sealed record IdCardFilter
     public global::System.Guid? EmploymentId { get; init; }
     public global::System.Guid? ReplacesCardId { get; init; }
     public string? Status { get; init; }
-    /// <summary>Sort key: cardNo, verifyCode; a leading minus sorts descending. Empty: by id (creation order).</summary>
+    /// <summary>Sort key: cardNo; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
 
@@ -55,7 +55,6 @@ public static class IdCardAccess
         new("company_id", "CompanyId", null),
         new("employment_id", "EmploymentId", null),
         new("card_no", "CardNo", null),
-        new("verify_code", "VerifyCode", null),
         new("issued_on", "IssuedOn", null),
         new("valid_to", "ValidTo", null),
         new("language", "Language", null),

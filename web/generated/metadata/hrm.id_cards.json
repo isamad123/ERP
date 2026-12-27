@@ -25,11 +25,11 @@
     "companyId",
     "employmentId",
     "cardNo",
-    "verifyCode",
     "issuedOn",
     "validTo",
     "language",
-    "fileId"
+    "fileId",
+    "replacesCardId"
   ],
   "search": [],
   "constraints": {
@@ -40,8 +40,7 @@
     "fk_id_cards_replaces_card_id": "replacesCardId",
     "uq_id_cards_company_id_card_no": "cardNo",
     "uq_id_cards_company_id_id": "id",
-    "uq_id_cards_employment_id": "employmentId",
-    "uq_id_cards_verify_code": "verifyCode"
+    "uq_id_cards_employment_id": "employmentId"
   },
   "fields": [
     {
@@ -85,17 +84,6 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.hrm.id_cards.card_no",
-      "sortable": true
-    },
-    {
-      "column": "verify_code",
-      "field": "verifyCode",
-      "kind": "Text",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.hrm.id_cards.verify_code",
       "sortable": true
     },
     {

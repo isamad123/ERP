@@ -103,6 +103,27 @@ public sealed class IdCardTests(TenancyFixture fx) : IAsyncLifetime
         // The generated list reads it, the event is in the outbox with ids only.
         var list = await _h.GetAsync(hr, $"/api/hrm/id-cards?employmentId={employment}", Ct);
         Assert.Contains(list.Json.GetProperty("items").EnumerateArray(), c => c.GetProperty("id").GetGuid() == id);
+        // R-2625: the check code is on the printed card only; neither the list nor the record answers it.
+        var record = await _h.GetAsync(hr, $"/api/hrm/id-cards/{id}", Ct);
+        Assert.True(record.Status == HttpStatusCode.OK, record.Body);
+        var verify = await _h.ScalarAsync<string>("select verify_code from hrm.id_cards where id = $1", Ct, id);
+        foreach (var answer in new[] { list, record })
+        {
+            Assert.DoesNotContain("verifyCode", answer.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(verify, answer.Body, StringComparison.Ordinal);
+        }
+
+        // The change log keeps the code; the audit page, the card's own history and the export of the log say only that it was set.
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.id_cards' and entity_id = $1 and position($2 in changes::text) > 0", Ct, id, verify));
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        foreach (var (reader, path) in new[] { (admin, $"/api/aud/changes?entityType=hrm.id_cards&entityId={id}"), (hr, $"/api/aud/history/hrm.id_cards/{id}"), (admin, $"/api/aud/export?entityType=hrm.id_cards&entityId={id}") })
+        {
+            var log = await _h.GetAsync(reader, path, Ct);
+            Assert.True(log.Status == HttpStatusCode.OK, path + ": " + log.Body);
+            Assert.Contains("verify_code", log.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain(verify, log.Body, StringComparison.Ordinal);
+        }
+
         var payload = await _h.ScalarAsync<string>("select payload::text from hrm.outbox_messages where event_type = 'hrm.id_card.issued' and aggregate_id = $1", Ct, id);
         Assert.Contains(id.ToString(), payload, StringComparison.Ordinal);
         Assert.DoesNotContain("full_name", payload, StringComparison.Ordinal);

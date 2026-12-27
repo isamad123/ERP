@@ -109,6 +109,10 @@
         {
           "value": "fte",
           "labelKey": "options.hrm.bulk_updates.field_code.fte"
+        },
+        {
+          "value": "pay_group_id",
+          "labelKey": "options.hrm.bulk_updates.field_code.pay_group_id"
         }
       ]
     },

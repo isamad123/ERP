@@ -95,6 +95,12 @@ public interface IExportRowReader
     /// <summary>JSON names of columns that <see cref="ColumnsAsync"/> describes and the rows never carry (sealed values): they would be empty in every file (S1.74d4, additive).</summary>
     IReadOnlyCollection<string> NeverReturned => [];
 
+    /// <summary>
+    /// Whether the list holds pay: a salary, a net, a deduction, a tax, or what a payslip states (R-2626). A phone is then asked for the payslip function before such an export starts and before its
+    /// file is handed out; a browser never. No default on purpose: every list has to say it. A list with a column of the class <c>salary</c> is asked in any case.
+    /// </summary>
+    bool HoldsPay { get; }
+
     /// <summary>One page of at most <paramref name="limit"/> rows after the cursor <paramref name="after"/> (null: the first page; a page's <c>Next</c> is the cursor of the following one).</summary>
     Task<ExportPage> ReadPageAsync(ExportQuery query, string? after, int limit, CancellationToken cancellationToken);
 }

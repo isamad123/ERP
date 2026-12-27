@@ -82,16 +82,6 @@
       "references": "ntf.templates"
     },
     {
-      "column": "payload",
-      "field": "payload",
-      "kind": "Json",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.ntf.outbound_messages.payload"
-    },
-    {
       "column": "dedup_key",
       "field": "dedupKey",
       "kind": "Text",

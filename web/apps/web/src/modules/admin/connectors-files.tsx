@@ -66,6 +66,7 @@ function Exchange({ exchange: x, onEdit }: { exchange: FileExchange; onEdit: () 
         {active && x.consecutiveFailures > 0 && <StatusChip status="pending" label={t('fex.failing', { count: x.consecutiveFailures })} />}
       </span>
       {x.pausedReason && <Banner tone="warning">{server(x.pausedReason) ?? x.pausedReason}</Banner>}
+      {active && x.lastErrorKey && <Banner tone="warning" title={t('fex.failed.last')}>{server(x.lastErrorKey) ?? x.lastErrorKey}</Banner>}
       {failure && <Banner tone="danger">{failure}</Banner>}
       <dl className="erp-row erp-wrap">
         <div><dt className="erp-small erp-muted">{t('fex.what')}</dt><dd>{t(`fex.content.${x.content}`)}{x.source && <>: <bdi>{exchangeList(label, x.source)}</bdi></>}{x.templateName && <>: <bdi>{nameOf(x.templateName, locale)}</bdi></>}</dd></div>

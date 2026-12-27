@@ -44,7 +44,6 @@ export interface OutboundMessage
     channel: string;
     recipient: string;
     templateId: string | null;
-    payload: unknown;
     dedupKey: string | null;
     attempts: number;
     nextAttemptAt: string | null;

@@ -6,7 +6,6 @@
   "required": [
     "channel",
     "recipient",
-    "payload",
     "attempts",
     "status"
   ],
@@ -21,9 +20,6 @@
       "type": "string",
       "format": "uuid",
       "nullable": true
-    },
-    "payload": {
-      "readOnly": true
     },
     "dedupKey": {
       "type": "string",

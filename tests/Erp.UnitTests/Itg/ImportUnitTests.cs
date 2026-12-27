@@ -107,7 +107,7 @@ public sealed class ImportUnitTests
     [Fact]
     public void FR_KRN_INT_03_a_manifest_with_a_key_that_is_not_a_column_stops_start_up()
     {
-        const string json = """{"module":"x","types":[{"code":"t","table":"a.b","permission":"a.b.create","keyColumns":["nope"],"columns":[{"name":"c","type":"text"}]}]}""";
+        const string json = """{"module":"x","types":[{"code":"t","phoneGate":null,"table":"a.b","permission":"a.b.create","keyColumns":["nope"],"columns":[{"name":"c","type":"text"}]}]}""";
         Assert.Throws<InvalidDataException>(() => ImportManifest.Parse(json));
     }
 
@@ -247,9 +247,18 @@ public sealed class ImportUnitTests
     [Fact]
     public void FR_KRN_INT_03_S186_a_number_column_says_how_many_decimals_its_field_keeps()
     {
-        static string Manifest(string column) => $$"""{"module":"t","types":[{"code":"x","table":"t.x","name":{"en":"X"},"permission":"p","columns":[{{column}}]}]}""";
+        static string Manifest(string column) => $$"""{"module":"t","types":[{"code":"x","phoneGate":null,"table":"t.x","name":{"en":"X"},"permission":"p","columns":[{{column}}]}]}""";
         Assert.Throws<InvalidDataException>(() => ImportManifest.Parse(Manifest("""{"name":"a","type":"number"}""")));
         Assert.Throws<InvalidDataException>(() => ImportManifest.Parse(Manifest("""{"name":"a","type":"text","decimals":2}""")));
         Assert.Equal(4, ImportManifest.Parse(Manifest("""{"name":"a","type":"number","decimals":4}"""))[0].Columns[0].Decimals);
+    }
+
+    [Fact]
+    public void FR_HRM_MSEC_09_R2626_an_import_type_says_what_a_phone_is_asked_before_the_problem_file_or_start_up_stops()
+    {
+        const string Json = """{"module":"t","types":[{"code":"x","table":"t.x","name":{"en":"X"},"permission":"p","columns":[{"name":"a","type":"text"}]}]}""";
+        Assert.Contains("phoneGate", Assert.Throws<InvalidDataException>(() => ImportManifest.Parse(Json)).Message, StringComparison.Ordinal);
+        Assert.Null(ImportManifest.Parse(Json.Replace("\"code\"", "\"phoneGate\":null,\"code\"", StringComparison.Ordinal))[0].PhoneGate);
+        Assert.Equal("f", ImportManifest.Parse(Json.Replace("\"code\"", "\"phoneGate\":\"f\",\"code\"", StringComparison.Ordinal))[0].PhoneGate);
     }
 }

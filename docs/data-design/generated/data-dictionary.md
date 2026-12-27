@@ -2290,6 +2290,7 @@ One person of a bulk update: the old and the new value, what happened and the em
 | row_version | bigint | no | 1 |  |
 | replaced_value | text | yes |  | the value in force on the effective date just before the change was written (what a rollback puts back; review S1.73a M2); empty when the field was empty |
 | replaced_at | timestamp with time zone | yes |  | when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value) |
+| possible_from | date | yes |  | the first day the change is possible, when the message says that payroll of another pay group already covers the days asked for (R-2632) |
 
 Constraints:
 
@@ -2350,7 +2351,7 @@ A bulk update of one assignment or job field across a selected set of employees:
 Constraints:
 
 - `ck_bulk_updates_counts` CHECK (((planned_count >= 0) AND (unchanged_count >= 0) AND (blocked_count >= 0) AND (applied_count >= 0) AND (failed_count >= 0) AND (rolled_back_count >= 0) AND (changed_since_count >= 0)))
-- `ck_bulk_updates_field_code` CHECK ((field_code = ANY (ARRAY['org_unit_id'::text, 'branch_id'::text, 'location_id'::text, 'position_id'::text, 'grade_id'::text, 'title'::text, 'manager_employment_id'::text, 'work_schedule'::text, 'fte'::text])))
+- `ck_bulk_updates_field_code` CHECK ((field_code = ANY (ARRAY['org_unit_id'::text, 'branch_id'::text, 'location_id'::text, 'position_id'::text, 'grade_id'::text, 'title'::text, 'manager_employment_id'::text, 'work_schedule'::text, 'fte'::text, 'pay_group_id'::text])))
 - `ck_bulk_updates_kind` CHECK ((kind = ANY (ARRAY['promotion'::text, 'demotion'::text, 'transfer'::text, 'grade_change'::text])))
 - `ck_bulk_updates_reason_code_code` CHECK ((((length(reason_code) >= 1) AND (length(reason_code) <= 40)) AND (reason_code = btrim(reason_code))))
 - `ck_bulk_updates_rollback_reason_code_code` CHECK ((((length(rollback_reason_code) >= 1) AND (length(rollback_reason_code) <= 40)) AND (rollback_reason_code = btrim(rollback_reason_code))))
