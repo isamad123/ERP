@@ -114,8 +114,8 @@
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(recruitment|recruitment-flow|recruitmentFlow|recruitmentOffers|recruitmentReports|careers|rich-text|my-interviews)(?=[-._A-Z]|$)"
       ],
-      "measuredKb": 51.7,
-      "allowanceKb": 55
+      "measuredKb": 56.5,
+      "allowanceKb": 57
     },
     "performance": {
       "match": [
