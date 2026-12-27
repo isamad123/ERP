@@ -48,7 +48,7 @@ public static class OrganizationEndpoints
         Tag(app.MapPost("/api/org/company-bank-accounts/{id:guid}/remove", (Guid id, BankAccountRequest body, IOrganizationAdministration s, CancellationToken ct) =>
             Answer(s.DeleteBankAccountAsync(id, body, ct))).WithTags(BankAccounts), "record_action", BankAccounts, "org.company_bank_accounts.delete");
 
-        Tag(app.MapPost("/api/ref/calendars/{id:guid}/copy-year", async (Guid id, CopyYearRequest body, IOrganizationAdministration s, CancellationToken ct) =>
+        Wide(app.MapPost("/api/ref/calendars/{id:guid}/copy-year", async (Guid id, CopyYearRequest body, IOrganizationAdministration s, CancellationToken ct) =>
         {
             var (result, copied) = await s.CopyYearAsync(id, body, ct).ConfigureAwait(false);
             return result.Outcome == AccessOutcome.Done ? Results.Ok(copied) : Problem(result);
@@ -109,6 +109,9 @@ public static class OrganizationEndpoints
         }).DisableAntiforgery().WithTags(Rates), "create", Rates, CurrencyPermissions.RatesManage);
         return app;
     }
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, resource, permission));

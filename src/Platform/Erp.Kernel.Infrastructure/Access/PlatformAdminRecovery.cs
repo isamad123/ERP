@@ -176,7 +176,7 @@ public sealed class PlatformAdminRecovery(ControlPlaneOptions options, ISecretSt
             var left = await TenantAdminGuard.CountAsync(c, tx, today, cancellationToken).ConfigureAwait(false);
             if (left.Any == 0)
             {
-                messages.Add($"WARNING: {tenantCode} now has no tenant administrator; give the role to someone with `tenant admin-grant`");
+                messages.Add($"WARNING: {tenantCode} now has no tenant administrator for all companies; give the role to someone with `tenant admin-grant`");
             }
 
             return (ended > 0 || sessions > 0, messages, AccessEvents.PlatformAdminRevoked, "iam.user", userId, (object)new { email, assignments_ended = ended, sessions_ended = sessions, groups });

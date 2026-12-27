@@ -95,6 +95,36 @@ public sealed class DocumentPrintTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S194_FR_KRN_IAM_12_FR_KRN_DOC_07_a_document_is_made_sent_signed_and_printed_only_where_the_right_covers_the_records_company()
+    {
+        var admin = await _rig.UserAsync(Ct, "tenant_admin");
+        var there = await _rig.UserAsync(Ct, "tenant_admin"); // reads the record like the first one, and holds every one of these rights for another company
+        var template = await TemplateAsync(admin, "s194-en", "pdf");
+        var record = _rig.Records.Add(_rig.Company, [admin, there], [admin, there], [admin, there]);
+        _book.Records[record] = (_rig.Company, new Dictionary<string, object?> { ["employee"] = new Dictionary<string, object?> { ["name"] = "Ayesha Khan" } });
+        var made = await PostAsync(admin, "/api/doc/templates/generate", new { templateId = template, ownerId = record });
+        Assert.True(made.Status == HttpStatusCode.Created, made.Text);
+        var id = made.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(there, "/api/doc/templates/generate", new { templateId = template, ownerId = record })).Status); // while the right is for all companies
+
+        var other = Guid.CreateVersion7();
+        await _rig.ExecAsync("insert into org.companies (id, code, name_i18n, legal_name, country_code, base_currency_code, default_language, cost_center_model, status, created_at, created_by, updated_at, updated_by) select $1, $2, name_i18n, legal_name, country_code, base_currency_code, default_language, cost_center_model, status, now(), created_by, now(), created_by from org.companies where id = $3", Ct, other, "S194" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(), _rig.Company);
+        await _rig.ExecAsync("update iam.user_roles set company_id = $2 where user_id = $1", Ct, there, other);
+        foreach (var (path, body) in new (string, object)[]
+        {
+            ("/api/doc/templates/generate", new { templateId = template, ownerId = record }),
+            ($"/api/doc/generated/{id}/send", new { }),
+            ($"/api/doc/generated/{id}/sign", new { }),
+            ("/api/doc/print-jobs", new { generatedDocumentIds = new[] { id } }),
+            ("/api/doc/print-jobs", new { templateId = template, ownerIds = new[] { record } }),
+        })
+        {
+            var refused = await PostAsync(there, path, body);
+            Assert.True(refused.Status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden, $"{path}: {refused.Status} {refused.Text}");
+        }
+    }
+
+    [Fact]
     public async Task FR_KRN_DOC_07_a_draft_is_marked_it_is_sent_only_to_the_records_own_people_and_a_signed_copy_is_stored()
     {
         var admin = await _rig.UserAsync(Ct, "tenant_admin");

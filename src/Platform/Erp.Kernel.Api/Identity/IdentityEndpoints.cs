@@ -220,6 +220,7 @@ public static class IdentityEndpoints
             return result switch
             {
                 { Outcome: AdminOutcome.NotFound } => NotFoundResult(),
+                { Outcome: AdminOutcome.Forbidden } => Problem(StatusCodes.Status403Forbidden, result.Error ?? InvalidRequest, null),
                 { Outcome: AdminOutcome.Invalid } => Problem(StatusCodes.Status400BadRequest, result.Error ?? InvalidRequest, null),
                 { PendingRequestId: { } request } => Results.Accepted(value: new PendingChangeResponse("pending", request)),
                 _ => Results.NoContent(),
@@ -318,6 +319,7 @@ public static class IdentityEndpoints
             AdminOutcome.Done when result.OpenWorkflowTasks is { } open => Results.Ok(new { openWorkflowTasks = open }), // S1.10b ruling P7
             AdminOutcome.Done => Results.NoContent(),
             AdminOutcome.NotFound => NotFoundResult(),
+            AdminOutcome.Forbidden => Problem(StatusCodes.Status403Forbidden, result.Error ?? InvalidRequest, null),
             _ => Problem(StatusCodes.Status400BadRequest, result.Error ?? InvalidRequest, null),
         };
     }

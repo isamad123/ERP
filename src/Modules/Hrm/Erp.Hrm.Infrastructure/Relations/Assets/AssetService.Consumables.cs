@@ -108,7 +108,11 @@ internal sealed partial class AssetService
             return PeopleResult.Invalid(QuantityInvalid);
         }
 
+        // A person gets the share of a cycle once, also when two people give it at the same moment (S1.93, R-2859): each waits for the one before and then sees it.
         var today = await TodayAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
+        var one = $"hrm.consumable_issue:{employment.Id:N}:{type.Id:N}";
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({one}, 0))", cancellationToken).ConfigureAwait(false);
         var last = await db.Set<ConsumableIssue>().AsNoTracking().Where(i => i.EmploymentId == employment.Id && i.AssetTypeId == type.Id).OrderByDescending(i => i.IssuedOn).Select(i => (DateOnly?)i.IssuedOn).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (last is { } l && l.AddMonths(entitlement.CycleMonths) > today)
         {
@@ -118,6 +122,7 @@ internal sealed partial class AssetService
         var now = Now();
         db.Add(new ConsumableIssue { Id = Guid.CreateVersion7(now), CompanyId = employment.CompanyId, AssetTypeId = type.Id, EmploymentId = employment.Id, Quantity = quantity, IssuedOn = today, IssuedBy = actor.UserId, CreatedAt = now, CreatedBy = actor.UserId });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return Created(new { employmentId = employment.Id, assetTypeId = type.Id, quantity, issuedOn = today, nextDue = today.AddMonths(entitlement.CycleMonths) });
     }
 

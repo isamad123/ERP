@@ -68,6 +68,7 @@ public sealed class KernelRightsElsewhereTests(TenancyFixture fx) : IAsyncLifeti
         object Body(string name) => new { name, source = "org.branches", format = "csv", companyId = _company, recipients = new[] { _here }, frequency = "daily", runTime = "08:00", timeZone = "Asia/Karachi", columns = new[] { "code" }, language = "en" };
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(_there, Base, Body("There " + id.ToString("N")[..8]), Ct)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(_there, $"{Base}/{id}/pause", new { }, Ct)).Status);
+        Assert.True((await _h.PutAsync(_there, $"{Base}/{id}", Body("There"), Ct)).Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(_here, $"{Base}/{id}/pause", new { }, Ct)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(_there, $"{Base}/{id}/resume", new { }, Ct)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.DeleteAsync(_there, $"{Base}/{id}", Ct)).Status);

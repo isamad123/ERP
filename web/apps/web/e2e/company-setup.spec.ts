@@ -302,3 +302,23 @@ test('FR-KRN-DOC-04 a file whose time is over is put under legal hold and releas
   await expect(page.getByRole('row').filter({ hasText: `"legal.dept: letter ${mark}"` })).toBeVisible();
   noProblems(page);
 });
+
+test('R-3085 an administrator of one company of two reads the rules of keeping and the banks, and is told who may change them', async ({ browser }) => {
+  const one = await person(browser, { permissions: [], companies: [`OWN${mark}`], removeBaseline: true, baselineRole: 'tenant_admin', displayName: 'Omar One' });
+  const page = one.page;
+  await page.goto('/settings/files');
+  await page.getByRole('tab', { name: 'How long files are kept' }).click();
+  await expect(page.locator('main')).toContainText('for all companies');
+  await expect(page.getByRole('row').filter({ hasText: 'company_logo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^New/ })).toHaveCount(0);
+  await page.getByRole('row').filter({ hasText: 'company_logo' }).getByText('company_logo').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await accessible(page, 'rules of keeping, read only');
+  await page.goto('/settings/banks');
+  await expect(page.locator('main')).toContainText('for all companies');
+  await expect(page.getByText(`Test bank ${mark}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^New/ })).toHaveCount(0);
+  await accessible(page, 'banks, read only');
+  noProblems(page);
+  await one.context.close();
+});

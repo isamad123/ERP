@@ -67,7 +67,7 @@ export function setTokenSource(source: TokenSource): void {
  */
 let confirmWrite: (() => Promise<boolean>) | null = null;
 export const CANCELLED = 'env.confirm.cancelled';
-const UNCONFIRMED = ['/api/iam/auth', '/api/iam/me', '/api/kernel', '/api/ntf', '/api/cfg/saved-views', '/api/hrm/privacy/preview'];
+const UNCONFIRMED = ['/api/iam/auth', '/api/iam/me', '/api/kernel', '/api/ntf', '/api/cfg/saved-views', '/api/hrm/privacy/preview', '/api/aud'];
 
 export function setWriteConfirmation(ask: (() => Promise<boolean>) | null): void {
   confirmWrite = ask;

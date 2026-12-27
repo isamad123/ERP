@@ -303,6 +303,21 @@ public sealed partial class PayGateTests
         Assert.Empty(others.Except(open, StringComparer.Ordinal)); // nothing on the list that is gone or asks the gate by now
     }
 
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_MOB_81_R2692_every_hand_written_address_of_the_kernel_asks_the_gate_or_was_judged_to_show_nobodys_pay()
+    {
+        var hand = EndpointInventory.All.Where(e => !e.Generated && !e.Anonymous && !e.Pattern.StartsWith("/api/hrm/", StringComparison.Ordinal) && !e.Pattern.StartsWith("/api/platform/", StringComparison.Ordinal)).ToList();
+        Assert.True(hand.Count > 380, $"only {hand.Count} hand-written addresses of the kernel were found");
+        var judgedHere = KernelShowsNoPay.Values.SelectMany(p => p).ToList();
+        Assert.Equal(judgedHere.Count, judgedHere.Distinct(StringComparer.Ordinal).Count());
+        var judged = judgedHere.Concat(NoPay).Concat(AnswersNoPay.Values.SelectMany(p => p)).ToHashSet(StringComparer.Ordinal);
+        var open = hand.Where(e => e.DeviceGate is null).Select(e => e.Key).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.True(open.TrueForAll(judged.Contains), "These addresses neither ask the phone gate nor were judged: ask it (RequirePayGate) or say on the list why their answer, a refusal included, shows nobody's pay."
+            + Environment.NewLine + string.Join(Environment.NewLine, open.Where(k => !judged.Contains(k))));
+        Assert.Empty(judgedHere.Except(open, StringComparer.Ordinal)); // nothing on the list that is gone or asks the gate by now
+    }
+
     /// <summary>The ways out of the kernel that may carry pay as a file or as before and after values (R-2626). The service asks only when the list, the import type or the table holds such data (<c>DeviceTests</c>).</summary>
     private static readonly string[] WaysOut =
     [

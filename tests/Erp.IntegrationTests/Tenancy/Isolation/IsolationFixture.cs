@@ -39,6 +39,18 @@ public sealed class IsolationFixture : IAsyncLifetime
         foreach (var code in new[] { CodeA, CodeB })
         {
             await Tenancy.SetClaimAsync(code, "addons", new System.Text.Json.Nodes.JsonArray("mobile.apps", "iam.sod"), CancellationToken.None); // S1.63c: and segregation of duties
+
+            // S1.94 (R-2980): a change of the whole customer that waits for a second person needs somebody who could decide it, else it is refused at once.
+            await using var connection = await OpenAdminAsync(code, CancellationToken.None);
+            await using var second = new NpgsqlCommand("""
+                with person as (
+                    insert into iam.users (id, username, email, display_name, language, time_zone, is_system, status, created_at, created_by, updated_at, updated_by)
+                    values (gen_random_uuid(), 'second.administrator', 'second.administrator@probe.test', 'Second administrator', 'en', 'Asia/Karachi', false, 'active', now(), $1, now(), $1) returning id)
+                insert into iam.user_roles (id, user_id, role_id, reason, valid_from, created_at, created_by, updated_at, updated_by)
+                select gen_random_uuid(), person.id, r.id, 'isolation suite', current_date - 1, now(), $1, now(), $1 from person, iam.roles r where r.code = 'tenant_admin' and not r.is_deleted
+                """, connection);
+            second.Parameters.Add(new NpgsqlParameter { Value = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId });
+            await second.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
 

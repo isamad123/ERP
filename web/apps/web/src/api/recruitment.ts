@@ -27,7 +27,7 @@ export interface PostingRow { id: string; companyId: string; requisitionId: stri
 export interface QuestionIn { kind: string; required: boolean; text: Record<string, string>; options?: { code: string; label: Record<string, string> }[]; knockout?: { op: string; value: unknown } | null }
 export interface Candidate {
   id: string; firstName?: string; lastName?: string; email?: string; phone?: string | null; city?: string | null; nationalIdKind?: string | null; nationalIdLast4?: string | null;
-  profile?: { education?: string[]; experience?: string[]; skills?: string[] } | null; source: string | null; lastAppliedAt: string | null; applications?: number;
+  profile?: { education?: string[]; experience?: string[]; skills?: string[] } | null; source: string | null; lastAppliedAt: string | null; anonymisedAt?: string | null; applications?: number;
   applicationsInView?: { id: string; postingId: string; postingTitle: string; status: string; submittedAt: string; reviewNeeded: boolean }[];
   consents?: { kind: string; action: string; noticeVersion: string; givenAt: string; expiresAt: string | null; channel: string }[];
 }

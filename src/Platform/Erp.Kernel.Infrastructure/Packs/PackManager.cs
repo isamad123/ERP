@@ -510,7 +510,7 @@ public sealed class PackManager(
 /// Approval of a held pack action (kind <see cref="PackManager.HeldKind"/>): the approver needs <see cref="PackPermissions.Approve"/>; the
 /// kernel refuses the requester (FR-XM-32). The action is checked again on the newest data and applied as the approver.
 /// </summary>
-public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor actor) : IHeldChangeHandler
+public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor actor) : IHeldChangeHandler, Access.ICustomerWideHeldChange
 {
     /// <summary>An approver reads Urdu as letters, not as codes (review S1.74d3 N5). The text goes out as a value of a JSON answer and is shown as text, never as markup.</summary>
     private static readonly JsonSerializerOptions Readable = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -522,7 +522,13 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
 
     public string ApprovePermission => PackPermissions.Approve;
 
-    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
+    // It belongs to the whole customer: somebody else must be able to decide it for all companies (R-2980).
+    Task<IReadOnlyList<string>?> Access.ICustomerWideHeldChange.NeededForAllCompaniesAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>?>([ApprovePermission]);
+
+    // It belongs to the whole customer, so only an approver for all companies sees or decides it (S1.94, R-2860).
+    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        services.GetRequiredService<ICallerAccess>().CoversCompanyAsync(ApprovePermission, null, cancellationToken).AsTask();
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
         RunAsync(change, transaction, apply: false, cancellationToken);

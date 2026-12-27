@@ -22,7 +22,7 @@ public static class ConnectorEndpoints
         Tag(g.MapGet("/", (IConnectorManager s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.CatalogueAsync(ct).ConfigureAwait(false)))), "catalog", ConnectorPermissions.Read);
         Tag(g.MapGet("/{code}/events", (string code, [FromQuery] Guid? connectorId, [FromQuery] int? limit, IConnectorManager s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.EventsAsync(code, connectorId, limit ?? 50, ct).ConfigureAwait(false)))), "record_action", ConnectorPermissions.Read);
-        Tag(g.MapPost("/{code}/check", (string code, [FromQuery] Guid? connectorId, IConnectorManager s, CancellationToken ct) => RunAsync(async () =>
+        Wide(g.MapPost("/{code}/check", (string code, [FromQuery] Guid? connectorId, IConnectorManager s, CancellationToken ct) => RunAsync(async () =>
         {
             await s.RequestCheckAsync(code, connectorId, ct).ConfigureAwait(false);
             return Results.Accepted();
@@ -41,6 +41,9 @@ public static class ConnectorEndpoints
             return Results.Problem(statusCode: e.Status, title: e.ErrorKey);
         }
     }
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string permission) => endpoint.WithMetadata(new AccessEndpointMetadata(kind, Resource, permission));
 }
