@@ -1,0 +1,261 @@
+// Internal jobs for employees (slice S1.95 item 5; FR-HRM-REC-15; R-2910): the open jobs of the person's own company, one job with its questions, the application, and their own applications. The server takes the name
+// and the contacts from the person's record, decides who sees which job and judges every answer; what is typed here lives in the page until it is sent.
+import { useState, type FormEvent } from 'react';
+import { Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, RadioGroupField, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
+import { formatDateTime, formatInteger, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { ApiProblem } from '../../api/client';
+import { internalJobs, type JobAnswer, type JobDetail, type JobQuestion, type JobRow, type OwnApplication } from '../../api/self';
+import { nameOf } from '../../api/workflow';
+import { usePageTitle } from '../../pages/errors';
+import { useShell } from '../../shell/context';
+import { RichTextView } from './rich-text';
+import './self-jobs-messages';
+import '../kernel/self.css';
+
+const PATH = '/me/internal-jobs';
+const KEY = ['hrm', 'internal-jobs'] as const;
+const TONE: Record<string, Status> = { active: 'pending', hired: 'approved', rejected: 'rejected', withdrawn: 'inactive' };
+/** The server reads a number written with a point; anything else ("1,5") it could read another way, so it is not sent. */
+const NUMBER = /^-?\d+(\.\d+)?$/;
+
+export default function InternalJobsScreen() {
+  const { t } = useText();
+  const { can } = useShell();
+  if (!can('hrm.internal_jobs.read')) return <div className="erp-page"><PageHeader title={t('ij.title')} /><EmptyState title={t('ij.denied')} /></div>;
+  return (
+    <Routes>
+      <Route index element={<Overview />} />
+      <Route path=":id" element={<Job />} />
+    </Routes>
+  );
+}
+
+function useRefusal(): (error: unknown) => string {
+  const { t, server } = useText();
+  return (e) => (e instanceof ApiProblem && e.status !== 0 ? server(e.key) ?? t('error.generic') : t(e instanceof ApiProblem ? 'error.network' : 'error.generic'));
+}
+
+function useWhen() {
+  const { locale, timeZone, numbers } = useLocaleSettings();
+  return (value: string) => formatDateTime(value, locale === 'ur' ? 'ur' : 'en', timeZone, numbers);
+}
+
+function Problem({ error, retry }: { error: unknown; retry: () => void }) {
+  const { t } = useText();
+  const refusal = useRefusal();
+  return <ErrorPanel message={refusal(error)} reference={error instanceof ApiProblem ? error.reference : null} action={<Button variant="primary" onPress={retry}>{t('common.retry')}</Button>} />;
+}
+
+function Overview() {
+  const { t } = useText();
+  const [params, setParams] = useSearchParams();
+  usePageTitle(t('ij.title'));
+  return (
+    <div className="erp-page erp-stack">
+      <PageHeader title={t('ij.title')} description={t('ij.description')} />
+      <Tabs label={t('ij.tabs')} selectedKey={params.get('tab') === 'mine' ? 'mine' : 'open'} onSelectionChange={(id) => setParams(id === 'mine' ? { tab: 'mine' } : {}, { replace: true })}
+        tabs={[{ id: 'open', title: t('ij.tab.open'), content: <OpenJobs /> }, { id: 'mine', title: t('ij.tab.mine'), content: <Mine /> }]} />
+    </div>
+  );
+}
+
+function Facts({ job }: { job: JobRow }) {
+  const { t } = useText();
+  const { locale } = useLocaleSettings();
+  const when = useWhen();
+  const parts = [nameOf(job.department, locale), nameOf(job.location, locale), job.employmentType ?? ''].filter(Boolean).map((p) => isolate(p));
+  return (
+    <>
+      {parts.length > 0 && <span className="erp-muted">{parts.join(' · ')}</span>}
+      <span className="erp-muted">{job.closesAt ? t('ij.closes', { date: when(job.closesAt) }) : job.publishedAt ? t('ij.published', { date: when(job.publishedAt) }) : ''}</span>
+    </>
+  );
+}
+
+function OpenJobs() {
+  const { t } = useText();
+  const { numbers } = useLocaleSettings();
+  const [page, setPage] = useState(1);
+  const list = useQuery({ queryKey: [...KEY, 'list', page], queryFn: ({ signal }) => internalJobs.list(page, signal), placeholderData: keepPreviousData, refetchOnMount: 'always' });
+  if (list.isPending) return <div role="status" aria-label={t('common.loading')}><Skeleton lines={4} /></div>;
+  if (list.isError) return <Problem error={list.error} retry={() => { void list.refetch(); }} />;
+  const { items, total, pageSize } = list.data;
+  if (total === 0) return <EmptyState title={t('ij.empty')}>{t('ij.empty.body')}</EmptyState>;
+  const from = (page - 1) * pageSize + 1;
+  return (
+    <div className="erp-stack">
+      <ul className="erp-self-list" aria-label={t('ij.tab.open')}>
+        {items.map((job) => (
+          <li key={job.id}>
+            <div className="erp-self-main"><Link href={`${PATH}/${job.id}`}><bdi>{job.title}</bdi></Link><Facts job={job} /></div>
+            {job.applied && <StatusChip status="approved" label={t('ij.applied')} />}
+          </li>
+        ))}
+      </ul>
+      {total > pageSize && (
+        <nav className="erp-row erp-pager" aria-label={t('ij.paging')}>
+          <span className="erp-muted" aria-live="polite">{t('ij.showing', { from: formatInteger(from, numbers), to: formatInteger(from + items.length - 1, numbers), total: formatInteger(total, numbers) })}</span>
+          <Button isDisabled={page === 1} onPress={() => setPage(page - 1)}>{t('ij.previous')}</Button>
+          <Button isDisabled={page * pageSize >= total} onPress={() => setPage(page + 1)}>{t('ij.next')}</Button>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function Job() {
+  const { t, server } = useText();
+  const { id = '' } = useParams();
+  const { can, writable } = useShell();
+  usePageTitle(t('ij.title'));
+  const job = useQuery({ queryKey: [...KEY, 'one', id], queryFn: ({ signal }) => internalJobs.get(id, signal), retry: false, refetchOnMount: 'always' });
+  const crumbs = (last: string) => [{ label: t('ij.title'), href: PATH }, { label: last }];
+  if (job.isPending) return <div className="erp-page" role="status" aria-label={t('common.loading')}><Skeleton lines={6} /></div>;
+  if (job.isError) {
+    const gone = job.error instanceof ApiProblem && [400, 404].includes(job.error.status);
+    return (
+      <div className="erp-page">
+        <PageHeader title={t('ij.title')} breadcrumbs={crumbs(t('ij.gone'))} />
+        {gone ? <EmptyState title={t('ij.gone')} action={<Link href={PATH}>{t('ij.back')}</Link>}>{t('ij.gone.body')}</EmptyState> : <Problem error={job.error} retry={() => { void job.refetch(); }} />}
+      </div>
+    );
+  }
+  const data = job.data;
+  return (
+    <div className="erp-page erp-stack">
+      <PageHeader title={data.title} breadcrumbs={crumbs(data.title)} />
+      <div className="erp-self-main"><Facts job={data} /></div>
+      <section className="erp-stack" aria-labelledby="ij-about">
+        <h2 id="ij-about">{t('ij.about')}</h2>
+        <div dir="auto" lang={data.language ?? undefined}><RichTextView html={data.description} /></div>
+      </section>
+      {data.applied ? <Banner tone="success" title={t('ij.already')}><Link href={`${PATH}?tab=mine`}>{t('ij.already.link')}</Link></Banner>
+        : !can('hrm.internal_jobs.apply') || !writable ? null
+          : data.noticeVersion === null ? <Banner tone="info">{server('errors.hrm.internal.notice_not_set')}</Banner>
+            : <Apply job={data} notice={data.noticeVersion} />}
+    </div>
+  );
+}
+
+function Apply({ job, notice }: { job: JobDetail; notice: string }) {
+  const { t, server } = useText();
+  const refusal = useRefusal();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [answers, setAnswers] = useState<Record<string, JobAnswer>>({});
+  const [consent, setConsent] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const given = (q: JobQuestion) => { const v = answers[q.id]; return typeof v === 'string' ? v.trim() : v; };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const found: Record<string, string> = {};
+    for (const q of job.questions) {
+      const v = given(q);
+      if (v === undefined || v === '') { if (q.required) found[q.id] = t('ij.required'); }
+      else if (q.kind === 'number' && !NUMBER.test(String(v))) found[q.id] = t('ij.number');
+    }
+    if (!consent) found.consent = t('ij.consent.needed');
+    setErrors(found);
+    setFailed(null);
+    if (Object.keys(found).length > 0) return;
+    setPending(true);
+    try {
+      await internalJobs.apply(job.id, { noticeVersion: notice, consent, answers: job.questions.flatMap((q) => { const v = given(q); return v === undefined || v === '' ? [] : [{ questionId: q.id, value: v }]; }) });
+      toast.success(t('ij.sent'));
+      await client.invalidateQueries({ queryKey: KEY });
+      await navigate(`${PATH}?tab=mine`);
+    } catch (e) {
+      const fields = e instanceof ApiProblem ? Object.entries(e.fieldErrors).map(([k, keys]) => [k.replace(/^answers\./, ''), keys.map((x) => server(x) ?? x).join(' ')] as const) : [];
+      const shown = new Set(['consent', ...job.questions.map((q) => q.id)]);
+      setErrors(Object.fromEntries(fields.filter(([k]) => shown.has(k))));
+      // A refusal about something that is not on the page (a file this form cannot send, a newer privacy notice) is said above the button.
+      const rest = fields.filter(([k]) => !shown.has(k)).map(([, text]) => text);
+      setFailed(rest.length > 0 ? rest.join(' ') : fields.length > 0 ? null : refusal(e));
+      setPending(false);
+      if (rest.length > 0 || fields.length === 0) await client.invalidateQueries({ queryKey: [...KEY, 'one', job.id] });
+    }
+  };
+  return (
+    <section className="erp-card erp-stack" aria-labelledby="ij-apply">
+      <h2 id="ij-apply">{t('ij.apply')}</h2>
+      <p className="erp-muted">{t('ij.apply.help')}</p>
+      <form className="erp-stack" onSubmit={(e) => { void submit(e); }} noValidate>
+        {job.questions.map((q) => <Question key={q.id} q={q} value={answers[q.id]} error={errors[q.id] ?? null} onChange={(v) => setAnswers((s) => ({ ...s, [q.id]: v }))} />)}
+        <CheckboxField label={t('ij.consent', { version: isolate(notice) })} isSelected={consent} onChange={setConsent} />
+        {errors.consent && <p className="erp-field-error" role="alert">{errors.consent}</p>}
+        {failed && <Banner tone="danger">{failed}</Banner>}
+        <div><Button type="submit" variant="primary" isPending={pending}>{t('ij.send')}</Button></div>
+      </form>
+    </section>
+  );
+}
+
+function Question({ q, value, error, onChange }: { q: JobQuestion; value: JobAnswer | undefined; error: string | null; onChange: (value: JobAnswer) => void }) {
+  const { t } = useText();
+  const { locale } = useLocaleSettings();
+  const common = { label: nameOf(q.text, locale), isRequired: q.required, error };
+  const text = typeof value === 'string' ? value : '';
+  if (q.kind === 'yes_no') return <RadioGroupField {...common} value={value === true ? 'yes' : value === false ? 'no' : ''} options={[{ id: 'yes', label: t('ij.yes') }, { id: 'no', label: t('ij.no') }]} onChange={(v) => onChange(v === 'yes')} />;
+  if (q.kind === 'choice') return <SelectField {...common} value={text} placeholder={t('ij.choose')} options={(q.options ?? []).map((o) => ({ id: o.code, label: nameOf(o.label, locale) || o.code }))} onChange={onChange} />;
+  if (q.kind === 'number') return <TextField {...common} inputMode="numeric" value={text} onChange={onChange} maxLength={30} />;
+  return <TextAreaField {...common} value={text} onChange={onChange} maxLength={2000} />;
+}
+
+function Mine() {
+  const { t } = useText();
+  const { can, writable } = useShell();
+  const when = useWhen();
+  const refusal = useRefusal();
+  const toast = useToast();
+  const client = useQueryClient();
+  const [leaving, setLeaving] = useState<OwnApplication | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const list = useQuery({ queryKey: [...KEY, 'mine'], queryFn: ({ signal }) => internalJobs.mine(signal), refetchOnMount: 'always' });
+  const withdraw = async (a: OwnApplication) => {
+    setPending(true);
+    setFailed(null);
+    try { await internalJobs.withdraw(a.id); toast.success(t('ij.withdrawn')); } catch (e) { setFailed(refusal(e)); } finally {
+      setPending(false);
+      setLeaving(null);
+      await client.invalidateQueries({ queryKey: KEY });
+    }
+  };
+  if (list.isPending) return <div role="status" aria-label={t('common.loading')}><Skeleton lines={4} /></div>;
+  if (list.isError) return <Problem error={list.error} retry={() => { void list.refetch(); }} />;
+  return (
+    <div className="erp-stack">
+      {failed && <Banner tone="danger">{failed}</Banner>}
+      {list.data.items.length === 0 ? <EmptyState title={t('ij.mine.empty')} /> : (
+        <ul className="erp-self-list" aria-label={t('ij.tab.mine')}>
+          {list.data.items.map((a) => (
+            <li key={a.id}>
+              <div className="erp-self-main">
+                <strong><bdi>{a.postingTitle}</bdi></strong>
+                <span className="erp-muted">{t('ij.mine.sentOn', { date: when(a.submittedAt) })}{a.withdrawnAt && ` · ${t('ij.mine.withdrawnOn', { date: when(a.withdrawnAt) })}`}</span>
+              </div>
+              <span className="erp-row erp-wrap">
+                <StatusChip status={TONE[a.status] ?? 'info'} label={t(TONE[a.status] ? (`ij.status.${a.status}` as MessageKey) : 'ij.status.other')} />
+                {a.status === 'active' && can('hrm.internal_jobs.apply') && <Button aria-label={t('ij.mine.withdrawOne', { title: a.postingTitle })} isDisabled={!writable} onPress={() => setLeaving(a)}>{t('ij.mine.withdraw')}</Button>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {leaving && (
+        <Dialog title={t('ij.withdraw.title')} isOpen onOpenChange={(open) => { if (!open && !pending) setLeaving(null); }}
+          actions={(close) => (<>
+            <Button isDisabled={pending} onPress={close}>{t('common.cancel')}</Button>
+            <Button variant="danger" isPending={pending} onPress={() => { void withdraw(leaving); }}>{t('ij.mine.withdraw')}</Button>
+          </>)}>
+          <p>{t('ij.withdraw.body', { title: isolate(leaving.postingTitle) })}</p>
+        </Dialog>
+      )}
+    </div>
+  );
+}

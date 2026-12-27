@@ -13,10 +13,10 @@ import { useShell } from '../../shell/context';
 import './employees-messages';
 
 /** A date field that holds an ISO text ("" when empty), so forms and drafts keep plain strings. */
-export function IsoDateField({ label, value, onChange, error, isRequired }: { label: string; value: string; onChange: (iso: string) => void; error?: string | null; isRequired?: boolean }) {
+export function IsoDateField({ label, value, onChange, error, isRequired, help }: { label: string; value: string; onChange: (iso: string) => void; error?: string | null; isRequired?: boolean; help?: string }) {
   let parsed = null;
   try { parsed = value ? parseDate(value) : null; } catch { parsed = null; }
-  return <DateField label={label} value={parsed} {...(error ? { error } : {})} {...(isRequired ? { isRequired } : {})} onChange={(v) => onChange(v ? v.toString() : '')} />;
+  return <DateField label={label} value={parsed} {...(error ? { error } : {})} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} onChange={(v) => onChange(v ? v.toString() : '')} />;
 }
 
 export const nameOf = (names: Record<string, string> | null | undefined, lang: string, fallback: string) => names?.[lang] ?? names?.en ?? fallback;
