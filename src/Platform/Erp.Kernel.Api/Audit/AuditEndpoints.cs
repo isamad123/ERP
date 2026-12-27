@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Application.Audit;
 using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Identity;
@@ -151,7 +152,7 @@ public static class AuditEndpoints
         if (http.Request.RouteValues["entityType"]?.ToString() is { } type
             && await permissions.HasPermissionAsync(AuditPermissions.ViewHistory, http.RequestAborted).ConfigureAwait(false)
             && await permissions.HasPermissionAsync(type + ".read", http.RequestAborted).ConfigureAwait(false)
-            && HoldsPay(http, type) && await RefusalAsync(http).ConfigureAwait(false) is { } refused)
+            && HoldsPay(http, type) && await PayGate.RefusalAsync(http).ConfigureAwait(false) is { } refused)
         {
             return refused;
         }
@@ -165,7 +166,7 @@ public static class AuditEndpoints
         var http = context.HttpContext;
         var type = http.Request.Query["entityType"].ToString();
         if (await http.RequestServices.GetRequiredService<IPermissionChecker>().HasPermissionAsync(permission, http.RequestAborted).ConfigureAwait(false)
-            && (type.Length == 0 || HoldsPay(http, type)) && await RefusalAsync(http).ConfigureAwait(false) is { } refused)
+            && (type.Length == 0 || HoldsPay(http, type)) && await PayGate.RefusalAsync(http).ConfigureAwait(false) is { } refused)
         {
             return refused;
         }
@@ -174,11 +175,7 @@ public static class AuditEndpoints
     }
 
     private static bool HoldsPay(HttpContext http, string type) =>
-        http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { } resource && resource.Fields.Fields.Any(f => f.FieldClass == "salary");
-
-    private static async Task<IResult?> RefusalAsync(HttpContext http) =>
-        await http.RequestServices.GetRequiredService<IDeviceSessionGate>().CheckAsync(PayFunction, http.RequestAborted).ConfigureAwait(false) is { Allowed: false } refused
-            ? Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: refused.ErrorKey, extensions: new Dictionary<string, object?> { ["function"] = PayFunction }) : null;
+        http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { HoldsPay: true };
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AuditEndpointMetadata(kind, resource, permission));

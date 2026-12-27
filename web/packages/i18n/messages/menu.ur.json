@@ -198,5 +198,9 @@
   "nav.privacy": "رازداری کی درخواستیں",
   "nav.fieldDuty": "فیلڈ ڈیوٹی",
   "nav.approvalRequests": "منظوری کی تمام درخواستیں",
-  "nav.myPhones": "میرے فون"
+  "nav.myPhones": "میرے فون",
+  "nav.sentRequests": "منظوری کے لیے بھیجی گئیں",
+  "nav.account": "میرا اکاؤنٹ",
+  "nav.notificationChoices": "اطلاعات کی ترتیبات",
+  "nav.internalJobs": "اندرونی ملازمتیں"
 }

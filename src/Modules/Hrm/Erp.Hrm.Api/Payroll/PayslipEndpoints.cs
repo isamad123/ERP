@@ -29,7 +29,7 @@ public static class PayslipEndpoints
         Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/payslips", async (Guid id, PayslipGenerateRequest? body, IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GenerateAsync(id, body ?? new PayslipGenerateRequest(), ct).ConfigureAwait(false))), "record_action", Slips, PayslipPermissions.Generate);
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/payslips", async (Guid id, [FromQuery] int? limit, [FromQuery] int? offset, IPayslipService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RunStatusAsync(id, limit ?? 100, offset ?? 0, ct).ConfigureAwait(false))), "record_action", Slips, PayslipPermissions.ReadAll);
+            PersonEndpoints.Answer(await s.RunStatusAsync(id, limit ?? 100, offset ?? 0, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Slips, PayslipPermissions.ReadAll);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/payslips", async (Guid id, IPayslipService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.OfEmploymentAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Slips, PayslipPermissions.ReadAll);
         Tag(app.MapGet("/api/hrm/payslips/{id:guid}", async (Guid id, IPayslipService s, CancellationToken ct) =>
@@ -53,7 +53,7 @@ public static class PayslipEndpoints
         Tag(app.MapGet("/api/hrm/payroll-reports", async (IPayrollReportService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CatalogueAsync(ct).ConfigureAwait(false))), "catalog", Reports, PayslipPermissions.ReportsRead);
         Tag(app.MapGet("/api/hrm/payroll-reports/{code}", async (string code, [FromQuery] Guid runId, [FromQuery] int? limit, [FromQuery] int? offset, IPayrollReportService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RunAsync(code, runId, limit ?? 200, offset ?? 0, ct).ConfigureAwait(false))), "record_action", Reports, PayslipPermissions.ReportsRead);
+            PersonEndpoints.Answer(await s.RunAsync(code, runId, limit ?? 200, offset ?? 0, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Reports, PayslipPermissions.ReportsRead);
         return app;
     }
 

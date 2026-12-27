@@ -831,6 +831,30 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 return Results.Problem(ex.ToString());
             }
         });
+        // S1.95: an open internal job of the customer's first company, with a question and a privacy notice in force, and a work e-mail address for the named employee (made by `/privacy/seed`).
+        app.MapPost("/internal-jobs/seed", async (PeopleSeedBody body) =>
+        {
+            try
+            {
+                var user = await UserIdAsync(code, body.Username);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_version", "\"test-notice-1\"", Ct); // the careers page itself stays closed
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_en", "\"We keep your application to consider you for the job. TEST notice.\"", Ct);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_ur", "\"ہم آپ کی درخواست ملازمت پر غور کے لیے رکھتے ہیں۔\"", Ct);
+                var company = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select company_id::text from hrm.employments where user_ref = $1", Ct, user))!);
+                var posting = await Erp.IntegrationTests.Recruitment.CareersSupport.PostingAsync(c, company, Ct, "published", "Internal buyer " + Guid.NewGuid().ToString("N")[..5]);
+                await TenancyFixture.ExecAsync(c, "update hrm.job_postings set internal_only = true, published_at = $2 where id = $1", Ct, posting.Posting, clock.UtcNow.AddMinutes(-1));
+                await TenancyFixture.ExecAsync(c, """
+                    insert into hrm.person_contacts (id, person_id, kind, value, is_primary, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, person_id, 'email_work', $3, true, now(), $4, now(), $4, 1 from hrm.employments where user_ref = $2
+                    """, Ct, Guid.CreateVersion7(), user, body.Username.ToLowerInvariant() + "@work.test", BaselineSeed.SystemUserId);
+                return Results.Ok(new { title = posting.Title, id = posting.Posting });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
         // S1.89b: how many contact rows a person still has (the proof that an erasure did what the page says).
         app.MapGet("/privacy/contacts", async (Guid person) =>
         {

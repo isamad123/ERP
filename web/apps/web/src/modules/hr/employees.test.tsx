@@ -309,6 +309,18 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
     expect((await screen.findAllByText('****re"}')).length).toBeGreaterThan(0);
   });
 
+  it('S1.95 R-3007 a link to a tab that is not open to the person says so instead of opening another one without a word', async () => {
+    const at = (permissions: string[]) => { profileServer(); show(<Routes><Route path="/*" element={<EmployeesScreen />} /></Routes>, shell(permissions), '/e1?tab=contracts'); };
+    at([...READ, 'hrm.persons.read']);
+    expect(await screen.findByText(/The part of this page that the link leads to is not open to you/)).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Employment' }));
+    expect(screen.queryByText(/that the link leads to/)).toBeNull();
+    cleanup();
+    at([...READ, 'hrm.persons.read', 'hrm.contracts.read']);
+    expect((await screen.findByRole('tab', { name: 'Contracts' })).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByText(/that the link leads to/)).toBeNull();
+  });
+
   it('shows the gone state when the server does not know the employee, and the denied state without the read permission', async () => {
     serve(() => problem('errors.data.not_found', 404));
     open(READ);

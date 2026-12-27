@@ -8,6 +8,7 @@ using Erp.Hrm.Contracts.Privacy;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Numbering;
 using Erp.Kernel.Contracts.Privacy;
@@ -53,7 +54,7 @@ internal sealed class RetentionPurgeJob(IClock clock) : IJobHandler
         var actor = services.GetRequiredService<ICurrentActor>().UserId;
 
         var expired = await ExpireExportsAsync(db, applier, files, actor, ct).ConfigureAwait(false);
-        var completion = new PrivacyCompletion(db, clock, planner, applier);
+        var completion = new PrivacyCompletion(db, clock, planner, applier, services.GetRequiredService<IAuditEvents>());
         var approved = await db.Set<PrivacyRequest>().AsNoTracking().Where(r => r.Status == PrivacyRules.Approved && r.Kind != PrivacyRules.KindAccess).OrderBy(r => r.Id).Select(r => r.Id).ToListAsync(ct).ConfigureAwait(false);
         var applied = 0;
         var failures = new List<string>();
@@ -272,7 +273,7 @@ internal sealed class RetentionPurgeJob(IClock clock) : IJobHandler
 
         if (mode == ModeAutomatic)
         {
-            await new PrivacyCompletion(db, clock, planner, applier).ApplyAsync(row.Id, actor, ct).ConfigureAwait(false);
+            await new PrivacyCompletion(db, clock, planner, applier, services.GetRequiredService<IAuditEvents>()).ApplyAsync(row.Id, actor, ct).ConfigureAwait(false);
             return (0, 1, due.Count);
         }
 

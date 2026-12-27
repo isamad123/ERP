@@ -1,6 +1,7 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
@@ -355,5 +356,67 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
 
         var report = await _h.GetAsync(hr, $"{Base}/link-report?companyId={org.Company}", Ct);
         Assert.Contains("IM-2", report.Json.GetProperty("issuedWithoutIssue").GetRawText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>S1.93 (R-2850, review of S1.89b): both people read the asset before either writes; the second is refused in words, and nothing of theirs is written.</summary>
+    [Trait("Requirement", "FR-HRM-AST-01")]
+    [Fact]
+    public async Task S193_R_2850_FR_HRM_AST_01_of_two_people_who_act_on_one_asset_at_once_the_second_gets_a_clear_refusal()
+    {
+        var (org, hr, employment, _, type) = await RigAsync(ack: false);
+        var asset = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "TW-" + Guid.NewGuid().ToString("N")[..6] });
+        var given = await AtOnceAsync("hrm.assets", asset, () => _h.PostAsync(hr, $"{Base}/{asset}/issue", new { employmentId = employment }, Ct));
+        Assert.Single(given, a => a.Status == HttpStatusCode.Created);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.asset.not_in_stock"), RefusedOf(given));
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.asset_issues where asset_id = $1", asset));
+
+        var issue = await _h.ScalarAsync<Guid>("select id from hrm.asset_issues where asset_id = $1", Ct, asset);
+        var back = await AtOnceAsync("hrm.asset_issues", issue, () => _h.PostAsync(hr, $"{Base}/issues/{issue}/return", new { condition = "good" }, Ct));
+        Assert.Single(back, a => a.Status == HttpStatusCode.OK);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.data.concurrency_conflict"), RefusedOf(back));
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.asset_returns where asset_issue_id = $1", issue));
+    }
+
+    /// <summary>S1.93 (R-2859, review R-2889): the share of a cycle is given once, also when two people give it at the same moment.</summary>
+    [Trait("Requirement", "FR-HRM-AST-04")]
+    [Fact]
+    public async Task S193_R_2859_FR_HRM_AST_04_of_two_people_who_give_the_same_consumable_at_once_one_does_and_the_other_reads_that_it_is_not_due()
+    {
+        var (org, hr, employment, _, type) = await RigAsync(kind: "consumable", ack: false);
+        var employeeType = await _h.ScalarAsync<string>("select employee_type from hrm.employments where id = $1", Ct, employment);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", new { companyId = org.Company, assetTypeId = type, employeeType, quantity = 2, cycleMonths = 12 }, Ct)).Status);
+        var given = await AtOnceAsync("lock table hrm.consumable_issues in exclusive mode", () => _h.PostAsync(hr, $"{Base}/consumables/issue", new { employmentId = employment, assetTypeId = type }, Ct));
+        Assert.Single(given, a => a.Status == HttpStatusCode.Created);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.asset.not_due"), RefusedOf(given));
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.consumable_issues where employment_id = $1", employment));
+    }
+
+    private static (HttpStatusCode, string?) RefusedOf(Answer[] answers)
+    {
+        var refused = Assert.Single(answers, a => a.Status is not (HttpStatusCode.Created or HttpStatusCode.OK));
+        return (refused.Status, refused.Json.GetProperty("title").GetString());
+    }
+
+    /// <summary>Sends the call twice while the test holds the row, so that both have read it before either writes.</summary>
+    private Task<Answer[]> AtOnceAsync(string table, Guid row, Func<Task<Answer>> call) => AtOnceAsync($"select 1 from {table} where id = $1 for update", call, row);
+
+    private async Task<Answer[]> AtOnceAsync(string holding, Func<Task<Answer>> call, params object[] values)
+    {
+        Task<Answer>[] both;
+        await using (var gate = await _h.OwnerAsync(null, Ct))
+        {
+            await using var hold = await gate.BeginTransactionAsync(Ct);
+            await AccessHarness.ExecAsync(gate, holding, Ct, values);
+            both = [call(), call()];
+            for (var i = 0; await CountAsync("select count(distinct pid) from pg_locks where not granted") < 2; i++)
+            {
+                Assert.True(i < 300, "the two calls did not both reach the row");
+                await Task.Delay(50, Ct);
+            }
+
+            await hold.CommitAsync(Ct);
+        }
+
+        return await Task.WhenAll(both);
     }
 }

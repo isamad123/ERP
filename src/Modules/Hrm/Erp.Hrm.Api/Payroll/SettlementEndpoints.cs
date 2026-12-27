@@ -27,15 +27,15 @@ public static class SettlementEndpoints
 
         Tag(app.MapGet("/api/hrm/settlements", async ([FromQuery] string? status, [FromQuery] Guid? employmentId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize,
             ISettlementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(new SettlementQuery(status, employmentId, search, page ?? 1, pageSize ?? 50), ct).ConfigureAwait(false))), "catalog", R, SettlementPermissions.Read);
+            PersonEndpoints.Answer(await s.ListAsync(new SettlementQuery(status, employmentId, search, page ?? 1, pageSize ?? 50), ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", R, SettlementPermissions.Read);
         Tag(app.MapPost("/api/hrm/settlements", async (SettlementOpen body, ISettlementService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.OpenAsync(body, ct).ConfigureAwait(false))), "create", "hrm.separations", SettlementPermissions.Manage);
         Tag(app.MapGet("/api/hrm/settlements/{id:guid}", async (Guid id, ISettlementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", R, SettlementPermissions.Read);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", R, SettlementPermissions.Read);
         Tag(app.MapPost("/api/hrm/settlements/{id:guid}/calculate", async (Guid id, SettlementAction body, ISettlementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CalculateAsync(id, body, ct).ConfigureAwait(false))), "record_action", R, SettlementPermissions.Manage);
+            PersonEndpoints.Answer(await s.CalculateAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", R, SettlementPermissions.Manage);
         Tag(app.MapPost("/api/hrm/settlements/{id:guid}/lines", async (Guid id, SettlementLineInput body, ISettlementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.AddLineAsync(id, body, ct).ConfigureAwait(false))), "record_action", R, SettlementPermissions.Manage);
+            PersonEndpoints.Answer(await s.AddLineAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", R, SettlementPermissions.Manage);
         Tag(app.MapPost("/api/hrm/settlements/{id:guid}/lines/{lineId:guid}/remove", async (Guid id, Guid lineId, SettlementAction body, ISettlementService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RemoveLineAsync(id, lineId, body, ct).ConfigureAwait(false))), "record_action", R, SettlementPermissions.Manage);
         Tag(app.MapPost("/api/hrm/settlements/{id:guid}/assets", async (Guid id, SettlementAssetInput body, ISettlementService s, CancellationToken ct) =>

@@ -74,6 +74,7 @@ const PreboardingScreen = lazy(() => import('./hrm/preboarding'));
 // S1.26a (FR-HRM-SSP-01, -07, -12, FR-HRM-EMP-08; slice S1.26 Build items 1 to 5): the employee portal (my profile with change requests, my requests, out of office) and its home page tiles, loaded with their routes.
 const MyProfileScreen = lazy(() => import('./hrm/me-profile'));
 const MyRequestsScreen = lazy(() => import('./hrm/me-requests'));
+const InternalJobsScreen = lazy(() => import('./recruitment/self-jobs')); // S1.95 (FR-HRM-REC-15)
 const MyDelegationScreen = lazy(() => import('./hrm/me-delegation'));
 registerHomeWidget({ id: 'my-requests', permission: 'hrm.service_requests.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.MyRequestsWidget }))) });
 registerHomeWidget({ id: 'team-contract-ends', permission: 'hrm.employments.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.TeamEndsWidget }))) });
@@ -282,6 +283,7 @@ export const hrmComponents: ScreenComponents = {
   // S1.26a: the employee portal under Me.
   'my-profile': MyProfileScreen,
   'my-requests': MyRequestsScreen,
+  'internal-jobs': InternalJobsScreen,
   'my-delegation': MyDelegationScreen,
   'my-team': ManagerScreen,
   'hr-workspace': HrWorkspaceScreen,
@@ -365,7 +367,7 @@ export const hrmComponents: ScreenComponents = {
   'learning-sessions': LearningSessionsScreen,
   // S1.50b (FR-HRM-LND-04 to LND-07): required training, certifications and learning reports.
   'learning-compliance': TrainingComplianceScreen,
-  // The approvals inbox links an enrolment to /learning/enrolments/<id>: it opens the person's learning (a link target only, not in the menu).
+  // Approval requests linked an enrolment to /learning/enrolments/<id> before S1.74d (R-2694); notices already sent still do, so it opens the person's own learning (not in the menu).
   'learning-enrolment': MyLearningScreen,
   'learning-courses': LearningCoursesScreen,
   // S1.49a (FR-HRM-PRF-01, FR-HRM-PRF-02): performance; each entry needs the read permission of what it shows. The approvals inbox links a goal to /performance/goals/<id>.

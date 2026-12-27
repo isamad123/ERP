@@ -308,6 +308,12 @@ public sealed class Table
     /// </summary>
     public bool Audited { get; set; } = true;
 
+    /// <summary>True when the design says that a table without a salary-class field holds pay all the same (design key <c>holds_pay</c>, R-2683): the totals of a pay run.</summary>
+    public bool PayWithoutClass { get; set; }
+
+    /// <summary>True when an answer from the table is an answer about pay: the generated addresses and the export ask a phone the check of payslips (R-2318, R-2626, R-2683).</summary>
+    public bool HoldsPay => PayWithoutClass || Columns.Exists(c => c.FieldClass == "salary");
+
     /// <summary>True when a database rule refuses every delete of the table (design key <c>never_deleted</c>); the table stays change-logged.</summary>
     public bool NeverDeleted { get; set; }
 
