@@ -19,6 +19,7 @@ async function make(page: Page, button: string, code: string, name: string, more
 
 test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first project to the report and its correction', async ({ browser }) => {
   test.setTimeout(240_000);
+  await server.clearSetting(SWITCH); // whatever ran before
   const staff = await person(browser, { permissions: [], baselineRole: 'employee', displayName: 'Tania Time' });
   await server.attendanceSeed(staff.username);
   const hr = await person(browser, { permissions: ['org.companies.read'], baselineRole: 'hr_admin', displayName: 'Hina HR' });
