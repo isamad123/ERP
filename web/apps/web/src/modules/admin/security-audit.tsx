@@ -1,13 +1,14 @@
 // Two tabs of the audit page (slice S1.98): who looked at protected values (FR-KRN-AUD-02, the access log of S1.07), and whether the change history is complete (FR-KRN-AUD-03 and -05: the check of a range of
 // days and the archived months). The page shows what the server found; it works nothing out.
-import { useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, DateField, EmptyState, ErrorPanel, Skeleton, StatusChip, TextField, useToast, type Option } from '@erp/ui';
 import { intlLocale, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { securityApi, type AuditArchive, type ChainCheck, type LookFilters } from '../../api/security';
+import { securityApi, type AccessLook, type AuditArchive, type ChainCheck, type LookFilters } from '../../api/security';
+import { users } from '../../api/users';
 import { useShell } from '../../shell/context';
 import { Loaded, useFormats, useProblemText } from './ops-parts';
 import { useChangeProblem, useNames } from './security-parts';
@@ -34,6 +35,13 @@ export function LooksTab() {
   const [search] = useSearchParams();
   const start = { entityType: search.get('entityType') ?? undefined, entityId: search.get('entityId') ?? undefined };
   const [person, setPerson] = useState<Option | null>(null);
+  const [unchosen, setUnchosen] = useState(false);
+  const [told, setTold] = useState(false);
+  const [round, setRound] = useState(0); // "Clear" takes the typed text away as well
+  const { can } = useShell();
+  // Somebody who has left has looked as well: whoever reads the user list finds every account here, others the active people (review S1.98 L6).
+  const everybody = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => (await users.list({ search: text.trim() || undefined, limit: 20 }, signal)).items
+    .map((u) => ({ id: u.id, label: u.displayName, detail: u.status === 'active' ? u.username : t('sec.looks.notActive', { username: u.username }) })), [t]);
   const [table, setTable] = useState(start.entityType ?? '');
   const [record, setRecord] = useState(start.entityId ?? '');
   const [from, setFrom] = useState<CalendarDate | null>(null);
@@ -42,10 +50,11 @@ export function LooksTab() {
   const wrong = record.trim() !== '' && !UUID.test(record.trim());
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (wrong) return;
+    setTold(unchosen);
+    if (wrong || unchosen) return;
     setApplied({ userId: person?.id, entityType: table.trim() || undefined, entityId: record.trim() || undefined, from: from ? `${from.toString()}T00:00:00Z` : undefined, to: to ? `${to.add({ days: 1 }).toString()}T00:00:00Z` : undefined });
   };
-  const reset = () => { setPerson(null); setTable(''); setRecord(''); setFrom(null); setTo(null); setApplied({}); };
+  const reset = () => { setPerson(null); setUnchosen(false); setTold(false); setRound(round + 1); setTable(''); setRecord(''); setFrom(null); setTo(null); setApplied({}); };
   const list = useInfiniteQuery({
     queryKey: ['aud', 'access-log', applied], queryFn: ({ pageParam, signal }) => securityApi.looks({ ...applied, cursor: pageParam, limit: PAGE }, signal), initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next ?? null, placeholderData: keepPreviousData, refetchOnMount: 'always',
@@ -56,7 +65,7 @@ export function LooksTab() {
     <div className="erp-stack">
       <p>{t('sec.looks.intro')}</p>
       <form className="erp-filters" role="search" aria-label={t('audit.filters')} onSubmit={submit}>
-        <PersonPicker label={t('sec.looks.who')} value={person} onChange={setPerson} />
+        <PersonPicker key={round} label={t('sec.looks.who')} value={person} onChange={(o) => { setPerson(o); if (o) setUnchosen(false); }} onUnchosen={setUnchosen} error={unchosen && told ? t('sec.looks.choose') : null} {...(can('iam.users.read') ? { find: everybody } : {})} />
         <TextField label={t('audit.table')} help={t('sec.looks.table.help')} value={table} onChange={setTable} isCode />
         <TextField label={t('audit.record')} help={t('audit.record.help')} value={record} onChange={setRecord} isCode error={wrong ? t('audit.record.invalid') : null} />
         <DateField label={t('audit.from')} value={from} onChange={(v) => setFrom(asDate(v))} />
@@ -77,7 +86,7 @@ export function LooksTab() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <th scope="row">{f.when(r.occurredAt)}</th>
-                  <td><bdi>{r.actorName ?? t('rep.system')}</bdi></td>
+                  <td><Looker r={r} /></td>
                   <td>{LOOKS.includes(r.action) ? t(`sec.looks.action.${r.action}` as MessageKey) : r.action}</td>
                   <td><bdi>{names.table(r.entityType)}</bdi>{r.entityId && <div><bdi className="erp-code erp-small">{r.entityId}</bdi></div>}</td>
                   <td><bdi className="erp-small">{r.fields.map((x) => names.field(r.entityType, x)).join(', ')}</bdi></td>
@@ -95,6 +104,15 @@ export function LooksTab() {
   );
 }
 
+/** Who looked. A look from outside the company, by the vendor's support or by a connected system, must never read like one of the system's own (review S1.98 M1). */
+function Looker({ r }: { r: AccessLook }) {
+  const { t } = useText();
+  if (r.actorKind === 'system') return <>{t('rep.system')}</>;
+  if (r.actorName && r.actorKind === 'user') return <bdi>{r.actorName}</bdi>;
+  if (r.actorName && (r.actorKind === 'support' || r.actorKind === 'api_client')) return <>{t(`sec.looks.by.${r.actorKind}`)} <bdi>{r.actorName}</bdi></>;
+  return <>{t('sec.looks.by.unknown')} <bdi className="erp-code erp-small">{r.actorUserId}</bdi></>;
+}
+
 // ---------------------------------------------------------------------- is it complete
 
 export function CompleteTab() {
@@ -104,6 +122,7 @@ export function CompleteTab() {
 function RangeCheck() {
   const { t } = useText();
   const refusal = useProblemText();
+  const { writable } = useShell();
   const [from, setFrom] = useState<CalendarDate | null>(null);
   const [to, setTo] = useState<CalendarDate | null>(null);
   const check = useMutation({ mutationFn: (range: { from: string; to: string }) => securityApi.verify(range.from, range.to) });
@@ -111,11 +130,11 @@ function RangeCheck() {
     <section className="erp-stack" aria-labelledby="sec-complete">
       <h2 id="sec-complete" className="erp-h3">{t('sec.complete.title')}</h2>
       <p>{t('sec.complete.intro')}</p>
-      <form className="erp-filters" aria-label={t('sec.complete.title')} onSubmit={(e) => { e.preventDefault(); if (from && to) check.mutate({ from: from.toString(), to: to.toString() }); }}>
+      {!writable ? <p className="erp-muted">{t('sec.complete.readOnly')}</p> : <form className="erp-filters" aria-label={t('sec.complete.title')} onSubmit={(e) => { e.preventDefault(); if (from && to) check.mutate({ from: from.toString(), to: to.toString() }); }}>
         <DateField label={t('sec.complete.from')} value={from} onChange={(v) => setFrom(asDate(v))} isRequired />
         <DateField label={t('sec.complete.to')} help={t('sec.complete.range')} value={to} onChange={(v) => setTo(asDate(v))} isRequired />
         <Button type="submit" variant="primary" isPending={check.isPending} isDisabled={!from || !to}>{t('sec.complete.check')}</Button>
-      </form>
+      </form>}
       {check.isPending && <Skeleton lines={2} />}
       {check.isError && <Banner tone="danger">{refusal(check.error)}</Banner>}
       {check.isSuccess && <Result r={check.data} />}

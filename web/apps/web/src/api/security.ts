@@ -19,6 +19,8 @@ export const ALERT_KINDS = ['repeated_failures', 'new_admin', 'bulk_export', 'pe
 export interface AlertRule {
   id: string; code: string; name: string; kind: string; threshold: number | null; windowMinutes: number | null; recipientUserIds: string[]; recipientRoleCodes: string[];
   active: boolean; endedAt: string | null; checkedUntil: string | null; rowVersion: number;
+  /** How many active people it tells today; null for an ended rule. */
+  reaches: number | null;
 }
 export interface AlertRuleWrite {
   code?: string; name?: string; kind?: string; threshold?: number | null; windowMinutes?: number | null; recipientUserIds?: string[]; recipientRoleCodes?: string[]; active?: boolean; rowVersion?: number;
@@ -30,10 +32,12 @@ export interface AccessAnswerRole {
 }
 export interface AccessExplanation {
   userId: string; permission: string; resource: string; recordId: string | null; allowed: boolean; field: string | null; fieldClass: string | null; fieldLevel: AccessLevel | null; roles: AccessAnswerRole[];
+  /** False when the account is switched off, locked or not taken up: its roles give nothing today. */
+  accountActive: boolean;
 }
 export interface AccessQuestion { userId: string; permission: string; recordId?: string | undefined; field?: string | undefined }
 
-export interface AccessLook { id: string; occurredAt: string; actorUserId: string; actorName: string | null; entityType: string; entityId: string | null; fields: string[]; action: string; rowCount: number | null }
+export interface AccessLook { id: string; occurredAt: string; actorUserId: string; actorName: string | null; actorKind: string; entityType: string; entityId: string | null; fields: string[]; action: string; rowCount: number | null }
 export interface LookFilters { userId?: string | undefined; entityType?: string | undefined; entityId?: string | undefined; from?: string | undefined; to?: string | undefined; cursor?: string | null; limit?: number }
 
 export interface ChainCheck {

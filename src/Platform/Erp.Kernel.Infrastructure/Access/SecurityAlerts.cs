@@ -33,10 +33,22 @@ public sealed class SecurityAlertService(ITenantConnectionProvider tenant, ICloc
         }
 
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
-        return await ApiClientService.ReadAsync(c, null, """
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var rules = await ApiClientService.ReadAsync(c, tx, """
             select id, code, name, kind, threshold, window_minutes, recipient_user_ids, recipient_role_codes, is_active, ended_at, checked_until, row_version
             from iam.security_alert_rules order by ended_at is not null, lower(code)
             """, Map, cancellationToken).ConfigureAwait(false);
+        var now = clock.UtcNow;
+        var shown = new List<SecurityAlertRuleView>(rules.Count);
+        foreach (var rule in rules)
+        {
+            shown.Add(rule.EndedAt is not null ? rule : rule with
+            {
+                Reaches = (await SecurityAlertJob.RecipientsAsync(c, tx, [.. rule.RecipientUserIds], [.. rule.RecipientRoleCodes], now, cancellationToken).ConfigureAwait(false)).Count,
+            });
+        }
+
+        return shown;
     }
 
     public async Task<AccessResult> AddAsync(SecurityAlertRuleRequest request, CancellationToken cancellationToken)

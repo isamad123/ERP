@@ -68,10 +68,10 @@ export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onCl
     }
   };
   return (
-    <Dialog role="alertdialog" title={title} isOpen={isOpen} onOpenChange={(open) => { if (!open) finish(); }}
+    <Dialog role="alertdialog" title={title} isOpen={isOpen} onOpenChange={(open) => { if (!open && !busy) finish(); }}
       actions={() => (
         <>
-          <Button variant="secondary" onPress={finish}>{t('common.cancel')}</Button>
+          <Button variant="secondary" isDisabled={busy} onPress={finish}>{t('common.cancel')}</Button>
           <Button variant={danger ? 'danger' : 'primary'} isPending={busy} isDisabled={isDisabled || (!reasonOptional && reason.trim().length === 0)} onPress={() => { void run(); }}>{confirmLabel}</Button>
         </>
       )}>
@@ -85,19 +85,23 @@ export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onCl
 }
 
 /** A person from the lookup: name and username, active people of the caller's companies only. */
-export function PersonPicker({ label, value, onChange, help, isRequired, exclude }: {
+export function PersonPicker({ label, value, onChange, help, isRequired, exclude, error, onUnchosen, find }: {
   label: string;
   value: Option | null;
   onChange: (option: Option | null) => void;
   help?: string;
   isRequired?: boolean;
   exclude?: string;
+  error?: string | null;
+  onUnchosen?: (unchosen: boolean) => void;
+  /** Another list of people to choose from. */
+  find?: (text: string, signal: AbortSignal) => Promise<Option[]>;
 }) {
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     const found = await users.people(text, signal);
     return found.filter((p) => p.id !== exclude).map((p) => ({ id: p.id, label: p.displayName, detail: p.username }));
   }, [exclude]);
-  return <ComboBoxField label={label} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} value={value} onChange={onChange} search={search} />;
+  return <ComboBoxField label={label} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} {...(onUnchosen ? { onUnchosen } : {})} error={error ?? null} value={value} onChange={onChange} search={find ?? search} />;
 }
 
 export const accessKey = (userId: string) => ['iam', 'user-access', userId] as const;

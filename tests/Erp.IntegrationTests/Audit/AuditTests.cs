@@ -457,6 +457,7 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, looks.Status);
         var look = Assert.Single(looks.Json.GetProperty("items").EnumerateArray());
         Assert.Equal(await _h.ScalarAsync<string>("select display_name from iam.users where id = $1", Ct, payroll), look.GetProperty("actorName").GetString());
+        Assert.Equal("user", look.GetProperty("actorKind").GetString());
         Assert.False(look.TryGetProperty("purpose", out _));
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Get, payroll, "/api/aud/access-log", null)).Status);
     }

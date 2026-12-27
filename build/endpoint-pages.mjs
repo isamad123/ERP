@@ -307,6 +307,10 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
     return null;
   };
   const read = (value) => ({ evaluate: (e) => (e ? evaluate(e) : null), valueAt: (e, p) => (e ? valueAt(e, p) : null) })[value];
+  /** An address of the server that the browser would open by itself: worked out like the address of a request, so a constant or a helper hides nothing. */
+  const toServer = (e) => !!e && evaluate(e).some((alt) => typeof alt[0] === 'string' && alt[0].startsWith('/api/'));
+  /** `canDelete={false}`: the page says itself that nobody can do it. */
+  const isFalse = (node, name) => { const a = node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText() === name); return !!a?.initializer && ts.isJsxExpression(a.initializer) && strip(a.initializer.expression)?.kind === ts.SyntaxKind.FalseKeyword; };
   const itemsCache = new Map();
   const links = [];
   const working = []; // functions being read now: one that leads back to such a function is read again later, when that one is known (`lowest` is how far back it led)
@@ -324,6 +328,7 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
     const visit = (n) => {
       if (n !== node && lazyMember(n)) return;
       if (ts.isCallExpression(n)) {
+        if (/^((window|globalThis)\.)?(open|location\.(assign|replace))$/.test(n.expression.getText()) && toServer(n.arguments[0])) links.push(where(n));
         const seed = seedOf(n.expression);
         if (seed) for (const r of seed.read(n.arguments, { evaluate: read('evaluate'), valueAt: read('valueAt'), text })) add(r.method, r.path, n);
         else {
@@ -331,11 +336,11 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
         }
       } else if (queued && ts.isObjectLiteralExpression(n) && queued.every((k) => n.properties.some((p) => p.name?.getText() === k))) {
         add(n.properties.some((p) => p.name?.getText() === 'method') ? valueAt(n, ['method']) : text('POST'), valueAt(n, ['path']), n); // a request kept for later
-      } else if (ts.isJsxAttribute(n) && /^(href|src|action)$/.test(n.name.getText()) && n.initializer && /^`?['"`{]*\/api\//.test(n.initializer.getText())) {
+      } else if (ts.isJsxAttribute(n) && /^(href|src|action)$/.test(n.name.getText()) && n.initializer && toServer(ts.isStringLiteral(n.initializer) ? n.initializer : n.initializer.expression)) {
         links.push(where(n)); // the browser itself would ask, without the session: the server refuses it
       } else if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) {
         const name = n.tagName.getText();
-        if (engine[name]) { const route = attribute(n, ['metadata', 'route']); for (const [method, rest] of engine[name]) add(text(method), join2(route, text(rest).map((a) => a.flatMap((s) => s.split('{}').flatMap((x, i) => (i ? [HOLE, x] : [x])).filter((x) => x !== '')))), n); }
+        if (engine[name]) { const route = attribute(n, ['metadata', 'route']); for (const [method, rest, unless] of engine[name]) if (!unless || !isFalse(n, unless)) add(text(method), join2(route, text(rest).map((a) => a.flatMap((s) => s.split('{}').flatMap((x, i) => (i ? [HOLE, x] : [x])).filter((x) => x !== '')))), n); }
         else if (!/^[a-z]/.test(name)) for (const d of declarationsOf(symbolAt(n.tagName))) calledWith(functionOf(d), n, n);
       }
       ts.forEachChild(n, visit);
@@ -563,7 +568,7 @@ export const webApplication = () => ({
   ],
   engine: {
     ListPage: [['GET', '']],
-    FormPage: [['GET', '/{}'], ['POST', ''], ['PUT', '/{}'], ['DELETE', '/{}']],
+    FormPage: [['GET', '/{}'], ['POST', '', 'canCreate'], ['PUT', '/{}', 'canUpdate'], ['DELETE', '/{}', 'canDelete']],
   },
   skip: ['engine/src/data.ts#tableClient', 'api/client.ts#configureGeneratedClient', 'api/http.ts#fetcher'], // what the two components above and the generated client stand for
 });
@@ -602,20 +607,22 @@ function selfTest() {
       };
       export const run = { start: () => send('POST', '/api/run/start'), stop: () => send('POST', '/api/run/stop') };`);
     write('meta.json', '{"route":"/api/books"}');
-    write('engine.tsx', 'export function FormPage(props: { metadata: { route: string } }) { return <p>{props.metadata.route}</p>; }');
+    write('engine.tsx', 'export function FormPage(props: { metadata: { route: string }; canUpdate?: boolean; canDelete?: boolean }) { return <p>{props.metadata.route}</p>; }');
     write('page.tsx', `
       import { api, run, send } from './client';
       import { FormPage } from './engine';
       import meta from './meta.json';
+      const FILES = '/api/file';
+      const fileOf = (id: string) => \`\${FILES}/\${id}\`;
       function Row({ id, kind }: { id: string; kind: 'pause' | 'resume' }) { return <button onClick={() => api.act(id, kind)}>x</button>; }
       function load(options: { method?: string } = {}) { return fetch('/api/plain', { method: options.method ?? 'GET' }); }
       export default function Page({ what }: { what: 'start' | 'stop' }) {
         void api.list({}); void load(); const save = { fn: api.save }; void save; void run[what](); void send('GET', '/api/wrong');
-        return <div><Row id="1" kind="pause" /><FormPage metadata={meta} /><a href="/api/file/1">file</a></div>;
+        return <div><Row id="1" kind="pause" /><FormPage metadata={meta} canUpdate={what === 'start'} canDelete={false} /><a href="/api/file/1">file</a><a href={fileOf('1')}>file</a><a href="/things">page</a><button onClick={() => window.open(\`\${FILES}/1\`)}>file</button></div>;
       }
       export function Forgotten() { void api.one('1'); return null; }`);
     write('main.tsx', "const page = () => import('./page');\nvoid page;");
-    const app = { root, tsconfig: join(root, 'tsconfig.json'), files: ['jsx.d.ts', 'main.tsx'].map((f) => join(root, f)), entries: [join(root, 'main.tsx')], seeds: [{ name: 'fetch', read: viaFetch }], engine: { FormPage: [['GET', '/{}'], ['PUT', '/{}']] } };
+    const app = { root, tsconfig: join(root, 'tsconfig.json'), files: ['jsx.d.ts', 'main.tsx'].map((f) => join(root, f)), entries: [join(root, 'main.tsx')], seeds: [{ name: 'fetch', read: viaFetch }], engine: { FormPage: [['GET', '/{}'], ['PUT', '/{}', 'canUpdate'], ['DELETE', '/{}', 'canDelete']] } };
     const web = readCalls(app);
     const names = [...new Set(web.calls.map((c) => `${c.method} ${c.path}`))].sort();
     const expect = (what, given, wanted) => { if (JSON.stringify(given) !== JSON.stringify(wanted)) throw new Error(`self-test: ${what}\n  given:  ${JSON.stringify(given)}\n  wanted: ${JSON.stringify(wanted)}`); };
@@ -627,7 +634,7 @@ function selfTest() {
     const phone = [{ method: 'POST', path: '/api/phone', at: 'app' }];
     const good = '[phone] the app\nPOST /api/phone\n[generated] rows\nGET /api/rows\n[1.3] later\nPOST /api/things/{id:guid}/resume\nDELETE /api/things/{id:guid}\n[related] elsewhere\nGET /api/things/{id:guid}\n';
     const always = check(good, phone);
-    expect('a wrong address and a plain link are always found', always.map((f) => f.replace(/ \(.*| links.*/, '').replace(/(:\d+)+$/, '')).sort(), ['page.tsx', 'web: GET /api/wrong']);
+    expect('a wrong address and a plain link are always found', always.map((f) => f.replace(/ \(.*| links.*/, '').replace(/(:\d+)+$/, '')).sort(), ['page.tsx', 'page.tsx', 'page.tsx', 'web: GET /api/wrong']);
     const more = (what, list, words, calls = phone) => { const found = check(list, calls).filter((f) => !always.includes(f)); if (found.length !== 1 || !found[0].includes(words)) throw new Error(`self-test: ${what}: expected one finding with "${words}", got ${JSON.stringify(found)}`); };
     more('an endpoint nobody calls', good.replace('DELETE /api/things/{id:guid}\n', ''), 'DELETE /api/things/{id:guid}: no page calls it.');
     more('one the phone calls says so', good.replace('POST /api/phone\n', ''), '(the phone app does)');

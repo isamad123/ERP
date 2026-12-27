@@ -246,6 +246,15 @@ public sealed class SecurityAdminTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(user, $"/api/iam/access-explain?userId={user}&permission=org.locations.read", Ct, code)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(admin, $"/api/iam/access-explain?userId={user}&permission=org.locations.read&recordId={Guid.CreateVersion7()}", Ct, code)).Status);
 
+        // Review S1.98 M2 (R-3021): the roles of an account that is switched off are told, and that it is not active.
+        Assert.True(a.GetProperty("accountActive").GetBoolean());
+        await using (var owner = await _h.OwnerAsync(code, Ct))
+        {
+            await AccessHarness.ExecAsync(owner, "update iam.users set status = 'disabled' where id = $1", Ct, user);
+        }
+
+        Assert.False((await _h.GetAsync(admin, $"/api/iam/access-explain?userId={user}&permission=org.locations.read", Ct, code)).Json.GetProperty("accountActive").GetBoolean());
+
         // A viewer who may explain but cannot read the record learns nothing about it.
         var explainOnly = await _h.RoleAsync(Ct, [SecurityAdminPermissions.AccessExplain], code: code);
         var auditor = await _h.UserAsync(Ct, code);

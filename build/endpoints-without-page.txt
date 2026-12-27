@@ -20,20 +20,16 @@ POST /api/sync/uploads/{id:guid}/abort
 [public] A public address for others to read (job boards).
 GET /api/public/careers/feed
 
-[phone] The phone app calls it (this is checked). The person has the same on a page made for the web, or it is a matter of the phone itself.
+[phone] The phone app calls it (this is checked). The person has the same on a page made for the web, or it is a matter of the phone itself. What a person has only on the phone is not here: it is undecided.
 GET /api/hrm/attendance/location-notice
 POST /api/hrm/attendance/location-notice/acknowledge
 POST /api/hrm/attendance/mobile-punches
 GET /api/hrm/me/attendance/days/{date}
 GET /api/hrm/me/attendance/month
-GET /api/hrm/me/bank-accounts
-GET /api/hrm/me/bank-accounts/{id:guid}/reveal
 GET /api/hrm/me/exit
 GET /api/hrm/me/leave/requests
 GET /api/hrm/me/leave/summary
 GET /api/hrm/me/pay/summary
-GET /api/hrm/me/search
-GET /api/hrm/tasks/{id:guid}/my-locations
 POST /api/hrm/trails/points
 POST /api/iam/auth/device-wipe
 POST /api/iam/step-up
@@ -210,20 +206,30 @@ PUT /api/hrm/forms/{id:guid}
 POST /api/hrm/letter-types
 POST /api/hrm/letters/from-event/{eventId:guid}
 GET /api/hrm/liabilities
+GET /api/hrm/loan-adjustments/
+GET /api/hrm/me/bank-accounts
+GET /api/hrm/me/bank-accounts/{id:guid}/reveal
+GET /api/hrm/me/search
+GET /api/hrm/recruitment/candidates/{id:guid}
 GET /api/hrm/recruitment/interviews/{id:guid}/calendar
+PUT /api/hrm/rosters/{id:guid}
+GET /api/hrm/tasks/{id:guid}/my-locations
 GET /api/iam/me/devices
 POST /api/iam/me/devices/{id:guid}/revoke
 GET /api/iam/roles/export
 POST /api/itg/scheduled-reports/
 PUT /api/itg/scheduled-reports/{id:guid}
+DELETE /api/org/companies/{id:guid}
 GET /api/platform/customers/{code}/moves
 POST /api/platform/customers/{code}/smoke-test
 GET /api/wf/instances
 POST /api/wf/instances/{id:guid}/cancel
 
+[no-provider] The address search of an attendance site: it asks a service outside, and no such service ships with the product (R-802), so there is nothing a page could show yet.
+GET /api/hrm/attendance/sites/address-search
+
 [related] A page does the same through another address: the list or a fuller view carries the record, or the step is part of another one.
 GET /api/cfg/drafts/{id:guid}
-GET /api/hrm/attendance/sites/address-search
 GET /api/hrm/compliance/obligations/{id:guid}
 GET /api/hrm/compliance/returns/{id:guid}
 GET /api/hrm/compliance/templates/{id:guid}
@@ -245,7 +251,6 @@ POST /api/hrm/pay-result-reversals/
 GET /api/hrm/payslips/{id:guid}
 POST /api/hrm/persons
 GET /api/hrm/policy-publications/{id:guid}
-GET /api/hrm/recruitment/candidates/{id:guid}
 GET /api/hrm/recruitment/interviews/{id:guid}
 GET /api/hrm/recruitment/pipelines/{id:guid}
 GET /api/hrm/task-templates/{id:guid}
@@ -376,7 +381,6 @@ GET /api/hrm/headcount-plan-lines/
 GET /api/hrm/headcount-plan-lines/{id:guid}
 GET /api/hrm/headcount-plans/
 GET /api/hrm/headcount-plans/{id:guid}
-GET /api/hrm/id-cards/
 GET /api/hrm/id-cards/{id:guid}
 GET /api/hrm/increment-cycles/
 GET /api/hrm/increment-cycles/{id:guid}
@@ -397,7 +401,6 @@ GET /api/hrm/leave-restrictions/{id:guid}
 GET /api/hrm/leave-types/{id:guid}
 GET /api/hrm/liability-accruals/
 GET /api/hrm/liability-accruals/{id:guid}
-GET /api/hrm/loan-adjustments/
 GET /api/hrm/loan-adjustments/{id:guid}
 GET /api/hrm/loan-change-requests/
 GET /api/hrm/loan-change-requests/{id:guid}

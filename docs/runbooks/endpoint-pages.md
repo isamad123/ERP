@@ -1,7 +1,7 @@
 # Every endpoint has a page, or a reason (S1.98)
 Requirement: R-2308 (product owner, 2026-12-27). Slice `docs/slices/S1.98-security-admin-pages.md`, rulings R-2966 and R-2968.
 
-The check compares every endpoint of the server with the requests the web pages make. It runs in the CI part `dotnet-checks` ("Every endpoint has a page or a reviewed reason") and takes about twenty seconds.
+The check compares every endpoint of the server with the requests the web pages make. It runs in the CI part `dotnet-checks` ("Every endpoint has a page or a reviewed reason") and takes twenty to forty-five seconds.
 
 ## Run it
 From the repository root, with `web/` installed (`pnpm install --frozen-lockfile`) and the solution built:
@@ -22,10 +22,11 @@ node build/endpoint-pages.mjs --self-test
 | `… links to an address of the server` | A link or a picture carries no session. Fetch the file with `saveFile` (`api/exports.ts`). |
 
 ## The reasons
-`machine`, `public`, `phone` (checked: the phone app must call it), `generated` (only generated reads), `related` (a page does it through another address), `1.3` (R-2308), a slice that is building the page, `undecided` (the product owner is asked).
+`machine`, `public`, `phone` (checked: the phone app must call it), `generated` (only generated reads), `related` (a page does it through another address), `no-provider` (it asks a service that does not ship), `1.3` (R-2308), a slice that is building the page, `undecided` (the product owner is asked).
 A new line is a decision a reviewer sees in the pull request. A function people need and cannot reach goes to `undecided`, never to `related`.
 
 ## How it reads the source
 With the TypeScript compiler, starting at the entries of the application, never by searching for text. It follows a request from `fetch` back through helper functions, constants, maps, parameters and props, and counts only code that an entry reaches.
-The list and form engine is known to it: `ListPage` reads the list of its table, `FormPage` reads, creates, changes and deletes one record. A new way to reach the server (another client, another engine component) is added to `webApplication()` in the script.
+The list and form engine is known to it: `ListPage` reads the list of its table, `FormPage` reads, creates, changes and deletes one record, except what the page itself rules out in writing (`canDelete={false}`). A new way to reach the server (another client, another engine component) is added to `webApplication()` in the script.
+A link to the server is found in `href`, `src` and `action`, in `window.open` and in `location.assign`, also when the address comes from a constant or a helper. It is not seen when a component of ours takes it under another name.
 What it cannot know: whether a button is shown to anybody, and whether the page works. That is what the browser tests are for.

@@ -97,8 +97,9 @@ public sealed class AccessExplainer(
                 holds, scope?.Kind, reaches, level, rule));
         }
 
+        var active = await IdentityDb.ScalarAsync<bool>(c, null, "select status = 'active' from iam.users where id = $1", cancellationToken, userId).ConfigureAwait(false);
         return new AccessExplanation(userId, permission, resource, recordId, allowed, field, fieldClass, field is null ? null : Level(fieldLevel ?? FieldAccessLevel.Hidden),
-            [.. lines.OrderByDescending(l => l.HoldsPermission).ThenBy(l => l.RoleCode, StringComparer.Ordinal)]);
+            [.. lines.OrderByDescending(l => l.HoldsPermission).ThenBy(l => l.RoleCode, StringComparer.Ordinal)], active);
     }
 
     /// <summary>An engine that holds exactly one role of the user, with the resource's read permission so its record check can run, and the role's scopes and field rules.</summary>

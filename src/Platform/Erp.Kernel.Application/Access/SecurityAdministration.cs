@@ -2,7 +2,7 @@ using Erp.Kernel.Contracts.Access;
 
 namespace Erp.Kernel.Application.Access;
 
-/// <summary>One security alert rule as the rules page shows it (FR-ADM-SEC-03; slice S1.74a).</summary>
+/// <summary>One security alert rule as the rules page shows it (FR-ADM-SEC-03; slice S1.74a). <see cref="Reaches"/> (S1.98, R-3030): how many active people it tells today, by the job's own rule; null for an ended rule.</summary>
 public sealed record SecurityAlertRuleView(
     Guid Id,
     string Code,
@@ -15,7 +15,8 @@ public sealed record SecurityAlertRuleView(
     bool Active,
     DateTimeOffset? EndedAt,
     DateTimeOffset? CheckedUntil,
-    long RowVersion);
+    long RowVersion,
+    int? Reaches = null);
 
 /// <summary>A new rule, or the new values of a rule (its code and kind never change: end it and add another).</summary>
 public sealed record SecurityAlertRuleRequest(
@@ -249,10 +250,11 @@ public sealed record AccessExplainRole(
 
 /// <summary>
 /// The answer of the effective-access viewer (FR-ADM-ROL-05; slice S1.74a, R-1262): whether the user may do the action, on the record when one is named, the field's
-/// resulting level when one is named, its class (with an administrator's class, FR-ADM-SEC-05), and every role with its part in the answer.
+/// resulting level when one is named, its class (with an administrator's class, FR-ADM-SEC-05), and every role with its part in the answer. The roles of an account that is not
+/// active give nothing today, because the person cannot sign in: <c>AccountActive</c> says so (S1.98, R-3021).
 /// </summary>
 public sealed record AccessExplanation(Guid UserId, string Permission, string Resource, Guid? RecordId, bool Allowed, string? Field, string? FieldClass, string? FieldLevel,
-    IReadOnlyList<AccessExplainRole> Roles);
+    IReadOnlyList<AccessExplainRole> Roles, bool AccountActive = true);
 
 public interface IAccessExplainer
 {

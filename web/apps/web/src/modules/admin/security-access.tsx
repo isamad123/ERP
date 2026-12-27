@@ -114,12 +114,15 @@ function Answer({ a, person, action, record }: { a: AccessExplanation; person: s
   const roleName = (r: AccessAnswerRole) => { const found = roles.data?.find((x) => x.id === r.roleId); return found ? nameOf(found.nameI18n, locale) || r.roleCode : r.roleCode; };
   const company = (id: string | null) => { const c = id === null ? null : me.companies.find((x) => x.id === id); return id === null ? t('sec.check.allCompanies') : c ? companyName(c, locale) : t('sec.check.otherCompany'); };
   const via = (source: string) => (source.startsWith('group:') ? t('sec.check.viaGroup', { group: source.slice(6) }) : t('sec.check.direct'));
-  const level = (l: string | null) => (l && LEVELS.includes(l) ? t(`sec.level.${l}` as MessageKey) : l ?? '–');
+  // The level is what the field rule of a role allows. Whether the person may change records is another right, which was not asked: a question about reading gets no word about changing (review S1.98 M2).
+  const reading = a.permission.endsWith('.read');
+  const level = (l: string | null) => (l === null ? '–' : reading && (l === 'editable' || l === 'read_only') ? t('sec.level.shown') : LEVELS.includes(l) ? t(`sec.level.${l}` as MessageKey) : l);
   const yes = (v: boolean | null) => (v === null ? '–' : t(v ? 'sec.yes' : 'sec.no'));
   const values = { person, action, record: record ?? '' };
   return (
     <section className="erp-stack" aria-label={t('sec.check.answer')}>
-      <Banner tone={a.allowed ? 'success' : 'warning'} title={t(a.allowed ? 'sec.yes' : 'sec.no')}>
+      {!a.accountActive && <Banner tone="warning" title={t('sec.check.inactive')}>{t('sec.check.inactive.body')}</Banner>}
+      <Banner tone={!a.accountActive ? 'info' : a.allowed ? 'success' : 'warning'} title={t(a.allowed ? 'sec.yes' : 'sec.no')}>
         {t(record ? (a.allowed ? 'sec.check.may.record' : 'sec.check.mayNot.record') : a.allowed ? 'sec.check.may' : 'sec.check.mayNot', values)}
         {a.allowed && !record && a.roles.some((r) => r.holdsPermission && r.scope !== 'all') && isTable(a.resource) && <> {t('sec.check.scopeNote')}</>}
       </Banner>

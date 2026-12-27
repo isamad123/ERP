@@ -161,8 +161,9 @@ public sealed class AuditQueryService(
 
         var rows = await q.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var names = await ActorNamesAsync(connection, rows.Select(r => (Guid?)r.ActorUserId), cancellationToken).ConfigureAwait(false);
-        var page = rows.Take(limit).Select(e => new AccessLogItem(e.Id, e.OccurredAt, e.ActorUserId, e.EntityType, e.EntityId, e.Fields, e.Action, e.RowCount, e.CorrelationId, names.GetValueOrDefault(e.ActorUserId))).ToList();
+        var lookers = await LookersAsync(connection, rows.Select(r => r.ActorUserId), cancellationToken).ConfigureAwait(false);
+        var page = rows.Take(limit).Select(e => new AccessLogItem(e.Id, e.OccurredAt, e.ActorUserId, e.EntityType, e.EntityId, e.Fields, e.Action, e.RowCount, e.CorrelationId,
+            lookers.GetValueOrDefault(e.ActorUserId).Name, lookers.GetValueOrDefault(e.ActorUserId).Kind ?? LookActors.Unknown)).ToList();
         return new AuditPage<AccessLogItem>(page, rows.Count > limit ? Cursor(page[^1].OccurredAt, page[^1].Id) : null);
     }
 
@@ -435,6 +436,30 @@ public sealed class AuditQueryService(
         }
 
         return names;
+    }
+
+    /// <summary>Who stands behind a look: a user, the system, the vendor's support person (the number of the grant is the actor) or a connected system (review S1.98 M1, R-3020).</summary>
+    private static async Task<Dictionary<Guid, (string? Name, string? Kind)>> LookersAsync(NpgsqlConnection connection, IEnumerable<Guid> actors, CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<Guid, (string? Name, string? Kind)>();
+        await using var command = new NpgsqlCommand("""
+            select id, case when is_system then null else display_name end, case when is_system then $2 else $3 end from iam.users where id = any($1)
+            union all select grant_ref, platform_user_name, $4 from iam.support_grant_mirrors where grant_ref = any($1)
+            union all select id, name, $5 from iam.api_clients where id = any($1)
+            """, connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = actors.Distinct().ToArray() });
+        foreach (var kind in new[] { LookActors.SystemItself, LookActors.User, LookActors.Support, LookActors.ApiClient })
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = kind });
+        }
+
+        await using var result = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await result.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            found[result.GetGuid(0)] = (result.IsDBNull(1) ? null : result.GetString(1), result.GetString(2));
+        }
+
+        return found;
     }
 
     private async Task LogShownAsync(string entityType, Guid? entityId, List<string> shown, string action, int rows, CancellationToken cancellationToken, bool always = false)

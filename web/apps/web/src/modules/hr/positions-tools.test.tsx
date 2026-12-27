@@ -70,9 +70,12 @@ describe('FR-HRM-EMP-14 the ID card of the employee', () => {
   it('fetches the card file with the session of the person, and shows the refusal of the server (S1.98, R-2967)', async () => {
     const calls: string[] = [];
     let refuse = false;
+    let inForce = false;
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(`${init?.method ?? 'GET'} ${url}`);
       if (url.endsWith('/file')) return refuse ? json({ title: 'errors.access.forbidden' }, 403) : new Response('%PDF', { status: 200, headers: { 'content-disposition': 'attachment; filename="card.pdf"' } });
+      if (url.startsWith('/api/hrm/id-cards?')) return json({ items: inForce ? [{ id: 'card-1', cardNo: 'IDC-7', issuedOn: '2026-12-01', validTo: null, status: 'issued' }] : [] });
+      if (init?.method === 'POST') { inForce = !url.endsWith('/end'); }
       return json({ id: 'card-1' });
     }));
     const made = vi.fn(() => 'blob:card');
@@ -88,5 +91,23 @@ describe('FR-HRM-EMP-14 the ID card of the employee', () => {
     refuse = true;
     await user.click(file);
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('shows the card in force when the tab is opened, so that it can be ended later, and says when it is not known whether that was done (S1.98, R-3023)', async () => {
+    let status = 'issued';
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { bodies.push([url, JSON.parse(String(init.body))]); status = 'lost'; return json({}, 502); }
+      return json({ items: status === 'issued' ? [{ id: 'card-1', cardNo: 'IDC-7', issuedOn: '2026-12-01', validTo: '2027-12-01', status }] : [] });
+    }));
+    show(<>{profileTabs().find((x) => x.id === 'id-card')?.render({ employmentId: 'e-1' } as never)}</>);
+    expect(await screen.findByText(/Card IDC-7 is in force\. Issued .*2026, valid until .*2027/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Issue a card' })).toBeNull();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/^Reason/), 'Left on a bus');
+    await user.click(screen.getByRole('button', { name: 'End the card' }));
+    expect(await screen.findByText(/it is not known whether this was done/)).toBeTruthy();
+    expect(await screen.findByText('No card is in force.')).toBeTruthy();
+    expect(bodies).toEqual([['/api/hrm/id-cards/card-1/end', { status: 'lost', reason: 'Left on a bus' }]]);
   });
 });

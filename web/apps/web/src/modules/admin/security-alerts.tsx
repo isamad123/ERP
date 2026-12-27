@@ -6,15 +6,17 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, NumberField, PageHeader, SelectField, StatusChip, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { access } from '../../api/access';
+import { ApiProblem } from '../../api/client';
 import { ALERT_KINDS, securityApi, type AlertRule } from '../../api/security';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { Loaded, useFormats } from './ops-parts';
-import { ConfirmDialog, useChangeProblem, useUserNames } from './security-parts';
+import { ConfirmDialog, useChangeProblem, useUsers } from './security-parts';
 import { PersonPicker } from './users-parts';
 import './configure.css';
 
 const KEY = ['iam', 'security-alert-rules'];
+const CHANGED = 'errors.data.concurrency_conflict';
 type Kind = (typeof ALERT_KINDS)[number];
 const known = (kind: string): kind is Kind => (ALERT_KINDS as readonly string[]).includes(kind);
 
@@ -46,17 +48,28 @@ export default function SecurityAlertsScreen() {
   );
 }
 
-function Rules({ rules, manage, open }: { rules: AlertRule[]; manage: boolean; open: (kind: 'change' | 'switch' | 'end', rule: AlertRule) => void }) {
+/** What a rule watches and whom it tells, in words. Somebody whose account is not active is told nothing by the job, and the words say so (review S1.98 L5). */
+function useRuleWords(rules: AlertRule[]) {
   const { t } = useText();
   const f = useFormats();
   const { nameOfRole } = useRoleNames();
-  const nameOfUser = useUserNames(rules.flatMap((r) => r.recipientUserIds));
-  const watches = (r: AlertRule) => !known(r.kind) ? r.kind : t(`sec.alerts.kind.${r.kind}.text` as MessageKey, { count: f.int(r.threshold ?? 0), minutes: r.windowMinutes ?? 0 });
-  const told = (r: AlertRule) => {
-    const names = r.recipientUserIds.map(nameOfUser);
-    const unknown = names.filter((x) => x === null).length;
-    return [...r.recipientRoleCodes.map((c) => t('sec.alerts.everyone', { role: nameOfRole(c) })), ...names.filter((x) => x !== null), ...(unknown > 0 ? [t('sec.alerts.people', { count: unknown })] : [])];
+  const user = useUsers(rules.flatMap((r) => r.recipientUserIds));
+  const person = (id: string) => { const u = user(id); return u && (u.status === 'active' ? u.displayName : t('sec.alerts.notActive', { name: u.displayName })); };
+  return {
+    person,
+    watches: (r: AlertRule) => !known(r.kind) ? r.kind : t(`sec.alerts.kind.${r.kind}.text` as MessageKey, { count: f.int(r.threshold ?? 0), minutes: r.windowMinutes ?? 0 }),
+    told: (r: AlertRule) => {
+      const names = r.recipientUserIds.map(person);
+      const unknown = names.filter((x) => x === null).length;
+      return [...r.recipientRoleCodes.map((c) => t('sec.alerts.everyone', { role: nameOfRole(c) })), ...names.filter((x) => x !== null), ...(unknown > 0 ? [t('sec.alerts.people', { count: unknown })] : [])];
+    },
   };
+}
+
+function Rules({ rules, manage, open }: { rules: AlertRule[]; manage: boolean; open: (kind: 'change' | 'switch' | 'end', rule: AlertRule) => void }) {
+  const { t } = useText();
+  const f = useFormats();
+  const { watches, told } = useRuleWords(rules);
   return (
     <table className="erp-table erp-table-stack" aria-label={t('sec.alerts.title')}>
       <thead><tr>
@@ -68,7 +81,10 @@ function Rules({ rules, manage, open }: { rules: AlertRule[]; manage: boolean; o
           <tr key={r.id}>
             <th scope="row"><bdi>{r.name}</bdi> <bdi className="erp-code erp-small erp-muted">{r.code}</bdi></th>
             <td>{watches(r)}</td>
-            <td><ul className="erp-config-list">{told(r).map((x) => <li key={x}><bdi>{x}</bdi></li>)}</ul></td>
+            <td>
+              <ul className="erp-config-list">{told(r).map((x) => <li key={x}><bdi>{x}</bdi></li>)}</ul>
+              {r.reaches === 0 && <StatusChip status="pending" label={t('sec.alerts.reachesNobody')} />}
+            </td>
             <td>
               <StatusChip status={r.endedAt ? 'inactive' : r.active ? 'active' : 'draft'} label={t(r.endedAt ? 'sec.alerts.ended' : r.active ? 'sec.alerts.on' : 'sec.alerts.off')} />
               {r.endedAt ? <div className="erp-small">{f.when(r.endedAt)}</div> : r.active && r.checkedUntil && <div className="erp-small erp-muted">{t('sec.alerts.checked', { when: f.when(r.checkedUntil) })}</div>}
@@ -111,7 +127,9 @@ function RuleDialog({ rule, onClose }: { rule: AlertRule | null; onClose: () => 
   const client = useQueryClient();
   const refusal = useChangeProblem();
   const { options, nameOfRole } = useRoleNames();
-  const nameOfUser = useUserNames(rule?.recipientUserIds ?? []);
+  // What a colleague saved while this was open: the next save replaces that, after the page has said what it is (review S1.98 L2).
+  const [now, setNow] = useState<AlertRule | null>(null);
+  const words = useRuleWords([...(rule ? [rule] : []), ...(now ? [now] : [])]);
   const [code, setCode] = useState(rule?.code ?? '');
   const [name, setName] = useState(rule?.name ?? '');
   const [kind, setKind] = useState<Kind | null>(rule && known(rule.kind) ? rule.kind : null);
@@ -128,23 +146,25 @@ function RuleDialog({ rule, onClose }: { rule: AlertRule | null; onClose: () => 
     setError(null);
     const body = { name: name.trim(), threshold: counted ? count : null, windowMinutes: timed ? minutes : null, recipientUserIds: people.map((p) => p.id), recipientRoleCodes: roles };
     try {
-      await (rule ? securityApi.changeRule(rule.id, { ...body, rowVersion: rule.rowVersion }) : securityApi.addRule({ ...body, code: code.trim(), ...(kind ? { kind } : {}), active: true }));
+      await (rule ? securityApi.changeRule(rule.id, { ...body, rowVersion: (now ?? rule).rowVersion }) : securityApi.addRule({ ...body, code: code.trim(), ...(kind ? { kind } : {}), active: true }));
       await client.invalidateQueries({ queryKey: KEY });
       toast.success(t('sec.alerts.saved', { rule: name.trim() }));
       onClose();
     } catch (e) {
       setError(refusal(e));
-      void client.invalidateQueries({ queryKey: KEY });
+      const fresh = await client.fetchQuery({ queryKey: KEY, queryFn: ({ signal }) => securityApi.rules(signal), staleTime: 0 }).catch(() => null);
+      const theirs = e instanceof ApiProblem && e.key === CHANGED ? fresh?.find((r) => r.id === rule?.id && !r.endedAt) : undefined;
+      if (theirs) { setNow(theirs); setError(null); }
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Dialog title={rule ? t('sec.alerts.change.title', { rule: rule.name }) : t('sec.alerts.add')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+    <Dialog title={rule ? t('sec.alerts.change.title', { rule: rule.name }) : t('sec.alerts.add')} isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }}
       actions={() => (
         <>
-          <Button variant="secondary" onPress={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" isPending={busy} isDisabled={!kind || !name.trim() || (!rule && !code.trim())} onPress={() => { void save(); }}>{t('sec.save')}</Button>
+          <Button variant="secondary" isDisabled={busy} onPress={onClose}>{t('common.cancel')}</Button>
+          <Button variant="primary" isPending={busy} isDisabled={!kind || !name.trim() || (!rule && !code.trim()) || (counted && count === null) || (timed && minutes === null)} onPress={() => { void save(); }}>{t('sec.save')}</Button>
         </>
       )}>
       <div className="erp-stack">
@@ -152,15 +172,16 @@ function RuleDialog({ rule, onClose }: { rule: AlertRule | null; onClose: () => 
         <TextField label={t('sec.alerts.name')} help={t('sec.alerts.name.help')} value={name} onChange={setName} maxLength={200} isRequired />
         <SelectField label={t('sec.alerts.watches')} {...(rule ? { help: t('sec.alerts.fixed'), isDisabled: true } : {})} value={kind} onChange={(id) => { if (known(id)) setKind(id); }}
           options={ALERT_KINDS.map((k) => ({ id: k, label: t(`sec.alerts.kind.${k}` as MessageKey) }))} isRequired />
-        {counted && <NumberField label={t(timed ? 'sec.alerts.times' : 'sec.alerts.rows')} {...(timed ? {} : { help: t('sec.alerts.rows.help') })} {...(count === null ? {} : { value: count })} onChange={(v) => setCount(Number.isNaN(v) ? null : v)} minValue={1} isRequired />}
-        {timed && <NumberField label={t('sec.alerts.minutes')} help={t('sec.alerts.minutes.help')} {...(minutes === null ? {} : { value: minutes })} onChange={(v) => setMinutes(Number.isNaN(v) ? null : v)} minValue={1} isRequired />}
+        {counted && <NumberField label={t(timed ? 'sec.alerts.times' : 'sec.alerts.rows')} {...(timed ? {} : { help: t('sec.alerts.rows.help') })} value={count ?? Number.NaN} onChange={(v) => setCount(Number.isNaN(v) ? null : v)} minValue={1} isRequired />}
+        {timed && <NumberField label={t('sec.alerts.minutes')} help={t('sec.alerts.minutes.help')} value={minutes ?? Number.NaN} onChange={(v) => setMinutes(Number.isNaN(v) ? null : v)} minValue={1} isRequired />}
         <fieldset className="erp-fieldset">
           <legend className="erp-label">{t('sec.alerts.tells')}</legend>
-          <Chosen items={[...roles.map((c) => ({ id: `role:${c}`, label: t('sec.alerts.everyone', { role: nameOfRole(c) }) })), ...people.map((p) => ({ id: p.id, label: p.label || nameOfUser(p.id) || t('sec.alerts.people', { count: 1 }) }))]}
+          <Chosen items={[...roles.map((c) => ({ id: `role:${c}`, label: t('sec.alerts.everyone', { role: nameOfRole(c) }) })), ...people.map((p) => ({ id: p.id, label: p.label || words.person(p.id) || t('sec.alerts.people', { count: 1 }) }))]}
             onRemove={(id) => (id.startsWith('role:') ? setRoles(roles.filter((c) => `role:${c}` !== id)) : setPeople(people.filter((p) => p.id !== id)))} />
           {options.length > 0 && <SelectField key={`role-${roles.length}`} label={t('sec.alerts.addRole')} value={null} onChange={(id) => setRoles([...roles, id])} options={options.filter((o) => !roles.includes(o.id))} />}
           <PersonPicker key={`person-${people.length}`} label={t('sec.alerts.addPerson')} value={null} onChange={(o) => { if (o && !people.some((p) => p.id === o.id)) setPeople([...people, o]); }} />
         </fieldset>
+        {now && <Banner tone="warning" title={t('sec.alerts.changed')}>{t('sec.alerts.changed.body', { name: now.name, watches: words.watches(now), told: words.told(now).join(', ') })}</Banner>}
         {error && <Banner tone="danger">{error}</Banner>}
       </div>
     </Dialog>

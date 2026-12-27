@@ -15,7 +15,7 @@ import { json, shell, show } from './access-test-support';
 const ID = '01890000-0000-7000-8000-0000000000aa';
 const ROLE = { id: 'r1', code: 'payroll_officer', nameI18n: { en: 'Payroll officer', ur: 'پے رول افسر' }, descriptionI18n: null, source: 'module', baselineCode: 'payroll_officer', isActive: true, rowVersion: 1 };
 const ALWAYS: Record<string, unknown> = { 'GET /api/iam/roles': { items: [ROLE] }, 'GET /api/iam/people-lookup': [{ id: 'u1', displayName: 'Sana Riaz', username: 'sana' }],
-      'GET /api/iam/users/u1': { id: 'u1', displayName: 'Sana Riaz', username: 'sana' } };
+      'GET /api/iam/users/u1': { id: 'u1', displayName: 'Sana Riaz', username: 'sana', status: 'active' } };
 interface Sent { method: string; url: string; body: unknown }
 const sent: Sent[] = [];
 function serve(answers: Record<string, unknown>) {
@@ -47,7 +47,8 @@ describe('FR-ADM-SEC-01 the security overview', () => {
     expect(within(tile('Failed sign-ins')).queryByRole('link')).toBeNull();
     expect(within(tile('Second step in use')).getByText('80 / 120')).toBeTruthy();
     expect(within(tile('Sensitive rights without a second step')).getByText('Needs attention')).toBeTruthy();
-    expect(within(tile('Locked accounts')).getByRole('link').getAttribute('href')).toBe('/admin/users');
+    const users = within(tile('Locked accounts')).getByRole('link', { name: 'Open the users' }); // what opens is the list of users, not the locked ones (R-3029)
+    expect(users.getAttribute('href')).toBe('/admin/users');
     expect(within(tile('Licence')).getByText('Active')).toBeTruthy();
     expect(screen.getByText('iam.sign_in_failed')).toBeTruthy();
   });
@@ -67,7 +68,7 @@ describe('FR-ADM-SEC-01 the security overview', () => {
 
 const rule = (extra: Partial<AlertRule> = {}): AlertRule => ({
   id: 'a1', code: 'night', name: 'Many wrong passwords', kind: 'repeated_failures', threshold: 20, windowMinutes: 15, recipientUserIds: ['u1'], recipientRoleCodes: ['payroll_officer'], active: true, endedAt: null,
-  checkedUntil: '2026-12-27T04:00:00Z', rowVersion: 4, ...extra,
+  checkedUntil: '2026-12-27T04:00:00Z', rowVersion: 4, reaches: 3, ...extra,
 });
 
 describe('FR-ADM-SEC-03 security alerts', () => {
@@ -127,6 +128,45 @@ describe('FR-ADM-SEC-03 security alerts', () => {
     expect(reads()).toBe(before + 2);
   });
 
+  it('R-3026 R-3027 saves no rule without its numbers, and after a change by somebody else says what the rule is now and lets the person save again', async () => {
+    let version = 4;
+    serve({ 'GET /api/iam/security-alert-rules': { items: [rule()] } });
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body)) as { rowVersion: number };
+        sent.push({ method: 'PUT', url: String(url), body });
+        if (body.rowVersion !== 5) { version = 5; return json({ title: 'errors.data.concurrency_conflict' }, 409); }
+        return json({ outcome: 'done' });
+      }
+      return version === 5 && url === '/api/iam/security-alert-rules' ? json({ items: [rule({ rowVersion: 5, name: 'Renamed', threshold: 9 })] }) : base(url, init);
+    });
+    open(<SecurityAlertsScreen />, all);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Change: Many wrong passwords' }));
+    const dialog = screen.getByRole('dialog');
+    const save = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    const times = within(dialog).getByLabelText(/^How many failed sign-ins/);
+    await user.clear(times);
+    await user.tab();
+    expect(save.disabled).toBe(true);
+    await user.type(times, '30');
+    await user.tab();
+    await user.click(save);
+    expect(await within(dialog).findByText('Somebody else changed this alert meanwhile')).toBeTruthy();
+    expect(within(dialog).getByText(/It is now "Renamed": 9 failed sign-ins/)).toBeTruthy();
+    await user.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent.map((x) => { const b = x.body as { rowVersion: number; threshold: number; name: string }; return [b.rowVersion, b.threshold, b.name]; })).toEqual([[4, 30, 'Many wrong passwords'], [5, 30, 'Many wrong passwords']]);
+  });
+
+  it('R-3030 marks an alert that reaches nobody and a person whose account is not active', async () => {
+    serve({ 'GET /api/iam/security-alert-rules': { items: [rule({ recipientRoleCodes: [], reaches: 0 })] }, 'GET /api/iam/users/u1': { id: 'u1', displayName: 'Sana Riaz', username: 'sana', status: 'disabled' } });
+    open(<SecurityAlertsScreen />, all);
+    expect(await screen.findByText('Tells nobody now')).toBeTruthy();
+    expect(await screen.findByText('Sana Riaz (account not active, is not told)')).toBeTruthy();
+  });
+
   it('switches a rule off and ends it after saying what that means; a reader sees no button', async () => {
     serve({ 'GET /api/iam/security-alert-rules': { items: [rule()] }, 'PUT /api/iam/security-alert-rules/a1': { outcome: 'done' }, 'POST /api/iam/security-alert-rules/a1/end': { outcome: 'done' } });
     open(<SecurityAlertsScreen />, all);
@@ -149,7 +189,7 @@ describe('FR-ADM-SEC-03 security alerts', () => {
 
 const explained = (extra: Partial<AccessExplanation> = {}): AccessExplanation => ({
   userId: 'u1', permission: 'iam.roles.read', resource: 'iam.roles', recordId: null, allowed: true, field: null, fieldClass: null, fieldLevel: null,
-  roles: [{ roleId: 'r1', roleCode: 'payroll_officer', source: 'group:finance', companyId: null, validFrom: '2026-01-01', validTo: null, holdsPermission: true, scope: 'own', reachesRecord: null, fieldLevel: null, fieldRule: null }], ...extra,
+  roles: [{ roleId: 'r1', roleCode: 'payroll_officer', source: 'group:finance', companyId: null, validFrom: '2026-01-01', validTo: null, holdsPermission: true, scope: 'own', reachesRecord: null, fieldLevel: null, fieldRule: null }], accountActive: true, ...extra,
 });
 const catalogue = [{ code: 'iam.roles.read', module: 'iam', resource: 'iam.roles', action: 'read', descriptionKey: 'nothing.here', isSensitive: false, roles: [] }];
 
@@ -191,6 +231,28 @@ describe('FR-ADM-ROL-05 who can do what', () => {
     expect(sent.at(-1)!.url).toContain(`recordId=${ID}`);
   });
 
+  it('R-3021 says of a field only what was asked, and first that the account is not active', async () => {
+    const editable = { field: 'code', fieldLevel: 'editable' as const, roles: [{ ...explained().roles[0]!, fieldLevel: 'editable' as const, fieldRule: 'default' }] };
+    serve({ 'GET /api/iam/permission-catalog': catalogue, 'GET /api/iam/access-explain': explained({ ...editable, accountActive: false }) });
+    open(<AccessCheckScreen />, all);
+    const user = await ask();
+    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(await screen.findByText('This account is not active, so the person can do nothing now')).toBeTruthy();
+    expect(screen.getByText(/^The field .*: shown\.$/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/can be (read and )?changed/);
+    cleanup();
+    serve({ 'GET /api/iam/permission-catalog': [{ ...catalogue[0]!, code: 'iam.roles.update' }], 'GET /api/iam/access-explain': explained({ ...editable, permission: 'iam.roles.update' }) });
+    open(<AccessCheckScreen />, all);
+    const again = userEvent.setup();
+    await again.type(await screen.findByRole('combobox', { name: 'Person' }), 'Sana');
+    await again.click(await screen.findByRole('option', { name: /Sana Riaz/ }));
+    await again.type(await screen.findByRole('combobox', { name: 'What they want to do' }), 'roles');
+    await again.click(await screen.findByRole('option', { name: /iam.roles.update/ }));
+    await again.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(await screen.findByText(/: shown, and can be changed by whoever may change the record\.$/)).toBeTruthy();
+    expect(screen.queryByText(/This account is not active/)).toBeNull();
+  });
+
   it('says no with the reason when no role reaches the record', async () => {
     serve({ 'GET /api/iam/permission-catalog': catalogue, 'GET /api/iam/access-explain': explained({ recordId: ID, allowed: false, field: 'code', fieldClass: 'personal', fieldLevel: 'hidden', roles: [{ ...explained().roles[0]!, reachesRecord: false, fieldLevel: 'hidden', fieldRule: '*.class:personal' }] }) });
     open(<AccessCheckScreen />, all);
@@ -204,7 +266,7 @@ describe('FR-ADM-ROL-05 who can do what', () => {
 
 describe('FR-KRN-AUD-02 who looked, FR-KRN-AUD-03 and -05 is it complete', () => {
   it('lists who looked, with names, and opens for somebody who holds only that right', async () => {
-    serve({ 'GET /api/aud/access-log': { items: [{ id: 'l1', occurredAt: '2026-12-27T04:00:00Z', actorUserId: 'u1', actorName: 'Sana Riaz', entityType: 'iam.users', entityId: ID, fields: ['email'], action: 'export', rowCount: 12 }], next: null } });
+    serve({ 'GET /api/aud/access-log': { items: [{ id: 'l1', occurredAt: '2026-12-27T04:00:00Z', actorUserId: 'u1', actorName: 'Sana Riaz', actorKind: 'user', entityType: 'iam.users', entityId: ID, fields: ['email'], action: 'export', rowCount: 12 }], next: null } });
     open(<AuditScreen />, ['aud.access_log.view']);
     const row = (await screen.findByText('Sana Riaz')).closest('tr')!;
     expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Who looked']);
@@ -215,6 +277,41 @@ describe('FR-KRN-AUD-02 who looked, FR-KRN-AUD-03 and -05 is it complete', () =>
     await user.type(screen.getByLabelText(/^Table/), 'iam.users');
     await user.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(sent.at(-1)!.url).toBe('/api/aud/access-log?entityType=iam.users&limit=50'));
+  });
+
+  it('R-3020 names the vendor and a connected system for what they are; only the system is "System"', async () => {
+    const look = (id: string, actorKind: string, actorName: string | null) => ({ id, occurredAt: '2026-12-27T04:00:00Z', actorUserId: ID, actorName, actorKind, entityType: 'iam.users', entityId: null, fields: ['email'], action: 'view', rowCount: 1 });
+    serve({ 'GET /api/aud/access-log': { items: [look('l1', 'support', 'Vera of the vendor'), look('l2', 'api_client', 'Payroll bridge'), look('l3', 'system', null), look('l4', 'unknown', null)], next: null } });
+    open(<AuditScreen />, ['aud.access_log.view']);
+    const table = await screen.findByRole('table');
+    const who = within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]!.textContent);
+    expect(who).toEqual(['Vendor support: Vera of the vendor', 'Connected system: Payroll bridge', 'System', `Unknown ${ID}`]);
+  });
+
+  it('R-3031 finds somebody who has left, and does not search with a name that was typed but not chosen', async () => {
+    serve({ 'GET /api/aud/access-log': { items: [], next: null }, 'GET /api/iam/user-overview': { items: [{ id: 'u9', displayName: 'Left Longago', username: 'left', status: 'disabled' }], next: null } });
+    open(<AuditScreen />, ['aud.access_log.view', 'iam.users.read']);
+    const user = userEvent.setup();
+    const who = await screen.findByRole('combobox', { name: 'Who looked' });
+    await user.type(who, 'Lef');
+    await user.click(screen.getByLabelText(/^Table/));
+    const before = sent.length;
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    expect(screen.getByText('Choose the person from the list.')).toBeTruthy();
+    expect(sent).toHaveLength(before);
+    await user.clear(who);
+    await user.type(who, 'Lef');
+    await user.click(await screen.findByRole('option', { name: /Left Longago.*not active/ }));
+    expect(screen.queryByText('Choose the person from the list.')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(sent.at(-1)!.url).toBe('/api/aud/access-log?userId=u9&limit=50'));
+  });
+
+  it('R-3032 offers no check while the licence allows reading only', async () => {
+    serve({ 'GET /api/aud/archives': [] });
+    open(<AuditScreen />, ['aud.verify'], false);
+    expect(await screen.findByText(/cannot be run while the licence allows reading only/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check' })).toBeNull();
   });
 
   it('checks an archived month and says what was found; the range check needs both days', async () => {
@@ -270,6 +367,21 @@ describe('FR-ADM-SEC-05 sensitive fields', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Mark as sensitive' }));
     expect(await within(dialog).findByText(/A field can be given a class only when it has none/)).toBeTruthy();
     expect(sent).toEqual([{ method: 'POST', url: '/api/cfg/field-classifications', body: { resource: 'iam.users', fieldKey: 'email', fieldClass: 'personal', reason: 'Works council' } }]);
+  });
+
+  it('R-3028 says so when the roles cannot be read, and tries again', async () => {
+    const answers: Record<string, unknown> = { 'GET /api/cfg/field-classifications': { items: [] }, 'GET /api/iam/roles': json({ title: 'errors.http' }, 500), 'GET /api/iam/roles/r1/field-preview': { resource: 'iam.users', roleId: 'r1', fields: [{ field: 'email', fieldClass: 'personal', access: 'editable' }] } };
+    serve(answers);
+    open(<SensitiveFieldsScreen />, all);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Mark a field' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('combobox', { name: 'List' }), 'iam.users');
+    await user.click(await screen.findByRole('option', { name: /iam\.users$/ }));
+    const again = await within(dialog).findByRole('button', { name: 'Try again' });
+    answers['GET /api/iam/roles'] = { items: [ROLE] };
+    await user.click(again);
+    expect(await within(dialog).findByRole('button', { name: /^.*Field/ })).toBeTruthy();
   });
 
   it('ends a mark only through a second person and says so; one that waits offers nothing', async () => {
@@ -336,6 +448,27 @@ describe('FR-HRM-REC-12 erasing a candidate', () => {
     expect(await screen.findByText('The data is erased.')).toBeTruthy();
     expect(sent).toEqual([{ method: 'POST', url: '/api/hrm/recruitment/candidates/c1/erase', body: { reason: '' } }]);
     expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it('R-3022 cannot be closed while it runs, and then tells what came of it', async () => {
+    for (const [answer, words] of [[json({}, 502), /it is not known whether the data was erased/], [json({ title: 'errors.hrm.candidate.legal_hold' }, 409), /under legal hold/]] as const) {
+      let finish: (r: Response) => void = () => undefined;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; })));
+      const closed = vi.fn();
+      open(<EraseCandidate candidate={candidate} name="Zara Khan" onClose={closed} onDone={done} />, ['hrm.candidates.erase']);
+      const { user, dialog, button } = await confirm('zara@example.test');
+      await user.click(button);
+      expect(await within(dialog).findByText(/Erasing\. It can no longer be stopped/)).toBeTruthy();
+      const cancel = within(dialog).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+      expect(cancel.disabled).toBe(true);
+      await user.click(cancel);
+      await user.keyboard('{Escape}');
+      expect(closed).not.toHaveBeenCalled();
+      finish(answer);
+      expect(await within(dialog).findByText(words)).toBeTruthy();
+      expect(cancel.disabled).toBe(false);
+      cleanup();
+    }
   });
 
   it('shows the refusal of the server, and after an unclear answer that it is not known whether it was done', async () => {

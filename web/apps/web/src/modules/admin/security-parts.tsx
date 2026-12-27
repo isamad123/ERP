@@ -35,18 +35,25 @@ export function useFieldsOf(table: string | null) {
   const { can } = useShell();
   const roles = useQuery({ queryKey: ['iam', 'roles', 'all'], queryFn: access.roles, staleTime: 30_000, enabled: can('iam.roles.read') });
   const role = roles.data?.[0]?.id;
-  return useQuery({
+  const found = useQuery({
     queryKey: ['iam', 'field-preview', role, table], queryFn: async () => (await access.fieldPreview(role ?? '', table ?? '')).fields.filter((f) => !f.field.startsWith('custom.') && !KEEPING.has(f.field)),
     enabled: role !== undefined && table !== null && isTable(table), staleTime: 60_000, retry: false,
   });
+  // Without the roles there is no answer to wait for: their refusal is the refusal (review S1.98 L3).
+  const failed = roles.isError ? roles : found;
+  return { data: found.data, isPending: found.isPending && !roles.isError, isError: failed.isError, error: failed.error, refetch: () => { void failed.refetch(); } };
 }
 
-/** Names of users by id, for readers of the user list; somebody else sees how many there are, never an id. */
-export function useUserNames(ids: readonly string[]): (id: string) => string | null {
+/** Users by id with their names, for readers of the user list; somebody else sees how many there are, never an id. */
+export function useUsers(ids: readonly string[]): (id: string) => { displayName: string; status: string } | null {
   const { can } = useShell();
   const wanted = [...new Set(ids)];
   const found = useQueries({ queries: wanted.map((id) => ({ queryKey: recordKey(id), queryFn: () => users.get(id), enabled: can('iam.users.read'), staleTime: 60_000, retry: false })) });
-  return (id) => found[wanted.indexOf(id)]?.data?.displayName ?? null;
+  return (id) => found[wanted.indexOf(id)]?.data ?? null;
+}
+export function useUserNames(ids: readonly string[]): (id: string) => string | null {
+  const user = useUsers(ids);
+  return (id) => user(id)?.displayName ?? null;
 }
 
 /** The refusal of a step that changes something, in the server's words; no answer, or one that says nothing, never means that nothing was done: it is not known (R-2810). */
@@ -59,9 +66,12 @@ export function useChangeProblem(unsure: MessageKey = 'sec.unsure'): (error: unk
   }, [t, refusal, unsure]);
 }
 
-/** A step without a reason: what will happen, then the button; a refusal stays in the dialog, in the server's words. */
-export function ConfirmDialog({ title, confirmLabel, danger, isDisabled, onClose, onConfirm, problem, children }: {
-  title: string; confirmLabel: string; danger?: boolean; isDisabled?: boolean; onClose: () => void; onConfirm: () => Promise<void>; problem?: (error: unknown) => string; children: ReactNode;
+/**
+ * A step without a reason: what will happen, then the button; a refusal stays in the dialog, in the server's words. While the server works nothing closes it: "Cancel" would not stop what is on its way, and the
+ * answer would be told to nobody (review S1.98 M3).
+ */
+export function ConfirmDialog({ title, working, confirmLabel, danger, isDisabled, onClose, onConfirm, problem, children }: {
+  title: string; working?: string; confirmLabel: string; danger?: boolean; isDisabled?: boolean; onClose: () => void; onConfirm: () => Promise<void>; problem?: (error: unknown) => string; children: ReactNode;
 }) {
   const { t } = useText();
   const refusal = useChangeProblem();
@@ -73,15 +83,16 @@ export function ConfirmDialog({ title, confirmLabel, danger, isDisabled, onClose
     try { await onConfirm(); onClose(); } catch (e) { setError((problem ?? refusal)(e)); } finally { setBusy(false); }
   };
   return (
-    <Dialog role="alertdialog" title={title} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+    <Dialog role="alertdialog" title={title} isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }}
       actions={() => (
         <>
-          <Button variant="secondary" onPress={onClose}>{t('common.cancel')}</Button>
+          <Button variant="secondary" isDisabled={busy} onPress={onClose}>{t('common.cancel')}</Button>
           <Button variant={danger ? 'danger' : 'primary'} isPending={busy} isDisabled={isDisabled ?? false} onPress={() => { void run(); }}>{confirmLabel}</Button>
         </>
       )}>
       <div className="erp-stack">
         {children}
+        <div role="status">{busy && <p>{working ?? t('sec.working')}</p>}</div>
         {error && <Banner tone="danger">{error}</Banner>}
       </div>
     </Dialog>
