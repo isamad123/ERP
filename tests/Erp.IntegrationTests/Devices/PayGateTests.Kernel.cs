@@ -57,7 +57,7 @@ public sealed partial class PayGateTests
             "PUT /api/cfg/numbering/schemes/{id:guid}", "PUT /api/cfg/option-lists/{id:guid}", "PUT /api/cfg/option-lists/{id:guid}/items/{itemId:guid}", "PUT /api/cfg/settings/{key}",
             "PUT /api/cfg/status-models/{code}", "PUT /api/cfg/texts/", "PUT /api/cfg/translations/rows/{id:guid}",
         ],
-        ["Records of tables the customer made itself, under the roles it gave them; the product puts no pay into them."] =
+        ["Records of tables the customer made itself, under the roles it gave them; the product puts no pay into them. When the customer classes them as pay they ask (R-2698, ClassedPayTests)."] =
         [
             "DELETE /api/custom/{code}/{id:guid}", "GET /api/custom/{code}/", "GET /api/custom/{code}/{id:guid}", "POST /api/custom/{code}/", "PUT /api/custom/{code}/{id:guid}",
         ],

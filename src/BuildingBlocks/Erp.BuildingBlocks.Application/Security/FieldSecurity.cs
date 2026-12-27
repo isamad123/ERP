@@ -523,8 +523,11 @@ public sealed record ResourceAccess(
     Func<IServiceProvider, Guid, CancellationToken, Task<FieldAccessMap?>>? ReadAccess = null,
     bool PayWithoutClass = false)
 {
-    /// <summary>True when what the resource answers is about pay, so a phone passes the check of payslips first.</summary>
-    public bool HoldsPay => PayWithoutClass || Fields.Fields.Any(f => f.FieldClass == "salary");
+    /// <summary>
+    /// True when what the resource answers is about pay, so a phone passes the check of payslips first. The classes the customer gave count (<see cref="FieldClassOverlay.Current"/>), one of its own fields
+    /// included, so ask it for the request in progress and never keep the answer.
+    /// </summary>
+    public bool HoldsPay => PayWithoutClass || Fields.Fields.Any(f => f.FieldClass == "salary") || FieldClassOverlay.Current?.GivesPayToOwnField(Resource) == true;
 }
 
 /// <summary>Every resource of the modules the host loads (registered by the host from each module's generated catalogue).</summary>
@@ -602,6 +605,9 @@ public sealed class FieldClassOverlay
     /// <summary>The custom-field keys of a resource the administrators classed.</summary>
     public IEnumerable<string> CustomKeys(string resource) =>
         _classes.Keys.Where(k => k.Resource == resource && k.Key.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal)).Select(k => k.Key);
+
+    /// <summary>Whether a field the customer made itself on this resource has the class salary.</summary>
+    public bool GivesPayToOwnField(string resource) => _classes.Count > 0 && CustomKeys(resource).Any(k => ClassOf(resource, k) == "salary");
 
     /// <summary>The catalogue's fields with the administrators' classes in place where <see cref="MayGive"/> allows them.</summary>
     public IReadOnlyList<FieldInfo> Apply(FieldCatalog catalog)

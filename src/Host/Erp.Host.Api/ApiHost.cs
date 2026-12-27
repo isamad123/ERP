@@ -480,7 +480,7 @@ public static partial class ApiHost
         Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
         Erp.Kernel.Api.Platform.TenantEndpointEndpoints.MapTenantEndpointLookup(app); // S1.65b: the phone's company-code lookup (control-plane hosts only, anonymous, limited)
         Erp.Kernel.Api.Platform.PushRelayEndpoints.MapPushRelayEndpoints(app); // S1.77a: the vendor's push relay (platform hosts only, signed by the installation's key)
-        var api = app.MapGroup(string.Empty).RequireAuthorization();
+        var api = Erp.Kernel.Api.Identity.PayGate.AskWherePayIsClassed(app.MapGroup(string.Empty).RequireAuthorization()); // R-2698
         api.MapIdentityAccountEndpoints();
         api.MapAccessEndpoints();
         api.MapApiClientEndpoints(); // S1.27c

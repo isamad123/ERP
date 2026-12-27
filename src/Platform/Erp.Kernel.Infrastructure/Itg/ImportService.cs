@@ -544,7 +544,10 @@ public sealed class ImportService(
     {
         var batch = await GetAsync(batchId, cancellationToken).ConfigureAwait(false);
         // The file repeats the rows, so a phone is asked what the page with such values asks (R-2626).
-        if (await PhoneGate.RefusalAsync(deviceGate, catalog.Find(batch.EntityType)?.PhoneGate, cancellationToken).ConfigureAwait(false) is { } refused)
+        var asked = catalog.Find(batch.EntityType);
+        var pay = asked?.WrittenTables.Any(t => services.GetService<ResourceCatalog>()?.Find(t) is { HoldsPay: true }) == true; // by the classes in force (R-2698)
+        if ((await PhoneGate.RefusalAsync(deviceGate, asked?.PhoneGate, cancellationToken).ConfigureAwait(false)
+            ?? await PhoneGate.RefusalAsync(deviceGate, pay ? Contracts.Identity.MobileCodes.PayFunction : null, cancellationToken).ConfigureAwait(false)) is { } refused)
         {
             throw new ImportException(refused, 403);
         }
