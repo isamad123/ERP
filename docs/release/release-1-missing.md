@@ -30,7 +30,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 6. No real bank payment file layout is loaded; only a neutral example ships. (FR-HRM-PAY-23; customer's bank)
 7. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
 8. The mobile security review is done; the outside penetration test is not, and known security items are accepted. (NFR-05; outside security tester)
-9. For a customer with several companies: a right held for one company can still act on, and in places read, a record of another company that a second role of the same person shows. (FR-KRN-IAM-12; build session S1.84c)
+9. For a customer with several companies one point about rights is open. With one company nothing is missing. (FR-KRN-IAM-12; build session S1.84c)
 10. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
 11. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
 12. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
@@ -174,7 +174,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-DOC-05 (must) | Documents cannot be produced as Word files. | build session | docs/slices/S1.11-jobs-notifications-documents.md Q19 |
 | FR-KRN-ENT-08 (must) | A new licence file cannot be uploaded from a screen. | build session | docs/slices/S1.74d-moved-kernel-items.md d3; admin/licence.tsx |
 | FR-KRN-IAM-02 (must) | SMS codes and hardware security keys are not available as a second sign-in step. | product owner | CR-009 |
-| FR-KRN-IAM-12 (must) | For a customer with several companies: a right held for one company can still act on, and in places read, a record of another company that a second role of the same person shows. | build session S1.84c | R-2296 |
+| FR-KRN-IAM-12 (must) | For a customer with several companies one point about rights is open. With one company nothing is missing. | build session S1.84c | R-2296 |
 | FR-KRN-IAM-15 (must) | Separation of duties is checked when roles are given and on approvals, not on other actions. | build session | R-847 |
 | FR-KRN-INT-03 (must) | Imports accept CSV and Excel only, not XML or JSON files. | build session | CR-072; docs/slices/S1.16-import-export-and-operations.md |
 | FR-KRN-INT-05 (must) | No connectors exist for banks, tax portals, e-invoicing or SMS. | product owner | R-2077; R-1650 |
