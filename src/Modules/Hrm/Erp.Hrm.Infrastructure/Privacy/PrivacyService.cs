@@ -38,6 +38,7 @@ internal sealed class PrivacyService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    ICallerAccess caller,
     EmploymentApplier applier,
     IWorkflowService workflow,
     INumberAllocator numbers,
@@ -64,6 +65,12 @@ internal sealed class PrivacyService(
         if (!await permissions.HasPermissionAsync(PrivacyPermissions.Manage, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
+        }
+
+        // S1.93 (R-2856): how long a company keeps its data is told to those who answer privacy requests for that company; any other company is not found, like one that is not there.
+        if (companyId is { } asked && !await caller.CoversCompanyAsync(PrivacyPermissions.Manage, asked, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
         }
 
         var periods = companyId is { } company ? await planner.PeriodsAsync(company, ct).ConfigureAwait(false) : new Dictionary<string, PrivacyRules.Period>();
@@ -205,7 +212,8 @@ internal sealed class PrivacyService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["receivedOn"] = [PrivacyRules.ReceivedInFuture] });
         }
 
-        if (await db.Set<PrivacyRequest>().AsNoTracking().AnyAsync(r => r.PersonId == subject.Person.Id && r.Kind == kind && Waiting.Contains(r.Status), ct).ConfigureAwait(false))
+        Task<bool> WaitsAsync() => db.Set<PrivacyRequest>().AsNoTracking().AnyAsync(r => r.PersonId == subject.Person.Id && r.Kind == kind && Waiting.Contains(r.Status), ct);
+        if (await WaitsAsync().ConfigureAwait(false))
         {
             return PeopleResult.Conflict(PrivacyRules.Pending);
         }
@@ -224,7 +232,7 @@ internal sealed class PrivacyService(
         else
         {
             var states = await planner.StatesAsync(subject, ct).ConfigureAwait(false);
-            plan = PlanJson(subject, null, states.Where(s => s.Records > 0).ToList());
+            plan = PlanJson(subject, null, states.Where(s => s.Records > 0 && !s.Category.Confidential).ToList());
             if (language is "ur" or "en")
             {
                 plan["language"] = language;
@@ -240,6 +248,16 @@ internal sealed class PrivacyService(
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
                 var transaction = tx.GetDbTransaction();
+
+                // One waiting request of a kind per person, also when several are sent at the same moment (S1.93, R-2848): each waits for the one before and then sees it.
+                var one = $"hrm.privacy_request:{subject.Person.Id:N}:{kind}";
+                await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({one}, 0))", ct).ConfigureAwait(false);
+                if (await WaitsAsync().ConfigureAwait(false))
+                {
+                    result = PeopleResult.Conflict(PrivacyRules.Pending);
+                    return;
+                }
+
                 var row = new PrivacyRequest
                 {
                     Id = Guid.CreateVersion7(now), CompanyId = latest.CompanyId, Kind = kind, PersonId = subject.Person.Id, EmploymentId = latest.Id, ReceivedOn = received,
@@ -471,7 +489,9 @@ internal sealed class PrivacyService(
             one["holdings"] = new JsonArray([.. holdings.Select(h => (JsonNode)new JsonObject { ["category"] = h.Category.Code, ["records"] = h.Records })]);
         }
 
-        return new JsonObject { ["subjects"] = new JsonArray(one) };
+        var plan = new JsonObject { ["subjects"] = new JsonArray(one) };
+        PrivacyPlanText.Neutral(plan);
+        return plan;
     }
 
     internal static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

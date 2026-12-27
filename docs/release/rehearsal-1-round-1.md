@@ -87,7 +87,7 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 | R-2408 | The command that copies the change log's seals for every customer finds nobody (the nightly job is not affected) | Fixed after the merge |
 | R-2409, R-2500 to R-2502 | Small points of the re-check: a connection lost during the way back, two ways back within a second, an apostrophe in a setting, the settings folder in two documents | Fixed after the merge |
 | R-2393 | The backup scripts could not work and were not in the package | Fixed |
-| R-2397 | Requirements that are not built and that nobody ruled out | **Ruled on 2026-12-27 (R-2305):** two are built now, seven are later |
+| R-2397 | Requirements that are not built and that nobody ruled out | **Ruled on 2026-12-27 (R-2305, R-2503):** two are built now, the others are Release 1.3 |
 | R-2400 | The Pakistan pack's rules start on the day of installation | Known (R-962); way round in the checklist |
 | R-2401 | The release's own date and notes in the program are old | For the final round |
 | R-2395 | The package carried internal papers | Fixed |
@@ -96,8 +96,8 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 | R-2399 | The pinned previous client is too old to prove much | Replaced after the tag |
 
 ## 5. The scope
-State on 2026-12-27, after #455 and two rulings of the product owner: the monthly tie-out page (FR-KRN-QAS-02) is out (R-2641), and so are seven of the nine requirements nobody had ruled on (R-2305). 861 requirements are Release 1. 695 are built and an automated test checks at least part of each; 1 is built without a test; 130 are partly built;
-18 wait for data or a check from outside; 12 are not built, two of them being built now (project timesheets, home page per role); 5 can only be done by a person. The list was made by a search, not by trying every function: a gap that nobody wrote down can be missing from it.
+State on 2026-12-27, after #473 and the rulings of the product owner: the monthly tie-out page (FR-KRN-QAS-02), seven requirements nobody had ruled on and nine ruled out earlier are Release 1.3 (R-2641, R-2305, R-2503). 852 requirements are Release 1. 700 are built and an automated test checks at least part of each; 11 work and are tested on the server, and their web page, or a part of it, is Release 1.3 (R-2308); 1 is built without a test; 116 are partly built;
+18 wait for data or a check from outside; 1 is not built, a rule for an AI assistant that has nothing to apply to; 5 can only be done by a person. The list was made by a search, not by trying every function: a gap that nobody wrote down can be missing from it.
 Lists: `release-1-missing.md` (plain words), `release-1-requirements.csv` (each with its proof).
 
 ## 6. What this round did not do
@@ -110,3 +110,4 @@ test copies, going back days after the backup (the daily check of the change log
 3. `cd mobile && pnpm assurance`, and once with `--client` of the oldest app that may still connect. Then `pnpm contract:record --release 1.1` on the released commit (R-1974), and the tag.
 4. Go through `release-1-findings.csv` line by line, run `scope-ledger.py`, then the checklist, part J first.
 5. **Give a salary through the web pages only** (S1.86, S1.87): pay components, a structure, an employee's salary, a raise, a one-time payment, then a payroll month with them. In this round `customer.py` entered them through the programming interface, so this round says nothing about the pages.
+6. **Walk through the daily tasks of each role** on the pages, with the shipped roles only: `role-walk-1.md`. It comes after the last part is merged and before the load test and the signing.

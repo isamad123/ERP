@@ -12,6 +12,7 @@ import { careersApi, type ApplyForm as Form, type MyPage, type Question } from '
 import { useBranding } from '../../app/branding';
 import { useDisplay } from '../../app/display-context';
 import { RichTextView } from './rich-text';
+import { decimalText } from '../payroll/salary-model';
 import './recruitment-messages';
 import './recruitment-offers-messages';
 import './careers.css';
@@ -210,7 +211,7 @@ function ApplySection({ publicId }: { publicId: string }) {
       firstName: v.firstName, lastName: v.lastName, email: v.email.trim(), ...(v.phone ? { phone: v.phone } : {}), ...(v.city ? { city: v.city } : {}),
       ...(v.idValue ? { nationalIdKind: v.idKind, nationalId: v.idValue } : {}),
       profile: { education: lines(v.education), experience: lines(v.experience), skills: lines(v.skills) },
-      answers: Object.fromEntries(Object.entries(answers).filter(([, a]) => a !== null && a !== '').map(([k, a]) => [k, a as string | number | boolean])),
+      answers: Object.fromEntries(Object.entries(answers).filter(([, a]) => a !== null && a !== '').map(([k, a]) => [k, f.questions.some((q) => q.id === k && q.kind === 'number') ? decimalText(String(a)) ?? String(a) : a as string | number | boolean])),
       consentProcess: consent, consentPool: pool, noticeVersion: f.noticeVersion, code, formToken: f.formToken, website: v.website,
     }, Object.entries(files).filter(([, file]) => file !== null).map(([field, file]) => ({ field, file: file as File })), lang),
     onSuccess: () => setStage('done'),
@@ -234,6 +235,8 @@ function ApplySection({ publicId }: { publicId: string }) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) m.email = t('car.err.email');
     if (!files.resume) m.resume = t('car.err.required');
     for (const q of f.questions) {
+      // A number is read as on the salary pages: what could be read two ways ("1,5") is refused here, never sent to be guessed.
+      if (q.kind === 'number' && typeof answers[q.id] === 'string' && answers[q.id] !== '' && decimalText(answers[q.id] as string) === null) m[q.id] = t('car.err.number');
       if (!q.required) continue;
       if (q.kind === 'file' ? !files[`file_${q.id}`] : answers[q.id] === undefined || answers[q.id] === null || answers[q.id] === '') m[q.kind === 'file' ? `file_${q.id}` : q.id] = t('car.err.required');
     }

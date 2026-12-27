@@ -481,11 +481,11 @@ internal sealed class IncrementService(
                 ["hrReviewedAt"] = r.HrReviewedAt, ["appliedAssignmentId"] = r.AppliedAssignmentId, ["appliedAt"] = r.AppliedAt, ["rowVersion"] = r.RowVersion,
             };
             row["rating"] = access[i].Of("rating") >= FieldAccessLevel.ReadOnly ? r.Rating : null; // a copy of the review's final rating (S1.84a, R-2281): masking would give it away
-            if (access[i].Of("current_amount") != FieldAccessLevel.Hidden) { row["currentAmount"] = r.CurrentAmount; }
-            if (access[i].Of("proposed_amount") != FieldAccessLevel.Hidden) { row["proposedAmount"] = r.ProposedAmount; row["raise"] = IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount); }
-            if (access[i].Of("proposed_percent") != FieldAccessLevel.Hidden) { row["proposedPercent"] = r.ProposedPercent; }
-            if (access[i].Of("compa_ratio") != FieldAccessLevel.Hidden) { row["compaRatio"] = r.CompaRatio; }
-            if (access[i].Of("suggested_percent") != FieldAccessLevel.Hidden) { row["suggestedPercent"] = r.SuggestedPercent; }
+            if (access[i].Shows("current_amount")) { row["currentAmount"] = r.CurrentAmount; }
+            if (access[i].Shows("proposed_amount")) { row["proposedAmount"] = r.ProposedAmount; row["raise"] = IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount); }
+            if (access[i].Shows("proposed_percent")) { row["proposedPercent"] = r.ProposedPercent; }
+            if (access[i].Shows("compa_ratio")) { row["compaRatio"] = r.CompaRatio; }
+            if (access[i].Shows("suggested_percent")) { row["suggestedPercent"] = r.SuggestedPercent; }
             list.Add(row);
         }
 
@@ -784,7 +784,7 @@ internal sealed class IncrementService(
         {
             var plan = await fields.PlanAsync(IncrementCycleAccess.Fields, IncrementCycleAccess.Scope, "read", Source, ct).ConfigureAwait(false);
             var access = (await plan.ResolveAsync([c], Source, ct).ConfigureAwait(false))[0];
-            if (access.Of("budget_amount") != FieldAccessLevel.Hidden)
+            if (access.Shows("budget_amount"))
             {
                 var position = IncrementRules.Position(c.BudgetAmount, raises.Select(r => (r.Status, IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount))));
                 body["budget"] = new { amount = position.Budget, committed = position.Committed, inApproval = position.InApproval, recommended = position.Recommended, left = position.Left, over = position.Over };

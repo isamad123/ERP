@@ -4,9 +4,11 @@ using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Kernel.Application.Generated.Wf;
 using Erp.Kernel.Application.Workflow;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Workflow;
 using Erp.Kernel.Domain.Generated.Wf;
 using Erp.Kernel.Infrastructure.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Workflow;
@@ -147,11 +149,61 @@ public sealed partial class WorkflowEngine
     /// </summary>
     private async Task<HashSet<string>> WithheldAsync(WorkflowWork work, Request request, IReadOnlyList<WorkflowTaskView> tasks, CancellationToken ct)
     {
-        var classed = request.Type.Fields.Where(f => f.FieldClass is not null).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        var mine = request.Type.Fields.Any(f => f.FieldClass is not null) && await InMyInboxAsync(work, request.Instance.Id, ct).ConfigureAwait(false);
+        var withheld = (await WithheldAmountsAsync(work, request, mine, ct).ConfigureAwait(false)).Withheld;
+        withheld.UnionWith(await WithheldPersonalAsync(work, request, tasks, mine, ct).ConfigureAwait(false));
+        return withheld;
+    }
+
+    /// <summary>
+    /// The amounts of pay the reader does not see (class salary; S1.93, R-2841). Whoever the request waits for sees them while it is theirs to decide (<paramref name="mine"/>), because nobody can approve what
+    /// they cannot see; the requester sees what they typed; everybody else only with the right the module asks for the very record, an earlier or later approver included. What is shown is logged first.
+    /// <para>That says who may see an amount. Where they may see it is the phone check of pay (S1.74d, R-2684): a phone that has not passed it gets none of the amounts its owner would see, and the
+    /// answer names them with the check to pass. A browser session is never asked.</para>
+    /// </summary>
+    private async Task<(HashSet<string> Withheld, WorkflowPhoneCheck? Check)> WithheldAmountsAsync(WorkflowWork work, Request request, bool mine, CancellationToken ct)
+    {
+        var amounts = request.Type.Fields.Where(f => f.FieldClass == WorkflowCatalog.SalaryClass).ToList();
+        if (amounts.Count == 0)
+        {
+            return ([], null);
+        }
+
+        var withheld = new HashSet<string>(StringComparer.Ordinal);
+        if (!mine && !await MayReadAmountsAsync(request, ct).ConfigureAwait(false))
+        {
+            var maker = request.Instance.RequesterUserId == work.Actor;
+            withheld.UnionWith(amounts.Where(f => !(maker && f.Entered)).Select(f => f.Name));
+        }
+
+        var shown = amounts.Where(f => !withheld.Contains(f.Name) && request.Values.TryGetValue(f.Name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)).ToList();
+        if (shown.Count > 0 && services?.GetService<IDeviceSessionGate>() is { } phone && await phone.CheckAsync(MobileCodes.PayFunction, ct).ConfigureAwait(false) is { Allowed: false } refused)
+        {
+            withheld.UnionWith(shown.Select(f => f.Name));
+            return (withheld, new WorkflowPhoneCheck(MobileCodes.PayFunction, refused.ErrorKey!, [.. shown.Select(f => f.Label)]));
+        }
+
+        if (shown.Count > 0 && accessLog is not null)
+        {
+            await accessLog.RecordAsync("wf.workflow_instances", request.Instance.Id, [.. shown.Select(f => "context." + f.Name)], "view", 1, ct).ConfigureAwait(false);
+        }
+
+        return (withheld, null);
+    }
+
+    private async Task<bool> MayReadAmountsAsync(Request request, CancellationToken ct)
+    {
+        var rule = services?.GetServices<IWorkflowAmountAccess>().SingleOrDefault(a => a.DocumentType == request.Type.Code);
+        return rule is not null && await rule.MayReadAsync(request.Instance.DocumentId, ct).ConfigureAwait(false);
+    }
+
+    private async Task<HashSet<string>> WithheldPersonalAsync(WorkflowWork work, Request request, IReadOnlyList<WorkflowTaskView> tasks, bool mine, CancellationToken ct)
+    {
+        var classed = request.Type.Fields.Where(f => f.FieldClass is not (null or WorkflowCatalog.SalaryClass)).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
         var me = work.Actor;
         if (classed.Count == 0 || request.Instance.RequesterUserId == me || request.Instance.SubjectUserIds.Contains(me)
             || tasks.Any(t => t.AssigneeUserId == me || t.ActedBy == me || t.ActingForUserId == me)
-            || await InMyInboxAsync(work, request.Instance.Id, ct).ConfigureAwait(false))
+            || mine)
         {
             return [];
         }

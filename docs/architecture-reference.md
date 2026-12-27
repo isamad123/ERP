@@ -88,7 +88,7 @@ Release 1.0 is web only. Every item below that concerns the mobile app, offline 
 - **Release 1.1 (D-48):** Android self-service app (profile, leave, payslip, attendance), offline sync, full
   geo-attendance (ATT-23 onward), field tasks (TFA), workspaces (WSP), recruitment, employee relations, asset custody,
   Should-have items.
-- **Later:** Saudi pack, US readiness, AI and analytics, iOS.
+- **Release 1.3, not part of Release 1 (R-2503; called "Later" before):** Saudi pack, US readiness, AI and analytics, iOS.
 - Exact scope is the `release` column of `docs/registers/requirements.csv`, approved by the product owner.
 
 ## 8. Rules that bind Phase 1 (spec 16 section 6)

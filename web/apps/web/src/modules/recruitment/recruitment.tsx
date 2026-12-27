@@ -10,9 +10,12 @@ import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { applicationFile, recruitmentApi, type ApplicationRow, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
 import { companyName, useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import { UnitPicker } from '../hrm/performance-pickers';
 import { EmployeePicker } from '../hr/employee-pickers';
+import { wholeNumber } from '../payroll/salary-model';
 import './recruitment-messages';
+import { ChangeRequisition } from './recruitment-changes';
 import './recruitment-flow-messages';
 import './recruitment-offers-messages';
 import './recruitment-reports-messages';
@@ -47,7 +50,7 @@ export default function RecruitmentScreen() {
   useDocumentTitle(t('rec.title'));
   const readable = useMemo(() => me.companies.filter((c) => can('hrm.requisitions.read', c.id) || can('hrm.applications.read', c.id)), [me.companies, can]);
   const [picked, setPicked] = useState<string | null>(null);
-  const [tab, setTab] = useState('requisitions');
+  const [tab, setTab] = useState(() => (linked('offer') ? 'offers' : linked('application') ? 'applications' : 'requisitions'));
   const companyId = picked ?? readable.find((c) => c.id === activeCompany?.id)?.id ?? readable[0]?.id ?? null;
   if (!companyId) return <div className="erp-page"><PageHeader title={t('rec.title')} /><ErrorPanel level={1} message={t('rec.denied')} /></div>;
   const tabs = [
@@ -88,7 +91,7 @@ function Requisitions({ companyId }: { companyId: string }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const list = useQuery({ queryKey: [...KEY, 'requisitions', companyId], queryFn: ({ signal }) => recruitmentApi.requisitions(companyId, null, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('requisition'));
   const mayWrite = writable && can('hrm.requisitions.manage', companyId);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
@@ -128,18 +131,18 @@ function NewRequisition({ companyId, onCreated }: { companyId: string; onCreated
   const [justification, setJustification] = useState('');
   const [manager, setManager] = useState<Option | null>(null);
   const create = useMutation({
-    mutationFn: () => recruitmentApi.createRequisition({ companyId, orgUnitId: unit, jobTitle: title, headcount: Number(headcount), justification: justification || null, ...(manager ? { hiringManagerEmploymentId: manager.id } as never : {}) }),
+    mutationFn: () => recruitmentApi.createRequisition({ companyId, orgUnitId: unit, jobTitle: title, headcount: wholeNumber(headcount) ?? 0, justification: justification || null, ...(manager ? { hiringManagerEmploymentId: manager.id } as never : {}) }),
     onSuccess: async (r) => { setOpen(false); await queryClient.invalidateQueries({ queryKey: [...KEY, 'requisitions'] }); onCreated(r.id); },
   });
   return (
     <>
     <Button variant="primary" onPress={() => setOpen(true)}>{t('rec.req.new')}</Button>
     <Dialog title={t('rec.req.new')} isOpen={isOpen} onOpenChange={setOpen}
-      actions={() => <Button variant="primary" isPending={create.isPending} isDisabled={!unit || !title.trim()} onPress={() => create.mutate()}>{t('rec.save')}</Button>}>
+      actions={() => <Button variant="primary" isPending={create.isPending} isDisabled={!unit || !title.trim() || wholeNumber(headcount) === null} onPress={() => create.mutate()}>{t('rec.save')}</Button>}>
       <div className="erp-stack">
         <UnitPicker companyId={companyId} label={t('rec.req.unit')} value={unit} onChange={setUnit} />
         <TextField label={t('rec.req.jobTitle')} isRequired value={title} onChange={setTitle} maxLength={200} />
-        <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} />
+        <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} error={wholeNumber(headcount) === null ? t('rec.err.whole') : null} />
         <EmployeePicker label={t('rec.req.manager')} mode="employment" value={manager} onChange={setManager} />
         <TextAreaField label={t('rec.req.justification')} value={justification} onChange={setJustification} maxLength={2000} />
         {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}
@@ -190,6 +193,7 @@ function RequisitionDialog({ id, companyId, onClose }: { id: string; companyId: 
             {post.isError && <Banner tone="danger">{refusal(post.error)}</Banner>}
             {mayWrite && r.status === 'draft' && (
               <>
+                <div><ChangeRequisition key={r.rowVersion} row={r} /></div>
                 {exceptionNeeded && <TextAreaField label={t('rec.req.exception')} help={t('rec.req.exceptionHelp')} value={reason} onChange={setReason} maxLength={2000} />}
                 <div className="erp-careers-actions">
                   <Button variant="primary" isPending={act.isPending} isDisabled={exceptionNeeded && !reason.trim()} onPress={() => act.mutate((x) => recruitmentApi.submit(x.id, x.rowVersion, exceptionNeeded ? reason : null))}>{t('rec.req.submit')}</Button>
@@ -351,7 +355,7 @@ function Applications({ companyId }: { companyId: string }) {
   const day = useDay();
   const [review, setReview] = useState(true);
   const list = useQuery({ queryKey: [...KEY, 'applications', companyId, review], queryFn: ({ signal }) => recruitmentApi.applications(companyId, review, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('application'));
   return (
     <div className="erp-stack">
       <CheckboxField label={t('rec.app.reviewOnly')} isSelected={review} onChange={setReview} />

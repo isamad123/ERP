@@ -94,6 +94,12 @@ public sealed class Column
     public bool ApiWithheld { get; set; }
 
     /// <summary>
+    /// A column the API answers but whose values the pages and exports of the change log never show (design key <c>audit_withheld</c>, S1.93, R-2844): the record's own reader leaves something out of an older
+    /// value, and the log would still hold it. The log says that the column changed.
+    /// </summary>
+    public bool AuditWithheld { get; set; }
+
+    /// <summary>
     /// Field class (design key <c>field_class</c>, CR-018): <c>salary</c>, <c>personal</c> or <c>restricted</c>. Salary
     /// fields are hidden from every role unless a field rule opens them (GHR-06).
     /// </summary>
@@ -110,7 +116,7 @@ public sealed class Column
     /// </summary>
     public bool HasNoSubject { get; set; }
 
-    /// <summary>An encrypted column that a hand-written view shows, so field security can mask or hide it (design key field_view, S1.14a).</summary>
+    /// <summary>An encrypted (S1.14a) or withheld (S1.93) column that a hand-written view shows, so field security can mask or hide it (design key field_view).</summary>
     public bool InFieldCatalogue { get; set; }
 
     public bool IsSensitive => Kind is ColumnKind.Encrypted or ColumnKind.Hmac;
@@ -301,6 +307,12 @@ public sealed class Table
     /// Q4, CR-026): append-only tables, where the row itself is the record, and machinery. Every other table is audited.
     /// </summary>
     public bool Audited { get; set; } = true;
+
+    /// <summary>True when the design says that a table without a salary-class field holds pay all the same (design key <c>holds_pay</c>, R-2683): the totals of a pay run.</summary>
+    public bool PayWithoutClass { get; set; }
+
+    /// <summary>True when an answer from the table is an answer about pay: the generated addresses and the export ask a phone the check of payslips (R-2318, R-2626, R-2683).</summary>
+    public bool HoldsPay => PayWithoutClass || Columns.Exists(c => c.FieldClass == "salary");
 
     /// <summary>True when a database rule refuses every delete of the table (design key <c>never_deleted</c>); the table stays change-logged.</summary>
     public bool NeverDeleted { get; set; }

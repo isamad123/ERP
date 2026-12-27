@@ -168,14 +168,27 @@ public sealed class CaseDisciplineRulesTests
     {
         var today = new DateOnly(2030, 6, 15);
         var identity = new PersonalDataCategory(PrivacyRules.Identity, PersonalDataActions.Anonymise, ["hrm.persons"], PrivacyRules.Identity);
-        var cases = new PersonalDataCategory("cases", PersonalDataActions.Keep, ["hrm.cases"], "cases", "privacy.keep.cases", AttributesIdentity: true);
+        var cases = new PersonalDataCategory("cases", PersonalDataActions.Keep, ["hrm.cases"], "cases", "privacy.keep.cases", AttributesIdentity: true, Confidential: true);
         var periods = new Dictionary<string, PrivacyRules.Period>(StringComparer.Ordinal) { ["identity"] = new(12, "tenant"), ["cases"] = new(12, "tenant") };
         var facts = new PrivacyRules.Facts(false, today.AddYears(-5), false, today);
 
         var open = PrivacyRules.Plan([new(identity, 1, null), new(cases, 2, "privacy.refused.case_open")], [], periods, facts).ToDictionary(i => i.Category);
         Assert.Equal(PrivacyRules.Refused, open["identity"].Outcome);
-        Assert.Equal("privacy.refused.case_open", open["identity"].Reason);
-        Assert.Equal("cases", open["identity"].Until);
+        // S1.93 (R-2844): the refusal names neither the case nor a day; the same is said while the period of cases is unknown or running.
+        foreach (var plan in new[]
+                 {
+                     open,
+                     PrivacyRules.Plan([new(identity, 1, null), new(cases, 2, null)], [], new Dictionary<string, PrivacyRules.Period>(periods) { ["cases"] = new(120, "tenant") }, facts).ToDictionary(i => i.Category),
+                 })
+        {
+            Assert.Equal((PrivacyRules.KeptRecordsRunning, null, null), (plan["identity"].Reason, plan["identity"].Until, plan["identity"].RetainUntil));
+        }
+
+        // Whether somebody has cases at all is not told: the same line for two and for none; and any other reason is told first.
+        var none = PrivacyRules.Plan([new(identity, 1, null), new(cases, 0, null)], [], periods, facts).ToDictionary(i => i.Category);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(none["cases"]), System.Text.Json.JsonSerializer.Serialize(open["cases"]));
+        Assert.Null(open["cases"].Records);
+        Assert.Equal(PrivacyRules.LegalHold, PrivacyRules.Plan([new(identity, 1, null), new(cases, 2, "privacy.refused.case_open")], [], periods, facts with { LegalHold = true }).Single(i => i.Category == "identity").Reason);
 
         var closed = PrivacyRules.Plan([new(identity, 1, null), new(cases, 2, null)], [], periods, facts).ToDictionary(i => i.Category);
         Assert.Equal(PrivacyRules.Allowed, closed["identity"].Outcome); // closed and past every period: the identity may go

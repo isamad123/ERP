@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Linq.Expressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -84,6 +83,9 @@ public sealed class FieldAccessMap
 
     public bool CanEdit(string key) => Of(key) == FieldAccessLevel.Editable;
 
+    /// <summary>Whether the value itself may be shown: see <see cref="FieldAccessLevels.Shows"/>.</summary>
+    public bool Shows(string key) => Of(key).Shows();
+
     /// <summary>The most open access of several maps, field by field (ruling Q4); no map: every field hidden.</summary>
     public static FieldAccessMap Merge(IReadOnlyCollection<FieldAccessMap> maps)
     {
@@ -98,6 +100,16 @@ public sealed class FieldAccessMap
         ArgumentNullException.ThrowIfNull(other);
         return _levels.Keys.Union(other._levels.Keys, StringComparer.Ordinal).All(k => Of(k) == other.Of(k));
     }
+}
+
+/// <summary>Reading a level (S1.93, R-2840).</summary>
+public static class FieldAccessLevels
+{
+    /// <summary>
+    /// Whether the value itself may be shown. A masked value may not: a reader that shows a whole amount or nothing asks this, never "not hidden", which showed a masked amount in full. A reader that knows how
+    /// to mask handles each level itself and stands on the reviewed list of the test <c>FieldLevelTests</c>.
+    /// </summary>
+    public static bool Shows(this FieldAccessLevel level) => level >= FieldAccessLevel.ReadOnly;
 }
 
 /// <summary>
@@ -406,7 +418,10 @@ public static class FieldShaping
         return [.. shown];
     }
 
-    /// <summary>"****" followed by the last four characters of the value's text; null stays null.</summary>
+    /// <summary>
+    /// "****" followed by the last four characters of a text, which finds an account or an identifier again; "****" alone for everything else: a number, yes or no, a list or an object, and a text that is an amount,
+    /// because the end of an amount is a part of it (S1.93, R-2851; R-613). Null stays null.
+    /// </summary>
     public static JsonNode? Mask(JsonNode? value)
     {
         if (value is null)
@@ -414,10 +429,16 @@ public static class FieldShaping
             return null;
         }
 
-        var text = value is JsonValue v && v.TryGetValue<decimal>(out var number)
-            ? number.ToString("0.############################", CultureInfo.InvariantCulture)
-            : value is JsonValue s && s.TryGetValue<string>(out var str) ? str : value.ToJsonString();
-        return JsonValue.Create(text.Length <= 4 ? MaskPrefix : MaskPrefix + text[^4..]);
+        var text = value is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.TryGetValue<string>(out var str) ? str : v.ToJsonString().Trim('"') : string.Empty;
+        return JsonValue.Create(text.Length <= 4 || IsAmount(text) ? MaskPrefix : MaskPrefix + text[^4..]);
+    }
+
+    /// <summary>A number with decimals written as text, as exact money is answered and logged. Digits alone are an account, a telephone or another number that names something.</summary>
+    private static bool IsAmount(string text)
+    {
+        var digits = text.AsSpan(text[0] is '-' or '+' ? 1 : 0);
+        var point = digits.IndexOf('.');
+        return point > 0 && point < digits.Length - 1 && digits[..point].IndexOfAnyExceptInRange('0', '9') < 0 && digits[(point + 1)..].IndexOfAnyExceptInRange('0', '9') < 0;
     }
 
     /// <summary>
@@ -492,13 +513,19 @@ public sealed record ScopePreviewResult(long Count, IReadOnlyList<Guid> FirstPag
 /// <see cref="ReadAccess"/> (slice S1.07): the caller's field access to one record for <c>read</c>, or null when the record
 /// does not exist or is outside the caller's data scope (soft-deleted records count, so their history stays visible). The
 /// record-history endpoint shows before and after values through it.
+/// <see cref="PayWithoutClass"/>: the design says that the table holds pay though no field has the class salary (R-2683).
 /// </remarks>
 public sealed record ResourceAccess(
     string Resource,
     FieldCatalog Fields,
     bool IsScoped,
     Func<IServiceProvider, IDataScopeFilter, int, CancellationToken, Task<ScopePreviewResult>> Preview,
-    Func<IServiceProvider, Guid, CancellationToken, Task<FieldAccessMap?>>? ReadAccess = null);
+    Func<IServiceProvider, Guid, CancellationToken, Task<FieldAccessMap?>>? ReadAccess = null,
+    bool PayWithoutClass = false)
+{
+    /// <summary>True when what the resource answers is about pay, so a phone passes the check of payslips first.</summary>
+    public bool HoldsPay => PayWithoutClass || Fields.Fields.Any(f => f.FieldClass == "salary");
+}
 
 /// <summary>Every resource of the modules the host loads (registered by the host from each module's generated catalogue).</summary>
 /// <param name="resources">The resources with their generated fields.</param>

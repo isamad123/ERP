@@ -55,7 +55,7 @@ export interface TextFieldProps extends FieldBase {
   onChange?: (value: string) => void;
   type?: 'text' | 'email' | 'search' | 'tel' | 'url';
   autoComplete?: string;
-  inputMode?: 'text' | 'numeric' | 'email' | 'tel' | 'search' | 'url';
+  inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'search' | 'url';
   maxLength?: number;
   /** Codes and identifiers read left to right inside Urdu text too. */
   isCode?: boolean;

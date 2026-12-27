@@ -196,7 +196,7 @@ internal sealed class BondService(
                              select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName }).ToListAsync(ct).ConfigureAwait(false))
             .ToDictionary(x => x.Id, x => (x.EmployeeNo, Name: string.Join(' ', new[] { x.FirstName, x.LastName }.Where(n => !string.IsNullOrWhiteSpace(n)))));
         var maps = await (await fields.PlanAsync(TrainingBondAccess.Fields, TrainingBondAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
-        var seeAmounts = rows.Where((_, i) => maps[i].Of("bond_amount") != FieldAccessLevel.Hidden).Select(b => b.Id).ToHashSet(); // person by person (S1.84b, R-2297)
+        var seeAmounts = rows.Where((_, i) => maps[i].Shows("bond_amount")).Select(b => b.Id).ToHashSet(); // person by person (S1.84b, R-2297)
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -230,7 +230,7 @@ internal sealed class BondService(
             return PeopleResult.NotFound;
         }
 
-        if (await fields.LevelAsync(TrainingBondAccess.Fields, TrainingBondAccess.Scope, bond, "bond_amount", Source, ct).ConfigureAwait(false) == FieldAccessLevel.Hidden)
+        if (!(await fields.LevelAsync(TrainingBondAccess.Fields, TrainingBondAccess.Scope, bond, "bond_amount", Source, ct).ConfigureAwait(false)).Shows())
         {
             return PeopleResult.Forbidden();
         }

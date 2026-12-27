@@ -124,6 +124,17 @@ describe('FR-KRN-WFL-08 FR-XM-32 approval inbox', () => {
     expect(await screen.findByText('Rejected. Expense claim of 1250 is closed.')).toBeTruthy();
   });
 
+  it('R-2693 says in words what the request keeps back, and its link opens the page that has it', async () => {
+    const task = detail(['approve']);
+    task.request.link = '/payroll/runs/d-t1';
+    task.context.leftOut = [{ en: 'Total net pay', ur: 'کل خالص تنخواہ' }, { en: 'Change of total net pay (percent)' }];
+    serve({ inbox: [item('t1', 'Payroll run approval', false)], task, posted: [] });
+    show('/approvals/tasks/t1');
+    const panel = await screen.findByRole('complementary', { name: 'Request details' });
+    expect(await within(panel).findByText(/^Not shown here: Total net pay, Change of total net pay \(percent\)\. .*Open the document before you decide\.$/)).toBeTruthy();
+    expect(within(panel).getByRole('link', { name: 'Open the document' }).getAttribute('href')).toBe('/payroll/runs/d-t1');
+  });
+
   it('shows no decision button when the server allows none, nor in read-only', async () => {
     serve({ inbox: [item('t1', 'Expense claim of 1250', false)], task: detail([]), posted: [] });
     show('/approvals/tasks/t1');

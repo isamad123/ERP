@@ -221,7 +221,7 @@ internal sealed class CompensationService(
                 ["reasonCode"] = events.GetValueOrDefault(a.EventId)?.ReasonCode,
                 ["revision"] = events.GetValueOrDefault(a.EventId)?.Changes is { } changes ? JsonSerializer.Deserialize<JsonElement>(changes.RootElement.GetRawText()) : null,
             };
-            if (assignmentAccess[i].Of("gross_amount") != FieldAccessLevel.Hidden)
+            if (assignmentAccess[i].Shows("gross_amount"))
             {
                 view["grossAmount"] = a.GrossAmount;
             }
@@ -236,12 +236,12 @@ internal sealed class CompensationService(
                     ["kind"] = x.l.Kind,
                     ["units"] = x.l.Line.Units,
                 };
-                if (lineAccess[x.j].Of("amount") != FieldAccessLevel.Hidden)
+                if (lineAccess[x.j].Shows("amount"))
                 {
                     line["amount"] = x.l.Line.Amount;
                 }
 
-                if (lineAccess[x.j].Of("percent") != FieldAccessLevel.Hidden)
+                if (lineAccess[x.j].Shows("percent"))
                 {
                     line["percent"] = x.l.Line.Percent;
                 }
@@ -253,12 +253,12 @@ internal sealed class CompensationService(
 
         // Reading a person's salary is written to the access log, as every other read of salary-class data is (S1.86, R-2413).
         List<string> shown = [];
-        if (assignmentAccess.Any(m => m.Of("gross_amount") != FieldAccessLevel.Hidden))
+        if (assignmentAccess.Any(m => m.Shows("gross_amount")))
         {
             shown.Add("gross_amount");
         }
 
-        shown.AddRange(AmountFields.Where(f => lineAccess.Any(m => m.Of(f) != FieldAccessLevel.Hidden)));
+        shown.AddRange(AmountFields.Where(f => lineAccess.Any(m => m.Shows(f))));
         if (shown.Count > 0)
         {
             await accessLog.RecordAsync("hrm.compensation_assignments", employmentId, shown, "view", assignments.Count, cancellationToken).ConfigureAwait(false);

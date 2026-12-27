@@ -166,7 +166,7 @@ internal sealed partial class HrmPersonalData(
         // S1.72b (CR-166, R-1296): the actions decided cases propose and the case exports join the category; while a person is a party to a case that is not closed (or is on
         // legal hold) the category blocks the identity (HoldingsAsync), and the content of a closed case is destroyed by its own job (hrm.case_retention) after
         // hrm.erl.closed_case_retention_months. The person's copy holds the cases they raised themself with their own words, never another person's case content.
-        new(Cases, PersonalDataActions.Keep, ["hrm.cases", "hrm.case_members", "hrm.case_notes", "hrm.case_stage_log", "hrm.case_actions", "hrm.case_exports"], Cases, "privacy.keep.cases", AttributesIdentity: true),
+        new(Cases, PersonalDataActions.Keep, ["hrm.cases", "hrm.case_members", "hrm.case_notes", "hrm.case_stage_log", "hrm.case_actions", "hrm.case_exports"], Cases, "privacy.keep.cases", AttributesIdentity: true, Confidential: true),
         // S1.72c (CR-174, R-1451): the helpdesk is the person's own correspondence with HR: tickets, their sealed messages and ratings, the agents of a queue and the votes on
         // knowledge-base articles are kept for the period set in hrm.privacy.retention.helpdesk (no default) and become anonymous with the identity; the person's copy lists their
         // own tickets and messages (never an internal note).
@@ -261,6 +261,12 @@ internal sealed partial class HrmPersonalData(
                         {
                             Withhold(row, withheld, "status", "decision_date");
                         }
+                    }
+                    else if (table == "hrm.privacy_requests")
+                    {
+                        // Read as raw rows, so a plan stored before S1.93 is made neutral here as every other reader sees it (R-2844, R-2852).
+                        Application.Privacy.PrivacyPlanText.Neutral(row["plan"]);
+                        Application.Privacy.PrivacyPlanText.Neutral(row["outcome"]);
                     }
 
                     Shape(table, located.Value.Audit, row, bytea, encryptor, withheld);

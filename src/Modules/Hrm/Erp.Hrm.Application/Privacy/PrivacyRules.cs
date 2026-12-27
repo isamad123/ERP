@@ -34,6 +34,8 @@ public static class PrivacyRules
     public const string LegalHold = "privacy.refused.legal_hold";
     public const string RetentionRunning = "privacy.refused.retention";
     public const string RetentionNotSet = "privacy.refused.retention_not_set";
+
+    /// <summary>Why the identity stays while records that must stay linked to the person are kept, whichever they are (S1.93, R-2844).</summary>
     public const string KeptRecordsRunning = "privacy.refused.kept_records_retention";
     public const string RetentionFallback = "privacy.warning.retention_fallback";
     public const string RetentionUnvalidated = "privacy.warning.retention_unvalidated";
@@ -58,8 +60,8 @@ public static class PrivacyRules
     /// <summary>The facts about the person the plan needs.</summary>
     public sealed record Facts(bool ActiveEmployment, DateOnly? LastEnded, bool LegalHold, DateOnly Today);
 
-    /// <summary>One category's line of a plan.</summary>
-    public sealed record PlanItem(string Category, string Action, string Outcome, int Records, string? Reason, DateOnly? RetainUntil, IReadOnlyList<string> Warnings, string? Until = null);
+    /// <summary>One category's line of a plan. <paramref name="Records"/> is null for a confidential category: the number is not told. <paramref name="Until"/> named the records that hold the identity back; it is empty since S1.93.</summary>
+    public sealed record PlanItem(string Category, string Action, string Outcome, int? Records, string? Reason, DateOnly? RetainUntil, IReadOnlyList<string> Warnings, string? Until = null);
 
     /// <summary>
     /// The categories an erasure covers: the ones asked for (every category when none is named) plus every category that follows the identity when the identity is
@@ -117,7 +119,7 @@ public static class PrivacyRules
             var category = state.Category;
             if (category.Action == PersonalDataActions.Keep)
             {
-                items.Add(new PlanItem(category.Code, category.Action, Kept, state.Records, category.KeepReason, null, []));
+                items.Add(new PlanItem(category.Code, category.Action, Kept, category.Confidential ? null : state.Records, category.KeepReason, null, []));
                 continue;
             }
 
@@ -147,36 +149,11 @@ public static class PrivacyRules
                 }
             }
 
-            string? gate = null;
-            if (refusal is null && category.RetentionOf == Identity)
+            // S1.93 (R-2844): whichever records hold the identity back, the reason is the same and names neither them nor a day; a sentence used for one kind only would tell which kind it is.
+            if (refusal is null && category.RetentionOf == Identity && all.Any(c => !c.Category.Confidential && HoldsBack(c, periods, facts)))
             {
-                foreach (var kept in all.Where(c => c.Category.AttributesIdentity && c.Records > 0))
-                {
-                    // S1.72b (CR-166, R-1296): a kept category its module blocks (a party to an open employee-relations case) holds the identity whatever its period.
-                    if (kept.Blocked is not null)
-                    {
-                        refusal = kept.Blocked;
-                        gate = kept.Category.Code;
-                        break;
-                    }
-
-                    var (keptMonths, _) = PeriodOf(kept.Category.RetentionOf, periods);
-                    if (keptMonths is null)
-                    {
-                        refusal = RetentionNotSet;
-                        gate = kept.Category.Code;
-                        break;
-                    }
-
-                    var keptUntil = RetainUntil(facts.LastEnded!.Value, keptMonths.Value);
-                    if (facts.Today <= keptUntil)
-                    {
-                        refusal = KeptRecordsRunning;
-                        gate = kept.Category.Code;
-                        until = until is { } u && u > keptUntil ? u : keptUntil;
-                        break;
-                    }
-                }
+                refusal = KeptRecordsRunning;
+                until = null;
             }
 
             if (refusal is null && category.RetentionOf == Identity && groupBlock is not null)
@@ -184,13 +161,25 @@ public static class PrivacyRules
                 refusal = groupBlock;
             }
 
+            // A confidential category last, so that any other reason is told instead (S1.93, R-2844).
+            if (refusal is null && category.RetentionOf == Identity && all.Any(c => c.Category.Confidential && HoldsBack(c, periods, facts)))
+            {
+                refusal = KeptRecordsRunning;
+                until = null;
+            }
+
             items.Add(refusal is null
                 ? new PlanItem(category.Code, category.Action, Allowed, state.Records, null, until, warnings)
-                : new PlanItem(category.Code, category.Action, Refused, state.Records, refusal, until, warnings, gate));
+                : new PlanItem(category.Code, category.Action, Refused, state.Records, refusal, until, warnings));
         }
 
         return items;
     }
+
+    /// <summary>Whether records of a kept category still need the identity: their module's own block (S1.72b, CR-166, R-1296: whatever the period), a period nobody set, or one still running.</summary>
+    private static bool HoldsBack(CategoryState state, IReadOnlyDictionary<string, Period> periods, Facts facts) =>
+        state is { Category.AttributesIdentity: true, Records: > 0 }
+        && (state.Blocked is not null || PeriodOf(state.Category.RetentionOf, periods).Months is not { } months || facts.Today <= RetainUntil(facts.LastEnded!.Value, months));
 
     /// <summary>The category codes of a plan that may be applied.</summary>
     public static IReadOnlyList<string> AllowedCategories(IReadOnlyList<PlanItem> plan) => [.. plan.Where(i => i.Outcome == Allowed).Select(i => i.Category)];

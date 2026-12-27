@@ -91,13 +91,13 @@ internal sealed class InternalJobService(
         var questions = await db.Set<PostingQuestion>().AsNoTracking().Where(q => q.PostingId == posting.Id).OrderBy(q => q.SortOrder).ToListAsync(cancellationToken).ConfigureAwait(false);
         var applied = await AppliedAsync([posting.Id], cancellationToken).ConfigureAwait(false);
         var names = await NamesAsync([posting.LocationId], [posting.OrgUnitId], cancellationToken).ConfigureAwait(false);
-        var notice = Text(await settings.GetAsync(HrmSettingKeys.HrmRecPrivacyNoticeVersion, SettingContext.Customer, cancellationToken).ConfigureAwait(false));
+        var notice = await NoticeAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             id = posting.Id, title = posting.Title, description = RichText.Sanitize(posting.Description), companyId = posting.CompanyId, location = Name(names, posting.LocationId),
             department = Name(names, posting.OrgUnitId), employmentType = posting.EmploymentType, language = posting.Language, publishedAt = posting.PublishedAt, closesAt = posting.ClosesAt,
             applicationId = applied.TryGetValue(posting.Id, out var mine) ? mine : (Guid?)null, applied = applied.ContainsKey(posting.Id),
-            noticeVersion = notice.Length == 0 ? null : notice,
+            noticeVersion = notice?.Version, notice = notice?.Texts,
             questions = questions.Where(q => q.Kind != "file").Select(q => new { id = q.Id, kind = q.Kind, required = q.Required, text = q.TextI18n.RootElement, options = q.Options?.RootElement }),
         });
     }
@@ -119,11 +119,12 @@ internal sealed class InternalJobService(
         }
 
         var employment = own.Where(e => e.CompanyId == posting.CompanyId).OrderBy(e => e.EmployeeNo, StringComparer.Ordinal).First();
-        var version = Text(await settings.GetAsync(HrmSettingKeys.HrmRecPrivacyNoticeVersion, SettingContext.Customer, cancellationToken).ConfigureAwait(false));
-        if (version.Length == 0)
+        if (await NoticeAsync(cancellationToken).ConfigureAwait(false) is not { } notice)
         {
             return PeopleResult.Conflict(NoticeNotSet);
         }
+
+        var version = notice.Version;
 
         if (request.Consent is not true)
         {
@@ -132,7 +133,7 @@ internal sealed class InternalJobService(
 
         if (!string.Equals(request.NoticeVersion, version, StringComparison.Ordinal))
         {
-            return PeopleResult.Fields(new Dictionary<string, string[]> { ["noticeVersion"] = [NoticeVersion] });
+            return PeopleResult.Conflict(NoticeVersion); // the person agreed to another text than the one in force (S1.95, R-3002)
         }
 
         var questions = await db.Set<PostingQuestion>().AsNoTracking().Where(q => q.PostingId == posting.Id).OrderBy(q => q.SortOrder).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -294,7 +295,7 @@ internal sealed class InternalJobService(
                         ["employee_no"] = employment.EmployeeNo,
                         ["posting_title"] = posting.Title,
                         ["manager_user_id"] = manager,
-                        ["link"] = "/recruitment/applications/" + applicationId,
+                        ["link"] = "/recruitment?application=" + applicationId,
                     });
                     await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 }
@@ -420,6 +421,32 @@ internal sealed class InternalJobService(
     }
 
     private static IReadOnlyDictionary<string, string>? Name(Dictionary<Guid, IReadOnlyDictionary<string, string>> names, Guid? id) => id is { } k && names.TryGetValue(k, out var n) ? n : null;
+
+    /// <summary>
+    /// The privacy notice in force with its text, so that the person can read what they agree to (S1.95, R-3002). Published means a version and an English text,
+    /// as on the public careers page (R-694); a missing Urdu text is left out.
+    /// </summary>
+    private async Task<Notice?> NoticeAsync(CancellationToken ct)
+    {
+        async Task<string> ReadAsync(string key) => Text(await settings.GetAsync(key, SettingContext.Customer, ct).ConfigureAwait(false));
+        var version = await ReadAsync(HrmSettingKeys.HrmRecPrivacyNoticeVersion).ConfigureAwait(false);
+        var english = await ReadAsync(HrmSettingKeys.HrmRecPrivacyNoticeEn).ConfigureAwait(false);
+        var urdu = await ReadAsync(HrmSettingKeys.HrmRecPrivacyNoticeUr).ConfigureAwait(false);
+        if (version.Length == 0 || english.Length == 0)
+        {
+            return null;
+        }
+
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal) { ["en"] = english };
+        if (urdu.Length > 0)
+        {
+            texts["ur"] = urdu;
+        }
+
+        return new Notice(version, texts);
+    }
+
+    private sealed record Notice(string Version, IReadOnlyDictionary<string, string> Texts);
 
     private static string Text(EffectiveSetting setting) => setting.Value.ValueKind == JsonValueKind.String ? setting.Value.GetString() ?? string.Empty : string.Empty;
 }

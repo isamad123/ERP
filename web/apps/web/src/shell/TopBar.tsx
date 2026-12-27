@@ -185,7 +185,7 @@ export function useOpenNotification() {
 
 function UserMenu() {
   const { t } = useText();
-  const { me } = useShell();
+  const { me, can } = useShell();
   const { display, setDisplay } = useDisplay();
   const signOut = useSignOut();
   return (
@@ -195,7 +195,7 @@ function UserMenu() {
           <span className="erp-topbar-user-name">{me.displayName}</span>
         </Button>
       )}>
-      <div className="erp-stack">
+      {(close) => <div className="erp-stack">
         <h2 className="erp-user-name">{me.displayName}</h2>
         {(me.languages?.enabled ?? ['en', 'ur']).length > 1 && (
           <SelectField label={t('language.label')} value={display.language}
@@ -206,10 +206,11 @@ function UserMenu() {
           options={(['system', 'light', 'dark', 'contrast'] as const).map((id) => ({ id, label: t(`shell.theme.${id}`) }))} />
         <SelectField label={t('shell.density.label')} value={display.density} onChange={(v) => setDisplay({ ...display, density: v as Density })}
           options={(['compact', 'standard', 'comfortable'] as const).map((id) => ({ id, label: t(`shell.density.${id}`) }))} />
+        {(can('iam.self.manage') || can('ntf.preferences.read')) && <Link href="/account" onPress={close}>{t('nav.account')}</Link>}
         <Button variant="secondary" block onPress={() => { signOut(); }}>
           {t('home.signOut')}
         </Button>
-      </div>
+      </div>}
     </PopoverPanel>
   );
 }

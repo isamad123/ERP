@@ -70,11 +70,11 @@ public static class TalentEndpoints
 
         // S1.73d: headcount plans and succession.
         TagCore(app.MapGet("/api/hrm/planning/headcount-plans", async (Guid? orgUnitId, IPlanningService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.PlansAsync(orgUnitId, ct).ConfigureAwait(false))), "catalog", "hrm.headcount_plans", "hrm.headcount_plans.read");
+            PersonEndpoints.Answer(await s.PlansAsync(orgUnitId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.headcount_plans", "hrm.headcount_plans.read");
         TagCore(app.MapPost("/api/hrm/planning/headcount-plans", async (HeadcountPlanInput body, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DraftAsync(body, ct).ConfigureAwait(false))), "record_action", "hrm.headcount_plans", PlanningPermissions.PlansManage);
         TagCore(app.MapGet("/api/hrm/planning/headcount-plans/{id:guid}", async (Guid id, IPlanningService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.PlanAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.headcount_plans", "hrm.headcount_plans.read");
+            PersonEndpoints.Answer(await s.PlanAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.headcount_plans", "hrm.headcount_plans.read");
         TagCore(app.MapPut("/api/hrm/planning/headcount-plans/{id:guid}/lines", async (Guid id, List<HeadcountLineInput> body, IPlanningService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReplaceLinesAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.headcount_plans", PlanningPermissions.PlansManage);
         TagCore(app.MapPost("/api/hrm/planning/headcount-plans/{id:guid}/approve", async (Guid id, IPlanningService s, CancellationToken ct) =>

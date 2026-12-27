@@ -22,11 +22,11 @@ public static class BondEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
         Tag(app.MapGet("/api/hrm/learning/bonds", async (string? status, Guid? employmentId, int? limit, IBondService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(status, employmentId, limit, ct).ConfigureAwait(false))), "catalog", "hrm.training_bonds", BondPermissions.Read);
+            PersonEndpoints.Answer(await s.ListAsync(status, employmentId, limit, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.training_bonds", BondPermissions.Read);
         Tag(app.MapPost("/api/hrm/learning/bonds", async (BondInput body, IBondService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", "hrm.training_bonds", BondPermissions.Manage);
         Tag(app.MapGet("/api/hrm/learning/bonds/{id:guid}/recovery", async (Guid id, DateOnly? lastWorkingDay, IBondService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RecoveryAsync(id, lastWorkingDay, ct).ConfigureAwait(false))), "record_action", "hrm.training_bonds", BondPermissions.Read);
+            PersonEndpoints.Answer(await s.RecoveryAsync(id, lastWorkingDay, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.training_bonds", BondPermissions.Read);
         Tag(app.MapPost("/api/hrm/learning/bonds/{id:guid}/waiver-request", async (Guid id, BondWaiverInput body, IBondService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestWaiverAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.training_bonds", BondPermissions.Waive);
         return app;

@@ -8,15 +8,16 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 653 |
+| Built, and an automated test names it | 646 |
 | Built, and checked by a test that does not name it (looked up by hand) | 54 |
 | Built, but no test checks it | 1 |
-| Partly built: something it asks for is missing or untested | 120 |
+| Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
+| Partly built: something it asks for is missing or untested | 116 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 0 |
-| Not built | 10 |
+| Not built | 1 |
 | Only a person can fulfil it | 5 |
-| **All of Release 1** | **861** |
+| **All of Release 1** | **852** |
 
 "A test names it" means that at least part of the requirement is checked automatically. The open points below were found by reading the handoff notes, the register and the code; a requirement that is not listed can still have a gap nobody has written down.
 
@@ -31,22 +32,13 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 7. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
 8. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
 
-## Not built (10)
+## Not built (1)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-HRM-MOB-03 (must) | There is no iPhone app, so nothing is consistent across Android and iOS. | ruled out so far; product owner may bring it back | R-622; docs/slices/release-1.1-build-plan.md (iOS needs its own ruling) |
-| FR-HRM-ROA-03 (must) | There is no iPhone release, so no parity check or list of platform differences. | ruled out so far; product owner may bring it back | R-622 (iOS out) |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing to build; the rule applies when an assistant is ever added. | nobody now | docs/slices/S1.67-field-tasks.md (TFA-60 met by exposing no task data to any AI) |
-| FR-HRM-WFP-03 (must) | No skills inventory or matching of people to open roles. | ruled out so far; product owner may bring it back | R-1476; R-1610 |
-| FR-HRM-LND-08 (should) | No connector to learning platforms, no single sign-on or completion sync. | ruled out so far; product owner may bring it back | R-1477 |
-| FR-HRM-MOB-83 (should) | Expense claims and loan requests cannot be made from the phone (they can only be viewed). | ruled out so far; product owner may bring it back | R-1217, R-1222; R-1990 does not name it, so whether it came back needs confirming |
-| FR-HRM-ONB-11 (should) | Accounts in e-mail, directory or ticketing systems are not created or disabled automatically. | ruled out so far; product owner may bring it back | R-1279 (product owner: out of the old 1.1); R-1990 does not name it |
-| FR-HRM-PRF-10 (should) | No government confidential report routing. | ruled out so far; product owner may bring it back | R-1475; R-1610 (product owner left it out; no later ruling brings it back) |
-| FR-HRM-REC-13 (should) | No government hiring scoring, quotas or shortlists. | ruled out so far; product owner may bring it back | R-1311 |
-| FR-HRM-ERL-04 (could) | No union membership or collective agreement records. | ruled out so far; product owner may bring it back | R-1308 |
 
-## Partly built (120)
+## Partly built (116)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -57,7 +49,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-ADM-NAV-05 (must) | The banner and the confirm-before-saving step are built (web/apps/web/src/shell/EnvironmentBanner.tsx) but no test checks either. | build session | Found by reading the tests |
 | FR-ADM-OPS-05 (must) | The system health page shows no slow-query summary. | build session | docs/slices/S1.16-import-export-and-operations.md Q11 |
 | FR-ADM-OPS-10 (must) | Scheduled reports are shown with owner, recipients and failures, but a schedule can only be made through the programming interface; there is no form for it. | build session | docs/handoff/2026-12-26-S1.74d3.md |
-| FR-ADM-ORG-04 (must) | A customer cannot add its own kinds of organisation hierarchy. | build session | docs/slices/S1.14-organization-screens.md Q7 |
+| FR-ADM-ORG-04 (must) | A customer cannot add its own kinds of organisation hierarchy. The page for extra reporting lines between units comes with Release 1.3. | build session | docs/slices/S1.14-organization-screens.md Q7; R-2308 |
 | FR-ADM-ORG-05 (must) | Years and periods can be created, opened and closed through the server only. No screen, no changing of period dates, no open/close per module and no closing checklist. | build session | R-1705; found by reading the code |
 | FR-ADM-PLT-11 (must) | A customer cannot be offboarded or deleted from the product. | build session | CR-073 S1.17a/b; docs/slices/S1.17-vendor-platform-console.md |
 | FR-ADM-PLT-12 (must) | An update cannot be applied from a page; the operator applies it with the installer. | build session | R-1514; docs/handoff/2026-12-26-S1.74d3.md |
@@ -66,11 +58,10 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-ADM-SEC-01 (must) | The security dashboard has no screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
 | FR-ADM-SEC-03 (must) | Security alert rules have no screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
 | FR-ADM-SEC-05 (must) | Administrators cannot mark fields as sensitive on any screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
-| FR-ADM-USR-10 (must) | There is no self-service screen for time zone, calendar, notification preferences or signed-in sessions. | build session | S1.12 slice (moved to S1.26); code check: no such web page |
+| FR-ADM-USR-10 (must) | People cannot set their own time zone or calendar, nor make programming interface tokens of their own. | build session | docs/slices/S1.95-self-service-pages.md |
 | FR-ADM-UXA-01 (must) | Right-to-left, contrast, screen-reader checks and keyboard use of lists are tested on most screens; keyboard use of every designer is not. | build session | Found by reading the tests |
 | FR-ADM-UXA-07 (must) | Help and the first tour are there in English and Urdu; the third launch language the requirement asks for (Arabic) is not. | product owner | R-2084; docs/handoff/2026-12-25-S1.74d2.md |
 | FR-HRM-API-10 (must) | Audit entries carry a correlation id, but no test follows one phone request to its server audit entry, and the phone request receipt does not keep that id. | build session | Found by reading the code (itg.client_actions) |
-| FR-HRM-AST-05 (must) | The asset import template and link repair have no screen. | build session | R-1563; R-1564 |
 | FR-HRM-ATT-01 (must) | Attendance cannot be captured with a selfie photo. | build session | CR-088 Q2; R-884; AttendanceCaptureService.cs |
 | FR-HRM-ATT-24 (must) | A site has no list of its own authorised administrators; who may manage sites is decided by role. | build session | R-797 |
 | FR-HRM-ATT-31 (must) | The map editor cannot search for an address because no address service is connected. | product owner | R-802 |
@@ -103,7 +94,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-MUX-12 (must) | The settings screen has language, security, devices, privacy text and sign-out, but the per-type alert switches never appear (server does not offer them) and the help link shows only if the company policy carries one, which the server does not send yet. | build session | R-912; found by reading the code |
 | FR-HRM-NTF-01 (must) | SMS and WhatsApp messages cannot be sent. | product owner | CR-009; R-858; R-934 |
 | FR-HRM-NTF-02 (must) | There are no attendance reminders and no 'attendance accepted or failed' notices. | build session | code check: jobs.json and notification-events.json |
-| FR-HRM-NTF-04 (must) | A person can only choose e-mail and quiet hours. Phone push alerts cannot be switched per group (the server rejects it, so the app's switches never appear), push ignores quiet hours, and the web has no preferences screen. | build session | Found by reading the code: NotificationContracts.cs (channels = in-app, e-mail), runtime.ts pushTypes; R-717 |
+| FR-HRM-NTF-04 (must) | A person can only choose e-mail and quiet hours. Phone push alerts cannot be switched per group (the server rejects it, so the app's switches never appear), and push ignores quiet hours. | build session | Found by reading the code: NotificationContracts.cs (channels = in-app, e-mail), runtime.ts pushTypes; R-717 |
 | FR-HRM-PAY-06 (must) | Somebody hired, or put into a pay group, after a month was locked is not paid for that month by itself. Payroll names the person and the month in every run; HR pays it with a one-time input. | payroll and tax professional (S1.88) | R-2421; R-2547 |
 | FR-HRM-PAY-28 (must) | Payslips are e-mailed only as a link to sign in, not as a password-protected PDF attachment. | build session | R-381 |
 | FR-HRM-PAY-37 (must) | An employee paid in another currency whose pay counts for tax or contributions cannot be calculated; the run marks them incomplete. | payroll and tax professional | R-2057; R-2066; docs/handoff/2026-12-25-S1.75b.md |
@@ -141,22 +132,19 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-LOC-02 (must) | A user can choose language and theme but not time zone, date format or calendar. | build session | code check: web/apps/web/src/shell/TopBar.tsx; R-379 |
 | FR-KRN-LOC-04 (must) | There is no automatic feed of exchange rates (by hand or from a file only). | build session | R-1708; R-2081 |
 | FR-KRN-MET-02 (must) | Custom fields do not appear in the standard reports. | build session | code check: HR report views and rows carry no custom fields |
-| FR-KRN-MET-10 (must) | Customer-defined record types exist only through the programming interface, and privacy tools do not search them. | build session | docs/handoff/2026-12-22-S1.74c.md; R-1718 |
-| FR-KRN-MET-30 (must) | Only field tasks have an adjustable status model, and it has no screen. | build session | R-1717 |
+| FR-KRN-MET-10 (must) | Customer-defined record types exist only through the programming interface, and privacy tools do not search them. The page for them comes with Release 1.3. | build session | docs/handoff/2026-12-22-S1.74c.md; R-1718; R-2308 |
+| FR-KRN-MET-30 (must) | Only field tasks have an adjustable status model, and it has no screen. The screen comes with Release 1.3. | build session | R-1717; R-2308 |
 | FR-KRN-NTF-01 (must) | SMS and WhatsApp channels do not exist. | product owner | CR-009; docs/slices/S1.11-jobs-notifications-documents.md; code check |
-| FR-KRN-NTF-04 (must) | Users have no screen to choose notification preferences or quiet hours. | build session | no web screen found in web/apps/web/src for /api/ntf/centre/preferences |
+| FR-KRN-NTF-04 (must) | Phone push alerts cannot be switched off per group and ignore quiet hours. | build session | docs/slices/S1.95-self-service-pages.md |
 | FR-KRN-ORG-05 (must) | Fiscal calendars and periods have no screen. | build session | docs/handoff/2026-12-22-S1.74c.md (API only) |
 | FR-KRN-ORG-07 (must) | Ownership links between companies have no screen. | build session | docs/handoff/2026-12-22-S1.74c.md (API only) |
 | FR-KRN-TEN-01 (must) | The customer registry lists 'offboarding' and 'deleted' states, but no action puts a customer into them. | build session | CR-073; docs/handoff/2026-12-01-S1.17b.md |
 | FR-KRN-WFL-11 (must) | Automatic approval steps cannot set a field, create a document or run a job. | build session | R-1716 |
-| FR-KRN-WFL-12 (must) | The route simulator has no screen. | build session | docs/handoff/2026-12-22-S1.74c.md; no web screen found in web/apps/web/src |
 | NFR-01 (must) | At 50,000 employees some screens take longer than the 2-second target. | product owner | R-573; R-1399 to R-1409 (CR-177) |
 | NFR-05 (must) | The mobile security review is done; the outside penetration test is not, and known security items are accepted. | outside security tester | R-203; R-2316; R-1804; R-590 |
 | NFR-09 (must) | While one customer runs a large payroll, a neighbour on the same machine slows about twice, above the 1.5 times target. | hosting | R-528 |
 | NFR-17 (must) | Losing no more than 15 minutes of data depends on the hosting setup, not on the product. | hosting | R-542; go-live item 14 |
 | FR-HRM-API-11 (should) | Versioning and deprecation rules exist. There is no published interface description, examples or error list for partners. | build session | Found by reading the code and docs/runbooks/api-versioning.md |
-| FR-HRM-AST-03 (should) | Booking lockers, desks, parking and similar has no web screen. | build session | no web screen found in web/apps/web/src for /api/hrm/assets |
-| FR-HRM-AST-04 (should) | Uniform and consumable issuing has no web screen. | build session | no web screen found in web/apps/web/src for /api/hrm/assets |
 | FR-HRM-ATT-61 (should) | Reviewers cannot approve attendance exceptions in bulk or filter them by location or team on screen. | build session | web/apps/web/src/modules/hrm/exceptions.tsx; workflow.json bulk_approval |
 | FR-HRM-MOB-110 (should) | Employees cannot refer a candidate. | build session | R-1326 |
 | FR-HRM-MOB-120 (should) | Course materials and certificate files cannot be opened on the phone. | build session | R-1492 |
@@ -170,6 +158,22 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-TFA-10 (should) | No warning about shift hours; the server warnings for leave, rest days and workload have no server test (the only test uses a pretend server answer). | build session | found by reading TaskService.Assignment.cs |
 | FR-HRM-TFA-20 (should) | The number of rework rounds is tested; moving the review to the next reviewer after the limit is built but not tested. | build session | found by reading TaskService.Work.cs (rework_limit) |
 | FR-HRM-PRV-14 (could) | The document is built from the purpose register, but no server test checks that the register's rows appear in it. | build session | Found by reading the tests |
+
+## Works on the server; the web page comes with Release 1.3 (11)
+
+| Requirement | What is missing | Who must act | Source |
+| --- | --- | --- | --- |
+| FR-HRM-AST-05 (must) | The import of assets and the repair of links have no page. | Release 1.3 | R-1563; R-1564; R-2308 |
+| FR-HRM-POL-07 (must) | Trying out a policy change on employees before it counts has no page. | Release 1.3 | R-2308 |
+| FR-KRN-DOC-10 (must) | Printing labels in batches is started through the programming interface; it has no page. | Release 1.3 | R-2308 |
+| FR-KRN-DOC-11 (must) | The list of print jobs and printing again have no page. | Release 1.3 | R-2308 |
+| FR-KRN-INT-02 (must) | Sending events to other programs (webhooks) is set up through the programming interface; it has no page. | Release 1.3 | R-2308 |
+| FR-KRN-INT-09 (must) | Journals are previewed and exported on a page; reversing a single entry has none. | Release 1.3 | R-2308 |
+| FR-KRN-WFL-12 (must) | Trying out an approval route before it is switched on has no page. | Release 1.3 | docs/handoff/2026-12-22-S1.74c.md; no web screen found in web/apps/web/src; R-2308 |
+| FR-HRM-AST-03 (should) | Booking lockers, desks, parking and similar has no page. | Release 1.3 | no web screen found in web/apps/web/src for /api/hrm/assets; R-2308 |
+| FR-HRM-AST-04 (should) | Issuing uniforms and consumables has no page. | Release 1.3 | no web screen found in web/apps/web/src for /api/hrm/assets; R-2308 |
+| FR-HRM-ATT-42 (should) | Trying out a location rule on recent punches has no page. | Release 1.3 | R-2308 |
+| FR-HRM-EMP-14 (should) | Cards are issued and ended on a page; the QR code on the card opens a bare answer, not a page. | Release 1.3 | R-2308 |
 
 ## Built without a test (1)
 
@@ -194,8 +198,8 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-PAY-25 (must) | Reading the bank's paid or failed reply has never been set up or tried against a real bank. | customer's bank | R-178; go-live item 4 |
 | FR-HRM-PAY-26 (must) | Final settlement refuses to complete until gratuity, notice and leave rules are entered and checked, and it does not pay out the provident fund by itself. | payroll and tax professional | R-185; R-239; R-467 |
 | FR-HRM-PRV-04 (must) | No retention periods come with the country pack, so nothing is deleted until the customer enters them on legal advice. | lawyer | R-203; AS-4; go-live item 18 |
-| FR-KRN-DOC-07 (must) | There is no e-signature service connected to sign documents. | product owner | R-1719 |
-| FR-KRN-DOC-09 (must) | The print queue has no screen and no print program ships to drive real printers. | build session | R-1719; docs/handoff/2026-12-22-S1.74c.md |
+| FR-KRN-DOC-07 (must) | There is no e-signature service connected to sign documents. The page for sending and signing comes with Release 1.3. | product owner | R-1719; R-2308 |
+| FR-KRN-DOC-09 (must) | The print queue has no screen and no print program ships to drive real printers. The screen comes with Release 1.3. | build session | R-1719; docs/handoff/2026-12-22-S1.74c.md; R-2308 |
 | NFR-13 (must) | Most Urdu texts are machine-prepared and no native reviewer has signed them off. | Urdu reviewer | R-062; go-live item 3 |
 | FR-HRM-LON-06 (should) | Loan facts for tax on low-interest loans can be read, but no tax is worked out. | payroll and tax professional | R-2054; docs/slices/S1.75d-moved-payroll-items.md |
 | FR-HRM-MOB-10 (should) | The app can show a company's logo and colours, but the server sends none and no logo is drawn. | build session | R-912; R-921; MobilePolicy record |

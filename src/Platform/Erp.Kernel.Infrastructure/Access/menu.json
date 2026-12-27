@@ -5,6 +5,8 @@
     {"id": "setup", "path": "/setup", "labelKey": "nav.setup", "icon": "ListChecks", "group": "home", "permission": "cfg.setup_tasks.read"},
     {"id": "notifications", "path": "/notifications", "labelKey": "nav.notifications", "icon": "Bell", "group": "home", "permission": "ntf.in_app_items.read"},
     {"id": "approvals", "path": "/approvals/*", "labelKey": "nav.approvals", "icon": "ClipboardCheck", "group": "approvals", "permission": "wf.workflow_tasks.read"},
+    {"id": "sent-requests", "path": "/sent-requests/*", "labelKey": "nav.sentRequests", "icon": "MailCheck", "group": "approvals", "permission": "wf.workflow_instances.read"},
+    {"id": "account", "path": "/account/*", "labelKey": "nav.account", "icon": "UserRound"},
     {"id": "companies", "path": "/organization/companies/*", "labelKey": "nav.companies", "icon": "Landmark", "group": "administration", "permission": "org.companies.read", "tables": ["org.companies"]},
     {"id": "branches", "path": "/organization/branches/*", "labelKey": "nav.branches", "icon": "Building2", "group": "administration", "permission": "org.branches.read", "tables": ["org.branches"]},
     {"id": "locations", "path": "/organization/locations/*", "labelKey": "nav.locations", "icon": "MapPin", "group": "administration", "permission": "org.locations.read", "tables": ["org.locations"]},

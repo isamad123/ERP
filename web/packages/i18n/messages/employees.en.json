@@ -156,6 +156,7 @@
   "emp.profile.gone": "This employee cannot be shown",
   "emp.profile.gone.body": "It does not exist, or it is outside what you may see.",
   "emp.profile.nothing": "Nothing here is open to you",
+  "emp.profile.tabClosed": "The part of this page that the link leads to is not open to you. Ask HR about it.",
   "emp.profile.tabs": "Sections of the profile",
   "emp.profile.facts": "Key facts",
   "emp.profile.headerError": "The key facts could not be loaded.",
@@ -253,5 +254,7 @@
   "emp.payGroup.warning": "No pay group: payroll will not pay this employee until one is chosen.",
   "emp.payGroup.noGroups": "This company has no pay group yet. Payroll makes one first; until then payroll will not pay this employee.",
   "emp.payGroup.denied": "You may not see the pay groups. Payroll will not pay this employee until somebody chooses one.",
-  "emp.act.payGroup": "Pay group for many"
+  "emp.act.payGroup": "Pay group for many",
+  "emp.tab.buddy": "Buddy",
+  "emp.tab.leaveMove": "Leave at transfer"
 }

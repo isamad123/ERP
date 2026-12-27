@@ -1242,10 +1242,11 @@
     - [completed_at, ts, opt]
     - [context, json, req, "values used by conditions, frozen at start"]
     - [subject_user_ids, "uuid[]", req, "the people the document is about; excluded from approving like the requester (CR-041, Q6)"]
+    - [route_values, json, opt, "values only the route's conditions test: they would tell something about one person, so no page, history, file or message of the request shows them (R-2690)"]
   indexes: [[document_type, document_id], [status, "partial where status='running'"]]
   # S1.10a (CR-041 items 1 and 4, Q6, Q7, Q14): status returned (waiting for the requester), subjects; engine writes only.
   enum_added_in: {S1.10a: {status: [returned]}}
-  added_in: {S1.10a: [subject_user_ids]}
+  added_in: {S1.10a: [subject_user_ids], S1.74d-r1: [route_values]}
   # S1.11f2 (R-023, CR-054): one open request per document in the database too, besides the engine's lock.
   uniques_added_in: {S1.11f-r2: [[document_type, document_id, "where status in ('running', 'returned')"]]}
   api_actions: [read]
@@ -1255,6 +1256,10 @@
   # S1.84a (R-2281, R-2283, R-614): the values repeat what the request asks for (an address, a reason in a person's words).
   field_class: {context: personal}
   field_class_no_subject: [context]
+  # S1.93 (CR-219, R-2842): the values also hold amounts of pay, each with a rule of its own; only the request's own page applies it, so no generated list, record or export answers them.
+  # S1.74d (R-2690): route_values holds what the request shows to nobody.
+  api_withheld: [context, route_values]
+  field_view: [context]
   reqs: [KRN-WFL-01, KRN-WFL-10]
 
 - table: wf.workflow_tasks
@@ -1307,6 +1312,9 @@
   api_actions: [read]
   # S1.84a (R-2281, R-2283): the entries "started" and "resubmitted" repeat the request's values.
   field_class: {details: personal}
+  # S1.93 (CR-219, R-2842): as wf.workflow_instances.context.
+  api_withheld: [details]
+  field_view: [details]
   reqs: [KRN-WFL-05, KRN-WFL-07]
 
 - table: aud.change_log
@@ -2167,7 +2175,11 @@
   checks: [total_debit = total_credit]
   unique: [[company_id, source_module, source_id, posting_version]]
   # S1.45: events are raised only through the kernel posting stub (IAccountingEvents), never through the generated API.
+  # S1.74d (R-2691): an event may be one person's (a loan paid out, a run of one), so a phone is asked as for pay.
+  holds_pay: true
   api_actions: [read]
+  # S1.93 (CR-219, R-2854): an event may be about one person's pay; its amounts are read in the journal (hrm.pay.journal.read) only.
+  api_withheld: [lines, total_debit, total_credit]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
@@ -2203,6 +2215,9 @@
     - [currency_code, char(3), opt, "S1.45: currency of the journal lines"]
     - [event_set_key, text, opt, "S1.45: SHA-256 of the sorted event ids and the format, so the same set in the same format finds its file again"]
   # S1.45 (CR-101 detail): an export is made and listed only through the journal service (/api/hrm/journals); the file is read through it too.
+  holds_pay: true # S1.74d (R-2691)
+  # S1.93 (R-2854): and so is its total.
+  api_withheld: [total_debit]
   added_in: {S1.45: [checksum, line_count, total_debit, currency_code, event_set_key]}
   api_actions: [read]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).

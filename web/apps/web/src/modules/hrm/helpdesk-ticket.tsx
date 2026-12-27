@@ -10,6 +10,7 @@ import { ApiProblem } from '../../api/client';
 import { helpdeskApi } from '../../api/helpdesk';
 import { useShell } from '../../shell/context';
 import { HELPDESK_KEY, TicketChip, useHelpdeskFormat, useHelpdeskRefusal } from './helpdesk-parts';
+import RelatedTickets from './helpdesk-related';
 
 export default function HelpdeskTicketScreen() {
   const { id = '' } = useParams();
@@ -79,6 +80,7 @@ export default function HelpdeskTicketScreen() {
                 {agent && <Button variant="quiet" isDisabled={!writable} onPress={() => move.mutate('resolved')}>{t('hd.ticket.resolve')}</Button>}
               </div>
             </section>)}
+          {agent && <RelatedTickets id={id} links={data.links} live={!!live} />}
           {data.ticket.status === 'resolved' && !data.rating && !agent && <Rating id={id} />}
           {data.rating && <p role="status">{t('hd.rating.thanks', { score: data.rating.score })}</p>}
         </>)}

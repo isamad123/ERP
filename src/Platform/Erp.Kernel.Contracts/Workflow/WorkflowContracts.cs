@@ -14,7 +14,14 @@ public sealed record WorkflowStartRequest(
     Guid DocumentId,
     Guid CompanyId,
     IReadOnlyList<Guid> SubjectUserIds,
-    IReadOnlyDictionary<string, JsonElement> Values);
+    IReadOnlyDictionary<string, JsonElement> Values)
+{
+    /// <summary>
+    /// The names in <see cref="Values"/> that the route's conditions may test but that no page, history, file or message of the request shows (R-2690), because here the value would tell
+    /// something about one person: the approver reads it on the document's own page, which has its own rules. A route decides exactly as it would with the value shown.
+    /// </summary>
+    public IReadOnlyCollection<string> RouteOnly { get; init; } = [];
+}
 
 /// <summary>The request the engine opened (or resumed): its id, status and the first open tasks.</summary>
 public sealed record WorkflowStarted(Guid InstanceId, string Status, IReadOnlyList<Guid> OpenTaskIds)
@@ -51,7 +58,11 @@ public interface IWorkflowService
     /// database then cancels one of the two (deadlock), the workflow endpoints answer 409 <c>errors.workflow.busy</c> and
     /// the module should answer the same (R-050). Money values are sent in the company's base currency (R-051).
     /// </remarks>
-    Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, DbTransaction transaction, CancellationToken cancellationToken);
+    Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, DbTransaction transaction, CancellationToken cancellationToken) =>
+        ResubmitAsync(documentType, documentId, values, [], transaction, cancellationToken);
+
+    /// <summary>As above, with the values only the route may test (<see cref="WorkflowStartRequest.RouteOnly"/>, R-2690).</summary>
+    Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, IReadOnlyCollection<string> routeOnly, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -164,8 +175,21 @@ public static class WorkflowFieldTypes
 /// <paramref name="FieldClass"/> (S1.84a, R-2283; additive): <c>personal</c> or <c>restricted</c> when the value repeats a person's details (an address, a reason in their own words). The requester,
 /// the people the request is about and its approvers read it; somebody else who may read requests does so only with a role that shows the values of a request (field <c>context</c> of
 /// <c>wf.workflow_instances</c>). Such a field never stands in the title or the link, which everybody who sees the request reads.
+/// <para><c>salary</c> (S1.93, R-2841; additive): an amount of pay. Whoever is asked to decide reads it while the request is theirs to decide, the requester when they typed it themselves
+/// (<paramref name="Entered"/>), and everybody else only when the module says so (<see cref="IWorkflowAmountAccess"/>). Every answer that shows one is in the access log.</para>
 /// </remarks>
-public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary<string, string> Label, IReadOnlyList<string> Choices, string? FieldClass = null);
+public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary<string, string> Label, IReadOnlyList<string> Choices, string? FieldClass = null, bool Entered = false);
+
+/// <summary>
+/// Whether the signed-in person may read the amounts of pay a request holds, by the module's own field rules for the very record (S1.93, R-2841): the kernel knows neither the person nor the
+/// amount. A document type with a field of class <c>salary</c> has exactly one; without it the amounts stay hidden.
+/// </summary>
+public interface IWorkflowAmountAccess
+{
+    string DocumentType { get; }
+
+    Task<bool> MayReadAsync(Guid documentId, CancellationToken cancellationToken);
+}
 
 /// <summary>
 /// A document type a module sends for approval (slice S1.10 build item 1, ruling Q11), from the module's manifest

@@ -126,17 +126,6 @@
       "labelKey": "fields.wf.workflow_instances.completed_at"
     },
     {
-      "column": "context",
-      "field": "context",
-      "kind": "Json",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.wf.workflow_instances.context",
-      "fieldClass": "personal"
-    },
-    {
       "column": "subject_user_ids",
       "field": "subjectUserIds",
       "kind": "UuidArray",

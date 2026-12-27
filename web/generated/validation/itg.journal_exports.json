@@ -50,12 +50,6 @@
       "maximum": 2147483647,
       "nullable": true
     },
-    "totalDebit": {
-      "type": "string",
-      "format": "decimal",
-      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$",
-      "nullable": true
-    },
     "currencyCode": {
       "type": "string",
       "minLength": 1,
