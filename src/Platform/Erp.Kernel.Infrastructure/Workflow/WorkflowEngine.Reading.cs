@@ -280,15 +280,18 @@ public sealed partial class WorkflowEngine
             return null;
         }
 
-        var history = await HistoryAsync(work, instance.Id, cancellationToken).ConfigureAwait(false);
+        // The page of a task: the amounts of pay are shown while the task is to be decided, and afterwards only to whoever may read them (S1.93, R-2841).
+        var withheld = await WithheldAmountsAsync(work, request, mine: task.Status == "pending" && instance.Status == "running", cancellationToken).ConfigureAwait(false);
+        var history = (await HistoryAsync(work, instance.Id, cancellationToken).ConfigureAwait(false)).Select(h => withheld.Count == 0 ? h : h with { Details = WithoutValues(h.Details, withheld) }).ToList();
         Guid[] people = capacity.ActingFor is { } delegator ? [instance.RequesterUserId, delegator] : [instance.RequesterUserId];
         var names = await UserNamesAsync(work, people, cancellationToken).ConfigureAwait(false);
         var step = request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey);
         var context = new WorkflowTaskContext(request.Type.Module, request.Type.Name, names.GetValueOrDefault(instance.RequesterUserId),
             capacity.ActingFor is { } actingFor ? names.GetValueOrDefault(actingFor) : null, task.AssigneeUserId is null && task.AssigneeRoleId is not null,
-            request.Type.BulkApproval && step?.BulkApproval == true, await FieldValuesAsync(work, request, cancellationToken).ConfigureAwait(false),
+            request.Type.BulkApproval && step?.BulkApproval == true, await FieldValuesAsync(work, request, withheld, cancellationToken).ConfigureAwait(false),
             await ActionsAsync(work, request, task, capacity, cancellationToken).ConfigureAwait(false), ReasonActions);
-        return new WorkflowTaskDetail(TaskView(request, task), InstanceView(request), history, context);
+        var view = InstanceView(request);
+        return new WorkflowTaskDetail(TaskView(request, task), withheld.Count == 0 ? view : view with { Values = Without(view.Values, withheld) }, history, context);
     }
 
     /// <summary>The actions that need a reason (reject, return and reassign refuse an empty one: <c>errors.workflow.reason_required</c>).</summary>
@@ -334,10 +337,10 @@ public sealed partial class WorkflowEngine
     }
 
     /// <summary>The document type's declared fields with the request's frozen values; people, companies and units by name.</summary>
-    private static async Task<IReadOnlyList<WorkflowFieldValue>> FieldValuesAsync(WorkflowWork work, Request request, CancellationToken ct)
+    private static async Task<IReadOnlyList<WorkflowFieldValue>> FieldValuesAsync(WorkflowWork work, Request request, HashSet<string> withheld, CancellationToken ct)
     {
         var result = new List<WorkflowFieldValue>();
-        foreach (var field in request.Type.Fields)
+        foreach (var field in request.Type.Fields.Where(f => !withheld.Contains(f.Name)))
         {
             JsonElement? value = request.Values.TryGetValue(field.Name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v.Clone() : null;
             string? person = null;

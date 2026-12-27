@@ -244,9 +244,12 @@ public interface IKeyStatus
 /// <param name="Scope">The role's data scope on the resource (<c>all</c>, <c>own</c>, <c>direct_team</c>, <c>subtree</c>, <c>org_units</c>, <c>branches</c>, <c>companies</c>), or null: none, so the role reaches no record.</param>
 /// <param name="ReachesRecord">With a record: the role's scope (and the company of the assignment) reaches it; null without a record.</param>
 /// <param name="FieldLevel">With a field: the role's access to it (<c>hidden</c>, <c>masked</c>, <c>read_only</c>, <c>editable</c>).</param>
+/// <param name="ChangesField">With a field (S1.98, R-3021): whether the role can really change it: its rule leaves the field open, it holds the resource's right <c>update</c>, and it reaches the record; null when the
+/// resource has no such right and other functions change its records.</param>
 /// <param name="FieldRule">Which rule gave the field level: the field's own rule, the rule of its class (<c>class:personal</c>) or <c>default</c>.</param>
 public sealed record AccessExplainRole(
-    Guid RoleId, string RoleCode, string Source, Guid? CompanyId, DateOnly ValidFrom, DateOnly? ValidTo, bool HoldsPermission, string? Scope, bool? ReachesRecord, string? FieldLevel, string? FieldRule);
+    Guid RoleId, string RoleCode, string Source, Guid? CompanyId, DateOnly ValidFrom, DateOnly? ValidTo, bool HoldsPermission, string? Scope, bool? ReachesRecord, string? FieldLevel, string? FieldRule,
+    bool? ChangesField = null);
 
 /// <summary>
 /// The answer of the effective-access viewer (FR-ADM-ROL-05; slice S1.74a, R-1262): whether the user may do the action, on the record when one is named, the field's
@@ -254,7 +257,7 @@ public sealed record AccessExplainRole(
 /// active give nothing today, because the person cannot sign in: <c>AccountActive</c> says so (S1.98, R-3021).
 /// </summary>
 public sealed record AccessExplanation(Guid UserId, string Permission, string Resource, Guid? RecordId, bool Allowed, string? Field, string? FieldClass, string? FieldLevel,
-    IReadOnlyList<AccessExplainRole> Roles, bool AccountActive = true);
+    IReadOnlyList<AccessExplainRole> Roles, bool AccountActive = true, bool? ChangesField = null);
 
 public interface IAccessExplainer
 {

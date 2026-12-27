@@ -17,7 +17,7 @@ import { PersonPicker } from './users-parts';
 import './users.css';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LEVELS = ['hidden', 'masked', 'read_only', 'editable'];
+const LEVELS = ['hidden', 'masked'];
 const SCOPES = ['own', 'direct_team', 'subtree', 'org_units', 'branches', 'companies', 'all'];
 const NO_FIELD = 'none';
 const resourceOf = (permission: string) => permission.slice(0, Math.max(0, permission.lastIndexOf('.')));
@@ -114,9 +114,8 @@ function Answer({ a, person, action, record }: { a: AccessExplanation; person: s
   const roleName = (r: AccessAnswerRole) => { const found = roles.data?.find((x) => x.id === r.roleId); return found ? nameOf(found.nameI18n, locale) || r.roleCode : r.roleCode; };
   const company = (id: string | null) => { const c = id === null ? null : me.companies.find((x) => x.id === id); return id === null ? t('sec.check.allCompanies') : c ? companyName(c, locale) : t('sec.check.otherCompany'); };
   const via = (source: string) => (source.startsWith('group:') ? t('sec.check.viaGroup', { group: source.slice(6) }) : t('sec.check.direct'));
-  // The level is what the field rule of a role allows. Whether the person may change records is another right, which was not asked: a question about reading gets no word about changing (review S1.98 M2).
-  const reading = a.permission.endsWith('.read');
-  const level = (l: string | null) => (l === null ? '–' : reading && (l === 'editable' || l === 'read_only') ? t('sec.level.shown') : LEVELS.includes(l) ? t(`sec.level.${l}` as MessageKey) : l);
+  // What the server would do: shown only, or changed as well when a role leaves the field open and holds the right to change the record (review S1.98 M2). Some records are changed by other functions only.
+  const level = (l: string | null, changes: boolean | null) => (l === null ? '–' : l === 'editable' || l === 'read_only' ? t(changes ? 'sec.level.editable' : changes === null ? 'sec.level.depends' : 'sec.level.read_only') : LEVELS.includes(l) ? t(`sec.level.${l}` as MessageKey) : l);
   const yes = (v: boolean | null) => (v === null ? '–' : t(v ? 'sec.yes' : 'sec.no'));
   const values = { person, action, record: record ?? '' };
   return (
@@ -126,7 +125,7 @@ function Answer({ a, person, action, record }: { a: AccessExplanation; person: s
         {t(record ? (a.allowed ? 'sec.check.may.record' : 'sec.check.mayNot.record') : a.allowed ? 'sec.check.may' : 'sec.check.mayNot', values)}
         {a.allowed && !record && a.roles.some((r) => r.holdsPermission && r.scope !== 'all') && isTable(a.resource) && <> {t('sec.check.scopeNote')}</>}
       </Banner>
-      {a.field && <p>{t('sec.check.fieldAnswer', { field: names.field(a.resource, a.field), level: level(a.fieldLevel) })}{a.fieldClass && <> {t('sec.check.fieldClass', { kind: t(`sec.class.${a.fieldClass}` as MessageKey) })}</>}</p>}
+      {a.field && <p>{t('sec.check.fieldAnswer', { field: names.field(a.resource, a.field), level: level(a.fieldLevel, a.changesField) })}{a.fieldClass && <> {t('sec.check.fieldClass', { kind: t(`sec.class.${a.fieldClass}` as MessageKey) })}</>}</p>}
       <h2 className="erp-h3">{t('sec.check.why')}</h2>
       {a.roles.length === 0 ? <p>{t('sec.check.noRoles')}</p> : (
         <table className="erp-table erp-table-stack" aria-label={t('sec.check.why')}>
@@ -142,7 +141,7 @@ function Answer({ a, person, action, record }: { a: AccessExplanation; person: s
                 <td><StatusChip status={r.holdsPermission ? 'approved' : 'inactive'} label={yes(r.holdsPermission)} /></td>
                 <td>{r.scope === null ? t('sec.scope.none') : SCOPES.includes(r.scope) ? t(`sec.scope.${r.scope}` as MessageKey) : r.scope}</td>
                 {a.recordId && <td>{yes(r.reachesRecord)}</td>}
-                {a.field && <td>{level(r.fieldLevel)}{r.fieldRule && <div className="erp-small erp-muted">{t(r.fieldRule === 'default' ? 'sec.rule.default' : r.fieldRule.includes('class:') ? 'sec.rule.class' : 'sec.rule.field')}</div>}</td>}
+                {a.field && <td>{level(r.fieldLevel, r.changesField)}{r.fieldRule && <div className="erp-small erp-muted">{t(r.fieldRule === 'default' ? 'sec.rule.default' : r.fieldRule.includes('class:') ? 'sec.rule.class' : 'sec.rule.field')}</div>}</td>}
               </tr>
             ))}
           </tbody>

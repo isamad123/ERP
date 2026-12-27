@@ -133,16 +133,6 @@
       "labelKey": "fields.itg.journal_exports.line_count"
     },
     {
-      "column": "total_debit",
-      "field": "totalDebit",
-      "kind": "Money",
-      "required": false,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.itg.journal_exports.total_debit"
-    },
-    {
       "column": "currency_code",
       "field": "currencyCode",
       "kind": "FixedText",

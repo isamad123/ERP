@@ -44,7 +44,7 @@ PUT /api/sync/uploads/{id:guid}/chunks/{index:int}
 POST /api/sync/uploads/{id:guid}/complete
 GET /api/sync/{entity}
 
-[S1.95] The page is being built by S1.95 (CR-221). Whoever merges last of S1.95, S1.96, S1.97 and S1.98 removes the three groups.
+[S1.95] The page is being built by S1.95 (CR-221). Whoever merges last of S1.95, S1.97 and S1.98 removes the two groups.
 GET /api/aud/my-sign-ins
 POST /api/hrm/contracts/{id:guid}/renew
 POST /api/hrm/employments/{id:guid}/contracts
@@ -64,37 +64,6 @@ DELETE /api/iam/me/trusted-devices/{id:guid}
 GET /api/ntf/centre/preferences
 PUT /api/ntf/centre/preferences
 POST /api/wf/instances/{id:guid}/answer
-
-[S1.96] The page is being built by S1.96 (CR-222).
-GET /api/hrm/employments/{id:guid}/buddies
-POST /api/hrm/employments/{id:guid}/buddies
-POST /api/hrm/employments/{id:guid}/buddies/end
-GET /api/hrm/employments/{id:guid}/leave-transfer
-POST /api/hrm/employments/{id:guid}/leave-transfer
-GET /api/hrm/field-duty-assignments
-POST /api/hrm/field-duty-assignments
-POST /api/hrm/field-duty-assignments/{id:guid}/cancel
-POST /api/hrm/helpdesk/canned
-POST /api/hrm/helpdesk/canned/{id:guid}/retire
-PUT /api/hrm/helpdesk/categories/{id:guid}
-POST /api/hrm/helpdesk/kb
-POST /api/hrm/helpdesk/kb/{id:guid}/publish
-POST /api/hrm/helpdesk/kb/{id:guid}/retire
-POST /api/hrm/helpdesk/kb/{id:guid}/versions
-DELETE /api/hrm/helpdesk/queues/{id:guid}/members/{userId:guid}
-POST /api/hrm/helpdesk/queues/{id:guid}/members/{userId:guid}
-POST /api/hrm/helpdesk/tickets/{id:guid}/links
-POST /api/hrm/helpdesk/tickets/{id:guid}/merge
-GET /api/hrm/jobs/{id:guid}/description
-GET /api/hrm/jobs/{id:guid}/positions
-POST /api/hrm/jobs/{id:guid}/versions
-GET /api/hrm/recruitment/interviews/availability
-POST /api/hrm/recruitment/pipelines/{id:guid}/archive
-PUT /api/hrm/recruitment/requisitions/{id:guid}
-PUT /api/hrm/recruitment/scorecard-templates/{id:guid}
-POST /api/hrm/recruitment/talent-pools/{id:guid}/members
-POST /api/hrm/strength-exceptions
-GET /api/hrm/strength-exceptions/
 
 [S1.97] The page is being built by S1.97 (CR-223).
 GET /api/doc/attachments/retention-review

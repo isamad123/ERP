@@ -4,11 +4,12 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useLabel } from '@erp/engine';
 import { Banner, Button, Dialog } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { useText } from '@erp/i18n';
 import { access } from '../../api/access';
 import { ApiProblem, CANCELLED } from '../../api/client';
 import { users } from '../../api/users';
 import { useShell } from '../../shell/context';
+import { TABLES } from './fields-tables';
 import { recordKey, useProblemText } from './users-parts';
 import './ops-messages';
 import './security-messages';
@@ -16,8 +17,7 @@ import './security-messages';
 /** What is read about a person is forgotten when it is off the screen and is never kept in the browser. */
 export const IN_MEMORY = { gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false } as const;
 
-// The lists of the product, as the field security page names them (the files themselves are not loaded).
-export const TABLES = Object.keys(import.meta.glob('../../../../../generated/metadata/*.json')).map((path) => /([^/]+)\.json$/.exec(path)?.[1] ?? '').filter(Boolean).sort();
+export { TABLES };
 export const isTable = (code: string) => TABLES.includes(code);
 
 /** The names people know: "Employees" for `hrm.employments`; the code when the catalogue has none. */
@@ -57,21 +57,21 @@ export function useUserNames(ids: readonly string[]): (id: string) => string | n
 }
 
 /** The refusal of a step that changes something, in the server's words; no answer, or one that says nothing, never means that nothing was done: it is not known (R-2810). */
-export function useChangeProblem(unsure: MessageKey = 'sec.unsure'): (error: unknown) => string {
+export function useChangeProblem(): (error: unknown) => string {
   const { t } = useText();
   const refusal = useProblemText();
   return useCallback((e) => {
     if (e instanceof ApiProblem && e.key === CANCELLED) return t(CANCELLED);
-    return !(e instanceof ApiProblem) || e.status === 0 || e.status >= 500 ? t(unsure) : refusal(e);
-  }, [t, refusal, unsure]);
+    return !(e instanceof ApiProblem) || e.status === 0 || e.status >= 500 ? t('sec.unsure') : refusal(e);
+  }, [t, refusal]);
 }
 
 /**
  * A step without a reason: what will happen, then the button; a refusal stays in the dialog, in the server's words. While the server works nothing closes it: "Cancel" would not stop what is on its way, and the
  * answer would be told to nobody (review S1.98 M3).
  */
-export function ConfirmDialog({ title, working, confirmLabel, danger, isDisabled, onClose, onConfirm, problem, children }: {
-  title: string; working?: string; confirmLabel: string; danger?: boolean; isDisabled?: boolean; onClose: () => void; onConfirm: () => Promise<void>; problem?: (error: unknown) => string; children: ReactNode;
+export function ConfirmDialog({ title, confirmLabel, danger, isDisabled, onClose, onConfirm, problem, children }: {
+  title: string; confirmLabel: string; danger?: boolean; isDisabled?: boolean; onClose: () => void; onConfirm: () => Promise<void>; problem?: (error: unknown) => string; children: ReactNode;
 }) {
   const { t } = useText();
   const refusal = useChangeProblem();
@@ -92,7 +92,7 @@ export function ConfirmDialog({ title, working, confirmLabel, danger, isDisabled
       )}>
       <div className="erp-stack">
         {children}
-        <div role="status">{busy && <p>{working ?? t('sec.working')}</p>}</div>
+        <div role="status">{busy && <p>{t('sec.working')}</p>}</div>
         {error && <Banner tone="danger">{error}</Banner>}
       </div>
     </Dialog>

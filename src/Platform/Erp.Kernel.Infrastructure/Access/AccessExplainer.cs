@@ -18,14 +18,14 @@ namespace Erp.Kernel.Infrastructure.Access;
 public sealed class AccessExplainer(
     ITenantConnectionProvider tenant,
     IClock clock,
-    IPermissionChecker permissions,
+    ICallerAccess caller,
     IWorkforceDirectory workforce,
     ResourceCatalog resources,
     IServiceProvider services) : IAccessExplainer
 {
     public async Task<AccessExplanation?> ExplainAsync(Guid userId, string permission, Guid? recordId, string? field, CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.AccessExplain, cancellationToken).ConfigureAwait(false) || string.IsNullOrWhiteSpace(permission))
+        if (!await caller.HoldsAsync(SecurityAdminPermissions.AccessExplain, cancellationToken).ConfigureAwait(false) || string.IsNullOrWhiteSpace(permission))
         {
             return null;
         }
@@ -42,6 +42,12 @@ public sealed class AccessExplainer(
         }
 
         if ((recordId is not null || field is not null) && target is null)
+        {
+            return null;
+        }
+
+        // What a person holds is told for the companies the viewer's own right covers; a person who reaches further is "not found" (S1.98).
+        if (!await CoveredAsync(c, userId, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -64,6 +70,8 @@ public sealed class AccessExplainer(
         var lines = new List<AccessExplainRole>();
         var allowed = false;
         FieldAccessLevel? fieldLevel = null;
+        var update = resource + ".update";
+        bool? changes = field is null || !await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from iam.permissions where code = $1 and retired_at is null)", cancellationToken, update).ConfigureAwait(false) ? null : false;
         foreach (var assignment in snapshot.Assignments)
         {
             if (!snapshot.Roles.TryGetValue(assignment.RoleId, out var role))
@@ -81,10 +89,13 @@ public sealed class AccessExplainer(
 
             string? level = null;
             string? rule = null;
+            bool? changesField = null;
             if (field is not null)
             {
                 var value = role.FieldLevel(resource, field, fieldClass, fieldInfo?.DesignClass);
                 (level, rule) = (Level(value), RuleOf(role, resource, field, fieldClass));
+                changesField = changes is null ? null : value == FieldAccessLevel.Editable && role.Permissions.Contains(update) && reaches is not false && scope is not null;
+                changes = changesField is true ? true : changes;
                 if (role.Permissions.Contains(resource + ".read") && reaches is not false && scope is not null)
                 {
                     fieldLevel = fieldLevel is { } current && current >= value ? current : value;
@@ -94,12 +105,35 @@ public sealed class AccessExplainer(
             allowed |= holds && (recordId is null || reaches == true);
             var (source, from, to) = held.TryGetValue((assignment.RoleId, assignment.CompanyId, assignment.CreatedAt), out var h) ? h : ("direct", today, (DateOnly?)null);
             lines.Add(new AccessExplainRole(assignment.RoleId, held.Codes.GetValueOrDefault(assignment.RoleId, assignment.RoleId.ToString()), source, assignment.CompanyId, from, to,
-                holds, scope?.Kind, reaches, level, rule));
+                holds, scope?.Kind, reaches, level, rule, changesField));
         }
 
-        var active = await IdentityDb.ScalarAsync<bool>(c, null, "select status = 'active' from iam.users where id = $1", cancellationToken, userId).ConfigureAwait(false);
+        var active = await IdentityDb.ScalarAsync<bool>(c, null, """
+            select u.status = 'active' and (cr.locked_until is null or cr.locked_until <= $2) from iam.users u left join iam.user_credentials cr on cr.user_id = u.id where u.id = $1
+            """, cancellationToken, userId, clock.UtcNow).ConfigureAwait(false);
         return new AccessExplanation(userId, permission, resource, recordId, allowed, field, fieldClass, field is null ? null : Level(fieldLevel ?? FieldAccessLevel.Hidden),
-            [.. lines.OrderByDescending(l => l.HoldsPermission).ThenBy(l => l.RoleCode, StringComparer.Ordinal)], active);
+            [.. lines.OrderByDescending(l => l.HoldsPermission).ThenBy(l => l.RoleCode, StringComparer.Ordinal)], active, changes);
+    }
+
+    /// <summary>Whether the viewer's right covers every company the person's roles reach today, directly or through a group, and their own company; for a person with neither: all companies.</summary>
+    private async Task<bool> CoveredAsync(NpgsqlConnection c, Guid userId, CancellationToken ct)
+    {
+        var companies = await ApiClientService.ReadAsync(c, null, """
+            select company_id from iam.user_roles where user_id = $1 and (valid_to is null or valid_to > $2)
+            union
+            select gr.company_id from iam.user_group_members m join iam.user_group_roles gr on gr.group_id = m.group_id where m.user_id = $1 and (gr.valid_to is null or gr.valid_to > $2)
+            union
+            select default_company_id from iam.users where id = $1 and default_company_id is not null
+            """, r => r.IsDBNull(0) ? (Guid?)null : r.GetGuid(0), ct, userId, DateOnly.FromDateTime(clock.UtcNow.UtcDateTime)).ConfigureAwait(false);
+        foreach (var company in companies.Count == 0 ? [null] : companies)
+        {
+            if (!await caller.CoversCompanyAsync(SecurityAdminPermissions.AccessExplain, company, ct).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>An engine that holds exactly one role of the user, with the resource's read permission so its record check can run, and the role's scopes and field rules.</summary>

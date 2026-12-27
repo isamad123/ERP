@@ -50,8 +50,8 @@ public static class AuditEndpoints
 
         Tag(aud.MapGet("/access-log", (
                 [FromQuery] Guid? userId, [FromQuery] string? entityType, [FromQuery] Guid? entityId, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to,
-                [FromQuery] string? cursor, [FromQuery] int? limit, IAuditQueryService s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, AuditPermissions.ViewAccessLog, async () =>
+                [FromQuery] string? cursor, [FromQuery] int? limit, IAuditQueryService s, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.ViewAccessLog, async () =>
                 Results.Ok(await s.AccessLogAsync(new AccessLogQuery(userId, entityType, entityId, from, to, cursor, limit ?? AuditLimits.DefaultPage), ct).ConfigureAwait(false)), ct)),
             "query", "aud.access_log", AuditPermissions.ViewAccessLog);
 
@@ -86,18 +86,18 @@ public static class AuditEndpoints
             }, ct)).WithMetadata(new AllowedWhenLockedMetadata(), new DeviceGateMetadata(PayFunction)).AddEndpointFilter((context, next) => ChangesOfPayAsync(context, next, AuditPermissions.Export)), // the export the specification allows when locked (slice S1.09 ruling Q5)
             "query", "aud.change_log", AuditPermissions.Export);
 
-        Tag(aud.MapPost("/verify", (VerifyRequest body, IAuditVerifier v, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, AuditPermissions.Verify, async () =>
+        Tag(aud.MapPost("/verify", (VerifyRequest body, IAuditVerifier v, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.Verify, async () =>
                 body.From is null || body.To is null ? Invalid("errors.audit.range_invalid")
                     : Results.Ok(await v.VerifyAsync(body.From.Value, body.To.Value, ct).ConfigureAwait(false)), ct)),
             "verify", "aud.change_log", AuditPermissions.Verify);
 
         // S1.74a (FR-KRN-AUD-05, R-1268): the archived months and a repeatable verification of one archive file.
-        Tag(aud.MapGet("/archives", (IAuditArchives a, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, AuditPermissions.Verify, async () => Results.Ok(await a.ListAsync(ct).ConfigureAwait(false)), ct)),
+        Tag(aud.MapGet("/archives", (IAuditArchives a, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.Verify, async () => Results.Ok(await a.ListAsync(ct).ConfigureAwait(false)), ct)),
             "query", "aud.archives", AuditPermissions.Verify);
-        Tag(aud.MapPost("/archives/{id:guid}/verify", (Guid id, IAuditArchives a, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, AuditPermissions.Verify, async () =>
+        Tag(aud.MapPost("/archives/{id:guid}/verify", (Guid id, IAuditArchives a, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.Verify, async () =>
             {
                 try
                 {
@@ -115,9 +115,16 @@ public static class AuditEndpoints
     private static IResult? ValidChange(string? action, string? source) =>
         (action is not null && !Actions.Contains(action)) || (source is not null && !Sources.Contains(source)) ? Invalid("errors.audit.filter_invalid") : null;
 
-    private static async Task<IResult> RunAsync(IPermissionChecker permissions, string permission, Func<Task<IResult>> action, CancellationToken cancellationToken)
+    private static async Task<IResult> RunAsync(IPermissionChecker permissions, string permission, Func<Task<IResult>> action, CancellationToken cancellationToken) =>
+        await AnswerAsync(await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false), action).ConfigureAwait(false);
+
+    /// <summary>What belongs to the whole customer (the access log, the seals of the history and its archives): the right is asked for all companies (S1.98).</summary>
+    private static async Task<IResult> RunForAllCompaniesAsync(ICallerAccess caller, string permission, Func<Task<IResult>> action, CancellationToken cancellationToken) =>
+        await AnswerAsync(await caller.CoversCompanyAsync(permission, null, cancellationToken).ConfigureAwait(false), action).ConfigureAwait(false);
+
+    private static async Task<IResult> AnswerAsync(bool allowed, Func<Task<IResult>> action)
     {
-        if (!await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false))
+        if (!allowed)
         {
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden");
         }

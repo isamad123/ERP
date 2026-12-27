@@ -74,7 +74,7 @@ export function LooksTab() {
         <Button variant="quiet" onPress={reset}>{t('rep.clear')}</Button>
       </form>
       {list.isPending ? <Skeleton lines={6} /> : list.isError && rows.length === 0 ? (
-        <ErrorPanel message={problem?.status === 403 ? t('ops.denied') : t('audit.loadError')} reference={problem?.reference ?? null}
+        <ErrorPanel message={problem?.status === 403 ? t('sec.allCompanies') : t('audit.loadError')} reference={problem?.reference ?? null}
           action={problem?.status === 403 ? undefined : <Button variant="primary" onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button>} />
       ) : rows.length === 0 ? <EmptyState title={t(Object.values(applied).some((v) => v !== undefined) ? 'audit.noMatches' : 'sec.looks.none')}>{t(Object.values(applied).some((v) => v !== undefined) ? 'sec.looks.noMatches' : 'sec.looks.none.body')}</EmptyState> : (
         <>
@@ -95,7 +95,7 @@ export function LooksTab() {
               ))}
             </tbody>
           </table>
-          {list.isError && <Banner tone="danger">{problem?.status === 403 ? t('ops.denied') : t('audit.loadError')}</Banner>}
+          {list.isError && <Banner tone="danger">{problem?.status === 403 ? t('sec.allCompanies') : t('audit.loadError')}</Banner>}
           <p className="erp-small erp-muted">{t('rep.shown', { count: f.int(rows.length) })}</p>
           {list.hasNextPage && <div><Button variant="secondary" isPending={list.isFetchingNextPage} onPress={() => { void list.fetchNextPage(); }}>{t('rep.more')}</Button></div>}
         </>
@@ -136,7 +136,7 @@ function RangeCheck() {
         <Button type="submit" variant="primary" isPending={check.isPending} isDisabled={!from || !to}>{t('sec.complete.check')}</Button>
       </form>}
       {check.isPending && <Skeleton lines={2} />}
-      {check.isError && <Banner tone="danger">{refusal(check.error)}</Banner>}
+      {check.isError && <Banner tone="danger">{check.error instanceof ApiProblem && check.error.status === 403 ? t('sec.allCompanies') : refusal(check.error)}</Banner>}
       {check.isSuccess && <Result r={check.data} />}
     </section>
   );
@@ -186,7 +186,7 @@ function Archives() {
       <h2 id="sec-archives" className="erp-h3">{t('sec.archive.title')}</h2>
       <p>{t('sec.archive.intro')}</p>
       {refused && <Banner tone="danger">{refused}</Banner>}
-      <Loaded query={query}>{(items) => items.length === 0 ? <EmptyState title={t('sec.archive.none')}>{t('sec.archive.none.body')}</EmptyState> : (
+      <Loaded query={query} denied={t('sec.allCompanies')}>{(items) => items.length === 0 ? <EmptyState title={t('sec.archive.none')}>{t('sec.archive.none.body')}</EmptyState> : (
         <table className="erp-table erp-table-stack" aria-labelledby="sec-archives">
           <thead><tr>
             <th scope="col">{t('sec.archive.month')}</th><th scope="col">{t('sec.archive.log')}</th><th scope="col">{t('sec.archive.rows')}</th><th scope="col">{t('sec.archive.made')}</th><th scope="col">{t('sec.archive.state')}</th><th scope="col">{t('sec.archive.live')}</th>

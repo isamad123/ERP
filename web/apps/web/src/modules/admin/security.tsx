@@ -20,7 +20,7 @@ export default function SecurityScreen() {
   return (
     <div className="erp-page">
       <PageHeader title={t('sec.title')} description={t('sec.description')} />
-      {!allowed ? <Banner tone="danger">{t('ops.denied')}</Banner> : <Loaded query={query}>{(o) => <Overview o={o} />}</Loaded>}
+      {!allowed ? <Banner tone="danger">{t('ops.denied')}</Banner> : <Loaded query={query} denied={t('sec.allCompanies')}>{(o) => <Overview o={o} />}</Loaded>}
     </div>
   );
 }
@@ -30,13 +30,13 @@ function Overview({ o }: { o: SecurityOverview }) {
   const { can } = useShell();
   const f = useFormats();
   const n = f.int;
-  const tiles: { id: string; value: string; body: string; href: string; open: 'users' | 'events' | 'keys' | 'stale' | 'licence'; may: boolean; alarm?: boolean }[] = [
-    { id: 'failed', value: n(o.failedSignIns.lastDay), body: t('sec.failed.body', { week: n(o.failedSignIns.lastWeek) }), href: '/admin/audit?tab=events', open: 'events', may: can('aud.security_events.view') },
+  const tiles: { id: string; value: string; body: string; href: string; open: 'users' | 'audit' | 'apiClients' | 'accessReports' | 'licence'; may: boolean; alarm?: boolean }[] = [
+    { id: 'failed', value: n(o.failedSignIns.lastDay), body: t('sec.failed.body', { week: n(o.failedSignIns.lastWeek) }), href: '/admin/audit?tab=events', open: 'audit', may: can('aud.security_events.view') },
     { id: 'locked', value: n(o.lockedAccounts), body: t('sec.locked.body'), href: '/admin/users', open: 'users', may: can('iam.users.read') },
     { id: 'mfa', value: `${n(o.mfa.withMfa)} / ${n(o.mfa.activeUsers)}`, body: t('sec.mfa.body'), href: '/admin/users', open: 'users', may: can('iam.users.read') },
     { id: 'privileged', value: n(o.mfa.privilegedWithoutMfa), body: t('sec.privileged.body', { all: n(o.mfa.privilegedUsers) }), href: '/admin/users', open: 'users', may: can('iam.users.read'), alarm: o.mfa.privilegedWithoutMfa > 0 },
-    { id: 'keys', value: n(o.apiKeysNearExpiry), body: t('sec.keys.body', { days: o.apiKeyNoticeDays }), href: '/admin/api-clients', open: 'keys', may: can('iam.api_clients.read') },
-    { id: 'stale', value: n(o.staleAccounts), body: t('sec.stale.body', { days: o.staleDays }), href: '/admin/access-reports', open: 'stale', may: can('iam.roles.read') },
+    { id: 'keys', value: n(o.apiKeysNearExpiry), body: t('sec.keys.body', { days: o.apiKeyNoticeDays }), href: '/admin/api-clients', open: 'apiClients', may: can('iam.api_clients.read') },
+    { id: 'stale', value: n(o.staleAccounts), body: t('sec.stale.body', { days: o.staleDays }), href: '/admin/access-reports', open: 'accessReports', may: can('iam.roles.read') },
     { id: 'licence', value: LICENCE.includes(o.licence.state) ? t(`lic.state.${o.licence.state}` as MessageKey) : o.licence.state, body: o.licence.expiresOn ? t('sec.licence.until', { date: f.day(o.licence.expiresOn) }) : t('sec.licence.noEnd'), href: '/settings/licence', open: 'licence', may: can('cfg.licence.read') },
   ];
   return (
@@ -49,7 +49,7 @@ function Overview({ o }: { o: SecurityOverview }) {
             <span className="erp-tile-value"><bdi>{x.value}</bdi></span>
             {x.alarm && <StatusChip status="pending" label={t('sec.attention')} />}
             <p>{x.body}</p>
-            {x.may && <Link href={x.href}>{t(`sec.open.${x.open}`)}</Link>}
+            {x.may && <Link href={x.href}>{t(`nav.${x.open}`)}</Link>}
           </li>
         ))}
       </ul>

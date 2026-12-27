@@ -46,8 +46,10 @@ public static class PersonalDataActions
 /// account and audit values follow <c>identity</c>). <paramref name="KeepReason"/> is the localization key of why a kept category is never erased.
 /// <paramref name="AttributesIdentity"/>: the category's records must stay attributable to the person while its retention runs, so the identity is
 /// anonymised only after it ended (payroll, attendance and similar statutory records).
+/// <paramref name="Confidential"/> (S1.93, R-2844): whether the person has such records at all is not told to whoever handles a privacy request: the category is always listed as kept, without a number, and
+/// when it is what holds the identity back the reason is a neutral one.
 /// </summary>
-public sealed record PersonalDataCategory(string Code, string Action, IReadOnlyList<string> Tables, string RetentionOf, string? KeepReason = null, bool AttributesIdentity = false);
+public sealed record PersonalDataCategory(string Code, string Action, IReadOnlyList<string> Tables, string RetentionOf, string? KeepReason = null, bool AttributesIdentity = false, bool Confidential = false);
 
 /// <summary>
 /// The person a request is about: the HR person, every employment of theirs and every user linked to them, and who acts. <paramref name="MergedPersonIds"/> are the

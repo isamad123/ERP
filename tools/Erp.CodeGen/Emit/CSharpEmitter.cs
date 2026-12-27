@@ -39,12 +39,12 @@ public static class CSharpEmitter
 
     /// <summary>
     /// Actions with a permission code: the generated API's, plus create and update for a table whose encrypted columns a
-    /// hand-written service writes and shows (design key field_view, S1.14a): the generated API cannot write them.
+    /// hand-written service writes and shows (design key field_view, S1.14a): the generated API cannot write them. A withheld column it names is only shown (S1.93).
     /// </summary>
     public static IEnumerable<string> PermissionActions(Table t)
     {
         var generated = Actions(t).ToList();
-        if (t.Columns.Exists(c => c.InFieldCatalogue))
+        if (t.Columns.Exists(c => c.InFieldCatalogue && c.IsSensitive))
         {
             void Add(string action)
             {
@@ -613,7 +613,7 @@ public static class CSharpEmitter
         w.Line();
     }
 
-    /// <summary>Fields the API shows (and field rules address): every returned column; custom fields by key; an encrypted column named in design key field_view (S1.14a: shown by hand-written views, masked by field security).</summary>
+    /// <summary>Fields the API shows (and field rules address): every returned column; custom fields by key; an encrypted or withheld column named in design key field_view (S1.14a, S1.93: shown by hand-written views, masked by field security).</summary>
     public static IReadOnlyList<Column> FieldColumns(Table t) => t.Columns.Where(c => c.IsAnswered || c.InFieldCatalogue).ToList();
 
     /// <summary>Data-scope locators (design key scope, CR-018) and the field catalogue (field_class) of one table (S1.06).</summary>
@@ -1458,7 +1458,7 @@ public static class CSharpEmitter
             var company = t.HasColumn("company_id") ? "company_id" : t.ScopeLocators.GetValueOrDefault("company");
             var classes = t.Columns.Where(c => c.FieldClass is not null).Select(c => $"[{CodeWriter.CSharpString(c.Name)}] = {CodeWriter.CSharpString(c.FieldClass!)}").ToList();
             var classMap = classes.Count == 0 ? "null" : $"new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) {{ {string.Join(", ", classes)} }}";
-            var kept = t.Columns.Where(c => c.ApiWithheld).Select(c => CodeWriter.CSharpString(c.Name)).ToList();
+            var kept = t.Columns.Where(c => c.ApiWithheld || c.AuditWithheld).Select(c => CodeWriter.CSharpString(c.Name)).ToList();
             var withheld = kept.Count == 0 ? string.Empty : $", Withheld: [{string.Join(", ", kept)}]";
             w.Line($"    new(typeof({N.EntityFull(t)}), {CodeWriter.CSharpString(t.FullName)}, {(t.Audited ? "true" : "false")}, {Text(t.AuditReason)}, {Text(t.AuditKeyColumn)}, {Text(company)}, {Text(t.ScopeLocators.GetValueOrDefault("person"))}, {Text(t.ScopeLocators.GetValueOrDefault("employment"))}, {classMap}{(t.NeverDeleted ? ", true" : string.Empty)}{withheld}),");
         }

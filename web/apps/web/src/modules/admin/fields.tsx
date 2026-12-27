@@ -15,13 +15,10 @@ import { FormPreview, levelKey } from './fields-preview';
 import { ReasonDialog } from './users-parts';
 import './users.css';
 import './fields.css';
+import { TABLES } from './fields-tables';
 
 const api: EngineApi = { send: sendText };
 const MAX_ROLES = 8;
-const TABLES = Object.keys(import.meta.glob('../../../../../generated/metadata/*.json'))
-  .map((path) => /([^/]+)\.json$/.exec(path)?.[1] ?? '')
-  .filter(Boolean)
-  .sort();
 type Cell = AccessLevel | 'default';
 const rolesKey = ['iam', 'roles', 'all'] as const;
 

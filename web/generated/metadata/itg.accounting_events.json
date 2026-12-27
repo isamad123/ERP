@@ -31,7 +31,7 @@
     "postingVersion",
     "eventDate",
     "currencyCode",
-    "totalDebit"
+    "supersedesEventId"
   ],
   "search": [],
   "constraints": {
@@ -124,36 +124,6 @@
       "system": false,
       "filter": false,
       "labelKey": "fields.itg.accounting_events.currency_code"
-    },
-    {
-      "column": "lines",
-      "field": "lines",
-      "kind": "Json",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.itg.accounting_events.lines"
-    },
-    {
-      "column": "total_debit",
-      "field": "totalDebit",
-      "kind": "Money",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.itg.accounting_events.total_debit"
-    },
-    {
-      "column": "total_credit",
-      "field": "totalCredit",
-      "kind": "Money",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.itg.accounting_events.total_credit"
     },
     {
       "column": "supersedes_event_id",

@@ -36,7 +36,7 @@ export default function SensitiveFieldsScreen() {
     <div className="erp-page">
       <PageHeader title={t('sec.fields.title')} description={t('sec.fields.description')} actions={manage && marks.isSuccess ? <Button variant="primary" onPress={() => setAdding(true)}>{t('sec.fields.add')}</Button> : undefined} />
       {!allowed ? <Banner tone="danger">{t('ops.denied')}</Banner> : (
-        <Loaded query={marks}>{(items) => items.length === 0 ? <EmptyState title={t('sec.fields.none')}>{t('sec.fields.none.body')}</EmptyState> : <Marks items={items} end={manage ? setEnding : null} />}</Loaded>
+        <Loaded query={marks} denied={t('sec.allCompanies')}>{(items) => items.length === 0 ? <EmptyState title={t('sec.fields.none')}>{t('sec.fields.none.body')}</EmptyState> : <Marks items={items} end={manage ? setEnding : null} />}</Loaded>
       )}
       {adding && <MarkDialog onClose={() => setAdding(false)} done={reload} />}
       {ending && (

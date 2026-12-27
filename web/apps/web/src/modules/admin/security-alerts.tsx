@@ -40,7 +40,7 @@ export default function SecurityAlertsScreen() {
     <div className="erp-page">
       <PageHeader title={t('sec.alerts.title')} description={t('sec.alerts.description')} actions={manage && rules.isSuccess ? <Button variant="primary" onPress={() => setOpen({ kind: 'add' })}>{t('sec.alerts.add')}</Button> : undefined} />
       {!allowed ? <Banner tone="danger">{t('ops.denied')}</Banner> : (
-        <Loaded query={rules}>{(items) => items.length === 0 ? <EmptyState title={t('sec.alerts.none')}>{t('sec.alerts.none.body')}</EmptyState> : <Rules rules={items} manage={manage} open={(kind, rule) => setOpen({ kind, rule })} />}</Loaded>
+        <Loaded query={rules} denied={t('sec.allCompanies')}>{(items) => items.length === 0 ? <EmptyState title={t('sec.alerts.none')}>{t('sec.alerts.none.body')}</EmptyState> : <Rules rules={items} manage={manage} open={(kind, rule) => setOpen({ kind, rule })} />}</Loaded>
       )}
       {open && (open.kind === 'add' || open.kind === 'change') && <RuleDialog rule={open.kind === 'change' ? open.rule : null} onClose={() => setOpen(null)} />}
       {open && (open.kind === 'end' || open.kind === 'switch') && <Step kind={open.kind} rule={open.rule} onClose={() => setOpen(null)} />}
@@ -142,6 +142,8 @@ function RuleDialog({ rule, onClose }: { rule: AlertRule | null; onClose: () => 
   const counted = kind === 'repeated_failures' || kind === 'bulk_export';
   const timed = kind === 'repeated_failures';
   const save = async () => {
+    // A number counts when its field is left, so the button cannot wait for it: what is missing is said here (review S1.98 L1).
+    if ((counted && count === null) || (timed && minutes === null)) { setError(t('sec.alerts.numbers')); return; }
     setBusy(true);
     setError(null);
     const body = { name: name.trim(), threshold: counted ? count : null, windowMinutes: timed ? minutes : null, recipientUserIds: people.map((p) => p.id), recipientRoleCodes: roles };
@@ -164,7 +166,7 @@ function RuleDialog({ rule, onClose }: { rule: AlertRule | null; onClose: () => 
       actions={() => (
         <>
           <Button variant="secondary" isDisabled={busy} onPress={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" isPending={busy} isDisabled={!kind || !name.trim() || (!rule && !code.trim()) || (counted && count === null) || (timed && minutes === null)} onPress={() => { void save(); }}>{t('sec.save')}</Button>
+          <Button variant="primary" isPending={busy} isDisabled={!kind || !name.trim() || (!rule && !code.trim())} onPress={() => { void save(); }}>{t('sec.save')}</Button>
         </>
       )}>
       <div className="erp-stack">

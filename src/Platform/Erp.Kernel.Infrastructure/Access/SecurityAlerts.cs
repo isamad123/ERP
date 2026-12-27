@@ -16,9 +16,9 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// <summary>
 /// The customer's security alert rules (FR-ADM-SEC-03; slice S1.74a, R-1264): a rule watches one kind of the closed list and names the people and roles to tell.
 /// Every change is an <c>iam.security_alert_rule_*</c> event with its audit rows; a rule is ended, never deleted. The fixed alerts of release 1.0 (<see cref="Jobs.OpsAlerts"/>)
-/// are not rules and cannot be switched off here (floor, R-1251).
+/// are not rules and cannot be switched off here (floor, R-1251). The rules belong to the whole customer: every right is asked for all companies (S1.98).
 /// </summary>
-public sealed class SecurityAlertService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IPermissionChecker permissions) : ISecurityAlertRules
+public sealed class SecurityAlertService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, ICallerAccess caller) : ISecurityAlertRules
 {
     public const string Added = "iam.security_alert_rule_added";
     public const string Changed = "iam.security_alert_rule_changed";
@@ -27,7 +27,7 @@ public sealed class SecurityAlertService(ITenantConnectionProvider tenant, ICloc
 
     public async Task<IReadOnlyList<SecurityAlertRuleView>?> ListAsync(CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.AlertsRead, cancellationToken).ConfigureAwait(false))
+        if (!await caller.CoversCompanyAsync(SecurityAdminPermissions.AlertsRead, null, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -54,7 +54,7 @@ public sealed class SecurityAlertService(ITenantConnectionProvider tenant, ICloc
     public async Task<AccessResult> AddAsync(SecurityAlertRuleRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.AlertsManage, cancellationToken).ConfigureAwait(false))
+        if (!await caller.CoversCompanyAsync(SecurityAdminPermissions.AlertsManage, null, cancellationToken).ConfigureAwait(false))
         {
             return AccessResult.Forbidden("errors.access.forbidden");
         }
@@ -93,7 +93,7 @@ public sealed class SecurityAlertService(ITenantConnectionProvider tenant, ICloc
     public async Task<AccessResult> ChangeAsync(Guid id, SecurityAlertRuleRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.AlertsManage, cancellationToken).ConfigureAwait(false))
+        if (!await caller.CoversCompanyAsync(SecurityAdminPermissions.AlertsManage, null, cancellationToken).ConfigureAwait(false))
         {
             return AccessResult.Forbidden("errors.access.forbidden");
         }
@@ -153,7 +153,7 @@ public sealed class SecurityAlertService(ITenantConnectionProvider tenant, ICloc
 
     public async Task<AccessResult> EndAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.AlertsManage, cancellationToken).ConfigureAwait(false))
+        if (!await caller.CoversCompanyAsync(SecurityAdminPermissions.AlertsManage, null, cancellationToken).ConfigureAwait(false))
         {
             return AccessResult.Forbidden("errors.access.forbidden");
         }

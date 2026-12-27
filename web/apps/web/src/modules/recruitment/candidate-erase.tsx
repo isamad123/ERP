@@ -19,9 +19,9 @@ export default function EraseCandidate({ candidate: c, name, onClose, onDone }: 
   // The address says who it is without doubt; a role that does not see it types the name.
   const proof = (c.email ?? name).trim();
   const same = proof !== '' && typed.trim().toLowerCase() === proof.toLowerCase();
-  const problem = useChangeProblem('sec.erase.unsure'); // No answer never means that nothing was done (R-2810).
+  const problem = useChangeProblem(); // No answer never means that nothing was done (R-2810).
   return (
-    <ConfirmDialog title={t('sec.erase.title', { name })} confirmLabel={t('sec.erase.confirm')} working={t('sec.erase.working')} danger isDisabled={!sure || !same} onClose={onClose} problem={problem}
+    <ConfirmDialog title={t('sec.erase.title', { name })} confirmLabel={t('sec.erase.confirm')} danger isDisabled={!sure || !same} onClose={onClose} problem={problem}
       onConfirm={async () => {
         try { await offersApi.erase(c.id, reason.trim()); } catch (e) { onDone(); throw e; }
         onDone();

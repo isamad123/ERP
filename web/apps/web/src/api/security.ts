@@ -29,11 +29,13 @@ export interface AlertRuleWrite {
 export interface AccessAnswerRole {
   roleId: string; roleCode: string; source: string; companyId: string | null; validFrom: string; validTo: string | null; holdsPermission: boolean; scope: string | null; reachesRecord: boolean | null;
   fieldLevel: AccessLevel | null; fieldRule: string | null;
+  /** Whether the role really changes the field; null when other functions than the list's own change these records. */
+  changesField: boolean | null;
 }
 export interface AccessExplanation {
   userId: string; permission: string; resource: string; recordId: string | null; allowed: boolean; field: string | null; fieldClass: string | null; fieldLevel: AccessLevel | null; roles: AccessAnswerRole[];
   /** False when the account is switched off, locked or not taken up: its roles give nothing today. */
-  accountActive: boolean;
+  accountActive: boolean; changesField: boolean | null;
 }
 export interface AccessQuestion { userId: string; permission: string; recordId?: string | undefined; field?: string | undefined }
 

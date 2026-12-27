@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Generated;
 
-/// <summary>API view of hrm.pay_runs. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of hrm.pay_runs. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: stage_log (CR-213).</summary>
 public sealed class PayRunResponse
 {
     public global::System.Guid Id { get; init; }
@@ -26,7 +26,6 @@ public sealed class PayRunResponse
     public decimal? TotalNet { get; init; }
     public decimal? TotalEmployer { get; init; }
     public int? EmployeeCount { get; init; }
-    public global::System.Text.Json.JsonElement StageLog { get; init; }
     public string? ReopenedReason { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
     public string Status { get; init; } = null!;
@@ -103,7 +102,6 @@ internal static class PayRunEndpoints
         TotalNet = row.TotalNet,
         TotalEmployer = row.TotalEmployer,
         EmployeeCount = row.EmployeeCount,
-        StageLog = row.StageLog.RootElement.Clone(),
         ReopenedReason = row.ReopenedReason,
         WorkflowInstanceId = row.WorkflowInstanceId,
         Status = row.Status,

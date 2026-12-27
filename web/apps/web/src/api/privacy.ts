@@ -12,12 +12,12 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 export interface Category { module: string; code: string; action: string; keepReason: string | null; retentionOf: string; tables: string[]; retentionMonths: number | null; warnings: string[] }
 /** What an erasure does with one kind of data: `allowed` (it goes), `refused` (it stays for now, with the reason), `kept` (it always stays) or `nothing` (nothing is held). */
-export interface PlanItem { category: string; action: string; outcome: string; records: number; reason: string | null; retainUntil: string | null; warnings: string[]; until?: string | null }
+export interface PlanItem { category: string; action: string; outcome: string; records: number | null; reason: string | null; retainUntil: string | null; warnings: string[]; until?: string | null }
 export interface Preview {
   personId: string; personNo: string; companyId: string; today: string; employments: number; hasUser: boolean; items: PlanItem[]; withIdentity: string[];
   waiting: { id: string; kind: RequestKind; requestNo: string; status: string }[];
 }
-export interface PlannedSubject { personId: string; personNo: string; items?: PlanItem[]; holdings?: { category: string; records: number }[] }
+export interface PlannedSubject { personId: string; personNo: string; items?: PlanItem[]; holdings?: { category: string; records: number | null }[] }
 export interface Erased { category: string; deleted: number; anonymised: number }
 export interface Outcome { subjects?: { personId: string; done?: Erased[]; refused?: PlanItem[] }[]; files?: string[]; tables?: number; rows?: number }
 export interface PrivacyRequest {
