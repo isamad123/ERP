@@ -82,6 +82,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.field_duty_assignments.area_point` | unclassed: the centre of an area where field duty is allowed (S1.67a), a workplace, not a person's position; sealed at rest, never answered or logged | encrypted | changed only | not in API | service |
 | `hrm.final_settlement_items.amount` | salary | plain | customer key | hidden | generated |
 | `hrm.final_settlement_lines.amount` | salary | plain | customer key | hidden | generated |
+| `hrm.final_settlement_lines.basis` | salary | plain | customer key | hidden | generated |
 | `hrm.final_settlement_lines.steps` | salary | plain | customer key | hidden | generated |
 | `hrm.final_settlements.net_amount` | salary | plain | customer key | hidden | generated |
 | `hrm.form_responses.answers` | personal | plain | per person | role rules | generated |

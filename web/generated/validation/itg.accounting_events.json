@@ -10,10 +10,7 @@
     "sourceId",
     "postingVersion",
     "eventDate",
-    "currencyCode",
-    "lines",
-    "totalDebit",
-    "totalCredit"
+    "currencyCode"
   ],
   "properties": {
     "companyId": {
@@ -46,19 +43,6 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 3
-    },
-    "lines": {
-      "readOnly": true
-    },
-    "totalDebit": {
-      "type": "string",
-      "format": "decimal",
-      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$"
-    },
-    "totalCredit": {
-      "type": "string",
-      "format": "decimal",
-      "pattern": "^-?\\d{1,15}(\\.\\d{1,4})?$"
     },
     "supersedesEventId": {
       "type": "string",

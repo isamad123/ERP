@@ -153,6 +153,8 @@ public sealed class BandTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(bands.Json.GetProperty("gradesWithoutBand").EnumerateArray(), g => g.GetProperty("id").GetGuid() == graded);
     }
 
+    private static readonly string[] Range = ["minimum", "midpoint", "maximum"];
+
     [Fact]
     public async Task GHR_06_without_the_salary_field_class_the_report_is_refused_and_a_person_without_the_permission_sees_nothing()
     {
@@ -161,6 +163,13 @@ public sealed class BandTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, (await BandAsync(rig, grade, 100m, 150m, 200m, Today.AddYears(-1))).Status);
         var report = await _h.GetAsync(rig.Plain, $"/api/hrm/comp/band-report?companyId={rig.Company}&basisComponentId={rig.Basic}", Ct);
         Assert.Equal(HttpStatusCode.Forbidden, report.Status); // pay against a range is salary class: the amounts are hidden from this caller
+        var masked = await _h.MaskedAsync(rig.Plain, Ct); // S1.93 (R-2840): a masked amount is not shown either
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(masked, $"/api/hrm/comp/band-report?companyId={rig.Company}&basisComponentId={rig.Basic}", Ct)).Status);
+        var onlyMasked = await _h.UserAsync(Ct); // the range itself is policy data without a class: a role may still mask it
+        await _h.AssignAsync(onlyMasked, await _h.RoleAsync(Ct, ["hrm.comp.bands.read", "hrm.salary_bands.read"], [("*", "all")], [.. Range.Select(f => ("hrm.salary_bands", f, "masked"))]), null, Today.AddDays(-1), null, Ct);
+        var bands = await _h.GetAsync(onlyMasked, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct);
+        Assert.True(bands.Status == HttpStatusCode.OK, bands.Body);
+        Assert.DoesNotContain("midpoint", bands.Body, StringComparison.OrdinalIgnoreCase);
         var nobody = await _h.UserAsync(Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(nobody, "/api/hrm/comp/bands", new { companyId = rig.Company, gradeId = grade, minimum = 1m, midpoint = 2m, maximum = 3m, validFrom = Iso(Today) }, Ct)).Status);

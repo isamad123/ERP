@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Erp.Hrm.Application.Privacy;
 using Erp.Hrm.Contracts.Privacy;
 using Erp.Hrm.Domain.Generated;
 using Erp.Kernel.Contracts.Documents;
@@ -126,7 +127,7 @@ internal sealed class PrivacyExporter(IPrintedPages pages, IAttachmentUploader u
             .Append(T("privacy.export.table")).Append("</th><th>").Append(T("privacy.export.records")).Append("</th><th>").Append(T("privacy.export.withheld")).Append("</th></tr></thead><tbody>");
         foreach (var section in sections)
         {
-            foreach (var t in section.Tables)
+            foreach (var t in Listed(section))
             {
                 html.Append("<tr><td>").Append(WebUtility.HtmlEncode(section.Module)).Append("</td><td>").Append(T("privacy.category." + t.Category)).Append("</td><td>")
                     .Append(WebUtility.HtmlEncode(t.Table)).Append("</td><td>").Append(t.Rows.Count.ToString(CultureInfo.InvariantCulture));
@@ -141,7 +142,7 @@ internal sealed class PrivacyExporter(IPrintedPages pages, IAttachmentUploader u
             }
         }
 
-        html.Append("</tbody></table><h2 style=\"font-size:14px\">").Append(T("privacy.export.files")).Append("</h2>");
+        html.Append("</tbody></table><p>").Append(T("privacy.export.confidential")).Append("</p><h2 style=\"font-size:14px\">").Append(T("privacy.export.files")).Append("</h2>");
         if (held.Count == 0)
         {
             html.Append("<p>").Append(T("privacy.export.none")).Append("</p>");
@@ -172,8 +173,11 @@ internal sealed class PrivacyExporter(IPrintedPages pages, IAttachmentUploader u
         var pdfInfo = await uploader.UploadAsync(new AttachmentUpload(VaultOwner, vaultEntryId, $"personal-data-{stamp}.pdf", pdf, PrivacyFlows.ExportDocumentType, expiresOn, true, null), ct).ConfigureAwait(false);
         // The full copy is the person's own only (review S1.53a finding 1): it is owned by the request, whose owner lets nobody but the person read it.
         var jsonInfo = await uploader.UploadAsync(new AttachmentUpload(PrivacyCopyOwner.Type, request.Id, $"personal-data-{stamp}.json", json, PrivacyFlows.ExportDocumentType, expiresOn, true, null), ct).ConfigureAwait(false);
-        return (pdfInfo.Id, jsonInfo.Id, sections.Sum(s => s.Tables.Count), sections.Sum(s => s.Tables.Sum(t => t.Rows.Count)));
+        return (pdfInfo.Id, jsonInfo.Id, sections.Sum(s => Listed(s).Count()), sections.Sum(s => Listed(s).Sum(t => t.Rows.Count)));
     }
+
+    /// <summary>What the summary and the numbers of the request name: HR can open them, so a confidential category is in the person's own data file only (S1.93, R-2844).</summary>
+    private static IEnumerable<PersonalDataTable> Listed(PersonalDataSection section) => section.Tables.Where(t => !PrivacyPlanText.Confidential.Contains(t.Category));
 
     private const string VaultOwner = "hrm.employee_documents";
 }

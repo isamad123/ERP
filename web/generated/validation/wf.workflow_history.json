@@ -5,8 +5,7 @@
   "type": "object",
   "required": [
     "instanceId",
-    "event",
-    "details"
+    "event"
   ],
   "properties": {
     "instanceId": {
@@ -33,9 +32,6 @@
       "type": "string",
       "format": "uuid",
       "nullable": true
-    },
-    "details": {
-      "readOnly": true
     }
   }
 }

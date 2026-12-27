@@ -792,7 +792,7 @@ internal sealed class PayRunService(
             ["status"] = run.Status,
             ["snapshotTakenAt"] = run.SnapshotTakenAt,
             ["employeeCount"] = run.EmployeeCount,
-            ["stageLog"] = JsonSerializer.Deserialize<JsonElement>(run.StageLog.RootElement.GetRawText()),
+            ["stageLog"] = PayRunAmounts.Stages(run, access?.Shows("total_net") == true),
             ["rowVersion"] = run.RowVersion,
         };
         if (access is not null)

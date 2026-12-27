@@ -216,16 +216,6 @@
       "labelKey": "fields.hrm.pay_runs.employee_count"
     },
     {
-      "column": "stage_log",
-      "field": "stageLog",
-      "kind": "Json",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.hrm.pay_runs.stage_log"
-    },
-    {
       "column": "reopened_reason",
       "field": "reopenedReason",
       "kind": "Text",

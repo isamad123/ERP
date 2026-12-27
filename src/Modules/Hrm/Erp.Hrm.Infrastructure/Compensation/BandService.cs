@@ -66,9 +66,9 @@ internal sealed class BandService(
         {
             var b = bands[i];
             var row = new Dictionary<string, object?>(StringComparer.Ordinal) { ["id"] = b.Id, ["gradeId"] = b.GradeId, ["currencyCode"] = b.CurrencyCode, ["validFrom"] = b.ValidFrom, ["validTo"] = b.ValidTo };
-            if (access[i].Of("minimum") != FieldAccessLevel.Hidden) { row["minimum"] = b.Minimum; }
-            if (access[i].Of("midpoint") != FieldAccessLevel.Hidden) { row["midpoint"] = b.Midpoint; }
-            if (access[i].Of("maximum") != FieldAccessLevel.Hidden) { row["maximum"] = b.Maximum; }
+            if (access[i].Shows("minimum")) { row["minimum"] = b.Minimum; }
+            if (access[i].Shows("midpoint")) { row["midpoint"] = b.Midpoint; }
+            if (access[i].Shows("maximum")) { row["maximum"] = b.Maximum; }
             rows.Add(row);
         }
 
@@ -201,7 +201,7 @@ internal sealed class BandService(
 
         // Salary-class: the report is pay against a range, so the caller needs the field class of the amounts (GHR-06); the ranges themselves are policy data (CR-018).
         var lineMap = await fields.ForAsync(CompensationLineAccess.Fields, "read", companyId, cancellationToken).ConfigureAwait(false);
-        if (lineMap.Of("amount") == FieldAccessLevel.Hidden)
+        if (!lineMap.Shows("amount"))
         {
             return PeopleResult.Forbidden(NoSalaryAccess);
         }

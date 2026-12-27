@@ -10,7 +10,6 @@
     "documentId",
     "requesterUserId",
     "startedAt",
-    "context",
     "status"
   ],
   "properties": {
@@ -41,9 +40,6 @@
       "type": "string",
       "format": "date-time",
       "nullable": true
-    },
-    "context": {
-      "readOnly": true
     },
     "subjectUserIds": {
       "type": "array",

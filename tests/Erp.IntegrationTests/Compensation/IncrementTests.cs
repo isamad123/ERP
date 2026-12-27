@@ -380,15 +380,18 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(100_000m, fullRow.GetProperty("currentAmount").GetDecimal());
         Assert.True((await _h.GetAsync(rig.Officer, $"{Cycles}/{cycle}", Ct)).Json.TryGetProperty("budget", out _));
 
-        var plain = await _h.GetAsync(rig.Plain, $"{Cycles}/{cycle}/proposals", Ct);
-        Assert.Equal(HttpStatusCode.OK, plain.Status);
-        var plainRow = plain.Json.GetProperty("proposals").EnumerateArray().Single(r => r.GetProperty("employmentId").GetGuid() == employment);
-        Assert.False(plainRow.TryGetProperty("currentAmount", out _));
-        Assert.False(plainRow.TryGetProperty("proposedAmount", out _));
-        Assert.False(plain.Body.Contains("100000", StringComparison.Ordinal));
-        Assert.False((await _h.GetAsync(rig.Plain, $"{Cycles}/{cycle}", Ct)).Json.TryGetProperty("budget", out _));
-        var denied = await _h.PostAsync(rig.Plain, $"{Cycles}/{cycle}/generate", new { }, Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, denied.Status); // a person who cannot edit salary data does not make the proposals
+        foreach (var reader in new[] { rig.Plain, await _h.MaskedAsync(rig.Plain, Ct) }) // S1.93 (R-2840): a masked amount is not shown either
+        {
+            var plain = await _h.GetAsync(reader, $"{Cycles}/{cycle}/proposals", Ct);
+            Assert.Equal(HttpStatusCode.OK, plain.Status);
+            var plainRow = plain.Json.GetProperty("proposals").EnumerateArray().Single(r => r.GetProperty("employmentId").GetGuid() == employment);
+            Assert.False(plainRow.TryGetProperty("currentAmount", out _));
+            Assert.False(plainRow.TryGetProperty("proposedAmount", out _));
+            Assert.False(plain.Body.Contains("100000", StringComparison.Ordinal));
+            Assert.False((await _h.GetAsync(reader, $"{Cycles}/{cycle}", Ct)).Json.TryGetProperty("budget", out _));
+            var denied = await _h.PostAsync(reader, $"{Cycles}/{cycle}/generate", new { }, Ct);
+            Assert.Equal(HttpStatusCode.Forbidden, denied.Status); // a person who cannot edit salary data does not make the proposals
+        }
 
         var nobody = await _h.UserAsync(Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, $"{Cycles}?companyId={rig.Company}", Ct)).Status);
