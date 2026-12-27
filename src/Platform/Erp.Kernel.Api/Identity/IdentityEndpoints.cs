@@ -1,12 +1,14 @@
 using System.Security.Claims;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Identity;
 using Erp.Kernel.Application.Workflow;
 using Erp.Kernel.Contracts.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Kernel.Api.Identity;
 
@@ -112,7 +114,7 @@ public static class IdentityEndpoints
         {
             await s.RequestPasswordResetAsync(body.Login, ct).ConfigureAwait(false);
             return Results.Accepted(); // the same answer whether or not the account exists
-        }));
+        }).WithMetadata(new EveryCallCountsMetadata()));
         Anonymous(auth.MapPost("/password/reset", async (ResetPasswordRequest body, IIdentityEmailService s, CancellationToken ct) =>
         {
             try
@@ -133,7 +135,7 @@ public static class IdentityEndpoints
             await s.SendSignInCodeAsync(body.ChallengeToken, ct).ConfigureAwait(false) ? Results.Accepted() : FailedResult()));
         // Version 3 (slice S1.12a, ruling Q3): a browser's refresh token is read from its cookie only, never from the body.
         Anonymous(auth.MapPost("/refresh", (RefreshRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
-            Answer(s.RefreshAsync(BrowserCookies.IsBrowser(http) ? BrowserCookies.RefreshToken(http) : body.RefreshToken, Client(http, body.Device), ct), http)));
+            Answer(s.RefreshAsync(BrowserCookies.IsBrowser(http) ? BrowserCookies.RefreshToken(http) : body.RefreshToken, Client(http, body.Device), ct), http)).WithMetadata(new UncountedSignInMetadata()));
         Anonymous(auth.MapPost("/activate", (ActivateRequest body, IAuthenticationService s, HttpContext http, CancellationToken ct) =>
             Answer(s.ActivateAsync(body.Token, body.NewPassword, Client(http), ct), http)));
 
@@ -340,6 +342,14 @@ public static class IdentityEndpoints
             if (result.TrustedDeviceToken is { } device && result.TrustedDeviceExpiresAt is { } until)
             {
                 BrowserCookies.SetDevice(http, device, until);
+            }
+
+            // S1.76b (R-2321): this browser is known from now on. A refresh only gives the mark to a browser that signed in before there was one.
+            var known = BrowserCookies.KnownMark(http);
+            if ((known is null || http.Request.Path.Value?.EndsWith("/refresh", StringComparison.Ordinal) != true)
+                && await http.RequestServices.GetRequiredService<IKnownDevices>().MarkAsync(known, result.Tokens.SessionId, http.RequestAborted).ConfigureAwait(false) is { } mark)
+            {
+                BrowserCookies.SetKnown(http, mark, http.RequestServices.GetRequiredService<IClock>().UtcNow);
             }
         }
         else if (browser && result.Outcome == AuthOutcome.Failed && http.Request.Path.Value?.EndsWith("/refresh", StringComparison.Ordinal) == true

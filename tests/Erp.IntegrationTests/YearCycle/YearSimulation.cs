@@ -279,6 +279,7 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
         await DoAsync($"{name}: liabilities of the month", async () =>
         {
             await y.JobAsync("hrm.liability_accrue", new { });
+            await y.JobAsync("hrm.fund_transfer_daily", new { }); // S1.83f: the month is paid, so the fund of somebody who moved goes along
             await y.DispatchAsync();
         });
         await DoAsync($"{name}: journal export and close", () => PostAndCloseAsync(month));

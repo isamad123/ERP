@@ -12,6 +12,8 @@ export const LIABILITY_KINDS = ['gratuity', 'leave_encashment'] as const;
 export interface FundAccount {
   id: string; companyId: string; employmentId: string; employeeNo: string | null; name: string | null; schemeCode: string; openedOn: string; closedOn: string | null;
   currencyCode: string; status: 'active' | 'closed'; rowVersion: number; balance?: number;
+  /** Only for an open account of somebody who moved to another company: why it has not gone along yet (S1.83f). */
+  transfer?: string;
 }
 export interface FundEntryRow { id: string; date: string; kind: string; amount: number | null; reference: string | null }
 export interface FundStatement {
@@ -19,7 +21,9 @@ export interface FundStatement {
   moneyVisible: boolean; opening: number | null; closing: number | null; entries: FundEntryRow[]; totals: { kind: string; amount: number }[];
 }
 export interface Share { accountId: string; employmentId: string; balance: number; amount: number }
-export interface AllocationPreview { companyId: string; schemeCode: string; ratePercent: number; date: string; accounts: number; shares: Share[]; total: number }
+/** An account with money on the day that is closed now: it gets no profit (R-2650). */
+export interface LeftOut { accountId: string; employeeNo: string; name: string; balance: number; currencyCode: string }
+export interface AllocationPreview { leftOut?: LeftOut[]; companyId: string; schemeCode: string; ratePercent: number; date: string; accounts: number; shares: Share[]; total: number }
 export interface AllocationInput { companyId: string; schemeCode: string; ratePercent: number; date: string; reason: string | null }
 export interface EntryInput { kind: EntryKind; amount: number; date: string; reason: string | null }
 

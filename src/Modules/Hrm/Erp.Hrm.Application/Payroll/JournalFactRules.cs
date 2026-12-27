@@ -48,6 +48,10 @@ public static class JournalFactRules
     public const string LoanTransferOut = "transfer_out";
     public const string LoanTransferIn = "transfer_in";
 
+    /// <summary>S1.83f: the liability keys of a provident fund balance that left with a person for another company, or came with them; each company maps its own.</summary>
+    public const string FundTransferOut = "provident_fund_transfer_out";
+    public const string FundTransferIn = "provident_fund_transfer_in";
+
     /// <summary>S1.75d (R-2059): keys of the kind <c>expense</c> next to the expense category codes.</summary>
     public const string CompanyCard = "company_card";
     public const string TravelAdvancePaid = "travel_advance_paid";
@@ -250,6 +254,21 @@ public static class JournalFactRules
         var no = Text(p, "loanNo") ?? eventId.ToString("N")[..8];
         var key = Text(p, "direction") == "out" ? LoanTransferOut : LoanTransferIn;
         return new JournalEventDraft("hrm.loan.transfer", eventId, "LOANMOVE-" + no, date.Value, currency, company.Value, [new JournalFact(KindLoan, key, null, null, Amount(p, "amount"), no)]);
+    }
+
+    /// <summary>One company's side of a provident fund account that moved with a person to another company (S1.83f, FR-XM-30): the fund it no longer keeps for them, or the fund it keeps from now on. Names no person.</summary>
+    public static JournalEventDraft? FromFundTransferred(JsonElement p, Guid eventId)
+    {
+        var company = Guid(p, "companyId");
+        var date = Date(p, "entryDate");
+        var currency = Text(p, "currencyCode");
+        if (company is null || date is null || currency is null || Text(p, "direction") is not ("out" or "in"))
+        {
+            return null;
+        }
+
+        var key = Text(p, "direction") == "out" ? FundTransferOut : FundTransferIn;
+        return new JournalEventDraft("hrm.provident_fund.transfer", eventId, "FUNDMOVE-" + (Text(p, "movedOn") ?? date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) + "-" + eventId.ToString("N")[^8..], date.Value, currency, company.Value, [new JournalFact(KindLiability, key, null, null, Amount(p, "amount"), key)]);
     }
 
     /// <summary>

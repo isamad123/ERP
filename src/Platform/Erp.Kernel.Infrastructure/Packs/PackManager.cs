@@ -512,6 +512,9 @@ public sealed class PackManager(
 /// </summary>
 public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor actor) : IHeldChangeHandler
 {
+    /// <summary>An approver reads Urdu as letters, not as codes (review S1.74d3 N5). The text goes out as a value of a JSON answer and is shown as text, never as markup.</summary>
+    private static readonly JsonSerializerOptions Readable = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     // Resolved when used: the manager needs IHeldChanges, which needs every handler (a circle at construction).
     private PackManager Manager => services.GetRequiredService<PackManager>();
 
@@ -601,8 +604,8 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
             var country = await Sql.ScalarAsync<string?>(c, tx, "select manifest->>'country' from cfg.installed_packs where pack_id = $1", cancellationToken, plan.PackId).ConfigureAwait(false);
             var current = plan.Type is null ? null : await services.GetRequiredService<PackInstaller>().CurrentAsync(c, tx, plan.Type,
                 plan.CompanyId is { } id ? plan.Key + "@" + id.ToString("D") : plan.Key!, country, services.GetRequiredService<IClock>().UtcNow, cancellationToken).ConfigureAwait(false);
-            details.Add(new HeldChangeDetail("packs.held.detail.customer_value", "text", Text: current?.Value.ToJsonString()));
-            details.Add(new HeldChangeDetail("packs.held.detail.pack_value", "text", Text: item));
+            details.Add(new HeldChangeDetail("packs.held.detail.customer_value", "text", Text: current?.Value.ToJsonString(Readable)));
+            details.Add(new HeldChangeDetail("packs.held.detail.pack_value", "text", Text: item is null ? null : JsonNode.Parse(item)!.ToJsonString(Readable)));
         }
 
         return new HeldChangeDescription(plan is null ? null : new Dictionary<string, string> { ["en"] = plan.PackId, ["ur"] = plan.PackId }, details);

@@ -101,6 +101,23 @@ describe('documents screens (S1.68c; FR-HRM-MOB-70 to -73, MUX-05, MUX-08, MSEC-
       expect(controller.askForLetter).toHaveBeenCalledWith('experience');
     });
 
+    it(`${language}: MSEC-09: a letter that states the salary asks for the password first and opens after it; a wrong one is said`, async () => {
+      const proofs = [{ kind: 'failed' }, { kind: 'ok' }];
+      const opened = { kind: 'server', value: { bytes: new TextEncoder().encode('%PDF-1.7'), kind: 'other', fileName: 'a.pdf', contentType: 'application/pdf', secure: true, fromDevice: false } };
+      const open = jest.fn().mockResolvedValueOnce({ kind: 'error', code: 'errors.iam.step_up.required' }).mockResolvedValue(opened);
+      const controller = fake({ open, prove: jest.fn(async () => proofs.shift()) });
+      await wrap(language, <DocumentsScreen controller={controller} proof={proof} initial="letters" />);
+      await fireEvent.press((await screen.findAllByLabelText(t('dc.open')))[0] as never);
+      await fireEvent.changeText(await screen.findByLabelText(t('py.proof.password')), 'secret');
+      await fireEvent.press(screen.getByLabelText(t('py.proof.confirm')));
+      expect(await screen.findByText(t('py.proof.failed'))).toBeTruthy();
+      expect(open).toHaveBeenCalledTimes(1);
+      await fireEvent.press(screen.getByLabelText(t('py.proof.confirm')));
+      expect(await screen.findByText(t('dc.view.secure_note'))).toBeTruthy();
+      expect(controller.prove).toHaveBeenCalledWith({ password: 'secret' });
+      expect(open).toHaveBeenCalledTimes(2);
+    });
+
     it(`${language}: MOB-72: without a connection the lists say so and the files kept on the phone still open`, async () => {
       const controller = fake({ shelf: jest.fn(async () => ({ kind: 'offline' })), keptOnDevice: jest.fn(async () => [{ id: 'd2', kind: 'document', title: 'Handbook', fileName: 'h.pdf', contentType: 'application/pdf', savedAt: '2026-12-10T05:00:00Z' }]) });
       await wrap(language, <DocumentsScreen controller={controller} proof={proof} />);

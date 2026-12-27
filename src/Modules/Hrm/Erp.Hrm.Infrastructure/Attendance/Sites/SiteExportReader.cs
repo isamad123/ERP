@@ -25,6 +25,9 @@ internal sealed class SiteExportReader(HrmDbContext db, IPermissionChecker permi
 
     public string ReadPermission => SitePermissions.FencesRead;
 
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => true;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(ExportColumn, string)>>(
         [

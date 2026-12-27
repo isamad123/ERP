@@ -29,6 +29,9 @@ internal sealed class CandidateExportReader(HrmDbContext db, IDataScopeFilter sc
 
     public string ReadPermission => RecruitmentPermissions.CandidatesRead;
 
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => true;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(ExportColumn, string)>>([.. Keys.Select(k => (new ExportColumn(k, k, Personal.Contains(k) ? "personal" : null, false), "visible"))]);
 

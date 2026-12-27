@@ -381,6 +381,7 @@ internal sealed partial class SalaryStructureService(
             asOf = day,
             components = rows.Where(x => x.Row.ValidFrom <= day && (x.Row.ValidTo == null || x.Row.ValidTo > day)).OrderBy(x => x.Row.EvaluationOrder).Select(x => Shape(x.Row, x.Code, x.Kind)).ToList(),
             history = rows.Select(x => Shape(x.Row, x.Code, x.Kind)).ToList(),
+            pending = (await held.PendingAsync(PayHeldChanges.StructureKind, s.Id, ct).ConfigureAwait(false)).Count, // S1.86: a change that waits for a second person is said, never shown
         };
     }
 

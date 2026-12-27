@@ -31,7 +31,7 @@ internal sealed class EmployeeImportWriter(HrmDbContext db, PersonService person
         ("firstName", "first_name"), ("middleName", "middle_name"), ("lastName", "last_name"), ("nameLocal", "name_local"), ("gender", "gender"), ("dateOfBirth", "date_of_birth"),
         ("fatherOrSpouseName", "father_or_spouse_name"), ("identifiers[0].kind", "identifier_kind"), ("identifiers[0].countryCode", "identifier_country"), ("identifiers[0].value", "identifier_value"),
         ("contacts[0].kind", "contact_kind"), ("contacts[0].value", "contact_value"), ("orgUnitId", "org_unit"), ("branchId", "branch"), ("title", "title"), ("joiningDate", "joining_date"),
-        ("employeeType", "employee_type"), ("reasonCode", "reason_code"), ("companyId", "company"), ("managerEmploymentId", "manager_employee_no"),
+        ("employeeType", "employee_type"), ("reasonCode", "reason_code"), ("companyId", "company"), ("managerEmploymentId", "manager_employee_no"), ("payGroupId", "pay_group"),
     ];
 
     public string Code => TypeCode;
@@ -101,6 +101,7 @@ internal sealed class EmployeeImportWriter(HrmDbContext db, PersonService person
                 BranchId = Guid.TryParse(Text(assignment, "branchId"), out var branch) ? branch : null,
                 Title = Text(assignment, "title"),
                 ManagerEmploymentId = manager,
+                PayGroupId = Guid.TryParse(Text(assignment, "payGroupId"), out var payGroup) ? payGroup : null, // S1.87: optional, so older files keep working
             },
         };
         var result = await employments.HireAsync(hire, ct).ConfigureAwait(false);

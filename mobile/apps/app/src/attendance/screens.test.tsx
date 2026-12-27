@@ -32,8 +32,8 @@ function fake(overrides: Partial<Record<keyof AttendanceController, unknown>> = 
   } as unknown as AttendanceController & Record<string, jest.Mock>;
 }
 
-const wrap = async (language: Language, controller: AttendanceController) =>
-  await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} /></LookProvider>);
+const wrap = async (language: Language, controller: AttendanceController, later = true) =>
+  await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} sendsLater={() => later} /></LookProvider>);
 
 /** The rendered tree as text: a key that has no text in the catalogue would show as `att.…`, a raw server code as `errors.…`. */
 const rendered = () => JSON.stringify(screen.toJSON());
@@ -45,6 +45,24 @@ describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41,
     it.each(['errors.sync.online_only', 'errors.sync.outside_backdating_window', 'errors.hrm.location.offline_not_allowed'])(`${language}: S1.81e review M4: a punch refused for coming late (%s) says that it does not count and that a correction is needed`, async (reason) => {
       await wrap(language, fake({ punches: jest.fn(async () => [{ ...refused, direction: 'out', reason }]) }));
       expect((await screen.findAllByText(t('att.reason.late_punch'))).length).toBeGreaterThan(0);
+    });
+
+    it.each([true, false])(`${language}: R-2279 (c), OFF-01, MUX-08: a punch and a correction without a connection promise "sent later" only where the company allows offline time (%s)`, async (later) => {
+      const kept: PunchView = { ...flagged, state: 'captured', tone: 'wait', receivedAt: null, result: null, distanceM: null, exceptionKind: null, review: null, sentLater: false };
+      await wrap(language, fake({
+        punch: jest.fn(async () => ({ kind: 'sent', view: kept, location: null })), punches: jest.fn(async () => [kept]),
+        requestCorrection: jest.fn(async () => ({ kind: 'sent', item: { state: 'captured', reason: null } })),
+      }), later);
+      const said = (yes: Parameters<typeof translate>[1], no: Parameters<typeof translate>[1]) => {
+        expect(rendered()).toContain(t(later ? yes : no));
+        expect(rendered()).not.toContain(t(later ? no : yes));
+      };
+      await fireEvent.press(await screen.findByLabelText(t('att.punch.in')));
+      said('att.punch.kept_on_phone', 'att.punch.connect_now');
+      await fireEvent.press(screen.getByLabelText(t('att.tab.correct')));
+      expect(rendered().includes(t('att.correct.later'))).toBe(later);
+      await fireEvent.press(screen.getByLabelText(t('att.correct.send')));
+      said('att.correct.queued', 'att.correct.connect_now');
     });
 
     it(`${language}: the punch buttons have names, the last punch shows the server's verdict, distance and both times, and the layout follows the language`, async () => {
@@ -131,7 +149,7 @@ describe('attendance screens (S1.68a items 1, 2, 5 and 7; FR-HRM-MOB-40, MOB-41,
         answerReview: jest.fn(async () => ({ kind: 'done' })),
         month: jest.fn(async () => ({ kind: 'server', value: readMonth({ month: '2026-12', today: '2026-12-14', days: [], exceptions: [], requests: [{ id: 'q1', workDate: '2026-12-02', reason: 'Forgot to punch out', status: 'submitted' }] }) })),
       });
-      await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} proof={proof as never} /></LookProvider>);
+      await render(<LookProvider language={language} themeName="light" primary={null}><AttendanceScreen controller={controller} timeZone={() => 'Asia/Karachi'} sendsLater={() => true} proof={proof as never} /></LookProvider>);
       await fireEvent.press(await screen.findByLabelText(t('att.tab.exceptions')));
       expect(await screen.findByText(t('att.returned.title'))).toBeTruthy();
       await fireEvent.press(screen.getByLabelText(t('att.returned.answer')));

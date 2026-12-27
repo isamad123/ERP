@@ -117,4 +117,18 @@ public sealed class ChangeApprovalsListTests(TenancyFixture fx) : IAsyncLifetime
         var nobody = await _h.UserAsync(Ct, null, "business_user");
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, Pending, Ct)).Status);
     }
+
+    [Fact]
+    public async Task S186_FR_KRN_IAM_14_the_inbox_says_who_sees_the_list_of_held_changes_exactly_as_the_list_itself_does()
+    {
+        // A payroll manager approves salaries (hrm.pay.change.approve) and holds neither administrator permission: before S1.86 the web page hid the list from them (R-2419).
+        foreach (var (role, sees) in new[] { ("payroll_manager", true), ("tenant_admin", true), ("employee", false) })
+        {
+            var user = await _h.UserAsync(Ct, null, role);
+            var counts = await _h.GetAsync(user, "/api/wf/inbox/counts", Ct);
+            Assert.True(counts.Status == HttpStatusCode.OK, role + ": " + counts.Body);
+            Assert.True(sees == counts.Json.GetProperty("seesChanges").GetBoolean(), role);
+            Assert.True((sees ? HttpStatusCode.OK : HttpStatusCode.Forbidden) == (await _h.GetAsync(user, Pending, Ct)).Status, role);
+        }
+    }
 }

@@ -39,11 +39,15 @@ public static class PayEngineServices
         services.TryAddScoped<IOffCycleRuns>(sp => sp.GetRequiredService<OffCycle.OffCycleRunCreator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OffCycle.AdvanceInputProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, OffCycle.HeldReleaseInputProvider>()); // S1.62b: held salaries of a held_release run
+        // S1.34b names and cycles; S1.35a the grammar and the named inputs of every registered provider (R-282). In both hosts since S1.86: the worker imports pay inputs, whose service asks for it.
+        services.TryAddSingleton<IFormulaValidator>(sp => new FormulaValidator(sp.GetServices<PayInputNameSet>()));
         // S1.82a (CR-201): early salary runs, the balances a period-paying run takes off, and a leaver's open item.
         services.TryAddScoped<EarlySalary.EarlySalaryRuns>();
         services.TryAddScoped<IEarlySalaryService, EarlySalary.EarlySalaryService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPayInputProvider, EarlySalary.EarlyReleaseInputProvider>());
         services.TryAddScoped<IPayInputService, PayInputService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportWriter, PayInputImportWriter>()); // S1.86: one-time inputs from a file (FR-HRM-PAY-07)
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Erp.Kernel.Contracts.Itg.IModuleImportRowAccess, PayInputImportAccess>()); // and who reads its rows again (review S1.86 M2)
         services.TryAddScoped<IContributionLines, Contributions.ContributionLines>(); // S1.37a: a run's contribution shares (summary, S1.44b, S1.46b)
         services.TryAddScoped<IContributionService, Contributions.ContributionService>(); // S1.37a: the summary and the who-may-be-missing list
         services.TryAddScoped<Gratuity.GratuityCalculator>(); // S1.37b: the gratuity of a person on a date (settlement S1.43, accrual S1.44b, HR's figure)

@@ -83,8 +83,9 @@ internal sealed class LiabilityService(
         // Periods with a locked regular run that hold no accrual yet, plus the newest such period of each pay group: working a period again writes only what changed, so a period that a failed run left
         // half done is finished and the newest one follows its inputs (review M1). Oldest first, so a later period is never measured against an earlier one that is still missing.
         var runs = db.Set<PayRun>().Where(r => r.Kind == "regular" && FinalRun.Contains(r.Status)).Select(r => r.PayPeriodId);
-        // A row a settlement released the balance with is no accrual of the month (S1.83b, R-2145): the settlement may lock before the month's regular run.
-        var done = db.Set<LiabilityAccrual>().Where(a => a.Basis.RootElement.GetProperty("status").GetString() != LiabilityRows.SettledStatus).Select(a => a.PayPeriodId);
+        // A row a settlement or a move to another company released the balance with is no accrual of the month (S1.83b, R-2145; S1.83e, R-2379): either may come before the month's regular run.
+        var done = db.Set<LiabilityAccrual>().Where(a => a.Basis.RootElement.GetProperty("status").GetString() != LiabilityRows.SettledStatus
+            && a.Basis.RootElement.GetProperty("status").GetString() != MovedLiability.MovedStatus).Select(a => a.PayPeriodId);
         var candidates = await db.Set<PayPeriod>().AsNoTracking().Where(p => runs.Contains(p.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var newest = candidates.GroupBy(p => p.PayGroupId).Select(g => g.OrderByDescending(p => p.EndDate).First().Id).ToHashSet();
         var withRows = (await done.Distinct().ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
@@ -162,7 +163,9 @@ internal sealed class LiabilityService(
             // Asked again under the lock: a settlement whose run was locked while the figures were worked out has released the balance (S1.83b, R-2145).
             await LiabilityRows.LockAsync(db, batch, ct).ConfigureAwait(false);
             var settled = (await LiabilityRows.Settled(db, kind).Where(id => batch.Contains(id)).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
-            foreach (var id in batch.Where(id => !settled.Contains(id)))
+            // The same for somebody whose employment ended meanwhile, by a move to another company for one (S1.83e, R-2379).
+            var ended = (await db.Set<Employment>().AsNoTracking().Where(e => batch.Contains(e.Id) && e.Status != "active" && e.Status != "on_notice").Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+            foreach (var id in batch.Where(id => !settled.Contains(id) && !ended.Contains(id)))
             {
                 var figure = figures[id];
                 if (!figure.IsFigure || figure.Amount is null)

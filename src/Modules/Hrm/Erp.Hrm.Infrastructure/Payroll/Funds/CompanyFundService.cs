@@ -921,6 +921,9 @@ internal sealed class CompanyFundExportReader(IServiceProvider services, bool wo
 
     public string ReadPermission => workers ? CompanyFundPermissions.WorkersRead : CompanyFundPermissions.Read;
 
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => !workers;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(ExportColumn Column, string Access)>>(
             [.. (workers ? WorkerColumns : PayableColumns).Select(k => (new ExportColumn(k, k, workers && k is "wages" or "share" ? "salary" : null, false), "visible"))]);

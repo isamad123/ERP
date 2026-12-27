@@ -6,6 +6,8 @@ import { ApiError, OfflineError, PayCache, exactJson, fetchCertificateFile, fetc
 import type { ApiClient, Clock, KeyValueStore, PaySummary } from '@erp/mobile-api-client';
 import type { FilePort } from '../files/port';
 import { refusalCode } from '../leave/controller';
+import { prove } from '../work/proof';
+import type { ProofOutcome } from '../work/proof';
 
 export interface PayDeps {
   api(): ApiClient | null;
@@ -25,7 +27,7 @@ export type PayLoad =
   | { kind: 'offline' }
   | { kind: 'error'; code: string };
 
-export type ProofOutcome = { kind: 'ok' } | { kind: 'failed' } | { kind: 'offline' } | { kind: 'busy' } | { kind: 'refused'; code: string };
+export type { ProofOutcome };
 
 export type FileOutcome =
   | { kind: 'file'; bytes: Uint8Array }
@@ -75,15 +77,9 @@ export class PayController {
   /** Sends the proof once to the step-up endpoint; it is never kept. A wrong password is `failed`. */
   async prove(proof: { password?: string; code?: string }): Promise<ProofOutcome> {
     if (this.busy) return { kind: 'busy' };
-    const api = this.d.api();
-    if (!api) return { kind: 'offline' };
     this.busy = true;
     try {
-      await api.stepUp(proof);
-      return { kind: 'ok' };
-    } catch (error) {
-      if (error instanceof OfflineError) return { kind: 'offline' };
-      return error instanceof ApiError && error.status === 400 ? { kind: 'failed' } : { kind: 'refused', code: refusalCode(error) };
+      return await prove(this.d.api(), proof);
     } finally {
       this.busy = false;
     }

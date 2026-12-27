@@ -72,11 +72,15 @@ sed -e "s|^ERP_PG_HOST=.*|ERP_PG_HOST=$PGH|" -e "s|^ERP_PG_PORT=.*|ERP_PG_PORT=$
     -e "s|^ERP_API_URLS=.*|ERP_API_URLS=http://127.0.0.1:$API_PORT|" -e "s|^ERP_REGION=.*|ERP_REGION=pk-1|" \
     -e "s|^ERP_SMTP_HOST=.*|ERP_SMTP_HOST=127.0.0.1|" -e "s|^ERP_SMTP_PORT=.*|ERP_SMTP_PORT=$SMTP_PORT|" -e "s|^ERP_SMTP_SECURITY=.*|ERP_SMTP_SECURITY=none|" \
     -e "s|^ERP_MAIL_FROM=.*|ERP_MAIL_FROM=no-reply@install.test|" \
+    -e "s|^ERP_PLATFORM_ADMIN_NAME=.*|ERP_PLATFORM_ADMIN_NAME=\"Test O'Neil\"|" \
     "$RELEASE/deploy/profiles/$PROFILE.env.example" > "$ENV"
 chmod 600 "$ENV"
 
 log "4. install"
+"$HERE/trusted-proxies-test.sh"
 "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --generate-keys yes --start yes
+[ "$(. "$STATE/api.env"; printf '%s' "$Network__TrustedProxies")" = "127.0.0.1,::1" ] || { echo "api.env does not trust the proxy on this machine" >&2; exit 3; }
+echo "  ok    api.env trusts the proxy on this machine"
 # The hosts hold what their own settings file gives them, never what install.sh worked with (S1.76d review, M4).
 for host in api worker; do
   first="$(cat "$STATE/$host.pid")"; family="$first $(pgrep -P "$first" || true)"
@@ -149,5 +153,12 @@ grep -v "^ERP_BACKUP_KEY=" "$ENV" > "$WORK/without-key.env"; chmod 600 "$WORK/wi
 if "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$WORK/without-key.env" --generate-keys yes --start no > "$WORK/without-key.log" 2>&1; then echo "install.sh made a new backup key" >&2; exit 8; fi
 grep -q "ERP_BACKUP_KEY is missing" "$WORK/without-key.log" || { cat "$WORK/without-key.log" >&2; exit 8; }
 echo "  ok    refused: ERP_BACKUP_KEY is missing and the installation has a key store"
+
+log "13. an apostrophe: allowed in the administrator's name, refused at the start where a host's settings file would hold it (R-2501)"
+[ "$(. "$STATE/migrator.env"; printf '%s' "$ERP_PLATFORM_ADMIN_NAME")" = "Test O'Neil" ] || { echo "migrator.env does not give back the administrator's name" >&2; exit 9; }
+sed "s|^ERP_MAIL_FROM=.*|ERP_MAIL_FROM=\"o'neil@install.test\"|" "$ENV" > "$WORK/apostrophe.env"; chmod 600 "$WORK/apostrophe.env"
+if "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$WORK/apostrophe.env" --generate-keys yes --start no > "$WORK/apostrophe.log" 2>&1; then echo "install.sh took a sender with an apostrophe" >&2; exit 9; fi
+grep -q "ERP_MAIL_FROM .*holds a single quote" "$WORK/apostrophe.log" && ! grep -q "^== " "$WORK/apostrophe.log" || { cat "$WORK/apostrophe.log" >&2; exit 9; }
+echo "  ok    the administrator Test O'Neil is installed; a sender with an apostrophe is refused before the first step"
 
 log "install test of $VERSION ($PROFILE) passed"
