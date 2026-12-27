@@ -101,7 +101,7 @@ internal sealed partial class LeaveTypeService(HrmDbContext db, IClock clock, IC
         }
 
         var row = await db.Set<LeaveType>().FirstOrDefaultAsync(t => t.Id == leaveTypeId && !t.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, LeaveTypeAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, LeaveTypeAccess.Scope, LeavePermissions.TypesUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

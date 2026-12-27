@@ -1053,6 +1053,23 @@
   scope: {user: user_id}
   reqs: [ADM-NAV-02]
 
+# S1.91 (CR-217, R-2740 to R-2748; FR-HRM-SSP-06, -11): how the home page is arranged for the holders of a role. It arranges only and gives no access.
+- table: cfg.home_layouts
+  purpose: "The home page set-up of a role: tiles, phone cards, quick links, welcome text and starting language; the role highest in the order wins (FR-HRM-SSP-06)"
+  traits: [std]
+  added_in: S1.91
+  columns:
+    - [role_id, uuid, req, fk iam.roles; the role whose holders see this set-up]
+    - [position, int, req, "place in the administrator's order of roles; the lowest held one decides"]
+    - [tiles, json, req, "web tiles in order: [{id, shown}]; at most 50"]
+    - [cards, json, req, "phone cards in order: [{id, shown}]; at most 50"]
+    - [links, json, req, "quick links: menu screen ids, at most 8; never an address"]
+    - [welcome, json, opt, "{en, ur} plain text, at most 500 characters each"]
+    - [language, char(2), opt, "en or ur; the language a person of the role starts with at their first sign-in"]
+  unique: [[role_id]]
+  api_actions: [read]
+  reqs: [HRM-SSP-06, HRM-SSP-11]
+
 # Slice S1.21a (CR-077, ruling Q7; FR-ADM-UXA-05, S1.12 ruling Q13): autosaved drafts of long forms, kept on the server for the person who started them.
 - table: cfg.form_drafts
   purpose: "Autosaved drafts of long forms (the hire form first), kept for the person who started them and removed after cfg.drafts.keep_days"

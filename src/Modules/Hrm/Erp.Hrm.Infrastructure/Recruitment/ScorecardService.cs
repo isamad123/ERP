@@ -398,7 +398,7 @@ internal sealed class ScorecardService(
         }
 
         var posting = await db.Set<JobPosting>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == query.PostingId, cancellationToken).ConfigureAwait(false);
-        if (posting is null || !await scope.AllowsAsync(posting, JobPostingAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (posting is null || !await scope.AllowsActionAsync(posting, JobPostingAccess.Scope, RecruitmentPermissions.ScorecardsReadAll, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -421,7 +421,8 @@ internal sealed class ScorecardService(
         var scores = await db.Set<ScorecardScore>().AsNoTracking().Where(s => cardIds.Contains(s.ScorecardId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         IReadOnlyList<FieldAccessMap>? access = null;
         Dictionary<Guid, Candidate> candidates = [];
-        if (await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false))
+        if (await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsActionAsync(posting, JobPostingAccess.Scope, RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false))
         {
             var candidateIds = list.Select(a => a.CandidateId).ToList();
             candidates = await db.Set<Candidate>().AsNoTracking().Where(c => candidateIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, cancellationToken).ConfigureAwait(false);
@@ -466,7 +467,7 @@ internal sealed class ScorecardService(
     private async Task<bool> ReadsAllAsync(JobApplication application, CancellationToken ct) =>
         await permissions.HasPermissionAsync(RecruitmentPermissions.ScorecardsReadAll, ct).ConfigureAwait(false)
         && await permissions.HasPermissionAsync(RecruitmentPermissions.ApplicationsRead, ct).ConfigureAwait(false)
-        && await scope.AllowsAsync(application, ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        && await scope.AllowsActionAsync(application, ApplicationAccess.Scope, RecruitmentPermissions.ScorecardsReadAll, Source, ct).ConfigureAwait(false);
 
     /// <summary>The refusal (or null) of reading a card that is not the caller's: a reader of all scores in scope, or an interviewer of the application the blind rule lets through.</summary>
     private async Task<PeopleResult?> MayReadOthersAsync(Scorecard card, List<Guid> own, CancellationToken ct)

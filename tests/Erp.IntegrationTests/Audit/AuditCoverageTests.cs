@@ -109,6 +109,12 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
         ["cfg.field_classifications"] = [("ended_at", _ => new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero)), ("ended_by", _ => Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId)],
     };
 
+    /// <summary>A table that only links two records has no column of its own to change: its update names another record of the same company, made for it (S1.90: who may book on a project).</summary>
+    private static readonly Dictionary<string, (string Column, string Target)> LinkUpdate = new(StringComparer.Ordinal)
+    {
+        ["hrm.timesheet_project_members"] = ("employment_id", "hrm.employments"),
+    };
+
     /// <summary>Tables whose rows accept no change at all, ever: a change is a new row, whose create entry is the record (S1.81b: a version of the trail rules, tg_trail_policies_frozen).</summary>
     private static readonly HashSet<string> FrozenTables = new(StringComparer.Ordinal) { "hrm.trail_policies" };
 
@@ -261,6 +267,17 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             return together[0].Column;
         }
 
+        if (LinkUpdate.TryGetValue(audited.Table, out var link))
+        {
+            var linked = await Find(context, audited, id, ct);
+            var target = MigratedDatabases.Catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == link.Target);
+            var company = context.Entry(linked).Properties.Single(p => p.Metadata.GetColumnName() == "company_id").CurrentValue;
+            var other = await new RowFactory(connection, tx, MigratedDatabases.Catalog, 510_000, company).InsertAsync(target, null, ct);
+            context.Entry(linked).Properties.Single(p => p.Metadata.GetColumnName() == link.Column).CurrentValue = other["id"];
+            await context.SaveChangesAsync(ct);
+            return link.Column;
+        }
+
         var probe = await Find(context, audited, id, ct);
         var candidates = context.Entry(probe).Properties
             .Where(p => !skipped.Contains(p.Metadata.GetColumnName()) && !p.Metadata.IsPrimaryKey() && !p.Metadata.IsForeignKey() && p.Metadata.ValueGenerated == Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never)
@@ -362,6 +379,10 @@ public sealed class AuditCoverageTests(MigratedDatabases db)
             else if (table.Table == "hrm.field_journeys" && property.Metadata.Name == "ValidTo")
             {
                 property.CurrentValue = null;
+            }
+            else if (table.Table == "hrm.timesheets" && property.Metadata.Name is ("WeekStart" or "WeekEnd") && property.CurrentValue is DateOnly weekDay)
+            {
+                property.CurrentValue = weekDay.AddDays(7); // S1.90: a day stands in one week of the person, so the copy is the person's next week
             }
             else if (table.Table == "hrm.attendance_sites" && property.Metadata.Name == "LocationId")
             {

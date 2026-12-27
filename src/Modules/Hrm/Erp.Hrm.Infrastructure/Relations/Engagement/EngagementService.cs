@@ -34,6 +34,7 @@ internal sealed partial class EngagementService(
     EmploymentApplier applier,
     IOrgStructure org,
     IDataScopeFilter scope,
+    ICallerAccess caller,
     IFieldAccess fields,
     ISensitiveAccessLog accessLog,
     IFieldEncryptorProvider keys,
@@ -117,7 +118,8 @@ internal sealed partial class EngagementService(
 
         var own = await OwnEmploymentAsync(cancellationToken).ConfigureAwait(false);
         var company = own?.CompanyId ?? companyId;
-        if (company is not { } c || (companyId is { } asked && own is not null && asked != own.CompanyId))
+        if (company is not { } c || (companyId is { } asked && own is not null && asked != own.CompanyId)
+            || !await caller.CoversCompanyAsync(EngagementPermissions.DirectoryRead, c, cancellationToken).ConfigureAwait(false)) // the right for this company (S1.84c, R-2600)
         {
             return Done(new { companyId = companyId, enabled = true, more = false, people = Array.Empty<object>() }); // one's own company only; another answers like an empty one
         }
@@ -140,7 +142,7 @@ internal sealed partial class EngagementService(
         var staff = own is not null && on;
         var ownId = own?.Id ?? Guid.Empty;
         // Switched off, the directory is closed to every role but HR's (the holder of hrm.directory.manage); the records stay readable where they were.
-        if ((!on && !await MayAsync(EngagementPermissions.DirectoryManage, cancellationToken).ConfigureAwait(false))
+        if ((!on && !await caller.CoversCompanyAsync(EngagementPermissions.DirectoryManage, c, cancellationToken).ConfigureAwait(false))
             || (!staff && !await readable.AnyAsync(e => e.CompanyId == c && e.Id != ownId, cancellationToken).ConfigureAwait(false)))
         {
             return Done(new { companyId = c, enabled = false, more = false, people = Array.Empty<object>() });

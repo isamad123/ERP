@@ -8,6 +8,7 @@ import { useText } from '@erp/i18n';
 import type { AssignmentRow, PolicyType } from '../../api/policies';
 import type { RuleCondition } from '../../api/sites';
 import { trailsApi, type TrailAssignment, type TrailPreview, type TrailNumber, type TrailTarget, type TrailAssignmentWrite } from '../../api/trails';
+import { ApiProblem } from '../../api/client';
 import { useShell } from '../../shell/context';
 import { RuleEditor } from '../hr/policy-assignments';
 import { useTypes } from '../hr/policies-common';
@@ -131,6 +132,8 @@ function AssignmentDialog({ company, earliest, row, named, onClose }: { company:
   });
   const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPreview(null); };
   const failed = save.error ?? look.error;
+  // Whose number is in the way, as far as the viewer may read them (R-2335).
+  const inTheWay = (failed instanceof ApiProblem ? failed.extensions.employees ?? [] : []) as string[];
   const incomplete = !from || !last || fromTyping || lastTyping || reason.trim() === '' || (kind === 'employees' ? typed.length + kept.length === 0 || unknown.length > 0 || lookup.pending || lookup.error !== null : kind === 'unit' ? unit === '' : conditions.length === 0);
   return (
     <Dialog title={t(row ? 'trail.who.change' : 'trail.who.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
@@ -140,7 +143,7 @@ function AssignmentDialog({ company, earliest, row, named, onClose }: { company:
         <Button variant="primary" isDisabled={incomplete || preview === null || preview.includesYou || preview.total === 0} isPending={save.isPending} onPress={() => save.mutate()}>{t(preview?.needsSecondPerson ? 'trail.send' : 'trail.save')}</Button>
       </>)}>
       <div className="erp-stack">
-        {failed && <Banner tone="danger" title={refusal(failed)}>{null}</Banner>}
+        {failed && <Banner tone="danger" title={refusal(failed)}>{inTheWay.length > 0 ? <p data-customer-data><bdi>{inTheWay.join(', ')}</bdi></p> : null}</Banner>}
         <SelectField label={t('trail.target')} value={kind} onChange={changed((v: string) => setKind(v as TrailTarget))}
           options={(['employees', 'rule', 'unit'] as const).map((k) => ({ id: k, label: t(`trail.target.${k}`) }))} />
         {kind === 'employees' && <TextField label={t('trail.numbers')} help={t('trail.numbers.help')} value={numbers} onChange={changed(setNumbers)} isRequired={kept.length === 0}

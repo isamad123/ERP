@@ -86,7 +86,7 @@ public sealed class AuditProbe(IsolationFixture fx, WebApplication app)
         }
 
         // Positive control: the same call on A's own host returns A's material (verify answers for A's chain).
-        var own = await SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct);
+        var own = await RightsOfHolders.ServedAsync(endpoint, failures, () => SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct), r => (r.Status, r.Body));
         if (own.Status != HttpStatusCode.OK)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");

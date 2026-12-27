@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Access;
+using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Infrastructure.Identity;
 
 namespace Erp.Kernel.Infrastructure.Access;
@@ -12,7 +14,7 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// the audit change log, field names only) and the role usage report (ruling Q8). Every value is a parameter; the endpoints
 /// check the permissions.
 /// </summary>
-public sealed class AccessConsoleService(ITenantConnectionProvider tenant, IClock clock) : IAccessConsoleService
+public sealed class AccessConsoleService(ITenantConnectionProvider tenant, IClock clock, ICallerAccess caller) : IAccessConsoleService
 {
     private const int DefaultPage = 50;
     private const int MaxPage = 200;
@@ -80,6 +82,16 @@ public sealed class AccessConsoleService(ITenantConnectionProvider tenant, ICloc
         limit = Math.Clamp(limit <= 0 ? DefaultPage : limit, 1, MaxPage);
         var after = ParseCursor(cursor);
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        // A role given for one company is shown where the right covers that company; what counts for all companies to everybody who holds it (S1.84c).
+        var covered = new List<Guid>();
+        foreach (var company in await ApiClientService.ReadAsync(c, null, "select id from org.companies", r => r.GetGuid(0), cancellationToken).ConfigureAwait(false))
+        {
+            if (await caller.CoversCompanyAsync(AuditPermissions.ViewChanges, company, cancellationToken).ConfigureAwait(false))
+            {
+                covered.Add(company);
+            }
+        }
+
         var rows = new List<(Guid Id, DateTimeOffset At, Guid? Actor, string? ActorName, string Type, Guid EntityId, string Action, string? Source, string Changes)>();
         await using (var command = IdentityDb.Command(c, null, """
             select l.id, l.occurred_at, l.actor_user_id, u.display_name, l.entity_type, l.entity_id, l.action, l.source, l.changes::text
@@ -88,9 +100,10 @@ public sealed class AccessConsoleService(ITenantConnectionProvider tenant, ICloc
               and ($2::timestamptz is null or l.occurred_at >= $2)
               and ($3::timestamptz is null or l.occurred_at <= $3)
               and ($4::timestamptz is null or l.occurred_at < $4)
+              and (l.company_id is null or l.company_id = any($6))
             order by l.occurred_at desc, l.id desc
             limit $5
-            """, ChangeTypes, since, until, after, limit + 1))
+            """, ChangeTypes, since, until, after, limit + 1, covered.ToArray()))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

@@ -322,6 +322,29 @@
       "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}, {"key": "finance", "name": {"en": "Finance approval", "ur": "مالیات کی منظوری"}, "condition": {"field": "needs_finance", "op": "eq", "value": true}, "approver": {"kind": "role", "role": "payroll_manager"}}]}
     },
     {
+      "code": "hrm.timesheet",
+      "entitlement_key": "hrm.core",
+      "name": {"en": "Project timesheet", "ur": "پروجیکٹ کی ٹائم شیٹ"},
+      "fields": [
+        {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
+        {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
+        {"name": "employment", "type": "text", "label": {"en": "Employment of the employee", "ur": "ملازم کی ملازمت"}},
+        {"name": "employee_no", "type": "text", "label": {"en": "Employee number", "ur": "ملازم نمبر"}},
+        {"name": "week_start", "type": "date", "label": {"en": "First day of the week", "ur": "ہفتے کا پہلا دن"}},
+        {"name": "week_end", "type": "date", "label": {"en": "Last day of the week", "ur": "ہفتے کا آخری دن"}},
+        {"name": "hours", "type": "number", "label": {"en": "Hours", "ur": "گھنٹے"}},
+        {"name": "correction", "type": "bool", "label": {"en": "Corrects an approved week", "ur": "منظور شدہ ہفتے کی درستی"}}
+      ],
+      "company_field": "company",
+      "subject_fields": ["employee"],
+      "subject_employment_field": "employment",
+      "title": {"en": "Timesheet of {employee_no}, week from {week_start}", "ur": "{employee_no} کی ٹائم شیٹ، ہفتہ از {week_start}"},
+      "link": "/timesheets/{document_id}",
+      "bulk_approval": true,
+      "requires_approval": true,
+      "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}, "bulk_approval": true}]}
+    },
+    {
       "code": "hrm.travel_request",
       "entitlement_key": "hrm.payroll",
       "name": {"en": "Travel request", "ur": "سفر کی درخواست"},

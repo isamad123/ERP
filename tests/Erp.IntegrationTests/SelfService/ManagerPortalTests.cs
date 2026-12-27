@@ -176,6 +176,24 @@ public sealed class ManagerPortalTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R2670_FR_KRN_IAM_12_FR_HRM_WSP_18_who_reads_every_company_and_handles_the_requests_of_another_one_sees_and_counts_none_of_this_ones()
+    {
+        var r = await SetUpAsync();
+        var asked = await _h.PostAsync(r.ReportUser, "/api/hrm/me/service-requests", new { kind = "address_proof", note = "For my landlord" }, Ct);
+        Assert.Equal(HttpStatusCode.Created, asked.Status);
+        var id = asked.Json.GetProperty("id").GetGuid().ToString();
+        var other = await _h.UserAsync(Ct, null, "auditor");
+        await _h.GiveElsewhereAsync(other, "hr_admin", Ct);
+        const string Queue = "/api/hrm/workspaces/hr?source=service_requests&pageSize=50";
+        var queue = await _h.GetAsync(other, Queue, Ct);
+        Assert.True(queue.Status == HttpStatusCode.OK, queue.Body);
+        Assert.Equal(0, queue.Json.GetProperty("total").GetInt32());
+        Assert.Equal(0, (await _h.GetAsync(other, "/api/hrm/workspaces/hr/workforce", Ct)).Json.GetProperty("requests").GetProperty("service").GetInt32());
+        Assert.Contains(id, (await _h.GetAsync(r.Hr, Queue, Ct)).Body, StringComparison.Ordinal); // HR of every company works them
+        Assert.True((await _h.GetAsync(r.Hr, "/api/hrm/workspaces/hr/workforce", Ct)).Json.GetProperty("requests").GetProperty("service").GetInt32() > 0);
+    }
+
+    [Fact]
     public async Task S126b_FR_HRM_SSP_03_the_payroll_workspace_is_for_payroll_roles_and_shows_no_salary_amount()
     {
         var r = await SetUpAsync();

@@ -114,7 +114,8 @@ internal sealed class PayGroupThresholdHandler(IServiceProvider services, IDataS
         [
             new HeldChangeDetail("hrm.pay.change.detail.threshold_before", "text", Text: Amount(plan.Before)),
             new HeldChangeDetail("hrm.pay.change.detail.threshold_after", "text", Text: Amount(plan.Threshold)),
-        ]);
+        ],
+        Shown: [new HeldChangeShown("hrm.pay_groups", plan.GroupId, ["approval_threshold"])]);
     }
 
     private async Task<PayGroupThresholdPlan?> ReadAsync(HeldChange change, CancellationToken ct) =>

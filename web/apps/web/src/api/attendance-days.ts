@@ -1,0 +1,25 @@
+// The attendance engine's reads and requests for the web (slice S1.89a over S1.29a and S1.29b; FR-HRM-ATT-10, -12, -13). The lists of overtime entries and
+// penalties are the generated reads; a request is decided in the shared approval inbox.
+import { requestJson } from './client';
+
+export interface ExplanationLine { key: string; params?: Record<string, unknown> }
+export interface Explanation extends ExplanationLine { steps?: ExplanationLine[] }
+export interface DayRow {
+  id: string; workDate: string; result: string; dayType: string; firstIn: string | null; lastOut: string | null; workedMinutes: number; lateMinutes: number; earlyMinutes: number; overtimeMinutes: number;
+  explanation: Explanation | null;
+}
+export interface Days { employmentId: string; from: string; to: string; days: DayRow[] }
+export interface DayWhy { current: DayRow | null; preview: { status: string; reason: string | null; result: string | null; explanation: Explanation | null } | null }
+/** A request the signed-in person made: `running`, `returned`, or (asked for by status) `rejected`. */
+export interface MyRequest { id: string; status: string }
+
+export const attendanceDaysApi = {
+  days: (employmentId: string, from: string, to: string, signal?: AbortSignal) => requestJson<Days>('GET', `/api/hrm/employments/${employmentId}/attendance-days?from=${from}&to=${to}`, { signal }),
+  explain: (employmentId: string, date: string, signal?: AbortSignal) => requestJson<DayWhy>('GET', `/api/hrm/employments/${employmentId}/attendance-days/${date}/explain`, { signal }),
+  claim: (entryId: string, reason: string) => requestJson<unknown>('POST', `/api/hrm/attendance/overtime-entries/${entryId}/claim`, { body: { reason } }),
+  requestOvertime: (body: { employmentId: string; workDate: string; minutes: number; reason: string }) => requestJson<unknown>('POST', '/api/hrm/attendance/overtime-requests', { body }),
+  waive: (penaltyId: string, reason: string) => requestJson<unknown>('POST', `/api/hrm/attendance/penalties/${penaltyId}/waiver`, { body: { reason } }),
+  myRequests: async (signal?: AbortSignal): Promise<MyRequest[]> =>
+    (await Promise.all(['', '?status=rejected'].map((q) => requestJson<MyRequest[]>('GET', `/api/wf/my-requests${q}`, { signal })))).flat(),
+  withdraw: (instanceId: string, reason: string) => requestJson<unknown>('POST', `/api/wf/instances/${instanceId}/withdraw`, { body: { reason } }),
+};

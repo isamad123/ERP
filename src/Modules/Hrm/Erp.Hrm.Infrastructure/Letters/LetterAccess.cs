@@ -42,19 +42,49 @@ internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermis
             return [];
         }
 
-        var hr = await IsHrAsync(cancellationToken).ConfigureAwait(false);
-        var salary = await HasSalaryRightAsync(cancellationToken).ConfigureAwait(false);
+        // Each right counts for the letters of its own company and people (S1.84c, R-2600).
+        var hr = await CoveredAsync(rows, LetterPermissions.Create, cancellationToken).ConfigureAwait(false);
+        hr.UnionWith(await CoveredAsync(rows, LetterPermissions.Issue, cancellationToken).ConfigureAwait(false));
+        var salary = await CoveredAsync(rows, LetterPermissions.Salary, cancellationToken).ConfigureAwait(false);
         var own = await OwnEmploymentsAsync(rows, cancellationToken).ConfigureAwait(false);
         return [.. rows.Where(r =>
         {
             var mine = own.Contains(r.EmploymentId);
-            if (r.ContainsSalary && !salary && !mine)
+            if (r.ContainsSalary && !salary.Contains(r.Id) && !mine)
             {
                 return false; // FR-HRM-DOC-08: not listed and not opened
             }
 
-            return hr || (mine && r.Status is LetterStatuses.Issued or LetterStatuses.Acknowledged);
+            return hr.Contains(r.Id) || (mine && r.Status is LetterStatuses.Issued or LetterStatuses.Acknowledged);
         })];
+    }
+
+    /// <summary>Whether the caller holds the salary right for this person.</summary>
+    public async Task<bool> HasSalaryRightAsync(Employment employment, CancellationToken cancellationToken) =>
+        await HasSalaryRightAsync(cancellationToken).ConfigureAwait(false)
+        && await scope.AllowsAsync(employment, EmploymentAccess.Scope.AskedBy(LetterPermissions.Salary), "read", Source, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Whether the caller drafts or issues letters of this person.</summary>
+    public async Task<bool> IsHrOfAsync(EmployeeLetter row, CancellationToken cancellationToken) =>
+        (await CoveredAsync([row], LetterPermissions.Create, cancellationToken).ConfigureAwait(false)).Count == 1
+        || (await CoveredAsync([row], LetterPermissions.Issue, cancellationToken).ConfigureAwait(false)).Count == 1;
+
+    /// <summary>The ids of the letters a right covers: a right of a role for another company or other people does not count.</summary>
+    private async Task<HashSet<Guid>> CoveredAsync(IReadOnlyList<EmployeeLetter> rows, string permission, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(permission, ct).ConfigureAwait(false))
+        {
+            return [];
+        }
+
+        if (rows.Count == 1) // also a letter not saved yet
+        {
+            return await scope.AllowsActionAsync(rows[0], EmployeeLetterAccess.Scope, permission, Source, ct).ConfigureAwait(false) ? [rows[0].Id] : [];
+        }
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var covered = await scope.ApplyActionAsync(db.Set<EmployeeLetter>().AsNoTracking().Where(l => ids.Contains(l.Id)), EmployeeLetterAccess.Scope, permission, Source, ct).ConfigureAwait(false);
+        return [.. await covered.Select(l => l.Id).ToListAsync(ct).ConfigureAwait(false)];
     }
 
     public async Task<bool> VisibleAsync(EmployeeLetter row, CancellationToken cancellationToken) =>

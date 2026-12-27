@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { display, field, landHome, openPage, PASSWORD, server, shot } from './support';
 
+test.afterAll(async () => { await server.clearSetting('hrm.att.timesheets_enabled'); });
 test.describe.configure({ mode: 'serial', timeout: 900_000 }); // the sweep visits every menu entry six times and took 9 to 10 minutes of the 10 once the helpdesk screens joined the menu (S1.72c); the shard has 30
 
 /** Every permission the screen declarations (the server's menu manifests, S1.78b) and home tiles (the web module files) name. */
@@ -165,6 +166,7 @@ async function focusFollowsReading(page: Page): Promise<string[]> {
 let sweep: { username: string; hrefs: string[]; served: string[] } | null = null;
 async function sweepSetup(browser: Browser): Promise<{ username: string; hrefs: string[]; served: string[] }> {
   if (sweep) return sweep;
+  await server.setting('hrm.att.timesheets_enabled', 'true'); // a menu entry that follows a setting is swept too (S1.90)
   const user = await server.newUser({ displayName: 'Sweep Person' });
   await server.role(user.username, declaredPermissions());
 

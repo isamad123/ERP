@@ -271,7 +271,7 @@ internal sealed class FundService(
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 await FundLedger.LockAsync(db, accountId, cancellationToken).ConfigureAwait(false);
                 var account = await db.Set<ProvidentFundAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken).ConfigureAwait(false);
-                if (account is null || !await scope.AllowsAsync(account, ProvidentFundAccountAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+                if (account is null || !await scope.AllowsActionAsync(account, ProvidentFundAccountAccess.Scope, FundPermissions.LedgerCreate, Source, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.NotFound;
                     return;
@@ -373,17 +373,29 @@ internal sealed class FundService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["ratePercent"] = [shares.Problem] });
         }
 
-        var list = shares.Shares.Select(s => (object)new { accountId = s.AccountId, employmentId = s.EmploymentId, balance = s.Balance, amount = s.Amount }).ToList();
+        // Who asks sees a balance and a share only of the people whose amounts they may read, and the total only when that is everybody in it (S1.92, R-2656).
+        var shown = await FundAmounts.ShownAsync(fields, [.. accountsUsed, .. closedSince.Select(x => x.Account)], Source, cancellationToken).ConfigureAwait(false);
+        var list = shares.Shares.Select(s => new { accountId = s.AccountId, employmentId = s.EmploymentId, balance = shown.Contains(s.AccountId) ? s.Balance : (decimal?)null, amount = shown.Contains(s.AccountId) ? s.Amount : (decimal?)null }).ToList();
         var total = shares.Shares.Sum(s => s.Amount);
-        var leftOut = closedSince.Select(x => new { accountId = x.AccountId, employmentId = x.EmploymentId, employeeNo = x.EmployeeNo, name = x.Name, balance = x.Balance, currencyCode = x.CurrencyCode }).ToList(); // R-2650
-        if (leftOut.Count > 0)
+        var totalShown = shares.Shares.All(s => shown.Contains(s.AccountId)) ? total : (decimal?)null;
+        var leftOut = closedSince.Select(x => new
         {
-            await accessLog.RecordAsync("hrm.provident_fund_ledger", company, AmountFields, "view", leftOut.Count, cancellationToken).ConfigureAwait(false);
+            accountId = x.Account.Id, employmentId = x.Account.EmploymentId, employeeNo = x.EmployeeNo, name = x.Name, balance = shown.Contains(x.Account.Id) ? x.Balance : (decimal?)null, currencyCode = x.CurrencyCode,
+        }).ToList(); // R-2650
+        async Task LogAsync(int rows)
+        {
+            if (rows > 0)
+            {
+                await accessLog.RecordAsync(FundAmounts.Resource, company, AmountFields, "view", rows, cancellationToken).ConfigureAwait(false); // before the answer that shows them
+            }
         }
 
+        var left = leftOut.Count(x => x.balance is not null);
         if (request.Preview == true)
         {
-            return new PeopleResult(PeopleOutcome.Done, Body: new { companyId = company, schemeCode = scheme, ratePercent = request.RatePercent, date = request.Date, accounts = accountsUsed, shares = list, total, leftOut });
+            await LogAsync(list.Count(s => s.amount is not null) + left).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Done,
+                Body: new { companyId = company, schemeCode = scheme, ratePercent = request.RatePercent, date = request.Date, accounts = accountsUsed.Count, shares = list, total = totalShown, leftOut });
         }
 
         if (shares.Shares.Count == 0)
@@ -409,9 +421,14 @@ internal sealed class FundService(
                 var payload = PayHeldChanges.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), plan);
                 var requestId = await held.SubmitAsync(new HeldChangeRequest(FundEvents.EntryKind, "org.companies", company, payload, reason), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-                result = new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId, accounts = shares.Shares.Count, total, leftOut });
+                result = new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId, accounts = shares.Shares.Count, total = totalShown, leftOut });
             }).ConfigureAwait(false);
-            return result!;
+            if (result!.Outcome == PeopleOutcome.Pending)
+            {
+                await LogAsync(left + (totalShown is null ? 0 : shares.Shares.Count)).ConfigureAwait(false);
+            }
+
+            return result;
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
         {
@@ -443,9 +460,7 @@ internal sealed class FundService(
                             join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                             where empIds.Contains(e.Id)
                             select new { e.Id, e.EmployeeNo, Person = p }).ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
-        // A balance is judged by the person's account: the ledger itself has only a company (S1.84b, R-2297).
-        var maps = await (await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundAccountAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
-        var money = rows.Where((_, i) => maps[i].Of("amount") >= FieldAccessLevel.ReadOnly).Select(r => r.Id).ToHashSet();
+        var money = await FundAmounts.ShownAsync(fields, rows, Source, ct).ConfigureAwait(false);
         var moved = (await FundTransfers.Waiting(db).AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => a.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var list = new List<Dictionary<string, object?>>();
         foreach (var r in rows)

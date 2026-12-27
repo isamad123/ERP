@@ -20,6 +20,19 @@ public sealed partial class PrivacyTests
 
     private static readonly Lazy<DesignModel> Design = new(() => LoadDesign(Path.Combine(RepositoryLayout.Root, "docs", "data-design")));
 
+    /// <summary>The privacy pages and the summary of a copy name each kind of data and each reason it stays (S1.89b): a new one without its text would show its code to a person.</summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("ur")]
+    public void FR_ADM_SEC_06_S189b_every_category_and_every_reason_it_is_kept_has_its_text(string language)
+    {
+        var file = Path.Combine(RepositoryLayout.Root, "src", "Modules", "Hrm", "Erp.Hrm.Contracts", "Privacy", "Localization", $"privacy.{language}.json");
+        var texts = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file))!;
+        var categories = Sources().Values.SelectMany(c => c);
+        var missing = categories.SelectMany(c => new[] { "privacy.category." + c.Code, c.KeepReason }).Where(k => k is not null && !texts.ContainsKey(k)).Distinct().ToList();
+        Assert.True(missing.Count == 0, $"privacy.{language}.json has no text for: {string.Join(", ", missing)}");
+    }
+
     /// <summary>
     /// Columns whose name looks personal but that carry no field class, each with the reviewed reason (GHR-02). A new column of this kind fails the test until it gets a
     /// class in the data design or a reason here.

@@ -51,6 +51,7 @@ public sealed partial class AccessAdministrationService
 
         var toDecide = new List<ChangeRequestView>();
         var mine = new List<ChangeRequestView>();
+        var shown = new List<HeldChangeShown>(); // what the descriptions show of protected values (S1.92, R-2656)
         foreach (var row in rows)
         {
             var own = row.By == me;
@@ -66,7 +67,8 @@ public sealed partial class AccessAdministrationService
                     continue; // outside the caller's data scope: not offered (review S1.20a finding 2)
                 }
 
-                var (heldSubject, heldDetails, heldProblem, heldVersion) = held;
+                var (heldSubject, heldDetails, heldProblem, heldVersion, heldShown) = held;
+                shown.AddRange(heldShown);
 
                 (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, heldSubject, heldDetails, heldProblem is null, heldProblem, heldVersion));
                 continue;
@@ -82,12 +84,22 @@ public sealed partial class AccessAdministrationService
                 change = null; // a request not written by these services: listed, never approvable
             }
 
+            if (!own && change is not null && !await MayDecideForAsync(change, allCompanies: true, cancellationToken).ConfigureAwait(false))
+            {
+                continue; // a change of a company the caller does not approve for is not offered, like a module's change outside the data scope (review S1.20a finding 2)
+            }
+
             var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
             string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.By, row.Id, cancellationToken).ConfigureAwait(false);
             (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem, change?.WorkflowVersionId));
         }
 
         await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var x in shown)
+        {
+            await accessLog.RecordAsync(x.Resource, x.EntityId, x.Fields, "view", x.Rows, cancellationToken).ConfigureAwait(false); // before the answer: no entry, no amount
+        }
+
         return new PendingChanges(toDecide, mine);
     }
 

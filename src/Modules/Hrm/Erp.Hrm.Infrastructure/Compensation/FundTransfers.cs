@@ -101,6 +101,8 @@ internal static class FundTransfers
         await (from h in db.Set<SalaryHold>().AsNoTracking()
                join r in db.Set<PayRun>().AsNoTracking() on h.HeldFromRunId equals r.Id
                where h.EmploymentId == employmentId && h.Status != "released_paid" && r.Status != "cancelled" && r.Status != "closed"
+                     // Reversed: the hold holds nothing any more; whether a correction pays the month is asked below (R-2658).
+                     && !db.Set<PayResultReversal>().Any(v => db.Set<PayResult>().Any(x => x.Id == v.ResultId && x.PayRunId == r.Id && x.EmploymentId == employmentId))
                      && !db.Set<PaymentLine>().Any(l => l.Status == "paid" && db.Set<PayResult>().Any(x => x.Id == l.ResultId && x.PayRunId == r.Id && x.EmploymentId == employmentId))
                select h.Id).AnyAsync(ct).ConfigureAwait(false)
         || await (from x in db.Set<PayResult>().AsNoTracking()

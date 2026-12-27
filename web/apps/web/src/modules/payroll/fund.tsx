@@ -169,12 +169,12 @@ function Allocate({ companyId }: { companyId: string }) {
       <TextField label={t('fnd.col.reason')} value={reason} onChange={setReason} />
       {preview && (
         <div className="erp-stack">
-          <p>{t('fnd.alloc.total')}: <strong>{String(preview.total)}</strong> · {t('fnd.alloc.accounts')}: {preview.shares.length}</p>
+          <p>{t('fnd.alloc.total')}: <strong>{preview.total === null ? t('fnd.hiddenShort') : String(preview.total)}</strong> · {t('fnd.alloc.accounts')}: {preview.shares.length}</p>
           {preview.shares.length === 0 && <Banner tone="info">{t('fnd.alloc.none')}</Banner>}
           {(preview.leftOut ?? []).length > 0 && (
             <Banner tone="warning">
               <p>{t('fnd.alloc.leftOut')}</p>
-              <ul>{preview.leftOut?.map((x) => <li key={x.accountId}><bdi>{x.employeeNo} · {x.name}</bdi>: {shown.money(x.balance, x.currencyCode)}</li>)}</ul>
+              <ul>{preview.leftOut?.map((x) => <li key={x.accountId}><bdi>{x.employeeNo} · {x.name}</bdi>: {x.balance === null ? t('fnd.hiddenShort') : shown.money(x.balance, x.currencyCode)}</li>)}</ul>
             </Banner>
           )}
         </div>

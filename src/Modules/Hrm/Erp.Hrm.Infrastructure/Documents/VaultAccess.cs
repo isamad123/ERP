@@ -71,14 +71,13 @@ internal sealed class VaultAccess(HrmDbContext db, ICurrentActor actor, IPermiss
 
         var plan = await fields.PlanAsync(PaperFields, EmployeeDocumentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var maps = await plan.ResolveAsync(rows, Source, cancellationToken).ConfigureAwait(false);
-        var hr = await permissions.HasPermissionAsync(VaultPermissions.Verify, cancellationToken).ConfigureAwait(false);
-        var own = hr ? [] : await OwnEmploymentsAsync(rows, cancellationToken).ConfigureAwait(false);
+        var own = await OwnEmploymentsAsync(rows, cancellationToken).ConfigureAwait(false);
         var result = new List<EmployeeDocument>(rows.Count);
         for (var i = 0; i < rows.Count; i++)
         {
             var type = TypeOrDefault(types, rows[i].DocumentType);
             var key = type.Restricted ? RestrictedKey : PersonalKey;
-            if (maps[i].Of(key) >= FieldAccessLevel.ReadOnly && !(type.HrOnly && own.Contains(rows[i].EmploymentId)))
+            if (maps[i].Of(key) >= FieldAccessLevel.ReadOnly && !(type.HrOnly && own.Contains(rows[i].EmploymentId) && !await VerifiesAsync(rows[i], cancellationToken).ConfigureAwait(false)))
             {
                 result.Add(rows[i]);
             }
@@ -86,6 +85,11 @@ internal sealed class VaultAccess(HrmDbContext db, ICurrentActor actor, IPermiss
 
         return result;
     }
+
+    /// <summary>Whether the caller verifies papers of this person (HR): the right of a role for another company does not count (S1.84c, R-2600).</summary>
+    public async Task<bool> VerifiesAsync(EmployeeDocument row, CancellationToken cancellationToken) =>
+        await permissions.HasPermissionAsync(VaultPermissions.Verify, cancellationToken).ConfigureAwait(false)
+        && await scope.AllowsActionAsync(row, EmployeeDocumentAccess.Scope, VaultPermissions.Verify, Source, cancellationToken).ConfigureAwait(false);
 
     public async Task<bool> VisibleAsync(EmployeeDocument row, IReadOnlyDictionary<string, DocumentTypeInfo> types, CancellationToken cancellationToken) =>
         (await VisibleAsync([row], types, cancellationToken).ConfigureAwait(false)).Count == 1;

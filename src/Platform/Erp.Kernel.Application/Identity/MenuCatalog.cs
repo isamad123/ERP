@@ -6,7 +6,8 @@ namespace Erp.Kernel.Application.Identity;
 /// <summary>A module's menu manifest (its embedded <c>Access/menu.json</c>), registered by the API host.</summary>
 public sealed record MenuSource(string Json);
 
-/// <summary>One screen of a module as the web shell draws it (slice S1.78b). The path, permission and licence feature of a screen are declarations, not secrets: the server checks every request again.</summary>
+/// <summary>One screen of a module as the web shell draws it (slice S1.78b). <paramref name="Setting"/> (S1.90, R-2736, additive): a yes/no setting; the screen is left out while it is off in all of
+/// the person's companies. It decides what is shown, never what is allowed: the module's own addresses check the setting. The path, permission and licence feature of a screen are declarations, not secrets: the server checks every request again.</summary>
 public sealed record MenuScreen(
     string Id,
     string Path,
@@ -16,7 +17,8 @@ public sealed record MenuScreen(
     string? Permission = null,
     IReadOnlyList<string>? OrPermissions = null,
     string? Feature = null,
-    bool? AllowedWhenLocked = null);
+    bool? AllowedWhenLocked = null,
+    string? Setting = null);
 
 /// <summary>
 /// The screens of every module, in the order the modules are registered and, within one, the order of its manifest (which is the menu order).
@@ -55,6 +57,26 @@ public sealed class MenuCatalog
     {
         var licensed = features.ToHashSet(StringComparer.Ordinal);
         return Screens.Where(s => s.Feature is null || licensed.Contains(s.Feature)).ToList();
+    }
+
+    /// <summary>
+    /// The licensed screens, less those whose setting is off (S1.90, R-2736). <paramref name="isOn"/> is asked once per setting, and only when a licensed screen names one, so a customer
+    /// without such a screen pays nothing for it.
+    /// </summary>
+    public async Task<IReadOnlyList<MenuScreen>> ForAsync(IEnumerable<string> features, Func<string, Task<bool>> isOn)
+    {
+        ArgumentNullException.ThrowIfNull(isOn);
+        var screens = For(features);
+        var off = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var setting in screens.Where(s => s.Setting is not null).Select(s => s.Setting!).Distinct(StringComparer.Ordinal))
+        {
+            if (!await isOn(setting).ConfigureAwait(false))
+            {
+                off.Add(setting);
+            }
+        }
+
+        return off.Count == 0 ? screens : [.. screens.Where(s => s.Setting is null || !off.Contains(s.Setting))];
     }
 
     public static string Embedded(Assembly assembly, string name)

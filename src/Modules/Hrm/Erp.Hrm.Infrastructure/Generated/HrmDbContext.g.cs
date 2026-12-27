@@ -260,6 +260,12 @@ public sealed partial class HrmDbContext(DbContextOptions<HrmDbContext> options)
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxElectionYearConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxElectionConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TaxpayerClassRecordConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TimesheetClientConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TimesheetEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TimesheetProjectMemberConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TimesheetProjectTaskConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TimesheetProjectConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TimesheetConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TrailAcknowledgementConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TrailAssignmentMemberConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Hrm.Infrastructure.Generated.TrailAssignmentConfiguration());
@@ -526,6 +532,12 @@ public static class HrmGeneratedServices
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxElectionYearRepository, global::Erp.Hrm.Infrastructure.Generated.TaxElectionYearRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxElectionRepository, global::Erp.Hrm.Infrastructure.Generated.TaxElectionRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITaxpayerClassRecordRepository, global::Erp.Hrm.Infrastructure.Generated.TaxpayerClassRecordRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITimesheetClientRepository, global::Erp.Hrm.Infrastructure.Generated.TimesheetClientRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITimesheetEntryRepository, global::Erp.Hrm.Infrastructure.Generated.TimesheetEntryRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITimesheetProjectMemberRepository, global::Erp.Hrm.Infrastructure.Generated.TimesheetProjectMemberRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITimesheetProjectTaskRepository, global::Erp.Hrm.Infrastructure.Generated.TimesheetProjectTaskRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITimesheetProjectRepository, global::Erp.Hrm.Infrastructure.Generated.TimesheetProjectRepository>();
+        services.AddScoped<global::Erp.Hrm.Application.Generated.ITimesheetRepository, global::Erp.Hrm.Infrastructure.Generated.TimesheetRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITrailAcknowledgementRepository, global::Erp.Hrm.Infrastructure.Generated.TrailAcknowledgementRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITrailAssignmentMemberRepository, global::Erp.Hrm.Infrastructure.Generated.TrailAssignmentMemberRepository>();
         services.AddScoped<global::Erp.Hrm.Application.Generated.ITrailAssignmentRepository, global::Erp.Hrm.Infrastructure.Generated.TrailAssignmentRepository>();

@@ -252,7 +252,7 @@ internal sealed class MyPayService(
     private async Task<object?> SalaryHistoryAsync(Employment employment, Shown shown, CancellationToken ct)
     {
         if (!await permissions.HasPermissionAsync(PayPermissions.CompensationRead, ct).ConfigureAwait(false)
-            || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationRead, Source, ct).ConfigureAwait(false))
         {
             return null;
         }

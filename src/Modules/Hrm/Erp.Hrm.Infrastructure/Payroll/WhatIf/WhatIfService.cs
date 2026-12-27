@@ -219,7 +219,7 @@ internal sealed class WhatIfService(
         var run = input.RunId is { } id
             ? await runQuery.FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false)
             : await runQuery.Where(r => r.PayPeriodId == input.PayPeriodId && r.Kind == "regular" && r.Status != "cancelled").OrderBy(r => r.CreatedAt).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, WhatIfPermissions.Simulate, Source, ct).ConfigureAwait(false))
         {
             return Fail(PeopleResult.NotFound);
         }

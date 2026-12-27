@@ -134,7 +134,7 @@ internal sealed class PayRunService(
 
         var group = await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == request.PayGroupId && !g.IsDeleted, cancellationToken).ConfigureAwait(false);
         var probe = group is null ? null : new PayRun { CompanyId = group.CompanyId, RunNo = string.Empty, Kind = "regular", CurrencyCode = group.CurrencyCode, Status = "created", StageLog = JsonDocument.Parse("[]") };
-        if (group is null || !await scope.AllowsAsync(probe!, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (group is null || !await scope.AllowsActionAsync(probe!, PayRunAccess.Scope, PayRunPermissions.Run, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["payGroupId"] = ["errors.hrm.pay.run.group_not_found"] });
         }
@@ -292,7 +292,7 @@ internal sealed class PayRunService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayRunPermissions.Run, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -326,7 +326,7 @@ internal sealed class PayRunService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayRunPermissions.Run, Source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound, null);
         }
@@ -597,7 +597,7 @@ internal sealed class PayRunService(
             return PeopleResult.Forbidden();
         }
 
-        var query = await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.Id == resultId), PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var query = await scope.ApplyActionAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.Id == resultId), PayResultAccess.Scope, PayRunPermissions.TraceRead, Source, cancellationToken).ConfigureAwait(false);
         var result = await query.FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (result is null)
         {
@@ -649,7 +649,7 @@ internal sealed class PayRunService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayRunPermissions.ResultsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

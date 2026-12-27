@@ -61,6 +61,8 @@ public static partial class PortableExportRules
         ["hrm.trail_assignments"] = "hrm.trails.assign", ["hrm.trail_assignment_members"] = "hrm.trails.assign", ["hrm.trail_protected_members"] = "hrm.trails.configure",
         ["hrm.trail_policies"] = "hrm.trails.configure", ["hrm.trail_notices"] = "hrm.trails.configure", ["hrm.trail_acknowledgements"] = "hrm.trails.configure",
         ["hrm.trail_use_acknowledgements"] = "hrm.trails.configure",
+        // S1.90 (R-2735): weeks and entries are read with the right to read sent weeks; who may book on a project with the right to read projects.
+        ["hrm.timesheet_entries"] = "hrm.timesheets.read", ["hrm.timesheet_project_members"] = "hrm.timesheet_projects.read",
         ["hrm.task_templates"] = "hrm.task_templates.manage", ["hrm.task_types"] = "hrm.task_types.manage",
         ["hrm.headcount_plan_lines"] = "hrm.headcount_plans.read", ["iam.sod_rules"] = "iam.sod.read", ["iam.sod_findings"] = "iam.sod.read", ["iam.support_grant_mirrors"] = "iam.support_grants.read",
         ["iam.user_group_members"] = "iam.user_groups.read", ["iam.role_permissions"] = "iam.roles.read", ["iam.role_data_scopes"] = "iam.roles.read",
@@ -173,6 +175,9 @@ public static partial class PortableExportRules
         // Rows a service hides from readers of the table (review R1): the same rule for everybody, the stricter reading of it.
         ["hrm.feedback_entries"] = ("visibility = 'shared' or kind = 'recognition'", Confidential),
         ["hrm.task_activity"] = ("visibility = 'all'", Confidential),
+        // S1.90 (R-2732): a week that was not sent, or a correction given up, is seen by its person only.
+        ["hrm.timesheets"] = ("status not in ('draft', 'cancelled')", Confidential),
+        ["hrm.timesheet_entries"] = ("timesheet_id in (select id from hrm.timesheets where status not in ('draft', 'cancelled'))", Confidential),
         // A custom object may restrict its records to named roles (R-1718): only unrestricted, live records leave, the stricter reading (R-1251).
         ["cfg.custom_records"] = ("not is_deleted and object_id in (select id from cfg.custom_objects where read_roles = '[]'::jsonb)", Confidential),
         ["hrm.scorecards"] = ("status = 'submitted'", Confidential),

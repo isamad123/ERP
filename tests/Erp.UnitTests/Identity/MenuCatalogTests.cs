@@ -26,6 +26,26 @@ public sealed class MenuCatalogTests
         Assert.Equal(["home"], catalog.For(["hrm.core"]).Select(s => s.Id));
     }
 
+    [Fact]
+    public async Task FR_HRM_ATT_22_S190_a_screen_that_names_a_setting_is_left_out_while_it_is_off_and_the_setting_is_asked_once_and_only_when_a_licensed_screen_names_it()
+    {
+        const string sheets = """{"id":"sheets","path":"/sheets","labelKey":"nav.sheets","icon":"Clock","feature":"hrm.core","setting":"hrm.x"}""";
+        const string more = """{"id":"more","path":"/more","labelKey":"nav.more","icon":"Clock","feature":"hrm.core","setting":"hrm.x"}""";
+        var catalog = new MenuCatalog([Source("kernel", Home), Source("hrm", sheets + "," + more)]);
+        var asked = new List<string>();
+        Func<string, Task<bool>> Answer(bool on) => key =>
+        {
+            asked.Add(key);
+            return Task.FromResult(on);
+        };
+
+        Assert.Equal(["home"], (await catalog.ForAsync(["hrm.core"], Answer(false))).Select(s => s.Id));
+        Assert.Equal(["home", "sheets", "more"], (await catalog.ForAsync(["hrm.core"], Answer(true))).Select(s => s.Id));
+        Assert.Equal(["hrm.x", "hrm.x"], asked);
+        Assert.Equal(["home"], (await catalog.ForAsync(["inv.core"], Answer(true))).Select(s => s.Id));
+        Assert.Equal(2, asked.Count);
+    }
+
     [Theory]
     [InlineData(Home + "," + Home)]
     [InlineData("""{"id":"x","path":"/x","labelKey":"","icon":"House"}""")]

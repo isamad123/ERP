@@ -54,7 +54,7 @@ internal sealed class CompensationService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -177,7 +177,7 @@ internal sealed class CompensationService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -285,7 +285,8 @@ internal sealed class CompensationService(
     {
         if ((employment.UserRef is { } own && own == actor.UserId)
             || !await permissions.HasPermissionAsync(PayPermissions.CompensationCreate, ct).ConfigureAwait(false)
-            || !await permissions.HasPermissionAsync(PayPermissions.CompensationLinesCreate, ct).ConfigureAwait(false))
+            || !await permissions.HasPermissionAsync(PayPermissions.CompensationLinesCreate, ct).ConfigureAwait(false)
+            || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationCreate, Source, ct).ConfigureAwait(false)) // for this employee, as the change asks (S1.84c)
         {
             return false;
         }

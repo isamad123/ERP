@@ -29,6 +29,9 @@ public interface IPrivacyService
     /// <summary>FR-HRM-EMP-19: the signed-in employee asks for a copy of their own data (an access request of every category); HR approves and completes it as for any access request.</summary>
     Task<PeopleResult> CreateOwnAsync(OwnDataExportInput input, CancellationToken cancellationToken);
 
+    /// <summary>The signed-in person's own requests for a copy, newest first, with the files of a copy that is still there (slice S1.89 part b, R-2716; FR-HRM-EMP-19).</summary>
+    Task<PeopleResult> OwnRequestsAsync(CancellationToken cancellationToken);
+
     /// <summary>Completes an approved request: an access request's copy is made and put in the vault; an erasure is applied as far as it is still allowed.</summary>
     Task<PeopleResult> CompleteAsync(Guid id, CancellationToken cancellationToken);
 }

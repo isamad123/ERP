@@ -1,0 +1,99 @@
+/* Project timesheets (slice S1.90). Tokens and logical properties only; the weekly grid scrolls inside its own region and keeps the project in sight. */
+.erp-ts-table th,
+.erp-ts-table td {
+  padding-inline: var(--space-2);
+  vertical-align: middle;
+}
+
+/* The days and the totals stand under each other in both directions of writing. */
+.erp-ts-table td:not(:nth-child(2)),
+.erp-ts-table tfoot td,
+.erp-ts-table thead th:nth-child(n + 3) {
+  text-align: center;
+}
+
+/* The project stays above the cells that scroll under it (the cells have a position of their own, so the base layer is not enough; the region keeps the layer to itself), and a cell that takes the
+   focus is scrolled clear of it (R-2795). */
+.erp-scroll-region:has(> .erp-ts-table) {
+  isolation: isolate;
+  scroll-padding-inline-start: calc(var(--space-8) * 2 + var(--space-1));
+}
+
+.erp-ts-table th[scope='row']:not([colspan]) {
+  position: sticky;
+  z-index: var(--layer-header);
+  inset-inline-start: 0;
+  min-inline-size: calc(var(--space-8) * 2);
+  background: var(--color-surface-raised);
+}
+
+.erp-ts-table tfoot th,
+.erp-ts-table tfoot td {
+  background: var(--color-bg);
+}
+
+.erp-ts-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.erp-ts-day {
+  white-space: nowrap;
+}
+
+.erp-ts-was {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.erp-ts-cell {
+  position: relative;
+}
+
+.erp-ts-cell input {
+  min-inline-size: calc(var(--space-8) + var(--space-3));
+  padding-inline: var(--space-2);
+  text-align: center;
+}
+
+.erp-ts-cell input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+  border-width: var(--focus-width);
+}
+
+/* The corner of a cell that holds a note; the cell's name says it too. */
+.erp-ts-cell[data-note]::after {
+  content: '';
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  border-block-start: var(--space-2) solid var(--color-primary);
+  border-inline-start: var(--space-2) solid transparent;
+  pointer-events: none;
+}
+
+.erp-ts-over {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-strong);
+}
+
+.erp-ts-problems {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  color: var(--color-danger);
+}
+
+.erp-ts-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.erp-ts-fields > .erp-field {
+  flex: 1 1 calc(var(--space-8) * 3);
+  max-inline-size: calc(var(--space-8) * 6);
+}

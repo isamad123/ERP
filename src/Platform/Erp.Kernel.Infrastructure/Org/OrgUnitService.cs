@@ -108,7 +108,8 @@ public sealed class OrgUnitService(
             var company = reader.GetGuid(5);
             if (!covered.TryGetValue(company, out var allowed))
             {
-                allowed = await caller.CoversCompanyAsync(UnitsResource + ".read", company, ct).ConfigureAwait(false);
+                allowed = await caller.CoversCompanyAsync(UnitsResource + ".read", company, ct).ConfigureAwait(false)
+                    && await caller.CoversCompanyAsync(LinksResource + ".read", company, ct).ConfigureAwait(false);
                 covered[company] = allowed;
             }
 

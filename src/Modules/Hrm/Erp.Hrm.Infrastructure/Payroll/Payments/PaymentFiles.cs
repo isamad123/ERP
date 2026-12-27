@@ -83,7 +83,7 @@ internal sealed class PaymentFileOwner(HrmDbContext db, IPermissionChecker permi
 
         var read = files.Allows(ownerId)
             || (await permissions.HasPermissionAsync(PaymentPermissions.BankFileDownload, cancellationToken).ConfigureAwait(false)
-                && await scope.AllowsAsync(batch, PaymentBatchAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false));
+                && await scope.AllowsActionAsync(batch, PaymentBatchAccess.Scope, PaymentPermissions.BankFileDownload, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false));
         return new AttachmentOwnerAccess(batch.CompanyId, read, files.Allows(ownerId), read);
     }
 }

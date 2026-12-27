@@ -43,7 +43,7 @@ internal sealed class OnboardingService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, OnboardingPermissions.BuddiesRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -87,7 +87,7 @@ internal sealed class OnboardingService(
         }
 
         var hire = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (hire is null || !await scope.AllowsAsync(hire, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (hire is null || !await scope.AllowsActionAsync(hire, EmploymentAccess.Scope, OnboardingPermissions.BuddiesManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -188,7 +188,7 @@ internal sealed class OnboardingService(
         }
 
         var hire = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (hire is null || !await scope.AllowsAsync(hire, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (hire is null || !await scope.AllowsActionAsync(hire, EmploymentAccess.Scope, OnboardingPermissions.BuddiesManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

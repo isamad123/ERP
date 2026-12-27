@@ -366,7 +366,8 @@ internal sealed class TaxDeclarationService(
         }
 
         var amounts = await AmountsVisibleAsync(declaration, "read", ct).ConfigureAwait(false);
-        var canDecide = !own && declaration.Status == TaxDeclarationRules.Submitted && await permissions.HasPermissionAsync(TaxPermissions.Verify, ct).ConfigureAwait(false);
+        var canDecide = !own && declaration.Status == TaxDeclarationRules.Submitted && await permissions.HasPermissionAsync(TaxPermissions.Verify, ct).ConfigureAwait(false)
+            && await scope.AllowsActionAsync(declaration, TaxDeclarationAccess.Scope, TaxPermissions.Verify, Source, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(declaration, amounts, canDecide, ct).ConfigureAwait(false));
     }
 
