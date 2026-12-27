@@ -133,21 +133,22 @@ internal sealed class PrivacyPlanner(HrmDbContext db, IEnumerable<IPersonalDataS
     }
 
     /// <summary>
-    /// Applies the allowed categories of a plan, source by source (the kernel last), and answers what each did. A source that fails stops the rest: what was done
-    /// stays done (every step is idempotent), and the request is completed again later.
+    /// Applies the allowed categories of a plan one at a time, source by source (the kernel last) and the identity last of its source. <paramref name="starting"/> and <paramref name="finished"/> are called around
+    /// every step, so that what was done is on record before the next one begins (S1.93, R-2847). A step that fails stops the rest: what was done stays done (every step is idempotent), and the request is
+    /// completed again later.
     /// </summary>
-    public async Task<IReadOnlyList<PersonalDataErased>> ApplyAsync(PrivacySubject subject, IReadOnlyCollection<string> allowed, string reason, CancellationToken ct)
+    public async Task ApplyAsync(PrivacySubject subject, IReadOnlyCollection<string> allowed, string reason, Func<string, Task> starting, Func<PersonalDataErased, Task> finished, CancellationToken ct)
     {
-        var done = new List<PersonalDataErased>();
         foreach (var source in Sources)
         {
-            var mine = source.Categories.Where(c => c.Action != PersonalDataActions.Keep && allowed.Contains(c.Code)).Select(c => c.Code).ToList();
-            if (mine.Count > 0)
+            foreach (var category in source.Categories.Where(c => c.Action != PersonalDataActions.Keep && allowed.Contains(c.Code)).Select(c => c.Code).OrderBy(c => c == PrivacyRules.Identity))
             {
-                done.AddRange(await source.EraseAsync(subject.Subject, mine, reason, ct).ConfigureAwait(false));
+                await starting(category).ConfigureAwait(false);
+                foreach (var erased in await source.EraseAsync(subject.Subject, [category], reason, ct).ConfigureAwait(false))
+                {
+                    await finished(erased).ConfigureAwait(false);
+                }
             }
         }
-
-        return done;
     }
 }

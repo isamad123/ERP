@@ -4,6 +4,7 @@
 import './live.css';
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useParams } from 'react-router';
 import { useDocumentTitle } from '@erp/engine';
 import { dutyRequests, regularizationRequests, type DutyRequest, type RegularizationRequest } from '@erp/generated/api/hrm';
 import { Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, Tabs, useToast, ScrollRegion } from '@erp/ui';
@@ -23,9 +24,10 @@ export default function RequestsScreen() {
   const { can, me, activeCompany } = useShell();
   useDocumentTitle(t('req.title'));
   const [company, setCompany] = useState<string>(activeCompany?.id ?? me.companies[0]?.id ?? '');
+  const asked = useParams()['*'] ?? ''; // an approval request's link names the kind: /time/requests/duty/<id>
   const seeCorrections = can('hrm.regularization_requests.read');
   const seeDuty = can('hrm.duty_requests.read');
-  const [tab, setTab] = useState(seeCorrections ? 'corrections' : 'duty');
+  const [tab, setTab] = useState(seeCorrections && !(seeDuty && asked.startsWith('duty')) ? 'corrections' : 'duty');
   if (!seeCorrections && !seeDuty) return <div className="erp-page"><PageHeader title={t('req.title')} /><EmptyState title={t('req.denied')} /></div>;
   const options = me.companies.map((c) => ({ id: c.id, label: c.name.en ?? c.code }));
   return (

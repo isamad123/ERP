@@ -11,6 +11,7 @@
         {"name": "kind", "type": "choice", "choices": ["promotion", "demotion", "transfer", "grade_change", "acting", "secondment", "confirmation", "data_correction"], "label": {"en": "Kind of change", "ur": "تبدیلی کی قسم"}},
         {"name": "effective_date", "type": "date", "label": {"en": "Effective date", "ur": "مؤثر تاریخ"}},
         {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
+        {"name": "employment", "type": "text", "label": {"en": "Employment of the employee", "ur": "ملازم کی ملازمت"}},
         {"name": "employee_no", "type": "text", "label": {"en": "Employee number", "ur": "ملازم نمبر"}},
         {"name": "unit", "type": "org_unit", "label": {"en": "Unit after the change", "ur": "تبدیلی کے بعد یونٹ"}},
         {"name": "to_company", "type": "company", "label": {"en": "Receiving company (transfer between companies)", "ur": "وصول کرنے والی کمپنی (کمپنیوں کے درمیان تبادلہ)"}}
@@ -18,7 +19,7 @@
       "company_field": "company",
       "subject_fields": ["employee"],
       "title": {"en": "Employment change ({kind}) of {employee_no} from {effective_date}", "ur": "ملازمت میں تبدیلی ({kind})، {employee_no}، {effective_date} سے"},
-      "link": "/hrm/employment-events/{document_id}",
+      "link": "/people/employees/{employment}?tab=timeline",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [{"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}]}
@@ -38,7 +39,7 @@
       "company_field": "company",
       "subject_fields": ["employee"],
       "title": {"en": "Strength exception for {employee_no} from {effective_date}", "ur": "{employee_no} کے لیے افرادی قوت کا استثنا، {effective_date} سے"},
-      "link": "/hrm/strength-exceptions/{document_id}",
+      "link": "/hr/strength-report",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [{"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}]}
@@ -267,7 +268,7 @@
       "company_field": "company",
       "subject_fields": ["employee"],
       "title": {"en": "Loan {loan_no} ({loan_type}) of {employee_no}, {installments} installments", "ur": "قرض {loan_no} ({loan_type})، {employee_no}، {installments} اقساط میں"},
-      "link": "/pay/loans/{document_id}",
+      "link": "/payroll/loans/{document_id}",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [
@@ -291,7 +292,7 @@
       "company_field": "company",
       "subject_fields": ["employee"],
       "title": {"en": "Repayment change ({kind}) of loan {loan_no} of {employee_no}", "ur": "قرض {loan_no} کی ادائیگی میں تبدیلی ({kind})، {employee_no}"},
-      "link": "/pay/loans",
+      "link": "/payroll/loans",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [
@@ -384,7 +385,7 @@
       "subject_fields": ["employee"],
       "subject_employment_field": "employment",
       "title": {"en": "Enrolment of {employee_no} in {course}", "ur": "{employee_no} کا {course} میں اندراج"},
-      "link": "/learning/enrolments/{document_id}",
+      "link": "/learning/my?employmentId={employment}",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [{"key": "manager", "name": {"en": "Line manager", "ur": "لائن مینیجر"}, "approver": {"kind": "manager", "levels": 1}, "fallback": {"kind": "role", "role": "hr_admin"}}, {"key": "hr_budget", "name": {"en": "HR budget override", "ur": "ایچ آر بجٹ کی استثنائی منظوری"}, "condition": {"field": "over_budget", "op": "eq", "value": true}, "approver": {"kind": "role", "role": "hr_admin"}}]}
@@ -405,7 +406,7 @@
       "subject_fields": ["employee"],
       "subject_employment_field": "employment",
       "title": {"en": "Bond waiver for {employee_no}", "ur": "{employee_no} کے بانڈ کی معافی"},
-      "link": "/people/learning/bonds",
+      "link": "/learning/compliance?tab=bonds",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [{"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}]}
@@ -472,7 +473,7 @@
       "subject_fields": ["employee", "recommender", "reviewer"],
       "subject_employment_field": "employment",
       "title": {"en": "Increment of {employee_no} ({cycle})", "ur": "{employee_no} کا اضافہ ({cycle})"},
-      "link": "/comp/increments/{document_id}",
+      "link": "/payroll/increments",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [{"key": "pay_approval", "name": {"en": "Payroll manager approval", "ur": "پے رول مینیجر کی منظوری"}, "approver": {"kind": "role", "role": "payroll_manager"}}]}
@@ -495,7 +496,7 @@
       "company_field": "company",
       "subject_fields": [],
       "title": {"en": "Parallel run {legacy_label}: payroll {run_no}, {period_start} to {period_end}", "ur": "متوازی رن {legacy_label}: پے رول {run_no}، {period_start} تا {period_end}"},
-      "link": "/payroll/parallel/{document_id}",
+      "link": "/payroll/parallel?run={document_id}",
       "bulk_approval": false,
       "requires_approval": true,
       "decide_permission": "hrm.parallel_runs.signoff",
@@ -551,7 +552,7 @@
       "company_field": "company",
       "subject_fields": [],
       "title": {"en": "Payroll {run_no} of {pay_group}, {period_start} to {period_end}: {employee_count} employees", "ur": "پے رول {run_no}، {pay_group}، {period_start} تا {period_end}: {employee_count} ملازمین"},
-      "link": "/pay/runs/{document_id}",
+      "link": "/payroll/runs/{document_id}",
       "bulk_approval": false,
       "requires_approval": true,
       "decide_permission": "hrm.pay.run.approve",
@@ -1434,7 +1435,7 @@
         "en": "Hiring request: {headcount} × {job_title}",
         "ur": "بھرتی کی درخواست: {headcount} × {job_title}"
       },
-      "link": "/recruitment/requisitions/{document_id}",
+      "link": "/recruitment?requisition={document_id}",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {
@@ -1689,7 +1690,7 @@
       "company_field": "company",
       "subject_fields": [],
       "title": {"en": "Restructure {name} ({steps} steps) from {effective_date}", "ur": "تنظیمِ نو {name} ({steps} مراحل)، {effective_date} سے"},
-      "link": "/hr/positions/restructures/{document_id}",
+      "link": "/hr/positions/tools?restructure={document_id}",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [
@@ -1770,7 +1771,7 @@
         "en": "Job offer: {job_title} (version {version})",
         "ur": "ملازمت کی پیشکش: {job_title} (ورژن {version})"
       },
-      "link": "/recruitment/offers/{document_id}",
+      "link": "/recruitment?offer={document_id}",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {

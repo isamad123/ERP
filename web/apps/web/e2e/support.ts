@@ -80,6 +80,8 @@ export const server = {
   candidate: (id: string) => call<{ firstName: string; email: string; erased: boolean; applications: string | null }>('GET', `/candidate?id=${id}`),
   privacySeed: (username: string) => call<{ name: string; number: string; leaver: string; leaverId: string }>('POST', '/privacy/seed', { username }),
   contacts: async (person: string) => (await call<{ count: number }>('GET', `/privacy/contacts?person=${person}`)).count,
+  /** S1.95: an open internal job in the company of the named employee (after `privacySeed`), a work e-mail address for them and the privacy notice in force (clear `hrm.rec.privacy_notice_version` afterwards). */
+  internalJob: (username: string) => call<{ title: string; id: string }>('POST', '/internal-jobs/seed', { username }),
   payrollSeed: (foreign = false, kind?: 'early_salary') => call<{ company: string; group: string; period: string; run: string }>('POST', `/payroll/seed?foreign=${foreign}${kind ? `&kind=${kind}` : ''}`, {}),
   /** S1.86: a monthly pay group with this month's open period and one employee in it, without a salary; `worker` runs what the screens queued (the host runs no worker). */
   salarySeed: () => call<{ employment: string; name: string; group: string; start: string; today: string }>('POST', '/salary/seed', {}),

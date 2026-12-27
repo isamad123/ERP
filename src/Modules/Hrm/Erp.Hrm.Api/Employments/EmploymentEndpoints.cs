@@ -39,7 +39,7 @@ public static class EmploymentEndpoints
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/as-of", async (Guid id, [FromQuery] DateOnly? date, IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AsOfAsync(id, date, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.EmploymentsRead);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/timeline", async (Guid id, [FromQuery] string? kind, IEmploymentService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.TimelineAsync(id, kind, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.EventsRead);
+            PersonEndpoints.Answer(await s.TimelineAsync(id, kind, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Employments, EmploymentPermissions.EventsRead);
         Tag(app.MapPut("/api/hrm/employments/{id:guid}/user", async (Guid id, UserLinkRequest body, IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.LinkUserAsync(id, body, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.UserLink);
         Tag(app.MapDelete("/api/hrm/employments/{id:guid}/user", async (Guid id, [FromQuery] long? rowVersion, IEmploymentService s, CancellationToken ct) =>

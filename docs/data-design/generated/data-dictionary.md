@@ -15842,6 +15842,7 @@ Requirements: KRN-WFL-01, KRN-WFL-10. Source: kernel.yaml.
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | subject_user_ids | uuid[] | no | '{}'::uuid[] | the people the document is about; excluded from approving like the requester (CR-041, Q6) |
+| route_values | jsonb | yes |  | values only the route's conditions test: they would tell something about one person, so no page, history, file or message of the request shows them (R-2690) |
 
 Constraints:
 

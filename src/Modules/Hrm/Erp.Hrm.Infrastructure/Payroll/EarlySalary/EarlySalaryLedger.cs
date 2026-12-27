@@ -166,17 +166,28 @@ internal static class EarlySalaryLedger
             return left;
         }
 
-        // The days after this run's period that no payroll of this company pays any more: another final run paid the person for them, or the group's month is closed or locked.
+        // The days after this run's period that no payroll of this company pays any more: another final run paid the person for them, or the month of the group the person is in on that day is closed or locked, or
+        // they are in no pay group that day (review S1.92 L1, R-2781: the run's own group is not asked, the person may have changed it).
         var end = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => p.EndDate).FirstAsync(ct).ConfigureAwait(false);
-        var over = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.PayGroupId == run.PayGroupId && p.EndDate > end
+        var groups = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => left.Contains(a.EmploymentId) && (a.ValidTo == null || a.ValidTo > end))
+            .Select(a => new { a.EmploymentId, a.PayGroupId, Start = a.ValidFrom, End = a.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
+        var groupIds = groups.Where(g => g.PayGroupId is not null).Select(g => g.PayGroupId!.Value).Distinct().ToList();
+        var closed = (await db.Set<PayPeriod>().AsNoTracking().Where(p => groupIds.Contains(p.PayGroupId) && p.EndDate > end
                 && (p.Status == "closed" || db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind == PayRunKinds.Regular && Final.Contains(r.Status))))
-            .Select(p => new { p.StartDate, p.EndDate }).ToListAsync(ct).ConfigureAwait(false);
+            .Select(p => new { p.PayGroupId, p.StartDate, p.EndDate }).ToListAsync(ct).ConfigureAwait(false)).ToLookup(p => p.PayGroupId, p => (p.StartDate, p.EndDate));
+        var over = groups.SelectMany(g =>
+        {
+            var last = g.End?.AddDays(-1) ?? DateOnly.MaxValue.AddDays(-1);
+            return g.PayGroupId is not { } group
+                ? [(g.EmploymentId, Span: (g.Start, last))]
+                : closed[group].Where(p => p.StartDate <= last && p.EndDate >= g.Start).Select(p => (g.EmploymentId, Span: (p.StartDate > g.Start ? p.StartDate : g.Start, p.EndDate < last ? p.EndDate : last)));
+        }).ToLookup(x => x.EmploymentId, x => x.Span);
         var paid = (await (from e in db.Set<PayRunEmployee>().AsNoTracking()
                            join r in db.Set<PayRun>().AsNoTracking() on e.PayRunId equals r.Id
                            join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
                            where left.Contains(e.EmploymentId) && e.Status != "excluded" && (r.Kind == PayRunKinds.Regular || r.Kind == PayRunKinds.FinalSettlement) && Final.Contains(r.Status) && p.EndDate > end
                            select new { e.EmploymentId, p.StartDate, p.EndDate }).ToListAsync(ct).ConfigureAwait(false)).ToLookup(x => x.EmploymentId, x => (x.StartDate, x.EndDate));
-        return [.. left.Where(id => !EarlySalaryRules.DayLeft(end, moves[id], [.. over.Select(p => (p.StartDate, p.EndDate)), .. paid[id]]))];
+        return [.. left.Where(id => !EarlySalaryRules.DayLeft(end, moves[id], [.. over[id], .. paid[id]]))];
     }
 
     public static async Task<decimal> BalanceAsync(HrmDbContext db, Guid releaseId, CancellationToken ct) =>

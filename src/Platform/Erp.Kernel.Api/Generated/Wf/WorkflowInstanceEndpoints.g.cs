@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Generated.Wf;
 
-/// <summary>API view of wf.workflow_instances. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: context (CR-213).</summary>
+/// <summary>API view of wf.workflow_instances. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: context, route_values (CR-213).</summary>
 public sealed class WorkflowInstanceResponse
 {
     public global::System.Guid Id { get; init; }

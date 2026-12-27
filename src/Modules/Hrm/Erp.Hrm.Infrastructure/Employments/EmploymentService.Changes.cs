@@ -648,6 +648,7 @@ internal sealed partial class EmploymentService
             ["company"] = JsonSerializer.SerializeToElement(employment.CompanyId.ToString()),
             ["kind"] = JsonSerializer.SerializeToElement(e.Kind),
             ["effective_date"] = JsonSerializer.SerializeToElement(Iso(e.EffectiveDate)),
+            ["employment"] = JsonSerializer.SerializeToElement(employment.Id.ToString()), // the link of the request opens the employee's page (R-2694)
             ["employee_no"] = JsonSerializer.SerializeToElement(employment.EmployeeNo),
         };
         if (employment.UserRef is { } user)

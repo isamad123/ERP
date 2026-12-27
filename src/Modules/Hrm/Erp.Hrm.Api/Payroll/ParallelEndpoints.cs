@@ -28,29 +28,29 @@ public static class ParallelEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         Tag(app.MapGet("/api/hrm/parallel-runs", async ([FromQuery] Guid companyId, IParallelRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(companyId, ct).ConfigureAwait(false))), "catalog", "hrm.parallel_runs", ParallelPermissions.Read);
+            PersonEndpoints.Answer(await s.ListAsync(companyId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.parallel_runs", ParallelPermissions.Read);
         Tag(app.MapPost("/api/hrm/parallel-runs", async (ParallelRunRequest body, IParallelRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", "hrm.parallel_runs", ParallelPermissions.Manage);
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", "hrm.parallel_runs", ParallelPermissions.Manage);
         Tag(app.MapGet("/api/hrm/parallel-runs/{id:guid}", async (Guid id, IParallelRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.parallel_runs", ParallelPermissions.Read);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.parallel_runs", ParallelPermissions.Read);
         Tag(app.MapPut("/api/hrm/parallel-runs/{id:guid}/tolerance", async (Guid id, ParallelToleranceRequest body, IParallelRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.SetToleranceAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.parallel_runs", ParallelPermissions.Manage);
+            PersonEndpoints.Answer(await s.SetToleranceAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.parallel_runs", ParallelPermissions.Manage);
         Tag(app.MapPost("/api/hrm/parallel-runs/{id:guid}/import", async (Guid id, HttpRequest request, IParallelRunService s, CancellationToken ct) =>
         {
             var read = await ReadImportAsync(request, ct).ConfigureAwait(false);
             return PersonEndpoints.Answer(await s.ImportAsync(id, read, ct).ConfigureAwait(false));
         }).DisableAntiforgery().WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxUploadBytes + FormOverheadBytes }), "record_action", "hrm.parallel_runs", ParallelPermissions.Manage);
         Tag(app.MapPost("/api/hrm/parallel-runs/{id:guid}/compare", async (Guid id, IParallelRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CompareAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.parallel_runs", ParallelPermissions.Manage);
+            PersonEndpoints.Answer(await s.CompareAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.parallel_runs", ParallelPermissions.Manage);
         Tag(app.MapGet("/api/hrm/parallel-runs/{id:guid}/differences", async (Guid id, [AsParameters] DifferenceParameters q, IParallelRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.DifferencesAsync(id, new ParallelDifferenceFilter(q.Class, q.Accepted, q.EmploymentId, q.ComponentId, q.Unexplained, q.Offset, q.Limit), ct).ConfigureAwait(false))),
+            PersonEndpoints.Answer(await s.DifferencesAsync(id, new ParallelDifferenceFilter(q.Class, q.Accepted, q.EmploymentId, q.ComponentId, q.Unexplained, q.Offset, q.Limit), ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView),
             "record_action", "hrm.parallel_runs", ParallelPermissions.Read);
         Tag(app.MapPost("/api/hrm/parallel-runs/{id:guid}/accept", async (Guid id, ParallelAcceptRequest body, IParallelRunService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AcceptAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.parallel_runs", ParallelPermissions.Manage);
         Tag(app.MapPost("/api/hrm/parallel-runs/{id:guid}/assign", async (Guid id, ParallelAssignRequest body, IParallelRunService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AssignAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.parallel_runs", ParallelPermissions.Manage);
         Tag(app.MapGet("/api/hrm/parallel-runs/{id:guid}/report", async (Guid id, IParallelRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ReportAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.parallel_runs", ParallelPermissions.Read);
+            PersonEndpoints.Answer(await s.ReportAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.parallel_runs", ParallelPermissions.Read);
         Tag(app.MapPost("/api/hrm/parallel-runs/{id:guid}/signoff-request", async (Guid id, IParallelRunService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestSignoffAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.parallel_runs", ParallelPermissions.Manage);
 

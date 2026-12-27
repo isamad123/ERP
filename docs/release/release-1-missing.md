@@ -58,7 +58,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-ADM-SEC-01 (must) | The security dashboard has no screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
 | FR-ADM-SEC-03 (must) | Security alert rules have no screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
 | FR-ADM-SEC-05 (must) | Administrators cannot mark fields as sensitive on any screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
-| FR-ADM-USR-10 (must) | There is no self-service screen for time zone, calendar, notification preferences or signed-in sessions. | build session | S1.12 slice (moved to S1.26); code check: no such web page |
+| FR-ADM-USR-10 (must) | People cannot set their own time zone or calendar, nor make programming interface tokens of their own. | build session | docs/slices/S1.95-self-service-pages.md |
 | FR-ADM-UXA-01 (must) | Right-to-left, contrast, screen-reader checks and keyboard use of lists are tested on most screens; keyboard use of every designer is not. | build session | Found by reading the tests |
 | FR-ADM-UXA-07 (must) | Help and the first tour are there in English and Urdu; the third launch language the requirement asks for (Arabic) is not. | product owner | R-2084; docs/handoff/2026-12-25-S1.74d2.md |
 | FR-HRM-API-10 (must) | Audit entries carry a correlation id, but no test follows one phone request to its server audit entry, and the phone request receipt does not keep that id. | build session | Found by reading the code (itg.client_actions) |
@@ -94,7 +94,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-MUX-12 (must) | The settings screen has language, security, devices, privacy text and sign-out, but the per-type alert switches never appear (server does not offer them) and the help link shows only if the company policy carries one, which the server does not send yet. | build session | R-912; found by reading the code |
 | FR-HRM-NTF-01 (must) | SMS and WhatsApp messages cannot be sent. | product owner | CR-009; R-858; R-934 |
 | FR-HRM-NTF-02 (must) | There are no attendance reminders and no 'attendance accepted or failed' notices. | build session | code check: jobs.json and notification-events.json |
-| FR-HRM-NTF-04 (must) | A person can only choose e-mail and quiet hours. Phone push alerts cannot be switched per group (the server rejects it, so the app's switches never appear), push ignores quiet hours, and the web has no preferences screen. | build session | Found by reading the code: NotificationContracts.cs (channels = in-app, e-mail), runtime.ts pushTypes; R-717 |
+| FR-HRM-NTF-04 (must) | A person can only choose e-mail and quiet hours. Phone push alerts cannot be switched per group (the server rejects it, so the app's switches never appear), and push ignores quiet hours. | build session | Found by reading the code: NotificationContracts.cs (channels = in-app, e-mail), runtime.ts pushTypes; R-717 |
 | FR-HRM-PAY-06 (must) | Somebody hired, or put into a pay group, after a month was locked is not paid for that month by itself. Payroll names the person and the month in every run; HR pays it with a one-time input. | payroll and tax professional (S1.88) | R-2421; R-2547 |
 | FR-HRM-PAY-28 (must) | Payslips are e-mailed only as a link to sign in, not as a password-protected PDF attachment. | build session | R-381 |
 | FR-HRM-PAY-37 (must) | An employee paid in another currency whose pay counts for tax or contributions cannot be calculated; the run marks them incomplete. | payroll and tax professional | R-2057; R-2066; docs/handoff/2026-12-25-S1.75b.md |
@@ -135,7 +135,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-MET-10 (must) | Customer-defined record types exist only through the programming interface, and privacy tools do not search them. The page for them comes with Release 1.3. | build session | docs/handoff/2026-12-22-S1.74c.md; R-1718; R-2308 |
 | FR-KRN-MET-30 (must) | Only field tasks have an adjustable status model, and it has no screen. The screen comes with Release 1.3. | build session | R-1717; R-2308 |
 | FR-KRN-NTF-01 (must) | SMS and WhatsApp channels do not exist. | product owner | CR-009; docs/slices/S1.11-jobs-notifications-documents.md; code check |
-| FR-KRN-NTF-04 (must) | Users have no screen to choose notification preferences or quiet hours. | build session | no web screen found in web/apps/web/src for /api/ntf/centre/preferences |
+| FR-KRN-NTF-04 (must) | Phone push alerts cannot be switched off per group and ignore quiet hours. | build session | docs/slices/S1.95-self-service-pages.md |
 | FR-KRN-ORG-05 (must) | Fiscal calendars and periods have no screen. | build session | docs/handoff/2026-12-22-S1.74c.md (API only) |
 | FR-KRN-ORG-07 (must) | Ownership links between companies have no screen. | build session | docs/handoff/2026-12-22-S1.74c.md (API only) |
 | FR-KRN-TEN-01 (must) | The customer registry lists 'offboarding' and 'deleted' states, but no action puts a customer into them. | build session | CR-073; docs/handoff/2026-12-01-S1.17b.md |

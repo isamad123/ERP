@@ -55,6 +55,7 @@ internal sealed class PrivacyCompletion(HrmDbContext db, IClock clock, PrivacyPl
         }
 
         var subjects = new JsonArray();
+        var progress = ErasureProgress.Read(request.Outcome); // what an earlier run did before it stopped (S1.93, R-2847)
         var reason = $"{request.RequestNo}: {request.Reason}";
         foreach (var planned in request.Plan.RootElement.GetProperty("subjects").EnumerateArray())
         {
@@ -66,7 +67,7 @@ internal sealed class PrivacyCompletion(HrmDbContext db, IClock clock, PrivacyPl
             var subject = await planner.SubjectAsync(personId, actorId, ct).ConfigureAwait(false);
             if (subject?.Latest is not { } latest || allowedThen.Count == 0)
             {
-                outcome["done"] = new JsonArray();
+                outcome["done"] = JsonSerializer.SerializeToNode(progress.DoneFor(personId), JsonSerializerOptions.Web);
                 subjects.Add(outcome);
                 continue;
             }
@@ -74,8 +75,21 @@ internal sealed class PrivacyCompletion(HrmDbContext db, IClock clock, PrivacyPl
             var today = await applier.TodayAsync(latest.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
             var now = await planner.PlanAsync(subject, allowedThen, latest.CompanyId, today, ct).ConfigureAwait(false);
             var allowed = PrivacyRules.AllowedCategories(now).Where(allowedThen.Contains).ToList();
-            var done = allowed.Count == 0 ? [] : await planner.ApplyAsync(subject, allowed, reason, ct).ConfigureAwait(false);
-            outcome["done"] = JsonSerializer.SerializeToNode(done, JsonSerializerOptions.Web);
+            await planner.ApplyAsync(subject, allowed, reason, category =>
+            {
+                progress.Start(personId, category);
+                return SaveAsync(requestId, actorId, progress, ct);
+            }, step =>
+            {
+                progress.Finish(personId, step);
+                return SaveAsync(requestId, actorId, progress, ct);
+            }, ct).ConfigureAwait(false);
+            outcome["done"] = JsonSerializer.SerializeToNode(progress.DoneFor(personId), JsonSerializerOptions.Web);
+            if (progress.InterruptedFor(personId) is { Count: > 0 } interrupted)
+            {
+                outcome["interrupted"] = JsonSerializer.SerializeToNode(interrupted, JsonSerializerOptions.Web);
+            }
+
             outcome["refused"] = JsonSerializer.SerializeToNode(now.Where(i => i.Outcome == PrivacyRules.Refused).ToList(), JsonSerializerOptions.Web);
             subjects.Add(outcome);
         }
@@ -95,5 +109,16 @@ internal sealed class PrivacyCompletion(HrmDbContext db, IClock clock, PrivacyPl
         EmploymentApplier.Bump(row, stamp, actorId);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         return new { id = row.Id, status = row.Status, outcome = result };
+    }
+
+    /// <summary>Puts the progress on the request while it is approved, in a transaction of its own: the steps commit on their own too.</summary>
+    private async Task SaveAsync(Guid requestId, Guid actorId, ErasureProgress progress, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var row = await db.Set<PrivacyRequest>().FirstAsync(r => r.Id == requestId, ct).ConfigureAwait(false);
+        row.Outcome = JsonDocument.Parse(progress.ToJson().ToJsonString());
+        EmploymentApplier.Bump(row, clock.UtcNow, actorId);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        db.ChangeTracker.Clear();
     }
 }

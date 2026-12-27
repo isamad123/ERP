@@ -16,6 +16,9 @@ export const json = (body: unknown, status = 200) => new Response(JSON.stringify
 export const raw = (text: string, status = 200) => new Response(text, { status, headers: { 'Content-Type': 'application/json' } });
 export const problem = (title: string, status = 409, errors?: unknown) => new Response(JSON.stringify({ title, status, ...(errors ? { errors } : {}) }), { status, headers: { 'Content-Type': 'application/problem+json' } });
 
+/** The connection breaks: the request may have reached the server, no answer comes back (S1.95, R-3001). */
+export const lost = (): never => { throw new TypeError('Failed to fetch'); };
+
 export function shell(permissions: string[], writable = true): ShellValue {
   const grants = permissions.map((code) => ({ code, companies: null }));
   return {

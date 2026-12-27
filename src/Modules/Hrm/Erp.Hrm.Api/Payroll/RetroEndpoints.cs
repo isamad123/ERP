@@ -23,7 +23,7 @@ public static class RetroEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
         app.MapPost("/api/hrm/pay/retro/preview", async (RetroPreviewInput body, IRetroService s, CancellationToken ct) =>
-                PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false)))
+                PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView)
             .WithTags("hrm.retro_adjustments")
             .WithMetadata(new HrmEndpointMetadata("record_action", "hrm.retro_adjustments", PayRunPermissions.ResultsRead), Payroll);
         return app;

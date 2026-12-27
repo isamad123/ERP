@@ -96,6 +96,19 @@ public sealed class NotificationConsumerTests(TenancyFixture fx) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task S195_FR_KRN_WFL_07_R_2901_the_notice_of_a_question_opens_the_requesters_own_page_and_the_other_notices_keep_the_documents_link()
+    {
+        var (requester, instance) = (await UserAsync("ur"), Guid.CreateVersion7());
+        object Payload(string link) => new { instance_id = instance, task_id = Guid.CreateVersion7(), document_type = "hrm.loan_application", company_id = Guid.CreateVersion7(), requester_user_id = requester, recipients = new[] { requester }, link };
+        await EventAsync("wf", "kernel.workflow.info_requested", Payload("/pay/loans/1"));
+        await EventAsync("wf", "kernel.workflow.instance_returned", Payload("/pay/loans/1"));
+        await DispatchAsync();
+
+        Assert.Equal($"/sent-requests/{instance}", await _rig.ScalarAsync<string>("select link from ntf.in_app_items where user_id = $1 and event_code = 'workflow.info_requested'", Ct, null, requester));
+        Assert.Equal("/pay/loans/1", await _rig.ScalarAsync<string>("select link from ntf.in_app_items where user_id = $1 and event_code = 'workflow.request_returned'", Ct, null, requester));
+    }
+
+    [Fact]
     public async Task S111b1_KRN_LOC_07_a_person_whose_language_has_no_text_gets_the_english_text()
     {
         var person = await UserAsync("ur");

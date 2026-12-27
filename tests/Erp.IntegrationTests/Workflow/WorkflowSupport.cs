@@ -126,10 +126,10 @@ public sealed class WorkflowRig
     internal static void MapModule(WebApplication app)
     {
         app.MapPost("/test/wf/start", async (StartBody body, ITenantConnectionProvider tenant, IWorkflowService workflow, CancellationToken ct) =>
-            await InTransactionAsync(tenant, tx => workflow.StartAsync(new WorkflowStartRequest(body.DocumentType, body.DocumentId, body.CompanyId, body.Subjects ?? [], body.Values ?? []), tx, ct), body.RollBack, ct))
+            await InTransactionAsync(tenant, tx => workflow.StartAsync(new WorkflowStartRequest(body.DocumentType, body.DocumentId, body.CompanyId, body.Subjects ?? [], body.Values ?? []) { RouteOnly = body.RouteOnly ?? [] }, tx, ct), body.RollBack, ct))
             .RequireAuthorization();
         app.MapPost("/test/wf/resubmit", async (StartBody body, ITenantConnectionProvider tenant, IWorkflowService workflow, CancellationToken ct) =>
-            await InTransactionAsync(tenant, tx => workflow.ResubmitAsync(body.DocumentType, body.DocumentId, body.Values ?? [], tx, ct), body.RollBack, ct))
+            await InTransactionAsync(tenant, tx => workflow.ResubmitAsync(body.DocumentType, body.DocumentId, body.Values ?? [], body.RouteOnly ?? [], tx, ct), body.RollBack, ct))
             .RequireAuthorization();
     }
 
@@ -153,7 +153,7 @@ public sealed class WorkflowRig
         }
     }
 
-    public sealed record StartBody(string DocumentType, Guid DocumentId, Guid CompanyId, List<Guid>? Subjects, Dictionary<string, JsonElement>? Values, bool RollBack = false);
+    public sealed record StartBody(string DocumentType, Guid DocumentId, Guid CompanyId, List<Guid>? Subjects, Dictionary<string, JsonElement>? Values, bool RollBack = false, List<string>? RouteOnly = null);
 
     // ------------------------------------------------------------------ HTTP
 

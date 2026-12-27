@@ -10,6 +10,7 @@ import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { applicationFile, recruitmentApi, type ApplicationRow, type Candidate, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
 import { companyName, useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import { UnitPicker } from '../hrm/performance-pickers';
 import { EmployeePicker } from '../hr/employee-pickers';
 import { wholeNumber } from '../payroll/salary-model';
@@ -52,7 +53,7 @@ export default function RecruitmentScreen() {
   useDocumentTitle(t('rec.title'));
   const readable = useMemo(() => me.companies.filter((c) => can('hrm.requisitions.read', c.id) || can('hrm.applications.read', c.id)), [me.companies, can]);
   const [picked, setPicked] = useState<string | null>(null);
-  const [tab, setTab] = useState('requisitions');
+  const [tab, setTab] = useState(() => (linked('offer') ? 'offers' : linked('application') ? 'applications' : 'requisitions'));
   const companyId = picked ?? readable.find((c) => c.id === activeCompany?.id)?.id ?? readable[0]?.id ?? null;
   if (!companyId) return <div className="erp-page"><PageHeader title={t('rec.title')} /><ErrorPanel level={1} message={t('rec.denied')} /></div>;
   const tabs = [
@@ -93,7 +94,7 @@ function Requisitions({ companyId }: { companyId: string }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const list = useQuery({ queryKey: [...KEY, 'requisitions', companyId], queryFn: ({ signal }) => recruitmentApi.requisitions(companyId, null, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('requisition'));
   const mayWrite = writable && can('hrm.requisitions.manage', companyId);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
@@ -357,7 +358,7 @@ function Applications({ companyId }: { companyId: string }) {
   const day = useDay();
   const [review, setReview] = useState(true);
   const list = useQuery({ queryKey: [...KEY, 'applications', companyId, review], queryFn: ({ signal }) => recruitmentApi.applications(companyId, review, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('application'));
   return (
     <div className="erp-stack">
       <CheckboxField label={t('rec.app.reviewOnly')} isSelected={review} onChange={setReview} />

@@ -23,7 +23,7 @@ public static class WhatIfEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
         app.MapPost("/api/hrm/pay/whatif", async (WhatIfInput body, IWhatIfService s, CancellationToken ct) =>
-                PersonEndpoints.Answer(await s.SimulateAsync(body, ct).ConfigureAwait(false)))
+                PersonEndpoints.Answer(await s.SimulateAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView)
             .WithTags("hrm.pay_runs")
             .WithMetadata(new HrmEndpointMetadata("record_action", "hrm.pay_runs", WhatIfPermissions.Simulate), Payroll);
         return app;

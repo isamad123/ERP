@@ -15,7 +15,7 @@ export default function SalaryAfterHire() {
   const { id = '' } = useParams();
   const { can } = useShell();
   const navigate = useNavigate();
-  const profile = `${EMPLOYEES_PATH}/${id}`;
+  const profile = `${EMPLOYEES_PATH}/${id}?hired`; // the page then offers to enter the contract (S1.95)
   const employment = useQuery({ queryKey: ['hrm', 'employment', id], queryFn: () => employeesApi.employment(id), retry: false });
   if (employment.isPending) return <div className="erp-page"><Loading /></div>;
   if (employment.isError) return <div className="erp-page"><LoadProblem error={employment.error} retry={() => { void employment.refetch(); }} /></div>;

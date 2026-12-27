@@ -32,11 +32,11 @@ public static class ReturnEndpoints
         {
             var result = await s.FileAsync(id, ct).ConfigureAwait(false);
             return result.Body is ReturnFile file ? Results.File(file.Content, file.ContentType, file.FileName) : PersonEndpoints.Answer(result);
-        }), "record_action", ReturnPermissions.Read);
+        }).RequireDeviceGate(DeviceGate.PayslipView), "record_action", ReturnPermissions.Read);
 
         const string certificates = "/api/hrm/tax-certificates";
         Tag(app.MapGet(certificates, async ([AsParameters] CertificateListParameters q, ITaxCertificateService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(new CertificateListQuery(q.CompanyId, q.TaxYear, q.EmploymentId, q.IncludeSuperseded ?? false, q.Limit ?? 100, q.Offset ?? 0), ct).ConfigureAwait(false))), "catalog", ReturnPermissions.CertificateReadAll);
+            PersonEndpoints.Answer(await s.ListAsync(new CertificateListQuery(q.CompanyId, q.TaxYear, q.EmploymentId, q.IncludeSuperseded ?? false, q.Limit ?? 100, q.Offset ?? 0), ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", ReturnPermissions.CertificateReadAll);
         Tag(app.MapPost(certificates + "/generate", async (CertificateGenerateRequest body, ITaxCertificateService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GenerateAsync(body, ct).ConfigureAwait(false))), "record_action", ReturnPermissions.CertificateGenerate);
         Tag(app.MapGet(certificates + "/{id:guid}", async (Guid id, ITaxCertificateService s, CancellationToken ct) =>

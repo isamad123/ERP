@@ -44,28 +44,7 @@ PUT /api/sync/uploads/{id:guid}/chunks/{index:int}
 POST /api/sync/uploads/{id:guid}/complete
 GET /api/sync/{entity}
 
-[S1.95] The page is being built by S1.95 (CR-221). Whoever merges last of S1.95, S1.97 and S1.98 removes the two groups.
-GET /api/aud/my-sign-ins
-POST /api/hrm/contracts/{id:guid}/renew
-POST /api/hrm/employments/{id:guid}/contracts
-GET /api/hrm/me/internal-applications
-POST /api/hrm/me/internal-applications/{id:guid}/withdraw
-GET /api/hrm/me/internal-jobs
-GET /api/hrm/me/internal-jobs/{id:guid}
-POST /api/hrm/me/internal-jobs/{id:guid}/apply
-GET /api/iam/me/mfa-devices
-POST /api/iam/me/mfa-devices/{id:guid}/remove
-POST /api/iam/me/password
-POST /api/iam/me/recovery-codes
-GET /api/iam/me/sessions
-DELETE /api/iam/me/sessions/{id:guid}
-GET /api/iam/me/trusted-devices
-DELETE /api/iam/me/trusted-devices/{id:guid}
-GET /api/ntf/centre/preferences
-PUT /api/ntf/centre/preferences
-POST /api/wf/instances/{id:guid}/answer
-
-[S1.97] The page is being built by S1.97 (CR-223).
+[S1.97] The page is being built by S1.97 (CR-223). Whoever merges last of S1.97 and S1.98 removes this group.
 GET /api/doc/attachments/retention-review
 GET /api/doc/attachments/{id:guid}
 PUT /api/doc/attachments/{id:guid}/legal-hold
