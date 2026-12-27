@@ -1,14 +1,17 @@
 // The person's own second step (slice S1.95 item 3; FR-KRN-IAM-02, FR-ADM-USR-10; R-2906, R-2907): list, add, remove, new recovery codes. The authenticator's key and the recovery codes are in the state of the open
 // dialog and nowhere else; the codes are shown once, in a dialog that closes only by its own button. The proof (password or code) is checked by the server at every step.
-import { useState, type FormEvent } from 'react';
+// When no answer came the list is read again: a step that is in use now is said to be, and codes that were made and never shown are made anew (R-3001).
+import { useId, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CopyButton, Dialog, OneTimeCodeField, PasswordField, QrCode, RadioGroupField, StatusChip, TextField, useToast } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { account, type Proof, type SecondStep, type SecondStepStart } from '../../api/self';
+import { ApiProblem } from '../../api/client';
 import { meKey, useShell } from '../../shell/context';
-import { Loaded, useSelfRefusal, useWhen } from './self-parts';
+import { Loaded, useSelfAnswer, useWhen } from './self-parts';
 
 const KEY = ['iam', 'self', 'steps'] as const;
+const WRONG = 'errors.auth.reauthentication_failed';
 type Open = { kind: 'add' } | { kind: 'codes' } | { kind: 'remove'; step: SecondStep; last: boolean } | null;
 
 export default function SecondSteps() {
@@ -18,20 +21,39 @@ export default function SecondSteps() {
   const client = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
+  /** Recovery codes that may have been made and never reached the page: with a first step (its id), or new ones. */
+  const [unshown, setUnshown] = useState<{ step: string | null } | null>(null);
   const steps = useQuery({ queryKey: KEY, queryFn: ({ signal }) => account.steps(signal), refetchOnMount: 'always' });
   const name = (s: SecondStep) => s.label ?? t(`self.mfa.${s.kind}`);
   const active = (steps.data ?? []).filter((s) => s.status === 'active');
   const authenticator = active.some((s) => s.kind === 'totp');
+  const lost = unshown !== null && (unshown.step === null ? active.length > 0 : active.some((s) => s.id === unshown.step));
+  /** Reads the list again; what it holds now, or what it held when the server cannot be reached. */
+  const reread = async () => {
+    await client.invalidateQueries({ queryKey: KEY });
+    return client.getQueryData<SecondStep[]>(KEY) ?? [];
+  };
+  /** The confirmation got no answer: true when the step is in use after all. */
+  const confirmedAfterAll = async (id: string) => {
+    const first = active.every((s) => s.id === id); // the server makes recovery codes with the first step only
+    if (first) setUnshown({ step: id });
+    if (!(await reread()).some((s) => s.id === id && s.status === 'active')) return false;
+    setOpen(first ? { kind: 'codes' } : null);
+    void client.invalidateQueries({ queryKey: meKey });
+    return true;
+  };
   const done = (made?: string[]) => {
     setOpen(null);
-    if (made && made.length > 0) setCodes(made);
+    if (made && made.length > 0) { setCodes(made); setUnshown(null); }
     void client.invalidateQueries({ queryKey: KEY });
     void client.invalidateQueries({ queryKey: meKey });
   };
+  const unshownText = t(unshown?.step ? 'self.mfa.unshown' : 'self.mfa.codes.unsure');
   return (
     <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-steps">
       <h2 id="self-steps">{t('self.mfa.title')}</h2>
       <p className="erp-muted">{t('self.mfa.help')}</p>
+      {lost && !open && <Banner tone="warning" action={<div><Button isDisabled={!writable} onPress={() => setOpen({ kind: 'codes' })}>{t('self.mfa.codes.make')}</Button></div>}>{unshownText}</Banner>}
       <Loaded query={steps}>
         {(items) => (
           <>
@@ -59,31 +81,44 @@ export default function SecondSteps() {
           </>
         )}
       </Loaded>
-      {open?.kind === 'add' && <AddStep authenticator={authenticator} hasEmail={active.some((s) => s.kind === 'email')} onClose={() => done()} onDone={done} />}
+      {open?.kind === 'add' && <AddStep authenticator={authenticator} hasEmail={active.some((s) => s.kind === 'email')} onClose={() => done()} onDone={done} onLost={confirmedAfterAll} />}
       {open?.kind === 'codes' && (
         <Confirmed title={t('self.mfa.codes.title')} action={t('self.mfa.codes.make')} authenticator={authenticator} onClose={() => setOpen(null)}
-          run={async (proof) => { done((await account.newRecoveryCodes(proof)).recoveryCodes); }}>
+          run={async (proof) => { done((await account.newRecoveryCodes(proof)).recoveryCodes); }} onLost={() => { setUnshown((u) => u ?? { step: null }); return Promise.resolve(false); }}>
+          {lost && <Banner tone="warning">{unshownText}</Banner>}
           <p>{t('self.mfa.codes.body')}</p>
         </Confirmed>
       )}
       {open?.kind === 'remove' && (
-        <Removal step={open.step} name={name(open.step)} last={open.last} required={me.mfa.required} authenticator={authenticator} onClose={() => setOpen(null)} onDone={() => done()} />
+        <Removal step={open.step} name={name(open.step)} last={open.last} required={me.mfa.required} authenticator={authenticator} onClose={() => setOpen(null)} onDone={() => done()}
+          gone={async (id) => !(await reread()).some((s) => s.id === id)} />
       )}
       {codes && <RecoveryCodes codes={codes} onClose={() => setCodes(null)} />}
     </section>
   );
 }
 
-function Removal({ step, name, last, required, authenticator, onClose, onDone }: { step: SecondStep; name: string; last: boolean; required: boolean; authenticator: boolean; onClose: () => void; onDone: () => void }) {
+function Removal({ step, name, last, required, authenticator, onClose, onDone, gone }: {
+  step: SecondStep; name: string; last: boolean; required: boolean; authenticator: boolean; onClose: () => void; onDone: () => void; gone: (id: string) => Promise<boolean>;
+}) {
   const { t } = useText();
   const toast = useToast();
+  const removed = () => { toast.success(t('self.mfa.removed')); onDone(); };
   return (
     <Confirmed title={t('self.mfa.remove.title', { name })} action={t('self.mfa.remove')} danger authenticator={authenticator} onClose={onClose}
-      run={async (proof) => { await account.removeStep(step.id, proof); toast.success(t('self.mfa.removed')); onDone(); }}>
+      run={async (proof) => { await account.removeStep(step.id, proof); removed(); }} onLost={async () => { const is = await gone(step.id); if (is) removed(); return is; }}>
       <p>{t('self.mfa.remove.body')}</p>
       {last && <Banner tone="warning">{t('self.mfa.remove.last')}{required && ` ${t('self.mfa.remove.required')}`}</Banner>}
     </Confirmed>
   );
+}
+
+/** The server's words for a wrong proof, and that each one counts (R-3005). */
+function useProofRefusal() {
+  const { t } = useText();
+  const { refusal, unclear } = useSelfAnswer();
+  const said = (e: unknown) => refusal(e, t('self.unsure')) + (e instanceof ApiProblem && e.errors.includes(WRONG) ? ` ${t('self.proof.lock')}` : '');
+  return { said, unclear };
 }
 
 /** The current password or, where an authenticator is set up, its code. */
@@ -110,13 +145,14 @@ function useProof(authenticator: boolean) {
   };
 }
 
-/** A step that asks for the proof first. */
-function Confirmed({ title, action, danger = false, authenticator, run, onClose, children }: {
-  title: string; action: string; danger?: boolean; authenticator: boolean; run: (proof: Proof) => Promise<void>; onClose: () => void; children: React.ReactNode;
+/** A step that asks for the proof first. When no answer came, `onLost` finds out whether it was done after all; true ends the dialog. */
+function Confirmed({ title, action, danger = false, authenticator, run, onLost, onClose, children }: {
+  title: string; action: string; danger?: boolean; authenticator: boolean; run: (proof: Proof) => Promise<void>; onLost: () => Promise<boolean>; onClose: () => void; children: React.ReactNode;
 }) {
   const { t } = useText();
-  const refusal = useSelfRefusal();
+  const { said, unclear } = useProofRefusal();
   const proof = useProof(authenticator);
+  const [doubt, setDoubt] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const submit = async (event?: FormEvent) => {
@@ -125,7 +161,13 @@ function Confirmed({ title, action, danger = false, authenticator, run, onClose,
     if (!given || pending) return;
     setPending(true);
     setFailed(null);
-    try { await run(given); } catch (e) { setFailed(refusal(e)); setPending(false); }
+    try { await run(given); } catch (e) {
+      const lost = doubt || unclear(e);
+      setDoubt(lost);
+      if (lost && await onLost()) return;
+      setFailed(said(e));
+      setPending(false);
+    }
   };
   return (
     <Dialog title={title} isOpen onOpenChange={(open) => { if (!open && !pending) onClose(); }}
@@ -140,25 +182,34 @@ function Confirmed({ title, action, danger = false, authenticator, run, onClose,
   );
 }
 
-function AddStep({ authenticator, hasEmail, onClose, onDone }: { authenticator: boolean; hasEmail: boolean; onClose: () => void; onDone: (codes: string[]) => void }) {
+function AddStep({ authenticator, hasEmail, onClose, onDone, onLost }: {
+  authenticator: boolean; hasEmail: boolean; onClose: () => void; onDone: (codes: string[]) => void; onLost: (id: string) => Promise<boolean>;
+}) {
   const { t } = useText();
-  const refusal = useSelfRefusal();
+  const { said, unclear } = useProofRefusal();
   const toast = useToast();
+  const form = useId();
   const proof = useProof(authenticator);
   const [kind, setKind] = useState<'totp' | 'email'>('totp');
   const [label, setLabel] = useState('');
   const [started, setStarted] = useState<SecondStepStart | null>(null);
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [doubt, setDoubt] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const work = async (call: () => Promise<void>) => {
     setPending(true);
     setFailed(null);
-    try { await call(); } catch (e) { setFailed(refusal(e)); } finally { setPending(false); }
+    try { await call(); } catch (e) {
+      const lost = started !== null && (doubt || unclear(e));
+      setDoubt(lost);
+      if (lost && await onLost(started.deviceId)) return void toast.success(t('self.mfa.added.done'));
+      setFailed(said(e));
+    } finally { setPending(false); }
   };
-  const next = async (event?: FormEvent) => {
-    event?.preventDefault();
+  const next = async (event: FormEvent) => {
+    event.preventDefault();
     if (pending) return;
     if (!started) {
       const given = proof.take();
@@ -177,10 +228,10 @@ function AddStep({ authenticator, hasEmail, onClose, onDone }: { authenticator: 
     <Dialog title={t('self.mfa.add')} isOpen onOpenChange={(open) => { if (!open && !pending) onClose(); }}
       actions={(close) => (<>
         <Button isDisabled={pending} onPress={close}>{t('common.cancel')}</Button>
-        <Button variant="primary" isPending={pending} onPress={() => { void next(); }}>{t(started ? 'auth.enrol.submit' : 'auth.enrol.start')}</Button>
+        <Button type="submit" form={form} variant="primary" isPending={pending}>{t(started ? 'auth.enrol.submit' : 'auth.enrol.start')}</Button>
       </>)}>
       {failed && <Banner tone="danger">{failed}</Banner>}
-      <form className="erp-stack" onSubmit={(e) => { void next(e); }} noValidate>
+      <form id={form} className="erp-stack" onSubmit={(e) => { void next(e); }} noValidate>
         {!started ? (
           <>
             {!hasEmail && (

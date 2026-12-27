@@ -1,6 +1,7 @@
 // The self-service pages end to end (slice S1.95; FR-KRN-WFL-07, FR-ADM-USR-10, FR-KRN-IAM-01, -02, -04, FR-KRN-NTF-04, FR-HRM-EMP-09, FR-HRM-REC-15): real API host over HTTPS, real access engine with the shipped roles,
 // real workflow engine and PostgreSQL. An approver asks and the requester answers, for a document that has no page of its own; a person changes the password, sets up and removes a second step, ends another session and
-// chooses quiet hours, and nothing secret stays in the browser; HR enters and renews a contract; an employee applies for an internal job and withdraws. Each page at 360 pixels and right to left in Urdu.
+// chooses quiet hours, and nothing secret stays in the browser; HR enters and renews a contract; an employee applies for an internal job and withdraws. Answers of the server that get lost on the way (R-3000, R-3001) and a privacy
+// notice that changes under an open form (R-3002) are part of each. Each page at 360 pixels and right to left in Urdu.
 import { expect, test, type Page } from '@playwright/test';
 import { accessible, display, field, fitsWidth, menu, menuEntries, NEW_PASSWORD, noProblems, openPage, freshContext, landHome, PASSWORD, person, server, shot } from './support';
 
@@ -22,6 +23,17 @@ async function onAPhone(page: Page, name: string, ready: () => Promise<void>) {
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 }
+
+/** The next call is carried out by the server and its answer never reaches the page (R-3001). */
+const loseAnswer = (page: Page, address: string) => page.evaluate((part) => {
+  const real = window.fetch;
+  window.fetch = async (input, init) => {
+    if (typeof input !== 'string' || !input.endsWith(part) || (init?.method ?? 'GET') === 'GET') return real(input, init);
+    window.fetch = real;
+    await real(input, init);
+    throw new TypeError('Failed to fetch');
+  };
+}, address);
 
 /** R-2906: the browser keeps the display choice of the test and nothing else. */
 async function nothingStored(page: Page) {
@@ -59,6 +71,17 @@ test('FR_KRN_WFL_07 an approver asks, the requester answers on their own page wh
   await accessible(page, 'sent requests en');
   await row.getByRole('link').click();
   await card.getByRole('textbox', { name: /^Your answer/ }).fill('The visit to Multan');
+  // No connection at all: neither the answer nor the reading after it goes through, and what was typed stays (R-3000).
+  await page.route('**/api/wf/**', (route) => route.abort('failed'));
+  await card.getByRole('button', { name: 'Send the answer' }).click();
+  await expect(card.getByRole('alert')).toHaveText(/not known whether this was done/);
+  await expect(page.getByText(/could not be read again/)).toBeVisible();
+  await expect(card.getByRole('textbox', { name: /^Your answer/ })).toHaveValue('The visit to Multan');
+  await accessible(page, 'question without a connection en');
+  await shot(page, 'self-question-offline-en-1280');
+  await page.unroute('**/api/wf/**');
+  // Now the answer arrives and only the reply is lost: the page finds it in the history.
+  await loseAnswer(page, '/answer');
   await card.getByRole('button', { name: 'Send the answer' }).click();
   await expect(page.getByText('Your answer was sent.')).toBeVisible();
   await expect(card).toHaveCount(0);
@@ -116,7 +139,7 @@ test('FR_ADM_USR_10 FR_KRN_IAM_01 FR_KRN_IAM_02 FR_KRN_IAM_04 FR_KRN_NTF_04 my a
   const dialog = page.getByRole('dialog', { name: 'Add a second step' });
   await field(page, 'Name of the phone or app').fill('Test phone');
   await dialog.getByLabel(/^Current password/).fill(PASSWORD);
-  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await page.keyboard.press('Enter'); // R-3006
   await expect(dialog.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
   await accessible(page, 'second step en');
   const secret = (await dialog.locator('code').innerText()).replace(/\s/g, '');
@@ -146,6 +169,29 @@ test('FR_ADM_USR_10 FR_KRN_IAM_01 FR_KRN_IAM_02 FR_KRN_IAM_04 FR_KRN_NTF_04 my a
   await expect(removal).toHaveCount(0);
   await expect(page.getByText('You sign in with your password alone.')).toBeVisible();
 
+  // Set up once more, and the answer to the last step is lost: the page says that the step is in use and offers new recovery codes at once (R-3001).
+  await page.getByRole('button', { name: 'Add a second step' }).click();
+  await dialog.getByLabel(/^Current password/).fill(PASSWORD);
+  await page.keyboard.press('Enter');
+  const again = (await dialog.locator('code').innerText()).replace(/\s/g, '');
+  await field(page, 'Code shown in the app').fill(await server.totp(again));
+  await loseAnswer(page, '/confirm');
+  await page.keyboard.press('Enter');
+  const making = page.getByRole('dialog', { name: 'Make new recovery codes?' });
+  await expect(making.getByText(/in use, but its recovery codes did not reach this page/)).toBeVisible();
+  await accessible(page, 'recovery codes lost en');
+  await shot(page, 'self-codes-lost-en-1280');
+  await making.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Make new codes' }).click(); // still said on the page
+  await making.getByLabel(/^Current password/).fill(PASSWORD);
+  await page.keyboard.press('Enter');
+  await codes.getByRole('button', { name: 'I have saved these codes' }).click();
+  await expect(page.getByText(/did not reach this page/)).toHaveCount(0);
+  await page.getByRole('button', { name: /^Remove / }).click();
+  await page.getByRole('dialog').getByLabel(/^Current password/).fill(PASSWORD);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('You sign in with your password alone.')).toBeVisible();
+
   // The password: the server's rules at their field, then changed; the old one no longer signs in.
   await signIn(PASSWORD);
   await field(page, 'Current password').fill(PASSWORD);
@@ -156,13 +202,26 @@ test('FR_ADM_USR_10 FR_KRN_IAM_01 FR_KRN_IAM_02 FR_KRN_IAM_04 FR_KRN_NTF_04 my a
   await field(page, 'New password').fill(NEW_PASSWORD);
   await field(page, 'Repeat the new password').fill(NEW_PASSWORD);
   await page.getByRole('button', { name: 'Change the password' }).click();
-  await expect(page.getByText('Your password was changed. You are signed out everywhere else.')).toBeVisible();
+  await expect(page.getByText('Your password was changed. Everywhere else you are signed out within five minutes.')).toBeVisible();
   for (const label of ['Current password', 'New password', 'Repeat the new password']) await expect(field(page, label)).toHaveValue('');
   await expect.poll(async () => (await server.facts(me.username)).liveSessions).toBe(1);
   await nothingStored(page);
   await other.goto('/sign-in');
   await expect(field(other, 'Password')).toBeVisible();
   await signIn(NEW_PASSWORD);
+
+  // Changed once more, and the answer is lost: the page says that nobody knows, keeps nothing that was typed, and the new password is in force.
+  const third = `${NEW_PASSWORD}-again`;
+  await field(page, 'Current password').fill(NEW_PASSWORD);
+  await field(page, 'New password').fill(third);
+  await field(page, 'Repeat the new password').fill(third);
+  await loseAnswer(page, '/api/iam/me/password');
+  await page.getByRole('button', { name: 'Change the password' }).click();
+  await expect(page.getByText(/not known whether your password was changed\. Try the new password/)).toBeVisible();
+  for (const label of ['Current password', 'New password', 'Repeat the new password']) await expect(field(page, label)).toHaveValue('');
+  await shot(page, 'self-password-unknown-en-1280');
+  await other.goto('/sign-in');
+  await signIn(third);
   await onAPhone(page, 'self-account', () => expect(page.getByRole('button', { name: 'پاس ورڈ تبدیل کریں' })).toBeVisible());
 
   // Sign-ins, and what comes by e-mail.
@@ -208,8 +267,12 @@ test('FR_HRM_EMP_09 FR_XM_05 a contract is entered for an employee and renewed, 
   await form.getByRole('textbox', { name: 'Point' }).fill('Working hours');
   await form.getByRole('textbox', { name: 'What was agreed' }).fill('40 a week');
   await accessible(page, 'contract form en');
+  // The contract is saved and the answer is lost: the form stays with what was typed and says that the contract is in the list (R-3001).
+  await loseAnswer(page, '/contracts');
   await form.getByRole('button', { name: 'Save the contract' }).click();
-  await expect(page.getByText(/^Contract .* was saved/)).toBeVisible();
+  await expect(form.getByRole('alert')).toHaveText(/with this first day is in the list now/);
+  await expect(form.getByRole('textbox', { name: 'What was agreed' })).toHaveValue('40 a week');
+  await form.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByText('No contract is entered for this employee yet.')).toHaveCount(0);
 
   await page.goto(`/people/employees/${seed.employment}?tab=contracts`); // where the reminder leads
@@ -227,6 +290,7 @@ test('FR_HRM_EMP_09 FR_XM_05 a contract is entered for an employee and renewed, 
   const renewal = page.getByRole('dialog', { name: /^Renew the contract/ });
   await expect(renewal.getByRole('textbox', { name: 'What was agreed' })).toHaveValue('40 a week');
   await renewal.getByRole('button', { name: 'Save the contract' }).click();
+  await expect(page.getByText(/^Contract .* was saved/)).toBeVisible();
   await expect(table.getByText('Renewed')).toBeVisible();
   await expect(table.getByText('No end')).toBeVisible();
   await accessible(page, 'contracts en');
@@ -251,7 +315,19 @@ test('FR_HRM_REC_15 an employee applies for an internal job on the web and withd
     await page.getByRole('button', { name: 'Send my application' }).click();
     await expect(page.getByText('This question needs an answer.')).toBeVisible();
     await page.getByText('Yes', { exact: true }).click();
-    await page.getByText(/I agree that HR uses my details/).click();
+    // The person reads what they agree to; when HR publishes another notice meanwhile, nothing is sent and the tick is asked for again beside the new text (R-3002).
+    await expect(page.getByText(/TEST notice/)).toBeVisible();
+    const tick = page.getByRole('checkbox', { name: /I have read the privacy notice/ });
+    await page.getByText(/I have read the privacy notice/).click();
+    await expect(tick).toBeChecked();
+    await server.setting('hrm.rec.privacy_notice_version', '"test-notice-2"');
+    await server.setting('hrm.rec.privacy_notice_en', '"We keep your application for ten years."');
+    await page.getByRole('button', { name: 'Send my application' }).click();
+    await expect(page.getByRole('alert')).toHaveText(/The privacy notice has changed, so your application was not sent/);
+    await expect(page.getByText('We keep your application for ten years.')).toBeVisible();
+    await expect(tick).not.toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Yes' })).toBeChecked();
+    await page.getByText(/I have read the privacy notice/).click();
     await accessible(page, 'internal job en');
     await shot(page, 'self-job-en-1280');
     await page.getByRole('button', { name: 'Send my application' }).click();
@@ -263,6 +339,6 @@ test('FR_HRM_REC_15 an employee applies for an internal job on the web and withd
     await accessible(page, 'my applications en');
     noProblems(page);
   } finally {
-    await server.clearSetting('hrm.rec.privacy_notice_version');
+    for (const key of ['version', 'en', 'ur']) await server.clearSetting(`hrm.rec.privacy_notice_${key}`);
   }
 });

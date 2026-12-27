@@ -27,7 +27,7 @@
  "errors.hrm.application.not_in_review": "This application is not waiting for review.",
  "errors.hrm.internal.no_employment": "You have no current employment, so internal jobs are not open to you.",
  "errors.hrm.internal.notice_not_set": "Your company has not published its privacy notice for applications yet, so nobody can apply here. Ask HR.",
- "errors.hrm.internal.notice_version": "The privacy notice has changed. Open the job again and agree to the new one.",
+ "errors.hrm.internal.notice_version": "The privacy notice has changed, so your application was not sent. Read the new notice and agree to it; open the job again if you do not see it.",
  "errors.hrm.internal.consent_required": "You must agree to the privacy notice to apply.",
  "errors.hrm.internal.already_applied": "You have already applied for this job.",
  "errors.hrm.internal.not_open": "This job no longer takes applications.",

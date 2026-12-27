@@ -177,7 +177,7 @@
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(self|contracts)(?=[-._A-Z]|$)"
       ],
-      "measuredKb": 20.4,
+      "measuredKb": 22.9,
       "allowanceKb": 23
     },
     "module-registry": {

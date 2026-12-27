@@ -227,8 +227,9 @@ public sealed partial class WorkflowEngine
         var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
         var instances = await work.InstancesAsync(
             "select id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids, started_at, completed_at, context::text, status, row_version "
-            + "from wf.workflow_instances where requester_user_id = $1 and status = any($2) order by started_at desc, id desc limit $3",
-            cancellationToken, work.Actor, statuses, limit).ConfigureAwait(false);
+            + "from wf.workflow_instances i where requester_user_id = $1 and status = any($2) and (not $4 or exists (select 1 from wf.workflow_tasks t "
+            + "where t.instance_id = i.id and t.status = 'pending' and t.info_requested_at is not null)) order by started_at desc, id desc limit $3",
+            cancellationToken, work.Actor, statuses, limit, query.OpenQuestion).ConfigureAwait(false);
 
         var result = new List<MyRequestView>();
         foreach (var instance in instances)

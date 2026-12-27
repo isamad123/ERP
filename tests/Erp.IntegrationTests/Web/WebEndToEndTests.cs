@@ -834,6 +834,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 var user = await UserIdAsync(code, body.Username);
                 await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
                 await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_version", "\"test-notice-1\"", Ct); // the careers page itself stays closed
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_en", "\"We keep your application to consider you for the job. TEST notice.\"", Ct);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_ur", "\"ہم آپ کی درخواست ملازمت پر غور کے لیے رکھتے ہیں۔\"", Ct);
                 var company = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select company_id::text from hrm.employments where user_ref = $1", Ct, user))!);
                 var posting = await Erp.IntegrationTests.Recruitment.CareersSupport.PostingAsync(c, company, Ct, "published", "Internal buyer " + Guid.NewGuid().ToString("N")[..5]);
                 await TenancyFixture.ExecAsync(c, "update hrm.job_postings set internal_only = true, published_at = $2 where id = $1", Ct, posting.Posting, clock.UtcNow.AddMinutes(-1));

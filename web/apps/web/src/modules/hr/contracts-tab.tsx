@@ -1,15 +1,16 @@
 // The contracts of an employee (slice S1.21a item 4, S1.95 item 2; FR-HRM-EMP-09; R-2903, R-2904): the list, entering a contract and renewing one. A renewal is a new contract that starts after the old one ends; the old
-// one is never changed (FR-XM-05). Dates that overlap, an end after the employment's and a contract that cannot be renewed are refused by the server and said at their field.
+// one is never changed (FR-XM-05). What was typed stays until it is saved or put away, also when the list cannot be read again (R-3000, R-3001). Dates that overlap, an end after the employment's and a contract that cannot be renewed are refused by the server and said at their field.
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
 import { X } from 'lucide-react';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, IconButton, ScrollRegion, Skeleton, TextField, useToast } from '@erp/ui';
 import { formatDate, formatInteger, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, CANCELLED } from '../../api/client';
 import { contractsApi, type ContractBody, type ContractRow } from '../../api/contracts';
 import { employeesApi } from '../../api/employees';
 import { useShell } from '../../shell/context';
+import { isUnclear } from '../kernel/self-answer';
 import { IsoDateField } from './employee-pickers';
 import { useRefusal } from './employees-common';
 import './contracts-messages';
@@ -38,7 +39,7 @@ export default function ContractsTab({ employmentId, companyId }: { employmentId
   const may = can(PERMISSION, companyId);
   const date = (d: string | null | undefined) => (d ? <bdi>{formatDate(`${d}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers)}</bdi> : '');
   if (list.isPending) return <Skeleton />;
-  if (list.isError) return <ErrorPanel title={t('emp.error.load')} message={refusal(list.error)} />;
+  if (list.data === undefined) return <ErrorPanel title={t('emp.error.load')} message={refusal(list.error)} />;
   const rows = list.data.items as ContractRow[];
   const mayRenew = (c: ContractRow) => may && !!c.endDate && ['active', 'expired'].includes(c.status);
   const renewable = rows.some(mayRenew);
@@ -46,6 +47,7 @@ export default function ContractsTab({ employmentId, companyId }: { employmentId
   return (
     <div className="erp-stack">
       <h2 className="erp-emp-h3">{t('emp.tab.contracts')}</h2>
+      {list.isRefetchError && <Banner tone="warning">{refusal(list.error)}</Banner>}
       {rows.length === 0 ? <EmptyState title={t('emp.contracts.empty')} /> : (
         <ScrollRegion label={t('emp.tab.contracts')}>
           <table className="erp-table erp-emp-table" aria-label={t('emp.tab.contracts')}>
@@ -77,10 +79,11 @@ export function ContractAfterHire({ employmentId, companyId }: { employmentId: s
   const [open, setOpen] = useState(false);
   const may = can(PERMISSION, companyId) && can('hrm.contracts.read', companyId) && writable;
   const list = useContracts(employmentId, may);
-  if (!may || !list.data || list.data.items.length > 0) return null;
+  const none = list.data?.items.length === 0;
+  if (!may || !(none || open)) return null; // an open form stays, also when its contract turns out to be saved
   return (
     <>
-      <Banner tone="info" action={<Button onPress={() => setOpen(true)}>{t('con.hired.open')}</Button>}>{t('con.hired')}</Banner>
+      {none && <Banner tone="info" action={<div><Button onPress={() => setOpen(true)}>{t('con.hired.open')}</Button></div>}>{t('con.hired')}</Banner>}
       {open && <ContractForm employmentId={employmentId} renews={null} first onClose={() => setOpen(false)} />}
     </>
   );
@@ -109,6 +112,10 @@ function ContractForm({ employmentId, renews, first, onClose }: { employmentId: 
   const shownStart = start || (first && !touched ? employment.data?.joiningDate ?? '' : '');
   const change = (id: number, part: Partial<Term>) => setTerms((all) => all.map((x) => (x.id === id ? { ...x, ...part } : x)));
 
+  // An emptied field is not sent, and a renewal then keeps the days of the old contract (R-3004); a role that may not see them is told so without the number.
+  const old = renews?.renewalNoticeDays;
+  const noticeHelp = typeof old === 'number' ? t('con.field.notice.keep', { n: formatInteger(old, numbers) }) : t(renews && old === undefined ? 'con.field.notice.keepOld' : 'con.field.notice.help');
+
   const save = async () => {
     const used = terms.filter((x) => x.name.trim() || x.text.trim());
     const found: Record<string, string> = {};
@@ -127,6 +134,9 @@ function ContractForm({ employmentId, renews, first, onClose }: { employmentId: 
       ...(kept === null ? {} : { terms: Object.fromEntries(used.map((x) => [x.name.trim(), x.text.trim()])) }), ...(renews ? { rowVersion: renews.rowVersion } : {}),
     };
     setPending(true);
+    const rows = () => (client.getQueryData<{ items: ContractRow[] }>(key(employmentId))?.items ?? []);
+    const before = new Set(rows().map((c) => c.id));
+    let lost = false;
     try {
       const saved = await (renews ? contractsApi.renew(renews.id, body) : contractsApi.create(employmentId, body));
       toast.success(`${t('con.saved', { no: isolate(saved.contractNo) })} ${t('con.paper')}`);
@@ -134,10 +144,14 @@ function ContractForm({ employmentId, renews, first, onClose }: { employmentId: 
     } catch (e) {
       const fields = e instanceof ApiProblem ? Object.entries(e.fieldErrors) : [];
       setErrors(Object.fromEntries(fields.map(([k, keys]) => [k, keys.map((x) => server(x) ?? x).join(' ')])));
-      if (fields.length === 0) setFailed(refusal(e));
+      lost = isUnclear(e, server);
+      if (lost) setFailed(t('con.unsure'));
+      else if (fields.length === 0) setFailed(e instanceof ApiProblem && e.key === CANCELLED ? t(CANCELLED) : refusal(e));
       setPending(false);
     }
     await client.invalidateQueries({ queryKey: key(employmentId) });
+    const made = lost && rows().find((c) => !before.has(c.id) && c.startDate === body.startDate);
+    if (made) setFailed(t('con.unsure.found', { no: isolate(made.contractNo) }));
   };
   return (
     <Dialog title={renews ? t('con.renew.title', { no: isolate(renews.contractNo) }) : t('con.new')} isOpen onOpenChange={(open) => { if (!open && !pending) onClose(); }}
@@ -149,7 +163,7 @@ function ContractForm({ employmentId, renews, first, onClose }: { employmentId: 
       {failed && <Banner tone="danger">{failed}</Banner>}
       <IsoDateField label={t('con.field.start')} value={shownStart} onChange={(v) => { setTouched(true); setStart(v); }} isRequired error={errors.startDate ?? null} />
       <IsoDateField label={t('con.field.end')} value={end} onChange={setEnd} error={errors.endDate ?? null} help={t('con.field.end.help')} />
-      <TextField label={t('con.field.notice')} help={t('con.field.notice.help')} inputMode="numeric" maxLength={3} value={notice} onChange={setNotice} error={errors.renewalNoticeDays ?? null} />
+      <TextField label={t('con.field.notice')} help={noticeHelp} inputMode="numeric" maxLength={3} value={notice} onChange={setNotice} error={errors.renewalNoticeDays ?? null} />
       <h3>{t('con.terms')}</h3>
       {kept === null ? <p>{t('con.terms.kept')}</p> : (
         <>

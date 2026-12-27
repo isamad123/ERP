@@ -11,7 +11,7 @@ import { NewPasswordFields, useNewPassword } from '../../pages/sign-in';
 import { usePageTitle } from '../../pages/errors';
 import { useShell } from '../../shell/context';
 import NotificationChoices from './self-notifications';
-import { CONFIDENTIAL, Loaded, useBrowserName, useSelfRefusal, useWhen } from './self-parts';
+import { CONFIDENTIAL, Loaded, useBrowserName, useSelfAnswer, useWhen } from './self-parts';
 import SecondSteps from './self-steps';
 
 const PATH = '/account';
@@ -38,7 +38,7 @@ export default function AccountScreen() {
       <PageHeader title={t('self.acc.title')} description={t('self.acc.description')} />
       {!writable && <Banner tone="info">{t('self.readOnly')}</Banner>}
       {selected ? (
-        <Tabs label={t('self.acc.tabs')} tabs={tabs} selectedKey={selected} onSelectionChange={(id) => { if (id !== selected) void navigate(id === tabs[0]?.id ? PATH : `${PATH}/${id}`); }} />
+        <Tabs label={t('self.acc.title')} tabs={tabs} selectedKey={selected} onSelectionChange={(id) => { if (id !== selected) void navigate(id === tabs[0]?.id ? PATH : `${PATH}/${id}`); }} />
       ) : <EmptyState title={t('self.acc.denied')} />}
     </div>
   );
@@ -47,9 +47,10 @@ export default function AccountScreen() {
 function Password() {
   const { t, server } = useText();
   const { writable } = useShell();
-  const refusal = useSelfRefusal();
+  const { refusal, unclear } = useSelfAnswer();
   const toast = useToast();
   const client = useQueryClient();
+  const [doubt, setDoubt] = useState(false); // a change was sent and no answer came: the new password may be in force already (R-3001)
   const [current, setCurrent] = useState('');
   const form = useNewPassword();
   const [currentError, setCurrentError] = useState<string | null>(null);
@@ -65,12 +66,14 @@ function Password() {
     try {
       await account.changePassword(current, form.password);
       clear();
+      setDoubt(false);
       toast.success(t('self.pw.done'));
       await client.invalidateQueries({ queryKey: KEY });
     } catch (e) {
       // The rules of the new password go to its field, a wrong current one to that field; both are the server's words.
       const keys = e instanceof ApiProblem ? e.errors : [];
-      if (keys.includes(WRONG)) { setCurrent(''); setCurrentError(server(WRONG) ?? refusal(e)); }
+      if (unclear(e)) { clear(); setDoubt(true); await client.invalidateQueries({ queryKey: KEY }); }
+      else if (keys.includes(WRONG)) { setCurrent(''); setCurrentError(`${server(WRONG) ?? refusal(e)} ${t('self.proof.lock')}`); }
       else if (keys.length > 0) form.setServerError(refusal(e));
       else setFailed(refusal(e));
     } finally {
@@ -81,6 +84,7 @@ function Password() {
     <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-password">
       <h2 id="self-password">{t('self.pw.title')}</h2>
       <p className="erp-muted">{t('self.pw.help')}</p>
+      {doubt && <Banner tone="warning">{t('self.pw.unsure')}</Banner>}
       {failed && <Banner tone="danger">{failed}</Banner>}
       <form className="erp-stack erp-self-form" onSubmit={(e) => { void submit(e); }} noValidate>
         <PasswordField label={t('self.pw.current')} autoComplete="current-password" value={current} onChange={setCurrent} isRequired error={currentError} />
@@ -96,7 +100,7 @@ function Places() {
   const { writable } = useShell();
   const when = useWhen();
   const browser = useBrowserName();
-  const refusal = useSelfRefusal();
+  const { refusal } = useSelfAnswer();
   const toast = useToast();
   const client = useQueryClient();
   const sessions = useQuery({ queryKey: [...KEY, 'sessions'], queryFn: ({ signal }) => account.sessions(signal), ...CONFIDENTIAL });
@@ -111,7 +115,7 @@ function Places() {
       await call();
       toast.success(done);
     } catch (e) {
-      setError(refusal(e));
+      setError(refusal(e, t('self.unsure')));
     } finally {
       setBusy(false);
       setEnding(null);
@@ -178,7 +182,7 @@ function Places() {
 function SignIns() {
   const { t } = useText();
   const when = useWhen();
-  const refusal = useSelfRefusal();
+  const { refusal } = useSelfAnswer();
   const list = useInfiniteQuery({
     queryKey: [...KEY, 'sign-ins'], initialPageParam: undefined as string | undefined, ...CONFIDENTIAL,
     queryFn: ({ pageParam, signal }) => account.signIns(pageParam, signal), getNextPageParam: (last) => last.next ?? undefined,

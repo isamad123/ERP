@@ -12,10 +12,15 @@ export interface SentRequest {
   questions: Question[];
 }
 export interface Question { taskId: string; askedBy: string | null; askedAt: string; question: string | null }
-export interface SentDetail { request: { id: string; status: string; title: Names; link: string; startedAt: string; requesterUserId: string }; history: HistoryEntry[] }
+export interface SentDetail {
+  request: { id: string; status: string; title: Names; link: string; startedAt: string; requesterUserId: string };
+  tasks: { stepKey: string; stepName: Names; status: string; dueAt: string | null }[]; history: HistoryEntry[];
+}
 
 export const sentRequests = {
   list: (status: string | undefined, signal?: AbortSignal) => requestJson<SentRequest[]>('GET', `/api/wf/my-requests${status ? `?status=${status}` : ''}`, { signal }),
+  /** The requests with a question that waits, however old they are (R-3008). */
+  asked: (signal?: AbortSignal) => requestJson<SentRequest[]>('GET', '/api/wf/my-requests?openQuestion=true', { signal }),
   detail: (id: string, signal?: AbortSignal) => requestJson<SentDetail>('GET', `/api/wf/instances/${enc(id)}`, { signal }),
   answer: (id: string, answer: string) => requestJson<unknown>('POST', `/api/wf/instances/${enc(id)}/answer`, { body: { answer } }),
 };
@@ -58,7 +63,7 @@ export interface JobRow {
   id: string; title: string; location: Names | null; department: Names | null; employmentType: string | null; language: string | null; publishedAt: string | null; closesAt: string | null; applied: boolean; applicationId: string | null;
 }
 export interface JobQuestion { id: string; kind: string; required: boolean; text: Names; options: { code: string; label: Names }[] | null }
-export interface JobDetail extends JobRow { description: string; noticeVersion: string | null; questions: JobQuestion[] }
+export interface JobDetail extends JobRow { description: string; noticeVersion: string | null; notice: Names | null; questions: JobQuestion[] }
 export type JobAnswer = string | boolean;
 export interface OwnApplication { id: string; postingId: string; postingTitle: string; status: string; submittedAt: string; withdrawnAt: string | null }
 const HR = '/api/hrm/me';

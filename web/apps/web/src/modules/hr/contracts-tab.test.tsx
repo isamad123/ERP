@@ -1,10 +1,11 @@
-// Entering and renewing a contract (slice S1.95 item 2; FR-HRM-EMP-09, FR-XM-05; R-2903, R-2904): what is offered, what is sent, the server's refusals at their field, terms that may not be seen, the word after a hire, Urdu.
+// Entering and renewing a contract (slice S1.95 item 2; FR-HRM-EMP-09, FR-XM-05; R-2903, R-2904, R-3000, R-3001, R-3003, R-3004): what is offered, what is sent, the server's refusals at their field, terms that may not be seen, the word after a hire, Urdu.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { loadLocale } from '@erp/i18n';
-import { COMPANY, json, posts, problem, serve, shell, show } from '../hrm/expense-test-kit';
+import { setWriteConfirmation } from '../../api/client';
+import { COMPANY, json, lost, posts, problem, serve, shell, show } from '../hrm/expense-test-kit';
 import ContractsTab, { ContractAfterHire } from './contracts-tab';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -76,6 +77,44 @@ describe('FR-HRM-EMP-09 contracts of an employee', () => {
     await user.click(screen.getByRole('button', { name: 'Save the contract' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/The employment ends before this contract would/);
     expect((screen.getByRole('textbox', { name: 'What was agreed' }) as HTMLInputElement).value).toBe('40 a week');
+  });
+
+  it('R-3000 R-3001 keeps the form when the connection fails for the contract and for the list, and says when the contract is in the list after all', async () => {
+    let state: 'up' | 'down' | 'saved' = 'up';
+    for (const [after, found, element] of [['down', false, <ContractsTab key="t" employmentId="e1" companyId={COMPANY} />], ['saved', true, <ContractsTab key="t" employmentId="e1" companyId={COMPANY} />], ['saved', true, <ContractAfterHire key="h" employmentId="e1" companyId={COMPANY} />]] as const) {
+      state = 'up';
+      serve((method, url) => {
+        if (method === 'POST') { state = after; return lost(); }
+        if (state === 'down') return lost();
+        return json(url.startsWith('/api/hrm/contracts') ? { items: state === 'saved' ? [contract('7', { startDate: '2026-02-15' })] : [], next: null } : { id: 'e1', companyId: COMPANY, personId: 'p1', joiningDate: '2026-02-15', status: 'active' });
+      });
+      show(element, shell(RIGHTS));
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: /^Enter (a|the) contract$/ }));
+      const dialog = screen.getByRole('dialog', { name: 'Enter a contract' });
+      await waitFor(() => expect(within(dialog).getByRole('group', { name: /^First day/ }).textContent).toMatch(/15.*2026/));
+      await user.click(within(dialog).getByRole('button', { name: 'Add a point' }));
+      await user.type(within(dialog).getByRole('textbox', { name: 'Point' }), 'Hours');
+      await user.click(within(dialog).getByRole('button', { name: 'Save the contract' }));
+      await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toMatch(found ? /contract .CON-7. with this first day is in the list now/ : /not known whether the contract was saved/));
+      expect((within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Point' }) as HTMLInputElement).value).toBe('Hours');
+      cleanup();
+    }
+  });
+
+  it('R-3004 says what an emptied reminder means for a renewal, and R-3003 that nothing was saved when the person said no', async () => {
+    answer([contract('1')]);
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Renew the contract/ }));
+    expect(screen.getByText('Leave it empty to keep the 45 days of the old contract.')).toBeTruthy();
+    setWriteConfirmation(() => Promise.resolve(false));
+    try {
+      await user.click(screen.getByRole('button', { name: 'Save the contract' }));
+      expect((await screen.findByRole('alert')).textContent).toMatch(/you chose not to change production/);
+    } finally {
+      setWriteConfirmation(null);
+    }
   });
 
   it('R-2903 keeps terms a role may not see: they are neither shown as empty nor sent', async () => {

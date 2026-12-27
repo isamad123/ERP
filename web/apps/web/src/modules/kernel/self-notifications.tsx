@@ -5,7 +5,7 @@ import { Banner, Button, SwitchField, TextField, useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { notificationChoices, type Preferences } from '../../api/self';
 import { useShell } from '../../shell/context';
-import { Loaded, useSelfRefusal } from './self-parts';
+import { Loaded, useSelfAnswer } from './self-parts';
 
 const KEY = ['ntf', 'preferences'] as const;
 const NAMED = ['approvals', 'my_requests', 'documents', 'system'];
@@ -13,14 +13,15 @@ const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
 const full = (time: string) => time.trim().padStart(5, '0');
 
 export default function NotificationChoices() {
-  const query = useQuery({ queryKey: KEY, queryFn: ({ signal }) => notificationChoices.read(signal), refetchOnMount: 'always' });
-  return <Loaded query={query}>{(data) => <Choices key={JSON.stringify(data)} saved={data} />}</Loaded>;
+  // Nothing is kept once the page is left, so the switches always start from what the server says now; what the person changed stays while they are on the page (R-3000).
+  const query = useQuery({ queryKey: KEY, queryFn: ({ signal }) => notificationChoices.read(signal), gcTime: 0 });
+  return <Loaded query={query}>{(data) => <Choices saved={data} />}</Loaded>;
 }
 
 function Choices({ saved }: { saved: Preferences }) {
   const { t } = useText();
   const { can, writable } = useShell();
-  const refusal = useSelfRefusal();
+  const { refusal, unclear } = useSelfAnswer();
   const toast = useToast();
   const client = useQueryClient();
   const mail = saved.preferences.filter((p) => p.channel === 'email');
@@ -41,10 +42,13 @@ function Choices({ saved }: { saved: Preferences }) {
       const changed = mail.filter((p) => on.get(p.eventGroup) !== p.enabled).map((p) => ({ eventGroup: p.eventGroup, channel: 'email', enabled: on.get(p.eventGroup) === true }));
       // Hours that are switched off and half typed are not sent; the ones saved before stay.
       const hours = quiet.enabled ? { enabled: true, from: full(quiet.from), to: full(quiet.to) } : { ...saved.quietHours, enabled: false };
-      client.setQueryData(KEY, await notificationChoices.save({ preferences: changed, quietHours: hours }));
+      const now = await notificationChoices.save({ preferences: changed, quietHours: hours });
+      client.setQueryData(KEY, now);
+      setQuiet(now.quietHours);
       toast.success(t('self.ntf.saved'));
     } catch (e) {
-      setFailed(refusal(e));
+      setFailed(refusal(e, t('self.unsure')));
+      if (unclear(e)) await client.invalidateQueries({ queryKey: KEY });
     } finally {
       setPending(false);
     }

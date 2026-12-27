@@ -42,7 +42,7 @@ export default function ProfileScreen() {
   useDocumentTitle(t('emp.profile.title'));
   if (!can('hrm.employments.read')) return <div className="erp-page"><PageHeader title={t('emp.profile.title')} /><EmptyState title={t('emp.denied')} /></div>;
   if (employment.isPending) return <div className="erp-page"><PageHeader title={t('emp.profile.title')} /><Skeleton lines={6} /></div>;
-  if (employment.isError) {
+  if (employment.data === undefined) { // a later reading that fails takes nothing off the page: a form may be open on it (S1.95, R-3000)
     const gone = employment.error instanceof ApiProblem && (employment.error.status === 404 || employment.error.status === 403);
     return <div className="erp-page"><PageHeader title={t('emp.profile.title')} breadcrumbs={[{ label: t('emp.title'), href: EMPLOYEES_PATH }]} />{gone ? <EmptyState title={t('emp.profile.gone')}>{t('emp.profile.gone.body')}</EmptyState> : <ErrorPanel title={t('emp.error.load')} message={refusal(employment.error)} />}</div>;
   }
@@ -85,10 +85,12 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     ...profileTabs().map((x) => ({ id: x.id, permission: x.permission, title: x.title(), content: x.render({ employmentId, personId, companyId }) })),
   ].filter((e) => here(e.permission));
   const selected = entries.some((e) => e.id === tab) ? tab : entries[0]?.id;
+  const closed = tab === params.get('tab') && selected !== undefined && selected !== tab; // a notice led to a tab this person may not read (S1.95, R-3007)
   return (
     <div className="erp-page erp-emp-profile">
       <Header employmentId={employmentId} personId={personId} asOf={asOf} />
       {params.has('hired') && <ContractAfterHire employmentId={employmentId} companyId={companyId} />}
+      {closed && <Banner tone="info">{t('emp.profile.tabClosed')}</Banner>}
       <AsOfBar asOf={asOf} today={today} onChange={setAsOf} />
       {entries.length === 0 ? <EmptyState title={t('emp.profile.nothing')} /> : (
         <Tabs label={t('emp.profile.tabs')} tabs={entries.map(({ id, title, content }) => ({ id, title, content }))} {...(selected ? { selectedKey: selected } : {})} onSelectionChange={setTab} />

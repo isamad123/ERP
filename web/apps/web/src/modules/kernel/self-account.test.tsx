@@ -1,4 +1,4 @@
-// My account (slice S1.95 items 3 and 4; FR-ADM-USR-10, FR-KRN-IAM-01, -02, -04, FR-KRN-AUD-02, FR-KRN-NTF-04; R-2906 to R-2909, R-2911): what is sent, the server's refusals at their field, that no secret stays anywhere,
+// My account (slice S1.95 items 3 and 4; FR-ADM-USR-10, FR-KRN-IAM-01, -02, -04, FR-KRN-AUD-02, FR-KRN-NTF-04; R-2906 to R-2909, R-2911, R-3000, R-3001, R-3005, R-3006, R-3010): what is sent, the server's refusals at their field, that no secret stays anywhere,
 // the last second step, this session, sign-ins page by page, the choices for e-mail and quiet hours.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { QueryClient } from '@tanstack/react-query';
 import { Route, Routes } from 'react-router';
-import { json, posts, problem, sent, serve, shell, show } from '../hrm/expense-test-kit';
+import { json, lost, posts, problem, sent, serve, shell, show } from '../hrm/expense-test-kit';
 import AccountScreen from './self-account';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -57,15 +57,37 @@ describe('FR-ADM-USR-10 FR-KRN-IAM-01 change the password', () => {
     expect(posts()).toHaveLength(0);
     await type(user, /^Repeat the new password/, 'New-Secret-22');
     await user.click(save);
-    expect(await screen.findByText('Your current password is not correct.')).toBeTruthy();
+    expect(await screen.findByText('Your current password is not correct. Several wrong tries lock your account for a while.')).toBeTruthy(); // R-3005
     expect((screen.getByLabelText(/^Current password/) as HTMLInputElement).value).toBe('');
     await type(user, /^Current password/, 'Old-Secret-1');
     await user.click(save);
     expect(await screen.findByText(/The password is too short\. Use a mix/)).toBeTruthy();
     await user.click(save);
-    expect(await screen.findByText('Your password was changed. You are signed out everywhere else.')).toBeTruthy();
+    expect(await screen.findByText('Your password was changed. Everywhere else you are signed out within five minutes.')).toBeTruthy();
     expect(posts().at(-1)).toMatchObject({ url: '/api/iam/me/password', body: { currentPassword: 'Old-Secret-1', newPassword: 'New-Secret-22' } });
     forgotten('Old-Secret-1', 'New-Secret-22');
+  });
+
+  it('R-3001 says that the change may have been made when no answer came, keeps saying so while the old password is refused, and forgets both', async () => {
+    let turn = 0;
+    answer((_m, url) => (!url.endsWith('/password') ? undefined : [lost, () => problem('errors.auth.invalid_request', 400, ['errors.password.current_wrong']), () => new Response(null, { status: 204 })][turn++]!()));
+    open();
+    const user = userEvent.setup();
+    const change = async (current: string) => {
+      await type(user, /^Current password/, current);
+      await type(user, /^New password/, 'New-Secret-22');
+      await type(user, /^Repeat the new password/, 'New-Secret-22');
+      await user.click(screen.getByRole('button', { name: 'Change the password' }));
+    };
+    await change('Old-Secret-1');
+    expect(await screen.findByText(/not known whether your password was changed\. Try the new password/)).toBeTruthy();
+    expect(screen.queryByText(/cannot be reached|did not work/)).toBeNull();
+    forgotten('Old-Secret-1', 'New-Secret-22');
+    await change('Old-Secret-1');
+    expect(await screen.findByText(/Your current password is not correct/)).toBeTruthy();
+    expect(screen.getByText(/not known whether your password was changed/)).toBeTruthy();
+    await change('New-Secret-22');
+    await waitFor(() => expect(screen.queryByText(/not known whether your password was changed/)).toBeNull());
   });
 });
 
@@ -147,6 +169,86 @@ describe('FR-KRN-IAM-02 my second step', () => {
   });
 });
 
+describe('R-3001 a second step whose answer was lost', () => {
+  const begin = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: 'Add a second step' }));
+    const password = within(screen.getByRole('dialog')).getByLabelText(/^Current password/) as HTMLInputElement;
+    const next = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement;
+    expect([next.type, next.form === password.form]).toEqual(['submit', true]); // R-3006: Enter in a field presses it (seen in the browser scenario)
+    await user.type(password, 'Old-Secret-1');
+    await user.click(next);
+    await user.type(await screen.findByLabelText(/^Code shown in the app/), '123456');
+    await user.click(screen.getByRole('button', { name: 'Finish set-up' }));
+  };
+  /** The server switches the step on and its answer is lost; `down` says how many calls after it fail as well. */
+  const server = (steps: () => unknown[], down: { calls: number }) => {
+    let on = false;
+    answer((method, url) => {
+      if (method === 'POST' && url.endsWith('/confirm')) { if (on) return problem('errors.auth.invalid_request', 400, ['errors.mfa.code_invalid']); on = true; return lost(); }
+      if (method === 'POST' && url.endsWith('/recovery-codes')) return json({ recoveryCodes: ['DDDD-4444'] });
+      if (method === 'POST') return json({ deviceId: 'd1', otpAuthUri: 'otpauth://x', secret: 'KEYKEYKEY', kind: 'totp' });
+      if (!url.endsWith('/mfa-devices')) return undefined;
+      return on && down.calls-- > 0 ? lost() : json(on ? steps() : []);
+    });
+  };
+
+  it('is said to be in use, and new recovery codes are offered at once', async () => {
+    server(() => [step('d1')], { calls: 0 });
+    open();
+    const user = userEvent.setup();
+    await begin(user);
+    const dialog = await screen.findByRole('dialog', { name: 'Make new recovery codes?' });
+    expect(within(dialog).getByText(/in use, but its recovery codes did not reach this page/)).toBeTruthy();
+    await accessible();
+    await user.type(within(dialog).getByLabelText(/^Current password/), 'Old-Secret-1');
+    await user.click(within(dialog).getByRole('button', { name: 'Make new codes' }));
+    expect(await screen.findByText('DDDD-4444')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'I have saved these codes' }));
+    await waitFor(() => expect(screen.queryByText(/did not reach this page/)).toBeNull());
+    forgotten('KEYKEYKEY', '123456', 'DDDD-4444', 'Old-Secret-1');
+  });
+
+  it('is found out later when the list could not be read either: by trying again, or after the dialog was closed', async () => {
+    server(() => [step('d1')], { calls: 1 });
+    open();
+    const user = userEvent.setup();
+    await begin(user);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not known whether this was done/);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    const said = await screen.findByText(/in use, but its recovery codes did not reach this page/);
+    await user.click(within(said.closest('.erp-banner') as HTMLElement).getByRole('button', { name: 'Make new codes' }));
+    expect(screen.getByRole('dialog', { name: 'Make new recovery codes?' })).toBeTruthy();
+    cleanup();
+    server(() => [step('d1')], { calls: 1 });
+    open();
+    await begin(user);
+    await screen.findByRole('alert');
+    await user.type(screen.getByLabelText(/^Code shown in the app/), '222333');
+    await user.click(screen.getByRole('button', { name: 'Finish set-up' })); // the server says "wrong code" now, because the step is in use
+    expect(await screen.findByRole('dialog', { name: 'Make new recovery codes?' })).toBeTruthy();
+  });
+
+  it('says that the old recovery codes may be void when new ones got lost, and that a step is removed when it is', async () => {
+    let on = true;
+    answer((method, url) => {
+      if (method === 'POST') { if (url.endsWith('/remove')) on = false; return lost(); }
+      return url.endsWith('/mfa-devices') ? json(on ? [step('d1')] : []) : undefined;
+    });
+    open();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'New recovery codes' }));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText(/^Current password/), 'Old-Secret-1{Enter}');
+    expect(await within(screen.getByRole('dialog')).findByText(/The old ones may no longer work\. Make new ones\./)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText(/The old ones may no longer work/)).toBeTruthy(); // still said when the dialog is closed
+    await user.click(screen.getByRole('button', { name: 'Remove My phone' }));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText(/^Current password/), 'Old-Secret-1{Enter}');
+    expect(await screen.findByText('Removed.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText(/You sign in with your password alone/)).toBeTruthy();
+  });
+});
+
 describe('FR-KRN-IAM-04 where I am signed in', () => {
   it('names this session and ends another one after a question; forgets a browser', async () => {
     answer((method) => (method === 'DELETE' ? new Response(null, { status: 204 }) : undefined));
@@ -160,10 +262,22 @@ describe('FR-KRN-IAM-04 where I am signed in', () => {
     await user.click(within(rows[1]!).getByRole('button'));
     expect(sent.some((c) => c.method === 'DELETE')).toBe(false);
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End' }));
-    expect(await screen.findByText('The session was ended.')).toBeTruthy();
+    expect(await screen.findByText('The session was ended. It is signed out within five minutes.')).toBeTruthy();
     await user.click(await screen.findByRole('button', { name: 'Forget Chrome' }));
     expect(await screen.findByText(/The browser was forgotten/)).toBeTruthy();
     expect(sent.filter((c) => c.method === 'DELETE').map((c) => c.url)).toEqual(['/api/iam/me/sessions/s2', '/api/iam/me/trusted-devices/b1']);
+  });
+
+  it('R-3000 R-3001 keeps the list when a session\'s end got no answer and the list cannot be read either', async () => {
+    let down = false;
+    answer((method) => { if (method === 'DELETE') down = true; return down ? lost() : undefined; });
+    open('/account/places');
+    const user = userEvent.setup();
+    await user.click(within((await within(await screen.findByRole('list', { name: 'Signed in now' })).findAllByRole('listitem'))[1]!).getByRole('button'));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not known whether this was done/);
+    expect((await screen.findAllByText(/could not be read again/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('list', { name: 'Signed in now' })).toBeTruthy();
   });
 
   it('is not kept once the page is left (R-2906)', async () => {
@@ -212,6 +326,22 @@ describe('FR-KRN-NTF-04 FR-HRM-NTF-04 what comes by e-mail', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Your choices were saved.')).toBeTruthy();
     expect(saved).toEqual({ preferences: [{ eventGroup: 'approvals', channel: 'email', enabled: false }], quietHours: { enabled: true, from: '09:30', to: '07:00' } });
+    expect((screen.getByRole('switch', { name: 'By e-mail: Approvals' }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('R-3000 R-3001 keeps the choices when saving got no answer', async () => {
+    let down = false;
+    answer((method) => { if (method === 'PUT') down = true; return down ? lost() : undefined; });
+    open('/account/notifications');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('switch', { name: 'By e-mail: Approvals' }));
+    await user.click(screen.getByRole('switch', { name: /Hold e-mails back/ }));
+    await user.clear(screen.getByRole('textbox', { name: /^From/ }));
+    await user.type(screen.getByRole('textbox', { name: /^From/ }), '20:15');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not known whether this was done/);
+    await screen.findByText(/could not be read again/);
+    expect((screen.getByRole('textbox', { name: /^From/ }) as HTMLInputElement).value).toBe('20:15');
     expect((screen.getByRole('switch', { name: 'By e-mail: Approvals' }) as HTMLInputElement).checked).toBe(false);
   });
 

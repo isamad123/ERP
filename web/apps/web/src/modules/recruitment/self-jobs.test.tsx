@@ -1,19 +1,20 @@
-// Internal jobs for employees (slice S1.95 item 5; FR-HRM-REC-15; R-2910): the list, one job, the application with every kind of question, refusals at their question and those about something not on the page, no privacy
-// notice, the own applications and withdrawing, closed jobs, rights, Urdu.
+// Internal jobs for employees (slice S1.95 item 5; FR-HRM-REC-15; R-2910, R-3000 to R-3003, R-3009): the list, one job, the application with every kind of question, refusals at their question and those about something not on the page, no privacy
+// notice, another notice meanwhile, a lost answer, a job that closed or was applied for meanwhile, the own applications and withdrawing, closed jobs, rights, Urdu.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { loadLocale } from '@erp/i18n';
+import { setWriteConfirmation } from '../../api/client';
 import type { JobDetail } from '../../api/self';
-import { json, posts, problem, serve, shell, showRouted } from '../hrm/expense-test-kit';
+import { json, lost, posts, problem, serve, shell, showRouted } from '../hrm/expense-test-kit';
 import InternalJobsScreen from './self-jobs';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const row = { id: 'j1', title: 'Senior buyer', location: { en: 'Lahore', ur: 'لاہور' }, department: { en: 'Buying' }, employmentType: 'permanent', language: 'en', publishedAt: '2026-12-01T06:00:00Z', closesAt: '2026-12-31T06:00:00Z', applied: false, applicationId: null };
 const q = (id: string, kind: string, required: boolean, en: string) => ({ id, kind, required, text: { en, ur: `${en} (ur)` }, options: kind === 'choice' ? [{ code: 'day', label: { en: 'Day shift' } }] : null });
-const job = (extra: Partial<JobDetail> = {}): JobDetail => ({ ...row, description: '<p>Buys <strong>steel</strong></p><script>alert(1)</script>', noticeVersion: 'v3', questions: [q('q1', 'text', true, 'Why you?'), q('q2', 'number', false, 'Years'), q('q3', 'yes_no', true, 'Can travel?'), q('q4', 'choice', false, 'Shift')], ...extra });
+const job = (extra: Partial<JobDetail> = {}): JobDetail => ({ ...row, description: '<p>Buys <strong>steel</strong></p><script>alert(1)</script>', noticeVersion: 'v3', notice: { en: 'We keep your details for one year.', ur: 'ہم آپ کی تفصیلات ایک سال رکھتے ہیں۔' }, questions: [q('q1', 'text', true, 'Why you?'), q('q2', 'number', false, 'Years'), q('q3', 'yes_no', true, 'Can travel?'), q('q4', 'choice', false, 'Shift')], ...extra });
 const mine = { items: [{ id: 'a1', postingId: 'j1', postingTitle: 'Senior buyer', status: 'active', submittedAt: '2026-12-20T06:00:00Z', withdrawnAt: null }, { id: 'a2', postingId: 'j2', postingTitle: 'Clerk', status: 'rejected', submittedAt: '2026-11-20T06:00:00Z', withdrawnAt: null }] };
 const RIGHTS = ['hrm.internal_jobs.read', 'hrm.internal_jobs.apply'];
 const open = (path = '/me/internal-jobs', rights = RIGHTS, locale: 'en' | 'ur' = 'en', writable = true) => showRouted('/me/internal-jobs/*', <InternalJobsScreen />, shell(rights, writable), path, locale);
@@ -41,6 +42,8 @@ describe('FR-HRM-REC-15 internal jobs on the web', () => {
     answer();
     const router = open('/me/internal-jobs/j1');
     const user = userEvent.setup();
+    expect(await screen.findByText('We keep your details for one year.')).toBeTruthy(); // R-3002: the person can read what they agree to
+    expect(screen.getByRole('textbox', { name: /Years/ }).getAttribute('inputmode')).toBe('decimal'); // R-3009
     await user.click(await screen.findByRole('button', { name: 'Send my application' }));
     expect(screen.getAllByText('This question needs an answer.')).toHaveLength(2);
     expect(screen.getByText('You must agree to apply.')).toBeTruthy();
@@ -81,7 +84,7 @@ describe('FR-HRM-REC-15 internal jobs on the web', () => {
   });
 
   it('has no form without a privacy notice, after an application, without the right or under a read-only licence', async () => {
-    const cases: [JobDetail, string[], boolean, RegExp][] = [[job({ noticeVersion: null }), RIGHTS, true, /has not published its privacy notice/], [job({ applied: true, applicationId: 'a1' }), RIGHTS, true, /You applied for this job/],
+    const cases: [JobDetail, string[], boolean, RegExp][] = [[job({ noticeVersion: null, notice: null }), RIGHTS, true, /has not published its privacy notice/], [job({ applied: true, applicationId: 'a1' }), RIGHTS, true, /You applied for this job/],
       [job(), ['hrm.internal_jobs.read'], true, /steel/], [job(), RIGHTS, false, /steel/]];
     for (const [detail, rights, writable, says] of cases) {
       answer(detail);
@@ -89,6 +92,85 @@ describe('FR-HRM-REC-15 internal jobs on the web', () => {
       expect(await screen.findByText(says)).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Send my application' })).toBeNull();
       cleanup();
+    }
+  });
+
+  const one = [q('q1', 'text', true, 'Why you?')];
+  const fill = async () => {
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole('textbox', { name: /Why you/ }), 'Steel');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Send my application' }));
+    return user;
+  };
+  const why = () => (screen.queryByRole('textbox', { name: /Why you/ }) as HTMLTextAreaElement | null)?.value;
+
+  it('R-3002 takes the tick away when the notice changes, with the refusal kept, and sends the new version only after a new tick', async () => {
+    const newer = { noticeVersion: 'v4', notice: { en: 'We keep your details for ten years.' } };
+    let turn = 0;
+    serve((method, url) => (method === 'POST' ? (turn++ === 0 ? problem('errors.hrm.internal.notice_version', 409) : json({ id: 'a1' }, 201)) : json(url.includes('/internal-applications') ? mine : url.includes('/internal-jobs/') ? job({ questions: one, ...(turn > 0 ? newer : {}) }) : { total: 0, page: 1, pageSize: 25, items: [] })));
+    open('/me/internal-jobs/j1');
+    const user = await fill();
+    expect(await screen.findByText('We keep your details for ten years.')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toMatch(/The privacy notice has changed, so your application was not sent/);
+    const tick = screen.getByRole('checkbox', { name: /privacy notice .v4/ }) as HTMLInputElement;
+    expect(tick.checked).toBe(false);
+    expect(why()).toBe('Steel');
+    await accessible();
+    await user.click(screen.getByRole('button', { name: 'Send my application' }));
+    expect(screen.getByText('You must agree to apply.')).toBeTruthy();
+    expect(posts()).toHaveLength(1);
+    await user.click(tick);
+    await user.click(screen.getByRole('button', { name: 'Send my application' }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts().map((p) => (p.body as { noticeVersion: string }).noticeVersion)).toEqual(['v3', 'v4']);
+  });
+
+  it('R-3000 R-3001 keeps the answers when the connection fails for the application and for the reading after it; an application that arrived is said to be there', async () => {
+    let state: 'up' | 'down' | 'arrived' = 'up';
+    serve((method) => { if (method === 'POST') state = 'down'; return state === 'down' ? lost() : json(job({ questions: one, applied: state === 'arrived' })); });
+    open('/me/internal-jobs/j1');
+    const user = await fill();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not known whether this was done/);
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(why()).toBe('Steel');
+    state = 'arrived';
+    await user.click(again);
+    expect(await screen.findByText('You applied for this job.')).toBeTruthy();
+    await waitFor(() => expect(why()).toBeUndefined());
+  });
+
+  it('R-3000 keeps the answers and the refusal when the job closed or was applied for elsewhere meanwhile, until the person closes them', async () => {
+    for (const [refused, after, says] of [[() => problem('errors.data.not_found', 404), () => problem('errors.data.not_found', 404), 'This job is not open'],
+      [() => problem('errors.hrm.internal.already_applied', 409), () => json(job({ questions: one, applied: true })), 'You applied for this job.']] as const) {
+      let turn = 0;
+      serve((method) => (method === 'POST' ? (turn++, refused()) : turn > 0 ? after() : json(job({ questions: one }))));
+      open('/me/internal-jobs/j1');
+      const user = await fill();
+      expect(await screen.findByText(says)).toBeTruthy();
+      expect(screen.getByRole('alert').textContent).toBeTruthy();
+      expect(why()).toBe('Steel');
+      expect(screen.queryByRole('button', { name: 'Send my application' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      expect(why()).toBeUndefined();
+      cleanup();
+    }
+  });
+
+  it('R-3003 does not say that a job is closed when it only could not be read, nor that the connection failed when the person said no', async () => {
+    serve(() => lost());
+    open('/me/internal-jobs/j1');
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByText('This job is not open')).toBeNull();
+    cleanup();
+    setWriteConfirmation(() => Promise.resolve(false));
+    try {
+      answer(job({ questions: one }));
+      open('/me/internal-jobs/j1');
+      await fill();
+      expect((await screen.findByRole('alert')).textContent).toMatch(/you chose not to change production/);
+    } finally {
+      setWriteConfirmation(null);
     }
   });
 
