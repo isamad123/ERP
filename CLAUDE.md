@@ -21,7 +21,7 @@ section 14 as amended by D-47) → module specification → slice file → code.
 higher one is a defect in the lower one: stop and report it.
 
 ## Before you write any code
-1. Confirm the slice cites requirement IDs whose `release` in `docs/registers/requirements.csv` is the release being built (1.0 first). Build nothing marked Later or Not planned.
+1. Confirm the slice cites requirement IDs whose `release` in `docs/registers/requirements.csv` is the release being built (1.0 first). Build nothing marked 1.3 or Not planned: **Release 1.3 is the name of everything that was marked "Later" and is not part of Release 1 (R-2503)**.
 2. The approved slice file is the plan: start from it without a separate plan-mode wait (CR-082). If the slice file has no
    approved Build section, use plan mode and wait for approval.
 3. If the specification is silent, ambiguous or contradictory, STOP and ask. Never invent a business rule.
