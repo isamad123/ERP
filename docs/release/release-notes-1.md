@@ -29,10 +29,11 @@ An HR and payroll system for companies in Pakistan, in English and Urdu, on the 
 
 What a customer will notice first (the full list is `release-1-missing.md`):
 - **Somebody hired, or put into a pay group, after a month was locked is not paid for that month by itself** (R-2421). Payroll names the person and the month in every run, and HR pays it with a one-time input. Paying it automatically waits for the payroll and tax professional (S1.88).
-- No web screens yet for booking desks or lockers and for uniforms and consumables, nor for the security overview and alerts. A report schedule can be seen on a page but not made there.
+- **Works, but has no page until Release 1.3** (R-2308; a programmer can use it through the programming interface): sending events to other programs, record types of your own, printers and the print queue, sending and signing documents, status models, trying out approval routes, policies and location rules, booking desks or lockers, uniforms and consumables, importing assets, extra reporting lines between units, reversing one journal entry, a page behind the QR code of an ID card.
+- No page yet for the security overview and alerts (being built, S1.95 to S1.98). A report schedule can be seen on a page but not made there.
 - No page shows payroll and finance each month whether the totals agree (payslips, bank file, journal, loans, tax). The product owner left it out of Release 1 for now (R-2641); the payroll reports, the bank file and the journal file hold the figures to compare.
-- No iPhone app, no Arabic, no SMS, no direct link to banks or tax offices.
-- **Left for a later release by the product owner** (R-2305): asking to swap a shift, street addresses for positions, an assistant in the phone app and written summaries by it, a check that the phone app is the genuine one, sign-in through the company's identity provider, WhatsApp.
+- No iPhone app (1.3), no Arabic, no SMS, no direct link to banks or tax offices.
+- **Not in Release 1, marked for Release 1.3 without a date** (R-2305, R-2503): expense claims and loan requests from the phone, accounts in other systems made by themselves, union records, links to learning platforms, a skills list, government hiring and confidential reports, asking to swap a shift, street addresses for positions, an assistant in the phone app and written summaries by it, a check that the phone app is the genuine one, sign-in through the company's identity provider, WhatsApp.
 - Pay in another currency cannot be calculated when it counts for tax or contributions (the person is stopped, never guessed).
 - Wrong sign-ins are limited per account and per network address (60 a minute, R-1801). While somebody behind an address goes on failing on purpose, a **new** phone or browser there has to wait; one the person has used before gets in (R-2321).
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
