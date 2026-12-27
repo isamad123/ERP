@@ -148,5 +148,16 @@
   "ck.action.check_in": "A check-in with your manager or buddy",
   "ck.tpl.form.action": "What the person does",
   "ck.tpl.form.actionNone": "Nothing in particular",
-  "ck.tpl.form.actionRef": "Code of the form, paper type or policy"
+  "ck.tpl.form.actionRef": "Code of the form, paper type or policy",
+  "ck.buddy.title": "Buddy of this person",
+  "ck.buddy.none": "No buddy has been given.",
+  "ck.buddy.denied": "You may not see the buddy of this person.",
+  "ck.buddy.since": "since {date}",
+  "ck.buddy.until": "until {date}",
+  "ck.buddy.person": "Buddy",
+  "ck.buddy.assign": "Give as buddy",
+  "ck.buddy.assigned": "The buddy was given.",
+  "ck.buddy.reason": "Why it ends (optional)",
+  "ck.buddy.end": "End this buddy",
+  "ck.buddy.ended": "The buddy was ended."
 }

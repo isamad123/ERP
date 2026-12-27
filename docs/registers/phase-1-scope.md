@@ -3,6 +3,7 @@
 ## Release split (D-48, D-49 and scope reductions of 15 November 2026)
 
 The `release` column in `requirements.csv` is authoritative. Status: **approved by the product owner on 15 November 2026** (D-34).
+The table shows that day. Since then 1.0, 1.1 and 1.2 are one Release 1 (R-1990), and what is called "Later" below is Release 1.3 (R-2503).
 
 | Source | 1.0 | 1.1 | Later | Not planned |
 | --- | --- | --- | --- | --- |

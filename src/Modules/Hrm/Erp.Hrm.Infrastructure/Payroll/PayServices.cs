@@ -130,6 +130,7 @@ public static class PayServices
         services.AddScoped<ILoanReportService, LoanReportService>();
         services.AddScoped<IPayReadinessCheck, LoansUpdatedCheck>(); // the readiness item loans_updated
         services.AddScoped<IWorkflowOutcomeHandler, LoanApplicationHandler>();
+        services.AddPayRequestAmounts(); // S1.93: who reads the amounts of a request besides its approver
         services.AddScoped<ILoanChangeService, LoanChangeService>(); // S1.75c loan changes: the employee's request and HR's hold, release and move
         services.AddScoped<IWorkflowOutcomeHandler, LoanChangeHandler>();
         services.AddScoped<ILoanTransferService, LoanTransfer.LoanTransferService>(); // S1.75b (FR-XM-30): a loan moves with its borrower to another company

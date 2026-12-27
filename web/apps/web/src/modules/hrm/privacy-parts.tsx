@@ -112,7 +112,7 @@ export function PlanTable({ items, label }: { items: PlanItem[]; label: string }
       {rows.map((i) => (
         <tr key={i.category}>
           <th scope="row">{f.category(i.category)}</th>
-          <td>{UNCOUNTED.includes(i.category) ? t('prv.uncounted') : f.count(i.records)}</td>
+          <td>{i.records === null || UNCOUNTED.includes(i.category) ? t('prv.uncounted') : f.count(i.records)}</td>
           <td><StatusChip status={CHIP[i.outcome] ?? 'info'} label={t(fateOf(i))} /></td>
           <td>
             {f.why(i) && <div>{f.why(i)}</div>}
@@ -144,7 +144,7 @@ export function StoredPlan({ subjects }: { subjects: PlannedSubject[] }) {
   if (one?.holdings) {
     return (
       <Facts label={t('prv.plan.copy')} head={[t('prv.col.data'), t('prv.col.records')]}>
-        {one.holdings.filter((h) => !UNCOUNTED.includes(h.category)).map((h) => <tr key={h.category}><th scope="row">{f.category(h.category)}</th><td>{f.count(h.records)}</td></tr>)}
+        {one.holdings.filter((h) => !UNCOUNTED.includes(h.category)).map((h) => <tr key={h.category}><th scope="row">{f.category(h.category)}</th><td>{f.count(h.records ?? 0)}</td></tr>)}
         {/* The same line for everybody, whatever the server answered (R-2811). */}
         {UNCOUNTED.map((c) => <tr key={c}><th scope="row">{f.category(c)}</th><td>{t('prv.uncounted')}</td></tr>)}
       </Facts>
@@ -154,7 +154,7 @@ export function StoredPlan({ subjects }: { subjects: PlannedSubject[] }) {
   const going = new Map<string, { item: PlanItem; people: number; records: number }>();
   for (const i of subjects.flatMap((s) => s.items ?? []).filter((x) => x.outcome === 'allowed')) {
     const sum = going.get(i.category) ?? { item: i, people: 0, records: 0 };
-    going.set(i.category, { item: i, people: sum.people + 1, records: sum.records + i.records });
+    going.set(i.category, { item: i, people: sum.people + 1, records: sum.records + (i.records ?? 0) });
   }
   return (
     <div className="erp-stack">

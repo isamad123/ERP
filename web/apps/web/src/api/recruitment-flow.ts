@@ -72,6 +72,8 @@ export const flowApi = {
   completeInterview: (id: string, rowVersion: number) => requestJson<unknown>('POST', `${base}/interviews/${enc(id)}/complete`, { body: { rowVersion } }),
   respond: (id: string, response: 'accepted' | 'declined') => requestJson<unknown>('POST', `${base}/interviews/${enc(id)}/respond`, { body: { response } }),
 
+  availability: (applicationId: string, employments: string[], from: string, to: string, signal?: AbortSignal) =>
+    requestJson<{ items: { employmentId: string; employeeNo: string; conflicts: { kind: string; date?: string }[] }[] }>('GET', `${base}/interviews/availability?${q({ applicationId, from, to })}&${employments.map((e) => `employments=${enc(e)}`).join('&')}`, { ...(signal ? { signal } : {}) }),
   templates: (companyId: string, signal?: AbortSignal) => requestJson<{ items: Template[] }>('GET', `${base}/scorecard-templates?${q({ companyId })}`, { ...(signal ? { signal } : {}) }),
   createTemplate: (body: { companyId: string; code: string; name: Names; competencies: Competency[]; scaleMin: number; scaleMax: number }) => requestJson<Template>('POST', `${base}/scorecard-templates`, { body }),
   updateTemplate: (id: string, body: { name?: Names; competencies?: Competency[]; scaleMin?: number; scaleMax?: number; rowVersion: number }) => requestJson<Template>('PUT', `${base}/scorecard-templates/${enc(id)}`, { body }),

@@ -1914,7 +1914,6 @@
   "fields.hrm.pay_runs.row_version": "Row version",
   "fields.hrm.pay_runs.run_no": "Run no",
   "fields.hrm.pay_runs.snapshot_taken_at": "Snapshot taken at",
-  "fields.hrm.pay_runs.stage_log": "Stage log",
   "fields.hrm.pay_runs.status": "Status",
   "fields.hrm.pay_runs.total_employer": "Total employer",
   "fields.hrm.pay_runs.total_gross": "Total gross",

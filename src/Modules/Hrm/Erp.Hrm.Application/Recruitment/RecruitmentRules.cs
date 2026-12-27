@@ -218,7 +218,8 @@ public static class RecruitmentRules
                     return (JsonSerializer.SerializeToElement(n), null);
                 }
 
-                return v.ValueKind == JsonValueKind.String && decimal.TryParse(v.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed)
+                // No thousands separator: "1,5" has two readings and must not become 15; the careers page sends plain digits.
+                return v.ValueKind == JsonValueKind.String && decimal.TryParse(v.GetString(), NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var parsed)
                     ? (JsonSerializer.SerializeToElement(parsed), null)
                     : (null, "invalid");
             case "yes_no":

@@ -107,7 +107,7 @@ internal sealed class AllowanceReportService(
         }
 
         // The amounts are salary-class: without access to the field the report is refused, never shown with blanks.
-        if ((await fields.ForAsync(CompensationLineAccess.Fields, "read", company, ct).ConfigureAwait(false)).Of("amount") == FieldAccessLevel.Hidden)
+        if (!(await fields.ForAsync(CompensationLineAccess.Fields, "read", company, ct).ConfigureAwait(false)).Shows("amount"))
         {
             return new Read(PeopleResult.Forbidden(NoSalaryAccess), company, default, null);
         }

@@ -1829,7 +1829,7 @@ export interface FinalSettlementLine
     kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery' | 'early_salary_recovery';
     componentId: string | null;
     amount?: number | string;
-    basis: unknown;
+    basis?: unknown | string;
     source: 'calculator' | 'resolution' | 'manual' | null;
     lineStatus: 'calculated' | 'not_applicable' | 'rule_missing' | 'incomplete' | null;
     reasonKey: string | null;
@@ -3785,7 +3785,6 @@ export interface PayRun
     totalNet: number | null;
     totalEmployer: number | null;
     employeeCount: number | null;
-    stageLog: unknown;
     reopenedReason: string | null;
     workflowInstanceId: string | null;
     status: 'created' | 'inputs_imported' | 'calculated' | 'validated' | 'in_review' | 'approved' | 'locked' | 'paid' | 'posted' | 'closed' | 'cancelled';

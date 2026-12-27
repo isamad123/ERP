@@ -24,6 +24,8 @@ import './employee-changes-messages';
 import { EMPLOYEES_PATH, EmploymentStatus, useRefusal } from './employees-common';
 import { profileTabs } from './profile-tabs';
 import './employee-card-tab';
+const BuddyPanel = lazy(() => import('./onboarding-buddy'));
+const LeaveTransferPanel = lazy(() => import('./leave-transfer-tab'));
 import './employees-messages';
 import './employees.css';
 
@@ -78,6 +80,8 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     { id: 'previousIncome', permission: 'hrm.previous_employer_income.read', title: t('emp.tab.previousIncome'), content: <Suspense fallback={<Skeleton lines={4} />}><PreviousIncomePanel employmentId={employmentId} companyId={companyId} /></Suspense> },
     { id: 'statutory', permission: 'hrm.employment_statutory_registrations.read', title: t('emp.tab.statutory'), content: <SectionPanel def={statutory} ownerKey={employmentId} canWrite={write('hrm.employment_statutory_registrations')} /> },
     { id: 'gratuity', permission: 'hrm.pay.gratuity.read', title: t('emp.tab.gratuity'), content: <GratuityTab employmentId={employmentId} companyId={companyId} /> }, // S1.37b
+    { id: 'buddy', permission: 'hrm.onboarding_buddies.read', title: t('emp.tab.buddy'), content: <Suspense fallback={<Skeleton lines={3} />}><BuddyPanel employmentId={employmentId} /></Suspense> }, // S1.96
+    { id: 'leaveMove', permission: 'hrm.leave_ledger.read', title: t('emp.tab.leaveMove'), content: <Suspense fallback={<Skeleton lines={3} />}><LeaveTransferPanel employmentId={employmentId} /></Suspense> }, // S1.96
     { id: 'custom', permission: 'hrm.persons.read', title: t('emp.tab.custom'), content: <CustomTab personId={personId} companyId={companyId} canWrite={here('hrm.persons.update')} /> },
     { id: 'history', permission: 'aud.changes.view', title: t('emp.tab.history'), content: <HistoryPanel metadata={personMeta as TableMetadata} id={personId} /> },
     ...profileTabs().map((x) => ({ id: x.id, permission: x.permission, title: x.title(), content: x.render({ employmentId, personId, companyId }) })),

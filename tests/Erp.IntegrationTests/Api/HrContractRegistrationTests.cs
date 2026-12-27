@@ -67,6 +67,27 @@ public sealed class HrContractRegistrationTests(TenancyFixture fx) : IAsyncLifet
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
+    /// <summary>
+    /// S1.93 (CR-219, R-2841; GHR-06): an amount in an approval request is class salary, and exactly one rule says who else reads it (the API host serves the pages). No rule: nobody but the decider and the
+    /// maker would ever see it; no class: everybody who sees the request would.
+    /// </summary>
+    [Fact]
+    public async Task S193_GHR_06_every_amount_in_an_approval_request_has_its_class_and_one_rule_for_who_reads_it()
+    {
+        var harness = await AccessHarness.ForAsync(fx);
+        await using var scope = harness.App.Services.CreateAsyncScope();
+        var types = scope.ServiceProvider.GetRequiredService<Erp.Kernel.Infrastructure.Workflow.WorkflowCatalog>().All.Where(t => t.Module != "test").ToList();
+        var open = types.SelectMany(t => t.Fields.Where(f => f.Type == Erp.Kernel.Domain.Workflow.FieldTypes.Money && f.FieldClass != "salary").Select(f => t.Code + "." + f.Name)).ToList();
+        Assert.True(open.Count == 0, "money without class salary: " + string.Join(", ", open));
+        var amounts = types.Where(t => t.Fields.Any(f => f.FieldClass == "salary")).Select(t => t.Code).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(["hrm.loan_application", "hrm.pay_run", "hrm.settlement_writeoff"], amounts);
+        var rules = new ServiceCollection();
+        Erp.Hrm.Infrastructure.Payroll.PayServices.AddHrmLoans(rules);
+        Assert.Equal(amounts, rules.Where(d => d.ServiceType == typeof(Erp.Kernel.Contracts.Workflow.IWorkflowAmountAccess))
+            .Select(d => ((Erp.Kernel.Contracts.Workflow.IWorkflowAmountAccess)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(d.ImplementationType!)).DocumentType).Order(StringComparer.Ordinal));
+        Assert.True(harness.App.Services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Erp.Kernel.Contracts.Workflow.IWorkflowAmountAccess)));
+    }
+
     [Fact]
     public async Task S153b_R_576_the_worker_host_registered_as_in_production_passes_its_start_up_check()
     {

@@ -59,7 +59,6 @@ public static class PayRunAccess
         new("total_net", "TotalNet", null),
         new("total_employer", "TotalEmployer", null),
         new("employee_count", "EmployeeCount", null),
-        new("stage_log", "StageLog", null),
         new("reopened_reason", "ReopenedReason", null),
         new("workflow_instance_id", "WorkflowInstanceId", null),
         new("status", "Status", null),
