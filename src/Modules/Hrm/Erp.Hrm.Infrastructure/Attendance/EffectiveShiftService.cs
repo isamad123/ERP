@@ -38,7 +38,7 @@ internal sealed class EffectiveShiftService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, HolidayPermissions.EffectiveShiftRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

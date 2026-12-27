@@ -12,7 +12,7 @@ namespace Erp.Hrm.Infrastructure.SelfService.Workspaces;
 /// What every workspace source shares (slice S1.26b, FR-HRM-SSP-03): the permission and data-scope checks of the caller, the company's date (never the real date: the injected clock
 /// in the company's time zone) and the names of the people an item is about, shown only to a caller who may read persons (field-level security, GHR-02).
 /// </summary>
-internal sealed class WorkspaceReader(HrmDbContext db, IClock clock, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, EmploymentApplier applier)
+internal sealed class WorkspaceReader(HrmDbContext db, IClock clock, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, ICallerAccess caller, EmploymentApplier applier)
 {
     private readonly Dictionary<Guid, DateOnly> _today = [];
 
@@ -26,6 +26,25 @@ internal sealed class WorkspaceReader(HrmDbContext db, IClock clock, ICurrentAct
 
     public async Task<IQueryable<T>> InScopeAsync<T>(ScopeTarget<T> target, CancellationToken ct) where T : class =>
         await scope.ApplyAsync(db.Set<T>().AsNoTracking(), target, "read", Source, ct).ConfigureAwait(false);
+
+    /// <summary>The rows a right of another name covers (R-2670): the caller reads them, and holds the right for them.</summary>
+    public async Task<IQueryable<T>> InScopeAsync<T>(ScopeTarget<T> target, string permission, CancellationToken ct) where T : class =>
+        await scope.ApplyActionAsync(db.Set<T>().AsNoTracking(), target, permission, Source, ct).ConfigureAwait(false);
+
+    /// <summary>The companies among these for which the caller holds the right.</summary>
+    public async Task<List<Guid>> CoveredAsync(IEnumerable<Guid> companyIds, string permission, CancellationToken ct)
+    {
+        var held = new List<Guid>();
+        foreach (var company in companyIds.Distinct())
+        {
+            if (await caller.CoversCompanyAsync(permission, company, ct).ConfigureAwait(false))
+            {
+                held.Add(company);
+            }
+        }
+
+        return held;
+    }
 
     /// <summary>The date in the company's time zone.</summary>
     public async Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct)
@@ -76,9 +95,10 @@ internal sealed class WorkspaceReader(HrmDbContext db, IClock clock, ICurrentAct
 
         var ids = employmentIds.Distinct().ToList();
         var rows = await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id))
-            .Join(db.Set<Person>().AsNoTracking(), e => e.PersonId, p => p.Id, (e, p) => new { e.Id, e.EmployeeNo, p.FirstName, p.LastName })
-            .ToListAsync(ct).ConfigureAwait(false);
-        var names = await HasAsync("hrm.persons.read", ct).ConfigureAwait(false);
-        return rows.ToDictionary(r => r.Id, r => new Who(r.EmployeeNo, names ? string.Join(' ', new[] { r.FirstName, r.LastName }.Where(s => !string.IsNullOrEmpty(s))) : null));
+            .Select(e => new { e.Id, e.EmployeeNo, e.PersonId }).ToListAsync(ct).ConfigureAwait(false);
+        var people = rows.Select(r => r.PersonId).Distinct().ToList();
+        var named = await (await TeamPeople.NamedAsync(db, scope, permissions, ct).ConfigureAwait(false)).Where(p => people.Contains(p.Id))
+            .Select(p => new { p.Id, p.FirstName, p.LastName }).ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
+        return rows.ToDictionary(r => r.Id, r => new Who(r.EmployeeNo, named.GetValueOrDefault(r.PersonId) is { } p ? string.Join(' ', new[] { p.FirstName, p.LastName }.Where(s => !string.IsNullOrEmpty(s))) : null));
     }
 }

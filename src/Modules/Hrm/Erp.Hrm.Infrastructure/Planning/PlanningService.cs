@@ -243,7 +243,7 @@ internal sealed class PlanningService(
             GrowthPercent = input.GrowthPercent, BudgetAmount = budget, CurrencyCode = budget is null ? null : currency, Assumptions = Trimmed(input.Assumptions), Status = "draft",
             CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
         };
-        if (!await scope.AllowsAsync(plan, HeadcountPlanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsActionAsync(plan, HeadcountPlanAccess.Scope, PlanningPermissions.PlansManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -281,7 +281,7 @@ internal sealed class PlanningService(
         return await InTransactionAsync(async () =>
         {
             var plan = await db.Set<HeadcountPlan>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
-            if (plan is null || !await scope.AllowsAsync(plan, HeadcountPlanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (plan is null || !await scope.AllowsActionAsync(plan, HeadcountPlanAccess.Scope, PlanningPermissions.PlansManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -331,7 +331,7 @@ internal sealed class PlanningService(
         return await InTransactionAsync(async () =>
         {
             var plan = await db.Set<HeadcountPlan>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
-            if (plan is null || !await scope.AllowsAsync(plan, HeadcountPlanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (plan is null || !await scope.AllowsActionAsync(plan, HeadcountPlanAccess.Scope, PlanningPermissions.PlansApprove, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -379,7 +379,7 @@ internal sealed class PlanningService(
         return await InTransactionAsync(async () =>
         {
             var plan = await db.Set<HeadcountPlan>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
-            if (plan is null || !await scope.AllowsAsync(plan, HeadcountPlanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (plan is null || !await scope.AllowsActionAsync(plan, HeadcountPlanAccess.Scope, PlanningPermissions.PlansManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -450,7 +450,7 @@ internal sealed class PlanningService(
         return await InTransactionAsync(async () =>
         {
             var role = await db.Set<CriticalRole>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == input.CriticalRoleId && r.IsActive, cancellationToken).ConfigureAwait(false);
-            if (role is null || !await scope.AllowsAsync(role, CriticalRoleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (role is null || !await scope.AllowsActionAsync(role, CriticalRoleAccess.Scope, PlanningPermissions.SuccessionManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -498,7 +498,7 @@ internal sealed class PlanningService(
         return await InTransactionAsync(async () =>
         {
             var row = await db.Set<SuccessionCandidate>().FirstOrDefaultAsync(c => c.Id == id && c.Status == "active", cancellationToken).ConfigureAwait(false);
-            if (row is null || !await scope.AllowsAsync(row, SuccessionCandidateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (row is null || !await scope.AllowsActionAsync(row, SuccessionCandidateAccess.Scope, PlanningPermissions.SuccessionManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -516,7 +516,7 @@ internal sealed class PlanningService(
             return PeopleResult.Forbidden();
         }
 
-        var roles = await (await scope.ApplyAsync(db.Set<CriticalRole>().AsNoTracking().Where(r => r.IsActive), CriticalRoleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        var roles = await (await scope.ApplyActionAsync(db.Set<CriticalRole>().AsNoTracking().Where(r => r.IsActive), CriticalRoleAccess.Scope, PlanningPermissions.SuccessionRead, Source, cancellationToken).ConfigureAwait(false))
             .OrderBy(r => r.Code).Take(500).ToListAsync(cancellationToken).ConfigureAwait(false);
         var roleIds = roles.Select(r => r.Id).ToList();
         var candidates = await (await scope.ApplyAsync(db.Set<SuccessionCandidate>().AsNoTracking().Where(c => c.Status == "active" && roleIds.Contains(c.CriticalRoleId)), SuccessionCandidateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))

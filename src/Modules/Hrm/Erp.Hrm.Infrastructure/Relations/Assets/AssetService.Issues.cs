@@ -37,7 +37,7 @@ internal sealed partial class AssetService
         }
 
         var asset = await db.Set<Asset>().FirstOrDefaultAsync(a => a.Id == assetId, cancellationToken).ConfigureAwait(false);
-        if (asset is null)
+        if (asset is null || !await MayInAsync(asset.CompanyId, cancellationToken, AssetPermissions.Issue).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -93,7 +93,7 @@ internal sealed partial class AssetService
         }
 
         var issue = await db.Set<AssetIssue>().FirstOrDefaultAsync(i => i.Id == issueId, cancellationToken).ConfigureAwait(false);
-        if (issue is null)
+        if (issue is null || !await MayInAsync(issue.CompanyId, cancellationToken, AssetPermissions.Issue).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -132,7 +132,7 @@ internal sealed partial class AssetService
         }
 
         var issue = await db.Set<AssetIssue>().FirstOrDefaultAsync(i => i.Id == issueId, cancellationToken).ConfigureAwait(false);
-        if (issue is null)
+        if (issue is null || !await MayInAsync(issue.CompanyId, cancellationToken, AssetPermissions.Issue).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -275,7 +275,8 @@ internal sealed partial class AssetService
 
     public async Task<PeopleResult> EmploymentAssetsAsync(Guid employmentId, CancellationToken cancellationToken)
     {
-        if (!await StaffAsync(cancellationToken).ConfigureAwait(false) || !await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false))
+        var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
+        if (employment is null || !await MayInAsync(employment.CompanyId, cancellationToken, Staff).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

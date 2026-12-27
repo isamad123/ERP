@@ -33,6 +33,7 @@ public sealed class AttachmentService(
     FileEncryption encryption,
     FileScanning scanning,
     ICurrentLicence licence,
+    ICallerAccess caller,
     Erp.Kernel.Contracts.Identity.IDeviceSessionGate? deviceGate = null) : IAttachmentService
 {
     private const long BytesPerGb = 1024L * 1024 * 1024;
@@ -318,7 +319,12 @@ public sealed class AttachmentService(
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
 
         // The right to hold is its own sensitive permission (legal and compliance staff need not read the record); no content is shown.
-        _ = await FileRows.FindAsync(c, null, fileId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(DocumentErrors.NotFound, 404);
+        var file = await FileRows.FindAsync(c, null, fileId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(DocumentErrors.NotFound, 404);
+        if (!await caller.CoversCompanyAsync(DocumentPermissions.LegalHold, file.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DocumentException(DocumentErrors.NotFound, 404);
+        }
+
         var now = clock.UtcNow;
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var newReason = hold ? reason!.Trim() : null;
@@ -361,9 +367,16 @@ public sealed class AttachmentService(
         }
 
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        return await Retention.DueAsync(c, "review", clock.UtcNow, cancellationToken).ConfigureAwait(false) is { } due
-            ? [.. due.Select(d => new RetentionReviewItem(d.File.Id, d.File.OwnerType, d.File.OwnerId, d.File.FileName, d.File.DocumentType!, d.DueOn))]
-            : [];
+        var items = new List<RetentionReviewItem>();
+        foreach (var files in (await Retention.DueAsync(c, "review", clock.UtcNow, cancellationToken).ConfigureAwait(false)).GroupBy(d => d.File.CompanyId))
+        {
+            if (await caller.CoversCompanyAsync(DocumentPermissions.RetentionReview, files.Key, cancellationToken).ConfigureAwait(false))
+            {
+                items.AddRange(files.Select(d => new RetentionReviewItem(d.File.Id, d.File.OwnerType, d.File.OwnerId, d.File.FileName, d.File.DocumentType!, d.DueOn)));
+            }
+        }
+
+        return items;
     }
 
     /// <summary>The file when it exists, is not deleted and its record may be read by the caller (sensitive files need the sensitive right); otherwise null.</summary>

@@ -96,6 +96,16 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
     }
 
     [Fact]
+    public void FR_KRN_IAM_12_R2601_the_endpoints_that_serve_every_holder_of_their_right_are_a_reviewed_list_without_stale_entries()
+    {
+        var keys = EndpointInventory.All.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(HrmProbe.ReviewedForEveryHolder, k => !keys.Contains(k));
+        var asked = EndpointInventory.All.Count(e => e.HrmPermission is not null && HrmProbe.RightAsked(e));
+        Assert.True(asked > 800, $"only {asked} HR endpoints are asked for their right");
+        Assert.DoesNotContain(RightsOfHolders.Reviewed, k => !keys.Contains(k));
+    }
+
+    [Fact]
     public async Task FR_KRN_TEN_03_S104_no_customer_login_can_connect_to_another_customers_database_or_the_control_plane()
     {
         var ct = TestContext.Current.CancellationToken;

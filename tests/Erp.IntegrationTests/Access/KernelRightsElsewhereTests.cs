@@ -1,0 +1,174 @@
+using System.Net;
+using System.Text.Json;
+using Erp.IntegrationTests.Employments;
+using Erp.IntegrationTests.Identity;
+using Erp.IntegrationTests.Tenancy;
+
+namespace Erp.IntegrationTests.Access;
+
+/// <summary>
+/// S1.84c (R-2600, R-2671 to R-2673; FR-KRN-IAM-12) with the real access engine: what the kernel keeps for a company is shown to, and changed by, the holder of the right for that company; the
+/// holder of the same right for another company does not find it. What counts for all companies is shown to both.
+/// </summary>
+[Collection(TenancyGroup.Name)]
+public sealed class KernelRightsElsewhereTests(TenancyFixture fx) : IAsyncLifetime
+{
+    private AccessHarness _h = null!;
+    private Guid _company;
+    private Guid _here;
+    private Guid _there;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        _h = await AccessHarness.ForAsync(fx);
+        _h.Clock.Reset();
+        _company = await _h.CompanyAsync(Ct);
+        (_here, _there) = (await _h.UserAsync(Ct), await _h.UserAsync(Ct));
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    /// <summary>The same rights for the company of the records, and for another company.</summary>
+    private async Task GiveBothAsync(params string[] permissions)
+    {
+        await _h.GiveAsync(_here, _company, Ct, permissions);
+        await _h.GiveAsync(_there, await _h.CompanyAsync(Ct), Ct, permissions);
+    }
+
+    private async Task<Guid> RowAsync(string table, Guid company, Dictionary<string, object?> values) => (Guid)(await _h.RowAsync(table, company, values, Ct))["id"]!;
+
+    private async Task ShownHereOnlyAsync(string path, Guid id)
+    {
+        var (here, there) = (await _h.GetAsync(_here, path, Ct), await _h.GetAsync(_there, path, Ct));
+        Assert.True(here.Status == HttpStatusCode.OK && here.Body.Contains(id.ToString(), StringComparison.Ordinal), $"{path}: {here.Status} {here.Body}");
+        Assert.False(there.Body.Contains(id.ToString(), StringComparison.Ordinal), $"{path}: {there.Status} {there.Body}");
+    }
+
+    [Fact]
+    public async Task R2671_FR_ADM_OPS_10_a_report_schedule_is_managed_only_where_the_right_covers_its_company()
+    {
+        const string Base = "/api/itg/scheduled-reports";
+        await GiveBothAsync("itg.report_schedules.manage", "itg.exports.run", "org.branches.read");
+        var id = await RowAsync("itg.report_schedules", _company, new()
+        {
+            ["source"] = "org.branches", ["format"] = "csv", ["frequency"] = "daily", ["run_time"] = "08:00", ["time_zone"] = "Asia/Karachi", ["weekday"] = null, ["month_day"] = null,
+            ["status"] = "active", ["recipients"] = new[] { _here }, ["paused_reason"] = null,
+        });
+        await _h.ExecAsync("""
+            insert into itg.report_schedule_runs (id, schedule_id, recipient_user_id, due_at, status, error_key, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, $4, 'failed', 'errors.access.forbidden', $4, $3, $4, $3)
+            """, Ct, Guid.CreateVersion7(), id, _here, _h.Clock.UtcNow.AddHours(-1));
+
+        await ShownHereOnlyAsync(Base, id);
+        await ShownHereOnlyAsync($"{Base}/{id}", id);
+        await ShownHereOnlyAsync($"{Base}/{id}/runs", id);
+        await ShownHereOnlyAsync(Base + "/failures", id);
+        object Body(string name) => new { name, source = "org.branches", format = "csv", companyId = _company, recipients = new[] { _here }, frequency = "daily", runTime = "08:00", timeZone = "Asia/Karachi", columns = new[] { "code" }, language = "en" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(_there, Base, Body("There " + id.ToString("N")[..8]), Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(_there, $"{Base}/{id}/pause", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(_here, $"{Base}/{id}/pause", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(_there, $"{Base}/{id}/resume", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.DeleteAsync(_there, $"{Base}/{id}", Ct)).Status);
+        Assert.Equal("paused", await _h.ScalarAsync<string>("select status from itg.report_schedules where id = $1", Ct, id));
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.DeleteAsync(_here, $"{Base}/{id}", Ct)).Status);
+    }
+
+    [Fact]
+    public async Task R2673_FR_KRN_NTF_03_a_notification_rule_of_one_company_is_listed_only_there_and_one_for_all_companies_everywhere()
+    {
+        await GiveBothAsync("ntf.subscriptions.read");
+        var values = new Dictionary<string, object?> { ["event_code"] = "org.unit_moved", ["condition"] = null, ["audience"] = JsonDocument.Parse("""{"roles":["hr_admin"]}"""), ["channels"] = new[] { "in_app" } };
+        var one = await RowAsync("ntf.subscriptions", _company, new(values) { ["company_id"] = _company });
+        var all = await RowAsync("ntf.subscriptions", _company, new(values) { ["company_id"] = null });
+        await ShownHereOnlyAsync("/api/ntf/rules", one);
+        Assert.Contains(all.ToString(), (await _h.GetAsync(_there, "/api/ntf/rules", Ct)).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task R2673_FR_KRN_IAM_15_a_finding_of_one_company_is_listed_only_there()
+    {
+        await GiveBothAsync("iam.sod.read");
+        var rule = await RowAsync("iam.sod_rules", _company, new() { ["severity"] = "warn", ["scope"] = "user", ["valid_from"] = _h.Today, ["valid_to"] = null, ["name_i18n"] = JsonDocument.Parse("""{"en":"Test"}""") });
+        var one = await RowAsync("iam.sod_findings", _company, new() { ["company_id"] = _company, ["rule_id"] = rule, ["kind"] = "assignment", ["outcome"] = "warned" });
+        await ShownHereOnlyAsync("/api/iam/sod/findings?limit=500", one);
+    }
+
+    [Fact]
+    public async Task R2600_FR_KRN_DOC_05_a_file_due_for_review_is_listed_and_held_only_where_the_right_covers_its_company()
+    {
+        await GiveBothAsync("doc.files.retention_review", "doc.files.legal_hold");
+        var type = "t" + Guid.NewGuid().ToString("N")[..10];
+        await RowAsync("doc.retention_rules", _company, new() { ["document_type"] = type, ["keep_months"] = 1, ["legal_minimum_months"] = null, ["action_after"] = "review" });
+        var file = await RowAsync("doc.files", _company, new()
+        {
+            ["document_type"] = type, ["status"] = "clean", ["legal_hold"] = false, ["legal_hold_reason"] = null, ["retention_until"] = new DateOnly(2020, 1, 1), ["created_at"] = _h.Clock.UtcNow.AddYears(-5), ["archived_at"] = null,
+        });
+        await ShownHereOnlyAsync("/api/doc/attachments/retention-review", file);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PutAsync(_there, $"/api/doc/attachments/{file}/legal-hold", new { hold = true, reason = "case" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, $"/api/doc/attachments/{file}/legal-hold", new { hold = true, reason = "case" }, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task R2600_FR_KRN_AUD_04_the_history_of_a_record_asks_the_right_for_the_company_of_the_record()
+    {
+        var branch = (await _h.PlaceAsync(_company, Ct)).Branch;
+        await _h.GiveAsync(_here, _company, Ct, "org.branches.read", "org.branches.update", "aud.history.view");
+        await _h.GiveAsync(_there, null, Ct, "org.branches.read");
+        await _h.GiveAsync(_there, await _h.CompanyAsync(Ct), Ct, "aud.history.view");
+        var read = await _h.GetAsync(_here, $"/api/org/branches/{branch}", Ct);
+        var body = System.Text.Json.Nodes.JsonNode.Parse(read.Body)!.AsObject();
+        body["code"] = "H" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(_here, $"/api/org/branches/{branch}", body, Ct)).Status);
+        var path = $"/api/aud/history/org.branches/{branch}";
+        Assert.Contains(body["code"]!.GetValue<string>(), (await _h.GetAsync(_here, path, Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(_there, $"/api/org/branches/{branch}", Ct)).Status); // reads the record, not its history
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(_there, path, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task R2600_FR_KRN_IAM_14_a_waiting_change_of_one_company_is_offered_to_and_rejected_by_its_approver_only()
+    {
+        await GiveBothAsync("iam.maker_checker.approve", "iam.roles.assign", "iam.users.unlock");
+        var maker = await _h.UserAsync(Ct, null, "tenant_admin");
+        var role = await _h.RoleAsync(Ct, ["iam.users.unlock"]); // a sensitive permission
+        var asked = await _h.PostAsync(maker, "/api/iam/user-roles", new { userId = await _h.UserAsync(Ct), roleId = role, companyId = _company, reason = "test" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var id = asked.Json.GetProperty("requestId").GetGuid();
+        await ShownHereOnlyAsync("/api/iam/maker-checker-requests/pending", id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(_there, $"/api/iam/maker-checker-requests/{id}/reject", new { reason = "no" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(_here, $"/api/iam/maker-checker-requests/{id}/reject", new { reason = "no" }, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task R2673_FR_HRM_EMP_02_a_typed_employee_number_needs_the_right_in_the_company_that_gets_it()
+    {
+        await _h.GiveAsync(_there, null, Ct, "hrm.employments.create", "hrm.employments.read", "hrm.employment_assignments.read", "hrm.persons.read");
+        await _h.GiveAsync(_there, await _h.CompanyAsync(Ct), Ct, "hrm.employments.number_override");
+        await _h.GiveAsync(_here, null, Ct, "hrm.employments.create", "hrm.employments.read", "hrm.employment_assignments.read", "hrm.persons.read");
+        await _h.GiveAsync(_here, _company, Ct, "hrm.employments.number_override");
+        var (unit, branch) = await _h.PlaceAsync(_company, Ct);
+        async Task<Answer> HireAsync(Guid by) => await _h.PostAsync(by, "/api/hrm/employments", new
+        {
+            personId = (Guid)(await _h.RowAsync("hrm.persons", Guid.Empty, null, Ct))["id"]!, companyId = _company, employeeType = "permanent", joiningDate = _h.Today.AddDays(-30).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            employeeNo = "T" + Guid.NewGuid().ToString("N")[..9].ToUpperInvariant(), assignment = new { orgUnitId = unit, branchId = branch, title = "Officer" },
+        }, Ct);
+        var refused = await HireAsync(_there);
+        Assert.True(refused.Status == HttpStatusCode.Forbidden, refused.Body);
+        var hired = await HireAsync(_here);
+        Assert.True(hired.Status == HttpStatusCode.Created, hired.Body);
+    }
+
+    [Fact]
+    public async Task R2673_FR_HRM_PRF_01_the_people_and_the_overview_of_a_review_cycle_are_found_only_where_the_right_covers_its_company()
+    {
+        await GiveBothAsync("hrm.review_participants.read", "hrm.review_cycles.read");
+        var cycle = await RowAsync("hrm.review_cycles", _company, new() { ["status"] = "draft" });
+        foreach (var path in new[] { $"/api/hrm/performance/cycles/{cycle}/participants", $"/api/hrm/performance/cycles/{cycle}/reviews" })
+        {
+            var (here, there) = (await _h.GetAsync(_here, path, Ct), await _h.GetAsync(_there, path, Ct));
+            Assert.True((here.Status, there.Status) == (HttpStatusCode.OK, HttpStatusCode.NotFound), $"{path}: {here.Status} {here.Body}, {there.Status} {there.Body}");
+        }
+    }
+}

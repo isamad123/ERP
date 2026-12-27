@@ -50,7 +50,7 @@ internal sealed class ReturnAccess(HrmDbContext db, ICurrentActor actor, IPermis
                 return true;
             }
 
-            if (!await permissions.HasPermissionAsync(ReturnPermissions.CertificateReadAll, ct).ConfigureAwait(false) || !await scope.AllowsAsync(row, StatutoryReturnAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            if (!await permissions.HasPermissionAsync(ReturnPermissions.CertificateReadAll, ct).ConfigureAwait(false) || !await scope.AllowsActionAsync(row, StatutoryReturnAccess.Scope, ReturnPermissions.CertificateReadAll, Source, ct).ConfigureAwait(false))
             {
                 return false;
             }

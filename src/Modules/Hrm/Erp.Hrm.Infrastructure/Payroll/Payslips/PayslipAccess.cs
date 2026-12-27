@@ -47,7 +47,7 @@ internal sealed class PayslipAccess(HrmDbContext db, ICurrentActor actor, IPermi
     public async Task<bool> CanSeeAllAsync(PayResult result, CancellationToken ct)
     {
         if (!await permissions.HasPermissionAsync(PayslipPermissions.ReadAll, ct).ConfigureAwait(false)
-            || !await scope.AllowsAsync(result, PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            || !await scope.AllowsActionAsync(result, PayResultAccess.Scope, PayslipPermissions.ReadAll, Source, ct).ConfigureAwait(false))
         {
             return false;
         }

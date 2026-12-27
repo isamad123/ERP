@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Recruitment;
 using Erp.Hrm.Contracts.Generated;
@@ -32,6 +33,7 @@ internal sealed class CandidateRetention(
     IClock clock,
     ICurrentActor actor,
     IPermissionChecker permissions,
+    IDataScopeFilter scope,
     ISettings settings,
     IPersonalFiles files,
     ISubjectAuditKeys auditKeys,
@@ -85,6 +87,16 @@ internal sealed class CandidateRetention(
         if (text.Length > OfferRules.ReasonLength)
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [RecruitmentErrors.TooLong] });
+        }
+
+        // An erasure ends every application of the person, so the right is needed for each of them (S1.84c, R-2600); a person with an application elsewhere is erased by somebody who holds it there too.
+        var applications = db.Set<JobApplication>().AsNoTracking().Where(a => a.CandidateId == candidateId);
+        var all = await applications.CountAsync(cancellationToken).ConfigureAwait(false);
+        var covered = await (await scope.HeldForAsync(applications, RecruitmentPermissions.CandidatesErase, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false))
+            .CountAsync(cancellationToken).ConfigureAwait(false);
+        if (covered < all)
+        {
+            return covered == 0 ? PeopleResult.NotFound : PeopleResult.Forbidden();
         }
 
         var result = await AnonymiseAsync(candidateId, "erasure: " + text, actor.UserId, cancellationToken).ConfigureAwait(false);

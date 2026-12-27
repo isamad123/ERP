@@ -98,7 +98,7 @@ internal sealed class IdCardService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, ct).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, EmploymentPermissions.IdCardsCreate, Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -253,7 +253,7 @@ internal sealed class IdCardService(
         }
 
         var card = await db.Set<IdCard>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cardId, cancellationToken).ConfigureAwait(false);
-        if (card is null || !await scope.AllowsAsync(card, IdCardAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (card is null || !await scope.AllowsActionAsync(card, IdCardAccess.Scope, EmploymentPermissions.IdCardsUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

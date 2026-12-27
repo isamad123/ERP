@@ -54,6 +54,7 @@ internal sealed class BonusBatchService(
     public const int MaxLines = 20_000;
 
     private static readonly string[] Final = ["locked", "paid", "posted", "closed"];
+    private static readonly string[] ListRights = [OffCyclePermissions.BonusManage, OffCyclePermissions.BonusApprove];
 
     private DbContextScopeSource Source => new(db);
 
@@ -110,8 +111,14 @@ internal sealed class BonusBatchService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["payPeriodId"] = [PersonService.Required] });
         }
 
-        var inputs = await scope.ApplyAsync(db.Set<PayInput>().AsNoTracking().Where(i => i.PayPeriodId == payPeriodId && i.BatchId != null), PayInputAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
-        var rows = await inputs.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rows = new List<PayInput>(); // whoever makes the batches of this company, and whoever approves them (S1.84c, R-2600)
+        foreach (var right in ListRights)
+        {
+            var inputs = await scope.ApplyActionAsync(db.Set<PayInput>().AsNoTracking().Where(i => i.PayPeriodId == payPeriodId && i.BatchId != null), PayInputAccess.Scope, right, Source, cancellationToken).ConfigureAwait(false);
+            rows.AddRange(await inputs.ToListAsync(cancellationToken).ConfigureAwait(false));
+        }
+
+        rows = [.. rows.DistinctBy(r => r.Id)];
         var plan = await fields.PlanAsync(PayInputAccess.Fields, PayInputAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var access = await plan.ResolveAsync(rows, Source, cancellationToken).ConfigureAwait(false);
         var amounts = rows.Count > 0 && access.All(a => a.Of("amount") >= FieldAccessLevel.ReadOnly);
@@ -204,7 +211,7 @@ internal sealed class BonusBatchService(
         }
 
         var probe = new PayRun { CompanyId = payGroup.CompanyId, RunNo = string.Empty, Kind = PayRunKinds.Bonus, CurrencyCode = payGroup.CurrencyCode, Status = "created", StageLog = JsonDocument.Parse("[]") };
-        if (!await scope.AllowsAsync(probe, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (!await scope.AllowsActionAsync(probe, PayRunAccess.Scope, OffCyclePermissions.BonusManage, Source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
         }

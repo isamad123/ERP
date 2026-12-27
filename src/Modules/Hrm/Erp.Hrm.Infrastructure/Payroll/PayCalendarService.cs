@@ -58,7 +58,7 @@ internal sealed class PayCalendarService(
         }
 
         var group = await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == groupId && !g.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (group is null || !await scope.AllowsAsync(group, PayGroupAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (group is null || !await scope.AllowsActionAsync(group, PayGroupAccess.Scope, PayPermissions.PeriodsGenerate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -166,7 +166,7 @@ internal sealed class PayCalendarService(
         }
 
         var row = await db.Set<PayPeriod>().FirstOrDefaultAsync(p => p.Id == periodId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, PayPeriodAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, PayPeriodAccess.Scope, PayPermissions.PeriodsUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -288,7 +288,7 @@ internal sealed class PayCalendarService(
         }
 
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == periodId, cancellationToken).ConfigureAwait(false);
-        if (period is null || !await scope.AllowsAsync(period, PayPeriodAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (period is null || !await scope.AllowsActionAsync(period, PayPeriodAccess.Scope, PayPermissions.ReadinessRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

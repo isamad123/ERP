@@ -31,7 +31,8 @@ internal sealed partial class PerformanceService(
     EmploymentApplier applier,
     IWorkflowService workflow,
     IRecordFiles files,
-    IOrgStructure org) : IPerformanceService
+    IOrgStructure org,
+    ICallerAccess caller) : IPerformanceService
 {
     private static readonly string[] CurrentStatuses = ["active", "on_notice"];
 

@@ -78,7 +78,7 @@ internal sealed class ReturnService(
         }
 
         var template = await db.Set<StatutoryReturnTemplate>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == request.TemplateId, cancellationToken).ConfigureAwait(false);
-        if (template is null || !await scope.AllowsAsync(template, StatutoryReturnTemplateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (template is null || !await scope.AllowsActionAsync(template, StatutoryReturnTemplateAccess.Scope, ReturnPermissions.Generate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

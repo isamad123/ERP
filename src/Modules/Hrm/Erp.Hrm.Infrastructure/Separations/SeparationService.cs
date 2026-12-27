@@ -69,7 +69,7 @@ internal sealed class SeparationService(
                 return PeopleResult.Forbidden();
             }
 
-            q = await scope.ApplyAsync(db.Set<Separation>().AsNoTracking(), SeparationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+            q = await scope.ApplyActionAsync(db.Set<Separation>().AsNoTracking(), SeparationAccess.Scope, query.Alumni ? SeparationPermissions.ExitData : SeparationPermissions.Read, Source, cancellationToken).ConfigureAwait(false);
         }
 
         // Nobody learns of their own recorded exit from a list before it is accepted, whatever their role (R-1748).
@@ -518,7 +518,19 @@ internal sealed class SeparationService(
         var employments = await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, ct).ConfigureAwait(false);
         var personIds = employments.Values.Select(e => e.PersonId).Distinct().ToList();
         var names = await db.Set<Person>().AsNoTracking().Where(p => personIds.Contains(p.Id)).Select(p => new { p.Id, p.FirstName, p.MiddleName, p.LastName }).ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
-        var hr = await permissions.HasPermissionAsync(SeparationPermissions.ExitData, ct).ConfigureAwait(false);
+        // Rehire data with its own right for the person who left (S1.84c, R-2600).
+        var exitData = new HashSet<Guid>();
+        if (await permissions.HasPermissionAsync(SeparationPermissions.ExitData, ct).ConfigureAwait(false))
+        {
+            foreach (var row in rows)
+            {
+                if (await scope.AllowsActionAsync(row, SeparationAccess.Scope, SeparationPermissions.ExitData, Source, ct).ConfigureAwait(false))
+                {
+                    exitData.Add(row.Id);
+                }
+            }
+        }
+
         var user = actor.UserId;
         var pending = new HashSet<Guid>();
         foreach (var row in rows.Where(r => r.Status == SeparationStatuses.Accepted))
@@ -539,7 +551,7 @@ internal sealed class SeparationService(
             var sent = own && MyExitRules.SentByPerson(r.Kind, r.CreatedBy, user);
             var reason = !own || (sent && r.UpdatedBy == user) ? r.ExitReasonCode : null;
             return new SeparationView(r.Id, r.CompanyId, r.EmploymentId, e.EmployeeNo, name, r.Kind, r.Status, r.SubmittedOn, r.NoticePeriodDays, r.RequestedLastDay, r.LastWorkingDay, r.NoticeShortfallDays,
-                own ? null : r.ShortfallWaivedReason, reason, hr && !own ? r.IsRehireEligible : null, hr && !own ? r.RehireNote : null, !own || sent ? r.ReasonNote : null, r.WorkflowInstanceId, r.AcceptedAt, r.CompletedAt, own, pending.Contains(r.Id), r.RowVersion);
+                own ? null : r.ShortfallWaivedReason, reason, exitData.Contains(r.Id) && !own ? r.IsRehireEligible : null, exitData.Contains(r.Id) && !own ? r.RehireNote : null, !own || sent ? r.ReasonNote : null, r.WorkflowInstanceId, r.AcceptedAt, r.CompletedAt, own, pending.Contains(r.Id), r.RowVersion);
         })];
     }
 }

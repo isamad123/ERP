@@ -441,6 +441,7 @@ public sealed class TenancyFixture : IAsyncLifetime
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 
+        ActsElsewhere.Mark(client);
         return client;
     }
 

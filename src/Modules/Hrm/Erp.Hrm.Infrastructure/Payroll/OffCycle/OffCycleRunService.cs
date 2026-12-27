@@ -56,7 +56,7 @@ internal sealed class OffCycleRunService(
         }
 
         var probe = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (probe is null || !await scope.AllowsAsync(probe, PayRunAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false))
+        if (probe is null || !await scope.AllowsActionAsync(probe, PayRunAccess.Scope, PayRunPermissions.Run, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
