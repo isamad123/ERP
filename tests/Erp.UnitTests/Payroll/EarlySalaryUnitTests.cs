@@ -366,4 +366,19 @@ public sealed class EarlySalaryUnitTests
         Both("Separations", "separations", ["hrm.separation.open.early_salary"]);
         Both("Compliance", "compliance", [Erp.Hrm.Application.Compliance.ReturnErrors.RunEarlySalary]);
     }
+
+    [Fact]
+    public void S192_R_2780_FR_HRM_PAY_15_a_later_payroll_of_the_first_company_can_pay_only_a_day_before_the_move_that_nobody_paid_or_closed()
+    {
+        var may = (new DateOnly(2027, 5, 1), new DateOnly(2027, 5, 31));
+        var june = (new DateOnly(2027, 6, 1), new DateOnly(2027, 6, 30));
+        Assert.False(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 4, 16), [])); // gone during the month
+        Assert.False(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 5, 1), [])); // gone with the month
+        Assert.True(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 5, 2), [])); // one day of May is left
+        Assert.True(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 6, 1), [])); // May is still to be paid
+        Assert.False(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 6, 1), [may])); // May is locked
+        Assert.True(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 7, 1), [may])); // June is left
+        Assert.True(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 7, 1), [june])); // May is left, although June is locked
+        Assert.False(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 7, 1), [june, may]));
+    }
 }

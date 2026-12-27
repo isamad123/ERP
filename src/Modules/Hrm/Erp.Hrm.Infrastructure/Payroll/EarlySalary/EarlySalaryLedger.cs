@@ -127,17 +127,21 @@ internal static class EarlySalaryLedger
 
     /// <summary>The people named whose move to another company is recorded, whether its day has come or not (R-2179c); one still waiting for its approval is not, because the approval asks again.</summary>
     public static async Task<HashSet<Guid>> MovingAsync(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds, CancellationToken ct) =>
-        [.. await db.Set<EmploymentEvent>().AsNoTracking()
-            .Where(e => employmentIds.Contains(e.EmploymentId) && e.Kind == EmploymentApplier.SeparationKind && e.ReasonCode == TransferApplier.SeparationReason && (e.Status == "approved" || e.Status == "effective"))
-            .Select(e => e.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false)];
+        [.. await Moves(db, employmentIds).Select(e => e.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false)];
+
+    /// <summary>The recorded moves; the effective date is the first day in the other company.</summary>
+    private static IQueryable<EmploymentEvent> Moves(HrmDbContext db, IReadOnlyCollection<Guid> employmentIds) => db.Set<EmploymentEvent>().AsNoTracking()
+        .Where(e => employmentIds.Contains(e.EmploymentId) && e.Kind == EmploymentApplier.SeparationKind && e.ReasonCode == TransferApplier.SeparationReason && (e.Status == "approved" || e.Status == "effective"));
 
     /// <summary>
-    /// The people named whose move to another company is recorded and of whom the run, before its lock, leaves a part of an early payment open (S1.92, R-2353): a month reopened after the move that came out
-    /// lower. No later run holds them, so payroll is told before it locks.
+    /// The people named whose move to another company is recorded and of whom the run, before its lock, leaves a part of an early payment open that no later payroll of this company can take off (S1.92, R-2353): a
+    /// month reopened after the move that came out lower. Payroll is told before it locks. While a day before the move can still be paid here, the payroll of that day takes the rest off and nobody is named
+    /// (review S1.92 M1, R-2780).
     /// </summary>
     public static async Task<List<Guid>> LeftAfterMoveAsync(HrmDbContext db, PayRun run, IReadOnlyCollection<Guid> employmentIds, CancellationToken ct)
     {
-        var moving = (await MovingAsync(db, employmentIds, ct).ConfigureAwait(false)).ToList();
+        var moves = await Moves(db, employmentIds).GroupBy(e => e.EmploymentId).Select(g => new { g.Key, Day = g.Min(e => e.EffectiveDate) }).ToDictionaryAsync(x => x.Key, x => x.Day, ct).ConfigureAwait(false);
+        var moving = moves.Keys.ToList();
         if (moving.Count == 0)
         {
             return [];
@@ -156,7 +160,23 @@ internal static class EarlySalaryLedger
         var lines = await LinesByRunsAsync(db, [run.Id], ct).ConfigureAwait(false);
         var results = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id && open.Keys.Contains(r.EmploymentId)).Select(r => new { r.Id, r.EmploymentId }).ToListAsync(ct).ConfigureAwait(false);
         var taken = results.GroupBy(r => r.EmploymentId).ToDictionary(g => g.Key, g => g.Sum(r => lines.GetValueOrDefault(r.Id)?.Sum(l => l.Amount) ?? 0m));
-        return [.. open.Where(x => x.Value > taken.GetValueOrDefault(x.Key)).Select(x => x.Key)];
+        var left = open.Where(x => x.Value > taken.GetValueOrDefault(x.Key)).Select(x => x.Key).ToList();
+        if (left.Count == 0)
+        {
+            return left;
+        }
+
+        // The days after this run's period that no payroll of this company pays any more: another final run paid the person for them, or the group's month is closed or locked.
+        var end = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => p.EndDate).FirstAsync(ct).ConfigureAwait(false);
+        var over = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.PayGroupId == run.PayGroupId && p.EndDate > end
+                && (p.Status == "closed" || db.Set<PayRun>().Any(r => r.PayPeriodId == p.Id && r.Kind == PayRunKinds.Regular && Final.Contains(r.Status))))
+            .Select(p => new { p.StartDate, p.EndDate }).ToListAsync(ct).ConfigureAwait(false);
+        var paid = (await (from e in db.Set<PayRunEmployee>().AsNoTracking()
+                           join r in db.Set<PayRun>().AsNoTracking() on e.PayRunId equals r.Id
+                           join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                           where left.Contains(e.EmploymentId) && e.Status != "excluded" && (r.Kind == PayRunKinds.Regular || r.Kind == PayRunKinds.FinalSettlement) && Final.Contains(r.Status) && p.EndDate > end
+                           select new { e.EmploymentId, p.StartDate, p.EndDate }).ToListAsync(ct).ConfigureAwait(false)).ToLookup(x => x.EmploymentId, x => (x.StartDate, x.EndDate));
+        return [.. left.Where(id => !EarlySalaryRules.DayLeft(end, moves[id], [.. over.Select(p => (p.StartDate, p.EndDate)), .. paid[id]]))];
     }
 
     public static async Task<decimal> BalanceAsync(HrmDbContext db, Guid releaseId, CancellationToken ct) =>
