@@ -11,6 +11,7 @@ import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
 import { Apart, Body, Button, Card, Chip, Row, colours, touchTarget, useLook, Text, TextInput } from '../shell/ui';
 import type { Translate } from '../shell/ui';
+import { QuestionTrail, askRequester } from '../shell/questions';
 import type { LeaveController, Loaded } from './controller';
 import { ProofSection } from '../files/ProofSection';
 import type { ProofController } from '../files/proof';
@@ -450,6 +451,12 @@ export function LeaveDecisionScreen({ controller, taskId }: { controller: LeaveC
     } else if (out.kind === 'offline') setMessage(t('lv.decide.online_only'));
     else if (out.kind === 'refused') setMessage(reasonText(t, out.code));
   };
+  const ask = async () => {
+    const out = await askRequester(t, comment, (q) => controller.ask(taskId, q), (code) => reasonText(t, code));
+    setMessage(out.said);
+    if (out.asked) setComment('');
+    if (out.again) reload();
+  };
   return (
     <View style={styles.gap}>
       <Card title={t('lv.decide.title')}>
@@ -459,6 +466,7 @@ export function LeaveDecisionScreen({ controller, taskId }: { controller: LeaveC
         {detail.reason ? <Body>{detail.reason}</Body> : null}
         {detail.impact && detail.impact.after !== null ? <Body>{t('lv.decide.balance', { balance: formatNumber(language, detail.impact.balance ?? 0), after: formatNumber(language, detail.impact.after) })}</Body> : null}
         <StatusChip status={detail.status} />
+        <QuestionTrail items={task.questions} />
       </Card>
       <Card title={t('lv.decide.coverage')}>
         {!coverage || !coverage.teamKnown ? <Body muted>{t('lv.decide.coverage_unknown')}</Body> : (
@@ -481,6 +489,7 @@ export function LeaveDecisionScreen({ controller, taskId }: { controller: LeaveC
             {task.actions.includes('return') ? <Button label={t('lv.decide.return')} secondary onPress={() => void decide('return')} /> : null}
             {task.actions.includes('reject') ? <Apart><Button label={t('lv.decide.reject')} secondary danger onPress={() => void decide('reject')} /></Apart> : null}
           </Row>
+          {task.canAsk ? <Button label={t('ws.q.ask')} secondary onPress={() => void ask()} /> : null}
           {message ? <Body>{message}</Body> : null}
         </Card>
       )}

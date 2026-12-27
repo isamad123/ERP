@@ -3,7 +3,7 @@
 // It decides nothing the server decides: whether leave may be taken, how its days count, whether a person may cancel, and whether somebody may decide a request (never their own,
 // FR-XM-32) are the server's answers, shown in plain words. Applying and deciding need a connection (OFF-01); only the form values of a draft are kept on the phone.
 import {
-  ApiError, LeaveDrafts, OfflineError, cancelLeave, changeLeave, createLeave, decideTask, fetchCoverage, fetchDecisionNotes, fetchLeaveDetail, fetchLeaveHistory, fetchLeaveSummary, fetchTask, leaveGaps,
+  ApiError, LeaveDrafts, OfflineError, askQuestion, cancelLeave, changeLeave, createLeave, decideTask, fetchCoverage, fetchDecisionNotes, fetchLeaveDetail, fetchLeaveHistory, fetchLeaveSummary, fetchTask, leaveGaps,
   previewLeave, submitLeave, updateLeaveDraft, withdrawLeave,
 } from '@erp/mobile-api-client';
 import type {
@@ -191,6 +191,21 @@ export class LeaveController {
       });
       return { task, detail, coverage };
     });
+  }
+
+  async ask(taskId: string, question: string): Promise<{ kind: 'done' | 'offline' | 'busy' } | { kind: 'refused'; code: string }> {
+    if (this.busy) return { kind: 'busy' };
+    const api = this.d.api();
+    if (!api) return { kind: 'offline' };
+    this.busy = true;
+    try {
+      await askQuestion(api, taskId, question);
+      return { kind: 'done' };
+    } catch (error) {
+      return error instanceof OfflineError ? { kind: 'offline' } : { kind: 'refused', code: refusalCode(error) };
+    } finally {
+      this.busy = false;
+    }
   }
 
   /** Approves, rejects or returns the task. Online only; the server refuses a person's own request and a reject or return with no reason. */

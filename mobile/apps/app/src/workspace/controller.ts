@@ -3,7 +3,7 @@
 // thing kept on the phone is the last executive dashboard (WSP-32), through `ExecutiveCache`: only what the server marked cacheable, for the company's hours, removed at sign-out, wipe and
 // when the offline limit locks the data (the encrypted store is closed then). Every read says whether it came from the server, from that copy, or could not be made.
 import {
-  ApiError, ExecutiveCache, OfflineError, bulkApprove, bulkCheck, decideTask, fetchDelegations, fetchExecDashboardText, fetchExecDefinitions, fetchExecMap, fetchHrWorkspace, fetchInbox,
+  ApiError, ExecutiveCache, OfflineError, askQuestion, bulkApprove, bulkCheck, decideTask, fetchDelegations, fetchExecDashboardText, fetchExecDefinitions, fetchExecMap, fetchHrWorkspace, fetchInbox,
   fetchInboxSummary, fetchInboxTaskDetail, fetchTeamToday, fetchWorkforce, fetchWorkspaceFlags, readExecDashboard, revokeDelegation,
 } from '@erp/mobile-api-client';
 import type {
@@ -69,6 +69,10 @@ export class WorkspaceController extends Guarded {
     return this.act(async (api) => {
       await decideTask(api, detail.taskId, decision, comment);
     });
+  }
+
+  ask(taskId: string, question: string): Promise<Acted<void>> {
+    return this.act((api) => askQuestion(api, taskId, question));
   }
 
   /** What approving these now would do; nothing is written. */

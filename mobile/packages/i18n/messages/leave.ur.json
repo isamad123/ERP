@@ -168,5 +168,9 @@
   "lv.note.rejected": "مسترد",
   "lv.note.returned": "درستی کے لیے واپس",
   "lv.note.other": "فیصلہ ہوا",
-  "lv.note.no_comment": "کوئی تبصرہ نہیں لکھا گیا۔"
+  "lv.note.no_comment": "کوئی تبصرہ نہیں لکھا گیا۔",
+  "lv.q.question": "سوال: {text}",
+  "lv.q.answer": "جواب: {text}",
+  "lv.q.asked": "آپ کا سوال بھیج دیا گیا۔",
+  "lv.q.need": "پہلے خانے میں اپنا سوال لکھیں۔"
 }
