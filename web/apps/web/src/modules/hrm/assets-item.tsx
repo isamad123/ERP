@@ -1,6 +1,6 @@
 // One company asset (slice S1.89 part b; FR-HRM-AST-01, -02) at `/assets/:id`, where the notice "an employee wants to give an item back" leads: what it is, who has it, every time it was given out and came back, and
 // the steps that are possible now. Nothing here deducts anything from anybody (R-1561).
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
@@ -95,11 +95,12 @@ function Give({ asset, asks, onClose }: { asset: AssetRow; asks: boolean; onClos
   const [due, setDue] = useState('');
   const [condition, setCondition] = useState(asset.condition);
   // Only people who work in the asset's company now: nobody else can be given one.
-  const search = async (text: string, signal: AbortSignal): Promise<Option[]> => {
+  const { companyId } = asset;
+  const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     if (text.trim().length < 2) return [];
-    const page = await employeesApi.list({ search: text.trim(), companyId: asset.companyId, limit: 25 }, signal);
+    const page = await employeesApi.list({ search: text.trim(), companyId, limit: 25 }, signal);
     return page.items.filter((r) => PRESENT.includes(r.status)).map((r) => ({ id: r.id, label: personName(r) || r.employeeNo, detail: r.employeeNo }));
-  };
+  }, [companyId]);
   return (
     <AssetDialog title={t('ast.do.give')} action={t('ast.do.give')} done={t(asks ? 'ast.give.done.ack' : 'ast.give.done')} onClose={onClose} isDisabled={!to}
       send={() => assetsApi.issue(asset.id, { employmentId: to?.id ?? '', condition, ...(due ? { expectedReturnOn: due } : {}) })}>

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { parseDate } from '@internationalized/date';
 import { useNavigate } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, ComboBoxField, DateField, EmptyState, Link, PageHeader, SelectField, Skeleton, TextAreaField, useToast, type Option } from '@erp/ui';
 import { useText } from '@erp/i18n';
@@ -53,7 +53,6 @@ function Ask({ found }: { found: Preview }) {
   const f = usePrivacyFormat();
   const navigate = useNavigate();
   const toast = useToast();
-  const client = useQueryClient();
   const refusal = usePrivacyRefusal();
   const { writable } = useShell();
   const [kind, setKind] = useState<'access' | 'erasure' | null>(null);
@@ -72,7 +71,7 @@ function Ask({ found }: { found: Preview }) {
       kind: kind ?? 'access', personId: found.personId, receivedOn: received, reason: reason.trim(), categories: kind === 'erasure' ? chosen : [], ...(kind === 'access' ? { language } : {}),
     }),
     gcTime: 0,
-    onSuccess: async (r) => { toast.success(t('prv.sent')); await client.invalidateQueries({ queryKey: PRIVACY_KEY }); void navigate(`${PRIVACY_PATH}/${r.id}`, { replace: true }); },
+    onSuccess: (r) => { toast.success(t('prv.sent')); void navigate(`${PRIVACY_PATH}/${r.id}`, { replace: true }); },
   });
   const pick = (k: 'access' | 'erasure') => { setKind(k); setSure(false); setChosen([]); send.reset(); };
   const ready = kind !== null && reason.trim() !== '' && received !== '' && received <= found.today && (kind === 'access' || (chosen.length > 0 && sure));
