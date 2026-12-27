@@ -8,40 +8,42 @@ import { Banner, Button, Dialog, PageHeader, Skeleton, TextAreaField, TextField,
 import { isolate, useText, type MessageKey } from '@erp/i18n';
 import { privacyApi, type Outcome, type PlannedSubject, type PrivacyRequest } from '../../api/privacy';
 import { useShell } from '../../shell/context';
-import { BackLink, CONFIDENTIAL, Facts, PRIVACY_KEY, PlanTable, PrivacyProblem, RequestChip, StoredPlan, save, useNames, usePrivacyFormat, usePrivacyRefusal } from './privacy-parts';
+import { BackLink, CONFIDENTIAL, Facts, PRIVACY_KEY, PlanTable, PrivacyProblem, RequestChip, StoredPlan, save, useNames, usePrivacyFormat, usePrivacyRefusal, useReadAgain } from './privacy-parts';
 
 export default function PrivacyCase() {
   const { id = '' } = useParams();
   const { t } = useText();
   useDocumentTitle(t('prv.one')); // never the number or the person
   const request = useQuery({ queryKey: [...PRIVACY_KEY, 'one', id], queryFn: ({ signal }) => privacyApi.one(id, signal), ...CONFIDENTIAL });
-  if (request.data) return <Record r={request.data} />;
+  if (request.data) return <Record r={request.data} {...(request.isError ? { again: () => { void request.refetch(); } } : {})} />;
   return (
     <div className="erp-page"><PageHeader title={t('prv.one')} actions={<BackLink />} />
       {request.isError ? <PrivacyProblem error={request.error} retry={() => { void request.refetch(); }} /> : <Skeleton lines={8} />}</div>
   );
 }
 
-function Record({ r }: { r: PrivacyRequest }) {
+function Record({ r, again }: { r: PrivacyRequest; again?: () => void }) {
   const { t } = useText();
   const f = usePrivacyFormat();
   const { me, can } = useShell();
   const name = useNames([r.employmentId]);
   const subjects = r.plan?.subjects ?? [];
   const mine = r.createdBy === me.userId;
+  const who = r.kind === 'retention' ? t('prv.people', { count: f.count(subjects.length) }) : name(r.employmentId) || subjects[0]?.personNo || '';
   return (
     <div className="erp-page">
       <PageHeader title={r.requestNo} description={t(`prv.kind.${r.kind}` as MessageKey)} actions={<BackLink />} />
+      {again && <Banner tone="warning" action={<Button onPress={again}>{t('common.retry')}</Button>}>{t('prv.stale')}</Banner>}
       <dl className="erp-case-facts">
         <div><dt>{t('prv.col.status')}</dt><dd><RequestChip status={r.status} /></dd></div>
-        <div><dt>{t('prv.col.person')}</dt><dd>{r.kind === 'retention' ? t('prv.people', { count: f.count(subjects.length) }) : <bdi>{name(r.employmentId) || subjects[0]?.personNo}</bdi>}</dd></div>
+        <div><dt>{t('prv.col.person')}</dt><dd><bdi>{who}</bdi></dd></div>
         <div><dt>{t('prv.col.received')}</dt><dd>{f.day(r.receivedOn)}</dd></div>
         <div><dt>{t('prv.reason')}</dt><dd><bdi className="erp-case-text">{r.reason}</bdi></dd></div>
         {r.completedAt && <div><dt>{t('prv.done.on')}</dt><dd>{f.when(r.completedAt)}</dd></div>}
         {r.expiresOn && <div><dt>{t(r.status === 'expired' ? 'prv.copy.was' : 'prv.copy.until')}</dt><dd>{f.day(r.expiresOn)}</dd></div>}
       </dl>
       {r.status === 'submitted' && <Waiting r={r} mine={mine} />}
-      {r.status === 'approved' && (can('hrm.privacy_requests.manage', r.companyId) ? <CarryOut r={r} /> : <Banner tone="info">{t(r.kind === 'access' ? 'prv.approved.access' : 'prv.approved.erasure')}</Banner>)}
+      {r.status === 'approved' && (can('hrm.privacy_requests.manage', r.companyId) ? <CarryOut r={r} who={who} /> : <Banner tone="info">{t(r.kind === 'access' ? 'prv.approved.access' : 'prv.approved.erasure')}</Banner>)}
       {r.status === 'rejected' && mine && r.workflowInstanceId && <Words instanceId={r.workflowInstanceId} />}
       {r.outcome && <Result r={r} outcome={r.outcome} subjects={subjects} />}
       <section className="erp-stack" aria-labelledby="prv-plan">
@@ -72,12 +74,14 @@ function Waiting({ r, mine }: { r: PrivacyRequest; mine: boolean }) {
   const toast = useToast();
   const client = useQueryClient();
   const refusal = usePrivacyRefusal();
+  const readAgain = useReadAgain();
   const { writable } = useShell();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const withdraw = useMutation({
     mutationFn: () => privacyApi.withdraw(r.workflowInstanceId ?? '', reason.trim()),
     onSuccess: async () => { setOpen(false); toast.success(t('prv.withdrawn')); await client.invalidateQueries({ queryKey: PRIVACY_KEY }); },
+    onError: (e) => readAgain<PrivacyRequest>(e, ['one', r.id], (now) => now.status !== r.status),
   });
   return (
     <div className="erp-stack">
@@ -88,7 +92,7 @@ function Waiting({ r, mine }: { r: PrivacyRequest; mine: boolean }) {
         <Button onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isPending={withdraw.isPending} isDisabled={!reason.trim()} onPress={() => withdraw.mutate()}>{t('prv.withdraw')}</Button></>)}>
         <div className="erp-stack">
-          {withdraw.isError && <Banner tone="danger">{refusal(withdraw.error)}</Banner>}
+          {withdraw.isError && <Banner tone="danger">{refusal(withdraw.error, true)}</Banner>}
           <TextAreaField label={t('prv.withdraw.reason')} isRequired maxLength={500} value={reason} onChange={setReason} />
         </div>
       </Dialog>
@@ -99,7 +103,7 @@ function Waiting({ r, mine }: { r: PrivacyRequest; mine: boolean }) {
 const allowedOf = (s: PlannedSubject | undefined) => (s?.items ?? []).filter((i) => i.outcome === 'allowed').map((i) => i.category);
 
 /** The step after the approval. What the server would refuse now (a request about oneself, a person outside the reader's companies, no user to give the copy to) is asked first, and then no button is there. */
-function CarryOut({ r }: { r: PrivacyRequest }) {
+function CarryOut({ r, who }: { r: PrivacyRequest; who: string }) {
   const { t } = useText();
   const refusal = usePrivacyRefusal();
   const { writable } = useShell();
@@ -112,27 +116,30 @@ function CarryOut({ r }: { r: PrivacyRequest }) {
     <section className="erp-stack" aria-labelledby="prv-next">
       <h2 id="prv-next">{t('prv.next')}</h2>
       <p>{t(copy ? 'prv.approved.access' : 'prv.approved.erasure')}</p>
+      {person === '' && <p>{t('prv.plan.old')}</p>}
       {person !== '' && now.isPending && <Skeleton lines={3} />}
       {now.isError && <Banner tone="warning">{refusal(now.error)}</Banner>}
       {copy && now.data && !now.data.hasUser && <Banner tone="warning">{t('prv.access.noUser')}</Banner>}
       {!copy && now.data && <><h3>{t('prv.now')}</h3><PlanTable items={now.data.items} label={t('prv.now')} /></>}
       {(person === '' || (now.data && (!copy || now.data.hasUser))) && (
         <div className="erp-row"><Button variant={copy ? 'primary' : 'danger'} isDisabled={!writable} onPress={() => setOpen(true)}>{t(copy ? 'prv.access.make' : 'prv.erasure.do')}</Button></div>)}
-      {open && <Complete r={r} nothing={!copy && !!now.data && now.data.items.every((i) => i.outcome !== 'allowed')} onClose={() => setOpen(false)} />}
+      {open && <Complete r={r} who={who} nothing={!copy && !!now.data && now.data.items.every((i) => i.outcome !== 'allowed')} onClose={() => setOpen(false)} />}
     </section>
   );
 }
 
-function Complete({ r, nothing, onClose }: { r: PrivacyRequest; nothing: boolean; onClose: () => void }) {
+function Complete({ r, who, nothing, onClose }: { r: PrivacyRequest; who: string; nothing: boolean; onClose: () => void }) {
   const { t } = useText();
   const toast = useToast();
   const client = useQueryClient();
   const refusal = usePrivacyRefusal();
+  const readAgain = useReadAgain();
   const [typed, setTyped] = useState('');
   const copy = r.kind === 'access';
   const run = useMutation({
     mutationFn: () => privacyApi.complete(r.id), gcTime: 0,
     onSuccess: async () => { toast.success(t(copy ? 'prv.access.made' : 'prv.erasure.did')); onClose(); await client.invalidateQueries({ queryKey: PRIVACY_KEY }); },
+    onError: (e) => readAgain<PrivacyRequest>(e, ['one', r.id], (now) => now.status !== r.status),
   });
   const title = t(copy ? 'prv.access.make' : 'prv.erasure.do');
   return (
@@ -140,7 +147,8 @@ function Complete({ r, nothing, onClose }: { r: PrivacyRequest; nothing: boolean
       <Button isDisabled={run.isPending} onPress={onClose}>{t('common.cancel')}</Button>
       <Button variant={copy ? 'primary' : 'danger'} isPending={run.isPending} isDisabled={!copy && typed.trim() !== r.requestNo} onPress={() => run.mutate()}>{title}</Button></>)}>
       <div className="erp-stack">
-        {run.isError && <Banner tone="danger">{refusal(run.error)}</Banner>}
+        {run.isError && <Banner tone="danger">{refusal(run.error, true)}</Banner>}
+        <p><strong>{t('prv.about', { who: isolate(who) })}</strong></p>
         {copy ? <p>{t('prv.access.make.body')}</p> : (<>
           <p><strong>{t(nothing ? 'prv.erasure.nothing' : 'prv.erasure.final')}</strong></p>
           <p>{t('prv.erasure.again')}</p>
@@ -178,7 +186,7 @@ function Result({ r, outcome, subjects }: { r: PrivacyRequest; outcome: Outcome;
         </Facts>)}
       {refused.length > 0 && (<>
         <h3>{t('prv.result.refused')}</h3>
-        <ul>{refused.slice(0, 100).map(({ i, no }) => <li key={`${no}-${i.category}`}>{refusedLine(people.length > 1 ? no : '', f.category(i.category), f.reason(i.reason))}</li>)}</ul></>)}
+        <ul>{refused.slice(0, 100).map(({ i, no }) => <li key={`${no}-${i.category}`}>{refusedLine(people.length > 1 ? no : '', f.category(i.category), f.why(i))}</li>)}</ul></>)}
     </section>
   );
 }

@@ -4,7 +4,7 @@
   "ast.description": "What the company owns and gives to its people: who has it, in which condition, and what came back.",
   "ast.denied": "Your role does not include the asset register.",
   "ast.error": "This could not be done. Try again.",
-  "ast.offline": "The server could not be reached. Nothing was saved.",
+  "ast.offline": "The server could not be reached.",
   "ast.gone": "This is not there, or you may not see it.",
   "ast.loadError": "This could not be loaded",
   "ast.back": "All assets",
@@ -122,5 +122,7 @@
   "ast.mine.give": "I want to give this back",
   "ast.mine.give.body": "HR is told and arranges the return. It stays with you until they take it back.",
   "ast.mine.tell": "Tell HR",
-  "ast.mine.told": "HR has been told."
+  "ast.mine.told": "HR has been told.",
+  "ast.unsure": "The server gave no clear answer, so it is not known whether this was saved. Look at what the page shows now before you try again.",
+  "ast.keep": "This can be changed, but not emptied."
 }

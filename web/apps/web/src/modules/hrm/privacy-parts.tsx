@@ -1,10 +1,10 @@
 // What the privacy pages share (slice S1.89 part b; FR-ADM-SEC-06, FR-HRM-PRV-04): how they read (memory only, while on show), a refusal in the server's words, and the plan of an erasure in plain words: what goes,
 // what stays, why and until when. The names of the kinds of data and the reasons are the server's texts.
 import type { ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Button, ErrorPanel, Link, ScrollRegion, StatusChip, type Status } from '@erp/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button, ErrorPanel, Link, ScrollRegion, StatusChip, useToast, type Status } from '@erp/ui';
 import { formatDate, formatDateTime, formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, CANCELLED } from '../../api/client';
 import type { PlanItem, PlannedSubject, RequestStatus } from '../../api/privacy';
 import { salaryApi } from '../../api/salary';
 import { useShell } from '../../shell/context';
@@ -17,6 +17,7 @@ export const PRIVACY_KEY = ['hrm', 'privacy'];
 export const CONFIDENTIAL = { gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false } as const;
 /** Kinds of data whose number of records is not shown to anybody here: that there is a case about somebody is for its team only (BR-14). */
 const UNCOUNTED = ['cases'];
+const SHARED_REASONS = ['privacy.refused.case_open', 'privacy.refused.kept_records_retention'];
 
 export function usePrivacyFormat() {
   const { locale, timeZone, numbers } = useLocaleSettings();
@@ -28,17 +29,37 @@ export function usePrivacyFormat() {
     when: (at: string | null | undefined) => (at ? formatDateTime(at, lang, timeZone, numbers) : ''),
     count: (n: number) => formatInteger(n, numbers),
     category: (code: string) => server(`privacy.category.${code}`) ?? code,
-    reason: (key: string | null | undefined) => (key ? server(key) ?? t('prv.reason.unknown') : ''),
+    /** Why something stays. What waits for records of another kind is always told in the same words, whichever kind it is: naming it would say that there is a case about somebody (BR-14, R-2811). */
+    why: (i: Pick<PlanItem, 'reason' | 'until'>) => (i.until || SHARED_REASONS.includes(i.reason ?? '') ? t('prv.reason.linked') : i.reason ? server(i.reason) ?? t('prv.reason.unknown') : ''),
+    reason: (key: string) => server(key) ?? t('prv.reason.unknown'),
   };
 }
 
-export function usePrivacyRefusal(): (error: unknown) => string {
+const unclear = (e: unknown) => !(e instanceof ApiProblem) || e.status === 0 || e.status >= 500;
+
+/** A refusal in the server's words. For a step that changes something (`change`), no answer or an unexpected one never means that nothing was done: the page says that it is not known (R-2810). */
+export function usePrivacyRefusal(): (error: unknown, change?: boolean) => string {
   const { t, server } = useText();
-  return (e) => {
+  return (e, change = false) => {
+    if (e instanceof ApiProblem && e.key === CANCELLED) return t(CANCELLED);
+    if (change && unclear(e)) return t('prv.unsure');
     if (!(e instanceof ApiProblem)) return t('prv.error');
     if (e.status === 0) return t('prv.offline');
     if (e.status === 404) return t('prv.gone');
     return server(Object.values(e.fieldErrors)[0]?.[0] ?? e.key) ?? t('prv.error');
+  };
+}
+
+/** After a step that failed, whatever the reason, the page is read again; when it turns out to be through (`settled`), the page says so, because the dialog with the refusal is gone. */
+export function useReadAgain() {
+  const { t } = useText();
+  const toast = useToast();
+  const client = useQueryClient();
+  return async <T,>(e: unknown, key?: string[], settled?: (now: T) => boolean) => {
+    if (e instanceof ApiProblem && e.key === CANCELLED) return;
+    await client.invalidateQueries({ queryKey: PRIVACY_KEY });
+    const now = key && client.getQueryData<T>([...PRIVACY_KEY, ...key]);
+    if (now && settled?.(now)) toast.info(t('prv.settled'));
   };
 }
 
@@ -92,8 +113,7 @@ export function PlanTable({ items, label }: { items: PlanItem[]; label: string }
           <td>{UNCOUNTED.includes(i.category) ? t('prv.uncounted') : f.count(i.records)}</td>
           <td><StatusChip status={CHIP[i.outcome] ?? 'info'} label={t(fateOf(i))} /></td>
           <td>
-            {i.reason && <div>{f.reason(i.reason)}</div>}
-            {i.until && <div>{t('prv.waitsFor', { data: f.category(i.until) })}</div>}
+            {f.why(i) && <div>{f.why(i)}</div>}
             {i.outcome === 'refused' && i.retainUntil && <div>{t('prv.until', { day: f.day(i.retainUntil) })}</div>}
             {i.warnings.map((w) => <div key={w} className="erp-muted">{f.reason(w)}</div>)}
           </td>
@@ -122,7 +142,9 @@ export function StoredPlan({ subjects }: { subjects: PlannedSubject[] }) {
   if (one?.holdings) {
     return (
       <Facts label={t('prv.plan.copy')} head={[t('prv.col.data'), t('prv.col.records')]}>
-        {one.holdings.map((h) => <tr key={h.category}><th scope="row">{f.category(h.category)}</th><td>{UNCOUNTED.includes(h.category) ? t('prv.uncounted') : f.count(h.records)}</td></tr>)}
+        {one.holdings.filter((h) => !UNCOUNTED.includes(h.category)).map((h) => <tr key={h.category}><th scope="row">{f.category(h.category)}</th><td>{f.count(h.records)}</td></tr>)}
+        {/* The same line for everybody, whatever the server answered (R-2811). */}
+        {UNCOUNTED.map((c) => <tr key={c}><th scope="row">{f.category(c)}</th><td>{t('prv.uncounted')}</td></tr>)}
       </Facts>
     );
   }

@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nRoot } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
 import { ShellValueProvider } from '../../shell/context';
+import { CANCELLED, setWriteConfirmation } from '../../api/client';
 import { COMPANY, json, posts, problem, sent, serve, shell } from './leave-test-kit';
 import PrivacyScreen from './privacy';
 import PrivacyApprovalCard from './privacy-approval-card';
@@ -105,6 +106,43 @@ describe('FR-ADM-SEC-06 S189b a new request', () => {
     await waitFor(() => expect(posts().find((c) => c.url === '/api/hrm/privacy-requests')).toMatchObject({ body: { kind: 'erasure', personId: 'p1', receivedOn: '2026-12-27', reason: 'Asked by letter', categories: ['contact', 'identity'] } }));
   });
 
+  it('R-2810 R-2812 names the person beside the tick, and shows the request that was made although the answer was lost', async () => {
+    let made = false;
+    serve((method, url) => {
+      if (url.endsWith('/privacy/preview')) return json(preview(made ? { waiting: [{ id: 'r9', kind: 'erasure', requestNo: 'PRV-9', status: 'submitted' }] } : {}));
+      if (method === 'POST') { made = true; throw new TypeError('connection lost'); }
+      return json(people);
+    });
+    open('/people/privacy/new');
+    await choosePerson();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask for an erasure' }));
+    expect(screen.getByText(/This is about: .*Sana Khan · E-/)).toBeTruthy();
+    await userEvent.type(screen.getByRole('textbox', { name: /Reason/ }), 'Asked by letter');
+    await userEvent.click(within(screen.getByRole('group', { name: 'What is to go?' })).getAllByRole('checkbox')[0] as HTMLElement);
+    await userEvent.click(screen.getByRole('checkbox', { name: /I have read what goes/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send the erasure for approval' }));
+    expect(await screen.findByRole('link', { name: 'PRV-9' })).toBeTruthy();
+    expect(screen.getByText(/not known whether this was done/)).toBeTruthy();
+    expect(button('Send the erasure for approval')).toBeNull();
+  });
+
+  it('R-2813 looks at a person without asking whether to save in production, and calls a change not wanted there by its name', async () => {
+    const ask = vi.fn(async () => false);
+    setWriteConfirmation(ask);
+    try {
+      server();
+      open('/people/privacy/new');
+      await choosePerson();
+      expect(ask).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'Ask for a copy' }));
+      await userEvent.type(screen.getByRole('textbox', { name: /Reason/ }), 'Asked by letter');
+      await userEvent.click(screen.getByRole('button', { name: 'Send for approval' }));
+      expect(await screen.findByText(/you chose not to change production/)).toBeTruthy();
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(CANCELLED).toBe('env.confirm.cancelled');
+    } finally { setWriteConfirmation(null); }
+  });
+
   it('offers no erasure when nothing may go, no copy for a person without a user, and no second request of a kind', async () => {
     server({ preview: () => json(preview({ hasUser: false, items: [item('contact', 'refused', { reason: 'privacy.refused.active_employment' })] })) });
     open('/people/privacy/new');
@@ -157,6 +195,66 @@ describe('FR-HRM-PRV-04 FR-XM-32 S189b the case record', () => {
     await userEvent.type(within(dialog).getByRole('textbox'), '7');
     await userEvent.click(go);
     await waitFor(() => expect(posts().map((c) => c.url)).toContain('/api/hrm/privacy-requests/r1/complete'));
+  });
+
+  it('R-2810 never says that nothing was done when the answer was lost, and shows the record as it is now', async () => {
+    let status = 'approved';
+    let cut = false;
+    const outcome = { subjects: [{ personId: 'p1', done: [{ category: 'contact', deleted: 5, anonymised: 0 }], refused: [] }] };
+    const answer = (method: string, url: string) => {
+      if (url.endsWith('/privacy/preview')) return json(preview());
+      if (method === 'POST') throw new TypeError('connection lost');
+      if (cut) throw new TypeError('connection lost');
+      if (url.includes('employee-list')) return json(people);
+      if (url.includes('/api/aud/history')) return json(history);
+      return json(request({ status, ...(status === 'completed' ? { outcome, completedAt: '2026-12-27T05:00:00Z' } : {}) }));
+    };
+    const erase = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Erase now' }));
+      const dialog = screen.getByRole('alertdialog');
+      expect(within(dialog).getByText(/This is about: .*Sana Khan · E-1/)).toBeTruthy(); // R-2812
+      await userEvent.type(within(dialog).getByRole('textbox'), 'PRV-2026-000007');
+      return within(dialog).getByRole('button', { name: 'Erase now' });
+    };
+    // The server had carried it out, only its answer was lost.
+    serve(answer);
+    open('/people/privacy/r1');
+    let go = await erase();
+    status = 'completed';
+    await userEvent.click(go);
+    expect(await screen.findByRole('table', { name: 'What was done' })).toBeTruthy();
+    expect(screen.getByText('Done')).toBeTruthy();
+    expect(await screen.findByText(/The page was read again/)).toBeTruthy();
+    for (const gone of [/Nothing was done/, /What may go today/]) expect(screen.queryByText(gone)).toBeNull();
+    expect(button('Erase now')).toBeNull();
+    cleanup();
+    // Nothing answers any more: it is not known, and the page says that it may be out of date.
+    status = 'approved';
+    serve(answer);
+    open('/people/privacy/r1');
+    go = await erase();
+    cut = true;
+    await userEvent.click(go);
+    expect(await screen.findByText(/not known whether this was done, wholly or in part/)).toBeTruthy();
+    expect(await screen.findByText(/may be out of date/)).toBeTruthy();
+    expect(screen.queryByText(/Nothing was done/)).toBeNull();
+  });
+
+  it('R-2810 reads the record again when a colleague was quicker', async () => {
+    let status = 'approved';
+    serve((method, url) => {
+      if (url.endsWith('/privacy/preview')) return json(preview());
+      if (method === 'POST') { status = 'completed'; return problem('errors.hrm.privacy.not_approved', 409); }
+      if (url.includes('employee-list')) return json(people);
+      if (url.includes('/api/aud/history')) return json(history);
+      return json(request({ status }));
+    });
+    open('/people/privacy/r1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Erase now' }));
+    await userEvent.type(screen.getByRole('textbox'), 'PRV-2026-000007');
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Erase now' }));
+    await waitFor(() => expect(button('Erase now')).toBeNull());
+    expect(screen.getByText('Done')).toBeTruthy();
   });
 
   it('says so when nothing may go any more', async () => {
@@ -222,12 +320,49 @@ describe('FR-HRM-PRV-04 FR-XM-32 S189b the case record', () => {
     expect(within(row[1] as HTMLElement).getAllByRole('cell').map((c) => c.textContent).slice(0, 2)).toEqual(['3', '6']);
     expect(screen.getByRole('button', { name: 'Erase now' })).toBeTruthy(); // the number still has to be typed
     expect(posts()).toHaveLength(0);
+    expect(screen.getByText(/The plan below is the one of the day this run was made/)).toBeTruthy(); // R-2816
+  });
+
+  it('BR-14 R-2811 tells nobody that there is a case: the copy, the approval card and the identity read the same with and without one', async () => {
+    const copy = (holdings: unknown[]) => ({ kind: 'access', plan: { subjects: [{ personId: 'p1', personNo: 'P-1', holdings }] } });
+    const contact = { category: 'contact', records: 2 };
+    const card = <PrivacyApprovalCard documentType="hrm.privacy_request" documentId="r1" companyId={COMPANY} instanceId="w1" requesterUserId="u-other" />;
+    const told: (string | null)[] = [];
+    // Without a case, with one as the server answers today, and with the line but no number.
+    for (const holdings of [[contact], [{ category: 'cases', records: 4 }, contact], [contact, { category: 'cases' }]]) {
+      for (const element of [undefined, card]) {
+        server({ r: copy(holdings) });
+        open('/people/privacy/r1', HR, element);
+        told.push((await screen.findByRole('table', { name: 'Where the data is kept' })).textContent);
+        cleanup();
+      }
+    }
+    expect(new Set(told).size).toBe(1);
+    expect(told[0]).toContain('Confidential');
+
+    const lines: (string | undefined)[] = [];
+    for (const [reason, until] of [['privacy.refused.kept_records_retention', 'payroll'], ['privacy.refused.retention_not_set', 'time'], ['privacy.refused.case_open', 'cases'], ['privacy.refused.case_open', null], ['privacy.refused.retention_not_set', 'cases']]) {
+      const items = [item('contact', 'allowed'), item('identity', 'refused', { action: 'anonymise', records: 1, reason, until })];
+      server({ r: { plan: { subjects: [{ personId: 'p1', personNo: 'P-1', items }] } } });
+      open('/people/privacy/r1', HR, card);
+      lines.push(within(await screen.findByRole('table', { name: 'The plan' })).getAllByRole('row').at(-1)?.textContent ?? '');
+      cleanup();
+      server({ r: { status: 'completed', outcome: { subjects: [{ personId: 'p1', done: [], refused: [items[1]] }] } } });
+      open('/people/privacy/r1');
+      await screen.findByRole('heading', { name: 'Approved, but not possible on the day' });
+      expect(document.body.textContent).toContain('Records that must stay linked to the person are still kept');
+      expect(document.body.textContent).not.toMatch(/employee-relations case that/);
+      cleanup();
+    }
+    expect(new Set(lines).size).toBe(1);
+    expect(lines[0]).toContain('Records that must stay linked to the person are still kept');
   });
 
   it('shows the approver the plan and that approving is the last stop', async () => {
     server({ r: { status: 'submitted' } });
     open('/', HR, <PrivacyApprovalCard documentType="hrm.erasure_approval" documentId="r1" companyId={COMPANY} instanceId="w1" requesterUserId="u-other" />);
     expect(await screen.findByRole('table', { name: 'The plan' })).toBeTruthy();
+    expect(await screen.findByText(/This is about: .*Sana Khan · E-1/)).toBeTruthy(); // R-2812
     expect(screen.getByText('An erasure cannot be undone.')).toBeTruthy();
     expect(screen.getByText(/carried out by itself in the next nightly run/)).toBeTruthy();
   });
@@ -238,7 +373,7 @@ describe('FR-HRM-EMP-19 S189b my data', () => {
   it('offers the two files of a copy, and a new request only while none is on its way', async () => {
     serve((method) => (method === 'GET' ? json({ items: [own()] }) : json({ id: 'r2' }, 201)));
     open('/me/data', ['hrm.privacy_requests.request_own']);
-    expect(await screen.findByRole('button', { name: 'All my data (file) PRV-1' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'My data (file) PRV-1' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Ask for my copy' }));
     await userEvent.type(screen.getByRole('textbox', { name: /Reason/ }), 'For my records');
     await userEvent.click(screen.getByRole('button', { name: 'Send for approval' }));

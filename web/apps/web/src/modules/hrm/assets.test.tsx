@@ -143,6 +143,42 @@ describe('FR-HRM-AST-01 S189b one asset', () => {
     expect((await screen.findByRole('button', { name: 'Give to an employee' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('R-2814 says that a value and a day of purchase can be changed but not emptied, and saves nothing then', async () => {
+    register({ recoveryValue: '85000.0000', acquiredOn: null });
+    open('/assets/a1', HR);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /What it is/ }), ' black');
+    const value = screen.getByRole('textbox', { name: /Recovery value/ });
+    await userEvent.clear(value);
+    expect(screen.getByText('This can be changed, but not emptied.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(value, '90000');
+    expect(screen.queryByText('This can be changed, but not emptied.')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent.find((c) => c.method === 'PUT')?.body).toMatchObject({ recoveryValue: 90000 }));
+  });
+
+  it('R-2815 reads the asset again after every failure, and never says that nothing was saved when the answer was lost', async () => {
+    for (const lost of [() => problem('errors.unexpected', 500), () => { throw new TypeError('connection lost'); }]) {
+      let taken = false;
+      serve((method, url) => {
+        if (method === 'POST') { taken = true; return lost(); }
+        if (url.includes('/types')) return json([type]);
+        if (url.includes('employee-list')) return json(people);
+        return json(taken ? { asset: asset({ status: 'issued' }), history: [issue()] } : { asset: asset(), history: [] });
+      });
+      open('/assets/a1', HR);
+      await userEvent.click(await screen.findByRole('button', { name: 'Retire' }));
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Retire' }));
+      expect(await screen.findByText(/not known whether this was saved/)).toBeTruthy();
+      expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      expect(await screen.findByRole('button', { name: 'Take back' })).toBeTruthy();
+      expect(button('Give to an employee')).toBeNull();
+      cleanup();
+    }
+  });
+
   it('puts no serial number and no person into the title, and answers an unknown one plainly', async () => {
     register({ status: 'issued' }, [issue()]);
     open('/assets/a1', HR);

@@ -22,7 +22,7 @@ export default function MyAssetsScreen() {
   const confirm = useMutation({
     mutationFn: (a: MyAsset) => assetsApi.confirm(a.id),
     onSuccess: () => { toast.success(t('ast.mine.confirmed')); },
-    onError: (e) => { toast.error(refusal(e)); },
+    onError: (e) => { toast.error(refusal(e, true)); },
     onSettled: () => client.invalidateQueries({ queryKey: ASSETS_KEY }),
   });
   return (

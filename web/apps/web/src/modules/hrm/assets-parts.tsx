@@ -5,7 +5,7 @@ import { parseDate } from '@internationalized/date';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, DateField, Dialog, ErrorPanel, SelectField, StatusChip, useToast, type Status } from '@erp/ui';
 import { formatDate, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, CANCELLED } from '../../api/client';
 import { CONDITIONS, type Names } from '../../api/assets';
 import './assets-messages';
 import './cases.css';
@@ -31,9 +31,12 @@ export function useAssetFormat() {
   };
 }
 
-export function useAssetRefusal(): (error: unknown) => string {
+/** A refusal in the server's words. For a step that changes something (`change`), no answer or an unexpected one never means that nothing was saved: it is not known (R-2810, R-2815). */
+export function useAssetRefusal(): (error: unknown, change?: boolean) => string {
   const { t, server } = useText();
-  return (e) => {
+  return (e, change = false) => {
+    if (e instanceof ApiProblem && e.key === CANCELLED) return t(CANCELLED);
+    if (change && (!(e instanceof ApiProblem) || e.status === 0 || e.status >= 500)) return t('ast.unsure');
     if (!(e instanceof ApiProblem)) return t('ast.error');
     if (e.status === 0) return t('ast.offline');
     if (e.status === 404) return t('ast.gone');
@@ -58,8 +61,8 @@ export function ConditionField({ value, onChange, label }: { value: string; onCh
   return <SelectField label={label} isRequired value={value || null} onChange={onChange} options={CONDITIONS.map((c) => ({ id: c, label: t(`ast.condition.${c}` as MessageKey) }))} />;
 }
 
-export function DayField({ label, help, value, onChange }: { label: string; help?: string; value: string; onChange: (iso: string) => void }) {
-  return <DateField label={label} value={value ? parseDate(value) : null} onChange={(v) => onChange(v ? v.toString() : '')} {...(help ? { help } : {})} />;
+export function DayField({ label, help, error, value, onChange }: { label: string; help?: string; error?: string | null; value: string; onChange: (iso: string) => void }) {
+  return <DateField label={label} value={value ? parseDate(value) : null} onChange={(v) => onChange(v ? v.toString() : '')} error={error ?? null} {...(help ? { help } : {})} />;
 }
 
 export function AssetDialog<T>({ title, action, send, done, onDone, onClose, isDisabled, danger, children }: {
@@ -73,8 +76,8 @@ export function AssetDialog<T>({ title, action, send, done, onDone, onClose, isD
   const run = useMutation({
     mutationFn: send, gcTime: 0,
     onSuccess: (answer) => { toast.success(done); onClose(); onDone?.(answer); void client.invalidateQueries({ queryKey: ASSETS_KEY }); },
-    // Somebody else was quicker, or it is gone: the page behind the dialog reads again.
-    onError: (e) => { setProblem(refusal(e)); if (e instanceof ApiProblem && (e.status === 409 || e.status === 404)) void client.invalidateQueries({ queryKey: ASSETS_KEY }); },
+    // Somebody else was quicker, it is gone, or the answer was lost: the page behind the dialog reads again after every failure.
+    onError: (e) => { setProblem(refusal(e, true)); void client.invalidateQueries({ queryKey: ASSETS_KEY }); },
   });
   return (
     <Dialog title={title} isOpen onOpenChange={(open) => { if (!open && !run.isPending) onClose(); }}

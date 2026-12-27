@@ -175,6 +175,7 @@ test('FR-ADM-SEC-06 FR-HRM-PRV-04 FR-XM-32 an erasure: looked up, confirmed, app
   await expect(page.getByRole('button', { name: new RegExp(`^Open .*${no}`) })).toHaveCount(0);
   await approve(second.page, no);
   await expect(second.page.getByText('An erasure cannot be undone.')).toBeVisible();
+  await expect(second.page.getByText(/This is about:/)).toContainText(seed.leaver);
   await expect(second.page.getByRole('row', { name: /Contact details/ })).toContainText('Is erased');
   await accessible(second.page, 'approval of an erasure');
   await shot(second.page, 'privacy-approval-en-1280');
@@ -190,10 +191,21 @@ test('FR-ADM-SEC-06 FR-HRM-PRV-04 FR-XM-32 an erasure: looked up, confirmed, app
   await page.getByRole('button', { name: 'Erase now' }).click();
   const last = page.getByRole('alertdialog');
   await expect(last.getByRole('button', { name: 'Erase now' })).toBeDisabled();
+  await expect(last).toContainText(seed.leaver); // whose data goes (R-2812)
   await last.getByRole('textbox').fill(no);
   await accessible(page, 'erase now');
+  // The server carries it out and its answer is lost on the way: the page never says that nothing was done, it shows the record as it is now (R-2810).
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (url, init) => {
+      const answer = await real(url, init);
+      if (String(url).endsWith('/complete')) throw new TypeError(`lost ${answer.status}`);
+      return answer;
+    };
+  });
   await last.getByRole('button', { name: 'Erase now' }).click();
   await expect(page.getByRole('table', { name: 'What was done' })).toContainText('Contact details');
+  await expect(page.getByRole('button', { name: 'Erase now' })).toHaveCount(0);
   expect(await server.contacts(seed.leaverId)).toBe(0);
   const trail = page.getByRole('region', { name: 'Who did what' }).getByRole('listitem');
   await expect(trail).toHaveCount(3);
@@ -244,7 +256,7 @@ test('FR-HRM-EMP-19 FR-ADM-SEC-06 a copy of one’s own data: asked for, approve
 
   await own.reload();
   const waiting = own.waitForEvent('download');
-  await own.getByRole('button', { name: `All my data (file) ${no}` }).click();
+  await own.getByRole('button', { name: `My data (file) ${no}` }).click();
   const file = await waiting;
   const data = JSON.parse(readFileSync(await file.path(), 'utf8')) as { format: string; requestNo: string };
   expect(data).toMatchObject({ format: 'erp.privacy_export.v1', requestNo: no });

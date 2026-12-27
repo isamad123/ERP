@@ -49,11 +49,11 @@ export function setTokenSource(source: TokenSource): void {
 
 /**
  * Slice S1.63b (FR-ADM-NAV-05): asked before a change is sent while the customer wants changes in production confirmed. Null: nothing is asked. Sign-in
- * steps, the person's own preferences and notifications are never asked about.
+ * steps, the person's own preferences and notifications are never asked about, nor is a POST that only reads (S1.89b, R-2813).
  */
 let confirmWrite: (() => Promise<boolean>) | null = null;
 export const CANCELLED = 'env.confirm.cancelled';
-const UNCONFIRMED = ['/api/iam/auth', '/api/iam/me', '/api/kernel', '/api/ntf', '/api/cfg/saved-views'];
+const UNCONFIRMED = ['/api/iam/auth', '/api/iam/me', '/api/kernel', '/api/ntf', '/api/cfg/saved-views', '/api/hrm/privacy/preview'];
 
 export function setWriteConfirmation(ask: (() => Promise<boolean>) | null): void {
   confirmWrite = ask;

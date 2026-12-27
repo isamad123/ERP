@@ -23,16 +23,19 @@ export function bodyOf(d: AssetDraft, before: AssetDraft = { ...emptyAsset, cond
   return body;
 }
 
-export function AssetFields({ draft, onChange, restricted }: { draft: AssetDraft; onChange: (d: AssetDraft) => void; restricted: boolean }) {
+/** The server changes the value and the day of purchase but cannot empty them (R-2814). */
+const emptied = (d: AssetDraft, before: AssetDraft | undefined, field: 'value' | 'acquiredOn') => !!before?.[field] && !d[field];
+
+export function AssetFields({ draft, before, onChange, restricted }: { draft: AssetDraft; before?: AssetDraft; onChange: (d: AssetDraft) => void; restricted: boolean }) {
   const { t } = useText();
-  const set = (change: Partial<AssetDraft>) => { const next = { ...draft, ...change }; onChange({ ...next, valid: next.value === '' || VALUE.test(next.value) }); };
+  const set = (change: Partial<AssetDraft>) => { const next = { ...draft, ...change }; onChange({ ...next, valid: (next.value === '' || VALUE.test(next.value)) && !emptied(next, before, 'value') && !emptied(next, before, 'acquiredOn') }); };
   return (
     <>
       <TextField label={t('ast.what')} help={t('ast.what.help')} maxLength={500} value={draft.description} onChange={(description) => set({ description })} />
       <ConditionField label={t('ast.condition')} value={draft.condition} onChange={(condition) => set({ condition })} />
-      <DayField label={t('ast.acquired')} value={draft.acquiredOn} onChange={(acquiredOn) => set({ acquiredOn })} />
+      <DayField label={t('ast.acquired')} value={draft.acquiredOn} onChange={(acquiredOn) => set({ acquiredOn })} error={emptied(draft, before, 'acquiredOn') ? t('ast.keep') : null} />
       {restricted && <TextField label={t('ast.serial')} isCode maxLength={120} value={draft.serial} onChange={(serial) => set({ serial })} />}
-      {restricted && <TextField label={t('ast.value')} help={t('ast.value.help')} inputMode="text" value={draft.value} onChange={(v) => set({ value: v.trim() })} error={draft.valid ? null : t('ast.value.invalid')} />}
+      {restricted && <TextField label={t('ast.value')} help={t('ast.value.help')} inputMode="text" value={draft.value} onChange={(v) => set({ value: v.trim() })} error={emptied(draft, before, 'value') ? t('ast.keep') : draft.value === '' || VALUE.test(draft.value) ? null : t('ast.value.invalid')} />}
     </>
   );
 }

@@ -133,7 +133,7 @@ function Change({ asset, restricted, onClose }: { asset: AssetRow; restricted: b
   const body = bodyOf(draft, before);
   return (
     <AssetDialog title={t('ast.do.change')} action={t('ast.save')} done={t('ast.saved')} onClose={onClose} isDisabled={!draft.valid || Object.keys(body).length === 0} send={() => assetsApi.update(asset.id, body)}>
-      <AssetFields draft={draft} onChange={setDraft} restricted={restricted} />
+      <AssetFields draft={draft} before={before} onChange={setDraft} restricted={restricted} />
     </AssetDialog>
   );
 }
