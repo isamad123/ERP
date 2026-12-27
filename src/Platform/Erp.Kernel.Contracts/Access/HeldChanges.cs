@@ -26,8 +26,14 @@ public sealed record HeldChangeProblem(string ErrorKey, bool Forbidden = false);
 /// </summary>
 public sealed record HeldChangeDetail(string Label, string Type, string? Text = null, DateOnly? Date = null, IReadOnlyDictionary<string, string>? Names = null, IReadOnlyList<string>? Items = null);
 
-/// <summary>What a held change is about (by name in each language) and what it changes.</summary>
-public sealed record HeldChangeDescription(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<HeldChangeDetail> Details, Guid? VersionId = null);
+/// <summary>
+/// What a held change is about (by name in each language) and what it changes. A handler shows an amount or another protected value only to a reader whose field rules open it for the very
+/// record or person it belongs to, and names what it showed in <paramref name="Shown"/> (S1.92, R-2656).
+/// </summary>
+public sealed record HeldChangeDescription(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<HeldChangeDetail> Details, Guid? VersionId = null, IReadOnlyList<HeldChangeShown>? Shown = null);
+
+/// <summary>Protected values a description holds, for the access log: the kernel writes one row for each before it answers (S1.92, R-2656; FR-KRN-AUD-02). Field names only, never a value.</summary>
+public sealed record HeldChangeShown(string Resource, Guid? EntityId, IReadOnlyList<string> Fields, int Rows = 1);
 
 /// <summary>A change of one record that still waits for its second person: the request, when it was asked for and whether the signed-in person asked for it. No content (S1.21a, R-233).</summary>
 public sealed record PendingHeldChange(Guid RequestId, DateTimeOffset RequestedAt, bool Mine);

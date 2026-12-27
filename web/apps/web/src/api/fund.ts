@@ -20,10 +20,11 @@ export interface FundStatement {
   accountId: string; companyId: string; employmentId: string; employeeNo: string; name: string; schemeCode: string; currencyCode: string; status: string; from: string; to: string;
   moneyVisible: boolean; opening: number | null; closing: number | null; entries: FundEntryRow[]; totals: { kind: string; amount: number }[];
 }
-export interface Share { accountId: string; employmentId: string; balance: number; amount: number }
+/** Amounts are null for whoever may not read them of this person; a total is null when one is (S1.92). */
+export interface Share { accountId: string; employmentId: string; balance: number | null; amount: number | null }
 /** An account with money on the day that is closed now: it gets no profit (R-2650). */
-export interface LeftOut { accountId: string; employeeNo: string; name: string; balance: number; currencyCode: string }
-export interface AllocationPreview { leftOut?: LeftOut[]; companyId: string; schemeCode: string; ratePercent: number; date: string; accounts: number; shares: Share[]; total: number }
+export interface LeftOut { accountId: string; employeeNo: string; name: string; balance: number | null; currencyCode: string }
+export interface AllocationPreview { leftOut?: LeftOut[]; companyId: string; schemeCode: string; ratePercent: number; date: string; accounts: number; shares: Share[]; total: number | null }
 export interface AllocationInput { companyId: string; schemeCode: string; ratePercent: number; date: string; reason: string | null }
 export interface EntryInput { kind: EntryKind; amount: number; date: string; reason: string | null }
 
@@ -66,7 +67,7 @@ export const fundApi = {
   statementFile: (id: string, language: string) => file(`/api/hrm/pf/accounts/${enc(id)}/statement/file?language=${enc(language)}`),
   request: (id: string, i: EntryInput) => post<{ requestId: string }>(`/api/hrm/pf/accounts/${enc(id)}/entries`, i),
   preview: (i: AllocationInput) => post<AllocationPreview>('/api/hrm/pf/allocations', { ...i, preview: true }),
-  allocate: (i: AllocationInput) => post<{ requestId: string; accounts: number; total: number }>('/api/hrm/pf/allocations', i),
+  allocate: (i: AllocationInput) => post<{ requestId: string; accounts: number; total: number | null }>('/api/hrm/pf/allocations', i),
 
   accrue: (payPeriodId: string, kind: string | null, preview: boolean) => post<RunResult>('/api/hrm/liabilities/accrue', { payPeriodId, kind, preview }),
   summary: (companyId: string, signal?: AbortSignal) => requestJson<Summary>('GET', `/api/hrm/liabilities/summary?companyId=${enc(companyId)}`, { signal }),

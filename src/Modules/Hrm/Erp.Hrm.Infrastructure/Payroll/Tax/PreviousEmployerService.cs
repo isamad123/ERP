@@ -341,13 +341,16 @@ internal sealed class PreviousEmployerChangeHandler(IServiceProvider services, I
             return new HeldChangeProblem("errors.data.invalid_request");
         }
 
-        var map = await fields.ForAsync(PreviousEmployerIncomeAccess.Fields, "update", plan.CompanyId, ct).ConfigureAwait(false);
-        if (map.Of("taxable_income") < FieldAccessLevel.Editable)
+        // Judged for this very person, never over all the roles together: a right over one's own amounts opens nobody else's (S1.92, R-2656).
+        await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
+        var source = new DbContextScopeSource(db);
+        var map = (await (await fields.PlanAsync(PreviousEmployerIncomeAccess.Fields, PreviousEmployerIncomeAccess.Scope, "update", source, ct).ConfigureAwait(false))
+            .ResolveAsync([Probe(plan)], source, ct).ConfigureAwait(false))[0];
+        if (map.Of("taxable_income") < FieldAccessLevel.Editable || map.Of("tax_deducted") < FieldAccessLevel.Editable || !(await SeesAsync(db, plan, ct).ConfigureAwait(false)).All(x => x.Shown))
         {
             return new HeldChangeProblem(PayHeldChanges.ApproverCannotSee, Forbidden: true);
         }
 
-        await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
         if (await PreviousEmployerApplier.CheckAsync(db, plan, ct).ConfigureAwait(false) is { } problem)
         {
             return new HeldChangeProblem(problem);
@@ -373,14 +376,26 @@ internal sealed class PreviousEmployerChangeHandler(IServiceProvider services, I
         var no = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == plan.EmploymentId).Select(e => e.EmployeeNo).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var subject = new Dictionary<string, string>(StringComparer.Ordinal) { ["en"] = $"{no}: {plan.EmployerName} ({plan.TaxYear})", ["ur"] = $"{no}: {plan.EmployerName} ({plan.TaxYear})" };
         var details = new List<HeldChangeDetail> { new("hrm.tax.change.detail.action", "text", Text: plan.Action) };
-        var map = await fields.ForAsync(PreviousEmployerIncomeAccess.Fields, "read", plan.CompanyId, cancellationToken).ConfigureAwait(false);
-        if (map.Of("taxable_income") >= FieldAccessLevel.ReadOnly)
+        var sees = await SeesAsync(db, plan, cancellationToken).ConfigureAwait(false);
+        foreach (var (field, value, shown) in sees)
         {
-            details.Add(new HeldChangeDetail("hrm.tax.change.detail.taxable_income", "text", Text: PreviousEmployerService.Text(plan.TaxableIncome)));
-            details.Add(new HeldChangeDetail("hrm.tax.change.detail.tax_deducted", "text", Text: PreviousEmployerService.Text(plan.TaxDeducted)));
+            details.Add(shown ? new HeldChangeDetail("hrm.tax.change.detail." + field, "text", Text: PreviousEmployerService.Text(value))
+                : new HeldChangeDetail("hrm.tax.change.detail." + field, "key", Text: PayHeldChanges.AmountHidden));
         }
 
-        return new HeldChangeDescription(subject, details);
+        var named = sees.Where(x => x.Shown).Select(x => x.Field).ToList();
+        return new HeldChangeDescription(subject, details, Shown: named.Count == 0 ? null : [new HeldChangeShown(PreviousEmployerIncomeAccess.Scope.Resource, plan.EmploymentId, named)]);
+    }
+
+    private static PreviousEmployerIncome Probe(PreviousEmployerPlan plan) => new() { CompanyId = plan.CompanyId, EmploymentId = plan.EmploymentId };
+
+    /// <summary>The two amounts and whether the signed-in person may read each of this very person.</summary>
+    private async Task<IReadOnlyList<(string Field, decimal Value, bool Shown)>> SeesAsync(HrmDbContext db, PreviousEmployerPlan plan, CancellationToken ct)
+    {
+        var source = new DbContextScopeSource(db);
+        var map = (await (await fields.PlanAsync(PreviousEmployerIncomeAccess.Fields, PreviousEmployerIncomeAccess.Scope, "read", source, ct).ConfigureAwait(false))
+            .ResolveAsync([Probe(plan)], source, ct).ConfigureAwait(false))[0];
+        return [("taxable_income", plan.TaxableIncome, map.Of("taxable_income") >= FieldAccessLevel.ReadOnly), ("tax_deducted", plan.TaxDeducted, map.Of("tax_deducted") >= FieldAccessLevel.ReadOnly)];
     }
 
     private async Task<PreviousEmployerPlan?> ReadAsync(HeldChange change, CancellationToken ct) =>
