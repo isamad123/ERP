@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ScrollRegion, SelectField, StatusChip, SwitchField, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { criticalRoles, type CriticalRole } from '@erp/generated/api/hrm';
+import { unclear } from '../../api/client';
 import { talentApi, type CriticalRoleView } from '../../api/talent';
 import { optionListsApi } from '../../api/config';
 import { positionsApi } from '../../api/positions';
@@ -142,7 +143,7 @@ function EditRole({ id, onClose }: { id: string; onClose: () => void }) {
   const refusal = useRefusal();
   const toast = useToast();
   const role = useQuery({ queryKey: [...KEY, 'role', id], queryFn: () => criticalRoles.get(id), gcTime: 0, retry: false });
-  useEffect(() => { if (role.isError) { toast.error(refusal(role.error)); onClose(); } }, [role.isError]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (role.isError && !role.data) { toast.error(refusal(role.error)); onClose(); } }, [role.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   return role.data ? <RoleDialog role={role.data} onClose={onClose} /> : null;
 }
 
@@ -168,6 +169,7 @@ function RoleDialog({ role, onClose }: { role?: CriticalRole; onClose: () => voi
       return role ? criticalRoles.update(role.id, { ...body, rowVersion: role.rowVersion }) : criticalRoles.create(body);
     },
     onSuccess: async () => { toast.success(t('tal.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
+    onError: (e) => { if (unclear(e)) void client.invalidateQueries({ queryKey: KEY }); },
   });
   return (
     <Dialog title={role ? t('tal.sc.changeOf', { role: role.code }) : t('tal.sc.role.add')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
@@ -176,7 +178,7 @@ function RoleDialog({ role, onClose }: { role?: CriticalRole; onClose: () => voi
         <Button variant="primary" isDisabled={!position || !code.trim() || !en.trim()} isPending={save.isPending} onPress={() => save.mutate()}>{t('tal.save')}</Button>
       </>}>
       <div className="erp-tal-form">
-        {save.isError && <Banner tone="danger" title={refusal(save.error)}>{null}</Banner>}
+        {save.isError && <Banner tone="danger" title={unclear(save.error) ? t('tal.unsure') : refusal(save.error)}>{null}</Banner>}
         {!role && me.companies.length > 1 && <SelectField label={t('tal.company')} value={companyId} onChange={(v) => { setCompany(v); setPosition(''); }} options={me.companies.map((c) => ({ id: c.id, label: nameOf(c.name, lang, c.code) }))} />}
         <SelectField label={t('tal.hc.line.position')} isRequired value={position || null} onChange={setPosition} options={(positions.data ?? []).map((p) => ({ id: p.id, label: `${p.positionCode} ${p.title}` }))} />
         <TextField label={t('tal.sc.role.code')} isRequired value={code} onChange={setCode} isCode />

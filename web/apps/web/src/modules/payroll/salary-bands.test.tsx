@@ -126,6 +126,22 @@ describe('FR-HRM-CMP-01 POS-06 salary bands', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
+  it('R-2810 a lost answer says that it is not known, and the amounts typed stay when the page cannot be read again', async () => {
+    let gone = false;
+    serveBands((m) => { if (m === 'POST') { gone = true; return problem('errors.server', 502); } return gone ? problem('errors.server', 503) : undefined; });
+    show(<SalaryBandsScreen />, shell(KEEPER));
+    await userEvent.click(await screen.findByRole('button', { name: 'Enter a band' }));
+    const box = within(screen.getByRole('dialog'));
+    await userEvent.click(box.getByRole('button', { name: /Grade$/ }));
+    await userEvent.click((await screen.findAllByRole('option'))[0] as HTMLElement);
+    for (const [name, value] of [['Minimum', '1000.5'], ['Midpoint', '1500'], ['Maximum', '2000']] as const) await userEvent.type(box.getByRole('textbox', { name: new RegExp(name) }), value);
+    await day(/In force from/, '2027-03-01');
+    await userEvent.click(box.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/not known whether this was done/)).toBeTruthy();
+    expect(await screen.findByText(/could not be read again/)).toBeTruthy();
+    expect((within(screen.getByRole('dialog')).getByRole('textbox', { name: /Minimum/ }) as HTMLInputElement).value).toBe('1000.5');
+  });
+
   it('has the same texts in English and Urdu', () => { expect(Object.keys(ur).sort()).toEqual(Object.keys(en).sort()); });
 });
 

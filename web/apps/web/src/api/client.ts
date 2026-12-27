@@ -32,6 +32,13 @@ export class ApiProblem extends Error {
   }
 }
 
+/** Whether the answer to a change leaves open if it was done: none came, or the server broke off. It is never told as "not done" (R-2810). */
+export const unclear = (error: unknown): boolean => !(error instanceof ApiProblem) || error.status === 0 || error.status >= 500;
+
+/** Whether a read that failed leaves nothing to show. A failed reload keeps what is on show, with whatever is being typed in it, unless the right to read it is gone. */
+export const lost = (query: { isError: boolean; data: unknown; error: unknown }): boolean =>
+  query.isError && (query.data === undefined || (query.error instanceof ApiProblem && [401, 403, 404].includes(query.error.status)));
+
 /** The pieces of the session the client needs; the session manager provides them. */
 export interface TokenSource {
   accessToken(): string | null;

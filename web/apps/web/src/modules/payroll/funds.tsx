@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs, TextField, useToast } from '@erp/ui';
 import { formatDate, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, lost, unclear } from '../../api/client';
 import { PROOF_ACCEPT, PROOF_OWNER, proofFilesApi } from '../../api/attendance-requests';
 import { fundsApi, type FundDetail, type FundYear } from '../../api/funds';
 import { decimalText } from './salary-model';
@@ -30,6 +30,7 @@ export function useFundShown() {
 export function useServerWords(prefix: 'fund' | 'tel') {
   const { t, server } = useText();
   return (e: unknown): string => {
+    if (unclear(e)) return t('fund.unsure');
     const key = e instanceof ApiProblem ? e.key : '';
     const text = key ? `${prefix}.err.${key}` : '';
     const known = text ? t(text as MessageKey) : '';
@@ -124,7 +125,12 @@ function BaseDialog({ companyId, year }: { companyId: string; year?: FundYear })
       return year ? fundsApi.change(year.id, { ...input, rowVersion: year.rowVersion }) : fundsApi.create(input);
     },
     onSuccess: async () => { setProblem(null); toast.success(t(year ? 'fund.edit.done' : 'fund.created')); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (e) => setProblem(words(e)),
+    onError: (e) => {
+      setProblem(words(e));
+      if (!unclear(e)) return;
+      toast.error(words(e)); // when the entry turns out to be changed, this form goes with its old version: the message stays
+      void queryClient.invalidateQueries({ queryKey: KEY });
+    },
   });
   const upload = async (list: FileList | null) => {
     const ids: string[] = [];
@@ -173,10 +179,10 @@ function Detail({ id, companyId }: { id: string; companyId: string }) {
   const act = useMutation({
     mutationFn: (action: 'approve' | 'recalculate' | 'return' | 'lock' | 'reverse' | 'cancel') => fundsApi.act(id, action, action === 'reverse' || action === 'cancel' || action === 'return' ? reason.trim() : undefined),
     onSuccess: async () => { setProblem(null); toast.success(t('fund.done')); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (e) => setProblem(words(e)),
+    onError: (e) => { setProblem(words(e)); if (unclear(e)) void queryClient.invalidateQueries({ queryKey: KEY }); },
   });
   if (detail.isPending) return <Skeleton lines={4} />;
-  if (detail.isError) return <Failed error={detail.error} retry={detail.refetch} />;
+  if (detail.data === undefined || lost(detail)) return <Failed error={detail.error} retry={detail.refetch} />;
   const d: FundDetail = detail.data;
   const y: FundYear = d.row;
   const approve = writable && can('hrm.company_contributions.approve', companyId);
@@ -200,6 +206,7 @@ function Detail({ id, companyId }: { id: string; companyId: string }) {
           <Button variant="secondary" isDisabled={!reason.trim()} isPending={act.isPending} onPress={() => act.mutate('reverse')}>{t('fund.act.reverse')}</Button>
         </div>
       )}
+      {detail.isError && <Banner tone="warning">{t('fund.stale')}</Banner>}
       {problem && <Banner tone="danger">{problem}</Banner>}
       {d.shares.length === 0 ? <p className="erp-muted">{t('fund.noShares')}</p> : (
         <ScrollRegion label={t('fund.shares')}>

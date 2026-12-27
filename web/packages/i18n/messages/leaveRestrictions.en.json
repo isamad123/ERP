@@ -47,5 +47,6 @@
   "lrs.delete": "Delete",
   "lrs.delete.aria": "Delete restriction {code}",
   "lrs.delete.body": "The restriction no longer applies from now on and leaves this list. Leave that was asked for already stays as it is. To stop it only for a time, use \"End\" instead.",
-  "lrs.deleted": "The restriction is deleted."
+  "lrs.deleted": "The restriction is deleted.",
+  "lrs.unsure": "The server gave no clear answer, so it is not known whether this was done. Look at what the page shows now before you try again."
 }

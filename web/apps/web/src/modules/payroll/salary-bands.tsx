@@ -2,6 +2,7 @@
 // who is paid outside the range. A range is never edited: a later one ends it (R-2943). The report is asked for by a press, because every look at it is logged (R-2942). Every rule and figure is the server's.
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { lost } from '../../api/client';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, EmptyState, PageHeader, ScrollRegion, SelectField, StatusChip, Tabs, TextField, useToast, type Status } from '@erp/ui';
 import { useText } from '@erp/i18n';
@@ -55,7 +56,7 @@ function Bands({ companyId }: { companyId: string }) {
   // What starts after the day on show; the ranges' own read has the grade's id only, the name comes from the answer above.
   const later = useQuery({ queryKey: [...KEY, 'later', companyId], ...CONFIDENTIAL, enabled: can('hrm.salary_bands.read', companyId), queryFn: ({ signal }) => salaryApi.allBands(companyId, signal) });
   if (list.isPending) return <Loading />;
-  if (list.isError) return <LoadProblem error={list.error} retry={() => { void list.refetch(); }} />;
+  if (list.data === undefined || lost(list)) return <LoadProblem error={list.error} retry={() => { void list.refetch(); }} />;
   const { bands, gradesWithoutBand } = list.data;
   const grades = new Map<string, GradeOf>([...gradesWithoutBand, ...bands.map((b) => ({ id: b.gradeId, code: b.gradeCode ?? '', name: b.gradeName ?? {} }))].map((g) => [g.id, g]));
   const coming = (later.data ?? []).filter((b) => b.validFrom > list.data.asOf).sort((a, b) => a.validFrom.localeCompare(b.validFrom));
@@ -66,6 +67,7 @@ function Bands({ companyId }: { companyId: string }) {
         <DayField label={t('band.asOf')} isRequired={false} value={day || list.data.asOf} onChange={setDay} />
         {writable && can('hrm.salary_bands.create', companyId) && grades.size > 0 && <Button variant="primary" onPress={() => setAdding(true)}>{t('band.new')}</Button>}
       </div>
+      {list.isError && <Banner tone="warning">{t('sal.stale')}</Banner>}
       {bands.length === 0 ? <EmptyState title={t('band.none', { day: shown.day(list.data.asOf) })} /> : <BandTable label={t('band.table', { day: shown.day(list.data.asOf) })} rows={bands} nameOf={nameOf} />}
       {gradesWithoutBand.length > 0 && <Banner tone="info" title={t('band.without')}>{gradesWithoutBand.map((g) => gradeName(g)).join(', ')}</Banner>}
       {coming.length > 0 && <><h2 className="erp-h2">{t('band.coming')}</h2><BandTable label={t('band.coming')} rows={coming} nameOf={nameOf} /></>}
@@ -133,7 +135,7 @@ function Report({ companyId }: { companyId: string }) {
   const [asked, setAsked] = useState<{ componentId: string; day: string; at: number } | null>(null);
   const components = useQuery({ queryKey: [...SALARY_KEY, 'components', companyId], queryFn: ({ signal }) => salaryApi.components(companyId, signal) });
   if (components.isPending) return <Loading />;
-  if (components.isError) return <LoadProblem error={components.error} retry={() => { void components.refetch(); }} />;
+  if (components.data === undefined || lost(components)) return <LoadProblem error={components.error} retry={() => { void components.refetch(); }} />;
   return (
     <div className="erp-stack">
       <p className="erp-muted">{t('band.report.help')}</p>

@@ -2,11 +2,11 @@
 // change and stays open with the reason when it is refused.
 import { useState, type ReactNode } from 'react';
 import { parseDate } from '@internationalized/date';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, DateField, Dialog, ErrorPanel, SelectField, Skeleton } from '@erp/ui';
 import { currencyDecimals, formatDate, formatDecimal, formatMoney, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { nameIn } from '@erp/engine';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, unclear } from '../../api/client';
 import type { Names } from '../../api/salary';
 import { companyName, useShell } from '../../shell/context';
 import './salary-messages';
@@ -92,13 +92,15 @@ export function useCode() {
 }
 
 /** One change in a dialog: `ready` says whether it may be sent (it shows what is missing itself), `send` sends it; a refusal stays in the dialog in the server's words. */
-export function ChangeDialog<T>({ title, action, help, ready, send, onDone, onClose, children }: {
-  title: string; action: string; help?: string; ready: () => boolean; send: () => Promise<T>; onDone: (answer: T) => Promise<void> | void; onClose: () => void; children: ReactNode;
+export function ChangeDialog<T>({ title, action, help, reload = SALARY_KEY, ready, send, onDone, onClose, children }: {
+  title: string; action: string; help?: string; reload?: readonly unknown[]; ready: () => boolean; send: () => Promise<T>; onDone: (answer: T) => Promise<void> | void; onClose: () => void; children: ReactNode;
 }) {
   const { t } = useText();
   const refusal = useSalaryRefusal();
+  const queryClient = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
-  const request = useMutation({ mutationFn: send, gcTime: 0, onSuccess: onDone, onError: (e) => setProblem(refusal(e)) });
+  // Without a clear answer nobody knows whether it was done: the page behind is read again, and what was typed stays.
+  const request = useMutation({ mutationFn: send, gcTime: 0, onSuccess: onDone, onError: (e) => { setProblem(unclear(e) ? t('sal.unsure') : refusal(e)); if (unclear(e)) void queryClient.invalidateQueries({ queryKey: [...reload] }); } });
   return (
     <Dialog title={title} drawer isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={() => (

@@ -9,8 +9,8 @@ import { companyApi, type FiscalCalendar, type FiscalPeriod, type PeriodStatus }
 import type { Names } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
 import { cleanNames, NamePair } from '../admin/config-parts';
-import { Loaded, useFormats } from '../admin/ops-parts';
-import { Day, isDay, SaveDialog, Table } from './company-parts';
+import { useFormats } from '../admin/ops-parts';
+import { Day, isDay, Loaded, SaveDialog, Table } from './company-parts';
 
 const KEY = ['org', 'fiscal'];
 const PATTERNS = ['monthly', 'four_four_five', 'four_five_four', 'five_four_four', 'thirteen_periods'] as const;

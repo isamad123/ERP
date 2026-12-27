@@ -159,6 +159,13 @@
       "measuredKb": 209.5,
       "allowanceKb": 270
     },
+    "company-setup": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(company|companySetup)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 14.2,
+      "allowanceKb": 16
+    },
     "company-assets": {
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(assets)(?=[-._A-Z]|$)"

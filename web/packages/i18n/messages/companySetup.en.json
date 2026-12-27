@@ -121,5 +121,7 @@
   "co.rule.destroy.body": "Every night the product destroys the content of the files of this type whose time is over, those stored long ago too. Nobody can bring them back. Files under legal hold stay.",
   "co.rule.destroy.sure": "Yes, destroy files of the type {type} after {months, plural, one {# month} other {# months}}",
   "co.rule.destroy.need": "Tick this first.",
-  "co.rule.saveDestroy": "Save this rule"
+  "co.rule.saveDestroy": "Save this rule",
+  "co.unsure": "The server gave no clear answer, so it is not known whether this was done. Look at what the page shows now before you try again.",
+  "co.stale": "This could not be read again. What is shown is what was read before."
 }

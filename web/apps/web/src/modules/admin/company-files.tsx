@@ -10,8 +10,8 @@ import { useText } from '@erp/i18n';
 import { sendText } from '../../api/client';
 import { companyApi, type DueFile, type HeldFile, type RetentionRule } from '../../api/company';
 import { useShell } from '../../shell/context';
-import { SaveDialog, Table } from '../organization/company-parts';
-import { Loaded, useFormats, useProblemText } from './ops-parts';
+import { Loaded, SaveDialog, Table } from '../organization/company-parts';
+import { useFormats, useProblemText } from './ops-parts';
 
 const KEY = ['doc', 'keeping'];
 const engine = { send: sendText };

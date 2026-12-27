@@ -96,6 +96,20 @@ describe('FR-KRN-ORG-05 financial years', () => {
     await vi.waitFor(() => expect(writes()[1]?.body).toEqual({ companyId: COMPANY, code: 'WEEKS', name: { en: 'Weeks' }, pattern: 'thirteen_periods', startMonth: 1, adjustmentPeriods: 0 }));
   });
 
+  it('R-2810 a lost answer is not told as "not done"; the page is read again, and what was typed stays even when that fails too', async () => {
+    let gone = false;
+    serveYears((m) => { if (m !== 'GET') { gone = true; throw new TypeError('network'); } return gone ? problem('errors.server', 503) : undefined; });
+    show(<FinancialYearsScreen />, shell(MANAGE));
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up a year' })); // this dialog stands inside the list
+    const before = sent.length;
+    await userEvent.click(dialog().getByRole('button', { name: 'Save' }));
+    expect(await dialog().findByText(/not known whether this was done/)).toBeTruthy();
+    await vi.waitFor(() => expect(sent.slice(before).filter((c) => c.method === 'GET').length).toBeGreaterThan(0));
+    expect(await screen.findAllByText(/could not be read again/)).toBeTruthy();
+    expect((dialog().getByRole('textbox', { name: /Financial year/ }) as HTMLInputElement).value).toBe('2028');
+    expect(screen.getByRole('table', { name: 'Periods of 2027', hidden: true })).toBeTruthy();
+  });
+
   it('a reader changes nothing, and somebody without the right is told so', async () => {
     serveYears();
     show(<FinancialYearsScreen />, shell(['org.fiscal_calendars.read']));

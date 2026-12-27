@@ -1,6 +1,6 @@
 // Shared parts of the benefit screens (slice S1.44a; FR-HRM-CMP-05, GHR-06): the money and date formatters, the refusal in the server's words and the status text.
 import { formatDate, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, unclear } from '../../api/client';
 import './benefits-messages';
 
 export function useShown() {
@@ -17,6 +17,7 @@ export function useShown() {
 export function useRefusal() {
   const { t, server } = useText();
   return (e: unknown): string => {
+    if (unclear(e)) return t('ben.unsure');
     const key = e instanceof ApiProblem ? e.key : '';
     const text = key ? `ben.err.${key}` : '';
     const known = text ? t(text as MessageKey) : '';

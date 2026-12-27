@@ -7,8 +7,8 @@ import { Button, EmptyState, PageHeader, SelectField, StatusChip, TextField } fr
 import { formatDecimal, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { companyApi, type Ownership } from '../../api/company';
 import { companyName, useShell } from '../../shell/context';
-import { Loaded, useFormats } from '../admin/ops-parts';
-import { Day, isDay, SaveDialog, Table } from './company-parts';
+import { useFormats } from '../admin/ops-parts';
+import { Day, isDay, Loaded, SaveDialog, Table } from './company-parts';
 
 const KEY = ['org', 'ownership'];
 const PERCENT = /^\d{1,3}(\.\d{1,4})?$/;

@@ -7,7 +7,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, unclear } from '../../api/client';
 import { leaveRestrictionsApi, type RestrictionBody, type RestrictionRow } from '../../api/leave-restrictions';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
@@ -31,6 +31,7 @@ export default function LeaveRestrictionsScreen() {
   const remove = useMutation({
     mutationFn: (r: RestrictionRow) => leaveRestrictionsApi.remove(r.id, r.rowVersion),
     onSuccess: async () => { toast.success(t('lrs.deleted')); setRemoving(null); await queryClient.invalidateQueries({ queryKey: KEY }); },
+    onError: (e) => { if (unclear(e)) void queryClient.invalidateQueries({ queryKey: KEY }); },
   });
   const canDelete = writable && can('hrm.leave_restrictions.delete');
   const list = useQuery({ queryKey: [...KEY, company], queryFn: ({ signal }) => leaveRestrictionsApi.list(company, signal), enabled: allowed && !!company });
@@ -88,7 +89,7 @@ export default function LeaveRestrictionsScreen() {
       {removing && (
         <Dialog title={t('lrs.delete.aria', { code: removing.code })} role="alertdialog" isOpen onOpenChange={(open) => { if (!open) setRemoving(null); }}
           actions={(close) => <><Button variant="secondary" onPress={close}>{t('lrs.cancel')}</Button><Button variant="danger" isPending={remove.isPending} onPress={() => remove.mutate(removing)}>{t('lrs.delete')}</Button></>}>
-          {remove.isError && <Banner tone="danger">{(remove.error instanceof ApiProblem ? server(remove.error.key) : null) ?? t('lrs.error')}</Banner>}
+          {remove.isError && <Banner tone="danger">{unclear(remove.error) ? t('lrs.unsure') : (remove.error instanceof ApiProblem ? server(remove.error.key) : null) ?? t('lrs.error')}</Banner>}
           <p>{t('lrs.delete.body')}</p>
         </Dialog>
       )}

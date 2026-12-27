@@ -6,7 +6,7 @@ import { requestJson, sendText } from './client';
 const base = '/api/hrm/comp';
 const enc = encodeURIComponent;
 /** Premiums are typed and corrected on the benefits page, so they travel as digits (S1.97). */
-const DECIMALS: ReadonlySet<string> = new Set(['employeePremium', 'employerPremium']);
+const DECIMALS: ReadonlySet<string> = new Set(['employeePremium', 'employerPremium', 'amountApproved', 'amountClaimed']);
 async function exact<T>(method: string, path: string, options: { body?: unknown; signal?: AbortSignal | undefined } = {}): Promise<T> {
   return fromJson<T>(await sendText(method, path, options.body === undefined ? undefined : toJson(options.body as FormValues, DECIMALS), options.signal) || '{}', DECIMALS);
 }
@@ -27,7 +27,7 @@ export interface Enrollment {
 }
 export interface Claim {
   id: string; enrollmentId: string; employmentId: string | null; employeeNo: string | null; name: string | null; planCode: string | null; planName: Record<string, string> | null; currencyCode: string | null; claimDate: string;
-  patient: string | null; patientRelationId: string | null; status: ClaimStatus; amountClaimed?: number; amountApproved?: number | null; rowVersion: number;
+  patient: string | null; patientRelationId: string | null; status: ClaimStatus; amountClaimed?: number | string; amountApproved?: number | string | null; rowVersion: number;
 }
 export interface AllowanceRow { employmentId: string; employeeNo: string; name: string; componentId: string; componentCode: string; componentName: string; kind: string; currencyCode: string; amount: number | null; percent: number | null }
 export interface AllowanceTotal { componentId: string; componentCode: string; kind: string; currencyCode: string; people: number; total: number }
@@ -35,7 +35,7 @@ export interface PlanInput { companyId: string; code: string; name: Record<strin
 export interface EnrolInput { planId: string; employmentId: string; validFrom: string; coverageLevel: string | null; employeePremium: string | null; employerPremium: string | null; policyNumber: string | null; coveredRelationIds: string[] }
 /** A change of an enrolment from a day: only what was changed is sent, the server keeps the rest (S1.97, R-2945). */
 export interface EnrolChange { validFrom: string; coverageLevel?: string; employeePremium?: string; employerPremium?: string; policyNumber?: string; coveredRelationIds?: string[] }
-export interface ClaimInput { enrollmentId: string; claimDate: string; amountClaimed: number }
+export interface ClaimInput { enrollmentId: string; claimDate: string; amountClaimed: string }
 export interface Component { id: string; code: string }
 
 const post = <T,>(path: string, body?: unknown) => requestJson<T>('POST', path, { body });
@@ -53,10 +53,10 @@ export const benefitsApi = {
   change: (id: string, body: EnrolChange) => exact<{ id: string }>('POST', `${base}/benefit-enrollments/${enc(id)}/change`, { body }),
   end: (id: string, validTo: string) => post<unknown>(`${base}/benefit-enrollments/${enc(id)}/end`, { validTo }),
   claims: (companyId: string, status: string | null, signal?: AbortSignal) => requestJson<{ claims: Claim[] }>('GET', `${base}/benefit-claims?companyId=${enc(companyId)}${status ? `&status=${enc(status)}` : ''}`, { signal }),
-  decide: (id: string, decision: 'approve' | 'reject', amountApproved: number | null) => post<unknown>(`${base}/benefit-claims/${enc(id)}/decide`, { decision, amountApproved }),
+  decide: (id: string, decision: 'approve' | 'reject', amountApproved: string | null) => exact<unknown>('POST', `${base}/benefit-claims/${enc(id)}/decide`, { body: { decision, amountApproved } }),
   paid: (id: string) => post<unknown>(`${base}/benefit-claims/${enc(id)}/paid`),
   mine: (signal?: AbortSignal) => exact<{ enrollments: Enrollment[]; claims: Claim[] }>('GET', '/api/hrm/my/benefits', { signal }),
-  submitClaim: (i: ClaimInput) => post<{ id: string }>(`${base}/benefit-claims`, i),
+  submitClaim: (i: ClaimInput) => exact<{ id: string }>('POST', `${base}/benefit-claims`, { body: i }),
   allowances: (companyId: string, kind: string | null, componentId: string | null, signal?: AbortSignal) =>
     requestJson<{ companyId: string; asOf: string; rows: AllowanceRow[]; totals: AllowanceTotal[] }>('GET',
       `${base}/allowance-report?companyId=${enc(companyId)}${kind ? `&kind=${enc(kind)}` : ''}${componentId ? `&componentId=${enc(componentId)}` : ''}`, { signal }),

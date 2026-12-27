@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, TextField, useToast } from '@erp/ui';
 import { formatDate, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, lost, unclear } from '../../api/client';
 import { incrementApi, type Component, type Cycle, type CycleAction, type CycleChange, type Proposal } from '../../api/increments';
 import { companyName, useShell } from '../../shell/context';
 import { decimalText, isDay } from './salary-model';
@@ -30,6 +30,7 @@ function useShown() {
 function useRefusal() {
   const { t, server } = useText();
   return (e: unknown): string => {
+    if (unclear(e)) return t('sal.unsure');
     const key = e instanceof ApiProblem ? e.key : '';
     const text = key ? `inc.err.${key}` : '';
     const known = text ? t(text as MessageKey) : '';
@@ -67,7 +68,7 @@ function CycleList({ companyId, selected, onSelect }: { companyId: string; selec
   const [making, setMaking] = useState(false);
   const cycles = useQuery({ queryKey: [...KEY, 'cycles', companyId], queryFn: ({ signal }) => incrementApi.cycles(companyId, signal) });
   if (cycles.isPending) return <><Skeleton lines={4} /><span className="erp-visually-hidden" role="status">{t('inc.loading')}</span></>;
-  if (cycles.isError) {
+  if (cycles.data === undefined || lost(cycles)) {
     const denied = cycles.error instanceof ApiProblem && cycles.error.status === 403;
     return <ErrorPanel message={denied ? t('inc.denied') : t('inc.error')} reference={cycles.error instanceof ApiProblem ? cycles.error.reference : null}
       action={denied ? undefined : <Button variant="secondary" onPress={() => { void cycles.refetch(); }}>{t('inc.retry')}</Button>} />;
@@ -78,6 +79,7 @@ function CycleList({ companyId, selected, onSelect }: { companyId: string; selec
       {writable && can('hrm.increment_cycles.create', companyId) && <div><Button variant="primary" onPress={() => setMaking(true)}>{t('inc.new')}</Button></div>}
       {making && <CycleDialog companyId={companyId} components={cycles.data.basisComponents ?? []} cycle={null} onClose={() => setMaking(false)}
         onDone={async (id) => { toast.success(t('inc.new.created')); setMaking(false); await queryClient.invalidateQueries({ queryKey: KEY }); onSelect(id); }} />}
+      {cycles.isError && <Banner tone="warning">{t('sal.stale')}</Banner>}
       {list.length === 0 ? <EmptyState title={t('inc.empty')} /> : (
         <ScrollRegion label={t('inc.table.cycles')}>
           <table className="erp-table erp-run-table">
@@ -121,7 +123,7 @@ function CycleDialog({ companyId, components, cycle, onDone, onClose }: { compan
     ...(budget !== '' && decimalText(budget) !== before.budget ? { budgetAmount: decimalText(budget) ?? '' } : {}), ...(draft && v.basis && v.basis !== before.basis ? { basisComponentId: v.basis } : {}),
   };
   return (
-    <ChangeDialog<{ id: string } | unknown> title={cycle ? t('inc.edit.of', { name: cycle.name }) : t('inc.new')} action={t(cycle ? 'inc.edit.save' : 'inc.new.save')} onClose={onClose}
+    <ChangeDialog<{ id: string } | unknown> title={cycle ? t('inc.edit.of', { name: cycle.name }) : t('inc.new')} action={t(cycle ? 'inc.edit.save' : 'inc.new.save')} reload={KEY} onClose={onClose}
       {...(cycle && !draft ? { help: t('inc.edit.open') } : {})}
       ready={() => { setTried(true); return v.name.trim() !== '' && isDay(v.date) && v.basis !== null && !unreadable && !emptied; }}
       send={() => (cycle ? incrementApi.change(cycle.id, change) : incrementApi.create({ companyId, name: v.name.trim(), effectiveDate: v.date, budgetAmount: decimalText(budget), basisComponentId: v.basis ?? '' }))}
@@ -148,7 +150,7 @@ function CyclePage({ cycleId, companyId }: { cycleId: string; companyId: string 
   const cycles = useQuery({ queryKey: [...KEY, 'cycles', companyId], queryFn: ({ signal }) => incrementApi.cycles(companyId, signal) });
   const cycle = useQuery({ queryKey: [...KEY, 'cycle', cycleId], queryFn: ({ signal }) => incrementApi.cycle(cycleId, signal) });
   const refresh = () => queryClient.invalidateQueries({ queryKey: KEY });
-  const fail = (e: unknown) => setProblem(refusal(e));
+  const fail = (e: unknown) => { setProblem(refusal(e)); if (unclear(e)) void refresh(); };
   const move = useMutation({ mutationFn: (a: CycleAction) => incrementApi.move(cycleId, a), onSuccess: async () => { setProblem(null); toast.success(t('inc.moved')); await refresh(); }, onError: fail });
   const generate = useMutation({
     mutationFn: (preview: boolean) => incrementApi.generate(cycleId, preview),
@@ -161,7 +163,7 @@ function CyclePage({ cycleId, companyId }: { cycleId: string; companyId: string 
     onError: fail,
   });
   if (cycle.isPending) return <Skeleton lines={4} />;
-  if (cycle.isError) return <ErrorPanel message={t('inc.error')} reference={cycle.error instanceof ApiProblem ? cycle.error.reference : null} action={<Button variant="secondary" onPress={() => { void cycle.refetch(); }}>{t('inc.retry')}</Button>} />;
+  if (cycle.data === undefined || lost(cycle)) return <ErrorPanel message={t('inc.error')} reference={cycle.error instanceof ApiProblem ? cycle.error.reference : null} action={<Button variant="secondary" onPress={() => { void cycle.refetch(); }}>{t('inc.retry')}</Button>} />;
   const c = cycle.data;
   const mayUpdate = writable && can('hrm.increment_cycles.update', companyId);
   return (
@@ -169,6 +171,7 @@ function CyclePage({ cycleId, companyId }: { cycleId: string; companyId: string 
       <h2>{c.name}</h2>
       <p className="erp-muted">{shown.day(c.effectiveDate)} · {t(`inc.status.${c.status}` as MessageKey)}</p>
       <BudgetFacts cycle={c} />
+      {cycle.isError && <Banner tone="warning">{t('sal.stale')}</Banner>}
       {problem && <Banner tone="danger">{problem}</Banner>}
       <div className="erp-row">
         {mayUpdate && (MOVES[c.status] ?? []).map((a) => <Button key={a} variant="secondary" isPending={move.isPending} onPress={() => move.mutate(a)}>{t(`inc.action.${a}` as MessageKey)}</Button>)}
@@ -274,8 +277,9 @@ function ProposalRow({ p, cycle, companyId }: { p: Proposal; cycle: Cycle; compa
   const [problem, setProblem] = useState<string | null>(null);
   const label = p.employeeNo ?? p.employmentId;
   const after = async (text: MessageKey) => { setProblem(null); toast.success(t(text)); await queryClient.invalidateQueries({ queryKey: KEY }); };
-  const recommend = useMutation({ mutationFn: () => incrementApi.recommend(p.id, Number(percent), null, ''), onSuccess: () => after('inc.proposal.done'), onError: (e) => setProblem(refusal(e)) });
-  const review = useMutation({ mutationFn: (d: 'send' | 'return') => incrementApi.review(p.id, d), onSuccess: (_a, d) => after(d === 'send' ? 'inc.proposal.sent' : 'inc.proposal.done'), onError: (e) => setProblem(refusal(e)) });
+  const failed = (e: unknown) => { setProblem(refusal(e)); if (unclear(e)) void queryClient.invalidateQueries({ queryKey: KEY }); };
+  const recommend = useMutation({ mutationFn: () => incrementApi.recommend(p.id, Number(decimalText(percent)), null, ''), onSuccess: () => after('inc.proposal.done'), onError: failed });
+  const review = useMutation({ mutationFn: (d: 'send' | 'return') => incrementApi.review(p.id, d), onSuccess: (_a, d) => after(d === 'send' ? 'inc.proposal.sent' : 'inc.proposal.done'), onError: failed });
   const amount = (v: number | undefined) => (v === undefined ? t('inc.proposal.hidden') : shown.money(v, cycle.currencyCode));
   const mayRecommend = writable && cycle.status === 'open' && can('hrm.increment_proposals.update', companyId) && (p.status === 'proposed' || p.status === 'recommended') && p.proposedAmount !== undefined;
   const mayReview = writable && (cycle.status === 'open' || cycle.status === 'in_review') && can('hrm.increment_proposals.review', companyId) && p.status === 'recommended';
@@ -286,14 +290,14 @@ function ProposalRow({ p, cycle, companyId }: { p: Proposal; cycle: Cycle; compa
       <td>{amount(p.currentAmount)}</td>
       <td>{p.suggestedPercent ?? ''}</td>
       <td>{mayRecommend
-        ? <TextField label={t('inc.proposal.percent', { name: label })} inputMode="numeric" value={percent} onChange={setPercent} />
+        ? <TextField label={t('inc.proposal.percent', { name: label })} inputMode="numeric" value={percent} onChange={setPercent} error={percent.trim() !== '' && decimalText(percent) === null ? t('sal.need.number') : null} />
         : p.proposedPercent ?? ''}</td>
       <td>{amount(p.proposedAmount)}</td>
       <td>{p.compaRatio ?? ''}</td>
       <td>{t(`inc.pstatus.${p.status}` as MessageKey)}</td>
       <td>
         <div className="erp-row">
-          {mayRecommend && <Button variant="secondary" isPending={recommend.isPending} isDisabled={percent.trim() === ''} aria-label={`${t('inc.proposal.recommend')} ${label}`} onPress={() => recommend.mutate()}>{t('inc.proposal.recommend')}</Button>}
+          {mayRecommend && <Button variant="secondary" isPending={recommend.isPending} isDisabled={decimalText(percent) === null} aria-label={`${t('inc.proposal.recommend')} ${label}`} onPress={() => recommend.mutate()}>{t('inc.proposal.recommend')}</Button>}
           {mayReview && <Button variant="primary" isPending={review.isPending} aria-label={`${t('inc.proposal.send')} ${label}`} onPress={() => review.mutate('send')}>{t('inc.proposal.send')}</Button>}
           {mayReview && <Button variant="secondary" isPending={review.isPending} aria-label={`${t('inc.proposal.return')} ${label}`} onPress={() => review.mutate('return')}>{t('inc.proposal.return')}</Button>}
         </div>

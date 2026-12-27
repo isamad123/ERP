@@ -10,7 +10,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
 import { MapView, type MapPoint, type MapShape, type MapTexts } from '@erp/ui/map';
 import { formatDate, formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, lost, unclear } from '../../api/client';
 import type { PolicyType } from '../../api/policies';
 import { SITE_KINDS, sitesApi, type ApplicabilityRow, type RuleCondition, type FenceInput, type FenceRow, type Geometry, type Overlap, type PeopleAnswer, type SiteDetail, type SiteRow } from '../../api/sites';
 import { useShell } from '../../shell/context';
@@ -167,13 +167,14 @@ function SitePage() {
   const lang = locale === 'ur' ? 'ur' : 'en';
   useDocumentTitle(detail.data ? siteName(detail.data.site, lang) : t('site.title'));
   if (detail.isPending) return <div className="erp-page"><Skeleton /></div>;
-  if (detail.error) return <div className="erp-page"><PageHeader title={t('site.title')} /><ErrorPanel title={t('site.loadError')} message={refusal(detail.error)} /></div>;
+  if (detail.data === undefined || lost(detail)) return <div className="erp-page"><PageHeader title={t('site.title')} /><ErrorPanel title={t('site.loadError')} message={refusal(detail.error)} /></div>;
   const d = detail.data;
   const s = d.site;
   return (
     <div className="erp-page">
       <PageHeader title={siteName(s, lang)} description={`${t(`site.kind.${s.kind}` as MessageKey)} · ${s.locationCode ?? ''}`} />
       <div className="erp-stack">
+        {detail.isError && <Banner tone="warning" title={t('site.stale')}>{null}</Banner>}
         <section className="erp-card erp-stack" aria-labelledby="site-life">
           <h2 id="site-life" className="erp-h2">{t('site.life')}</h2>
           <div className="erp-row erp-wrap">
@@ -213,7 +214,7 @@ function ChangeSiteDialog({ site, onClose }: { site: SiteRow; onClose: () => voi
   const save = useMutation({
     mutationFn: () => sitesApi.update(site.id, { kind, note: note.trim(), ...(site.temporary && moved ? { expiresAt: moment } : {}), rowVersion: site.rowVersion }),
     onSuccess: async () => { toast.success(t('site.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
-    onError: (e) => setProblem(refusal(e)),
+    onError: (e) => { setProblem(unclear(e) ? t('site.unsure') : refusal(e)); if (unclear(e)) void client.invalidateQueries({ queryKey: KEY }); },
   });
   return (
     <Dialog title={t('site.change.title')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}

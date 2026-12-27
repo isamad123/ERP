@@ -152,5 +152,7 @@
   "site.error.network": "The server could not be reached. Try again.",
   "site.error.generic": "That did not work. Try again.",
   "site.change": "Change",
-  "site.change.title": "Change this site"
+  "site.change.title": "Change this site",
+  "site.unsure": "The server gave no clear answer, so it is not known whether this was done. Look at what the page shows now before you try again.",
+  "site.stale": "This could not be read again. What is shown is what was read before."
 }

@@ -10,6 +10,7 @@ import { ApiProblem } from '../../api/client';
 import { benefitsApi, type Enrollment } from '../../api/benefits';
 import { useShell } from '../../shell/context';
 import { planName, useRefusal, useShown } from './benefits-common';
+import { decimalText } from './salary-model';
 import './runs.css';
 
 const KEY = ['hrm', 'my-benefits'];
@@ -85,7 +86,7 @@ function SubmitClaim({ enrollments }: { enrollments: Enrollment[] }) {
   const [amount, setAmount] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const submit = useMutation({
-    mutationFn: () => benefitsApi.submitClaim({ enrollmentId: plan ?? '', claimDate: date?.toString() ?? '', amountClaimed: Number(amount) }),
+    mutationFn: () => benefitsApi.submitClaim({ enrollmentId: plan ?? '', claimDate: date?.toString() ?? '', amountClaimed: decimalText(amount) ?? '' }),
     onSuccess: async () => { toast.success(t('ben.my.claimDone')); await queryClient.invalidateQueries({ queryKey: KEY }); },
     onError: (e) => setProblem(refusal(e)),
   });
@@ -94,12 +95,12 @@ function SubmitClaim({ enrollments }: { enrollments: Enrollment[] }) {
       actions={(close) => (
         <>
           <Button variant="secondary" onPress={close}>{t('ben.cancel')}</Button>
-          <Button variant="primary" isPending={submit.isPending} isDisabled={!plan || !date || amount.trim() === '' || Number(amount) <= 0} onPress={() => submit.mutate(undefined, { onSuccess: close })}>{t('ben.my.claimSave')}</Button>
+          <Button variant="primary" isPending={submit.isPending} isDisabled={!plan || !date || !(Number(decimalText(amount)) > 0)} onPress={() => submit.mutate(undefined, { onSuccess: close })}>{t('ben.my.claimSave')}</Button>
         </>
       )}>
       <SelectField label={t('ben.my.claimPlan')} options={enrollments.map((e) => ({ id: e.id, label: planName(e.planName, e.planCode, shown.lang) }))} value={plan} onChange={setPlan} />
       <DateField label={t('ben.my.claimDate')} isRequired value={date} onChange={(v) => setDate(v ? parseDate(v.toString()) : null)} />
-      <TextField label={t('ben.my.claimAmount')} inputMode="numeric" value={amount} onChange={setAmount} isRequired />
+      <TextField label={t('ben.my.claimAmount')} inputMode="numeric" value={amount} onChange={setAmount} isRequired error={amount.trim() !== '' && decimalText(amount) === null ? t('ben.need.number') : null} />
       <p className="erp-muted">{t('ben.my.receipts')}</p>
       {problem && <Banner tone="danger">{problem}</Banner>}
     </Dialog>
