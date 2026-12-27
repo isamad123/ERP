@@ -35,8 +35,8 @@ export const server = {
   /** S1.14a: reference rows the country pack will install (S1.23): the US dollar and a bank `TESTBANK`. */
   reference: () => call<undefined>('POST', '/reference', {}),
   /** Changes the licence in force; answers the claims before, for `restoreClaims` (S1.12b). */
-  licence: (change: { daysAfterEnd?: number | null; features?: string[]; companiesLimit?: number; usersLimit?: number }) =>
-    call<{ claims: string }>('POST', '/licence', { setEnd: 'daysAfterEnd' in change, daysAfterEnd: change.daysAfterEnd ?? null, features: change.features ?? null, companiesLimit: change.companiesLimit ?? null, usersLimit: change.usersLimit ?? null }),
+  licence: (change: { daysAfterEnd?: number | null; features?: string[]; addons?: string[]; companiesLimit?: number; usersLimit?: number }) =>
+    call<{ claims: string }>('POST', '/licence', { setEnd: 'daysAfterEnd' in change, daysAfterEnd: change.daysAfterEnd ?? null, features: change.features ?? null, addons: change.addons ?? null, companiesLimit: change.companiesLimit ?? null, usersLimit: change.usersLimit ?? null }),
   /** S1.74d3: runs the jobs that wait, as the worker would. */
   runJobs: () => call<undefined>('POST', '/jobs/run', {}),
   restoreClaims: (claims: string) => call<undefined>('POST', '/licence/claims', { claims }),

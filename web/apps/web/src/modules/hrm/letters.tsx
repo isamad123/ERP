@@ -1,7 +1,7 @@
 // HR's letters screen (slice S1.24b; FR-HRM-DOC-04, -05, -07, -08): the letters in the caller's scope with their status, drafting a letter for an employee (the type, the language), the PDF
 // preview, sending for approval or issuing, cancelling (an issued letter keeps its number as void; a reissue starts a new draft) and the letter types' approval and self-service switches.
 // What a person sees is decided by the server (data scope, the salary rule); a letter that is hidden from them is simply not in the list.
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
@@ -11,6 +11,8 @@ import { lettersApi, type LetterEntry, type LetterTypeRow } from '../../api/lett
 import { policiesApi } from '../../api/policies';
 import { useShell } from '../../shell/context';
 import './letters-messages';
+
+const NewLetterType = lazy(() => import('./letters-type-new'));
 
 export const LETTERS_KEY = ['hrm', 'letters'] as const;
 const STATUSES = ['draft', 'pending_approval', 'approved', 'issued', 'acknowledged', 'cancelled'] as const;
@@ -192,6 +194,7 @@ function Types() {
   const toast = useToast();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
   const types = useQuery({ queryKey: ['hrm', 'letter-types'], queryFn: ({ signal }) => lettersApi.types(signal) });
   const change = useMutation({
     mutationFn: (v: { row: LetterTypeRow; needsApproval: boolean; selfService: boolean }) => lettersApi.changeType(v.row.code, { needsApproval: v.needsApproval, selfService: v.selfService && !v.needsApproval, rowVersion: v.row.rowVersion }),
@@ -201,6 +204,7 @@ function Types() {
   return (
     <div className="erp-stack">
       <p>{t('letters.types.help')}</p>
+      <div><Button variant="primary" isDisabled={!writable || !types.data} onPress={() => setAdding(true)}>{t('letters.type.add')}</Button></div>
       {types.isPending && <Skeleton />}
       {types.isError && <ErrorPanel title={t('letters.loadError')} message={refusal(types.error)} />}
       {types.data && (
@@ -218,6 +222,7 @@ function Types() {
               </tr>))}</tbody>
           </table>
         </ScrollRegion>)}
+      {adding && types.data && <Suspense fallback={null}><NewLetterType types={types.data} onClose={() => setAdding(false)} /></Suspense>}
     </div>
   );
 }

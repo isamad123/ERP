@@ -6,11 +6,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { interviewCalendar, flowApi, STAGE_ACTIONS, type BoardCard, type BoardColumn, type Interview, type Names, type Pipeline, type RejectReason, type StageIn, type Template } from '../../api/recruitment-flow';
+import { flowApi, STAGE_ACTIONS, type BoardCard, type BoardColumn, type Interview, type Names, type Pipeline, type RejectReason, type StageIn, type Template } from '../../api/recruitment-flow';
 import { recruitmentApi } from '../../api/recruitment';
 import { useShell } from '../../shell/context';
 import { EmployeePicker } from '../hr/employee-pickers';
 import { zonedToIso } from '../zoned-time';
+import { CalendarButton } from './recruitment-flow-calendar';
 import './recruitment-flow-messages';
 
 const KEY = ['hrm', 'recruitment', 'flow'];
@@ -267,23 +268,6 @@ function InterviewsPanel({ applicationId, companyId, active }: { applicationId: 
       {scheduling && <ScheduleDialog applicationId={applicationId} companyId={companyId} onClose={() => setScheduling(false)} />}
     </div>
   );
-}
-
-function CalendarButton({ id }: { id: string }) {
-  const { t } = useText();
-  const [error, setError] = useState(false);
-  const save = async () => {
-    try {
-      const blob = await interviewCalendar(id);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'interview.ics';
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch { setError(true); }
-  };
-  return <><Button variant="quiet" onPress={() => { void save(); }}>{t('flow.iv.calendar')}</Button>{error && <Banner tone="danger">{t('flow.err.other')}</Banner>}</>;
 }
 
 function WhenFields({ date, time, endTime, setDate, setTime, setEndTime }: { date: string; time: string; endTime: string; setDate: (v: string) => void; setTime: (v: string) => void; setEndTime: (v: string) => void }) {

@@ -196,5 +196,7 @@
   "nav.myAssets": "Company things I have",
   "nav.myData": "My data",
   "nav.privacy": "Privacy requests",
-  "nav.fieldDuty": "Field duty"
+  "nav.fieldDuty": "Field duty",
+  "nav.approvalRequests": "All approval requests",
+  "nav.myPhones": "My phones"
 }

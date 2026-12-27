@@ -39,6 +39,11 @@ internal sealed partial class AssetService
             return PeopleResult.NotFound;
         }
 
+        if (write.Ended == true)
+        {
+            return await EndEntitlementAsync(company, write, cancellationToken).ConfigureAwait(false);
+        }
+
         var type = write.AssetTypeId is { } tid ? await db.Set<AssetType>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == tid && t.CompanyId == company && t.Status == "active" && t.Kind == "consumable", cancellationToken).ConfigureAwait(false) : null;
         if (type is null)
         {
@@ -74,6 +79,26 @@ internal sealed partial class AssetService
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return Done(new { row.Id, row.EmployeeType, row.Quantity, row.CycleMonths });
+    }
+
+    /// <summary>Takes an entitlement back (S1.99, R-3046), also one of a retired type; what was handed out stays recorded. Setting it again switches it on.</summary>
+    private async Task<PeopleResult> EndEntitlementAsync(Guid company, EntitlementWrite write, CancellationToken cancellationToken)
+    {
+        var employeeType = Code(write.EmployeeType);
+        var row = await db.Set<ConsumableEntitlement>().FirstOrDefaultAsync(e => e.CompanyId == company && e.AssetTypeId == write.AssetTypeId && e.EmployeeType == employeeType, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (row.Status != "retired")
+        {
+            row.Status = "retired";
+            EmploymentApplier.Bump(row, Now(), actor.UserId);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return Done(new { row.Id, row.EmployeeType, row.Quantity, row.CycleMonths, row.Status });
     }
 
     public async Task<PeopleResult> IssueConsumableAsync(ConsumableIssueWrite write, CancellationToken cancellationToken)

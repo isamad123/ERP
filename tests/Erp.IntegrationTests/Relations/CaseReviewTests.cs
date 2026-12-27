@@ -65,6 +65,11 @@ public sealed class CaseReviewTests(TenancyFixture fx) : IAsyncLifetime
 
             var list = await _h.GetAsync(reader, "/api/wf/instances?documentType=hrm.case_decision", Ct);
             Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+            var row = list.Json.EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == instance); // S1.99: title, state and since when; no name and nothing to cancel
+            Assert.True(row.GetProperty("confidential").GetBoolean());
+            Assert.False(row.GetProperty("canCancel").GetBoolean());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, row.GetProperty("requesterName").ValueKind);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, row.GetProperty("waitingFor").ValueKind);
             foreach (var person in people)
             {
                 Assert.DoesNotContain(person, list.Body, StringComparison.Ordinal);

@@ -51,7 +51,7 @@ export function AssetProblem({ error, retry }: { error: unknown; retry: () => vo
   return <ErrorPanel title={t('ast.loadError')} message={refusal(error)} reference={error instanceof ApiProblem ? error.reference : null} action={final ? undefined : <Button onPress={retry}>{t('common.retry')}</Button>} />;
 }
 
-export function AssetStatus({ status, group = 'status' }: { status: string; group?: 'status' | 'mine' }) {
+export function AssetStatus({ status, group = 'status' }: { status: string; group?: 'status' | 'mine' | 'held' }) {
   const { t } = useText();
   return <StatusChip status={TONE[status] ?? 'info'} label={t(`ast.${group}.${status}` as MessageKey)} />;
 }
@@ -79,16 +79,18 @@ export function AssetDialog<T>({ title, action, send, done, onDone, onClose, isD
     // Somebody else was quicker, it is gone, or the answer was lost: the page behind the dialog reads again after every failure.
     onError: (e) => { setProblem(refusal(e, true)); void client.invalidateQueries({ queryKey: ASSETS_KEY }); },
   });
+  const press = () => { if (isDisabled || run.isPending) return; setProblem(null); run.mutate(); };
   return (
     <Dialog title={title} isOpen onOpenChange={(open) => { if (!open && !run.isPending) onClose(); }}
       actions={() => (<>
         <Button variant="secondary" isDisabled={run.isPending} onPress={onClose}>{t('common.cancel')}</Button>
-        <Button variant={danger ? 'danger' : 'primary'} isPending={run.isPending} isDisabled={isDisabled ?? false} onPress={() => { setProblem(null); run.mutate(); }}>{action}</Button>
+        <Button variant={danger ? 'danger' : 'primary'} isPending={run.isPending} isDisabled={isDisabled ?? false} onPress={press}>{action}</Button>
       </>)}>
-      <div className="erp-stack">
+      <form className="erp-stack" noValidate onSubmit={(e) => { e.preventDefault(); press(); }}>
         {problem && <Banner tone="danger">{problem}</Banner>}
         {children}
-      </div>
+        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+      </form>
     </Dialog>
   );
 }

@@ -18,6 +18,7 @@ import './employees.css';
 
 const ChangeDialog = lazy(() => import('./employee-change'));
 const Moves = lazy(() => import('./employee-moves-lazy'));
+const EventLetter = lazy(() => import('../hrm/letters-from-event')); // S1.99
 
 /** The company's calendar day, from the person's time zone and the application clock. */
 export function useToday(): string {
@@ -101,6 +102,7 @@ export default function TimelineTab({ employmentId, companyId }: { employmentId:
                   {e.notes && <p className="erp-muted">{e.notes}</p>}
                   <p className="erp-muted">{t('chg.timeline.recorded', { when: formatDateTime(e.createdAt, lang, timeZone, numbers) })}{e.correctsEventId ? ` · ${t('chg.timeline.corrects')}` : ''}</p>
                   {canChange && (e.status === 'effective' || e.status === 'approved') && !e.replacedBy && !['separation', 'salary_revision'].includes(e.kind) && <Button variant="quiet" onPress={() => setDialog({ type: 'correct', event: e })}>{t('chg.correct.open')}</Button>}
+                  {can('hrm.employee_letters.create', companyId) && <Suspense fallback={null}><EventLetter event={e} employmentId={employmentId} companyId={companyId} /></Suspense>}
                 </li>
               );
             })}

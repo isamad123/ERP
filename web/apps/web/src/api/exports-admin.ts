@@ -4,15 +4,25 @@ import { saveFile } from './exports';
 
 const enc = encodeURIComponent;
 
+/** What each file is made from. The form shows the columns and the company; search, sort, other filters and the language stay as they are (R-3041). */
+export interface ScheduleDefinition { query?: Record<string, unknown> | null; search?: string | null; sort?: string | null; language?: string | null; columns?: string[]; labels?: Record<string, string> }
+export interface ScheduleWrite {
+  name: string; source: string; format: string; query: Record<string, unknown>; search: string | null; sort: string | null; language: string; columns: string[]; labels: Record<string, string>; companyId: string; recipients: string[];
+  frequency: 'daily' | 'weekly' | 'monthly'; runTime: string; timeZone: string; weekday: number | null; monthDay: number | null; rowVersion: number | null;
+}
 export interface ReportSchedule {
   id: string; name: string; source: string; format: string; status: 'active' | 'paused'; ownerName: string | null; recipients: { userId: string; name: string | null }[]; frequency: 'daily' | 'weekly' | 'monthly'; runTime: string;
   timeZone: string; weekday: number | null; monthDay: number | null; nextRunAt: string; lastRunAt: string | null; consecutiveFailures: number; pausedReason: string | null; failedRunsLast30Days: number;
+  companyId: string; definition: ScheduleDefinition | null; rowVersion: number;
 }
 export interface ScheduleRun { id: string; scheduleId: string; recipientName: string | null; dueAt: string; status: 'queued' | 'delivered' | 'failed'; errorKey: string | null }
 
 const schedules = '/api/itg/scheduled-reports';
 export const schedulesApi = {
   list: () => requestJson<ReportSchedule[]>('GET', schedules),
+  one: (id: string) => requestJson<ReportSchedule>('GET', `${schedules}/${enc(id)}`),
+  create: (body: ScheduleWrite) => requestJson<ReportSchedule>('POST', schedules, { body }),
+  change: (id: string, body: ScheduleWrite) => requestJson<ReportSchedule>('PUT', `${schedules}/${enc(id)}`, { body }),
   failures: () => requestJson<ScheduleRun[]>('GET', `${schedules}/failures`),
   runs: (id: string) => requestJson<ScheduleRun[]>('GET', `${schedules}/${enc(id)}/runs`),
   act: (id: string, action: 'pause' | 'resume') => requestJson<ReportSchedule>('POST', `${schedules}/${enc(id)}/${action}`),

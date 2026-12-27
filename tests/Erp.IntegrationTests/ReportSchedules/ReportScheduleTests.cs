@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Erp.IntegrationTests.ImportCentre;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
@@ -53,6 +54,8 @@ public sealed class ReportScheduleTests(TenancyFixture fx) : IAsyncLifetime
         columns = columns ?? ["code", "nameI18n"],
         language = "en",
     };
+
+    private static readonly string[] CodeOnly = ["code"];
 
     private async Task<Guid> CreateAsync(object body, Guid? by = null)
     {
@@ -177,5 +180,48 @@ public sealed class ReportScheduleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await _rig.Docs.SendAsync(HttpMethod.Delete, _rig.Admin, $"{Base}/{id}", null, Ct)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await _rig.GetAsync($"{Base}/{id}", Ct)).Status);
         Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'itg.report_schedules' and entity_id = $1", Ct, id) >= 3);
+    }
+
+    /// <summary>S1.99 (R-3041): the page changes a schedule, so it must know what the schedule is made from; nothing a person does not touch may be lost, nor somebody else's change.</summary>
+    [Fact]
+    public async Task S199_FR_ADM_OPS_10_a_change_sees_the_whole_definition_never_overwrites_a_newer_one_and_the_file_has_the_headings_the_person_saw()
+    {
+        var reader = await ReaderAsync();
+        object Full(string name, string time, long? rowVersion) => new
+        {
+            name, source = "org.branches", format = "csv", companyId = Company, recipients = new[] { reader }, frequency = "monthly", runTime = time, timeZone = "Asia/Karachi", monthDay = 3, language = "ur", search = "main", sort = "code",
+            query = new { companyId = Company }, columns = new[] { "code", "nameI18n" }, labels = new Dictionary<string, string> { ["code"] = "Branch code", ["nameI18n"] = "Branch name", ["unknown"] = "Left out" }, rowVersion,
+        };
+        var name = "Headed " + Guid.NewGuid().ToString("N")[..8];
+        var id = await CreateAsync(Full(name, "08:00", null));
+        var read = (await _rig.GetAsync($"{Base}/{id}", Ct)).Json;
+        var definition = read.GetProperty("definition");
+        Assert.Equal("main", definition.GetProperty("search").GetString());
+        Assert.Equal("code", definition.GetProperty("sort").GetString());
+        Assert.Equal("ur", definition.GetProperty("language").GetString());
+        Assert.Equal(Company, definition.GetProperty("query").GetProperty("companyId").GetGuid());
+        Assert.Equal(["code", "nameI18n"], definition.GetProperty("columns").EnumerateArray().Select(c => c.GetString()!));
+        Assert.Equal(["code", "nameI18n"], definition.GetProperty("labels").EnumerateObject().Select(l => l.Name).Order(StringComparer.Ordinal));
+        var version = read.GetProperty("rowVersion").GetInt64();
+
+        var changed = await _rig.Docs.SendAsync(HttpMethod.Put, _rig.Admin, $"{Base}/{id}", JsonContent.Create(Full(name, "09:15", version)), Ct);
+        Assert.True(changed.Status == HttpStatusCode.OK, changed.Text);
+        Assert.Equal("09:15", changed.Json.GetProperty("runTime").GetString());
+        var late = await _rig.Docs.SendAsync(HttpMethod.Put, _rig.Admin, $"{Base}/{id}", JsonContent.Create(Full(name, "10:00", version)), Ct);
+        Assert.Equal(HttpStatusCode.Conflict, late.Status);
+        Assert.Equal("errors.data.concurrency_conflict", late.Json.GetProperty("title").GetString());
+        Assert.Equal("09:15", (await _rig.GetAsync($"{Base}/{id}", Ct)).Json.GetProperty("runTime").GetString());
+
+        // Every row this time: the file carries the headings, not the names of the fields.
+        var all = await CreateAsync(new
+        {
+            name = name + " all", source = "org.branches", format = "csv", companyId = Company, recipients = new[] { reader }, frequency = "daily", runTime = "08:00", timeZone = "Asia/Karachi", language = "en",
+            columns = CodeOnly, labels = new Dictionary<string, string> { ["code"] = "Branch code" },
+        });
+        await RunDueAsync(all);
+        await CloseRunsAsync();
+        var export = await _rig.ScalarAsync<Guid>("select export_id from itg.report_schedule_runs where schedule_id = $1 and status = 'delivered'", Ct, all);
+        var file = await _rig.GetAsync($"/api/itg/exports/{export}/download", Ct, reader);
+        Assert.Contains("Branch code", file.Text, StringComparison.Ordinal);
     }
 }

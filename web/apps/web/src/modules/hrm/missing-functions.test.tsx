@@ -1,0 +1,263 @@
+// HR functions that had no page (S1.99): a letter type and the letter of an event, what somebody is entitled to and holds, days worked out again, the versions of a file. Each: what is sent, what is refused before it is sent,
+// what the page says when no clear answer comes, and who sees no button.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import Entitlements from './assets-entitlements';
+import HeldAssets from './assets-held';
+import type { AssetType } from '../../api/assets';
+import { WorkOutAgain } from './attendance-days-again';
+import LettersScreen from './letters';
+import EventLetter from './letters-from-event';
+import MyDocumentsScreen from './my-documents';
+import { ProofList } from './proof-files';
+import { COMPANY, json, problem, sent, serve, shell, show } from './leave-test-kit';
+
+const cut = (): never => { throw new TypeError('cut'); };
+const wrote = () => sent.filter((c) => c.method !== 'GET');
+const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+const TYPE = { code: 'confirmation', label: { en: 'Confirmation letter' }, needsApproval: true, selfService: false, fields: [], eventKinds: ['confirmation'], containsSalary: false, isActive: true, isSystem: true, itemId: 'i1', rowVersion: 2 };
+const KINDS = { employeeTypes: [{ code: 'permanent', name: { en: 'Permanent' } }, { code: 'contract', name: { en: 'Contract' } }], kinds: [{ code: 'confirmation', name: { en: 'Confirmation' }, reasons: [] }, { code: 'promotion', name: { en: 'Promotion' }, reasons: [] }] };
+
+describe('S1.99 FR-HRM-DOC-04 a letter type is added on the page', () => {
+  it('refuses a bad or a used code before sending, names the template the type needs, and keeps the form when the answer is lost', async () => {
+    let lose = true;
+    serve((method, url) => {
+      if (method === 'POST') { if (lose) cut(); return json({ items: [TYPE] }); }
+      if (url.includes('letter-types')) return json({ items: [TYPE] });
+      if (url.includes('employment-catalogue')) return json(KINDS);
+      return json({ items: [], total: 0 });
+    });
+    show(<LettersScreen />, shell(['hrm.employee_letters.read', 'hrm.employee_letters.create', 'hrm.letter_types.manage']));
+    await userEvent.click(await screen.findByRole('tab', { name: /[Tt]ypes/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a letter type' }));
+    const dialog = await screen.findByRole('dialog');
+    const add = () => within(dialog).getByRole('button', { name: 'Add a letter type' }) as HTMLButtonElement;
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Name in English/ }), 'Promotion letter');
+    const code = within(dialog).getByRole('textbox', { name: /^Code/ });
+    await userEvent.type(code, 'Promotion Letter');
+    expect(within(dialog).getByText(/Use small letters a to z/)).toBeTruthy();
+    await userEvent.clear(code);
+    await userEvent.type(code, 'confirmation');
+    expect(within(dialog).getByText('There is a letter type with this code already.')).toBeTruthy();
+    expect(add().disabled).toBe(true);
+    await userEvent.clear(code);
+    await userEvent.type(code, 'promotion');
+    expect(within(dialog).getByText(/document template with the code letter_promotion/)).toBeTruthy();
+    await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'Promotion' }));
+    await userEvent.type(code, '{Enter}');
+    expect(await within(dialog).findByText(/not known whether the letter type was added/)).toBeTruthy();
+    lose = false;
+    await userEvent.click(add());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(wrote()[1]).toMatchObject({ method: 'POST', url: '/api/hrm/letter-types', body: { code: 'promotion', label: { en: 'Promotion letter' }, needsApproval: true, selfService: false, eventKinds: ['promotion'], isActive: true } });
+  });
+
+  it('is not offered without the right to manage letter types', async () => {
+    serve((_, url) => (url.includes('letter-types') ? json({ items: [TYPE] }) : json({ items: [], total: 0 })));
+    show(<LettersScreen />, shell(['hrm.employee_letters.read', 'hrm.employee_letters.create']));
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(screen.queryByRole('tab', { name: 'Letter types' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add a letter type' })).toBeNull();
+  });
+});
+
+describe('S1.99 FR-HRM-DOC-08 the letter of an event', () => {
+  const event = { id: 'ev1', kind: 'confirmation', status: 'effective', replacedBy: null };
+  const RIGHTS = ['hrm.employee_letters.read', 'hrm.employee_letters.create'];
+  const letters = (items: unknown[], post: () => Response = () => json({}), types: unknown[] = [TYPE]) => serve((method, url) => (method === 'POST' ? post() : url.includes('letter-types') ? json({ items: types }) : json({ items, total: items.length })));
+  const made = { id: 'l1', employmentId: 'e1', letterType: 'confirmation', typeLabel: TYPE.label, status: 'draft', sourceType: 'employment_event', sourceId: 'ev1', rowVersion: 1 };
+
+  it('makes the draft in the language chosen, and shows the letter of the event instead of a second button', async () => {
+    let list: unknown[] = [];
+    serve((method, url) => { if (method === 'POST') { list = [made]; return json(made); } return url.includes('letter-types') ? json({ items: [TYPE] }) : json({ items: list, total: list.length }); });
+    show(<EventLetter event={event} employmentId="e1" companyId={COMPANY} />, shell(RIGHTS));
+    await userEvent.click(await screen.findByRole('button', { name: 'Make the letter: Confirmation letter' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Urdu' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /draft/i }));
+    await waitFor(() => expect(wrote()).toEqual([{ method: 'POST', url: '/api/hrm/letters/from-event/ev1', body: { language: 'ur' } }]));
+    expect(await screen.findByText(/Letter of this event: Confirmation letter, Draft/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Make the letter/ })).toBeNull();
+  });
+
+  it('tells a lost answer as not known, and a refusal in the server’s words', async () => {
+    letters([], cut);
+    show(<EventLetter event={event} employmentId="e1" companyId={COMPANY} />, shell(RIGHTS));
+    await userEvent.click(await screen.findByRole('button', { name: /Make the letter/ }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /draft/i }));
+    expect(await screen.findByText(/not known whether the draft was made/)).toBeTruthy();
+  });
+
+  it('offers nothing for an event that does not stand, a kind without a letter, a letter with pay the person may not see, or without the right', async () => {
+    const none = async (e: typeof event, rights: string[], types: unknown[] = [TYPE]) => {
+      letters([], () => json({}), types);
+      show(<EventLetter event={e} employmentId="e1" companyId={COMPANY} />, shell(rights));
+      await new Promise((r) => { setTimeout(r, 30); });
+      expect(screen.queryByRole('button')).toBeNull();
+      cleanup();
+    };
+    await none({ ...event, status: 'cancelled' }, RIGHTS);
+    await none({ ...event, kind: 'promotion' }, RIGHTS);
+    await none(event, RIGHTS, [{ ...TYPE, containsSalary: true }]);
+    await none(event, ['hrm.employee_letters.read']);
+    expect(sent).toEqual([]); // without the right nothing is even asked
+  });
+});
+
+describe('S1.99 FR-HRM-AST-04 AST-01 entitlements and what somebody holds', () => {
+  const types = [{ id: 't1', companyId: COMPANY, code: 'uniform', name: { en: 'Uniform' }, kind: 'consumable', requiresAck: false, status: 'active' }, { id: 't2', companyId: COMPANY, code: 'laptop', name: { en: 'Laptop' }, kind: 'asset', requiresAck: true, status: 'active' }] as AssetType[];
+  const row = { id: 'n1', assetTypeId: 't1', employeeType: 'permanent', quantity: 2, cycleMonths: 12, status: 'active' };
+  const page = (manage: boolean, put: () => Response = () => json({})) => {
+    serve((method, url) => (method !== 'GET' ? put() : url.includes('employment-catalogue') ? json(KINDS) : json([row, { ...row, id: 'n2', employeeType: 'contract', status: 'retired' }])));
+    show(<Entitlements company={COMPANY} manage={manage} types={types} />, shell(manage ? ['hrm.assets.manage'] : ['hrm.assets.issue']));
+  };
+
+  it('reads numbers strictly, refuses a second entitlement to the same item, and sends what was typed', async () => {
+    page(true);
+    expect((await screen.findByRole('row', { name: /Permanent/ })).textContent).toContain('Every 12 months');
+    expect(screen.queryByRole('row', { name: /Contract/ })).toBeNull(); // taken back
+    await userEvent.click(button('Add an entitlement'));
+    const dialog = screen.getByRole('dialog');
+    const pickKind = async (name: string) => { await userEvent.click(within(dialog).getByRole('button', { name: /Kind of employee/ })); await userEvent.click(await screen.findByRole('option', { name })); };
+    await pickKind('Permanent');
+    expect(within(dialog).getByText(/has an entitlement to this item already/)).toBeTruthy();
+    await pickKind('Contract');
+    const many = within(dialog).getByRole('textbox', { name: /How many/ });
+    const months = within(dialog).getByRole('textbox', { name: /Every how many months/ });
+    const save = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    await userEvent.type(many, '1.5');
+    expect(within(dialog).getByText('Give a whole number of at least 1.')).toBeTruthy();
+    await userEvent.type(months, '121');
+    expect(within(dialog).getByText('Give a whole number from 1 to 120.')).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    await userEvent.clear(many);
+    await userEvent.type(many, '3');
+    await userEvent.clear(months);
+    expect(save.disabled).toBe(true); // emptied is not the old value
+    await userEvent.type(months, '6{Enter}');
+    await waitFor(() => expect(wrote()).toEqual([{ method: 'PUT', url: '/api/hrm/assets/entitlements', body: { companyId: COMPANY, assetTypeId: 't1', employeeType: 'contract', quantity: 3, cycleMonths: 6 } }]));
+  });
+
+  it('takes one back after a question, and tells a lost answer as not known', async () => {
+    let lose = true;
+    page(true, () => { if (lose) { lose = false; cut(); } return json({}); });
+    await userEvent.click(await screen.findByRole('button', { name: 'End: Permanent, Uniform' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/Permanent are no longer due Uniform/)).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'End' }));
+    expect(await within(dialog).findByText(/not known/)).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'End' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(wrote()[0]?.body).toMatchObject({ ended: true, assetTypeId: 't1', employeeType: 'permanent' });
+  });
+
+  it('shows no button to somebody who only hands things out', async () => {
+    page(false);
+    await screen.findByRole('row', { name: /Permanent/ });
+    expect(screen.queryByRole('button', { name: /entitlement|End|Change/ })).toBeNull();
+  });
+
+  it('lists what an employee holds first and what came back after', async () => {
+    const held = (o: Record<string, unknown>) => ({ id: 'h1', assetId: 'a1', tag: 'LT-7', typeCode: 'laptop', typeName: { en: 'Laptop' }, issuedOn: '2026-12-01', expectedReturnOn: null, returnedOn: null, status: 'issued', acknowledgedAt: null, returnRequestedAt: null, ...o });
+    serve(() => json([held({ id: 'h2', assetId: 'a2', tag: 'LT-1', status: 'returned', returnedOn: '2026-12-10' }), held({})]));
+    show(<HeldAssets employmentId="e1" />, shell(['hrm.assets.issue']));
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByRole('link').map((l) => l.textContent)).toEqual(['LT-7', 'LT-1']);
+    expect(within(table).getAllByRole('link')[0]?.getAttribute('href')).toBe('/assets/a1');
+    expect(screen.getByText('1 thing is with the employee now.')).toBeTruthy();
+    expect(sent[0]?.url).toBe('/api/hrm/assets/employments/e1');
+  });
+});
+
+describe('S1.99 FR-HRM-ATT-10 the days of one person are worked out again', () => {
+  const RIGHT = ['hrm.attendance_days.process'];
+  it('sends the range, says what became of the days, and a lost answer is told as not known', async () => {
+    let lose = true;
+    serve((method) => {
+      if (method !== 'POST') return json({});
+      if (lose) { lose = false; cut(); }
+      return json({ days: [{ date: '2020-01-01', status: 'written', reason: null }, { date: '2020-01-02', status: 'unchanged', reason: null }, { date: '2020-01-03', status: 'skipped', reason: 'hrm.att.skip.no_policy' }, { date: '2020-01-04', status: 'skipped', reason: 'hrm.att.skip.never_heard' }] });
+    });
+    show(<WorkOutAgain employmentId="e1" from="2020-01-01" to="2020-01-31" />, shell(RIGHT));
+    await userEvent.click(button('Work out again'));
+    await userEvent.click(button('Work out'));
+    expect(await screen.findByText(/not known whether the days were worked out again/)).toBeTruthy();
+    await userEvent.click(button('Work out'));
+    expect(await screen.findByText(/1 day has a new result\. 1 day came out the same\./)).toBeTruthy();
+    expect(screen.getByText(/2 days were left as they are/)).toBeTruthy();
+    expect(wrote().map((c) => [c.url, c.body])).toEqual(Array.from({ length: 2 }, () => ['/api/hrm/employments/e1/attendance-days/process', { from: '2020-01-01', to: '2020-01-31' }]));
+  });
+
+  it('refuses more days than the server takes, and is not shown without the right', () => {
+    serve(() => json({}));
+    show(<WorkOutAgain employmentId="e1" from="2020-01-01" to="2020-01-31" />, shell([]));
+    expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+    show(<WorkOutAgain employmentId="e1" from="2020-01-01" to="2020-03-31" />, shell(RIGHT));
+    return userEvent.click(button('Work out again')).then(() => {
+      expect(screen.getByText('At most 62 days at a time.')).toBeTruthy();
+      expect(button('Work out').disabled).toBe(true);
+    });
+  });
+});
+
+describe('S1.99 FR-KRN-DOC-01 the versions of a file', () => {
+  const v = (n: number, o: Record<string, unknown> = {}) => ({ id: `f${n}`, fileName: `scan-${n}.pdf`, sizeBytes: 10, versionNo: n, status: 'clean', uploadedAt: '2026-12-01T05:00:00Z', isSensitive: true, ...o });
+  const paper = (o: Record<string, unknown> = {}) => ({
+    id: 'd1', employmentId: 'e1', employeeNo: 'E-1', employeeName: 'Ali Khan', documentType: 'national_id', typeLabel: { en: 'Identity card' }, category: 'identity', fieldClass: 'personal', status: 'rejected', title: null, issueDate: null, expiryDate: null,
+    requestedDueDate: null, requestNote: null, rejectedReason: 'Blurred', fileId: 'f2', submittedAt: null, verifiedAt: null, overdue: false, expiresInDays: null, rowVersion: 4, ...o,
+  });
+
+  it('brings an earlier version of one’s own paper back after saying what that does, and the paper can then be handed in as it is', async () => {
+    let versions = [v(2), v(1), v(0, { status: 'infected' })];
+    serve((method, url) => {
+      if (url.endsWith('/f1/restore')) { versions = [v(3, { fileName: 'scan-1.pdf' }), ...versions]; return json(versions[0]); }
+      if (url.endsWith('/submit')) return json(paper({ status: 'submitted' }));
+      if (method === 'GET' && url.includes('/versions')) return json(versions);
+      if (url.includes('/api/doc/attachments')) return json([versions[0]]);
+      if (url.includes('document-types')) return json({ items: [] });
+      return json({ items: [paper()], total: 1 });
+    });
+    show(<MyDocumentsScreen />, shell(['hrm.employee_documents.read', 'hrm.employee_documents.update']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Versions of the file' }));
+    const dialog = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    const items = await within(dialog).findAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(within(items[0] as HTMLElement).queryByRole('button', { name: /Bring back/ })).toBeNull(); // the newest already
+    expect(within(items[2] as HTMLElement).queryAllByRole('button')).toHaveLength(0); // not clean: neither opened nor brought back
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Bring back version 1, scan-1.pdf' }));
+    expect(within(dialog).getByText(/A copy of version 1 becomes the newest version.*handed in again/)).toBeTruthy();
+    expect(wrote()).toEqual([]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Make it the newest' }));
+    await waitFor(() => expect(wrote().map((c) => c.url)).toEqual(['/api/doc/attachments/f1/restore']));
+    await waitFor(() => expect(within(dialog).getAllByRole('listitem')).toHaveLength(4));
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0] as HTMLElement);
+    await userEvent.click(button(/Replace|Hand in/));
+    expect(await screen.findByText(/On file and not handed in yet: scan-1\.pdf/)).toBeTruthy();
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Send|Hand in/ }));
+    await waitFor(() => expect(wrote().map((c) => c.url)).toEqual(['/api/doc/attachments/f1/restore', '/api/hrm/documents/d1/submit'])); // nothing uploaded a second time
+  });
+
+  it('of a paper that was handed in, the versions are only read; a refusal is said in words', async () => {
+    serve((_, url) => (url.includes('/versions') ? json([v(2), v(1)]) : url.includes('document-types') ? json({ items: [] }) : url.includes('/content') ? problem('errors.http.403', 403) : json({ items: [paper({ status: 'submitted' })], total: 1 })));
+    show(<MyDocumentsScreen />, shell(['hrm.employee_documents.read', 'hrm.employee_documents.update']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Versions of the file' }));
+    const dialog = await screen.findByRole('dialog', {}, { timeout: 5000 });
+    expect(await within(dialog).findByText('Handed in')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: /Bring back/ })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: /Download version 1/ }));
+    await waitFor(() => expect(dialog.querySelector('.erp-banner')).toBeTruthy());
+  });
+
+  it('a proof file offers its versions only when it has more than one', async () => {
+    const files = [{ id: 'f2', fileName: 'proof.pdf', sizeBytes: 5, status: 'clean', versionNo: 2 }, { id: 'g1', fileName: 'other.pdf', sizeBytes: 5, status: 'clean', versionNo: 1 }];
+    serve((_, url) => (url.includes('/versions') ? json([v(2), v(1)]) : json(files)));
+    show(<ProofList owner="hrm.duty_requests" ownerId="r1" canDelete={false} />, shell([]));
+    expect(await screen.findAllByRole('button', { name: /[Vv]ersions/ })).toHaveLength(1);
+    await userEvent.click(button(/[Vv]ersions/));
+    expect(await screen.findByRole('dialog', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Bring back/ })).toBeNull();
+  });
+});

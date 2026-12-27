@@ -106,5 +106,9 @@
   "docs.my.note": "ایچ آر نے لکھا: {note}",
   "docs.my.remove": "یہ اندراج ہٹائیں",
   "docs.error.network": "سرور سے رابطہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
-  "docs.error.generic": "یہ کام نہیں ہو سکا۔"
+  "docs.error.generic": "یہ کام نہیں ہو سکا۔",
+  "docs.act.versions": "فائل کے ورژن",
+  "docs.act.versions.of": "فائل کے ورژن: {type}، {number}",
+  "docs.versions.handIn": "پھر دستاویز دوبارہ جمع کرانی ہو گی۔",
+  "docs.my.file.waiting": "موجود ہے مگر ابھی جمع نہیں کرائی گئی: {name}۔ اسے یوں ہی بھیجیں یا دوسری فائل چنیں۔"
 }

@@ -1,6 +1,6 @@
 // Scheduled report delivery (S1.74d3; FR-ADM-OPS-10, R-1523): every schedule with its owner, recipients, next run and failures; pause, resume and end. It never shows what a report holds: each
-// recipient's file is made with the recipient's own rights.
-import { useState } from 'react';
+// recipient's file is made with the recipient's own rights. Making and changing one is exports-schedules-form.tsx (S1.99).
+import { lazy, Suspense, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, PageHeader, ScrollRegion, StatusChip, useToast } from '@erp/ui';
@@ -12,18 +12,21 @@ import { ConfirmDialog } from './tpl-parts';
 import './exports-admin-messages';
 import './configure.css';
 
+const ScheduleForm = lazy(() => import('./exports-schedules-form'));
+
 const KEY = ['itg', 'scheduled-reports'];
 
 export default function SchedulesScreen() {
   const { t } = useText();
-  const { can } = useShell();
+  const { can, writable } = useShell();
+  const [adding, setAdding] = useState(false);
   useDocumentTitle(t('sched.title'));
   const allowed = can('itg.report_schedules.manage');
   const list = useQuery({ queryKey: KEY, queryFn: schedulesApi.list, refetchOnMount: 'always', enabled: allowed });
   const failures = useQuery({ queryKey: [...KEY, 'failures'], queryFn: schedulesApi.failures, refetchOnMount: 'always', enabled: allowed });
   return (
     <div className="erp-page">
-      <PageHeader title={t('sched.title')} description={t('sched.description')} />
+      <PageHeader title={t('sched.title')} description={t('sched.description')} {...(allowed && writable ? { actions: <Button variant="primary" onPress={() => setAdding(true)}>{t('sched.new')}</Button> } : {})} />
       {!allowed ? <Banner tone="danger">{t('ops.denied')}</Banner> : (
         <div className="erp-stack">
           <Loaded query={list}>{(rows) => (rows.length === 0 ? <EmptyState title={t('sched.empty')}>{t('sched.empty.body')}</EmptyState> : <>{rows.map((s) => <Schedule key={s.id} schedule={s} />)}</>)}</Loaded>
@@ -33,6 +36,7 @@ export default function SchedulesScreen() {
           </section>
         </div>
       )}
+      {adding && <Suspense fallback={null}><ScheduleForm id={null} onClose={() => setAdding(false)} /></Suspense>}
     </div>
   );
 }
@@ -45,7 +49,7 @@ function Schedule({ schedule: s }: { schedule: ReportSchedule }) {
   const client = useQueryClient();
   const problemText = useProblemText();
   const [failure, setFailure] = useState<string | null>(null);
-  const [open, setOpen] = useState<'runs' | 'end' | null>(null);
+  const [open, setOpen] = useState<'runs' | 'end' | 'change' | null>(null);
   const [busy, setBusy] = useState(false);
   const reload = () => client.invalidateQueries({ queryKey: KEY });
   const act = async (action: 'pause' | 'resume') => {
@@ -74,10 +78,12 @@ function Schedule({ schedule: s }: { schedule: ReportSchedule }) {
       <p><span className="erp-small erp-muted">{t('sched.recipients', { count: s.recipients.length })}</span> {s.recipients.map((r, i) => <span key={r.userId}>{i > 0 && ', '}<bdi>{r.name ?? '–'}</bdi></span>)}</p>
       <div className="erp-config-actions">
         <Button variant="secondary" onPress={() => setOpen('runs')}>{t('sched.runs')}</Button>
+        {writable && <Button variant="secondary" aria-label={t('sched.change.of', { name: s.name })} onPress={() => setOpen('change')}>{t('sched.change')}</Button>}
         {writable && <Button variant="secondary" isPending={busy} onPress={() => { void act(s.status === 'active' ? 'pause' : 'resume'); }}>{t(s.status === 'active' ? 'sched.pause' : 'sched.resume')}</Button>}
         {writable && <Button variant="quiet" onPress={() => setOpen('end')}>{t('sched.end')}</Button>}
       </div>
       {open === 'runs' && <RunsDialog schedule={s} onClose={() => setOpen(null)} />}
+      {open === 'change' && <Suspense fallback={null}><ScheduleForm id={s.id} onClose={() => setOpen(null)} /></Suspense>}
       {open === 'end' && (
         <ConfirmDialog danger title={t('sched.end.title', { name: s.name })} effect={t('sched.end.effect')} confirmLabel={t('sched.end.confirm')} onClose={() => setOpen(null)}
           onConfirm={async () => { await schedulesApi.end(s.id); await reload(); toast.success(t('sched.end.done')); }} />

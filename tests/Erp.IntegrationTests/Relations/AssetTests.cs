@@ -320,6 +320,18 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         var mine = await _h.GetAsync(user, $"{Base}/consumables/{employment}", Ct);
         Assert.Equal(HttpStatusCode.OK, mine.Status);
         Assert.False(mine.Json[0].GetProperty("due").GetBoolean());
+
+        // S1.99 (R-3046): an entitlement is taken back, whoever asks twice; what was handed out stays; setting it again switches it on.
+        object Ended(string kind) => new { companyId = org.Company, assetTypeId = type, employeeType = kind, ended = true };
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(user, $"{Base}/entitlements", Ended(employeeType), Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PutAsync(hr, $"{Base}/entitlements", Ended("nobody"), Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", Ended(employeeType), Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", Ended(employeeType), Ct)).Status);
+        Assert.Equal("retired", Assert.Single((await _h.GetAsync(hr, $"{Base}/entitlements?companyId={org.Company}", Ct)).Json.EnumerateArray()).GetProperty("status").GetString());
+        Assert.Equal(0, (await _h.GetAsync(user, $"{Base}/consumables/{employment}", Ct)).Json.GetArrayLength());
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.consumable_issues"));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", new { companyId = org.Company, assetTypeId = type, employeeType, quantity = 1, cycleMonths = 6 }, Ct)).Status);
+        Assert.Equal("active", Assert.Single((await _h.GetAsync(hr, $"{Base}/entitlements?companyId={org.Company}", Ct)).Json.EnumerateArray()).GetProperty("status").GetString());
     }
 
     [Trait("Requirement", "FR-HRM-AST-05")]
