@@ -130,7 +130,6 @@ internal sealed class StrengthExceptionService(
             {
                 ["company"] = JsonSerializer.SerializeToElement(employment.CompanyId.ToString()),
                 ["effective_date"] = JsonSerializer.SerializeToElement(row.EffectiveDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
-                ["employment"] = JsonSerializer.SerializeToElement(employment.Id.ToString()), // the link of the request opens the employee's page (R-2694)
                 ["employee_no"] = JsonSerializer.SerializeToElement(employment.EmployeeNo),
                 ["unit"] = JsonSerializer.SerializeToElement(row.OrgUnitId.ToString()),
                 ["position"] = JsonSerializer.SerializeToElement(positionCode),

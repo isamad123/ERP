@@ -32,7 +32,6 @@
         {"name": "company", "type": "company", "label": {"en": "Company", "ur": "کمپنی"}},
         {"name": "effective_date", "type": "date", "label": {"en": "Placement date", "ur": "تعیناتی کی تاریخ"}},
         {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
-        {"name": "employment", "type": "text", "label": {"en": "Employment of the employee", "ur": "ملازم کی ملازمت"}},
         {"name": "employee_no", "type": "text", "label": {"en": "Employee number", "ur": "ملازم نمبر"}},
         {"name": "unit", "type": "org_unit", "label": {"en": "Unit", "ur": "یونٹ"}},
         {"name": "position", "type": "text", "label": {"en": "Position code", "ur": "عہدے کا کوڈ"}}
@@ -40,7 +39,7 @@
       "company_field": "company",
       "subject_fields": ["employee"],
       "title": {"en": "Strength exception for {employee_no} from {effective_date}", "ur": "{employee_no} کے لیے افرادی قوت کا استثنا، {effective_date} سے"},
-      "link": "/people/employees/{employment}?tab=timeline",
+      "link": "/hr/strength-report",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [{"key": "hr", "name": {"en": "HR approval", "ur": "ایچ آر کی منظوری"}, "approver": {"kind": "role", "role": "hr_admin"}}]}
