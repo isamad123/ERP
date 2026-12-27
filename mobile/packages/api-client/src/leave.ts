@@ -2,6 +2,8 @@
 // It holds NO business rule (MOB-02, GHR-12): it builds the requests the server's S1.32b, S1.33a, S1.68b and workflow endpoints take and reads their answers into what a screen
 // shows. Whether leave may be taken, what it counts as, and whether a person may decide a request is always the server's answer. Applying needs a connection (the balance and
 // the policy checks are the server's); a draft is kept on the phone until then.
+import { readQuestions } from './read.ts';
+import type { QuestionEntry } from './read.ts';
 import type { ApiClient } from './client.ts';
 import type { KeyValueStore } from './types.ts';
 import type { Tone } from './attendance.ts';
@@ -406,6 +408,8 @@ export interface TaskView {
   /** The decisions the server offers this person on this task. */
   actions: Decision[];
   reasonRequired: Decision[];
+  canAsk: boolean;
+  questions: QuestionEntry[];
 }
 
 export function readTask(raw: unknown): TaskView {
@@ -417,6 +421,7 @@ export function readTask(raw: unknown): TaskView {
   return {
     taskId: str(task.id) ?? '', documentId: str(request.documentId) ?? '', documentType: str(request.documentType) ?? '', status: str(task.status) ?? '',
     requesterName: str(context.requesterName), actions: decisions(context.actions), reasonRequired: decisions(context.reasonRequired),
+    canAsk: Array.isArray(context.actions) && context.actions.includes('ask'), questions: readQuestions(p.history),
   };
 }
 

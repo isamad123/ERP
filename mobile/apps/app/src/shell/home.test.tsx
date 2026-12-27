@@ -14,12 +14,15 @@ import type { WidgetContext } from './widgets';
 const NOW = new Date('2026-12-26T05:00:00.000Z');
 const PERMISSIONS = ['hrm.attendance_days.read', 'hrm.leave_ledger.read', 'hrm.leave_requests.read', 'hrm.tasks.update', 'wf.workflow_tasks.read', 'wf.workflow_instances.read', 'hrm.team.read'];
 const policy = readPolicy({ features: ['platform.base', 'hrm.core', 'hrm.tasks', 'hrm.payroll'] });
-const BUILT = ['attendance', 'leave', 'tasks', 'payslips', 'requests', 'workspace.manager'];
+const BUILT = ['attendance', 'leave', 'tasks', 'payslips', 'requests', 'requests.sent', 'workspace.manager'];
 
 const answers: Record<string, unknown> = {
   '/api/hrm/me/attendance/month': { month: '2026-12', today: '2026-12-26', days: [{ date: '2026-12-26', result: 'late', firstIn: '2026-12-26T04:20:00Z', shift: { name: { en: 'Morning', ur: 'صبح' }, start: '09:00:00', end: '17:00:00' } }], exceptions: [{ id: 'x', status: 'open' }, { id: 'y', status: 'closed' }] },
   '/api/wf/inbox/summary': { total: 2 },
-  '/api/wf/my-requests?status=returned': [{ title: { en: 'Leave request', ur: 'واپس شدہ' }, link: '/time/leave/requests/r1' }],
+  '/api/wf/my-requests': [
+    { status: 'returned', title: { en: 'Leave request', ur: 'واپس شدہ' }, link: '/time/leave/requests/r1', questions: [] },
+    { status: 'running', title: { en: 'Advance' }, link: '/x', questions: [{ question: 'Why?' }] },
+  ],
   '/api/hrm/my/tasks?limit=200': { items: [{ id: 't2', title: 'Later', status: 'assigned', dueDate: '2026-12-30' }, { id: 't1', title: 'Soon', status: 'in_progress', dueDate: '2026-12-27', overdue: true }, { id: 't3', title: 'Sent', status: 'submitted' }] },
   '/api/hrm/me/leave/summary': { today: '2026-12-26', balances: [{ name: { en: 'Annual', ur: 'سالانہ' }, unit: 'day', balance: 12 }], holidays: { holidays: [{ holiday: { date: '2026-01-01', name: { en: 'Past' } } }, { holiday: { date: '2026-12-31', name: { en: 'Year end', ur: 'سال کا آخر' } } }] } },
   '/api/hrm/me/leave/requests?status=submitted&limit=1': { total: 1 },
@@ -41,7 +44,7 @@ function rig(permissions: readonly string[] = PERMISSIONS, built: readonly strin
 async function show(language: Language, themeName: ThemeName = 'light', r = rig(), name: string | null = 'Ayesha', online = true) {
   const states = await refreshWidgets(r.store, r.widgets, r.context, await readCached(r.store, r.widgets), online);
   const state = { widgets: r.widgets.map((widget, i) => ({ widget, state: states[i]! })), name, timeZone: 'Asia/Karachi', syncing: false, sync: null } as unknown as RuntimeState;
-  const runtime = { may: r.may, open: r.open, syncNow: async () => 'done' } as unknown as ShellRuntime;
+  const runtime = { may: r.may, open: r.open, syncNow: async () => 'done', screens: { has: (c: string) => c === 'requests.sent' } } as unknown as ShellRuntime;
   const view = await render(<LookProvider language={language} themeName={themeName} primary={null}><Home runtime={runtime} state={state} now={NOW} /></LookProvider>);
   return { r, view };
 }
@@ -64,7 +67,9 @@ describe('the phone home (S1.79e, R-2203)', () => {
       await press(t('home.exceptions', { count: 1 }));
       await press(t('home.apply'));
       await press(language === 'en' ? 'Leave request' : 'واپس شدہ');
-      expect(r.opened).toEqual(['erpmobile://attendance', 'erpmobile://workspace.manager', 'erpmobile://attendance', 'erpmobile://leave', '/time/leave/requests/r1']);
+      // S1.71d: a request with a waiting question is counted and opens the page that answers it.
+      await press(`${t('req.q.title')} (1)`);
+      expect(r.opened).toEqual(['erpmobile://attendance', 'erpmobile://workspace.manager', 'erpmobile://attendance', 'erpmobile://leave', '/time/leave/requests/r1', '/sent-requests']);
       // nearest deadline first, the one waiting for somebody else left out
       expect(screen.queryByText(/Sent/)).toBeNull();
     });

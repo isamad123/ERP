@@ -224,12 +224,14 @@ export const waitingWidget: MobileWidget = {
   applies: (may) => may(APPROVE) || may(MINE) || may(TASKS, 'hrm.tasks', 'tasks'),
   async load({ api, may }) {
     const approvals = may(APPROVE) ? (await fetchInboxSummary(api)).total : 0;
-    const returned = may(MINE) ? list((await api.json('GET', '/api/wf/my-requests?status=returned')).body) as { title?: Record<string, string>; link?: string }[] : [];
+    const mine = may(MINE) ? list((await api.json('GET', '/api/wf/my-requests')).body) as { status?: string; title?: Record<string, string>; link?: string; questions?: unknown[] }[] : [];
+    const returned = mine.filter((r) => r.status === 'returned');
     const tasks = may(TASKS, 'hrm.tasks', 'tasks') ? (await fetchMyTasks(api)).items.filter((x) => taskIsOpen(x.status)) : [];
     const next = [...tasks].sort((a, b) => (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9')).slice(0, 3);
     return {
       approvals,
       returned: returned.length,
+      asked: mine.filter((r) => (r.questions?.length ?? 0) > 0).length,
       requests: returned.slice(0, 3).map((r) => ({ title: r.title ?? {}, link: r.link ?? '' })),
       tasks: tasks.length,
       overdue: tasks.filter((x) => x.overdue).length,
