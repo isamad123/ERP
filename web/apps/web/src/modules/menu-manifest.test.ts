@@ -35,16 +35,14 @@ describe.each(modules)('S1.78b the %s menu manifest', (_, screens, components) =
 describe('S1.95 the links of the approval types', () => {
   const paths = [...kernelMenu.screens, ...hrmMenu.screens].map((s) => s.path);
   const page = (address: string) => paths.some((p) => matchPath(p, address));
-  /** Known to have no page: an employment event is seen on the employee's page, whose address the server does not name here; the exception over the headcount is S1.96's. */
-  const NONE = ['hrm.employment_event', 'hrm.strength_exception'];
 
-  it('FR-HRM-NTF-07 lead to a page for every type, except the two named', () => {
+  it('FR-HRM-NTF-07 lead to a page for every type', () => {
     const lost = workflow.document_types.filter((type) => {
       const address = type.link.replace(/\{[a-z_]+\}/g, 'x').split('?')[0]!;
       const to = MOVED.find(([from]) => matchPath(from, address))?.[1];
       return !page(to ? to.replace(/:\w+\??/g, 'x') : address);
     });
-    expect(lost.map((type) => type.code).sort()).toEqual(NONE);
+    expect(lost.map((type) => type.code)).toEqual([]);
   });
 
   it('sends every old address to a page', () => {
