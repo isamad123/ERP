@@ -145,16 +145,22 @@ internal sealed class HeldChangeService(IClock clock, ICurrentActor actor, IEnum
     public async Task<Guid> SubmitAsync(HeldChangeRequest request, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!handlers.Any(h => string.Equals(h.Kind, request.Kind, StringComparison.Ordinal)))
-        {
-            throw new InvalidOperationException($"No held-change handler is registered for {request.Kind}.");
-        }
+        var handler = handlers.FirstOrDefault(h => string.Equals(h.Kind, request.Kind, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"No held-change handler is registered for {request.Kind}.");
 
         var tx = (NpgsqlTransaction)transaction;
         var c = tx.Connection ?? throw new InvalidOperationException("The transaction has no connection.");
         var now = clock.UtcNow;
         var by = actor.UserId;
         var id = Guid.CreateVersion7(now);
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        if (handler is ICustomerWideHeldChange wide
+            && await wide.NeededForAllCompaniesAsync(new HeldChange(id, request.Kind, by, request.Payload, request.Reason), tx, cancellationToken).ConfigureAwait(false) is { } needed
+            && (await SecondPerson.OthersAsync(c, tx, by, needed, [], today, cancellationToken).ConfigureAwait(false)).Count == 0)
+        {
+            throw new NobodyElseDecidesException(SecondPerson.Missing); // nothing is stored: the caller's transaction ends without a commit (R-2980)
+        }
+
         await IdentityDb.ExecuteAsync(c, tx, """
             insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, requested_by, status, reason, created_at, created_by, updated_at, updated_by)
             values ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $6, $8, $6)

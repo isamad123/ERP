@@ -28,6 +28,7 @@ public sealed class CustomerWideRightsTests(TenancyFixture fx) : IAsyncLifetime
         _h = await AccessHarness.ForAsync(fx);
         _h.Clock.Reset();
         _company = await _h.CompanyAsync(Ct);
+        await _h.CompanyAsync(Ct); // several companies: for a customer with one, see SharedAdministrationTests (R-2981)
         _one = await _h.UserAsync(Ct);
         await _h.AssignAsync(_one, await _h.RoleIdAsync("tenant_admin", Ct), _company, _h.Today.AddDays(-1), null, Ct);
         _all = await _h.UserAsync(Ct, null, "tenant_admin");
@@ -146,6 +147,11 @@ public sealed class CustomerWideRightsTests(TenancyFixture fx) : IAsyncLifetime
         var second = await _h.UserAsync(Ct, code, "tenant_admin");
         var on = await _h.PutAsync(maker, "/api/cfg/settings/cfg.texts.requires_approval", new { layer = "tenant", value = true, reason = "four eyes" }, Ct, code);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(second, $"/api/iam/maker-checker-requests/{on.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct, code)).Status);
+        var other = await _h.PostAsync(maker, "/api/org/companies", new
+        {
+            code = "SECOND", nameI18n = Names("Second"), legalName = "Second (Private) Limited", countryCode = "PK", baseCurrencyCode = "PKR", defaultLanguage = "en", costCenterModel = "none", status = "active",
+        }, Ct, code);
+        Assert.True(other.Status == HttpStatusCode.Created, other.Body); // with one company the role for it covers everything (R-2981)
         var one = await _h.UserAsync(Ct, code);
         await using (var owner = await _h.OwnerAsync(code, Ct))
         {

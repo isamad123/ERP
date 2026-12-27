@@ -205,6 +205,9 @@ internal static class AccessDb
 {
     public const string SystemRoleTenantAdmin = "tenant_admin";
 
+    /// <summary>The customer's company while it has exactly one that is not archived, else null (R-2981; the same rule as <see cref="AccessSnapshot.Covers"/>).</summary>
+    public const string SoleCompanySql = "(select (array_agg(id))[1] from org.companies where not is_deleted having count(*) = 1)";
+
     /// <summary>The event in the outbox and, in the same transaction, its audit rows (slice S1.07, <see cref="Audit.AuditTrail"/>).</summary>
     public static async Task RaiseAsync(NpgsqlConnection c, NpgsqlTransaction tx, string eventType, string aggregateType, Guid aggregateId, Guid actor, DateTimeOffset now, object payload, CancellationToken ct)
     {

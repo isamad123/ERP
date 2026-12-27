@@ -126,5 +126,10 @@ public static class LimitResponses
                 await Results.Problem(statusCode: StatusCodes.Status409Conflict, title: LimitReachedException.ErrorKey, detail: "errors.licence.limit_reached." + d.LimitKey,
                     extensions: new Dictionary<string, object?> { ["limit"] = d.LimitKey, ["used"] = d.Used, ["max"] = d.Max }).ExecuteAsync(context).ConfigureAwait(false);
             }
+            catch (Contracts.Access.NobodyElseDecidesException ex) when (!context.Response.HasStarted)
+            {
+                context.Response.Clear();
+                await Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: ex.Message).ExecuteAsync(context).ConfigureAwait(false); // S1.94, R-2980
+            }
         });
 }
