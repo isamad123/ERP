@@ -310,6 +310,7 @@ public sealed class AccessControlTests(TenancyFixture fx) : IAsyncLifetime
         var company = await _h.DefaultCompanyAsync(Ct);
         var actor = await _h.UserAsync(Ct);
         await _h.AssignAsync(actor, await _h.RoleAsync(Ct, ["iam.roles.manage", "iam.roles.assign", "org.companies.read"], [("*", "all")]), company, _h.Today, null, Ct);
+        await _h.AssignAsync(actor, await _h.RoleAsync(Ct, ["iam.roles.manage"], [("*", "all")]), null, _h.Today, null, Ct); // roles are changed with the right for all companies only (S1.94)
         var target = await _h.RoleAsync(Ct, []);
 
         var refused = await _h.PutAsync(actor, $"/api/iam/roles/{target}/permissions", new { permissions = new[] { "org.branches.read" }, reason = "test" }, Ct);

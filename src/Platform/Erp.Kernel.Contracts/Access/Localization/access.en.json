@@ -1,4 +1,5 @@
 {
+  "errors.access.all_companies": "This belongs to the whole customer. To change it you need the role for all companies.",
   "errors.access.cannot_grant_unheld": "You cannot give access that you do not have yourself.",
   "errors.access.company_not_covered": "You are not allowed to give roles for this company.",
   "errors.access.field_not_editable": "You are not allowed to change this field.",
@@ -22,6 +23,7 @@
   "errors.maker_checker.not_pending": "This request has already been decided.",
   "errors.maker_checker.own_gain": "You cannot approve a change that gives a role to you. Another administrator must decide.",
   "errors.maker_checker.own_request": "You cannot approve or reject your own request. Another administrator must decide.",
+  "errors.maker_checker.nobody_else": "This needs the approval of a second person, and nobody else may approve for all companies. First give somebody else the administrator role for all companies. If you are the only administrator, switch off \"Approval of sensitive role changes\" while you do that, then switch it on again.",
   "errors.role.access_invalid": "Field access must be hidden, masked, read-only or editable.",
   "errors.role.code_invalid": "The code must start with a letter and use only small letters, digits and underscores (at most 40).",
   "errors.role.copy_source_not_found": "The role to copy from was not found.",
@@ -36,9 +38,10 @@
   "errors.settings.unknown_key": "This setting does not exist or cannot be changed here.",
   "errors.settings.use_access_service": "Identity and access settings are changed in the access settings, where each change is recorded.",
   "errors.settings.value_invalid": "The value is not valid for this setting.",
-  "errors.tenant_admin.last_admin": "This would leave the organization without a tenant administrator. Give another user the Tenant Admin role first.",
-  "errors.tenant_admin.mandatory_permission": "The Tenant Admin role must keep the Manage Roles and Assign Roles permissions.",
+  "errors.tenant_admin.last_admin": "This would leave the organization without a tenant administrator for all companies. Give another user the Tenant Admin role for all companies first.",
+  "errors.tenant_admin.mandatory_permission": "The Tenant Admin role must keep the permissions to manage roles, to assign roles, to approve waiting changes and to change settings.",
   "errors.tenant_admin.protected_role": "The Tenant Admin role is protected and cannot be archived. It can be renamed.",
+  "errors.tenant_admin.needed_before_second_company": "A second company needs a tenant administrator for all companies. Give somebody the Tenant Admin role for all companies first.",
   "permissions.iam.access.preview": "Preview the records a user sees and the fields a role sees",
   "permissions.iam.maker_checker.approve": "Approve or reject changes waiting for a second person",
   "permissions.iam.roles.assign": "Give roles to users and end assignments",
@@ -119,5 +122,6 @@
   "keys.held.rotation_field_values": "Field encryption key: a new version for new values, existing values encrypted again",
   "errors.keys.rotation_not_approved": "Only a rotation a second person approved can run, and only once.",
   "errors.keys.rotation_stopped": "The work stopped because of a fault. The job centre shows the details.",
+  "errors.user.reach_not_covered": "This person also has roles in companies you do not look after. Ask an administrator for all of those companies.",
   "errors.keys.hosts_not_ready": "Not every server holds the new key version yet; the rotation waits and tries again. A server with its own copy of the secrets must be given the shared copy."
 }

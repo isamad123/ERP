@@ -166,8 +166,8 @@ public sealed class AccessGovernanceTests(TenancyFixture fx) : IAsyncLifetime
         var current = (await _h.GetAsync(maker, $"/api/iam/roles/{role}/summary", Ct)).Json.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).ToList();
         Assert.Contains("iam.roles.manage", current);
 
-        // Removing a mandatory permission is refused at once (before maker-checker), for each of the two.
-        foreach (var mandatory in new[] { "iam.roles.manage", "iam.roles.assign" })
+        // Removing a mandatory permission is refused at once (before maker-checker), for each of them (the last two: S1.94, R-2987, the way out of a single administrator).
+        foreach (var mandatory in new[] { "iam.roles.manage", "iam.roles.assign", "iam.maker_checker.approve", "cfg.setting_values.update" })
         {
             var refused = await _h.PutAsync(maker, $"/api/iam/roles/{role}/permissions", new { permissions = current.Where(p => p != mandatory).ToArray(), reason = "test" }, Ct);
             Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
@@ -183,7 +183,7 @@ public sealed class AccessGovernanceTests(TenancyFixture fx) : IAsyncLifetime
         var approval = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{held}/approve", new { reason = "test" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, approval.Status);
         Assert.Equal("errors.tenant_admin.mandatory_permission", approval.Text("title"));
-        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = $1 and p.code in ('iam.roles.manage', 'iam.roles.assign')", Ct, role));
+        Assert.Equal(4L, await _h.ScalarAsync<long>("select count(*) from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = $1 and p.code in ('iam.roles.manage', 'iam.roles.assign', 'iam.maker_checker.approve', 'cfg.setting_values.update')", Ct, role));
 
         // Other permissions of the role can still change (it is sensitive, so through a second administrator).
         var lighter = await _h.PutAsync(maker, $"/api/iam/roles/{role}/permissions", new { permissions = current.Where(p => p != "cfg.labels.update").ToArray(), reason = "labels are managed centrally" }, Ct);

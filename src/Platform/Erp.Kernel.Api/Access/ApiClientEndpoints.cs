@@ -99,20 +99,20 @@ public static class ApiClientEndpoints
 
         Tag(g.MapGet("/scope-options", (IApiClientService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.ScopeOptionsAsync(ct).ConfigureAwait(false)))), "catalog", ApiClientPermissions.Read);
         Tag(g.MapGet("/", (IApiClientService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.ListAsync(ct).ConfigureAwait(false)))), "catalog", ApiClientPermissions.Read);
-        Tag(g.MapPost("/", (ApiClientCreateRequest body, HttpContext http, IApiClientService s, CancellationToken ct) => RunAsync(async () =>
+        Wide(g.MapPost("/", (ApiClientCreateRequest body, HttpContext http, IApiClientService s, CancellationToken ct) => RunAsync(async () =>
         {
             var secret = await s.CreateAsync(body, ct).ConfigureAwait(false);
             http.Response.Headers.CacheControl = "no-store";
             return Results.Json(secret, statusCode: StatusCodes.Status201Created);
         })), "create", ApiClientPermissions.Manage);
         Tag(g.MapGet("/{id:guid}", (Guid id, IApiClientService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.GetAsync(id, ct).ConfigureAwait(false)))), "record_action", ApiClientPermissions.Read);
-        Tag(g.MapPost("/{id:guid}/rotate", (Guid id, HttpContext http, IApiClientService s, CancellationToken ct) => RunAsync(async () =>
+        Wide(g.MapPost("/{id:guid}/rotate", (Guid id, HttpContext http, IApiClientService s, CancellationToken ct) => RunAsync(async () =>
         {
             var secret = await s.RotateAsync(id, ct).ConfigureAwait(false);
             http.Response.Headers.CacheControl = "no-store";
             return Results.Ok(secret);
         })), "record_action", ApiClientPermissions.Manage);
-        Tag(g.MapPost("/{id:guid}/revoke", (Guid id, IApiClientService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.RevokeAsync(id, ct).ConfigureAwait(false)))), "record_action", ApiClientPermissions.Manage);
+        Wide(g.MapPost("/{id:guid}/revoke", (Guid id, IApiClientService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.RevokeAsync(id, ct).ConfigureAwait(false)))), "record_action", ApiClientPermissions.Manage);
         Tag(g.MapGet("/{id:guid}/usage", (Guid id, [FromQuery] int? days, IApiClientService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.UsageAsync(id, days ?? 30, ct).ConfigureAwait(false)))), "record_action", ApiClientPermissions.Read);
         return app;
     }
@@ -128,6 +128,9 @@ public static class ApiClientEndpoints
             return Results.Problem(statusCode: e.Status, title: e.ErrorKey);
         }
     }
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string permission) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, Resource, permission));

@@ -1,3 +1,5 @@
+using Erp.BuildingBlocks.Contracts.Api;
+
 namespace Erp.Hrm.Contracts;
 
 /// <summary>
@@ -6,4 +8,4 @@ namespace Erp.Hrm.Contracts;
 /// customer's ids is refused and writes nothing there), <c>record_action</c> (a route with the record's id: another customer's
 /// id is 404) or <c>catalog</c> (a list of the bound customer's records or catalogue).
 /// </summary>
-public sealed record HrmEndpointMetadata(string Kind, string Resource, string Permission);
+public sealed record HrmEndpointMetadata(string Kind, string Resource, string Permission) : IPermissionEndpointMetadata;

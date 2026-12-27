@@ -161,13 +161,19 @@ public sealed class FieldClassificationService(
 /// The second person's approval of ending a field class (FR-ADM-SEC-05, R-1266): the class stops applying on every host within one refresh interval. The kernel's
 /// approval refuses the person who asked (FR-XM-32); the approver needs <see cref="SecurityAdminPermissions.ClassificationsManage"/>.
 /// </summary>
-public sealed class FieldClassificationEndHandler(IServiceProvider services) : IHeldChangeHandler
+public sealed class FieldClassificationEndHandler(IServiceProvider services) : IHeldChangeHandler, Access.ICustomerWideHeldChange
 {
     public string Kind => FieldClassificationService.EndKind;
 
     public string ApprovePermission => SecurityAdminPermissions.ClassificationsManage;
 
-    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
+    // It belongs to the whole customer: somebody else must be able to decide it for all companies (R-2980).
+    Task<IReadOnlyList<string>?> Access.ICustomerWideHeldChange.NeededForAllCompaniesAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>?>([ApprovePermission]);
+
+    // It belongs to the whole customer, so only an approver for all companies sees or decides it (S1.94, R-2860).
+    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        services.GetRequiredService<ICallerAccess>().CoversCompanyAsync(ApprovePermission, null, cancellationToken).AsTask();
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
         await ActiveAsync(change, transaction, cancellationToken).ConfigureAwait(false) is null ? new HeldChangeProblem("errors.field_classes.ended") : null;

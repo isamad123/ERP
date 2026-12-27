@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Contracts.Entitlements;
 using Erp.Kernel.Domain.Generated.Org;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Erp.Kernel.Infrastructure.Entitlements;
 
@@ -14,6 +16,7 @@ namespace Erp.Kernel.Infrastructure.Entitlements;
 /// generated company API creates and changes companies: a company saved as active and not deleted, that was not before
 /// (created, made active again or restored), takes a seat through the kernel limit guard inside the save's transaction.
 /// At the limit the save is refused with <see cref="LimitReachedException"/> and nothing is written.
+/// The same place refuses the customer's second company, active or not, while nobody administers all companies (review S1.94, R-2981; <see cref="Access.SecondCompanyRule"/>).
 /// </summary>
 /// <remarks>Registered after the audit interceptor, which already opened the save's transaction for this audited table; if
 /// none is open the interceptor opens one and commits it with the save.</remarks>
@@ -30,7 +33,8 @@ public sealed class CompanyLimitInterceptor : SaveChangesInterceptor
         }
 
         var activated = context.ChangeTracker.Entries<Company>().Where(BecomesActive).Select(e => e.Entity.Id).ToList();
-        if (activated.Count == 0)
+        var added = context.ChangeTracker.Entries<Company>().Where(IsNew).Select(e => e.Entity.Id).ToList();
+        if (activated.Count == 0 && added.Count == 0)
         {
             return result;
         }
@@ -47,6 +51,15 @@ public sealed class CompanyLimitInterceptor : SaveChangesInterceptor
         var guard = services.GetRequiredService<ILimitGuard>();
         try
         {
+            if (added.Count > 0)
+            {
+                var today = DateOnly.FromDateTime(services.GetRequiredService<IClock>().UtcNow.UtcDateTime);
+                if (await Access.SecondCompanyRule.ProblemAsync((NpgsqlTransaction)transaction.GetDbTransaction(), added, today, cancellationToken).ConfigureAwait(false) is { } problem)
+                {
+                    throw new Erp.BuildingBlocks.Application.Data.DataValidationException(problem, null);
+                }
+            }
+
             foreach (var id in activated)
             {
                 await guard.TakeAsync(LimitKeys.Companies, transaction.GetDbTransaction(), id, cancellationToken).ConfigureAwait(false);
@@ -64,7 +77,7 @@ public sealed class CompanyLimitInterceptor : SaveChangesInterceptor
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         ArgumentNullException.ThrowIfNull(eventData);
-        return eventData.Context is { } context && context.ChangeTracker.Entries<Company>().Any(BecomesActive)
+        return eventData.Context is { } context && context.ChangeTracker.Entries<Company>().Any(e => BecomesActive(e) || IsNew(e))
             ? throw new NotSupportedException("Company writes save asynchronously (SaveChangesAsync), so the limit guard joins the transaction.")
             : result;
     }
@@ -106,6 +119,10 @@ public sealed class CompanyLimitInterceptor : SaveChangesInterceptor
             await owned.DisposeAsync().ConfigureAwait(false);
         }
     }
+
+    /// <summary>A company that is created or taken out of the archive, whatever its status.</summary>
+    private static bool IsNew(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Company> entry) =>
+        !entry.Entity.IsDeleted && (entry.State == EntityState.Added || (entry.State == EntityState.Modified && entry.OriginalValues.GetValue<bool>(nameof(Company.IsDeleted))));
 
     /// <summary>Ruling B5: counted companies are active and not deleted; "reactivate" is inactive → active or a restore.</summary>
     private static bool BecomesActive(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Company> entry)

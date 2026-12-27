@@ -188,6 +188,9 @@ public enum AdminOutcome
     Done,
     NotFound,
     Invalid,
+
+    /// <summary>The caller's right does not cover every company the account's roles reach (S1.94, R-2982).</summary>
+    Forbidden,
 }
 
 /// <summary>Result of an administrator action; <c>Error</c> is a localization key when the outcome is Invalid.</summary>

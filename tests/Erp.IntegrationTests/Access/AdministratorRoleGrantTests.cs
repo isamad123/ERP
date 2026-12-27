@@ -324,6 +324,8 @@ public sealed class AdministratorRoleGrantTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(admin, given)).Status);
         var companyAdmin = await _h.UserAsync(Ct);
         await _h.AssignAsync(companyAdmin, tenantAdmin, mine, _h.Today, null, Ct);
+        Refused(await _h.PostAsync(companyAdmin, $"/api/iam/user-groups/{group}/members", new { userId = companyAdmin }, Ct), "errors.access.all_companies"); // a group is everybody's (S1.94)
+        await _h.GiveAsync(companyAdmin, null, Ct, "iam.user_groups.manage"); // and with that right they still lack what the group gives
         Refused(await _h.PostAsync(companyAdmin, $"/api/iam/user-groups/{group}/members", new { userId = companyAdmin }, Ct));
     }
 

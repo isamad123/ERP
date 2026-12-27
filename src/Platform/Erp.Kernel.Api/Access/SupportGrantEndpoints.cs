@@ -34,8 +34,9 @@ public static class SupportGrantEndpoints
         return app;
     }
 
-    private static void Decide(IEndpointRouteBuilder app, string action, Func<ISupportGrants, Guid, string?, CancellationToken, Task<SupportGrantResult>> run) =>
-        app.MapPost($"/api/iam/support-grants/{{id:guid}}/{action}", async (Guid id, SupportDecisionBody? body, ISupportGrants grants, CancellationToken ct) =>
+    private static void Decide(IEndpointRouteBuilder app, string action, Func<ISupportGrants, Guid, string?, CancellationToken, Task<SupportGrantResult>> run)
+    {
+        var endpoint = app.MapPost($"/api/iam/support-grants/{{id:guid}}/{action}", async (Guid id, SupportDecisionBody? body, ISupportGrants grants, CancellationToken ct) =>
             {
                 var result = await run(grants, id, body?.Note, ct).ConfigureAwait(false);
                 return result.Done ? Results.Ok(result.Grant)
@@ -47,4 +48,10 @@ public static class SupportGrantEndpoints
             .WithMetadata(new AccessEndpointMetadata("record_action", Resource, SupportGrantPermissions.Decide), new AllowedWhenLockedMetadata())
             // A revoke works whatever the licence state: the customer can always end the vendor's access.
             .WithMetadata(action == "revoke" ? [new AllowedWhenReadOnlyMetadata()] : []);
+        if (action != "revoke")
+        {
+            // The vendor then sees the whole customer, so letting it in is decided by a right for all companies; ending it is open to every holder (S1.94, R-2860).
+            Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, SupportGrantPermissions.Decide);
+        }
+    }
 }
