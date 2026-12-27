@@ -28,6 +28,7 @@
   "errors.hrm.timesheet.member_unknown": "One of these people is not a current employee of the project's company.",
   "errors.hrm.timesheet.range_invalid": "Choose a first and a last day, at most 366 days apart.",
   "errors.hrm.timesheet.group_unknown": "Choose project, client or person, and whole, week or month.",
+  "errors.hrm.timesheet.person_left": "This person has left and can no longer change the week, so it cannot be given back. You can approve it. Until then it waits, and its hours are not counted as approved.",
   "errors.hrm.timesheet.report_too_large": "The report has too many lines. Choose a shorter period or one project.",
   "errors.hrm.timesheet.lists_fixed": "Hours are booked on this project, so its client cannot change. Close it and make a new project.",
   "permissions.hrm.timesheets.create": "Enter, send and correct one's own project hours",

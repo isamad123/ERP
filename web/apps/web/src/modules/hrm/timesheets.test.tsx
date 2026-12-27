@@ -68,6 +68,47 @@ describe('FR-HRM-ATT-22 my week', () => {
     expect(screen.queryByRole('row', { name: /Office move/ })).toBeNull();
   });
 
+  it('R-2796 keeps the place of the keyboard when a row comes or goes, when the week is sent and when it is taken back', async () => {
+    let status: OwnSheet['status'] = 'draft';
+    const now = () => view({ sheet: sheet({ status, rowVersion: status === 'draft' ? 3 : 4, instanceId: status === 'draft' ? null : 'w1' }) });
+    serve((method, url) => { if (method === 'PUT') status = 'submitted'; if (url.includes('withdraw')) status = 'draft'; return json(now()); });
+    open();
+    const user = userEvent.setup();
+    const focused = () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent;
+    for (const name of ['Office move', 'Website']) {
+      await user.type(await screen.findByRole('combobox', { name: /^Project/ }), name);
+      await user.click(await screen.findByRole('option', { name: new RegExp(name) }));
+      await user.click(screen.getByRole('button', { name: 'Add row' }));
+      expect(focused()).toMatch(new RegExp(`^${name}, Monday`));
+    }
+    expect((document.activeElement as HTMLInputElement).value).toBe(''); // the second Website row, not the first
+    await user.click(screen.getByRole('button', { name: /Remove the row Office move/ }));
+    expect(focused()).toMatch(/Remove the row Website/); // the row that took its place
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: /^Project/ })); // it was the last one
+    await user.click(screen.getByRole('button', { name: 'Send for approval' }));
+    await waitFor(() => expect(focused()).toBe('Take the week back'));
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(focused()).toMatch(/^Website, Monday/));
+  });
+
+  it('R-2797 warns above a limit set since only where a correction grows what was approved', async () => {
+    serve(() => json(view({ limits: { dayMinutes: 480, weekMinutes: 480 }, sheet: sheet({ versionNo: 2, entries: [e('2026-12-14', 600)] }), before: [e('2026-12-14', 600)] })));
+    open();
+    const user = userEvent.setup();
+    const monday = await screen.findByRole('textbox', { name: /^Website, Monday/ });
+    const says = () => screen.getByRole('status').textContent;
+    expect(says()).toBe('');
+    await user.clear(monday);
+    await user.type(monday, '9');
+    await user.tab();
+    expect(says()).toBe('');
+    await user.clear(monday);
+    await user.type(monday, '10:01');
+    await user.tab();
+    expect(says()).toMatch(/more than the hours your company allows in a day.*more than the hours your company allows in a week/);
+  });
+
   it('puts a refusal at its cell and keeps what was typed', async () => {
     serve((method) => (method === 'PUT' ? problem('errors.data.invalid_request', 400, { 'entries[1].projectId': ['errors.hrm.timesheet.project_closed'] }) : json(view())));
     open();

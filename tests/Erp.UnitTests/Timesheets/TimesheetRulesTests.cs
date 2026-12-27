@@ -20,7 +20,7 @@ public sealed class TimesheetRulesTests
         new(Monday.AddDays(day), project ?? Open, task, billable, minutes, note);
 
     private static TimesheetFrame Frame(bool submit = false, int? dayLimit = null, int? weekLimit = null, bool correction = false, DateOnly? from = null, DateOnly? to = null, DateOnly? today = null,
-        Dictionary<TimesheetKey, int>? standing = null) =>
+        Dictionary<TimesheetPlace, int>? standing = null, Dictionary<DateOnly, int>? approved = null) =>
         new(new TimesheetWeek(Monday, Monday.AddDays(6)), from ?? Monday.AddYears(-1), to, today ?? Monday.AddDays(6), dayLimit, weekLimit, submit, correction,
             new Dictionary<Guid, TimesheetProjectFacts>
             {
@@ -29,7 +29,7 @@ public sealed class TimesheetRulesTests
                 [NotMine] = new(true, null, null, false, new Dictionary<Guid, bool>()),
                 [Ended] = new(true, Monday.AddDays(1), Monday.AddDays(2), true, new Dictionary<Guid, bool>()),
             },
-            standing ?? []);
+            standing ?? [], approved ?? []);
 
     private static string Only(IReadOnlyDictionary<string, string[]> errors) => $"{Assert.Single(errors).Key}={errors.Values.Single()[0]}";
 
@@ -121,12 +121,35 @@ public sealed class TimesheetRulesTests
     [Fact]
     public void FR_HRM_ATT_22_hours_that_stand_already_stay_or_shrink_on_a_closed_project_but_never_grow()
     {
-        var standing = new Dictionary<TimesheetKey, int> { [new(Monday, Closed, null, true)] = 60 };
+        var standing = new Dictionary<TimesheetPlace, int> { [new(Monday, Closed, null)] = 60 };
         Assert.Empty(TimesheetRules.Check([E(0, 60, Closed)], Frame(standing: standing)));
         Assert.Empty(TimesheetRules.Check([E(0, 15, Closed)], Frame(standing: standing)));
         Assert.Equal($"entries[0].projectId={TimesheetRules.ProjectClosed}", Only(TimesheetRules.Check([E(0, 61, Closed)], Frame(standing: standing))));
         Assert.Equal($"entries[0].projectId={TimesheetRules.ProjectClosed}", Only(TimesheetRules.Check([E(1, 60, Closed)], Frame(standing: standing)))); // the same hours on another day are new
-        Assert.Equal($"entries[0].projectId={TimesheetRules.ProjectClosed}", Only(TimesheetRules.Check([E(0, 60, Closed, billable: false)], Frame(standing: standing))));
+
+        // R-2797: the billable mark of hours that stand may be corrected, in whole or in part, but the two rows together never hold more than stood.
+        Assert.Empty(TimesheetRules.Check([E(0, 60, Closed, billable: false)], Frame(standing: standing)));
+        Assert.Empty(TimesheetRules.Check([E(0, 40, Closed), E(0, 20, Closed, billable: false)], Frame(standing: standing)));
+        Assert.Equal([$"entries[0].projectId={TimesheetRules.ProjectClosed}", $"entries[1].projectId={TimesheetRules.ProjectClosed}"],
+            TimesheetRules.Check([E(0, 60, Closed), E(0, 1, Closed, billable: false)], Frame(standing: standing)).Select(e => $"{e.Key}={e.Value[0]}"));
+    }
+
+    [Fact]
+    public void FR_HRM_ATT_22_R_2797_a_correction_may_shrink_hours_above_a_limit_set_since_but_never_let_them_grow()
+    {
+        var approved = new Dictionary<DateOnly, int> { [Monday] = 600, [Monday.AddDays(1)] = 60 };
+        Assert.Empty(TimesheetRules.Check([E(0, 540), E(1, 60)], Frame(dayLimit: 480, weekLimit: 500, correction: true, approved: approved)));
+        Assert.Empty(TimesheetRules.Check([E(0, 600), E(1, 60)], Frame(dayLimit: 480, weekLimit: 500, correction: true, approved: approved)));
+        Assert.Equal($"days.2026-12-21={TimesheetRules.DayLimit}", Only(TimesheetRules.Check([E(0, 601)], Frame(dayLimit: 480, correction: true, approved: approved))));
+        Assert.Equal($"days.2026-12-22={TimesheetRules.DayLimit}", Only(TimesheetRules.Check([E(1, 481)], Frame(dayLimit: 480, correction: true, approved: approved)))); // each day by itself
+        Assert.Equal($"week={TimesheetRules.WeekLimit}", Only(TimesheetRules.Check([E(0, 480), E(1, 181)], Frame(dayLimit: 480, weekLimit: 500, correction: true, approved: approved))));
+    }
+
+    [Fact]
+    public void FR_HRM_ATT_22_R_2798_an_empty_element_and_a_day_no_week_can_be_worked_out_for_are_refused()
+    {
+        Assert.Equal($"entries[1]={TimesheetRules.Required}", Only(TimesheetRules.Check([E(0), null], Frame())));
+        Assert.Equal([false, true, true, false], new[] { DateOnly.MinValue, new DateOnly(1900, 1, 1), new DateOnly(2199, 12, 31), DateOnly.MaxValue }.Select(TimesheetRules.Known));
     }
 
     [Fact]

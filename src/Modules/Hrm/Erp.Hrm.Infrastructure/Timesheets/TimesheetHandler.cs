@@ -13,7 +13,7 @@ namespace Erp.Hrm.Infrastructure.Timesheets;
 /// <summary>
 /// The end of the approval of a week (document type <c>hrm.timesheet</c>, slice S1.90, FR-HRM-ATT-22, FR-XM-05, FR-XM-32: the kernel never lets the person decide their own week). Approved: the
 /// version is locked, and the version it corrects becomes "superseded" in the same transaction, so exactly one version counts. Returned, rejected, withdrawn or cancelled: the week is the
-/// person's draft again, with what the approver wrote (R-2724); only a returned request can be sent again, so any other end clears it and the next sending starts a new one.
+/// person's draft again, with what the approver wrote (R-2724), unless the person has left: then every end but the approval is refused, whoever asks for it (R-2794); only a returned request can be sent again, so any other end clears it and the next sending starts a new one.
 /// </summary>
 internal sealed class TimesheetHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : IWorkflowOutcomeHandler
 {
@@ -46,6 +46,10 @@ internal sealed class TimesheetHandler(IServiceProvider services, IClock clock, 
             sheet.Status = "approved";
             sheet.ApprovedAt = outcome.DecidedAt;
             sheet.ApprovedBy = outcome.DecidedBy;
+        }
+        else if (await db.Set<Employment>().AnyAsync(e => e.Id == sheet.EmploymentId && e.Status == "separated", cancellationToken).ConfigureAwait(false))
+        {
+            throw new WorkflowException(TimesheetRules.PersonLeft); // nobody could finish the draft: the week keeps waiting and can be approved (R-2794)
         }
         else
         {

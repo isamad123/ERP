@@ -154,7 +154,7 @@ internal sealed class TimesheetReportService(HrmDbContext db, IPermissionChecker
             return (null, PeopleResult.Forbidden());
         }
 
-        if (q.From is not { } from || q.To is not { } to || to < from || to.DayNumber - from.DayNumber >= TimesheetRules.MostReportDays)
+        if (q.From is not { } from || q.To is not { } to || to < from || to.DayNumber - from.DayNumber >= TimesheetRules.MostReportDays || !TimesheetRules.Known(from) || !TimesheetRules.Known(to))
         {
             return (null, PeopleResult.Fields(new Dictionary<string, string[]> { ["from"] = [TimesheetRules.RangeInvalid] }));
         }

@@ -17,6 +17,24 @@ async function make(page: Page, button: string, code: string, name: string, more
   await expect(dialog).toHaveCount(0);
 }
 
+/** Scrolled at 360 pixels, the project's name stays readable above the cells, and the cell being written stands clear of it, wherever the keyboard goes (R-2795). */
+async function onTop(page: Page) {
+  const cells = page.locator('input[data-cell]');
+  const topmost = (selector: string, n: number) => page.evaluate(([css, i]) => {
+    const element = document.querySelectorAll(css as string)[i as number]!;
+    const box = element.getBoundingClientRect();
+    return [0.1, 0.5, 0.9].every((part) => element.contains(document.elementFromPoint(box.left + box.width * part, box.top + box.height / 2)));
+  }, [selector, n] as const);
+  await cells.nth(6).scrollIntoViewIfNeeded();
+  await cells.nth(6).focus();
+  for (let n = 6; n >= 0; n--) {
+    await expect(cells.nth(n)).toBeFocused();
+    expect([n, await topmost('input[data-cell]', n), await topmost('.erp-ts-table tbody th', 0)]).toEqual([n, true, true]);
+    if (n > 0) await page.keyboard.press(await page.evaluate(() => (document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft')));
+  }
+  await cells.nth(6).focus();
+}
+
 test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first project to the report and its correction', async ({ browser }) => {
   test.setTimeout(240_000);
   await server.clearSetting(SWITCH); // whatever ran before
@@ -59,7 +77,7 @@ test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first pro
   await mine.getByRole('button', { name: 'Add row' }).click();
   const cells = mine.locator('input[data-cell]');
   await expect(cells).toHaveCount(7);
-  await cells.nth(0).focus();
+  await expect(cells.nth(0)).toBeFocused(); // the new row takes the keyboard (R-2796)
   await mine.keyboard.type('7,5');
   await mine.keyboard.press('F2');
   await mine.keyboard.type('Start page');
@@ -73,6 +91,7 @@ test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first pro
   await shot(mine, 'timesheets-grid-en-1280');
   await mine.getByRole('button', { name: 'Send for approval' }).click();
   await expect(mine.getByText('Waiting for approval')).toBeVisible();
+  await expect(mine.getByRole('button', { name: 'Take the week back' })).toBeFocused();
   await expect(cells).toHaveCount(0);
 
   // The approver sees the hours in the inbox and decides there.
@@ -109,6 +128,7 @@ test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first pro
   await mine.getByRole('button', { name: 'Correct this week' }).click();
   await mine.getByRole('textbox', { name: /What was wrong/ }).fill('Tuesday was an hour');
   await mine.getByRole('button', { name: 'Start the correction' }).click();
+  await expect(cells.nth(0)).toBeFocused();
   await cells.nth(1).fill('1');
   const written = await week.innerText();
   await mine.getByRole('button', { name: 'Next week' }).click();
@@ -120,6 +140,7 @@ test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first pro
   // 360 pixels: the grid scrolls inside its own region; Urdu runs the other way.
   await mine.setViewportSize({ width: 360, height: 800 });
   await fitsWidth(mine);
+  await onTop(mine);
   await shot(mine, 'timesheets-grid-en-360');
   await display(staff.context, { language: 'ur' });
   await mine.reload();
@@ -127,6 +148,7 @@ test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first pro
   expect(await mine.evaluate(() => document.documentElement.dir)).toBe('rtl');
   expect(await mainText(mine)).toContain('منظوری کے لیے بھیجیں');
   await fitsWidth(mine);
+  await onTop(mine);
   await cells.nth(0).focus();
   await mine.keyboard.press('ArrowLeft');
   await expect(cells.nth(1)).toBeFocused();

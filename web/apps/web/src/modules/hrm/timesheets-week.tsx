@@ -1,6 +1,6 @@
 // My week (slice S1.90; FR-HRM-ATT-22, FR-XM-05): the person's own hours per day, project, task and billable mark. The grid is written with the keyboard alone (arrow keys between cells, F2 for the
 // note of a cell); it is saved as a whole, so a refusal of the server stands at its cell. A sent week can be taken back while it waits; an approved one is corrected by a new version.
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useBlocker, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
@@ -29,9 +29,17 @@ export function MyWeek() {
   const go = (to: string, who = person) => setParams({ week: to, ...(who ? { person: who } : {}) });
   const [choosing, setChoosing] = useState(false);
   const view = week.data;
+  // Sending, taking back, correcting and giving up take the pressed button away; the keyboard goes on at the first open cell, or at what can be done with the week now (R-2796).
+  const place = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    place.current?.querySelector<HTMLElement>('input[data-cell]:enabled, .erp-ts-steps button')?.focus();
+  }, [view]);
   if (week.error instanceof ApiProblem && week.error.status === 409) return <EmptyState title={t('ts.mine.none')}>{words(week.error)}</EmptyState>;
   return (
-    <div className="erp-stack">
+    <div className="erp-stack" ref={place}>
       <div className="erp-row">
         <IconButton label={t('ts.week.previous')} icon={<ChevronLeft className="erp-mirror" size={18} aria-hidden="true" />} isDisabled={!view} onPress={() => { if (view) go(addDays(view.weekStart, -1)); }} />
         <h2 aria-live="polite">{view ? t('ts.week.name', { from: show.day(view.weekStart), to: show.day(view.weekEnd) }) : t('ts.week.loading')}</h2>
@@ -41,7 +49,7 @@ export function MyWeek() {
         {view?.sheet && <SheetChip status={view.sheet.status} />}
         {view && view.employments.length > 1 && <SelectField label={t('ts.employment')} options={view.employments.map((e) => ({ id: e.id, label: e.employeeNo }))} value={view.employmentId} onChange={(id) => go(day, id)} />}
       </div>
-      <Answer query={week}>{(v) => <Week key={`${v.weekStart}|${v.employmentId}|${v.sheet?.versionNo ?? 1}`} view={v} queryKey={key} />}</Answer>
+      <Answer query={week}>{(v) => <Week key={`${v.weekStart}|${v.employmentId}|${v.sheet?.versionNo ?? 1}`} view={v} queryKey={key} moved={moved} />}</Answer>
       {choosing && <ChooseWeek onClose={() => setChoosing(false)} onChosen={(d) => { setChoosing(false); go(d); }} />}
     </div>
   );
@@ -60,7 +68,7 @@ function ChooseWeek({ onClose, onChosen }: { onClose: () => void; onChosen: (day
 }
 
 /** What the week lets its person do: write it, take it back, or correct it. */
-function Week({ view, queryKey }: { view: MyWeekView; queryKey: unknown[] }) {
+function Week({ view, queryKey, moved }: { view: MyWeekView; queryKey: unknown[]; moved: RefObject<boolean> }) {
   const { t } = useText();
   const { writable } = useShell();
   const toast = useToast();
@@ -68,7 +76,8 @@ function Week({ view, queryKey }: { view: MyWeekView; queryKey: unknown[] }) {
   const client = useQueryClient();
   const [correcting, setCorrecting] = useState(false);
   const { sheet } = view;
-  const fresh = async (next?: MyWeekView) => {
+  const fresh = async (next?: MyWeekView, stay = false) => {
+    moved.current = !stay;
     if (next) client.setQueryData(queryKey, next);
     else await client.refetchQueries({ queryKey, exact: true });
     void client.invalidateQueries({ queryKey: [...TS, 'sent'] });
@@ -88,10 +97,10 @@ function Week({ view, queryKey }: { view: MyWeekView; queryKey: unknown[] }) {
       {problem && !(problem instanceof ApiProblem && problem.key === CANCELLED) && <Banner tone="danger">{words(problem)}</Banner>}
       {sheet?.correctionReason && <Banner tone="info" title={t('ts.correction.title', { no: sheet.versionNo })}><bdi dir="auto">{sheet.correctionReason}</bdi></Banner>}
       {draft && sheet?.returnNote && <Banner tone="warning" title={t('ts.returned')}><bdi dir="auto">{sheet.returnNote}</bdi></Banner>}
-      {draft && open ? <Grid view={view} onSaved={(next) => { void fresh(next); }} />
+      {draft && open ? <Grid view={view} onSaved={(next, sent) => { void fresh(next, !sent); }} />
         : sheet ? <WeekTable week={{ ...view, sheet }} /> : view.enabled && <EmptyState title={t('ts.week.none')} />}
       {open && sheet && (
-        <div className="erp-row">
+        <div className="erp-row erp-ts-steps">
           {sheet.status === 'submitted' && sheet.instanceId && <Button isPending={back.isPending} onPress={() => back.mutate()}>{t('ts.back')}</Button>}
           {sheet.status === 'approved' && <Button onPress={() => setCorrecting(true)}>{t('ts.correct')}</Button>}
           {sheet.status === 'draft' && sheet.versionNo > 1 && <Button variant="quiet" isPending={giveUp.isPending} onPress={() => giveUp.mutate()}>{t('ts.giveUp')}</Button>}
@@ -117,7 +126,7 @@ function Correct({ view, onClose, onOpened }: { view: MyWeekView; onClose: () =>
 }
 
 /** The grid being written. It starts from what was read and stays as typed until it is saved or read again on request; another window that saved in between is refused by the version. */
-function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView) => void }) {
+function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView, sent: boolean) => void }) {
   const { t, server } = useText();
   const show = useShow();
   const words = useWords();
@@ -131,14 +140,23 @@ function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView)
   const [refused, setRefused] = useState<Map<string, string>>(new Map());
   const [told, setTold] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  // Where the keyboard goes on once a row was added or removed (R-2796).
+  const next = useRef<(() => HTMLElement | null | undefined) | null>(null);
+  useEffect(() => {
+    next.current?.()?.focus();
+    next.current = null;
+  }, [rows]);
   // What stands in the draft or in the approved version may stay or shrink on a project that has closed (R-2729).
   const standing = useMemo(() => new Set([...(view.sheet?.entries ?? []), ...(view.before ?? [])].map((e) => `${e.projectId}|${e.taskId ?? ''}|${e.date}`)), [view]);
   const dirty = written(rows) !== base.text;
 
   const problems = problemsOf(rows);
   for (const [k, v] of refused) if (!problems.has(k)) problems.set(k, v);
-  for (const d of days) if (limits.dayMinutes !== null && sum(rows, d.date) > limits.dayMinutes) problems.set(`@${d.date}`, 'errors.hrm.timesheet.day_limit');
-  if (limits.weekMinutes !== null && sum(rows) > limits.weekMinutes) problems.set('', 'errors.hrm.timesheet.week_limit');
+  // A correction may keep or shrink what was approved above a limit set since (R-2797).
+  const approved = (date?: string) => (view.before ?? []).reduce((n, e) => (date === undefined || e.date === date ? n + e.minutes : n), 0);
+  for (const d of days) if (limits.dayMinutes !== null && sum(rows, d.date) > Math.max(limits.dayMinutes, approved(d.date))) problems.set(`@${d.date}`, 'errors.hrm.timesheet.day_limit');
+  if (limits.weekMinutes !== null && sum(rows) > Math.max(limits.weekMinutes, approved())) problems.set('', 'errors.hrm.timesheet.week_limit');
   if (writing) problems.delete(writing); // not while it is being typed
 
   const project = (id: string) => projects.find((p) => p.id === id);
@@ -167,7 +185,8 @@ function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView)
     onSuccess: (next, submit) => {
       setBase({ text: written(rows), version: next.sheet?.rowVersion ?? null });
       setRefused(new Map());
-      onSaved(next);
+      if (!submit && bar.current?.contains(document.activeElement)) bar.current.focus(); // "Save draft" is switched off now: the next Tab leads to its neighbours, not to the top of the page
+      onSaved(next, submit);
       toast.success(t(submit ? 'ts.sent' : 'ts.saved'));
     },
   });
@@ -179,7 +198,7 @@ function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView)
       setBase({ text: written(stored), version: next.sheet?.rowVersion ?? null });
       setRefused(new Map());
       save.reset();
-      onSaved(next);
+      onSaved(next, true);
     },
     onError: (error) => toast.error(words(error)),
   });
@@ -232,6 +251,16 @@ function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView)
     onError: (error) => toast.error(words(error)),
   });
 
+  const add = (line: { projectId: string; taskId: string | null; billable: boolean }) => {
+    next.current = () => root.current?.querySelector<HTMLElement>(`[data-cell^="${rows.length}:"]:enabled`) ?? removers()?.[rows.length];
+    setRows([...rows, newRow(rows, rows.some((r) => r.projectId === line.projectId && r.taskId === line.taskId && r.billable === line.billable) ? { ...line, billable: !line.billable } : line)]);
+  };
+  const removers = () => root.current?.querySelectorAll<HTMLElement>('.erp-ts-table tbody td:last-child button');
+  const remove = (r: number) => {
+    next.current = () => removers()?.[r] ?? root.current?.querySelector<HTMLElement>('.erp-ts-fields input') ?? bar.current;
+    setRows(rows.filter((_, i) => i !== r));
+  };
+
   const noteRow = at && rows.find((r) => r.key === at.row);
   const total = sum(rows);
   return (
@@ -257,7 +286,7 @@ function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView)
                     onLeave={() => { setWriting(null); const m = minutesOf(row.cells[d.date]?.text ?? ''); if (m !== undefined && row.cells[d.date]) change(row.key, d.date, { text: m === null ? '' : hoursText(m) }); }}
                     onKeyDown={(e) => move(e, r, c)} />)}
                   <td>{show.hours(sum([row]))}</td>
-                  <td><IconButton label={t('ts.row.remove', { row: title(row) })} icon={<Trash2 size={18} aria-hidden="true" />} onPress={() => setRows((all) => all.filter((x) => x.key !== row.key))} /></td>
+                  <td><IconButton label={t('ts.row.remove', { row: title(row) })} icon={<Trash2 size={18} aria-hidden="true" />} onPress={() => remove(r)} /></td>
                 </tr>))}
             </tbody>
             <tfoot>
@@ -279,8 +308,8 @@ function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView)
         <div className="erp-ts-note" onKeyDown={(e) => { if (e.key === 'Escape') cellAt(rows.indexOf(noteRow), days.findIndex((d) => d.date === at.date))?.focus(); }} role="presentation">
           <TextField label={t('ts.note.of', { cell: `${title(noteRow)}, ${show.long(at.date)}` })} maxLength={500} value={noteRow.cells[at.date]?.note ?? ''} onChange={(note) => change(noteRow.key, at.date, { note })} />
         </div>)}
-      <AddRow projects={projects} onAdd={(line) => setRows((all) => [...all, newRow(all, all.some((r) => r.projectId === line.projectId && r.taskId === line.taskId && r.billable === line.billable) ? { ...line, billable: !line.billable } : line)])} />
-      <div className="erp-row">
+      <AddRow projects={projects} onAdd={add} />
+      <div className="erp-row" ref={bar} tabIndex={-1}>
         <Button variant="quiet" isPending={copy.isPending} onPress={() => copy.mutate()}>{t('ts.copy')}</Button>
         <Button isDisabled={!dirty} isPending={save.isPending && !save.variables} onPress={() => { void ask(false); }}>{t('ts.save')}</Button>
         <Button variant="primary" isDisabled={total === 0 && (view.sheet?.versionNo ?? 1) === 1} isPending={save.isPending && save.variables} onPress={() => { void ask(true); }}>{t('ts.send')}</Button>

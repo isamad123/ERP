@@ -356,6 +356,67 @@ public sealed class TimesheetTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0, await MinutesAsync());
     }
 
+    [Fact]
+    public async Task FR_HRM_ATT_22_R_2794_the_week_of_somebody_who_has_left_is_never_given_back_and_can_still_be_approved()
+    {
+        var r = await RigAsync();
+        var project = await ProjectAsync(r, Code("P"));
+        var id = await SendAsync(r.User, r.Week, null, E(r.Day(0), project, 480));
+        await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $2 where id = $1", Ct, r.Employment, r.Monday.AddDays(4));
+        Refused(await _h.GetAsync(r.User, Mine + r.Week, Ct), "errors.hrm.timesheet.no_employment"); // the person can no longer finish a draft
+
+        var task = await TaskOfAsync(id);
+        foreach (var action in new[] { "return", "reject" })
+        {
+            Refused(await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{task}/{action}", new { comment = "Monday is missing" }, Ct), "errors.hrm.timesheet.person_left", HttpStatusCode.BadRequest);
+        }
+
+        var instance = await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.timesheets where id = $1", Ct, id);
+        Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(r.User, $"/api/wf/instances/{instance}/withdraw", new { reason = "one more change" }, Ct)).Status);
+
+        // Nothing moved: it waits with the same request, whoever may read it still does, and the approval counts the hours.
+        Assert.Equal(("submitted", task), (await _h.ScalarAsync<string>("select status from hrm.timesheets where id = $1", Ct, id), await TaskOfAsync(id)));
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Org.Approver, $"{Sheets}/{id}", Ct)).Status);
+        Assert.Equal(0, (await ReportAsync(r.Org.Approver, r, "hours", "&by=project")).GetProperty("minutes").GetInt32());
+        await DecideAsync(r.ManagerUser, id, "approve");
+        Assert.Equal(480, (await ReportAsync(r.Org.Approver, r, "hours", "&by=project")).GetProperty("minutes").GetInt32());
+    }
+
+    [Fact]
+    public async Task FR_HRM_ATT_22_R_2797_a_correction_changes_the_mark_on_a_closed_project_and_reduces_hours_above_a_newer_limit()
+    {
+        var r = await RigAsync();
+        var project = await ProjectAsync(r, Code("P"));
+        await DecideAsync(r.ManagerUser, await SendAsync(r.User, r.Week, null, E(r.Day(0), project, 600)), "approve");
+        Assert.Equal(HttpStatusCode.OK, (await ChangeProjectAsync(r.Org.Approver, project, p => p["isActive"] = false)).Status);
+        await SettingAsync(r, "hrm.att.timesheet_max_day_hours", 8);
+        await SettingAsync(r, "hrm.att.timesheet_max_week_hours", 8);
+        var opened = Sheet(await _h.PostAsync(r.User, $"{Mine}{r.Week}/correction", new { reason = "An hour less, and the rest is not billable" }, Ct));
+        var version = opened.GetProperty("rowVersion").GetInt64();
+        Refused(await SaveAsync(r.User, r.Week, version, false, E(r.Day(0), project, 601, billable: false)), "errors.hrm.timesheet.project_closed", HttpStatusCode.BadRequest);
+        await DecideAsync(r.ManagerUser, await SendAsync(r.User, r.Week, version, E(r.Day(0), project, 500, billable: false), E(r.Day(0), project, 40)), "approve");
+        var report = await ReportAsync(r.ManagerUser, r, "hours", "&by=project");
+        Assert.Equal((540, 40), (report.GetProperty("minutes").GetInt32(), report.GetProperty("billableMinutes").GetInt32()));
+    }
+
+    [Fact]
+    public async Task FR_HRM_ATT_22_R_2798_odd_input_is_refused_and_never_ends_in_an_error_of_the_server()
+    {
+        var r = await RigAsync();
+        Refused(await SaveAsync(r.User, r.Week, null, false, null!, null!), "errors.data.required", HttpStatusCode.BadRequest);
+        foreach (var day in new[] { "0001-01-01", "1899-12-31", "2200-01-01", "9999-12-31" })
+        {
+            Refused(await _h.GetAsync(r.User, Mine + day, Ct), "errors.data.invalid_request", HttpStatusCode.BadRequest);
+            Refused(await SaveAsync(r.User, day, null, false), "errors.data.invalid_request", HttpStatusCode.BadRequest);
+            Refused(await _h.PostAsync(r.User, $"{Mine}{day}/correction", new { reason = "x" }, Ct), "errors.data.invalid_request", HttpStatusCode.BadRequest);
+            Refused(await _h.PostAsync(r.User, $"{Mine}{day}/give-up", new { }, Ct), "errors.data.invalid_request", HttpStatusCode.BadRequest);
+            Refused(await _h.GetAsync(r.Org.Approver, $"{Reports}hours?by=project&period=week&from={day}&to={day}", Ct), "errors.hrm.timesheet.range_invalid", HttpStatusCode.BadRequest);
+            Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Org.Approver, $"{Sheets}?from={day}&to={day}", Ct)).Status);
+        }
+
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.timesheets where employment_id = $1", Ct, r.Employment));
+    }
+
     // ------------------------------------------------------------------ what may be booked
 
     [Fact]

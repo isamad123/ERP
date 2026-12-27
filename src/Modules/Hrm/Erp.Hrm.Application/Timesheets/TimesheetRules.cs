@@ -11,12 +11,16 @@ public sealed record TimesheetWeek(DateOnly Start, DateOnly End)
 /// <summary>What makes an entry of a week the same entry: its day, project, task and billable mark.</summary>
 public sealed record TimesheetKey(DateOnly Date, Guid ProjectId, Guid? TaskId, bool Billable);
 
+/// <summary>Where hours stand, whatever their billable mark: a correction may change the mark of hours on a project that has closed since (R-2797).</summary>
+public sealed record TimesheetPlace(DateOnly Date, Guid ProjectId, Guid? TaskId);
+
 /// <summary>A project as the checks need it: whether it is open, its days, whether this person may book on it, and which of its tasks are open.</summary>
 public sealed record TimesheetProjectFacts(bool IsOpen, DateOnly? FirstDay, DateOnly? LastDay, bool MayBook, IReadOnlyDictionary<Guid, bool> Tasks);
 
 /// <summary>
 /// Everything a week is judged by. <paramref name="Standing"/> are the hours that already stand in this week, in the draft or in the approved version it corrects: they may stay or be reduced
-/// although the project has closed since (R-2729). A limit of null is not set (R-2727).
+/// although the project has closed since (R-2729). <paramref name="Approved"/> are the minutes per day of the approved version a correction starts from: a day or week above a limit set since may
+/// stay or shrink, not grow (R-2797). A limit of null is not set (R-2727).
 /// </summary>
 public sealed record TimesheetFrame(
     TimesheetWeek Week,
@@ -28,7 +32,8 @@ public sealed record TimesheetFrame(
     bool Submit,
     bool Correction,
     IReadOnlyDictionary<Guid, TimesheetProjectFacts> Projects,
-    IReadOnlyDictionary<TimesheetKey, int> Standing);
+    IReadOnlyDictionary<TimesheetPlace, int> Standing,
+    IReadOnlyDictionary<DateOnly, int> Approved);
 
 /// <summary>
 /// The pure rules of project timesheets (slice S1.90, FR-HRM-ATT-22, R-2726 to R-2729, R-2734): the week a day belongs to, the checks of the hours entered, and the billable share. Every answer is a
@@ -69,10 +74,12 @@ public static class TimesheetRules
     public const string GroupUnknown = K + "group_unknown";
     public const string ReportTooLarge = K + "report_too_large";
     public const string ListsFixed = K + "lists_fixed";
+    public const string PersonLeft = K + "person_left";
+    public const string DayInvalid = "errors.data.invalid_request";
 
     public static IReadOnlyList<string> Keys { get; } =
         [Off, NoEmployment, Waiting, Locked, NotApproved, CorrectionOpen, NotCorrection, UseWithdraw, DayOutside, DayClosed, MinutesInvalid, Duplicate, ProjectUnknown, ProjectClosed, ProjectDay,
-         ProjectNotYours, TaskUnknown, TaskClosed, TextTooLong, TooMany, DayFull, DayLimit, WeekLimit, NotYet, Empty, MembersTooMany, MemberUnknown, RangeInvalid, GroupUnknown, ReportTooLarge, ListsFixed];
+         ProjectNotYours, TaskUnknown, TaskClosed, TextTooLong, TooMany, DayFull, DayLimit, WeekLimit, NotYet, Empty, MembersTooMany, MemberUnknown, RangeInvalid, GroupUnknown, ReportTooLarge, ListsFixed, PersonLeft];
 
     public const int MinutesADay = 1440;
     public const int TextLength = 500;
@@ -114,6 +121,9 @@ public static class TimesheetRules
         return new TimesheetWeek(start, end);
     }
 
+    /// <summary>A day a week can be worked out for; an address may hold any day of the calendar, the first and the last one included (R-2798).</summary>
+    public static bool Known(DateOnly day) => day.Year is >= 1900 and <= 2199;
+
     public static DayOfWeek FirstDay(string? setting) =>
         Enum.TryParse<DayOfWeek>(setting, ignoreCase: true, out var day) && Enum.IsDefined(day) ? day : DayOfWeek.Monday;
 
@@ -121,7 +131,7 @@ public static class TimesheetRules
     public static int? Limit(int hours) => hours > 0 ? hours * 60 : null;
 
     /// <summary>The problems of the hours entered: <c>entries[i].field</c>, <c>days.yyyy-MM-dd</c> or <c>week</c>, each with its key. Empty: the week may be saved (or sent).</summary>
-    public static IReadOnlyDictionary<string, string[]> Check(IReadOnlyList<TimesheetEntryInput> entries, TimesheetFrame frame)
+    public static IReadOnlyDictionary<string, string[]> Check(IReadOnlyList<TimesheetEntryInput?> entries, TimesheetFrame frame)
     {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(frame);
@@ -132,10 +142,25 @@ public static class TimesheetRules
             return errors;
         }
 
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (entries[i] is null)
+            {
+                errors[$"entries[{i}]"] = [Required];
+            }
+        }
+
+        return errors.Count > 0 ? errors : CheckAll([.. entries.Select(e => e!)], frame);
+    }
+
+    private static Dictionary<string, string[]> CheckAll(List<TimesheetEntryInput> entries, TimesheetFrame frame)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var places = entries.Where(e => e is { Date: not null, ProjectId: not null }).GroupBy(PlaceOf).ToDictionary(g => g.Key, g => g.Sum(e => (long)(e.Minutes ?? 0)));
         var seen = new HashSet<TimesheetKey>();
         for (var i = 0; i < entries.Count; i++)
         {
-            var (field, key) = CheckOne(entries[i], frame, seen);
+            var (field, key) = CheckOne(entries[i], frame, seen, places);
             if (key is not null)
             {
                 errors[$"entries[{i}].{field}"] = [key];
@@ -150,14 +175,15 @@ public static class TimesheetRules
         foreach (var day in entries.GroupBy(e => e.Date!.Value))
         {
             var minutes = day.Sum(e => e.Minutes!.Value);
-            var problem = minutes > MinutesADay ? DayFull : minutes > frame.DayLimitMinutes ? DayLimit : frame.Submit && day.Key > frame.Today ? NotYet : null;
+            var problem = minutes > MinutesADay ? DayFull : minutes > frame.DayLimitMinutes && minutes > frame.Approved.GetValueOrDefault(day.Key) ? DayLimit : frame.Submit && day.Key > frame.Today ? NotYet : null;
             if (problem is not null)
             {
                 errors[DayField(day.Key)] = [problem];
             }
         }
 
-        if (entries.Sum(e => e.Minutes!.Value) > frame.WeekLimitMinutes)
+        var week = entries.Sum(e => e.Minutes!.Value);
+        if (week > frame.WeekLimitMinutes && week > frame.Approved.Values.Sum())
         {
             errors["week"] = [WeekLimit];
         }
@@ -177,7 +203,9 @@ public static class TimesheetRules
     /// <summary>Minutes as hours with two decimals, for files (R-2734: the minutes stand beside them).</summary>
     public static decimal Hours(long minutes) => decimal.Round(minutes / 60m, 2, MidpointRounding.ToEven);
 
-    private static (string Field, string? Key) CheckOne(TimesheetEntryInput e, TimesheetFrame frame, HashSet<TimesheetKey> seen)
+    private static TimesheetPlace PlaceOf(TimesheetEntryInput e) => new(e.Date!.Value, e.ProjectId!.Value, e.TaskId);
+
+    private static (string Field, string? Key) CheckOne(TimesheetEntryInput e, TimesheetFrame frame, HashSet<TimesheetKey> seen, Dictionary<TimesheetPlace, long> places)
     {
         if (e.Date is not { } date)
         {
@@ -220,13 +248,12 @@ public static class TimesheetRules
             return ("taskId", TaskUnknown);
         }
 
-        var key = new TimesheetKey(date, projectId, e.TaskId, e.Billable == true);
-        if (!seen.Add(key))
+        if (!seen.Add(new TimesheetKey(date, projectId, e.TaskId, e.Billable == true)))
         {
             return ("projectId", Duplicate);
         }
 
-        if (frame.Standing.TryGetValue(key, out var standing) && e.Minutes <= standing)
+        if (places[PlaceOf(e)] <= frame.Standing.GetValueOrDefault(PlaceOf(e)))
         {
             return ("projectId", null);
         }

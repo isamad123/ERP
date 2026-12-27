@@ -34,10 +34,12 @@ internal sealed class MyTimesheets(
 {
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
+    private static PeopleResult UnknownDay => PeopleResult.Fields(new Dictionary<string, string[]> { ["day"] = [TimesheetRules.DayInvalid] });
+
     public async Task<PeopleResult> GetAsync(DateOnly day, Guid? employmentId, CancellationToken cancellationToken)
     {
         var (own, refusal) = await OwnAsync(employmentId, cancellationToken).ConfigureAwait(false);
-        return own is null ? refusal! : new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(own, day, cancellationToken).ConfigureAwait(false));
+        return own is null ? refusal! : !TimesheetRules.Known(day) ? UnknownDay : new PeopleResult(PeopleOutcome.Done, Body: await ViewAsync(own, day, cancellationToken).ConfigureAwait(false));
     }
 
     public Task<PeopleResult> SaveAsync(DateOnly day, TimesheetWrite input, CancellationToken cancellationToken)
@@ -67,7 +69,7 @@ internal sealed class MyTimesheets(
             var before = approved is null ? [] : await data.EntriesAsync(approved.Id, ct).ConfigureAwait(false);
             var entries = input.Entries ?? [];
             var now = clock.UtcNow;
-            var frame = await FrameAsync(own, week, entries, [.. stored, .. before], input.Submit, approved is not null, now, ct).ConfigureAwait(false);
+            var frame = await FrameAsync(own, week, entries, stored, before, input.Submit, approved is not null, now, ct).ConfigureAwait(false);
             if (TimesheetRules.Check(entries, frame) is { Count: > 0 } errors)
             {
                 return PeopleResult.Fields(errors);
@@ -183,15 +185,18 @@ internal sealed class MyTimesheets(
     }
 
     private async Task<TimesheetFrame> FrameAsync(
-        Employment own, TimesheetWeek week, IReadOnlyList<TimesheetEntryInput> entries, List<TimesheetEntry> standing, bool submit, bool correction, DateTimeOffset now, CancellationToken ct)
+        Employment own, TimesheetWeek week, IReadOnlyList<TimesheetEntryInput?> entries, List<TimesheetEntry> stored, List<TimesheetEntry> before, bool submit, bool correction, DateTimeOffset now, CancellationToken ct)
     {
-        var named = entries.Where(e => e.ProjectId is not null).Select(e => e.ProjectId!.Value).Distinct().Take(TimesheetRules.MostEntries).ToList();
+        var named = entries.Where(e => e?.ProjectId is not null).Select(e => e!.ProjectId!.Value).Distinct().Take(TimesheetRules.MostEntries).ToList();
         var projects = await data.ProjectsAsync(own, week, named, ct).ConfigureAwait(false);
         var (dayLimit, weekLimit) = await data.LimitsAsync(own.CompanyId, ct).ConfigureAwait(false);
         return new TimesheetFrame(
             week, own.JoiningDate, own.SeparationDate, await applier.TodayAsync(own.CompanyId, now, ct).ConfigureAwait(false), dayLimit, weekLimit, submit, correction,
             projects.ToDictionary(p => p.Project.Id, p => new TimesheetProjectFacts(p.Project.IsActive, p.Project.FirstDay, p.Project.LastDay, p.MayBook, p.Tasks.ToDictionary(t => t.Id, t => t.IsActive))),
-            standing.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.Max(e => e.Minutes)));
+            Places(stored).Concat(Places(before)).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.Max(p => p.Value)), before.GroupBy(e => e.WorkDate).ToDictionary(g => g.Key, g => g.Sum(e => e.Minutes)));
+
+        static Dictionary<TimesheetPlace, int> Places(List<TimesheetEntry> version) =>
+            version.GroupBy(e => new TimesheetPlace(e.WorkDate, e.ProjectId, e.TaskId)).ToDictionary(g => g.Key, g => g.Sum(e => e.Minutes));
     }
 
     private static TimesheetKey KeyOf(TimesheetEntry e) => new(e.WorkDate, e.ProjectId, e.TaskId, e.Billable);
@@ -310,6 +315,11 @@ internal sealed class MyTimesheets(
         if (!await data.IsOnAsync(own.CompanyId, ct).ConfigureAwait(false))
         {
             return PeopleResult.Conflict(TimesheetRules.Off);
+        }
+
+        if (!TimesheetRules.Known(day))
+        {
+            return UnknownDay;
         }
 
         try
