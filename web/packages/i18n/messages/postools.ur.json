@@ -8,10 +8,8 @@
   "ptl.empty": "ابھی یہاں کچھ نہیں۔",
   "ptl.refused": "درخواست مسترد ہوئی: {reason}",
   "ptl.done": "ہو گیا۔",
-  "ptl.company": "کمپنی",
   "ptl.code": "کوڈ",
   "ptl.name": "نام",
-  "ptl.status": "حالت",
   "ptl.reason": "وجہ",
   "ptl.reasonCode": "وجہ کا کوڈ",
   "ptl.date": "نفاذ کی تاریخ",
@@ -28,10 +26,8 @@
   "ptl.rs.kind.reassign": "افراد کو دوبارہ تفویض کریں (منصوبہ JSON میں)",
   "ptl.rs.from": "ضم ہونے والا عہدہ (کوڈ)",
   "ptl.rs.into": "اس میں ضم کریں (کوڈ)",
-  "ptl.rs.addBudget": "اس کا بجٹ دوسرے میں شامل کریں",
   "ptl.rs.position": "عہدہ (کوڈ)",
   "ptl.rs.reportsTo": "رپورٹ کرتا ہے (کوڈ)",
-  "ptl.rs.moveHolders": "اس کے افراد ساتھ منتقل ہوں",
   "ptl.rs.plan": "منصوبہ (JSON)",
   "ptl.rs.addStep": "منصوبے کے قدم کے طور پر محفوظ کریں",
   "ptl.rs.impact": "اثرات دکھائیں",
@@ -61,6 +57,4 @@
   "ptl.card.status.expired": "میعاد ختم",
   "ptl.main.title": "بنیادی ملازمت",
   "ptl.main.help": "ایک سے زیادہ موجودہ ملازمتوں والے شخص کی ایک بنیادی ملازمت ہوتی ہے۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔",
-  "ptl.main.make": "اسے بنیادی ملازمت بنائیں",
-  "ptl.main.sent": "تبدیلی منظوری کے لیے بھیج دی گئی۔"
-}
+  "ptl.main.make": "اسے بنیادی ملازمت بنائیں"}

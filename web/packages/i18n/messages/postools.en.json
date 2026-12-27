@@ -8,10 +8,8 @@
   "ptl.empty": "Nothing here yet.",
   "ptl.refused": "The request was refused: {reason}",
   "ptl.done": "Done.",
-  "ptl.company": "Company",
   "ptl.code": "Code",
   "ptl.name": "Name",
-  "ptl.status": "Status",
   "ptl.reason": "Reason",
   "ptl.reasonCode": "Reason code",
   "ptl.date": "Effective date",
@@ -28,10 +26,8 @@
   "ptl.rs.kind.reassign": "Reassign people (plan as JSON)",
   "ptl.rs.from": "Position to merge (code)",
   "ptl.rs.into": "Merge into (code)",
-  "ptl.rs.addBudget": "Add its budget to the other",
   "ptl.rs.position": "Position (code)",
   "ptl.rs.reportsTo": "Reports to (code)",
-  "ptl.rs.moveHolders": "Its people move with it",
   "ptl.rs.plan": "Plan (JSON)",
   "ptl.rs.addStep": "Set as the plan's step",
   "ptl.rs.impact": "Show impact",
@@ -61,6 +57,4 @@
   "ptl.card.status.expired": "Expired",
   "ptl.main.title": "Main employment",
   "ptl.main.help": "A person with more than one current employment has one main employment. Changing it waits for a second person to approve.",
-  "ptl.main.make": "Make this the main employment",
-  "ptl.main.sent": "The change was sent for approval."
-}
+  "ptl.main.make": "Make this the main employment"}
