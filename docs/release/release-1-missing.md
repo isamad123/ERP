@@ -8,13 +8,13 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 635 |
+| Built, and an automated test names it | 633 |
 | Built, and checked by a test that does not name it (looked up by hand) | 49 |
 | Built, but no test checks it | 1 |
-| Partly built: something it asks for is missing or untested | 135 |
+| Partly built: something it asks for is missing or untested | 136 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 7 |
-| Not built | 19 |
+| Not built | 20 |
 | Only a person can fulfil it | 5 |
 | **All of Release 1** | **869** |
 
@@ -30,23 +30,25 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 6. No real bank payment file layout is loaded; only a neutral example ships. (FR-HRM-PAY-23; customer's bank)
 7. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
 8. The mobile security review is done; the outside penetration test is not, and known security items are accepted. (NFR-05; outside security tester)
-9. For a customer with several companies: a right held for one company can still act on, and in places read, a record of another company that a second role of the same person shows. (FR-KRN-IAM-12; build session S1.84c)
+9. For a customer with several companies one point about rights is open. With one company nothing is missing. (FR-KRN-IAM-12; build session S1.84c)
 10. There is no screen to claim overtime or ask for it in advance. (FR-HRM-ATT-12; build session)
 11. There is no screen for an approver to waive a lateness deduction. (FR-HRM-ATT-13; build session)
 12. The web has no screen that shows a day's attendance result and why. (FR-HRM-ATT-10; build session)
 13. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
-14. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
-15. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
-16. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
-17. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
+14. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
+15. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
+16. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
+17. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
+18. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
 
-## Not built (19)
+## Not built (20)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
 | FR-HRM-ATT-22 (must) | There are no timesheets for project, client or task time. | product owner (build it, or rule it out) | docs/slices/S1.64 and S1.67 defer it to S1.75, but the S1.75 slice does not include it; no ruling found |
 | FR-HRM-MOB-03 (must) | There is no iPhone app, so nothing is consistent across Android and iOS. | ruled out so far; product owner may bring it back | R-622; docs/slices/release-1.1-build-plan.md (iOS needs its own ruling) |
 | FR-HRM-ROA-03 (must) | There is no iPhone release, so no parity check or list of platform differences. | ruled out so far; product owner may bring it back | R-622 (iOS out) |
+| FR-HRM-SSP-06 (must) | A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). | product owner (build it, or rule it out) | docs/slices/S1.26-self-service-web.md; web/apps/web/src/modules/home-widgets.ts comment; R-912 |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing to build; the rule applies when an assistant is ever added. | nobody now | docs/slices/S1.67-field-tasks.md (TFA-60 met by exposing no task data to any AI) |
 | FR-HRM-WFP-03 (must) | No skills inventory or matching of people to open roles. | ruled out so far; product owner may bring it back | R-1476; R-1610 |
 | FR-HRM-ATT-08 (should) | Employees cannot ask to swap or change a shift. | product owner (build it, or rule it out) | docs/slices/S1.28-shifts-rosters-holidays-ramzan.md puts shift swaps in 1.1; no later slice picked it up; no ruling found that drops it |
@@ -76,7 +78,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-TRL-01 (must) | The server rules are built and tested; the phone that actually records is in open PR #419. | build session | PR #419 |
 | FR-HRM-TRL-04 (must) | The web screens are built and tested; recording by the phone's visible service is in open PR #419. | build session | PR #419 |
 
-## Partly built (135)
+## Partly built (136)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -163,6 +165,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-SSP-02 (must) | The manager's team dashboard does not show birthdays, although the product owner ruled they should be shown. | build session | R-378; R-397 |
 | FR-HRM-SSP-08 (must) | Hijri dates are not shown on the portal and Arabic is not available. | build session | R-379; docs/slices/S1.26-self-service-web.md Q4 |
 | FR-HRM-SSP-10 (must) | Most self-service functions can be switched on or off for the web only, not separately for the phone. | build session | R-396; hrm.ssp.function.*.web settings only |
+| FR-HRM-SSP-11 (must) | Home cards follow the person's rights, but a company cannot configure them per role on web or phone. | build session | R-912, R-2232 |
 | FR-HRM-TFA-02 (must) | Assigning to a whole department is built but no test checks it (one, several and team are tested). | build session | found by reading the code (TaskService.Assignment.cs) |
 | FR-HRM-TFA-03 (must) | There is no "business activity" field, and no test sets start date, expected duration, project, department or location on a task. | build session | found by reading docs/data-design/hrm-tasks.yaml and the tests |
 | FR-HRM-TFA-13 (must) | Assignees are told when a task is assigned; reviewers are not. | build session | found by reading TaskNotices.cs |
@@ -177,7 +180,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-DOC-05 (must) | Documents cannot be produced as Word files. | build session | docs/slices/S1.11-jobs-notifications-documents.md Q19 |
 | FR-KRN-ENT-08 (must) | A new licence file cannot be uploaded from a screen. | build session | docs/slices/S1.74d-moved-kernel-items.md d3; admin/licence.tsx |
 | FR-KRN-IAM-02 (must) | SMS codes and hardware security keys are not available as a second sign-in step. | product owner | CR-009 |
-| FR-KRN-IAM-12 (must) | For a customer with several companies: a right held for one company can still act on, and in places read, a record of another company that a second role of the same person shows. | build session S1.84c | R-2296 |
+| FR-KRN-IAM-12 (must) | For a customer with several companies one point about rights is open. With one company nothing is missing. | build session S1.84c | R-2296 |
 | FR-KRN-IAM-15 (must) | Separation of duties is checked when roles are given and on approvals, not on other actions. | build session | R-847 |
 | FR-KRN-INT-03 (must) | Imports accept CSV and Excel only, not XML or JSON files. | build session | CR-072; docs/slices/S1.16-import-export-and-operations.md |
 | FR-KRN-INT-05 (must) | No connectors exist for banks, tax portals, e-invoicing or SMS. | product owner | R-2077; R-1650 |
