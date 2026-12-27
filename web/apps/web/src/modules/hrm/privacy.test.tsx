@@ -295,6 +295,55 @@ describe('FR-HRM-PRV-04 FR-XM-32 S189b the case record', () => {
     expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
   });
 
+  const HALF = 'Gone so far, not finished';
+
+  it('R-2886 says what is gone, what was under way and what is still to come of an erasure that stopped halfway, never that nothing was erased', async () => {
+    const show = async (progress: unknown, o: Record<string, unknown> = {}) => {
+      cleanup();
+      server({ r: { outcome: { progress }, ...o } });
+      open('/people/privacy/r1');
+      const half = (await screen.findByRole('heading', { name: HALF })).closest('section') as HTMLElement;
+      expect(screen.queryByText('Nothing was erased.')).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'What was done' })).toBeNull();
+      expect(within(half).getByText(/cannot be brought back/)).toBeTruthy();
+      return half;
+    };
+    const names = (text: string | null | undefined) => (text ?? '').replace(/[\u2066-\u2069]/g, '');
+
+    // The step of the identity failed after the contacts had gone.
+    const half = await show({ p1: { done: [{ category: 'contact', deleted: 5, anonymised: 0 }], interrupted: [], running: ['identity'] } });
+    expect(within(within(half).getByRole('table', { name: HALF })).getAllByRole('row')).toHaveLength(2);
+    const contact = within(half).getAllByRole('rowheader')[0]?.textContent ?? '';
+    const [cut, rest] = [names(within(half).getByText(/Interrupted once/).textContent), names(within(half).getByText(/Still to come/).textContent)];
+    expect(cut.split(';')).toHaveLength(1);
+    expect(rest.split(';')).toHaveLength(1);
+    expect(cut + rest).not.toContain(contact);
+
+    // The process was lost before the first step reported back: nothing is counted, and every announced step is named.
+    const lost = await show({ p1: { done: [], interrupted: [], running: ['contact', 'identity', 'account'] } });
+    expect(within(lost).queryByRole('table')).toBeNull();
+    expect(names(within(lost).getByText(/Interrupted once/).textContent).split(';')).toHaveLength(3);
+    expect(within(lost).queryByText(/Still to come/)).toBeNull();
+
+    // A run over several people: what is still to come for somebody is named.
+    const two = { subjects: [{ personId: 'p1', personNo: 'P-1', items: due }, { personId: 'p2', personNo: 'P-2', items: due }] };
+    const run = await show({ p1: { done: [{ category: 'contact', deleted: 1, anonymised: 0 }], interrupted: [], running: [] } }, { kind: 'retention', personId: null, plan: two });
+    expect(names(within(run).getByText(/Still to come/).textContent).split(';')).toHaveLength(3);
+  });
+
+  it('R-2886 names an interrupted step in the finished record, also when nothing else was counted', async () => {
+    const one = (done: unknown[]) => ({ status: 'completed', completedAt: '2026-12-22T05:00:00Z', outcome: { subjects: [{ personId: 'p1', done, interrupted: ['contact'], refused: [] }] } });
+    server({ r: one([{ category: 'contact', deleted: 2, anonymised: 0 }]) });
+    open('/people/privacy/r1');
+    expect(await screen.findByRole('table', { name: 'What was done' })).toBeTruthy();
+    expect(screen.getByText(/Interrupted once.*than was counted/)).toBeTruthy();
+    cleanup();
+    server({ r: one([]) });
+    open('/people/privacy/r1');
+    expect(await screen.findByText(/Interrupted once/)).toBeTruthy();
+    expect(screen.queryByText('Nothing was erased.')).toBeNull();
+  });
+
   it('lets the one who asked withdraw, and shows why it was sent back', async () => {
     server({ r: { status: 'submitted' }, trail: { request: { status: 'returned' }, history: [{ id: 'x', event: 'returned', details: { reason: 'Letter missing' } }] }, post: () => json({}) });
     open('/people/privacy/r1');

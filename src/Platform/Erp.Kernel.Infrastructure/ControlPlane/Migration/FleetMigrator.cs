@@ -20,6 +20,9 @@ public sealed record TenantMigrationOutcome(string Code, bool Succeeded, int App
     /// <summary>The customer's own roles that hold a permission the shipped role excludes or one reserved to other roles: for its administrator to review (R-1928).</summary>
     public IReadOnlyList<string> RolesHoldingExcluded { get; init; } = [];
 
+    /// <summary>The customer has several companies, and every tenant administrator is one of a single company (S1.94, R-2981): a platform Super Admin gives somebody the role for all with <c>tenant admin-grant</c>.</summary>
+    public bool NoAdministratorOfAllCompanies { get; init; }
+
     /// <summary>Shipped import templates the customer changed that do not read a column of their import type: its values are left out of a file, so its administrator decides (review S1.87 M2).</summary>
     public IReadOnlyList<string> ImportTemplatesLeavingOut { get; init; } = [];
 
@@ -100,8 +103,8 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
 
             await provisioner.RecordVersionsAsync(actor, tenant, result, cancellationToken).ConfigureAwait(false);
             await SetStatusAsync(tenant, "ready", null, actor, cancellationToken).ConfigureAwait(false);
-            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded, import_templates_leaving_out = imports.LeavingOut }, cancellationToken).ConfigureAwait(false);
-            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded, ImportTemplatesLeavingOut = imports.LeavingOut };
+            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded, import_templates_leaving_out = imports.LeavingOut, no_administrator_of_all_companies = access.NoAdministratorOfAllCompanies }, cancellationToken).ConfigureAwait(false);
+            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded, ImportTemplatesLeavingOut = imports.LeavingOut, NoAdministratorOfAllCompanies = access.NoAdministratorOfAllCompanies };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

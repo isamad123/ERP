@@ -129,7 +129,8 @@ public sealed class IdentityEmailService(
     IPasswordHasher hasher,
     IFieldEncryptorProvider encryptors,
     NotificationCatalog catalog,
-    TimeProvider time) : IIdentityEmailService
+    TimeProvider time,
+    ICallerAccess caller) : IIdentityEmailService
 {
     public const string ResetLinkPath = "/reset-password?token=";
     public const string ActivationLinkPath = "/activate?token=";
@@ -249,6 +250,10 @@ public sealed class IdentityEmailService(
         return true;
     }
 
+    /// <summary>Whether the caller's right covers every company the account's roles reach (S1.94, R-2982): a link or an address gives the account away.</summary>
+    private async Task<bool> CoveredAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string permission, DateTimeOffset now, CancellationToken ct) =>
+        await (await Access.AccountReach.OfAsync(c, tx, userId, DateOnly.FromDateTime(now.UtcDateTime), ct).ConfigureAwait(false)).CoveredByAsync(caller, permission, ct).ConfigureAwait(false);
+
     public async Task<AdminResult> SendInvitationAsync(Guid userId, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
@@ -258,6 +263,11 @@ public sealed class IdentityEmailService(
         if (account is null)
         {
             return AdminResult.NotFound;
+        }
+
+        if (!await CoveredAsync(c, tx, userId, Contracts.Identity.IdentityPermissions.SendInvitation, now, cancellationToken).ConfigureAwait(false))
+        {
+            return new AdminResult(AdminOutcome.Forbidden, Access.AccountReach.NotCovered);
         }
 
         if (account.Status != UserStatuses.Invited)
@@ -285,6 +295,11 @@ public sealed class IdentityEmailService(
         if (account is null)
         {
             return AdminResult.NotFound;
+        }
+
+        if (!await CoveredAsync(c, tx, userId, Contracts.Identity.IdentityPermissions.SendPasswordReset, now, cancellationToken).ConfigureAwait(false))
+        {
+            return new AdminResult(AdminOutcome.Forbidden, Access.AccountReach.NotCovered);
         }
 
         if (!MayReset(account))
@@ -316,6 +331,11 @@ public sealed class IdentityEmailService(
             return new EmailChangeResult(AdminOutcome.NotFound);
         }
 
+        if (!await CoveredAsync(c, tx, userId, Contracts.Identity.IdentityPermissions.ChangeEmail, now, cancellationToken).ConfigureAwait(false))
+        {
+            return new EmailChangeResult(AdminOutcome.Forbidden, Access.AccountReach.NotCovered);
+        }
+
         if (string.IsNullOrWhiteSpace(reason))
         {
             return new EmailChangeResult(AdminOutcome.Invalid, ReasonRequired);
@@ -340,6 +360,11 @@ public sealed class IdentityEmailService(
                 Reason = reason.Trim(),
             };
             var pending = await Access.AccessAdministrationService.SubmitChangeAsync(c, tx, change, now, actor.UserId, cancellationToken).ConfigureAwait(false);
+            if (pending.Outcome != Application.Access.AccessOutcome.Pending)
+            {
+                return new EmailChangeResult(AdminOutcome.Invalid, pending.Error); // nobody else could decide it (R-2980)
+            }
+
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             return new EmailChangeResult(AdminOutcome.Done, null, pending.RequestId);
         }

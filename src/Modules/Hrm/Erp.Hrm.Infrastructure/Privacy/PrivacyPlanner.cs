@@ -134,19 +134,19 @@ internal sealed class PrivacyPlanner(HrmDbContext db, IEnumerable<IPersonalDataS
 
     /// <summary>
     /// Applies the allowed categories of a plan one at a time, source by source (the kernel last) and the identity last of its source. <paramref name="starting"/> and <paramref name="finished"/> are called around
-    /// every step, so that what was done is on record before the next one begins (S1.93, R-2847). A step that fails stops the rest: what was done stays done (every step is idempotent), and the request is
+    /// every step, so that the caller knows what was done and what was under way (S1.93, R-2847). A step that fails stops the rest: what was done stays done (every step is idempotent), and the request is
     /// completed again later.
     /// </summary>
-    public async Task ApplyAsync(PrivacySubject subject, IReadOnlyCollection<string> allowed, string reason, Func<string, Task> starting, Func<PersonalDataErased, Task> finished, CancellationToken ct)
+    public async Task ApplyAsync(PrivacySubject subject, IReadOnlyCollection<string> allowed, string reason, Action<string> starting, Action<PersonalDataErased> finished, CancellationToken ct)
     {
         foreach (var source in Sources)
         {
             foreach (var category in source.Categories.Where(c => c.Action != PersonalDataActions.Keep && allowed.Contains(c.Code)).Select(c => c.Code).OrderBy(c => c == PrivacyRules.Identity))
             {
-                await starting(category).ConfigureAwait(false);
+                starting(category);
                 foreach (var erased in await source.EraseAsync(subject.Subject, [category], reason, ct).ConfigureAwait(false))
                 {
-                    await finished(erased).ConfigureAwait(false);
+                    finished(erased);
                 }
             }
         }

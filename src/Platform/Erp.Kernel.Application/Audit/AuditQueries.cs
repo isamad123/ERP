@@ -30,7 +30,22 @@ public sealed record AuditPage<T>(IReadOnlyList<T> Items, string? Next);
 
 public sealed record AccessLogQuery(Guid? UserId, string? EntityType, Guid? EntityId, DateTimeOffset? From, DateTimeOffset? To, string? Cursor, int Limit);
 
-public sealed record AccessLogItem(Guid Id, DateTimeOffset OccurredAt, Guid ActorUserId, string EntityType, Guid? EntityId, IReadOnlyList<string> Fields, string Action, int? RowCount, Guid? CorrelationId);
+/// <summary>
+/// One look at sensitive fields. Who looked (slice S1.98, R-2961, R-3020): <see cref="ActorKind"/> is a word of <see cref="LookActors"/> and <see cref="ActorName"/> the name of the user, of the
+/// vendor's support person (the look was made under a support grant, whose number is then the actor) or of the connected system; null for the system itself and for an actor nobody knows any more.
+/// </summary>
+public sealed record AccessLogItem(Guid Id, DateTimeOffset OccurredAt, Guid ActorUserId, string EntityType, Guid? EntityId, IReadOnlyList<string> Fields, string Action, int? RowCount, Guid? CorrelationId,
+    string? ActorName = null, string ActorKind = LookActors.Unknown);
+
+/// <summary>What kind of actor looked (review S1.98 M1): a look from outside the company must never read like one of the system.</summary>
+public static class LookActors
+{
+    public const string User = "user";
+    public const string SystemItself = "system";
+    public const string Support = "support";
+    public const string ApiClient = "api_client";
+    public const string Unknown = "unknown";
+}
 
 public sealed record SecurityEventQuery(string? EventType, string? Severity, string? Actor, string? Subject, DateTimeOffset? From, DateTimeOffset? To, string? Cursor, int Limit);
 

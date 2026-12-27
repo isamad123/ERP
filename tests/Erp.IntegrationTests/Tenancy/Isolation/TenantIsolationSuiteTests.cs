@@ -105,6 +105,19 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
         Assert.DoesNotContain(RightsOfHolders.Reviewed, k => !keys.Contains(k));
     }
 
+    /// <summary>
+    /// A new write of something that belongs to the whole customer fails its own case of this suite until it is mapped with <c>ForAllCompanies</c>; this case keeps the way out closed: no write
+    /// stands on the reviewed list only because it names no company.
+    /// </summary>
+    [Fact]
+    public void S194_FR_KRN_IAM_12_R2860_what_belongs_to_the_whole_customer_is_changed_only_by_a_right_for_all_companies()
+    {
+        Assert.Empty(RightsOfHolders.UnguardedWrites);
+        var wide = EndpointInventory.All.Where(e => e.CustomerWide).ToList();
+        Assert.DoesNotContain(wide, e => e.Method == "GET" || RightsOfHolders.Reviewed.Contains(e.Key) || HrmProbe.ReviewedForEveryHolder.Contains(e.Key));
+        Assert.True(wide.Count > 60, $"only {wide.Count} writes ask for all companies");
+    }
+
     [Fact]
     public async Task FR_KRN_TEN_03_S104_no_customer_login_can_connect_to_another_customers_database_or_the_control_plane()
     {

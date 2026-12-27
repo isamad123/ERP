@@ -165,6 +165,9 @@ public sealed record AccessSetupResult(int PermissionsAdded, int PermissionsReti
     /// permission without being a shipped holder (<see cref="AccessManifest.Reserved"/>), as "code holds a, b" lines (R-1928). They are the customer's (FR-ADM-ROL-03): never changed here, named so that its administrator can decide.
     /// </summary>
     public IReadOnlyList<string> RolesHoldingExcluded { get; init; } = [];
+
+    /// <summary>The customer has several companies and tenant administrators, but none of all companies: nobody there changes what the companies share (S1.94, R-2981). Named by <c>migrate</c>, never changed here.</summary>
+    public bool NoAdministratorOfAllCompanies { get; init; }
 }
 
 /// <summary>
@@ -202,12 +205,13 @@ public static class AccessSetup
             await ScopesAsync(connection, tx, manifests.SelectMany(m => m.DataScopes), now, cancellationToken).ConfigureAwait(false);
             var (rolesAdded, grants, edited, revoked, holding) = await RolesAsync(connection, tx, manifests, permissions.Select(p => p.Code).ToList(), now, cancellationToken).ConfigureAwait(false);
             var problems = await ProtectedRoleProblemsAsync(connection, tx, cancellationToken).ConfigureAwait(false);
+            var nobodyForAll = await SecondCompanyRule.NobodyForAllAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
             if (own)
             {
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding };
+            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, NoAdministratorOfAllCompanies = nobodyForAll };
         }
         finally
         {

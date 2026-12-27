@@ -199,11 +199,15 @@ internal static class PortableExportQueue
 }
 
 /// <summary>The second person's approval: makes the export row; the requester then starts it, so the job runs as them (R-1604) (FR-XM-32: the kernel refuses the requester).</summary>
-public sealed class PortableExportHandler(IServiceProvider services) : IHeldChangeHandler
+public sealed class PortableExportHandler(IServiceProvider services) : IHeldChangeHandler, Access.ICustomerWideHeldChange
 {
     public string Kind => PortableExportCodes.HeldKind;
 
     public string ApprovePermission => PortableExportPermissions.Manage;
+
+    // It belongs to the whole customer: somebody else must be able to decide it for all companies (R-2980).
+    Task<IReadOnlyList<string>?> Access.ICustomerWideHeldChange.NeededForAllCompaniesAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>?>([ApprovePermission]);
 
     // The copy holds every company, so only an approver for all companies sees or decides it (review M1).
     public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>

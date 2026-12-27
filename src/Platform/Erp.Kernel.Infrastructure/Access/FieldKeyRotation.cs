@@ -89,13 +89,19 @@ public static class FieldKeyRotationRules
 }
 
 /// <summary>The second person's approval: queues the rotation job in the approval's transaction (S1.74a2, R-1380).</summary>
-public sealed class FieldKeyRotationHandler(IServiceProvider services) : IHeldChangeHandler
+public sealed class FieldKeyRotationHandler(IServiceProvider services) : IHeldChangeHandler, ICustomerWideHeldChange
 {
     public string Kind => FieldKeyRotationNames.Kind;
 
     public string ApprovePermission => SecurityAdminPermissions.KeysRotate;
 
-    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
+    // It belongs to the whole customer: somebody else must be able to decide it for all companies (R-2980).
+    Task<IReadOnlyList<string>?> ICustomerWideHeldChange.NeededForAllCompaniesAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>?>([ApprovePermission]);
+
+    // It belongs to the whole customer, so only an approver for all companies sees or decides it (S1.94, R-2860).
+    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        services.GetRequiredService<ICallerAccess>().CoversCompanyAsync(ApprovePermission, null, cancellationToken).AsTask();
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {

@@ -51,6 +51,8 @@
   "audit.tabs": "Audit",
   "audit.tab.changes": "Changes",
   "audit.tab.events": "Security events",
+  "audit.tab.looks": "Who looked",
+  "audit.tab.complete": "Is it complete?",
   "audit.filters": "Audit filters",
   "audit.user": "Person",
   "audit.table": "Table",

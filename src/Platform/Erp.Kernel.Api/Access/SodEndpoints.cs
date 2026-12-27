@@ -41,13 +41,13 @@ public static class SodEndpoints
         Tag(g.MapGet("/rules", async ([FromQuery] bool? history, ISodService s, CancellationToken ct) =>
             await s.RulesAsync(history == true, ct).ConfigureAwait(false) is { } rules ? Results.Ok(new { items = rules }) : Forbidden()),
             "catalog", Rules, SodPermissions.Read, null);
-        Tag(g.MapPost("/rules", (SodRuleBody body, ISodService s, CancellationToken ct) =>
+        Wide(g.MapPost("/rules", (SodRuleBody body, ISodService s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.AddRuleAsync(new SodRuleRequest(body.SuggestionCode, body.Code, body.Name, body.Description, body.Severity, body.Scope, body.Left, body.Right, body.Reason), ct),
                 created: "/api/iam/sod/rules/")), "create", Rules, SodPermissions.Manage, licence);
-        Tag(g.MapPut("/rules/{id:guid}", (Guid id, SodRuleChangeBody body, ISodService s, CancellationToken ct) =>
+        Wide(g.MapPut("/rules/{id:guid}", (Guid id, SodRuleChangeBody body, ISodService s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.ChangeRuleAsync(id, new SodRuleChangeRequest(body.Name, body.Description, body.Severity, body.Reason, body.RowVersion), ct))),
             "record_action", Rules, SodPermissions.Manage, licence);
-        Tag(g.MapPost("/rules/{id:guid}/end", (Guid id, ReasonBody body, ISodService s, CancellationToken ct) =>
+        Wide(g.MapPost("/rules/{id:guid}/end", (Guid id, ReasonBody body, ISodService s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.EndRuleAsync(id, body.Reason, ct))), "record_action", Rules, SodPermissions.Manage, null);
         Tag(g.MapGet("/findings", async ([FromQuery] Guid? userId, [FromQuery] Guid? before, [FromQuery] int? limit, ISodService s, CancellationToken ct) =>
             await s.FindingsAsync(userId, before, limit ?? 100, ct).ConfigureAwait(false) is { } items ? Results.Ok(new { items }) : Forbidden()),
@@ -61,6 +61,9 @@ public static class SodEndpoints
                 : AccessEndpoints.Answer(s.AcknowledgeAsync(rule, user, body.Note, ct))), "create", Findings, SodPermissions.Manage, licence);
         return app;
     }
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission, EntitlementMetadata? licence) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission, licence);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission, EntitlementMetadata? licence)
     {

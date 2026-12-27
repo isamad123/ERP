@@ -15,7 +15,7 @@ namespace Erp.Kernel.Infrastructure.Metadata;
 /// text. Writes go through the kernel context, so the change log records them (S1.07). The product's own text (layer
 /// <c>pack</c>) is read-only here.
 /// </summary>
-public sealed partial class LabelAdministration(KernelDbContext db, ICurrentActor actor, IClock clock) : ILabelAdministration
+public sealed partial class LabelAdministration(KernelDbContext db, ICurrentActor actor, IClock clock, ICallerAccess caller) : ILabelAdministration
 {
     private static readonly string[] Languages = ["en", "ur"];
 
@@ -55,6 +55,12 @@ public sealed partial class LabelAdministration(KernelDbContext db, ICurrentActo
         else if (write.CompanyId is not null)
         {
             throw new MetadataRefusedException(400, "errors.labels.company_not_allowed", "companyId");
+        }
+
+        // The right for the company of the label; one of the whole customer needs it for all companies (S1.94, R-2860).
+        if (!await caller.CoversCompanyAsync(MetadataPermissions.LabelsUpdate, scope, cancellationToken).ConfigureAwait(false))
+        {
+            throw new MetadataRefusedException(403, scope is null ? AccessDeniedException.AllCompanies : AccessDeniedException.OutOfScope);
         }
 
         if (write.Texts is not { } texts || (texts.En.ValueKind == JsonValueKind.Undefined && texts.Ur.ValueKind == JsonValueKind.Undefined))

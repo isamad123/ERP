@@ -121,7 +121,7 @@ public static class MetadataEndpoints
         Tag(g.MapGet("/{id:guid}", (Guid id, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.OptionListsRead, async () => await s.GetAsync(id, ct).ConfigureAwait(false) is { } detail ? Results.Ok(detail) : NotFound(), ct)),
             "record_action", lists, MetadataPermissions.OptionListsRead);
-        Tag(g.MapPost("/", (OptionListCreate body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/", (OptionListCreate body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.OptionListsCreate, async () =>
             {
                 var detail = await s.CreateAsync(body, ct).ConfigureAwait(false);
@@ -130,20 +130,20 @@ public static class MetadataEndpoints
             "create", lists, MetadataPermissions.OptionListsCreate);
         Tag(g.MapGet("/{id:guid}/uses", (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
             DependencyAnswers.UsesAsync(DependencyKinds.OptionList, MetadataPermissions.OptionListsRead, id, s, p, ct)), "record_action", lists, MetadataPermissions.OptionListsRead); // S1.74d2 (FR-ADM-NAV-06)
-        Tag(g.MapPut("/{id:guid}", (Guid id, OptionListEdit body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPut("/{id:guid}", (Guid id, OptionListEdit body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.OptionListsUpdate, async () => Results.Ok(await s.EditAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", lists, MetadataPermissions.OptionListsUpdate);
-        Tag(g.MapPost("/{id:guid}/items", (Guid id, OptionItemCreate body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/{id:guid}/items", (Guid id, OptionItemCreate body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.OptionItemsCreate, async () =>
             {
                 var detail = await s.AddItemAsync(id, body with { Attributes = null }, ct).ConfigureAwait(false);
                 return Results.Created("/api/cfg/option-lists/" + id, detail);
             }, ct)),
             "record_action", lists, MetadataPermissions.OptionItemsCreate);
-        Tag(g.MapPut("/{id:guid}/items/{itemId:guid}", (Guid id, Guid itemId, OptionItemEdit body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPut("/{id:guid}/items/{itemId:guid}", (Guid id, Guid itemId, OptionItemEdit body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.OptionItemsUpdate, async () => Results.Ok(await s.EditItemAsync(id, itemId, body with { Attributes = null }, ct).ConfigureAwait(false)), ct)),
             "record_action", lists, MetadataPermissions.OptionItemsUpdate);
-        Tag(g.MapPost("/{id:guid}/items/order", (Guid id, OptionOrder body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/{id:guid}/items/order", (Guid id, OptionOrder body, IOptionListAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.OptionItemsUpdate, async () => Results.Ok(await s.OrderAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", lists, MetadataPermissions.OptionItemsUpdate);
     }
@@ -158,22 +158,22 @@ public static class MetadataEndpoints
         Tag(g.MapGet("/custom-fields", ([FromQuery] string? entityType, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.CustomFieldsRead, async () => Results.Ok(await s.ListAsync(entityType, ct).ConfigureAwait(false)), ct)),
             "catalog", defs, MetadataPermissions.CustomFieldsRead);
-        Tag(g.MapPost("/custom-fields", (CustomFieldCreate body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/custom-fields", (CustomFieldCreate body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.CustomFieldsCreate, async () =>
             {
                 var created = await s.CreateAsync(body, ct).ConfigureAwait(false);
                 return Results.Created("/api/cfg/custom-fields/" + created.Id, created);
             }, ct)),
             "create", defs, MetadataPermissions.CustomFieldsCreate);
-        Tag(g.MapPut("/custom-fields/{id:guid}", (Guid id, CustomFieldEdit body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPut("/custom-fields/{id:guid}", (Guid id, CustomFieldEdit body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.CustomFieldsUpdate, async () => Results.Ok(await s.EditAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", defs, MetadataPermissions.CustomFieldsUpdate);
         Tag(g.MapGet("/custom-fields/{id:guid}/uses", (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
             DependencyAnswers.UsesAsync(DependencyKinds.CustomField, MetadataPermissions.CustomFieldsRead, id, s, p, ct)), "record_action", defs, MetadataPermissions.CustomFieldsRead); // S1.74d2 (FR-ADM-NAV-06)
-        Tag(g.MapPost("/custom-fields/{id:guid}/retire", (Guid id, CustomFieldState body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/custom-fields/{id:guid}/retire", (Guid id, CustomFieldState body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.CustomFieldsUpdate, async () => Results.Ok(await s.SetStateAsync(id, body, restore: false, ct).ConfigureAwait(false)), ct)),
             "record_action", defs, MetadataPermissions.CustomFieldsUpdate);
-        Tag(g.MapPost("/custom-fields/{id:guid}/restore", (Guid id, CustomFieldState body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/custom-fields/{id:guid}/restore", (Guid id, CustomFieldState body, ICustomFieldAdministration s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, MetadataPermissions.CustomFieldsUpdate, async () => Results.Ok(await s.SetStateAsync(id, body, restore: true, ct).ConfigureAwait(false)), ct)),
             "record_action", defs, MetadataPermissions.CustomFieldsUpdate);
 
@@ -206,6 +206,9 @@ public static class MetadataEndpoints
     }
 
     private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "errors.data.not_found");
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, resource, permission));
