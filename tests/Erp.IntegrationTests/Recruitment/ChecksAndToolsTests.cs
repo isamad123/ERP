@@ -162,6 +162,16 @@ public sealed class ChecksAndToolsTests(TenancyFixture fx) : IAsyncLifetime
         var again = await _h.GetAsync(rig.Recruiter, $"{R}/candidate-merges/preview?sourceId={second}&targetId={first}", Ct);
         Assert.Equal(HttpStatusCode.NotFound, again.Status); // the merged candidate has no application left in view
 
+        // S1.100 (R-3143): the page of the candidate who stayed tells the consents of the merged row too, oldest first, and a withdrawal after them.
+        await CareersSupport.ExecAsync(c, """
+            insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, given_at, channel, created_at, created_by)
+            values (gen_random_uuid(), $1, 'talent_pool', 'withdrawn', 'v2', now() + interval '1 minute', 'careers_page', now(), $2)
+            """, Ct, first, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+        var detail = await _h.GetAsync(rig.Recruiter, $"{R}/candidates/{first}", Ct);
+        Assert.True(detail.Status == HttpStatusCode.OK, detail.Body);
+        var pool = detail.Json.GetProperty("consents").EnumerateArray().Where(x => x.GetProperty("kind").GetString() == "talent_pool").Select(x => x.GetProperty("action").GetString()).ToList();
+        Assert.Equal(["given", "withdrawn"], pool);
+
         // Outside an approved merge the database still refuses to give an application another candidate.
         var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => AccessHarness.ExecAsync(c, "update hrm.applications set candidate_id = $2 where id = $1", Ct, secondApplication, second));
         Assert.Equal("ck_applications_rules", refused.ConstraintName);

@@ -209,7 +209,7 @@ public static class HrmSettingKeys
     /// <summary>A document or letter is always opened inside the app. Only the file types listed here may also be saved or shared with another app on the phone; empty means none.</summary>
     public const string HrmMobileDownloadAllowedTypes = "hrm.mobile.download_allowed_types";
 
-    /// <summary>After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app.</summary>
+    /// <summary>A person's own full account number, in the phone app and on My profile on the web, shows for this many seconds and then masks itself; it is never copied to the clipboard by the app.</summary>
     public const string HrmMobileBankRevealSeconds = "hrm.mobile.bank_reveal_seconds";
 
     /// <summary>Shows the manager workspace (My team) in the phone app's My view / workspace switch.</summary>

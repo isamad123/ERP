@@ -33,7 +33,8 @@ internal sealed class CandidateService(
     IFieldAccess fields,
     ISensitiveAccessLog accessLog,
     IFieldEncryptorProvider encryptors,
-    IRecordFiles files) : ICandidateService
+    IRecordFiles files,
+    CandidateRetention retention) : ICandidateService
 {
     public const string NationalIdPurpose = "hrm.candidates.national_id";
     private const int ReasonLength = 500;
@@ -100,7 +101,9 @@ internal sealed class CandidateService(
         await LogAsync(CandidateAccess.Fields, [shaped], [access], candidate.Id, cancellationToken).ConfigureAwait(false);
         var postingIds = applications.Select(a => a.PostingId).ToList();
         var titles = await db.Set<JobPosting>().AsNoTracking().Where(p => postingIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, cancellationToken).ConfigureAwait(false);
-        var consents = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == id).OrderBy(c => c.GivenAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Rows merged with this one count as the same person (R-936): their consents and withdrawals are told too, as the candidate's own copy does (S1.100, R-3143).
+        var group = await retention.GroupAsync(id, cancellationToken).ConfigureAwait(false);
+        var consents = await db.Set<CandidateConsent>().AsNoTracking().Where(c => group.Contains(c.CandidateId)).OrderBy(c => c.GivenAt).ThenBy(c => c.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         shaped["applicationsInView"] = new JsonArray([.. applications.Select(a => (JsonNode)new JsonObject
         {
             ["id"] = a.Id, ["postingId"] = a.PostingId, ["postingTitle"] = titles.GetValueOrDefault(a.PostingId), ["status"] = a.Status, ["submittedAt"] = a.SubmittedAt, ["reviewNeeded"] = a.ReviewNeeded && a.ReviewedAt == null,

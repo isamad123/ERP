@@ -2248,12 +2248,12 @@
       "area": "hr.employment",
       "unit": "seconds",
       "name": {
-        "en": "Seconds a revealed bank number stays on the phone screen",
-        "ur": "ظاہر کیا گیا بینک نمبر فون اسکرین پر کتنے سیکنڈ رہے"
+        "en": "Seconds a revealed bank number stays on the screen",
+        "ur": "ظاہر کیا گیا بینک نمبر اسکرین پر کتنے سیکنڈ رہے"
       },
       "description": {
-        "en": "After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app",
-        "ur": "شخص کے دوبارہ ثبوت دینے کے بعد مکمل اکاؤنٹ نمبر اتنے سیکنڈ نظر آتا ہے اور پھر خود چھپ جاتا ہے؛ ایپ اسے کبھی کلپ بورڈ میں کاپی نہیں کرتی"
+        "en": "A person's own full account number, in the phone app and on My profile on the web, shows for this many seconds and then masks itself; it is never copied to the clipboard by the app",
+        "ur": "کسی شخص کا اپنا مکمل اکاؤنٹ نمبر، فون ایپ میں اور ویب پر میری پروفائل میں، اتنے سیکنڈ نظر آتا ہے اور پھر خود چھپ جاتا ہے؛ ایپ اسے کبھی کلپ بورڈ میں کاپی نہیں کرتی"
       },
       "help": {
         "en": "Every reveal is written to the access log.",

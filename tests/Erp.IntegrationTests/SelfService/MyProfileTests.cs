@@ -183,6 +183,7 @@ public sealed class MyProfileTests(TenancyFixture fx) : IAsyncLifetime
 
         var list = await _h.GetAsync(r.User, $"{Me}/bank-accounts", Ct);
         Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        Assert.Equal(15, list.Json.GetProperty("revealSeconds").GetInt32()); // S1.100 (R-3141): the setting's default, for the phone and the web alike
         var row = list.Json.GetProperty("items").EnumerateArray().Single();
         var shown = row.GetProperty("iban").GetString()!;
         Assert.DoesNotContain(number, list.Body, StringComparison.Ordinal);

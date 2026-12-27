@@ -12,6 +12,7 @@
   "errors.hrm.roster.custom_field_invalid": "Name the custom field and give a single value.",
   "errors.hrm.roster.day_type_invalid": "Choose working, weekly off or holiday; only a working day has a shift.",
   "errors.hrm.roster.double_booked": "An employee already has a day on a published roster for the same date.",
+  "errors.hrm.roster.has_days": "The unit and the dates cannot change any more: this roster already has days. Make a new roster instead.",
   "errors.hrm.roster.name_required": "Give the roster a name.",
   "errors.hrm.roster.not_draft": "This roster is published. Change its days with a reason instead.",
   "errors.hrm.roster.nothing_to_publish": "The roster has no days yet.",

@@ -6,7 +6,7 @@ import { parseDate } from '@internationalized/date';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useDocumentTitle } from '@erp/engine';
-import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
+import { formatDate, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { applicationFile, recruitmentApi, type ApplicationRow, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
 import { companyName, useShell } from '../../shell/context';
@@ -30,6 +30,9 @@ const OffersTab = lazy(() => import('./recruitment-offers').then((m) => ({ defau
 const PoolsTab = lazy(() => import('./recruitment-offers').then((m) => ({ default: m.PoolsTab })));
 // The reports and the typed costs of hiring of part d load with their tab (slice S1.66d).
 const ReportsTab = lazy(() => import('./recruitment-reports').then((m) => ({ default: m.ReportsTab })));
+
+// One candidate with their consents loads when it is opened (slice S1.100).
+const CandidateDialog = lazy(() => import('./recruitment-candidate'));
 
 const KEY = ['hrm', 'recruitment'];
 
@@ -479,6 +482,7 @@ function Candidates({ companyId }: { companyId: string }) {
   const day = useDay();
   const [search, setSearch] = useState('');
   const [applied, setApplied] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
   const list = useQuery({ queryKey: [...KEY, 'candidates', companyId, applied], queryFn: ({ signal }) => recruitmentApi.candidates(companyId, applied, signal) });
   return (
     <div className="erp-stack">
@@ -492,15 +496,17 @@ function Candidates({ companyId }: { companyId: string }) {
         <ScrollRegion label={t('rec.cand.table')}>
           <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rec.cand.table')}</caption>
-            <thead><tr><th scope="col">{t('rec.app.candidate')}</th><th scope="col">{t('car.email')}</th><th scope="col">{t('rec.cand.applications')}</th><th scope="col">{t('rec.cand.last')}</th></tr></thead>
+            <thead><tr><th scope="col">{t('rec.app.candidate')}</th><th scope="col">{t('car.email')}</th><th scope="col">{t('rec.cand.applications')}</th><th scope="col">{t('rec.cand.last')}</th><th scope="col"><span className="erp-visually-hidden">{t('rec.actions')}</span></th></tr></thead>
             <tbody>
               {list.data.items.map((c) => (
-                <tr key={c.id}><td>{nameOf(c) || t('rec.app.hidden')}</td><td>{c.email ?? ''}</td><td>{c.applications ?? 0}</td><td>{day(c.lastAppliedAt)}</td></tr>
+                <tr key={c.id}><td>{nameOf(c) || t('rec.app.hidden')}</td><td>{c.email ?? ''}</td><td>{c.applications ?? 0}</td><td>{day(c.lastAppliedAt)}</td>
+                  <td><Button variant="quiet" aria-label={t('rec.cand.openOne', { name: isolate(nameOf(c) || t('rec.app.hidden')) })} onPress={() => setOpen(c.id)}>{t('rec.open')}</Button></td></tr>
               ))}
             </tbody>
           </table>
         </ScrollRegion>
       ))}
+      {open && <Suspense fallback={null}><CandidateDialog id={open} onClose={() => setOpen(null)} /></Suspense>}
     </div>
   );
 }

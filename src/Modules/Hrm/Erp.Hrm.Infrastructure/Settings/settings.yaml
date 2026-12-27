@@ -678,8 +678,8 @@ settings:
     layers: [tenant, company]
     area: hr.employment
     unit: seconds
-    name: {en: "Seconds a revealed bank number stays on the phone screen", ur: "ظاہر کیا گیا بینک نمبر فون اسکرین پر کتنے سیکنڈ رہے"}
-    description: {en: "After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app", ur: "شخص کے دوبارہ ثبوت دینے کے بعد مکمل اکاؤنٹ نمبر اتنے سیکنڈ نظر آتا ہے اور پھر خود چھپ جاتا ہے؛ ایپ اسے کبھی کلپ بورڈ میں کاپی نہیں کرتی"}
+    name: {en: "Seconds a revealed bank number stays on the screen", ur: "ظاہر کیا گیا بینک نمبر اسکرین پر کتنے سیکنڈ رہے"}
+    description: {en: "A person's own full account number, in the phone app and on My profile on the web, shows for this many seconds and then masks itself; it is never copied to the clipboard by the app", ur: "کسی شخص کا اپنا مکمل اکاؤنٹ نمبر، فون ایپ میں اور ویب پر میری پروفائل میں، اتنے سیکنڈ نظر آتا ہے اور پھر خود چھپ جاتا ہے؛ ایپ اسے کبھی کلپ بورڈ میں کاپی نہیں کرتی"}
     help: {en: "Every reveal is written to the access log.", ur: "ہر بار ظاہر کرنا رسائی کے لاگ میں لکھا جاتا ہے۔"}
   # S1.69d (CR-181, R-1575; FR-HRM-MUX-02, SSP-10, SSP-11, MOB-13): a role workspace can be switched off for the phone app, like hrm.ssp.function.<code>.web is for the web.
   - key: hrm.ssp.workspace.manager.mobile

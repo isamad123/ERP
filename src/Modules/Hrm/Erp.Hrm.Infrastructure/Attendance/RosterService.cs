@@ -39,6 +39,7 @@ internal sealed partial class RosterService(
     public const string PeriodOrder = "errors.hrm.roster.period_order";
     public const string PeriodTooLong = "errors.hrm.roster.period_too_long";
     public const string UnitUnknown = "errors.hrm.roster.unit_unknown";
+    public const string HasDays = "errors.hrm.roster.has_days";
     public const string NotDraft = "errors.hrm.roster.not_draft";
     public const string Archived = "errors.hrm.roster.archived";
     public const string ShiftRequired = "errors.hrm.roster.shift_required";
@@ -154,17 +155,49 @@ internal sealed partial class RosterService(
             errors["companyId"] = [PersonService.CannotClear];
         }
 
-        var lines = await db.Set<RosterLine>().AsNoTracking().AnyAsync(l => l.RosterId == row.Id, cancellationToken).ConfigureAwait(false);
-        if (lines && (request.PeriodStart is { } s && s != row.PeriodStart || request.PeriodEnd is { } e && e != row.PeriodEnd || request.OrgUnitId is { } u && u != row.OrgUnitId))
+        // S1.100 (R-3142): another unit, or the whole company, is saved as well; it was read and dropped before.
+        var unit = request.WholeCompany == true ? null : request.OrgUnitId ?? row.OrgUnitId;
+        var unitChanges = unit != row.OrgUnitId;
+        var datesChange = request.PeriodStart is { } s && s != row.PeriodStart || request.PeriodEnd is { } e && e != row.PeriodEnd;
+        if ((unitChanges || datesChange) && await db.Set<RosterLine>().AsNoTracking().AnyAsync(l => l.RosterId == row.Id, cancellationToken).ConfigureAwait(false))
         {
-            errors["periodStart"] = [PersonService.CannotClear]; // the period and the unit are fixed once the roster has days
+            // The period and the unit are fixed once the roster has days.
+            if (unitChanges)
+            {
+                errors["orgUnitId"] = [HasDays];
+            }
+
+            if (datesChange)
+            {
+                errors["periodStart"] = [HasDays];
+            }
         }
 
-        Fill(row, request, errors, updating: true);
+        if (errors.Count == 0)
+        {
+            Fill(row, request, errors, updating: true);
+        }
+
         if (errors.Count > 0)
         {
             db.ChangeTracker.Clear();
             return PeopleResult.Fields(errors);
+        }
+
+        if (unitChanges)
+        {
+            row.OrgUnitId = unit;
+            if (!await scope.AllowsAsync(row, RosterAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+            {
+                db.ChangeTracker.Clear();
+                return PeopleResult.Forbidden(AccessDeniedException.OutOfScope); // nobody moves a roster to where they could not change it
+            }
+
+            if (unit is { } named && (await orgs.FindAsync(OrgRecordKind.OrgUnit, [named], cancellationToken).ConfigureAwait(false)).All(r => r.CompanyId != row.CompanyId))
+            {
+                db.ChangeTracker.Clear();
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["orgUnitId"] = [UnitUnknown] });
+            }
         }
 
         EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);

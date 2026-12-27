@@ -16,6 +16,7 @@ import { ApiProblem, sendText } from '../../api/client';
 import { policiesApi } from '../../api/policies';
 import { holidayApi, rosterApi, type DayChange, type HijriDate, type HolidayRow } from '../../api/rosters';
 import { companyName, useShell } from '../../shell/context';
+import { ChangeDialog } from './rosters-change';
 import './rosters-messages';
 import './rosters.css';
 
@@ -111,7 +112,7 @@ function RosterGrid() {
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [dialog, setDialog] = useState<'assign' | 'fill' | 'copy' | { employmentId: string; date: string } | null>(null);
+  const [dialog, setDialog] = useState<'assign' | 'fill' | 'copy' | 'change' | { employmentId: string; date: string } | null>(null);
   const roster = useQuery({ queryKey: ['hrm', 'roster', id], queryFn: () => rosters.get(id) });
   const lines = useQuery({
     queryKey: ['hrm', 'roster-lines', id],
@@ -140,7 +141,7 @@ function RosterGrid() {
   });
   const checks = useQuery({ queryKey: ['hrm', 'roster-checks', id, lines.dataUpdatedAt], queryFn: ({ signal }) => rosterApi.checks(id, signal), enabled: !!r && can('hrm.rosters.read') });
   const refresh = async () => {
-    await Promise.all([queryClient.invalidateQueries({ queryKey: ['hrm', 'roster', id] }), queryClient.invalidateQueries({ queryKey: ['hrm', 'roster-lines', id] })]);
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['hrm', 'roster', id] }), queryClient.invalidateQueries({ queryKey: ['hrm', 'roster-lines', id] }), queryClient.invalidateQueries({ queryKey: ['engine', metadata.table] })]);
   };
   const publish = useMutation({
     mutationFn: () => (r ? rosterApi.publish(id, r.rowVersion) : Promise.reject(new Error('roster not loaded'))),
@@ -149,7 +150,7 @@ function RosterGrid() {
   });
   useDocumentTitle(r?.name ?? t('ros.title'));
   if (roster.isPending || lines.isPending) return <div className="erp-page"><Skeleton lines={6} /></div>;
-  if (roster.isError || !r) return <div className="erp-page"><ErrorPanel level={1} title={t('ros.loadError')} message={refusal(roster.error)} action={<Button variant="secondary" onPress={() => { void navigate(ROSTERS_PATH); }}>{t('ros.back')}</Button>} /></div>;
+  if (!r) return <div className="erp-page"><ErrorPanel level={1} title={t('ros.loadError')} message={refusal(roster.error)} action={<Button variant="secondary" onPress={() => { void navigate(ROSTERS_PATH); }}>{t('ros.back')}</Button>} /></div>;
   const status = r.status;
   const errors = (checks.data?.messages ?? []).filter((m) => m.severity === 'error').length;
   const editable = writable && (status === 'draft' ? can('hrm.rosters.update') : status === 'published' && can('hrm.rosters.amend'));
@@ -159,6 +160,7 @@ function RosterGrid() {
       <div className="erp-stack">
         <div className="erp-row erp-ros-controls">
           <Button variant="quiet" onPress={() => { void navigate(ROSTERS_PATH); }}>{t('ros.back')}</Button>
+          {status === 'draft' && can('hrm.rosters.update', r.companyId) && <Button variant="secondary" isDisabled={!writable} onPress={() => setDialog('change')}>{t('ros.change.open')}</Button>}
           <Button variant="secondary" isDisabled={!writable || status !== 'draft' || !can('hrm.rosters.update')} onPress={() => setDialog('assign')}>{t('ros.action.assign')}</Button>
           <Button variant="secondary" isDisabled={!editable} onPress={() => setDialog('fill')}>{t('ros.action.fill')}</Button>
           <Button variant="secondary" isDisabled={!writable || !can('hrm.rosters.create')} onPress={() => setDialog('copy')}>{t('ros.action.copy')}</Button>
@@ -175,6 +177,7 @@ function RosterGrid() {
           <Checks result={checks.data} people={people.data ?? []} pending={checks.isPending} />
         </section>
       </div>
+      {dialog === 'change' && <ChangeDialog roster={r} hasDays={(lines.data?.length ?? 0) > 0} refresh={refresh} onClose={() => setDialog(null)} />}
       {dialog === 'assign' && <AssignDialog roster={r} shifts={shiftList.data?.items ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
       {dialog === 'fill' && <FillDialog roster={r} people={people.data ?? []} shifts={shiftList.data?.items ?? []} lines={lines.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
       {dialog === 'copy' && <CopyDialog roster={r} onClose={() => setDialog(null)} onCopied={(copy) => { void navigate(`${ROSTERS_PATH}/${copy}`); }} />}

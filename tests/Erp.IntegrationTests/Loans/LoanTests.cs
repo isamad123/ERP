@@ -908,6 +908,48 @@ public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S1100_FR_HRM_LON_04_who_may_read_the_adjustments_gets_their_names_and_periods_and_the_borrower_no_word_of_them()
+    {
+        var rig = await RigAsync();
+        var staff = await StaffAsync(rig, Today.AddYears(-2));
+        var loan = await ApplyAndApproveAsync(rig, staff, await TypeAsync(rig), 12_000m, 3);
+        await DisburseAsync(rig, loan);
+        var one = await _h.ScalarAsync<Guid>("select id from hrm.loan_installments where loan_id = $1 order by seq desc limit 1", Ct, loan);
+        var from = await _h.ScalarAsync<Guid>("select pay_period_id from hrm.loan_installments where id = $1", Ct, one);
+
+        // Nothing was done yet: whoever may read is told so by an empty list, not by silence.
+        var before = await _h.GetAsync(rig.Hr, $"{Loans}/{loan}/detail", Ct);
+        Assert.Empty(before.Json.GetProperty("adjustmentNames").GetProperty("people").EnumerateArray());
+
+        // The one who acts has an employee number.
+        var clerk = await StaffAsync(rig, Today.AddYears(-1));
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, clerk.Employment, rig.Hr);
+        var number = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, clerk.Employment);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = "Dispute" }, Ct)).Status);
+        var target = await _h.ScalarAsync<Guid>("select pay_period_id from hrm.loan_installments where loan_id = $1 order by seq limit 1", Ct, loan);
+        var moved = await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "move", payPeriodId = target, reason = "Asked for" }, Ct);
+        Assert.True(moved.Status == HttpStatusCode.OK, moved.Body);
+
+        var rows = await _h.GetAsync(rig.Hr, $"/api/hrm/loan-adjustments/?loanId={loan}", Ct);
+        Assert.Equal(["Asked for", "Dispute"], rows.Json.GetProperty("items").EnumerateArray().Select(r => r.GetProperty("reason").GetString()).Order(StringComparer.Ordinal));
+        var names = (await _h.GetAsync(rig.Hr, $"{Loans}/{loan}/detail", Ct)).Json.GetProperty("adjustmentNames");
+        var person = Assert.Single(names.GetProperty("people").EnumerateArray());
+        Assert.Equal(rig.Hr, person.GetProperty("userId").GetGuid());
+        Assert.Equal(number, person.GetProperty("employeeNo").GetString());
+        Assert.Equal(new[] { from, target }.Order(), names.GetProperty("periods").EnumerateArray().Select(p => p.GetProperty("id").GetGuid()).Order());
+
+        // The borrower reads the loan and hears nothing of it; the address itself refuses them. An administrator of another company finds neither.
+        var own = await _h.GetAsync(staff.User, $"{Loans}/{loan}/detail", Ct);
+        Assert.Equal(HttpStatusCode.OK, own.Status);
+        Assert.False(own.Json.TryGetProperty("adjustmentNames", out _));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(staff.User, $"/api/hrm/loan-adjustments/?loanId={loan}", Ct)).Status);
+        var elsewhere = await _h.UserAsync(Ct);
+        await _h.AssignAsync(elsewhere, await _h.RoleIdAsync("hr_admin", Ct), await _h.CompanyAsync(Ct), Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(elsewhere, $"{Loans}/{loan}/detail", Ct)).Status);
+        Assert.Empty((await _h.GetAsync(elsewhere, $"/api/hrm/loan-adjustments/?loanId={loan}", Ct)).Json.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
     public async Task S175d_review_L7_FR_HRM_LON_06_a_run_with_a_loan_gives_the_same_hashes_with_and_without_the_benchmark_table()
     {
         var rig = await RigAsync();
