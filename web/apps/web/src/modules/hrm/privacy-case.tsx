@@ -5,7 +5,7 @@ import { useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, PageHeader, Skeleton, TextAreaField, TextField, useToast } from '@erp/ui';
-import { useText, type MessageKey } from '@erp/i18n';
+import { isolate, useText, type MessageKey } from '@erp/i18n';
 import { privacyApi, type Outcome, type PlannedSubject, type PrivacyRequest } from '../../api/privacy';
 import { useShell } from '../../shell/context';
 import { BackLink, CONFIDENTIAL, Facts, PRIVACY_KEY, PlanTable, PrivacyProblem, RequestChip, StoredPlan, save, useNames, usePrivacyFormat, usePrivacyRefusal } from './privacy-parts';
@@ -197,7 +197,7 @@ function Trail({ id }: { id: string }) {
       {history.isPending && <Skeleton lines={2} />}
       {history.isError && <PrivacyProblem error={history.error} retry={() => { void history.refetch(); }} />}
       {steps.length > 0 && <ol className="erp-case-list">{steps.map(({ h, status }) => (
-        <li key={h.id}><strong>{t(`prv.step.${status}` as MessageKey)}</strong> {t('prv.trail.by', { who: h.actorName ?? t(h.actorKind === 'user' ? 'prv.trail.someone' : 'prv.trail.system'), when: f.when(h.occurredAt) })}</li>))}</ol>}
+        <li key={h.id}><strong>{t(`prv.step.${status}` as MessageKey)}</strong> {t('prv.trail.by', { who: h.actorName ? isolate(h.actorName) : t(h.actorKind === 'user' ? 'prv.trail.someone' : 'prv.trail.system'), when: f.when(h.occurredAt) })}</li>))}</ol>}
     </section>
   );
 }

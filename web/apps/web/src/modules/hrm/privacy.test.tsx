@@ -16,7 +16,7 @@ import MyDataScreen from './privacy-mine';
 const HR = ['hrm.privacy_requests.read', 'hrm.privacy_requests.manage', 'hrm.employments.read', 'aud.history.view', 'hrm.employee_documents.read'];
 const item = (category: string, outcome: string, o: Record<string, unknown> = {}) => ({ category, action: 'erase', outcome, records: 3, reason: null, retainUntil: null, warnings: [], until: null, ...o });
 const due = [item('contact', 'allowed'), item('identity', 'allowed', { action: 'anonymise', records: 1 }), item('account', 'allowed', { action: 'anonymise' }),
-  item('documents', 'refused', { reason: 'privacy.refused.legal_hold', retainUntil: '2030-01-31' }), item('payroll', 'kept', { action: 'keep', reason: 'privacy.keep.payroll' }), item('cases', 'kept', { action: 'keep', records: 4, reason: 'privacy.keep.cases' })];
+  item('documents', 'refused', { reason: 'privacy.refused.legal_hold', retainUntil: '2030-01-31' }), item('payroll', 'kept', { action: 'keep', reason: 'privacy.keep.payroll' }), item('cases', 'kept', { action: 'keep', records: 4, reason: 'privacy.keep.cases' }), item('time', 'kept', { action: 'keep', records: 0, reason: 'privacy.keep.time' })];
 const preview = (o: Record<string, unknown> = {}) => ({ personId: 'p1', personNo: 'P-1', companyId: COMPANY, today: '2026-12-27', employments: 1, hasUser: true, items: due, withIdentity: ['account', 'audit_values'], waiting: [], ...o });
 const request = (o: Record<string, unknown> = {}) => ({
   id: 'r1', companyId: COMPANY, requestNo: 'PRV-2026-000007', kind: 'erasure', personId: 'p1', employmentId: 'e1', receivedOn: '2026-12-20', reason: 'Asked by letter', categories: ['contact'],
@@ -65,11 +65,23 @@ describe('FR-ADM-SEC-06 S189b a new request', () => {
     await choosePerson();
     const table = screen.getByRole('table', { name: 'What is kept about this person' });
     const rows = within(table).getAllByRole('row').slice(1).map((r) => r.textContent ?? '');
-    expect(rows.map((r) => /Is erased|Is made anonymous|Stays for now|Always stays/.exec(r)?.[0])).toEqual(['Is erased', 'Is made anonymous', 'Is made anonymous', 'Stays for now', 'Always stays', 'Always stays']);
+    expect(rows.map((r) => /Is erased|Is made anonymous|Stays for now|Always stays|Nothing is kept/.exec(r)?.[0])).toEqual(['Is erased', 'Is made anonymous', 'Is made anonymous', 'Stays for now', 'Always stays', 'Always stays', 'Nothing is kept']);
     expect(rows[3]).toMatch(/Kept until .*2030/);
     expect(rows[5]).toContain('Confidential');
     expect(rows[5]).not.toMatch(/\b4\b/);
     expect(posts().every((c) => c.url.endsWith('/preview'))).toBe(true);
+  });
+
+  it('says the same about confidential cases whether there are any or not', async () => {
+    const told: (string | null)[] = [];
+    for (const records of [0, 4]) {
+      server({ preview: () => json(preview({ items: [item('cases', 'kept', { action: 'keep', records, reason: 'privacy.keep.cases' })] })) });
+      open('/people/privacy/new');
+      await choosePerson();
+      told.push(screen.getByRole('table', { name: 'What is kept about this person' }).textContent);
+      cleanup();
+    }
+    expect(told[0]).toBe(told[1]);
   });
 
   it('sends an erasure only with something chosen, a reason and the tick, and takes the tick back when the choice changes', async () => {
@@ -177,7 +189,7 @@ describe('FR-HRM-PRV-04 FR-XM-32 S189b the case record', () => {
     server({ r: { status: 'completed', completedAt: '2026-12-22T05:00:00Z', outcome: { subjects: [{ personId: 'p1', done: [{ category: 'contact', deleted: 5, anonymised: 0 }], refused: [due[3]] }] } } });
     open('/people/privacy/r1');
     const steps = await screen.findAllByText(/Hira HR|Adil Approver/);
-    expect(steps.map((s) => s.textContent)).toEqual([expect.stringContaining('AskedHira HR'.replace('Asked', 'Asked ')), expect.stringContaining('Approved Adil Approver')]);
+    expect(steps.map((s) => s.textContent?.replace(/[\u2066-\u2069]/g, ''))).toEqual([expect.stringContaining('Asked Hira HR'), expect.stringContaining('Approved Adil Approver')]);
     expect(within(screen.getByRole('table', { name: 'What was done' })).getAllByRole('row')[1]?.textContent).toContain('50'); // 5 erased, 0 made anonymous
     expect(screen.getByRole('heading', { name: 'Approved, but not possible on the day' })).toBeTruthy();
     expect(button('Erase now')).toBeNull();

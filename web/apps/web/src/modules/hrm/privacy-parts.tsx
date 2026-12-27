@@ -81,7 +81,9 @@ export function fateOf(i: Pick<PlanItem, 'outcome' | 'action'>): MessageKey {
 export function PlanTable({ items, label }: { items: PlanItem[]; label: string }) {
   const { t } = useText();
   const f = usePrivacyFormat();
-  const rows = [...items].sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
+  // What always stays, but of which there is nothing about this person, is said to be nothing; a kind whose number is not shown keeps its words, whatever there is.
+  const told = items.map((i) => (i.outcome === 'kept' && i.records === 0 && !UNCOUNTED.includes(i.category) ? { ...i, outcome: 'nothing', reason: null } : i));
+  const rows = told.sort((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome));
   return (
     <Facts label={label} head={[t('prv.col.data'), t('prv.col.records'), t('prv.col.fate'), t('prv.col.why')]}>
       {rows.map((i) => (
