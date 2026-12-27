@@ -1,4 +1,5 @@
 {
+  "errors.access.all_companies": "This belongs to the whole customer. To change it you need the role for all companies.",
   "errors.access.cannot_grant_unheld": "You cannot give access that you do not have yourself.",
   "errors.access.company_not_covered": "You are not allowed to give roles for this company.",
   "errors.access.field_not_editable": "You are not allowed to change this field.",

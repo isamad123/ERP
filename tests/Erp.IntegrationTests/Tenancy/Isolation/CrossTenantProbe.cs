@@ -309,6 +309,16 @@ public sealed class CrossTenantProbe(IsolationFixture fx, WebApplication app)
             await ConcurrentAsync(failures, endpoint, path, idA, markers, tokenA, tokenB, ct);
         }
 
+        // S1.94 (R-2860): a write by somebody whose right covers other companies is refused, also where the table belongs to no company.
+        if (endpoint.Kind is EndpointKind.Create or EndpointKind.Update or EndpointKind.Delete)
+        {
+            await RightsOfHolders.RefusedAsync(endpoint, failures, async () =>
+            {
+                var reply = await SendAsync(fx.HostA, tokenA, method, path, sendsBody ? sentBody : null, hints: false, ct);
+                return (reply.Status, reply.Body);
+            });
+        }
+
         // 6: positive controls (after the fingerprint, because they change A).
         switch (endpoint.Kind)
         {

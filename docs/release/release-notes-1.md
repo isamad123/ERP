@@ -72,6 +72,7 @@ A right counts for the companies and people its role was given for, in every act
 - A candidate who applied to several companies is erased by somebody who holds the right in all of them.
 - Report schedules, imported files, notification rules, findings, waiting changes and the HR workspace show the companies the role was given for, and what counts for all companies.
 - "Team" pages show the people of the role that gives the team right.
+- What the whole customer shares is changed only with a role for all companies (S1.94): wording, option lists, custom fields, packs, roles and groups, notice texts, webhooks and API clients, banks, calendars, kinds of units, hierarchies, kinds of documents and letters. A Company Admin of one company no longer adds hierarchies or kinds of units; an HR Admin of one company no longer changes the kinds of documents and letters. Roles for all companies: nothing changes.
 - Reports and dashboards show the rows a person may read, as before.
 
 ## For operators

@@ -167,8 +167,8 @@ public sealed partial class AccessAdministrationService
     }
 
     /// <summary>
-    /// Whether the right to decide changes counts for the company this change is about (R-2605). A change that is about no company is left to the permission
-    /// (S1.06, ruling A); one that counts for all companies needs the right for all of them to be decided, and is shown (<paramref name="allCompanies"/>) to every approver.
+    /// Whether the right to decide changes counts for the company this change is about (R-2605). One that counts for all companies, or belongs to the whole customer (S1.94, R-2860), needs the
+    /// right for all of them to be decided, and is shown (<paramref name="allCompanies"/>) to every approver. A person's account belongs to no company: there the permission decides.
     /// </summary>
     private async Task<bool> MayDecideForAsync(AccessChange change, bool allCompanies, CancellationToken ct)
     {
@@ -177,7 +177,8 @@ public sealed partial class AccessAdministrationService
             AccessChange.Assign or AccessChange.AssignGroup or AccessChange.EndAssignment or AccessChange.EndGroupRole => (true, change.CompanyId),
             AccessChange.ChangeSetting => (true, change.SettingLayer == "company" ? change.SettingScopeId : null),
             AccessChange.SaveBankAccount or AccessChange.DeleteBankAccount => (change.BankAccount is not null, change.BankAccount?.CompanyId),
-            _ => (false, (Guid?)null),
+            AccessChange.ChangeUserEmail => (false, null),
+            _ => (true, (Guid?)null), // roles, groups, routes, rules and access settings belong to the whole customer (S1.94, R-2860)
         };
         return !named || (company is null && allCompanies) || await caller.CoversCompanyAsync(AccessControlPermissions.ApproveChanges, company, ct).ConfigureAwait(false);
     }

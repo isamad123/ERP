@@ -21,10 +21,10 @@ public static class SessionContextEndpoints
     public static IEndpointRouteBuilder MapSessionContextEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapGet("/api/kernel/me", async ([FromQuery] Guid? companyId, ISessionContextService service, IPermissionChecker permissions, Erp.Kernel.Contracts.Access.SupportGrantContext support, CancellationToken ct) =>
+        app.MapGet("/api/kernel/me", async ([FromQuery] Guid? companyId, EndpointDataSource endpoints, ISessionContextService service, IPermissionChecker permissions, Erp.Kernel.Contracts.Access.SupportGrantContext support, CancellationToken ct) =>
                 (support.IsBound || await permissions.HasPermissionAsync(IdentityPermissions.SelfManage, ct).ConfigureAwait(false)) // S1.63b: a support session sees its own context
                     && await service.GetAsync(companyId, ct).ConfigureAwait(false) is { } me
-                    ? Results.Ok(me)
+                    ? Results.Ok(Offered(me, endpoints))
                     : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"))
             .WithTags("kernel.me")
             .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), new AllowedWhenLockedMetadata());
@@ -37,5 +37,31 @@ public static class SessionContextEndpoints
             .WithTags("kernel.menu")
             .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), new AllowedWhenLockedMetadata());
         return app;
+    }
+
+    /// <summary>
+    /// S1.94 (R-2861): a permission that opens nothing but changes of the whole customer is left out for a person who holds it for some companies only, so the web shows no button the server
+    /// refuses. One that also reads, or changes something of a company, stays.
+    /// </summary>
+    private static SessionContextView Offered(SessionContextView me, EndpointDataSource endpoints)
+    {
+        if (me.Permissions.All(p => p.Companies is null))
+        {
+            return me;
+        }
+
+        var wide = new HashSet<string>(StringComparer.Ordinal);
+        var other = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var endpoint in endpoints.Endpoints)
+        {
+            var everything = endpoint.Metadata.GetMetadata<CustomerWideMetadata>() is not null;
+            foreach (var permission in endpoint.Metadata.GetOrderedMetadata<IPermissionEndpointMetadata>().Select(m => m.Permission).OfType<string>())
+            {
+                (everything ? wide : other).Add(permission);
+            }
+        }
+
+        wide.ExceptWith(other);
+        return me with { Permissions = [.. me.Permissions.Where(p => p.Companies is null || !wide.Contains(p.Code))] };
     }
 }

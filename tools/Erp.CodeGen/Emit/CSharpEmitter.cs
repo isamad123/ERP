@@ -1191,7 +1191,11 @@ public static class CSharpEmitter
     }
 
     private static void Map(CodeWriter w, string method, string pattern, string handler, string name, string action, Table t) =>
-        w.Line($"group.{method}({pattern}, {handler}).WithName({CodeWriter.CSharpString(t.FullName + "." + name)}).WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, {CodeWriter.CSharpString(action)}, {CodeWriter.CSharpString(N.Permission(t, action))}), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata({CodeWriter.CSharpString(t.Entitlement!)}, {CodeWriter.CSharpString(t.Module)})){PayGate(t)};");
+        w.Line($"group.{method}({pattern}, {handler}).WithName({CodeWriter.CSharpString(t.FullName + "." + name)}).WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, {CodeWriter.CSharpString(action)}, {CodeWriter.CSharpString(N.Permission(t, action))}), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata({CodeWriter.CSharpString(t.Entitlement!)}, {CodeWriter.CSharpString(t.Module)})){PayGate(t)}{AllCompanies(t, action)};");
+
+    /// <summary>S1.94 (R-2860): a table without a data scope belongs to the whole customer, so only a right that covers all companies changes it.</summary>
+    private static string AllCompanies(Table t, string action) =>
+        action == "read" || t.IsDataScoped ? string.Empty : $".ForAllCompanies({CodeWriter.CSharpString(N.Permission(t, action))})";
 
     /// <summary>
     /// S1.76b (FR-HRM-MSEC-09, R-2318): the endpoints of a table with a salary-class field ask the phone gate of payslips, so a phone that is not trusted, or a person who has not proven the
@@ -1248,8 +1252,10 @@ public static class CSharpEmitter
     {
         var w = new CodeWriter();
         w.Line(Header)
+            .Line("using global::Microsoft.AspNetCore.Builder;")
             .Line("using global::Microsoft.AspNetCore.Http;")
             .Line("using global::Microsoft.AspNetCore.Routing;")
+            .Line("using global::Microsoft.Extensions.DependencyInjection;")
             .Line()
             .Line($"namespace Erp.{project}.Api.Generated;")
             .Line();
@@ -1266,6 +1272,19 @@ public static class CSharpEmitter
 
         w.Line("/// <summary>Permission check, error mapping and JSON helpers shared by the generated endpoints. Titles are localization keys.</summary>");
         w.Open("internal static class GeneratedEndpointSupport");
+        w.Line("/// <summary>");
+        w.Line("/// A write of something that belongs to the whole customer (S1.94, R-2860): whoever holds the permission for some companies only is refused. Without the permission the endpoint's own");
+        w.Line("/// check answers as before.");
+        w.Line("/// </summary>");
+        w.Open("public static global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder ForAllCompanies(this global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint, string permission)");
+        w.Open("return endpoint.WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.CustomerWideMetadata(permission)).AddEndpointFilter(async (context, next) =>");
+        w.Line("var http = context.HttpContext;");
+        w.Line("return await http.RequestServices.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IPermissionChecker>().HasPermissionAsync(permission, http.RequestAborted).ConfigureAwait(false)");
+        w.Line("    && !await http.RequestServices.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.ICallerAccess>().CoversCompanyAsync(permission, null, http.RequestAborted).ConfigureAwait(false)");
+        w.Line("    ? TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: global::Erp.BuildingBlocks.Application.Security.AccessDeniedException.AllCompanies)");
+        w.Line("    : await next(context).ConfigureAwait(false);");
+        w.Close(");");
+        w.Close().Line();
         w.Open("public static async global::System.Threading.Tasks.Task<IResult> RunAsync(global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, string permission, global::System.Func<global::System.Threading.Tasks.Task<IResult>> action, global::System.Threading.CancellationToken cancellationToken)");
         w.Open("if (!await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false))");
         w.Line("return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: \"errors.access.forbidden\");");

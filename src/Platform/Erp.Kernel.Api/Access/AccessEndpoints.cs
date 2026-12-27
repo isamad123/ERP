@@ -62,17 +62,17 @@ public static class AccessEndpoints
             "catalog", "iam.permissions", "iam.permissions.read");
 
         var role = app.MapGroup("/api/iam/roles").WithTags(roles);
-        Tag(role.MapPost("/", (CreateRoleRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPost("/", (CreateRoleRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.CreateAsync(new CreateRole(body.Code, body.Name, body.Description, body.CopyFromRoleId, body.CopyFromBaseline), ct), created: "/api/iam/roles/")), "create", roles, manage);
-        Tag(role.MapPut("/{id:guid}", (Guid id, RenameRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPut("/{id:guid}", (Guid id, RenameRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.RenameAsync(id, body.Name, body.Description, body.RowVersion, ct))), "record_action", roles, manage);
-        Tag(role.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IRoleService s, CancellationToken ct) =>
             Answer(s.ArchiveAsync(id, body.Reason, ct))), "record_action", roles, manage);
-        Tag(role.MapPut("/{id:guid}/permissions", (Guid id, SetPermissionsRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPut("/{id:guid}/permissions", (Guid id, SetPermissionsRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.SetPermissionsAsync(id, body.Permissions, body.Reason, ct))), "record_action", roles, manage);
-        Tag(role.MapPut("/{id:guid}/data-scopes", (Guid id, SetScopesRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPut("/{id:guid}/data-scopes", (Guid id, SetScopesRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.SetDataScopesAsync(id, body.Scopes, body.Reason, ct))), "record_action", roles, manage);
-        Tag(role.MapPut("/{id:guid}/field-policies", (Guid id, SetFieldsRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPut("/{id:guid}/field-policies", (Guid id, SetFieldsRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.SetFieldPoliciesAsync(id, body.Fields, body.Reason, ct))), "record_action", roles, manage);
         Tag(role.MapGet("/{id:guid}/summary", async (Guid id, IRoleService s, IPermissionChecker p, CancellationToken ct) =>
             !await p.HasPermissionAsync("iam.roles.read", ct).ConfigureAwait(false) ? ForbiddenResult()
@@ -97,17 +97,17 @@ public static class AccessEndpoints
         const string groups = "iam.user_groups";
         const string manageGroups = AccessControlPermissions.ManageGroups;
         var group = app.MapGroup("/api/iam/user-groups").WithTags(groups);
-        Tag(group.MapPost("/", (CreateGroupRequest body, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPost("/", (CreateGroupRequest body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.CreateGroupAsync(body.Code, body.Name, ct), created: "/api/iam/user-groups/")), "create", groups, manageGroups);
-        Tag(group.MapPut("/{id:guid}", (Guid id, RenameRequest body, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPut("/{id:guid}", (Guid id, RenameRequest body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.RenameGroupAsync(id, body.Name, body.RowVersion, ct))), "record_action", groups, manageGroups);
         Tag(group.MapGet("/{id:guid}/uses", (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
             DependencyAnswers.UsesAsync(DependencyKinds.UserGroup, "iam.user_groups.read", id, s, p, ct)), "record_action", groups, "iam.user_groups.read"); // S1.74d2 (FR-ADM-NAV-06)
-        Tag(group.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.ArchiveGroupAsync(id, body.Reason, ct))), "record_action", groups, manageGroups);
-        Tag(group.MapPost("/{id:guid}/members", (Guid id, MemberRequest body, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPost("/{id:guid}/members", (Guid id, MemberRequest body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.AddMemberAsync(id, body.UserId, ct))), "record_action", groups, manageGroups);
-        Tag(group.MapPost("/{id:guid}/members/{userId:guid}/remove", (Guid id, Guid userId, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPost("/{id:guid}/members/{userId:guid}/remove", (Guid id, Guid userId, IAssignmentService s, CancellationToken ct) =>
             Answer(s.RemoveMemberAsync(id, userId, ct))), "record_action", groups, manageGroups);
         Tag(group.MapPost("/{id:guid}/roles", (Guid id, GroupAssignRequest body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.AssignGroupAsync(id, body.RoleId, body.CompanyId, body.ValidFrom, body.ValidTo, body.Reason, ct))), "record_action", groups, manageGroups);
@@ -129,7 +129,7 @@ public static class AccessEndpoints
                 : ForbiddenResult()), "catalog", requests, AccessControlPermissions.ApproveChanges);
 
         // Data scopes are created here only; the generated create and update are closed (review S1.06 finding 2, CR-025).
-        Tag(app.MapPost("/api/iam/data-scopes", (CreateScopeRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(app.MapPost("/api/iam/data-scopes", (CreateScopeRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.CreateDataScopeAsync(body.Code, body.Name, body.Kind, body.Definition, ct), created: "/api/iam/data-scopes/")).WithTags("iam.data_scopes"), "create", "iam.data_scopes", manage);
 
         // Identity and access settings (iam.*): recorded, and switching off maker-checker or privileged MFA can need a
@@ -147,6 +147,9 @@ public static class AccessEndpoints
 
     /// <summary>The generated read permission of iam.maker_checker_requests (own requests by data scope).</summary>
     private const string MakerCheckerRead = "iam.maker_checker_requests.read";
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, resource, permission));

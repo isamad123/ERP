@@ -522,7 +522,9 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
 
     public string ApprovePermission => PackPermissions.Approve;
 
-    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
+    // It belongs to the whole customer, so only an approver for all companies sees or decides it (S1.94, R-2860).
+    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        services.GetRequiredService<ICallerAccess>().CoversCompanyAsync(ApprovePermission, null, cancellationToken).AsTask();
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
         RunAsync(change, transaction, apply: false, cancellationToken);

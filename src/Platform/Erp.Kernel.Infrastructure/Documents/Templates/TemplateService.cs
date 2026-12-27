@@ -302,6 +302,12 @@ public sealed partial class TemplateService(
             throw new DocumentException(TemplateErrors.NotFound, 404); // a company's own template is not used for another company's record
         }
 
+        // A person who asks for a document needs the right for the record's company; a module's own step was judged by the module (R-2605).
+        if (asked && !await access.CoversCompanyAsync(TemplatePermissions.GeneratedCreate, data.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DocumentException(TemplateErrors.NotFound, 404);
+        }
+
         if (version.OutputFormat == TemplateFormats.Xlsx)
         {
             throw new DocumentException(TemplateErrors.FormatNotSupported);
@@ -309,7 +315,9 @@ public sealed partial class TemplateService(
 
         var used = TemplateSandbox.UsedFields(version.Body, provider.Fields);
         var usesSalary = used.Any(f => f.FieldClass == TemplateFieldClasses.Salary);
-        if (usesSalary && !await permissions.HasPermissionAsync(TemplatePermissions.GenerateSalary, cancellationToken).ConfigureAwait(false))
+        if (usesSalary && !(asked
+            ? await access.CoversCompanyAsync(TemplatePermissions.GenerateSalary, data.CompanyId, cancellationToken).ConfigureAwait(false)
+            : await permissions.HasPermissionAsync(TemplatePermissions.GenerateSalary, cancellationToken).ConfigureAwait(false)))
         {
             throw new DocumentException(DocumentErrors.Forbidden, 403);
         }

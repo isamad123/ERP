@@ -130,6 +130,9 @@ public sealed class AccessDeniedException : Exception
 {
     public const string OutOfScope = "errors.access.out_of_scope";
 
+    /// <summary>The change is about the whole customer and the caller's right covers some companies only (S1.94, R-2860).</summary>
+    public const string AllCompanies = "errors.access.all_companies";
+
     public AccessDeniedException()
         : this(OutOfScope)
     {

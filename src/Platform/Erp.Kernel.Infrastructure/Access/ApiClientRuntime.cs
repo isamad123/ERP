@@ -259,8 +259,13 @@ public abstract class ApiClientHeldHandler(IServiceProvider services, string kin
 
     public string ApprovePermission => AccessControlPermissions.ApproveChanges;
 
-    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
-        services.GetRequiredService<IPermissionChecker>().HasPermissionAsync(ApiClientPermissions.Manage, cancellationToken).AsTask();
+    // An API client belongs to the whole customer, so only an approver for all companies sees or decides it (S1.94, R-2860).
+    public async Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        var caller = services.GetRequiredService<ICallerAccess>();
+        return await caller.CoversCompanyAsync(ApiClientPermissions.Manage, null, cancellationToken).ConfigureAwait(false)
+            && await caller.CoversCompanyAsync(ApprovePermission, null, cancellationToken).ConfigureAwait(false);
+    }
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {

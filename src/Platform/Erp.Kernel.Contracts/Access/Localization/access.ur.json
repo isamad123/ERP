@@ -1,4 +1,5 @@
 {
+  "errors.access.all_companies": "یہ پورے ادارے سے متعلق ہے۔ اسے تبدیل کرنے کے لیے آپ کے پاس تمام کمپنیوں کے لیے کردار ہونا ضروری ہے۔",
   "errors.access.cannot_grant_unheld": "آپ ایسی رسائی نہیں دے سکتے جو آپ کے پاس خود نہ ہو۔",
   "errors.access.company_not_covered": "آپ کو اس کمپنی کے لیے کردار دینے کی اجازت نہیں ہے۔",
   "errors.access.field_not_editable": "آپ کو یہ خانہ تبدیل کرنے کی اجازت نہیں ہے۔",

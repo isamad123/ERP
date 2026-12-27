@@ -4,8 +4,10 @@
 // </auto-generated>
 #nullable enable
 
+using global::Microsoft.AspNetCore.Builder;
 using global::Microsoft.AspNetCore.Http;
 using global::Microsoft.AspNetCore.Routing;
+using global::Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Hrm.Api.Generated;
 
@@ -168,6 +170,22 @@ public static class HrmGeneratedEndpoints
 /// <summary>Permission check, error mapping and JSON helpers shared by the generated endpoints. Titles are localization keys.</summary>
 internal static class GeneratedEndpointSupport
 {
+    /// <summary>
+    /// A write of something that belongs to the whole customer (S1.94, R-2860): whoever holds the permission for some companies only is refused. Without the permission the endpoint's own
+    /// check answers as before.
+    /// </summary>
+    public static global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder ForAllCompanies(this global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint, string permission)
+    {
+        return endpoint.WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.CustomerWideMetadata(permission)).AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            return await http.RequestServices.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IPermissionChecker>().HasPermissionAsync(permission, http.RequestAborted).ConfigureAwait(false)
+                && !await http.RequestServices.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.ICallerAccess>().CoversCompanyAsync(permission, null, http.RequestAborted).ConfigureAwait(false)
+                ? TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: global::Erp.BuildingBlocks.Application.Security.AccessDeniedException.AllCompanies)
+                : await next(context).ConfigureAwait(false);
+        });
+    }
+
     public static async global::System.Threading.Tasks.Task<IResult> RunAsync(global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, string permission, global::System.Func<global::System.Threading.Tasks.Task<IResult>> action, global::System.Threading.CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false))
