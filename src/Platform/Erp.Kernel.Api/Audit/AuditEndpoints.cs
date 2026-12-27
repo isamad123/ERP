@@ -49,18 +49,18 @@ public static class AuditEndpoints
             .WithMetadata(new DeviceGateMetadata(PayFunction)).AddEndpointFilter(HistoryOfPayAsync),
             "record", "aud.change_log", AuditPermissions.ViewHistory);
 
-        Tag(aud.MapGet("/access-log", (
+        Wide(aud.MapGet("/access-log", (
                 [FromQuery] Guid? userId, [FromQuery] string? entityType, [FromQuery] Guid? entityId, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to,
                 [FromQuery] string? cursor, [FromQuery] int? limit, IAuditQueryService s, ICallerAccess p, CancellationToken ct) =>
             RunForAllCompaniesAsync(p, AuditPermissions.ViewAccessLog, async () =>
                 Results.Ok(await s.AccessLogAsync(new AccessLogQuery(userId, entityType, entityId, from, to, cursor, limit ?? AuditLimits.DefaultPage), ct).ConfigureAwait(false)), ct)),
             "query", "aud.access_log", AuditPermissions.ViewAccessLog);
 
-        Tag(aud.MapGet("/security-events", (
+        Wide(aud.MapGet("/security-events", (
                 [FromQuery] string? eventType, [FromQuery] string? severity, [FromQuery] string? actor, [FromQuery] string? subject,
                 [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? cursor, [FromQuery] int? limit,
-                IAuditQueryService s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, AuditPermissions.ViewSecurityEvents, async () =>
+                IAuditQueryService s, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.ViewSecurityEvents, async () =>
                 severity is not null && !SeverityValues.Contains(severity) ? Invalid("errors.audit.filter_invalid")
                     : Results.Ok(await s.SecurityEventsAsync(new SecurityEventQuery(eventType, severity, actor, subject, from, to, cursor, limit ?? AuditLimits.DefaultPage), ct).ConfigureAwait(false)), ct)),
             "query", "aud.security_events", AuditPermissions.ViewSecurityEvents);
@@ -87,17 +87,17 @@ public static class AuditEndpoints
             }, ct)).WithMetadata(new AllowedWhenLockedMetadata(), new DeviceGateMetadata(PayFunction)).AddEndpointFilter((context, next) => ChangesOfPayAsync(context, next, AuditPermissions.Export)), // the export the specification allows when locked (slice S1.09 ruling Q5)
             "query", "aud.change_log", AuditPermissions.Export);
 
-        Tag(aud.MapPost("/verify", (VerifyRequest body, IAuditVerifier v, ICallerAccess p, CancellationToken ct) =>
+        Wide(aud.MapPost("/verify", (VerifyRequest body, IAuditVerifier v, ICallerAccess p, CancellationToken ct) =>
             RunForAllCompaniesAsync(p, AuditPermissions.Verify, async () =>
                 body.From is null || body.To is null ? Invalid("errors.audit.range_invalid")
                     : Results.Ok(await v.VerifyAsync(body.From.Value, body.To.Value, ct).ConfigureAwait(false)), ct)),
             "verify", "aud.change_log", AuditPermissions.Verify);
 
         // S1.74a (FR-KRN-AUD-05, R-1268): the archived months and a repeatable verification of one archive file.
-        Tag(aud.MapGet("/archives", (IAuditArchives a, ICallerAccess p, CancellationToken ct) =>
+        Wide(aud.MapGet("/archives", (IAuditArchives a, ICallerAccess p, CancellationToken ct) =>
             RunForAllCompaniesAsync(p, AuditPermissions.Verify, async () => Results.Ok(await a.ListAsync(ct).ConfigureAwait(false)), ct)),
             "query", "aud.archives", AuditPermissions.Verify);
-        Tag(aud.MapPost("/archives/{id:guid}/verify", (Guid id, IAuditArchives a, ICallerAccess p, CancellationToken ct) =>
+        Wide(aud.MapPost("/archives/{id:guid}/verify", (Guid id, IAuditArchives a, ICallerAccess p, CancellationToken ct) =>
             RunForAllCompaniesAsync(p, AuditPermissions.Verify, async () =>
             {
                 try
@@ -119,7 +119,7 @@ public static class AuditEndpoints
     private static async Task<IResult> RunAsync(IPermissionChecker permissions, string permission, Func<Task<IResult>> action, CancellationToken cancellationToken) =>
         await AnswerAsync(await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false), action).ConfigureAwait(false);
 
-    /// <summary>What belongs to the whole customer (the access log, the seals of the history and its archives): the right is asked for all companies (S1.98).</summary>
+    /// <summary>What belongs to the whole customer (the access log, the security events, the seals of the history and its archives): the right is asked for all companies (S1.98).</summary>
     private static async Task<IResult> RunForAllCompaniesAsync(ICallerAccess caller, string permission, Func<Task<IResult>> action, CancellationToken cancellationToken) =>
         await AnswerAsync(await caller.CoversCompanyAsync(permission, null, cancellationToken).ConfigureAwait(false), action).ConfigureAwait(false);
 
@@ -186,6 +186,10 @@ public static class AuditEndpoints
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AuditEndpointMetadata(kind, resource, permission));
+
+    /// <summary>An endpoint about the whole customer (<see cref="RunForAllCompaniesAsync"/>): the mark lets the session leave the right out for whoever holds it for some companies only (S1.94, R-2861).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
+        Tag(endpoint.WithMetadata(new CustomerWideMetadata(permission)), kind, resource, permission);
 
     private static IResult Invalid(string error) => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: error);
 

@@ -17,7 +17,6 @@ internal static partial class RightsOfHolders
     {
         ["POST /api/doc/print-agent/jobs/claim"] = Agent,
         ["POST /api/doc/print-agent/jobs/{id:guid}/result"] = Agent,
-        ["GET /api/aud/security-events"] = NoCompany,
         ["GET /api/cfg/custom-field-entities"] = NoCompany,
         ["GET /api/cfg/custom-fields"] = NoCompany,
         ["GET /api/cfg/custom-fields/{id:guid}/uses"] = NoCompany,
