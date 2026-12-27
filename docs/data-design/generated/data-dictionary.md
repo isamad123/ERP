@@ -2,12 +2,12 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 405 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 406 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
-| customer | cfg | 25 |
+| customer | cfg | 26 |
 | customer | doc | 9 |
 | customer | hrm | 261 |
 | customer | iam | 32 |
@@ -469,6 +469,32 @@ Constraints:
 Indexes:
 
 - `ix_form_drafts_expires_at` CREATE INDEX ix_form_drafts_expires_at ON cfg.form_drafts USING btree (expires_at)
+
+### cfg.home_layouts
+
+The home page set-up of a role: tiles, phone cards, quick links, welcome text and starting language; the role highest in the order wins (FR-HRM-SSP-06). Requirements: HRM-SSP-06, HRM-SSP-11. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| role_id | uuid | no |  | fk iam.roles; the role whose holders see this set-up |
+| position | integer | no |  | place in the administrator's order of roles; the lowest held one decides |
+| tiles | jsonb | no |  | web tiles in order: [{id, shown}]; at most 50 |
+| cards | jsonb | no |  | phone cards in order: [{id, shown}]; at most 50 |
+| links | jsonb | no |  | quick links: menu screen ids, at most 8; never an address |
+| welcome | jsonb | yes |  | {en, ur} plain text, at most 500 characters each |
+| language | character(2) | yes |  | en or ur; the language a person of the role starts with at their first sign-in |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_home_layouts_role_id` FOREIGN KEY (role_id) REFERENCES iam.roles(id)
+- `pk_home_layouts` PRIMARY KEY (id)
+- `uq_home_layouts_role_id` UNIQUE (role_id)
 
 ### cfg.inbox_messages
 
