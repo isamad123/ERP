@@ -921,6 +921,9 @@ internal sealed class CompanyFundExportReader(IServiceProvider services, bool wo
 
     public string ReadPermission => workers ? CompanyFundPermissions.WorkersRead : CompanyFundPermissions.Read;
 
+    /// <summary>The worker list states wages and shares; the payable report is the company's (R-2626).</summary>
+    public bool HoldsPay => workers;
+
     /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
     public bool LimitsToCompany => !workers;
 

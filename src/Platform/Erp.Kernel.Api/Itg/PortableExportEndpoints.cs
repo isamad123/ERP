@@ -2,6 +2,7 @@ using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Api.Access;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Itg;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -46,7 +47,7 @@ public static class PortableExportEndpoints
         {
             var file = await s.DownloadAsync(id, part, ct).ConfigureAwait(false);
             return Results.File(file.Content, "application/zip", file.FileName);
-        })), "record_action");
+        })).WithMetadata(new DeviceGateMetadata(MobileCodes.PayFunction)), "record_action"); // R-2626
         return app;
     }
 

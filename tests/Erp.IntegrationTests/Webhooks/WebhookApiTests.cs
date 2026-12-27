@@ -102,6 +102,15 @@ public sealed class WebhookApiTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, test.Status);
         var delivery = test.Json.GetProperty("id").GetGuid();
         Assert.Equal("webhook.test", test.Text("eventCode"));
+        // R-2625: the copy of the event's values is sent to the receiver and answered by no generated list or record.
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        foreach (var path in new[] { "/api/itg/webhook-deliveries", $"/api/itg/webhook-deliveries/{delivery}" })
+        {
+            var read = await _h.GetAsync(admin, path, Ct);
+            Assert.True(read.Status == HttpStatusCode.OK, read.Body);
+            Assert.DoesNotContain("payload", read.Body, StringComparison.OrdinalIgnoreCase);
+        }
+
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(manager, $"{Base}/deliveries/{delivery}/replay", null, Ct)).Status);
         await _h.ExecAsync("update itg.webhook_deliveries set status = 'dead', next_attempt_at = null where id = $1", Ct, delivery);
         var replay = await _h.PostAsync(manager, $"{Base}/deliveries/{delivery}/replay", null, Ct);

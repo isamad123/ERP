@@ -10,7 +10,7 @@ import { COMPANY, json, shell, show } from './access-test-support';
 const exchange = (extra: Partial<FileExchange> = {}): FileExchange => ({
   id: 'x1', name: 'Employees from the old system', companyId: COMPANY, direction: 'inbound', transport: 'folder', connectorId: null, folder: 'hr/in', ownerId: 'u9', ownerName: 'Sara Khan', filePattern: '*.csv', templateId: 't1', autoCommit: false,
   fileName: null, source: null, format: null, definition: null, frequency: 'daily', runTime: '06:30', timeZone: 'Asia/Karachi', weekday: null, monthDay: null, status: 'active', pausedReason: null, consecutiveFailures: 0,
-  nextRunAt: '2026-12-27T01:30:00Z', lastRunAt: null, rowVersion: 4, content: 'import', allCompanies: false, templateName: { en: 'Staff list' }, ...extra,
+  nextRunAt: '2026-12-27T01:30:00Z', lastRunAt: null, rowVersion: 4, content: 'import', allCompanies: false, templateName: { en: 'Staff list' }, lastErrorKey: null, ...extra,
 });
 const run = (extra: Partial<ExchangeRun> = {}): ExchangeRun => ({ id: 'r1', dueAt: '2026-12-26T01:30:00Z', status: 'done', fileName: 'staff.csv', sizeBytes: 2048, archived: true, importBatchId: 'b1', errorKey: null, finishedAt: null, ...extra });
 const template = { id: 't1', code: 'staff', name: { en: 'Staff list' }, entityType: 'hrm.employees', format: 'csv', mode: 'create', isDefault: false, version: 1, isActive: true, rowVersion: 1, mapping: { delimiter: ',', sheet: null, headerRow: 1, columns: [] } };
@@ -233,6 +233,12 @@ describe('FR-ADM-INT-05 the file exchange manager', () => {
     open([exchange({ ownerId: 'u-me' })]);
     await user.click(await screen.findByRole('button', { name: 'Change' }));
     expect(within(await screen.findByRole('dialog')).queryByText(/Until now it runs/)).toBeNull();
+  });
+
+  it('R2 (R-2576): says on the card why the last run failed, before the exchange is paused', async () => {
+    open([exchange({ consecutiveFailures: 1, lastErrorKey: 'errors.file_exchange.kept_in' })]);
+    expect(await screen.findByText('The last run failed')).toBeTruthy();
+    expect(screen.getByText(/never leaves by itself/)).toBeTruthy();
   });
 
   it('L3: says that somebody else changed it, not to try again', async () => {

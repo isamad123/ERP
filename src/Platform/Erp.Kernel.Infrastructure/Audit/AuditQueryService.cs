@@ -315,6 +315,7 @@ public sealed class AuditQueryService(
             withheld[type] = await RefusedRecordsAsync(type, [.. rows.Where(r => r.EntityType == type).Select(r => r.EntityId).Distinct()], cancellationToken).ConfigureAwait(false);
         }
 
+        var tables = services.GetService<AuditCatalog>();
         foreach (var row in rows)
         {
             var resource = resources.Find(row.EntityType);
@@ -341,7 +342,8 @@ public sealed class AuditQueryService(
                 var known = resource?.Fields.Find(field);
                 // A classed value whose field security cannot be decided here (a table without its own API, or a field the
                 // catalogue does not know) stays hidden (review S1.07 finding 4); unclassed values of such entries are shown.
-                if (withheld[row.EntityType].Contains(row.EntityId))
+                // What only a view of its own may show (api_withheld, R-2625) is not shown here either; the log itself keeps it.
+                if (withheld[row.EntityType].Contains(row.EntityId) || tables?.Find(row.EntityType)?.Withheld?.Contains(field) == true)
                 {
                     changes.Add(new JsonObject { ["field"] = field, ["hidden"] = true });
                     continue;

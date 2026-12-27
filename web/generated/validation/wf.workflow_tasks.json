@@ -51,10 +51,6 @@
       "format": "date-time",
       "nullable": true
     },
-    "comment": {
-      "type": "string",
-      "nullable": true
-    },
     "infoRequestedAt": {
       "type": "string",
       "format": "date-time",

@@ -73,6 +73,11 @@ public static class ImportManifest
                 }
             }
 
+            if (!t.ContainsKey("phoneGate"))
+            {
+                throw new InvalidDataException($"{code}: phoneGate is missing. Name the function a phone is asked for before it gets the problem file (pay, an identity number in full), or null.");
+            }
+
             types.Add(new ImportTypeDefinition(
                 code,
                 module,
@@ -89,7 +94,8 @@ public static class ImportManifest
                 Strings(t["uniqueColumns"]),
                 Strings(t["writes"]),
                 Strings(t["rollbackDependents"]),
-                Strings(t["commitReview"])));
+                Strings(t["commitReview"]),
+                t["phoneGate"]?.GetValue<string>()));
         }
 
         return types;

@@ -147,6 +147,8 @@ public sealed class DocumentPrintProbe(IsolationFixture fx, WebApplication app)
             (client, key) = (json.RootElement.GetProperty("id").GetGuid(), json.RootElement.GetProperty("apiKey").GetString()!);
         }
 
+        await ExecAsync(c, "update cfg.setting_values set value = 'true'::jsonb where setting_key = 'iam.maker_checker.sensitive_roles' and layer = 'tenant' and scope_id is null", ct); // the other probes' changes wait for a second person again
+
         var (template, version, file, document, printer, queued, taken) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         var company = await ScalarAsync(c, "select id from org.companies where not is_deleted order by created_at limit 1", ct);
         await ExecAsync(c, "insert into doc.templates (id, code, name_i18n, kind, entity_type, language, source, is_active, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Probe\"}', 'form', 'probe.records', 'en', 'tenant', true, now(), $3, now(), $3)", ct, template, "probe_t_" + name, system);

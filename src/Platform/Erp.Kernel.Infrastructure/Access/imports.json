@@ -4,6 +4,7 @@
   "types": [
     {
       "code": "users",
+      "phoneGate": null,
       "table": "iam.users",
       "name": {
         "en": "Users",
@@ -114,6 +115,7 @@
     },
     {
       "code": "org_units",
+      "phoneGate": null,
       "table": "org.org_units",
       "name": {
         "en": "Organization units",
@@ -228,6 +230,7 @@
     },
     {
       "code": "holidays",
+      "phoneGate": null,
       "table": "ref.holidays",
       "name": {
         "en": "Holidays",
@@ -319,6 +322,7 @@
     },
     {
       "code": "locations",
+      "phoneGate": null,
       "table": "org.locations",
       "name": {
         "en": "Locations",

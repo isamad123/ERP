@@ -209,18 +209,20 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("You may not read this row.", seen.Text, StringComparison.Ordinal);
         Assert.Equal(1L, await LoggedAsync(colleague));
 
-        // Payroll of another company only: a file of this company is not found (R-2672); in a file of their own company the row of this company's employee stays hidden.
-        var elsewhere = await _rig.Docs.UserAsync(Ct, "tenant_admin");
+        // Payroll of another company only: a file of this company is not found (R-2672); in a file of their own company the row of this company's employee is hidden.
         var companyB = (await _rig.UnitSetupAsync(Ct)).CompanyB;
-        await GiveAsync(elsewhere, await _rig.ScalarAsync<Guid>("select id from iam.roles where code = 'payroll_manager'", Ct), companyB);
+        var manager = await _rig.ScalarAsync<Guid>("select id from iam.roles where code = 'payroll_manager'", Ct);
+        var (elsewhere, sender) = (await _rig.Docs.UserAsync(Ct, "tenant_admin"), await _rig.Docs.UserAsync(Ct, "tenant_admin"));
+        await GiveAsync(elsewhere, manager, companyB);
+        await GiveAsync(sender, manager, companyB);
         Assert.Equal(HttpStatusCode.NotFound, (await _rig.GetAsync(path, Ct, elsewhere)).Status);
-        var companyA = await _rig.ScalarAsync<Guid>("select company_id from itg.import_batches where id = $1", Ct, id);
-        await _rig.ExecAsync("update itg.import_batches set company_id = $2 where id = $1", Ct, id, companyB);
-        var hidden = await _rig.GetAsync(path, Ct, elsewhere);
-        await _rig.ExecAsync("update itg.import_batches set company_id = $2 where id = $1", Ct, id, companyA);
+        var (theirs, _) = await _rig.UploadAndValidateAsync("hrm.pay_inputs", Csv, File(Row(_asha, _basic, "987654.32"), Row("E-NOBODY", amount: "111222.33")), Ct, sender);
+        Assert.Equal(companyB, await _rig.ScalarAsync<Guid>("select company_id from itg.import_batches where id = $1", Ct, theirs));
+        var hidden = await _rig.GetAsync($"/api/itg/imports/batches/{theirs}/errors.csv", Ct, elsewhere);
         Assert.Equal(HttpStatusCode.OK, hidden.Status);
+        Assert.Contains("You may not read this row.", hidden.Text, StringComparison.Ordinal);
         Assert.DoesNotMatch("987654|111222|" + _asha, hidden.Text);
-        Assert.Equal(0L, await LoggedAsync(elsewhere)); // no value was shown
+        Assert.Equal(0L, await _rig.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.pay_inputs' and action = 'export'", Ct, elsewhere)); // no value was shown
 
         // The permission without the salary class.
         var blind = await _rig.Docs.UserAsync(Ct, "tenant_admin");

@@ -30,6 +30,9 @@ public sealed class SodConflictExportReader(ITenantConnectionProvider tenant, IC
 
     public string ReadPermission => SodPermissions.Read;
 
+    /// <summary>No pay in it (R-2626).</summary>
+    public bool HoldsPay => false;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(ExportColumn, string)>>([.. Columns.Select(c => (c, "visible"))]);
 

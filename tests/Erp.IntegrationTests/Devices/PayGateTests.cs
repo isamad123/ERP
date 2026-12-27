@@ -277,6 +277,32 @@ public sealed class PayGateTests
         Assert.Empty(FilesWithoutGate.Except(open, StringComparer.Ordinal));
     }
 
+    /// <summary>The ways out of the kernel that may carry pay as a file or as before and after values (R-2626). The service asks only when the list, the import type or the table holds such data (<c>DeviceTests</c>).</summary>
+    private static readonly string[] WaysOut =
+    [
+        "GET /api/aud/changes", "GET /api/aud/export", "GET /api/aud/history/{entityType}/{id:guid}", "GET /api/itg/exports/{id:guid}/download", "GET /api/itg/file-exchanges/{id:guid}/runs/{runId:guid}/file",
+        "GET /api/itg/imports/batches/{id:guid}/errors.csv", "GET /api/itg/portable-exports/{id:guid}/parts/{part:int}", "POST /api/itg/exports/",
+    ];
+
+    /// <summary>Files of the same kernel areas that hold no record of a person.</summary>
+    private static readonly string[] EmptyForms = ["GET /api/itg/imports/templates/{id:guid}/file"];
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_MOB_81_R2626_every_way_out_as_a_file_asks_the_gate()
+    {
+        foreach (var key in WaysOut)
+        {
+            Assert.True(EndpointInventory.All.SingleOrDefault(e => e.Key == key)?.DeviceGate == Erp.Kernel.Contracts.Identity.MobileCodes.PayFunction, key + " is not there or does not ask the phone gate");
+        }
+
+        // A new address of these areas that hands out a file is asked too, or stands on the list of empty forms.
+        string[] ends = ["/file", "/download", ".csv", ".xlsx", ".zip", "/parts/{part:int}", "/export", "/content"];
+        var files = EndpointInventory.All.Where(e => (e.Pattern.StartsWith("/api/itg/", StringComparison.Ordinal) || e.Pattern.StartsWith("/api/aud/", StringComparison.Ordinal)) && ends.Any(x => e.Pattern.EndsWith(x, StringComparison.Ordinal))).ToList();
+        Assert.True(files.Count >= 6, $"only {files.Count} such addresses were found");
+        Assert.Equal(EmptyForms, files.Where(e => e.DeviceGate is null).Select(e => e.Key).Order(StringComparer.Ordinal));
+    }
+
     private static bool Matches(string pattern, string permission)
     {
         var star = pattern.IndexOf('*', StringComparison.Ordinal);
