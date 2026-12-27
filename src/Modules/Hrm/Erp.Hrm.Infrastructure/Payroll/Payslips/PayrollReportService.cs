@@ -409,6 +409,9 @@ internal sealed class PayrollReportExportReader(IServiceProvider services, strin
 
     public string ReadPermission => PayslipPermissions.ReportsRead;
 
+    /// <summary>Pay of people (R-2626).</summary>
+    public bool HoldsPay => true;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(ExportColumn, string)>>([.. (PayrollReportRules.ColumnsOf(reportCode) ?? []).Select(c => (new ExportColumn(c.Key, c.JsonName, c.FieldClass, false), "visible"))]);
 

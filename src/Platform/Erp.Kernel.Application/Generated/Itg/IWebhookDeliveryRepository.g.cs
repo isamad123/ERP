@@ -44,7 +44,6 @@ public static class WebhookDeliveryAccess
         new("endpoint_id", "EndpointId", null),
         new("event_id", "EventId", null),
         new("event_code", "EventCode", null),
-        new("payload", "Payload", null),
         new("attempts", "Attempts", null),
         new("next_attempt_at", "NextAttemptAt", null),
         new("last_http_status", "LastHttpStatus", null),

@@ -107,7 +107,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.ReportSchedule), "itg.report_schedules", true, null, "id", "company_id", null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.UploadSession), "itg.upload_sessions", false, "machinery: transfer state; the file it makes is audited by the attachment service (S1.61b)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.WebhookAttempt), "itg.webhook_attempts", false, "machinery: append-only attempt log of a delivery (S1.74b2)", "id", null, null, null, null),
-        new(typeof(global::Erp.Kernel.Domain.Generated.Itg.WebhookDelivery), "itg.webhook_deliveries", false, "machinery: the delivery log; the endpoint's own changes are audited on itg.webhook_endpoints (S1.74b2)", "id", null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Itg.WebhookDelivery), "itg.webhook_deliveries", false, "machinery: the delivery log; the endpoint's own changes are audited on itg.webhook_endpoints (S1.74b2)", "id", null, null, null, null, Withheld: ["payload"]),
         new(typeof(global::Erp.Kernel.Domain.Generated.Itg.WebhookEndpoint), "itg.webhook_endpoints", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Job.Definition), "job.definitions", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Job.InboxMessage), "job.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
@@ -120,7 +120,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Meta.SchemaHistory), "meta.schema_history", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ntf.InAppItem), "ntf.in_app_items", false, "a person's own notification item: created by the notification consumer, only its read state changes; delivery results of audited events go to the audit log (S1.11b1)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ntf.InboxMessage), "ntf.inbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "message_id", null, null, null, null),
-        new(typeof(global::Erp.Kernel.Domain.Generated.Ntf.OutboundMessage), "ntf.outbound_messages", false, "machinery: delivery queue; the delivery results of events marked audited are written to the change log by the sender job (HRM-NTF-16, S1.11b2)", "id", "company_id", null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Ntf.OutboundMessage), "ntf.outbound_messages", false, "machinery: delivery queue; the delivery results of events marked audited are written to the change log by the sender job (HRM-NTF-16, S1.11b2)", "id", "company_id", null, null, null, Withheld: ["payload"]),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ntf.OutboxMessage), "ntf.outbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ntf.Preference), "ntf.preferences", true, null, "user_id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Ntf.PushToken), "ntf.push_tokens", false, "machinery: a sealed provider token; registration and ending are security events of the push token service (S1.61b, FR-HRM-MSEC-13)", "id", null, null, null, null),
@@ -154,7 +154,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowDefinition), "wf.workflow_definitions", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowHistory), "wf.workflow_history", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", null, null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["details"] = "personal" }),
         new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowInstance), "wf.workflow_instances", true, null, "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["context"] = "personal" }),
-        new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowTask), "wf.workflow_tasks", true, null, "id", null, null, null, null),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowTask), "wf.workflow_tasks", true, null, "id", null, null, null, null, Withheld: ["comment"]),
         new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowVersion), "wf.workflow_versions", true, null, "id", null, null, null, null),
     ];
 }

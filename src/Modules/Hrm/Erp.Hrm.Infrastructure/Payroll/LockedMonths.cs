@@ -66,7 +66,10 @@ internal static class LockedMonths
                                              where monthRunIds.Contains(r.Id)
                                              select new { r.Id, p.StartDate, p.EndDate }).ToDictionaryAsync(x => x.Id, x => (x.StartDate, x.EndDate), ct).ConfigureAwait(false);
 
-    /// <summary>The months of the people named, oldest first. Three spans that overlap in pairs have a day in common.</summary>
+    /// <summary>
+    /// The months of the people named, oldest first. Three spans that overlap in pairs have a day in common. A month whose days in the group another run paid, also one of another pay group, is paid: named, it would be paid
+    /// twice (R-2634).
+    /// </summary>
     private static async Task<List<Month>> UnpaidAsync(HrmDbContext db, Guid[] employmentIds, bool salaried, CancellationToken ct) =>
         await db.Database.SqlQuery<Month>($"""
             select distinct a.employment_id as "EmploymentId", r.id as "RunId", p.start_date as "Start", p.end_date as "End"
@@ -79,6 +82,10 @@ internal static class LockedMonths
                     and (a.valid_to is null or c.valid_from < a.valid_to) and (c.valid_to is null or c.valid_to > a.valid_from)))
               and not exists (select 1 from hrm.pay_results x join hrm.pay_runs paid on paid.id = x.pay_run_id
                     where x.employment_id = a.employment_id and paid.pay_period_id = p.id and paid.status = any({Final}) and paid.kind = any({WholeMonth}))
+              and not coalesce((select range_agg(daterange(m.period_start, m.period_end, '[]')) from hrm.pay_run_employees m join hrm.pay_runs other on other.id = m.pay_run_id
+                    where m.employment_id = a.employment_id and m.status <> 'excluded' and other.status = any({Final}) and other.kind = any({WholeMonth})
+                      and exists (select 1 from hrm.pay_results x where x.pay_run_id = m.pay_run_id and x.employment_id = m.employment_id))
+                  @> daterange(greatest(a.valid_from, p.start_date), least(a.valid_to, p.end_date + 1), '[)'), false)
             order by p.end_date
             """).ToListAsync(ct).ConfigureAwait(false);
 }

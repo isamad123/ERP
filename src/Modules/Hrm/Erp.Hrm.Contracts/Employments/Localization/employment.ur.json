@@ -171,6 +171,7 @@
   "errors.hrm.bulk.item_no_assignment": "مؤثر تاریخ پر اس شخص کی ملازمتی تفصیلات نہیں۔",
   "errors.hrm.bulk.item_waiting_approval": "تبدیلی درج ہو گئی مگر اپنی منظوری کی منتظر ہے۔",
   "errors.hrm.bulk.changed_since": "اس اجتماعی تبدیلی کے بعد خانہ دوبارہ بدلا گیا، اس لیے اسے چھوڑ دیا گیا۔",
+  "errors.hrm.bulk.changed_since_draft": "یہ تبدیلی تیار ہونے کے بعد قدر بدل دی گئی، اس لیے اسے چھوڑ دیا گیا۔ اگر اب بھی ضرورت ہو تو نئی تبدیلی تیار کریں۔",
   "errors.hrm.bulk.no_old_value": "واپس جانے کے لیے کوئی پچھلی قدر نہیں۔",
   "errors.hrm.bulk.rollback_before_effective": "واپسی اجتماعی تبدیلی کی مؤثر تاریخ سے پہلے شروع نہیں ہو سکتی۔",
   "errors.hrm.bulk.not_found": "اجتماعی تبدیلی نہیں ملی۔",

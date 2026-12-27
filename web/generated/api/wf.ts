@@ -122,7 +122,6 @@ export interface WorkflowTask
     escalatedAt: string | null;
     actedBy: string | null;
     actedAt: string | null;
-    comment: string | null;
     infoRequestedAt: string | null;
     infoRequestedBy: string | null;
     claimedAt: string | null;

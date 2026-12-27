@@ -375,6 +375,119 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public async Task FR_HRM_MSEC_09_MOB_81_R2626_what_leaves_as_a_file_asks_a_phone_what_the_page_with_the_same_values_asks()
+    {
+        var restore = await SettingAsync("iam.device.new_device", "\"approval\"");
+        try
+        {
+            var (user, name) = await PersonAsync();
+            var signIn = await MobileSignInAsync(name, NewInstall());
+            var phone = signIn.Text("accessToken")!;
+            var browser = (await h.SignInAsync(C, name, IdentityHarness.Password, Ct)).Text("accessToken")!;
+            var company = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into org.companies (id, code, name_i18n, legal_name, country_code, base_currency_code, default_language, cost_center_model, status, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, '{"en":"Phone files"}', 'Phone files', 'PK', 'PKR', 'en', 'none', 'active', now(), $3, now(), $3)
+                """, company, "PF" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), BaselineSeed.SystemUserId);
+
+            // Finished exports of the person: one of a table with a salary field (although only its code was chosen), one without pay.
+            async Task<Guid> ExportAsync(string source)
+            {
+                var id = Guid.CreateVersion7();
+                await ExecAsync("""
+                    insert into itg.export_jobs (id, company_id, entity_type, filter, format, status, sensitive_classes, finished_at, expires_at, file_name, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, '{"query":{},"columns":[{"field":"code","label":"Code"}]}', 'csv', 'done', '{}', $4, $4 + interval '1 day', 'x.csv', $4, $5, $4, $5)
+                    """, id, company, source, h.Clock.UtcNow, user);
+                return id;
+            }
+
+            var pay = await ExportAsync("hrm.pay_groups");
+            var plain = await ExportAsync("org.branches");
+            var copy = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into itg.portable_exports (id, requested_by, approved_by, request_id, reason, manifest, manifest_sha256, parts, expires_at, finished_at, status, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, $1, 'leaving', '{}', 'x', jsonb_build_array(jsonb_build_object('Name', 'a.zip', 'Size', 1, 'Sha256', 'x', 'FileId', $1::text)), $4 + interval '1 day', $4, 'done', $4, $2, $4, $2)
+                """, copy, user, BaselineSeed.SystemUserId, h.Clock.UtcNow);
+
+            // Uploaded files, through the product: pay inputs, employees (identity numbers) and holidays.
+            async Task<Guid> BatchAsync(string type)
+            {
+                var template = await ScalarAsync<Guid>("select id from itg.import_templates where code = $1", "default." + type);
+                var empty = await h.GetAsync(C, $"/api/itg/imports/templates/{template}/file?format=csv", browser, Ct); // the type's own headings
+                using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(C), browser);
+                using var form = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(empty.Body)), "file", "rows.csv" }, { new StringContent(template.ToString()), "templateId" } };
+                using var response = await client.PostAsync(new Uri("/api/itg/imports/batches", UriKind.Relative), form, Ct);
+                var body = await response.Content.ReadAsStringAsync(Ct);
+                Assert.True(response.StatusCode == HttpStatusCode.Created, body);
+                return System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+            }
+
+            var inputs = await BatchAsync("hrm.pay_inputs");
+            var people = await BatchAsync("hrm.employees");
+            var holidays = await BatchAsync("holidays");
+
+            // Kept copies of a file exchange: one came from the export with pay, one from the pay inputs.
+            var exchange = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into itg.file_exchanges (id, company_id, name, direction, content, transport, folder, owner_user_id, file_name, source, format, definition, frequency, run_time, time_zone, next_run_at, status, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'Kept ' || $1, 'outbound', 'export', 'folder', 'out', $3, 'x', 'org.branches', 'csv', '{"query":{},"columns":["code"]}', 'daily', '06:00', 'Asia/Karachi', now() + interval '1 day', 'paused', now(), $3, now(), $3)
+                """, exchange, company, user);
+            async Task<string> KeptAsync(Guid? export, Guid? batch)
+            {
+                var id = Guid.CreateVersion7();
+                await ExecAsync("""
+                    insert into itg.file_exchange_runs (id, exchange_id, owner_user_id, due_at, file_name, archive_file_id, export_id, import_batch_id, status, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, now(), 'x.csv', (select file_id from itg.import_batches where id = $4), $5, $6, 'done', now(), $3, now(), $3)
+                    """, id, exchange, user, holidays, (object?)export ?? DBNull.Value, (object?)batch ?? DBNull.Value);
+                return $"/api/itg/file-exchanges/{exchange}/runs/{id}/file";
+            }
+
+            string[] asked =
+            [
+                $"/api/itg/exports/{pay}/download", $"/api/itg/portable-exports/{copy}/parts/1", $"/api/itg/imports/batches/{inputs}/errors.csv", $"/api/itg/imports/batches/{people}/errors.csv",
+                await KeptAsync(pay, null), await KeptAsync(null, inputs), "/api/aud/changes", "/api/aud/changes?entityType=hrm.pay_groups", "/api/aud/export",
+            ];
+            string[] free = [$"/api/itg/exports/{plain}/download", $"/api/itg/imports/batches/{holidays}/errors.csv", await KeptAsync(plain, null), await KeptAsync(null, holidays), "/api/aud/changes?entityType=org.branches", $"/api/itg/exports/{pay}"];
+            object Start(string source) => new { source, format = "csv", companyId = company, columns = new[] { new { field = "code", label = "Code" } } };
+
+            async Task AllAsync(string? refusal)
+            {
+                foreach (var path in asked)
+                {
+                    var answer = await h.GetAsync(C, path, phone, Ct);
+                    Assert.True(refusal is null ? answer.Status != HttpStatusCode.Forbidden : answer.Status == HttpStatusCode.Forbidden && answer.Text("title") == refusal, $"{path}: {answer.Status}");
+                    var web = await h.GetAsync(C, path, browser, Ct);
+                    Assert.True(web.Status != HttpStatusCode.Forbidden, $"{path}: {web.Status}"); // a browser is never asked (R-636)
+                }
+
+                foreach (var path in free)
+                {
+                    var answer = await h.GetAsync(C, path, phone, Ct);
+                    Assert.True(answer.Status != HttpStatusCode.Forbidden, $"{path}: {answer.Status}");
+                }
+
+                var before = await ScalarAsync<long>("select count(*) from itg.export_jobs where created_by = $1", user);
+                var start = await h.PostAsync(C, "/api/itg/exports", Start("hrm.pay_groups"), phone, Ct);
+                Assert.True(refusal is null ? start.Status == HttpStatusCode.Accepted : start.Status == HttpStatusCode.Forbidden && start.Text("title") == refusal, start.Body);
+                Assert.Equal(before + (refusal is null ? 1 : 0), await ScalarAsync<long>("select count(*) from itg.export_jobs where created_by = $1", user)); // refused before anything is stored
+                Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync(C, "/api/itg/exports", Start("org.branches"), phone, Ct)).Status);
+                Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync(C, "/api/itg/exports", Start("hrm.pay_groups"), browser, Ct)).Status);
+            }
+
+            await AllAsync("errors.iam.device.not_trusted");
+            Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{DeviceOf(phone)}/trust", new { reason = "known phone" }, h.AdminToken(C), Ct)).Status);
+            await AllAsync("errors.iam.step_up.required");
+            Assert.Equal(HttpStatusCode.OK, (await h.PostAsync(C, "/api/iam/step-up", new { currentPassword = IdentityHarness.Password }, phone, Ct)).Status);
+            await AllAsync(null);
+        }
+        finally
+        {
+            await restore();
+        }
+    }
+
+    [Fact]
     public void FR_HRM_MOB_61_MOB_81_every_reveal_and_payslip_route_asks_the_device_gate()
     {
         // Review S1.61a M1: a later route that reveals a number in full, or serves a payslip, cannot forget the gate (it is found by its endpoint metadata).
@@ -716,6 +829,8 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
 
         // Nothing is due before the reminder days; afterwards one reminder per phone, never twice.
         var admin = await AdminAsync(grantDevices: true);
+        // Phones other tests of this customer revoked and never confirmed are not counted here, whatever ran before.
+        await ExecAsync("update iam.devices set wipe_reminded_at = now() where wipe_requested_at is not null and wipe_confirmed_at is null and wipe_reminded_at is null and id <> all($1)", phones.ToArray());
         Assert.Contains(await RunReminderJobAsync(), l => l.Contains("0 unconfirmed wipe reminder", StringComparison.Ordinal));
         h.Clock.Advance(TimeSpan.FromDays(4));
         var log = await RunReminderJobAsync();
