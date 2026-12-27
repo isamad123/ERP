@@ -83,6 +83,7 @@ public sealed class BaselineWildcardTests
         hrm.rosters.read hrm.salary_bands.read hrm.salary_holds.read hrm.salary_structure_components.read hrm.salary_structures.read hrm.scorecard_templates.read
         hrm.separations.read hrm.service_requests.read hrm.session_enrollments.read hrm.shift_effective.read hrm.shift_patterns.read hrm.shifts.read
         hrm.statutory_return_templates.read hrm.statutory_returns.read hrm.statutory_table_rows.read hrm.statutory_tables.read hrm.strength_exceptions.read
+        hrm.timesheet_clients.read hrm.timesheet_project_tasks.read hrm.timesheet_projects.read hrm.timesheet_reports.read hrm.timesheets.read
         hrm.tasks.read hrm.tasks.reports.read hrm.tax_declaration_lines.read hrm.tax_declarations.read hrm.tax_election_years.read hrm.tax_elections.read
         hrm.taxpayer_class_records.read hrm.team.read hrm.training_bonds.read hrm.training_requirements.read hrm.unmapped_punches.read iam.api_clients.read
         iam.data_scopes.read iam.delegations.read iam.devices.read iam.field_policies.read iam.keys.read iam.maker_checker_requests.read iam.permissions.read

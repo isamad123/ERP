@@ -574,6 +574,7 @@ public static partial class ApiHost
         Erp.Hrm.Api.Privacy.PrivacyEndpoints.MapHrmPrivacyEndpoints(api); // S1.53a privacy tools
         Erp.Hrm.Api.Performance.PerformanceEndpoints.MapHrmPerformanceEndpoints(api); // S1.49a performance
         Erp.Hrm.Api.Attendance.AttendanceConsequenceEndpoints.MapHrmAttendanceConsequenceEndpoints(api); // S1.29b overtime claims and requests, penalty waivers
+        Erp.Hrm.Api.Timesheets.TimesheetEndpoints.MapHrmTimesheetEndpoints(api); // S1.90 project timesheets
         Erp.Hrm.Api.Attendance.AttendanceLockEndpoints.MapHrmAttendanceLockEndpoints(api); // S1.31 period lock console, lock and reopen requests, retroactive adjustments
         return app;
     }
