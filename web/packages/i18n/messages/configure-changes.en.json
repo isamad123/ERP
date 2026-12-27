@@ -21,6 +21,7 @@
   "uses.approval_route": "{count, plural, one {# approval route} other {# approval routes}}",
   "uses.notification_rule": "{count, plural, one {# notification rule} other {# notification rules}}",
   "uses.custom_object": "{count, plural, one {# custom table} other {# custom tables}}",
+  "uses.home_setup": "{count, plural, one {# home page set-up} other {# home page set-ups}}",
   "uses.list_view": "{count, plural, one {# shared list view} other {# shared list views}}",
   "uses.setting": "{count, plural, one {# setting} other {# settings}}",
   "uses.feature_flag": "{count, plural, one {# feature switch} other {# feature switches}}",

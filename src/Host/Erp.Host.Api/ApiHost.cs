@@ -283,6 +283,7 @@ public static partial class ApiHost
         services.AddScoped<ISessionContextService, SessionContextService>();
         // Saved list views and label overrides of the web lists and forms (S1.12c, S1.12 rulings Q11 and Q12).
         services.AddScoped<Erp.Kernel.Contracts.Views.ISavedViewService, Erp.Kernel.Infrastructure.Views.SavedViewService>();
+        services.AddScoped<Erp.Kernel.Contracts.Views.IHomeLayoutService, Erp.Kernel.Infrastructure.Views.HomeLayoutService>();
         services.AddScoped<Erp.Kernel.Contracts.Drafts.IFormDraftService, Erp.Kernel.Infrastructure.Drafts.FormDraftService>(); // S1.21a
         services.AddScoped<Erp.Kernel.Contracts.Views.ILabelOverrideService, Erp.Kernel.Infrastructure.Views.LabelOverrideService>();
         // Labels, option lists and custom fields (S1.15b): the services behind the editors and the check of custom values on every write.
@@ -502,6 +503,7 @@ public static partial class ApiHost
         api.MapSodEndpoints(); // S1.63c segregation of duties
         api.MapSecurityAdminEndpoints(); // S1.74a security administration
         api.MapViewEndpoints();
+        api.MapHomeEndpoints();
         api.MapDraftEndpoints();
         api.MapMetadataEndpoints();
         api.MapTextEndpoints(); // S1.19c

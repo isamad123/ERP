@@ -10,7 +10,7 @@ public static partial class PortableExportRules
     {
         ["cfg"] =
         """
-        config_versions custom_field_defs custom_objects custom_records feature_flag_overrides feature_flags field_classifications installed_packs labels numbering_counters
+        config_versions custom_field_defs custom_objects custom_records feature_flag_overrides feature_flags field_classifications home_layouts installed_packs labels numbering_counters
         numbering_schemes numbering_voids option_list_items option_lists pack_items saved_views setting_value_history setting_values settings
         setup_tasks status_model_rules text_overrides
         """,
