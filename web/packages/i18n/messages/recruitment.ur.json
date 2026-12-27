@@ -192,6 +192,8 @@
   "rec.cand.empty": "کوئی امیدوار نہیں۔",
   "rec.cand.applications": "درخواستیں",
   "rec.cand.last": "آخری درخواست",
+  "rec.cand.erase": "مٹائیں",
+  "rec.cand.erase.for": "{name} کا ڈیٹا مٹائیں",
   "rec.cand.id": "شناختی دستاویز",
   "rec.cand.reveal": "نمبر دکھائیں",
   "rec.cand.noId": "کوئی نمبر نہیں دیا گیا",

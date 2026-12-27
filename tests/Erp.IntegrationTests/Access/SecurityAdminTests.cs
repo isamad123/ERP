@@ -250,12 +250,70 @@ public sealed class SecurityAdminTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(user, $"/api/iam/access-explain?userId={user}&permission=org.locations.read", Ct, code)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(admin, $"/api/iam/access-explain?userId={user}&permission=org.locations.read&recordId={Guid.CreateVersion7()}", Ct, code)).Status);
 
+        // Review S1.98 M2 (R-3021): the roles of an account that is switched off are told, and that it is not active.
+        Assert.True(a.GetProperty("accountActive").GetBoolean());
+        await using (var owner = await _h.OwnerAsync(code, Ct))
+        {
+            await AccessHarness.ExecAsync(owner, "update iam.users set status = 'disabled' where id = $1", Ct, user);
+        }
+
+        Assert.False((await _h.GetAsync(admin, $"/api/iam/access-explain?userId={user}&permission=org.locations.read", Ct, code)).Json.GetProperty("accountActive").GetBoolean());
+
+        // What the server would really do with the field: reading only, or changing it as well for a role with the right to update.
+        var writer = await _h.RoleAsync(Ct, ["org.locations.read", "org.locations.update"], [("org.locations", "all")], code: code);
+        var editor = await _h.UserAsync(Ct, code);
+        await _h.AssignAsync(editor, writer, null, _h.Today.AddDays(-1), null, Ct, code);
+        foreach (var (who, changes) in new[] { (user, false), (editor, true) })
+        {
+            var field = (await _h.GetAsync(admin, $"/api/iam/access-explain?userId={who}&permission=org.locations.read&recordId={location}&field=time_zone", Ct, code)).Json;
+            Assert.Equal((true, changes), (field.GetProperty("allowed").GetBoolean(), field.GetProperty("changesField").GetBoolean()));
+        }
+
+
         // A viewer who may explain but cannot read the record learns nothing about it.
         var explainOnly = await _h.RoleAsync(Ct, [SecurityAdminPermissions.AccessExplain], code: code);
         var auditor = await _h.UserAsync(Ct, code);
         await _h.AssignAsync(auditor, explainOnly, null, _h.Today.AddDays(-1), null, Ct, code);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(auditor, $"/api/iam/access-explain?userId={user}&permission=org.locations.read&recordId={location}", Ct, code)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(auditor, $"/api/iam/access-explain?userId={user}&permission=org.locations.read", Ct, code)).Status);
+    }
+
+    /// <summary>What belongs to the whole customer answers only to a right for all companies; the access viewer answers about people whose roles stay in the companies its own right covers.</summary>
+    [Fact]
+    public async Task S198_FR_KRN_IAM_12_FR_KRN_AUD_02_FR_ADM_ROL_05_the_security_pages_ask_the_right_for_all_companies()
+    {
+        string[] rights = ["aud.access_log.view", "aud.verify", SecurityAdminPermissions.DashboardRead, SecurityAdminPermissions.AlertsRead, SecurityAdminPermissions.AlertsManage,
+            SecurityAdminPermissions.ClassificationsRead, SecurityAdminPermissions.ClassificationsManage, SecurityAdminPermissions.AccessExplain];
+        var (mine, other) = (await _h.CompanyAsync(Ct), await _h.CompanyAsync(Ct));
+        var (one, all, here, there, everywhere) = (await _h.UserAsync(Ct), await _h.UserAsync(Ct), await _h.UserAsync(Ct), await _h.UserAsync(Ct), await _h.UserAsync(Ct));
+        await _h.GiveAsync(one, mine, Ct, rights);
+        await _h.GiveAsync(all, null, Ct, rights);
+        await _h.GiveAsync(here, mine, Ct, ReadLocations);
+        await _h.GiveAsync(there, other, Ct, ReadLocations);
+        await _h.GiveAsync(everywhere, null, Ct, ReadLocations);
+
+        foreach (var path in new[] { "/api/aud/access-log", "/api/aud/archives", "/api/iam/security-dashboard", "/api/iam/security-alert-rules", "/api/cfg/field-classifications" })
+        {
+            Assert.True((HttpStatusCode.Forbidden, HttpStatusCode.OK) == ((await _h.GetAsync(one, path, Ct)).Status, (await _h.GetAsync(all, path, Ct)).Status), path);
+        }
+
+        var today = _h.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(one, "/api/aud/verify", new { from = today, to = today }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(all, "/api/aud/verify", new { from = today, to = today }, Ct)).Status);
+        object rule = new { code = "one", name = "One", kind = SecurityAlertKinds.LicenceChange, recipientUserIds = new[] { one } };
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(one, "/api/iam/security-alert-rules", rule, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(one, "/api/cfg/field-classifications", new { resource = "org.locations", fieldKey = "region_code", fieldClass = "personal", reason = "test" }, Ct)).Status);
+
+        async Task<HttpStatusCode> AskAsync(Guid viewer, Guid about) => (await _h.GetAsync(viewer, $"/api/iam/access-explain?userId={about}&permission=org.locations.read", Ct)).Status;
+        Assert.Equal(HttpStatusCode.OK, await AskAsync(one, here));
+        Assert.Equal(HttpStatusCode.NotFound, await AskAsync(one, there));
+        Assert.Equal(HttpStatusCode.NotFound, await AskAsync(one, everywhere));
+        Assert.Equal(HttpStatusCode.OK, await AskAsync(all, there));
+        Assert.Equal(HttpStatusCode.OK, await AskAsync(all, everywhere));
+
+        // The right of one role is not widened by the company of another.
+        await _h.GiveAsync(one, other, Ct, ReadLocations);
+        Assert.Equal(HttpStatusCode.NotFound, await AskAsync(one, there));
     }
 
     // ------------------------------------------------------------------ support

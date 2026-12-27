@@ -8,7 +8,7 @@ import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPane
 import { useDocumentTitle } from '@erp/engine';
 import { formatDate, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { applicationFile, recruitmentApi, type ApplicationRow, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
+import { applicationFile, recruitmentApi, type ApplicationRow, type Candidate, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
 import { companyName, useShell } from '../../shell/context';
 import { linked } from '../../shell/linked';
 import { UnitPicker } from '../hrm/performance-pickers';
@@ -33,6 +33,8 @@ const ReportsTab = lazy(() => import('./recruitment-reports').then((m) => ({ def
 
 // One candidate with their consents loads when it is opened (slice S1.100).
 const CandidateDialog = lazy(() => import('./recruitment-candidate'));
+// Erasing a candidate loads when it is asked for (S1.98).
+const EraseCandidate = lazy(() => import('./candidate-erase'));
 
 const KEY = ['hrm', 'recruitment'];
 
@@ -483,6 +485,10 @@ function Candidates({ companyId }: { companyId: string }) {
   const [search, setSearch] = useState('');
   const [applied, setApplied] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const { can, writable } = useShell();
+  const client = useQueryClient();
+  const mayErase = writable && can('hrm.candidates.erase', companyId);
+  const [erasing, setErasing] = useState<Candidate | null>(null);
   const list = useQuery({ queryKey: [...KEY, 'candidates', companyId, applied], queryFn: ({ signal }) => recruitmentApi.candidates(companyId, applied, signal) });
   return (
     <div className="erp-stack">
@@ -500,13 +506,15 @@ function Candidates({ companyId }: { companyId: string }) {
             <tbody>
               {list.data.items.map((c) => (
                 <tr key={c.id}><td>{nameOf(c) || t('rec.app.hidden')}</td><td>{c.email ?? ''}</td><td>{c.applications ?? 0}</td><td>{day(c.lastAppliedAt)}</td>
-                  <td><Button variant="quiet" aria-label={t('rec.cand.openOne', { name: isolate(nameOf(c) || t('rec.app.hidden')) })} onPress={() => setOpen(c.id)}>{t('rec.open')}</Button></td></tr>
+                  <td><Button variant="quiet" aria-label={t('rec.cand.openOne', { name: isolate(nameOf(c) || t('rec.app.hidden')) })} onPress={() => setOpen(c.id)}>{t('rec.open')}</Button>
+                    {mayErase && !c.anonymisedAt && <Button variant="quiet" aria-label={t('rec.cand.erase.for', { name: nameOf(c) || t('rec.app.hidden') })} onPress={() => setErasing(c)}>{t('rec.cand.erase')}</Button>}</td></tr>
               ))}
             </tbody>
           </table>
         </ScrollRegion>
       ))}
       {open && <Suspense fallback={null}><CandidateDialog id={open} onClose={() => setOpen(null)} /></Suspense>}
+      {erasing && <Suspense fallback={<Loading />}><EraseCandidate candidate={erasing} name={nameOf(erasing) || t('rec.app.hidden')} onClose={() => setErasing(null)} onDone={() => { void client.invalidateQueries({ queryKey: KEY }); }} /></Suspense>}
     </div>
   );
 }

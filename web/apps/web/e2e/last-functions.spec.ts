@@ -75,7 +75,7 @@ test('FR-HRM-REC-12 the consents of a candidate with the notice, when given and 
   const open = async (tab: string) => {
     await page.goto('/recruitment');
     await page.getByRole('tab', { name: tab, exact: true }).click();
-    await page.getByRole('row').filter({ hasText: seed.candidate }).getByRole('button').click();
+    await page.getByRole('row').filter({ hasText: seed.candidate }).getByRole('button', { name: /^Open/ }).click();
   };
   await open('Candidates');
   const consents = dialog(page).getByRole('list', { name: 'Consents' }).getByRole('listitem');
@@ -89,7 +89,7 @@ test('FR-HRM-REC-12 the consents of a candidate with the notice, when given and 
   await shot(page, 'last-consents-en-1280');
   await onAPhone(page, 'last-consents', async () => {
     await page.getByRole('tab', { name: 'امیدوار', exact: true }).click();
-    await page.getByRole('row').filter({ hasText: seed.candidate }).getByRole('button').click();
+    await page.getByRole('row').filter({ hasText: seed.candidate }).getByRole('button', { name: /کھولیں/ }).click();
     await expect(dialog(page).getByRole('list', { name: 'رضامندیاں' })).toBeVisible();
   });
   noProblems(page);
