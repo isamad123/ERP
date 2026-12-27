@@ -223,7 +223,11 @@ internal sealed partial class AssetService
         }
 
         EmploymentApplier.Bump(row, Now(), actor.UserId);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await SavedAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(ChangedMeanwhile);
+        }
+
         return Done(new { row.Id, row.Tag, row.Status, row.RowVersion });
     }
 
@@ -249,7 +253,10 @@ internal sealed partial class AssetService
         {
             row.Status = "retired";
             EmploymentApplier.Bump(row, Now(), actor.UserId);
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            if (!await SavedAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Conflict(ChangedMeanwhile);
+            }
         }
 
         return Done(new { row.Id, row.Status });
