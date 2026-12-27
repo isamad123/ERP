@@ -75,11 +75,14 @@ POST /api/ref/banks/
 GET /api/ref/banks/{id:guid}
 PUT /api/ref/banks/{id:guid}
 
-[1.3] Release 1.3 (product owner, R-2308): webhooks, record types of the customer's own, printers, sending and signing documents, status models, trial runs, booking and consumables, asset import, extra reporting lines, reversal of one journal entry, the page behind an ID card's code.
+[1.3] Release 1.3 (product owner, R-2308): webhooks, record types of the customer's own, printers, sending and signing documents, status models, trial runs, booking and consumables, asset import, extra reporting lines, reversal of one journal entry, the page behind an ID card's code. Also the fifteen of R-2643 (own settings, renaming a saved view or a form, deleting a course, signs and activity of one person, documents made by hand, roles as a pack, two of the console) and the three of R-2646 (one's own search and the positions of one's own field task, both on the phone; deleting a company).
 GET /api/cfg/custom-objects/
 POST /api/cfg/custom-objects/
 GET /api/cfg/custom-objects/{code}
 PUT /api/cfg/custom-objects/{code}
+GET /api/cfg/me/settings/{key}
+PUT /api/cfg/me/settings/{key}
+PUT /api/cfg/saved-views/{id:guid}
 GET /api/cfg/status-models/
 GET /api/cfg/status-models/{code}
 PUT /api/cfg/status-models/{code}
@@ -100,6 +103,8 @@ POST /api/doc/print-jobs/{id:guid}/reprint
 GET /api/doc/printers/
 POST /api/doc/printers/
 PUT /api/doc/printers/{id:guid}
+POST /api/doc/templates/generate
+GET /api/doc/templates/generated
 POST /api/hrm/assets/bookings/{id:guid}/cancel
 POST /api/hrm/assets/consumables/issue
 GET /api/hrm/assets/consumables/{employmentId:guid}
@@ -113,10 +118,20 @@ POST /api/hrm/assets/resources
 GET /api/hrm/assets/resources/{id:guid}/bookings
 POST /api/hrm/assets/resources/{id:guid}/bookings
 POST /api/hrm/assets/resources/{id:guid}/retire
+GET /api/hrm/attendance/location-indicators
 POST /api/hrm/attendance/location-policy/simulate
+GET /api/hrm/attendance/my-journey
+DELETE /api/hrm/courses/{id:guid}
+GET /api/hrm/employments/{id:guid}/attendance-sites
+GET /api/hrm/employments/{id:guid}/task-activity
+PUT /api/hrm/forms/{id:guid}
 POST /api/hrm/journals/events/{id:guid}/reverse
+GET /api/hrm/liabilities
+GET /api/hrm/me/search
 POST /api/hrm/policies/pack-impact
 POST /api/hrm/policies/simulate
+GET /api/hrm/tasks/{id:guid}/my-locations
+GET /api/iam/roles/export
 GET /api/itg/webhooks/
 POST /api/itg/webhooks/
 GET /api/itg/webhooks/deliveries/{deliveryId:guid}/attempts
@@ -128,50 +143,37 @@ POST /api/itg/webhooks/{id:guid}/disable
 POST /api/itg/webhooks/{id:guid}/enable
 POST /api/itg/webhooks/{id:guid}/rotate-secret
 POST /api/itg/webhooks/{id:guid}/test
+DELETE /api/org/companies/{id:guid}
 POST /api/org/org-unit-links/
 PUT /api/org/org-unit-links/{id:guid}
+GET /api/platform/customers/{code}/moves
+POST /api/platform/customers/{code}/smoke-test
 GET /api/public/id-cards/{reference}
 POST /api/wf/versions/{id:guid}/simulate
 
-[undecided] Found by this check and not named in R-2308. No page offers it. The coordinator asks the product owner (R-2968).
-GET /api/cfg/me/settings/{key}
-PUT /api/cfg/me/settings/{key}
-PUT /api/cfg/saved-views/{id:guid}
+[S1.99] The page is being built by S1.99 (CR-225, Release 1, R-2643). The group goes when that slice is in main.
 POST /api/doc/attachments/{id:guid}/restore
 GET /api/doc/attachments/{id:guid}/versions
-POST /api/doc/templates/generate
-GET /api/doc/templates/generated
 GET /api/hrm/assets/employments/{id:guid}
 GET /api/hrm/assets/entitlements
 PUT /api/hrm/assets/entitlements
-GET /api/hrm/attendance/location-indicators
-GET /api/hrm/attendance/my-journey
-DELETE /api/hrm/courses/{id:guid}
 POST /api/hrm/employments/{id:guid}/attendance-days/process
-GET /api/hrm/employments/{id:guid}/attendance-sites
-GET /api/hrm/employments/{id:guid}/task-activity
-PUT /api/hrm/forms/{id:guid}
 POST /api/hrm/letter-types
 POST /api/hrm/letters/from-event/{eventId:guid}
-GET /api/hrm/liabilities
+GET /api/hrm/recruitment/interviews/{id:guid}/calendar
+GET /api/iam/me/devices
+POST /api/iam/me/devices/{id:guid}/revoke
+POST /api/itg/scheduled-reports/
+PUT /api/itg/scheduled-reports/{id:guid}
+GET /api/wf/instances
+POST /api/wf/instances/{id:guid}/cancel
+
+[S1.100] The page is being built by S1.100 (CR-228, Release 1, R-2646). The group goes when that slice is in main.
 GET /api/hrm/loan-adjustments/
 GET /api/hrm/me/bank-accounts
 GET /api/hrm/me/bank-accounts/{id:guid}/reveal
-GET /api/hrm/me/search
 GET /api/hrm/recruitment/candidates/{id:guid}
-GET /api/hrm/recruitment/interviews/{id:guid}/calendar
 PUT /api/hrm/rosters/{id:guid}
-GET /api/hrm/tasks/{id:guid}/my-locations
-GET /api/iam/me/devices
-POST /api/iam/me/devices/{id:guid}/revoke
-GET /api/iam/roles/export
-POST /api/itg/scheduled-reports/
-PUT /api/itg/scheduled-reports/{id:guid}
-DELETE /api/org/companies/{id:guid}
-GET /api/platform/customers/{code}/moves
-POST /api/platform/customers/{code}/smoke-test
-GET /api/wf/instances
-POST /api/wf/instances/{id:guid}/cancel
 
 [no-provider] The address search of an attendance site: it asks a service outside, and no such service ships with the product (R-802), so there is nothing a page could show yet.
 GET /api/hrm/attendance/sites/address-search
