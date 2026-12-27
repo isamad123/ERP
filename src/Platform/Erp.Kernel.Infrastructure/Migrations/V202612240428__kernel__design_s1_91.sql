@@ -35,7 +35,7 @@ comment on table cfg.home_layouts is 'The home page set-up of a role: tiles, pho
 comment on column cfg.home_layouts.role_id is 'fk iam.roles; the role whose holders see this set-up';
 comment on column cfg.home_layouts.position is 'place in the administrator''s order of roles; the lowest held one decides';
 comment on column cfg.home_layouts.tiles is 'web tiles in order: [{id, shown}]; at most 50';
-comment on column cfg.home_layouts.cards is 'phone card codes in order: [code]; at most 50';
+comment on column cfg.home_layouts.cards is 'phone cards in order: [{id, shown}]; at most 50';
 comment on column cfg.home_layouts.links is 'quick links: menu screen ids, at most 8; never an address';
 comment on column cfg.home_layouts.welcome is '{en, ur} plain text, at most 500 characters each';
 comment on column cfg.home_layouts.language is 'en or ur; the language a person of the role starts with at their first sign-in';

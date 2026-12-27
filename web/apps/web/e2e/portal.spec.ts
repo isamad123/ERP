@@ -142,3 +142,43 @@ test('FR-HRM-SSP-01 a person without the rights sees the denied states', async (
   noProblems(nobody.page);
   await nobody.context.close();
 });
+
+test('FR-HRM-SSP-06 an administrator sets up the home page of a role; its people see it, in English and Urdu', async ({ browser }) => {
+  const admin = await person(browser, { permissions: ['cfg.home_layouts.read', 'cfg.home_layouts.update'], displayName: 'Home Admin' });
+  const page = admin.page;
+  await page.goto('/settings/home');
+  await expect(page.getByText('No role has a set-up yet')).toBeVisible();
+  await choose(page, 'Role', /^Employee/);
+  await page.getByRole('button', { name: 'Set up a role' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Welcome text (English)' }).fill('Welcome to the team.\nAsk HR if you need help.');
+  await dialog.getByRole('textbox', { name: 'Welcome text (Urdu)' }).fill('ٹیم میں خوش آمدید۔ مدد کے لیے ایچ آر سے پوچھیں۔');
+  await choose(page, 'Add a page', 'Notifications');
+  await accessible(page, 'home set-up editor');
+  await shot(page, 'home-setup-editor');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: 'Change' })).toBeVisible();
+  await accessible(page, 'home set-up page');
+  await shot(page, 'home-setup-page');
+
+  const staff = await person(browser, { displayName: 'New Starter' });
+  await expect(staff.page.getByText('Welcome to the team.')).toBeVisible();
+  await expect(staff.page.getByRole('navigation', { name: 'Quick links' }).getByRole('link', { name: 'Notifications' })).toBeVisible();
+  await accessible(staff.page, 'home with a role set-up');
+  await shot(staff.page, 'home-with-setup');
+  await staff.page.setViewportSize({ width: 360, height: 800 });
+  await fitsWidth(staff.page);
+  await display(staff.context, { language: 'ur' });
+  await staff.page.reload();
+  await expect(staff.page.getByText('ٹیم میں خوش آمدید۔', { exact: false })).toBeVisible();
+  await fitsWidth(staff.page);
+  await shot(staff.page, 'home-with-setup-ur-360');
+
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('No role has a set-up yet')).toBeVisible();
+  noProblems(page);
+  noProblems(staff.page);
+  await staff.context.close();
+  await admin.context.close();
+});

@@ -24,7 +24,7 @@ public sealed partial class HomeLayout : global::Erp.BuildingBlocks.Domain.Entit
     /// <summary>tiles: web tiles in order: [{id, shown}]; at most 50</summary>
     public global::System.Text.Json.JsonDocument Tiles { get; set; } = null!;
 
-    /// <summary>cards: phone card codes in order: [code]; at most 50</summary>
+    /// <summary>cards: phone cards in order: [{id, shown}]; at most 50</summary>
     public global::System.Text.Json.JsonDocument Cards { get; set; } = null!;
 
     /// <summary>links: quick links: menu screen ids, at most 8; never an address</summary>

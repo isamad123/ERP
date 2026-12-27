@@ -148,14 +148,13 @@ public sealed partial class HomeLayoutService(
 
     private HomeOutcome? Check(HomeLayoutWrite write)
     {
-        var tiles = write.Tiles ?? [];
-        if (tiles.Count > HomeLayoutLimits.Tiles || tiles.Any(t => t?.Id is null || !CodePattern().IsMatch(t.Id)) || tiles.Select(t => t.Id).Distinct().Count() != tiles.Count)
+        if (!Valid(write.Tiles ?? [], HomeLayoutLimits.Tiles))
         {
             return Fail(BadRequest, "errors.home.invalid_tiles", "tiles");
         }
 
         var cards = write.Cards ?? [];
-        if (cards.Count > HomeLayoutLimits.Cards || cards.Any(x => x is null || !CodePattern().IsMatch(x)) || cards.Distinct().Count() != cards.Count)
+        if (!Valid(cards, HomeLayoutLimits.Cards) || cards.Any(x => x.Id == HomeLayoutLimits.AlwaysShownCard && !x.Shown))
         {
             return Fail(BadRequest, "errors.home.invalid_cards", "cards");
         }
@@ -186,6 +185,9 @@ public sealed partial class HomeLayoutService(
         return write.Language is null or "en" or "ur" ? null : Fail(BadRequest, "errors.home.invalid_language", "language");
     }
 
+    private static bool Valid(IReadOnlyList<HomeTile> items, int most) =>
+        items.Count <= most && items.All(t => t?.Id is not null && CodePattern().IsMatch(t.Id)) && items.Select(t => t.Id).Distinct().Count() == items.Count;
+
     private async Task<HomeOutcome> SaveAsync(CancellationToken cancellationToken)
     {
         try
@@ -203,7 +205,7 @@ public sealed partial class HomeLayoutService(
     }
 
     private static HomeLayoutItem Item(HomeLayout h) => new(
-        h.RoleId, h.Position, Read<List<HomeTile>>(h.Tiles), Read<List<string>>(h.Cards), Read<List<string>>(h.Links),
+        h.RoleId, h.Position, Read<List<HomeTile>>(h.Tiles), Read<List<HomeTile>>(h.Cards), Read<List<string>>(h.Links),
         h.Welcome is null ? null : Read<HomeWelcome>(h.Welcome), h.Language?.Trim(), h.RowVersion);
 
     private static T Read<T>(JsonDocument document) => document.RootElement.Deserialize<T>(Options)!;

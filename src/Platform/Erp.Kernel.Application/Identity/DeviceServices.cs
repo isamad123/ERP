@@ -133,7 +133,8 @@ public sealed record MobilePolicy(
     IReadOnlyList<string> Features,
     DateTimeOffset ServerTime,
     MobileSyncLimits? Sync = null,
-    IReadOnlyList<string>? WidgetOrder = null);
+    IReadOnlyList<string>? WidgetOrder = null,
+    IReadOnlyList<string>? HiddenWidgets = null);
 
 /// <summary>
 /// The sync limits of the app (slice S1.61b; FR-KRN-SYN-11, FR-HRM-OFF-08): rows per page, oldest token, upload piece size and what an action older than the

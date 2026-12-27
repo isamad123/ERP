@@ -82,7 +82,8 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         Assert.Contains(design, t => t.Schema == "hrm" && t.Name == "field_journey_day_people");
         // S1.75d: card statements and their lines, travel requests, their legs and the advance ledger.
         // S1.75b: the approved rate of a pay period.
-        Assert.Equal(415, design.Count);
+        // S1.91: the home page set-up of a role.
+        Assert.Equal(416, design.Count);
         // S1.81b (CR-199 Part B): the ten tables of work-time trails (hrm-trails.yaml).
         Assert.Equal(10, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("trail_", StringComparison.Ordinal)));
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "field_key_hosts");

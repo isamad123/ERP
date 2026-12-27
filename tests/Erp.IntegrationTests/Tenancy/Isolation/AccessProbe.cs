@@ -158,6 +158,8 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
         return failures;
     }
 
+    private static readonly string[] ProbeLinks = ["approvals"];
+
     /// <summary>The version of a status model with no customer rule (the hash of an empty list), which a replacement must name.</summary>
     private const string NoStatusRules = "4f53cda18c2baa0c";
 
@@ -186,6 +188,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             "org.org_units" => m.Org.UnitId, // S1.14b: the move of a unit
             "cfg.option_lists" => m.Org.Meta.ListId, // S1.15b
             "cfg.custom_field_defs" => m.Org.Meta.DefId,
+            "cfg.home_layouts" => m.RoleId, // S1.91: the role the set-up belongs to
             _ => Guid.Empty,
         };
         var path = endpoint.Pattern.Replace("{id:guid}", id.ToString(), StringComparison.Ordinal).Replace("{itemId:guid}", m.Org.Meta.ItemId.ToString(), StringComparison.Ordinal).Replace("{userId:guid}", m.UserId.ToString(), StringComparison.Ordinal)
@@ -216,6 +219,10 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             _ when endpoint.Method == "GET" => (path, null),
             // S1.15b: labels, option lists and custom fields (the material of the customer the ids belong to).
             // S1.19c: the customer's own wording of a shipped text, its reset and a one-row sheet (multipart; see SendAsync).
+            // S1.91: A's role has a set-up (row version 1); on B's host its id must be unknown.
+            "PUT /api/cfg/home-setup/{id:guid}" => (path, Json(new { links = ProbeLinks, rowVersion = 1 })),
+            "PUT /api/cfg/home-setup/order" => (path, Json(new { roleIds = new[] { m.RoleId } })),
+            "DELETE /api/cfg/home-setup/{id:guid}" => (path + "?rowVersion=1", null),
             "PUT /api/cfg/texts" => (path, Json(new { catalogue = "web", key = "test.plain", texts = new { en = "Probe start" } })),
             "POST /api/cfg/texts/reset" => (path, Json(new { catalogue = "web", key = "test.plain" })),
             "POST /api/cfg/texts/import" => (path, SheetPrefix + "Catalogue,Key,English (shipped),Urdu (shipped),English (in force),Urdu (in force),Urdu reviewed on\nweb,test.plain,Home,ہوم,Probe sheet,ہوم,\n"),
@@ -299,6 +306,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, requested_by, status, created_at, created_by, updated_at, updated_by)
             values ($1, 'iam.role.set_permissions', 'iam.roles', $2, jsonb_build_object('kind', 'iam.role.set_permissions', 'roleId', $2::text, 'permissions', '[]'::jsonb), $3, 'pending', now(), $3, now(), $3)
             """, ct, request, role2, user);
+        await ExecAsync(c, "insert into cfg.home_layouts (id, role_id, position, tiles, cards, links, created_at, created_by, updated_at, updated_by) values ($1, $2, 1, '[]', '[]', '[]', now(), $3, now(), $3)", ct, Guid.CreateVersion7(), role, system);
         var scope = await ScalarAsync<Guid>(c, "select id from iam.data_scopes where code = 'all'", ct);
         var org = await OrgMaterialAsync(code, c, ct);
         return new Material(role, role2, "probe_role_" + n, 1, user, user2, group, 1, assignment, groupRole, request, scope, org);

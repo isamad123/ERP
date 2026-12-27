@@ -19,7 +19,7 @@ internal static class HomeLayoutStore
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
     internal sealed record Resolved(
-        HomeRole Role, IReadOnlyList<HomeTile> Tiles, IReadOnlyList<string> Cards, IReadOnlyList<string> Links, HomeWelcome? Welcome, string? Language);
+        HomeRole Role, IReadOnlyList<HomeTile> Tiles, IReadOnlyList<HomeTile> Cards, IReadOnlyList<string> Links, HomeWelcome? Welcome, string? Language);
 
     public static async Task<Resolved?> ResolveAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid userId, DateOnly today, CancellationToken cancellationToken)
     {
@@ -40,7 +40,7 @@ internal static class HomeLayoutStore
         return new Resolved(
             new HomeRole(reader.GetGuid(0), reader.GetString(1), Parse<Dictionary<string, string>>(reader.GetString(2))),
             Parse<List<HomeTile>>(reader.GetString(3)),
-            Parse<List<string>>(reader.GetString(4)),
+            Parse<List<HomeTile>>(reader.GetString(4)),
             Parse<List<string>>(reader.GetString(5)),
             reader.IsDBNull(6) ? null : Parse<HomeWelcome>(reader.GetString(6)),
             reader.IsDBNull(7) ? null : reader.GetString(7));

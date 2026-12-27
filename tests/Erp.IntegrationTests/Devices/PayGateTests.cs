@@ -28,7 +28,7 @@ public sealed class PayGateTests
         ["The shell's texts, menu, settings and reference data; no person's record."] =
         [
             "/api/cfg/me/settings/{key}", "/api/cfg/saved-views/", "/api/cfg/saved-views/roles",
-            "/api/kernel/capabilities", "/api/kernel/custom-fields/{entityType}", "/api/kernel/labels",
+            "/api/kernel/capabilities", "/api/kernel/custom-fields/{entityType}", "/api/kernel/home", "/api/kernel/labels",
             "/api/kernel/me", "/api/kernel/menu", "/api/kernel/mobile/policy",
             "/api/kernel/texts", "/api/ref/currencies", "/api/ref/exchange-rate-gaps",
         ],

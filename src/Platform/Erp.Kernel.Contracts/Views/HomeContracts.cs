@@ -21,9 +21,12 @@ public static class HomeLayoutLimits
     public const int Cards = 50;
     public const int Links = 8;
     public const int WelcomeLength = 500;
+
+    /// <summary>The phone's card of work not yet sent to the server: a person must always see it, so no set-up hides it.</summary>
+    public const string AlwaysShownCard = "pending_sync";
 }
 
-/// <summary>A web tile of the home page: its id and whether it shows. Tiles a set-up does not name follow the named ones.</summary>
+/// <summary>A web tile or phone card of the home page: its id and whether it shows. Those a set-up does not name follow the named ones.</summary>
 public sealed record HomeTile(string Id, bool Shown);
 
 /// <summary>Plain text in both languages; never HTML.</summary>
@@ -32,7 +35,7 @@ public sealed record HomeWelcome(string En, string Ur);
 /// <summary>A change of a role's set-up. <paramref name="RowVersion"/> is absent only for a new one.</summary>
 public sealed record HomeLayoutWrite(
     IReadOnlyList<HomeTile>? Tiles,
-    IReadOnlyList<string>? Cards,
+    IReadOnlyList<HomeTile>? Cards,
     IReadOnlyList<string>? Links,
     HomeWelcome? Welcome,
     string? Language,
@@ -45,7 +48,7 @@ public sealed record HomeLayoutItem(
     Guid RoleId,
     int Position,
     IReadOnlyList<HomeTile> Tiles,
-    IReadOnlyList<string> Cards,
+    IReadOnlyList<HomeTile> Cards,
     IReadOnlyList<string> Links,
     HomeWelcome? Welcome,
     string? Language,

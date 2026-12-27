@@ -32,6 +32,8 @@ const AuditScreen = lazy(() => import('./admin/audit'));
 const SettingsScreen = lazy(() => import('./admin/settings'));
 const FlagsScreen = lazy(() => import('./admin/flags'));
 const BrandingScreen = lazy(() => import('./admin/branding'));
+// S1.91: the home page set-up per role (FR-HRM-SSP-06).
+const HomeSetupScreen = lazy(() => import('./admin/home-setup'));
 // S1.15b: labels, option lists and custom field definitions.
 const LabelsScreen = lazy(() => import('./admin/labels'));
 const OptionListsScreen = lazy(() => import('./admin/option-lists'));
@@ -98,6 +100,7 @@ export const kernelComponents: ScreenComponents = {
   'data-scopes': ScopesScreen,
   'field-security': FieldsScreen,
   delegations: DelegationsScreen,
+  'home-setup': HomeSetupScreen,
   'access-reports': ReportsScreen,
   // S1.15a (ruling Q1: "Settings", "Feature flags" and "Sign-in page" in the Administration group; each needs the permission to read what it shows).
   settings: SettingsScreen,
