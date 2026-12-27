@@ -105,7 +105,7 @@ internal sealed partial class ShiftService(
         }
 
         var row = await db.Set<Shift>().FirstOrDefaultAsync(s => s.Id == shiftId && !s.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, ShiftAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, ShiftAccess.Scope, ShiftPermissions.ShiftsUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -208,7 +208,7 @@ internal sealed partial class ShiftService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, ShiftPermissions.WeeklyOffRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

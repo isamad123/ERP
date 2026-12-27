@@ -585,6 +585,8 @@ public sealed class AuthenticationService(
         }
 
         await IdentityDb.EnforceConcurrentLimitAsync(connection, tx, account.Id, sessionId, policy.Session.MaxConcurrent, TimeSpan.FromMinutes(policy.Session.IdleMinutes), now, cancellationToken).ConfigureAwait(false);
+        // S1.91 (R-2745): at the first sign-in the role's starting language becomes the person's.
+        await Views.HomeLayoutStore.ApplyStartingLanguageAsync(connection, tx, account.Id, now, cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(connection, tx, "update iam.users set last_login_at = $2 where id = $1", cancellationToken, account.Id, now).ConfigureAwait(false);
         await IdentityDb.LogAttemptAsync(connection, tx, account.Username, "success", client, account.Id, now, cancellationToken).ConfigureAwait(false);
         var (access, expires) = issuer.Issue(account.Id, tenant.TenantCode, sessionId, now, deviceId);

@@ -56,6 +56,34 @@ public sealed class TeamDayTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R2600_FR_HRM_WSP_01_FR_KRN_IAM_12_the_team_pages_name_only_people_whose_record_the_viewer_may_read()
+    {
+        var r = await SetUpAsync();
+        var user = await _h.UserAsync(Ct);
+        await _h.GiveAsync(user, r.Org.Company, Ct, "hrm.team.read", "hrm.employments.read");
+        async Task<List<System.Text.Json.JsonValueKind>> NamesAsync(string path)
+        {
+            var answer = await _h.GetAsync(user, path, Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            var items = answer.Json.GetProperty("items").EnumerateArray().ToList();
+            Assert.True(items.Count >= 4, answer.Body);
+            return [.. items.Select(i => i.GetProperty("name").ValueKind).Distinct()];
+        }
+
+        await _h.GiveElsewhereAsync(user, "hr_admin", Ct);
+        foreach (var path in new[] { Today, "/api/hrm/team/members" })
+        {
+            Assert.Equal([System.Text.Json.JsonValueKind.Null], await NamesAsync(path));
+        }
+
+        await _h.GiveAsync(user, r.Org.Company, Ct, "hrm.persons.read");
+        foreach (var path in new[] { Today, "/api/hrm/team/members" })
+        {
+            Assert.Equal([System.Text.Json.JsonValueKind.String], await NamesAsync(path));
+        }
+    }
+
+    [Fact]
     public async Task S169a_FR_HRM_WSP_09_the_team_day_counts_equal_the_lists_agree_with_the_dashboard_and_leave_out_the_manager_and_other_teams()
     {
         var r = await SetUpAsync();

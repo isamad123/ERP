@@ -27,6 +27,7 @@ internal sealed class TaskReportService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    ICallerAccess caller,
     IOrgStructure org,
     EmploymentApplier applier) : ITaskReportService
 {
@@ -113,7 +114,9 @@ internal sealed class TaskReportService(
 
         var individual = await permissions.HasPermissionAsync(TaskPermissions.AnalyticsIndividual, ct).ConfigureAwait(false);
         var groups = TaskReportCodes.GroupsOf(code);
-        var group = q.GroupBy is { Length: > 0 } g ? g : groups.Count > 0 ? (individual || groups[0] != "employee" ? groups[0] : groups[1]) : null;
+        // Without a grouping the figures are by person only for somebody who sees the individuals of this company (S1.84c, R-2600).
+        var byPerson = individual && (q.CompanyId is null || await caller.CoversCompanyAsync(TaskPermissions.AnalyticsIndividual, q.CompanyId, ct).ConfigureAwait(false));
+        var group = q.GroupBy is { Length: > 0 } g ? g : groups.Count > 0 ? (byPerson || groups[0] != "employee" ? groups[0] : groups[1]) : null;
         if (group is not null && !groups.Contains(group, StringComparer.Ordinal))
         {
             return Refused(PeopleResult.Fields(new Dictionary<string, string[]> { ["groupBy"] = [GroupUnknown] }));
@@ -136,9 +139,9 @@ internal sealed class TaskReportService(
         {
             TaskReportCodes.Overdue => await OverdueAsync(q, skip, take, ct).ConfigureAwait(false),
             TaskReportCodes.EmployeeActivity => await ActivityAsync(q, from, to, skip, take, ct).ConfigureAwait(false),
-            TaskReportCodes.AssignmentCompletion => Page(Aggregate(await TaskRowsAsync(q, from, to, ct).ConfigureAwait(false), group!, AssignmentCompletion), skip, take),
-            TaskReportCodes.DepartmentPerformance => Page(Aggregate(await TaskRowsAsync(q, from, to, ct).ConfigureAwait(false), group!, DepartmentPerformance), skip, take),
-            TaskReportCodes.CompletionTurnaround => Page(Aggregate(await TaskRowsAsync(q, from, to, ct).ConfigureAwait(false), group!, CompletionTurnaround), skip, take),
+            TaskReportCodes.AssignmentCompletion => Page(Aggregate(await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false), group!, AssignmentCompletion), skip, take),
+            TaskReportCodes.DepartmentPerformance => Page(Aggregate(await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false), group!, DepartmentPerformance), skip, take),
+            TaskReportCodes.CompletionTurnaround => Page(Aggregate(await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false), group!, CompletionTurnaround), skip, take),
             TaskReportCodes.FieldActivityArea => Page(await FieldAreaAsync(q, from, to, group!, ct).ConfigureAwait(false), skip, take),
             _ => Page(await ReviewTurnaroundAsync(q, from, to, group!, ct).ConfigureAwait(false), skip, take),
         };
@@ -190,7 +193,7 @@ internal sealed class TaskReportService(
     {
         var q = new TaskReportQuery(companyId, from, to, null, null, null, null, null, null, null, null, null);
         var (start, end, _) = await RangeAsync(q, ct).ConfigureAwait(false);
-        var rows = await (await TaskQueryAsync(q, start, end, ct, resource).ConfigureAwait(false))
+        var rows = await (await TaskQueryAsync(q, start, end, ct, resource: resource).ConfigureAwait(false))
             .Select(r => new { r.EmploymentId, r.OrgUnitId, r.LocationId, r.Status, r.ClosureReason, r.DueAt })
             .Take(MaxRows + 1).ToListAsync(ct).ConfigureAwait(false);
         if (rows.Count > MaxRows)
@@ -225,10 +228,16 @@ internal sealed class TaskReportService(
 
     // ------------------------------------------------------------------ tasks by assignee
 
-    private async Task<IQueryable<TaskRow>> TaskQueryAsync(TaskReportQuery q, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct, string resource = Resource)
+    /// <summary>The rows of a report in the caller's reach. One that names people shows only those the right to see individuals covers (TFA-57; S1.84c, R-2600).</summary>
+    private async Task<IQueryable<T>> InReachAsync<T>(IQueryable<T> rows, ScopeTarget<T> people, bool named, CancellationToken ct)
+        where T : class => named
+            ? await scope.ApplyActionAsync(rows, people, TaskPermissions.AnalyticsIndividual, Source, ct).ConfigureAwait(false)
+            : await scope.ApplyAsync(rows, people, "read", Source, ct).ConfigureAwait(false);
+
+    private async Task<IQueryable<TaskRow>> TaskQueryAsync(TaskReportQuery q, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct, bool named = false, string resource = Resource)
     {
         var all = db.Database.SqlQueryRaw<TaskRow>("select * from hrm.rpt_tfa_tasks").AsNoTracking();
-        var scoped = await scope.ApplyAsync(all, People<TaskRow>(r => r.CompanyId, r => r.EmploymentId, resource), "read", Source, ct).ConfigureAwait(false);
+        var scoped = await InReachAsync(all, People<TaskRow>(r => r.CompanyId, r => r.EmploymentId, resource), named, ct).ConfigureAwait(false);
         if (q.CompanyId is { } company)
         {
             scoped = scoped.Where(r => r.CompanyId == company);
@@ -279,9 +288,9 @@ internal sealed class TaskReportService(
     }
 
     /// <summary>The narrow columns every grouped report needs, read once (at most <see cref="MaxRows"/>; a larger set is refused, never cut short).</summary>
-    private async Task<List<TaskFact>?> TaskRowsAsync(TaskReportQuery q, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)
+    private async Task<List<TaskFact>?> TaskRowsAsync(TaskReportQuery q, DateTimeOffset? from, DateTimeOffset? to, bool named, CancellationToken ct)
     {
-        var rows = await (await TaskQueryAsync(q, from, to, ct).ConfigureAwait(false))
+        var rows = await (await TaskQueryAsync(q, from, to, ct, named).ConfigureAwait(false))
             .Select(r => new TaskFact(r.TaskId, r.EmploymentId, r.EmployeeNo, r.TypeCode, r.Status, r.ClosureReason, r.DueAt, r.AssignedAt, r.CompletedAt, r.ReworkCount,
                 r.OrgUnitId, r.BranchId, r.TaskLocationId ?? r.LocationId, r.ManagerEmploymentId))
             .Take(MaxRows + 1).ToListAsync(ct).ConfigureAwait(false);
@@ -366,7 +375,7 @@ internal sealed class TaskReportService(
     {
         var now = clock.UtcNow;
         var open = Machine.Open.ToList();
-        var query = (await TaskQueryAsync(q, null, null, ct).ConfigureAwait(false)).Where(r => r.DueAt != null && r.DueAt < now && open.Contains(r.Status));
+        var query = (await TaskQueryAsync(q, null, null, ct, named: true).ConfigureAwait(false)).Where(r => r.DueAt != null && r.DueAt < now && open.Contains(r.Status));
         var total = await query.CountAsync(ct).ConfigureAwait(false);
         var rows = await query.OrderBy(r => r.DueAt).ThenBy(r => r.TaskNo).ThenBy(r => r.EmploymentId).Skip(skip).Take(take).ToListAsync(ct).ConfigureAwait(false);
         var reviewerIds = rows.Select(r => r.ReviewerEmploymentId).OfType<Guid>().Distinct().ToList();
@@ -394,7 +403,7 @@ internal sealed class TaskReportService(
         }
 
         var all = db.Database.SqlQueryRaw<ActivityRow>("select * from hrm.rpt_tfa_activity").AsNoTracking();
-        var scoped = (await scope.ApplyAsync(all, People<ActivityRow>(r => r.CompanyId, r => r.EmploymentId), "read", Source, ct).ConfigureAwait(false)).Where(r => r.EmploymentId == employment);
+        var scoped = (await InReachAsync(all, People<ActivityRow>(r => r.CompanyId, r => r.EmploymentId), named: true, ct).ConfigureAwait(false)).Where(r => r.EmploymentId == employment);
         if (from is { } f)
         {
             scoped = scoped.Where(r => r.CapturedAt >= f);
@@ -422,7 +431,7 @@ internal sealed class TaskReportService(
 
     private async Task<List<JsonObject>> FieldAreaAsync(TaskReportQuery q, DateTimeOffset? from, DateTimeOffset? to, string group, CancellationToken ct)
     {
-        var facts = await TaskRowsAsync(q, from, to, ct).ConfigureAwait(false);
+        var facts = await TaskRowsAsync(q, from, to, group == "employee", ct).ConfigureAwait(false);
         if (facts is null)
         {
             return null!;
@@ -430,7 +439,7 @@ internal sealed class TaskReportService(
 
         // Tasks are counted once per task and place (a task with two assignees is one task of the place).
         var events = db.Database.SqlQueryRaw<EventRow>("select * from hrm.rpt_tfa_events").AsNoTracking();
-        events = await scope.ApplyAsync(events, People<EventRow>(r => r.CompanyId, r => r.EmploymentId), "read", Source, ct).ConfigureAwait(false);
+        events = await InReachAsync(events, People<EventRow>(r => r.CompanyId, r => r.EmploymentId), group == "employee", ct).ConfigureAwait(false);
         if (q.CompanyId is { } company)
         {
             events = events.Where(r => r.CompanyId == company);
@@ -479,7 +488,7 @@ internal sealed class TaskReportService(
     private async Task<List<JsonObject>> ReviewTurnaroundAsync(TaskReportQuery q, DateTimeOffset? from, DateTimeOffset? to, string group, CancellationToken ct)
     {
         var all = db.Database.SqlQueryRaw<SubmissionRow>("select * from hrm.rpt_tfa_submissions").AsNoTracking();
-        var scoped = await scope.ApplyAsync(all, People<SubmissionRow>(r => r.CompanyId, r => r.EmploymentId), "read", Source, ct).ConfigureAwait(false);
+        var scoped = await InReachAsync(all, People<SubmissionRow>(r => r.CompanyId, r => r.EmploymentId), group == "employee", ct).ConfigureAwait(false);
         if (q.CompanyId is { } company)
         {
             scoped = scoped.Where(r => r.CompanyId == company);

@@ -15,16 +15,21 @@ namespace Erp.Kernel.Infrastructure.Setup;
 /// The checklist and go-live service (slice S1.18a Build items 2 and 3, rulings Q2 and Q4, CR-074). Items with a check are decided by
 /// the check each time the checklist opens (the result is stored, so a tick or a lost tick shows in the change log); manual items and
 /// steps are ticked, skipped and re-opened by a person. Every change goes through the kernel context, so the change log records it
-/// with who and when (S1.07). A company outside the caller's data scope is treated as unknown.
+/// with who and when (S1.07). A company outside the caller's data scope, or for which the caller does not hold the right, is treated as unknown.
 /// </summary>
-public sealed class ReadinessService(KernelDbContext db, ICompanyRepository companies, SetupCatalog catalog, IEnumerable<IReadinessCheck> checks, IClock clock, ICurrentActor actor) : IReadinessService
+public sealed class ReadinessService(KernelDbContext db, ICompanyRepository companies, SetupCatalog catalog, IEnumerable<IReadinessCheck> checks, IClock clock, ICurrentActor actor, ICallerAccess caller) : IReadinessService
 {
     private const int ReasonLength = 500;
     private readonly Dictionary<string, IReadinessCheck> _checks = checks.ToDictionary(c => c.Name, StringComparer.Ordinal);
 
     public async Task<ReadinessOverview> OverviewAsync(Guid? companyId, CancellationToken cancellationToken)
     {
-        await RequireCompanyAsync(companyId, cancellationToken).ConfigureAwait(false);
+        await RequireCompanyAsync(companyId, SetupPermissions.Read, cancellationToken).ConfigureAwait(false);
+        return await CheckAllAsync(companyId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ReadinessOverview> CheckAllAsync(Guid? companyId, CancellationToken cancellationToken)
+    {
         var rows = await LoadAsync(companyId, cancellationToken).ConfigureAwait(false);
         var results = new Dictionary<(string, string), ReadinessResult>();
         var now = clock.UtcNow;
@@ -89,7 +94,7 @@ public sealed class ReadinessService(KernelDbContext db, ICompanyRepository comp
     {
         ArgumentNullException.ThrowIfNull(request);
         var module = catalog.Find(moduleId ?? string.Empty) ?? throw new SetupRefusedException(404, "errors.setup.module_unknown");
-        await RequireCompanyAsync(request.CompanyId, cancellationToken).ConfigureAwait(false);
+        await RequireCompanyAsync(request.CompanyId, SetupPermissions.GoLive, cancellationToken).ConfigureAwait(false);
         var reason = request.OverrideReason?.Trim();
         if (reason is { Length: > ReasonLength })
         {
@@ -103,7 +108,7 @@ public sealed class ReadinessService(KernelDbContext db, ICompanyRepository comp
         }
 
         // Run the checks again now: go-live is decided on the present state, not on the last time the checklist was opened.
-        var overview = await OverviewAsync(request.CompanyId, cancellationToken).ConfigureAwait(false);
+        var overview = await CheckAllAsync(request.CompanyId, cancellationToken).ConfigureAwait(false);
         var open = overview.Modules.FirstOrDefault(m => m.ModuleId == moduleId)?.Items.Count(i => i.Required && i.Status != SetupStatuses.Done) ?? 0;
         if (open > 0 && string.IsNullOrEmpty(reason))
         {
@@ -162,7 +167,7 @@ public sealed class ReadinessService(KernelDbContext db, ICompanyRepository comp
             throw new SetupRefusedException(400, "errors.setup.note_too_long", "note");
         }
 
-        await RequireCompanyAsync(change.CompanyId, cancellationToken).ConfigureAwait(false);
+        await RequireCompanyAsync(change.CompanyId, SetupPermissions.Update, cancellationToken).ConfigureAwait(false);
         var rows = await LoadAsync(change.CompanyId, cancellationToken).ConfigureAwait(false);
         var row = rows[(spec.ModuleId, spec.Key)];
         switch (target)
@@ -222,9 +227,11 @@ public sealed class ReadinessService(KernelDbContext db, ICompanyRepository comp
         new(spec.ModuleId, spec.Key, spec.Kind, spec.TitleKey, spec.Required && spec.Kind == SetupTaskKinds.Item, spec.Level, spec.Link, row.Status,
             spec.Check is null, row.Status == SetupStatuses.Done ? null : result?.MessageKey, row.Status == SetupStatuses.Done ? null : result?.Arguments, row.Note, row.CompletedBy, row.CompletedAt, spec.Order);
 
-    private async Task RequireCompanyAsync(Guid? companyId, CancellationToken cancellationToken)
+    /// <summary>The company exists for the caller, who holds the right for it: a right given for another company does not count here (S1.84c, R-2600).</summary>
+    private async Task RequireCompanyAsync(Guid? companyId, string permission, CancellationToken cancellationToken)
     {
-        if (companyId is { } id && await companies.GetByIdAsync(id, cancellationToken).ConfigureAwait(false) is null)
+        if (companyId is { } id && (!await caller.CoversCompanyAsync(permission, id, cancellationToken).ConfigureAwait(false)
+            || await companies.GetByIdAsync(id, cancellationToken).ConfigureAwait(false) is null))
         {
             throw new SetupRefusedException(404, "errors.setup.company_unknown", "companyId");
         }

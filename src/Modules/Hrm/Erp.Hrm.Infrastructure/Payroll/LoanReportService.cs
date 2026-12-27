@@ -38,7 +38,7 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
             query = query.Where(l => l.TransferWaiting != null); // S1.75b (R-2181): the loans of people who moved to another company
         }
 
-        query = await scope.ApplyAsync(query, LoanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        query = await scope.ApplyActionAsync(query, LoanAccess.Scope, LoanPermissions.ReportsRead, Source, cancellationToken).ConfigureAwait(false);
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
         var page = await (from l in query
                           join t in db.Set<LoanType>().AsNoTracking() on l.LoanTypeId equals t.Id
@@ -88,7 +88,7 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
             loans = loans.Where(l => l.CompanyId == company);
         }
 
-        loans = await scope.ApplyAsync(loans, LoanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        loans = await scope.ApplyActionAsync(loans, LoanAccess.Scope, LoanPermissions.ReportsRead, Source, cancellationToken).ConfigureAwait(false);
         var shown = (await fields.PlanAsync(LoanAccess.Fields, LoanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false)).RowsWhere("principal", FieldAccessLevel.ReadOnly);
         var perLoan = await (from l in loans
                              select new
@@ -154,7 +154,7 @@ internal sealed class LoanReportService(HrmDbContext db, IPermissionChecker perm
 
         var (company, first, last) = (companyId!.Value, periodStart!.Value, periodEnd!.Value);
         var query = db.Set<Loan>().AsNoTracking().Where(l => l.CompanyId == company && db.Set<LoanTransaction>().Any(t => t.LoanId == l.Id && t.TxnDate <= last));
-        query = await scope.ApplyAsync(query, LoanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        query = await scope.ApplyActionAsync(query, LoanAccess.Scope, LoanPermissions.ReportsRead, Source, cancellationToken).ConfigureAwait(false);
         var loans = await (from l in query
                            join t in db.Set<LoanType>().AsNoTracking() on l.LoanTypeId equals t.Id
                            join e in db.Set<Employment>().AsNoTracking() on l.EmploymentId equals e.Id

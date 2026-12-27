@@ -112,7 +112,7 @@ internal sealed class ChecklistService(
                 return PeopleResult.Forbidden();
             }
 
-            var checklists = await scope.ApplyAsync(db.Set<Checklist>().AsNoTracking(), ChecklistAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+            var checklists = await scope.ApplyActionAsync(db.Set<Checklist>().AsNoTracking(), ChecklistAccess.Scope, ChecklistPermissions.ItemsRead, Source, cancellationToken).ConfigureAwait(false);
             items = db.Set<ChecklistItem>().AsNoTracking().Where(i => checklists.Any(c => c.Id == i.ChecklistId));
         }
 

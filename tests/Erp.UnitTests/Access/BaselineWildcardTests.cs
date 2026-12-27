@@ -50,7 +50,7 @@ public sealed class BaselineWildcardTests
     /// </summary>
     private static readonly HashSet<string> Reviewed = [.. """
         aud.access_log.view aud.changes.view aud.export aud.history.view aud.security_events.view aud.verify cfg.custom_field_defs.read cfg.custom_objects.read
-        cfg.custom_records.read cfg.feature_flag_overrides.read cfg.field_classifications.read cfg.form_drafts.read cfg.installed_packs.read cfg.labels.read
+        cfg.custom_records.read cfg.feature_flag_overrides.read cfg.field_classifications.read cfg.form_drafts.read cfg.home_layouts.read cfg.installed_packs.read cfg.labels.read
         cfg.licence.read cfg.numbering_schemes.read cfg.numbering_voids.read cfg.option_list_items.read cfg.option_lists.read cfg.pack_items.read
         cfg.setting_value_history.read cfg.setting_values.read cfg.setup_tasks.read cfg.status_model_rules.read cfg.status_models.read cfg.text_overrides.read
         cfg.translations.read doc.generated_documents.read doc.print_jobs.read doc.printers.read doc.retention_rules.read doc.template_versions.read doc.templates.read

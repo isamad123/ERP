@@ -194,6 +194,8 @@ api_excluded:
   - hrm.attendance_month_totals
   # S1.12c (ruling Q12): saved views are read and changed only through /api/cfg/saved-views (own and shared views).
   - cfg.saved_views
+  # S1.91 (CR-217): home set-ups are read and changed only through /api/cfg/home-setup (menu ids and texts are checked there).
+  - cfg.home_layouts
   # S1.15b (CR-071 S1.15b detail, ruling Q7): option lists and their items are read and changed only through /api/cfg/option-lists (one answer with the items).
   - cfg.option_lists
   - cfg.option_list_items

@@ -42,8 +42,8 @@ internal sealed partial class OfferService
         }
 
         var offer = await db.Set<Offer>().AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken).ConfigureAwait(false);
-        var application = offer is null ? null : await ApplicationOfAsync(offer, "manage", cancellationToken).ConfigureAwait(false);
-        if (offer is null || application is null)
+        var application = offer is null ? null : await ApplicationOfAsync(offer, RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false);
+        if (offer is null || application is null || !await scope.HoldsForAsync(application, RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -117,7 +117,7 @@ internal sealed partial class OfferService
         try
         {
             await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            var (locked, refused) = await LockedAsync(id, hire.RowVersion, "manage", cancellationToken).ConfigureAwait(false);
+            var (locked, refused) = await LockedAsync(id, hire.RowVersion, RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false);
             if (refused is not null)
             {
                 return refused;
@@ -292,7 +292,7 @@ internal sealed partial class OfferService
         }
 
         var offer = await db.Set<Offer>().AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken).ConfigureAwait(false);
-        if (offer is null || await ApplicationOfAsync(offer, "manage", cancellationToken).ConfigureAwait(false) is null)
+        if (offer is null || await ApplicationOfAsync(offer, RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false) is null)
         {
             return PeopleResult.NotFound;
         }

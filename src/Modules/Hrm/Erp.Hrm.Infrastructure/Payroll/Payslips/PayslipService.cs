@@ -53,7 +53,7 @@ internal sealed class PayslipService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayslipPermissions.Generate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -86,7 +86,7 @@ internal sealed class PayslipService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayslipPermissions.ReadAll, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -134,7 +134,7 @@ internal sealed class PayslipService(
             return PeopleResult.NotFound;
         }
 
-        var results = await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.EmploymentId == employmentId), PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var results = await scope.ApplyActionAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.EmploymentId == employmentId), PayResultAccess.Scope, PayslipPermissions.ReadAll, Source, cancellationToken).ConfigureAwait(false);
         var rows = await Rows(results.Select(r => r.Id), cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { employmentId, items = rows });
     }
@@ -283,10 +283,15 @@ internal sealed class PayslipService(
             return PeopleResult.Forbidden();
         }
 
-        var (slip, _, refusal) = await OpenAsync(payslipId, true, cancellationToken).ConfigureAwait(false);
+        var (slip, result, refusal) = await OpenAsync(payslipId, true, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
+        }
+
+        if (!await scope.AllowsActionAsync(result!, PayResultAccess.Scope, PayslipPermissions.Resend, Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound; // the right to send for this company, not only to read here (S1.84c, R-2600)
         }
 
         if (slip!.Status != "generated")

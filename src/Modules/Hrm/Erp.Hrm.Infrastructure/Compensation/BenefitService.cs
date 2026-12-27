@@ -434,7 +434,7 @@ internal sealed class BenefitService(
 
         var enrolments = db.Set<BenefitEnrollment>().AsNoTracking().Where(e => e.CompanyId == companyId);
         if (employmentId is { } emp) { enrolments = enrolments.Where(e => e.EmploymentId == emp); }
-        enrolments = await scope.ApplyAsync(enrolments, BenefitEnrollmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        enrolments = await scope.ApplyActionAsync(enrolments, BenefitEnrollmentAccess.Scope, CompensationPermissions.ClaimsRead, Source, cancellationToken).ConfigureAwait(false);
         var query = db.Set<BenefitClaim>().AsNoTracking().Where(c => c.CompanyId == companyId && enrolments.Any(e => e.Id == c.EnrollmentId));
         if (!string.IsNullOrWhiteSpace(status)) { query = query.Where(c => c.Status == status); }
         var rows = await query.OrderByDescending(c => c.ClaimDate).ThenBy(c => c.Id).ToListAsync(cancellationToken).ConfigureAwait(false);

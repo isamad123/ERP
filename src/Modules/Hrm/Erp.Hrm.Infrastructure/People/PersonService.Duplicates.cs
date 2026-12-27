@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Data;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Application.Generated;
@@ -86,7 +87,7 @@ internal sealed partial class PersonService
         }
 
         var row = await db.Set<PersonDuplicateCase>().FirstOrDefaultAsync(c => c.Id == caseId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await AllowsAsync(row, PersonDuplicateCaseAccess.Scope, "read", cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, PersonDuplicateCaseAccess.Scope, PeoplePermissions.DuplicatesUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

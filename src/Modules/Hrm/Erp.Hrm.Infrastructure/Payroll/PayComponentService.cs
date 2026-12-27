@@ -129,7 +129,7 @@ internal sealed class PayComponentService(
         }
 
         var row = await db.Set<PayComponent>().FirstOrDefaultAsync(c => c.Id == componentId && !c.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, PayComponentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, PayComponentAccess.Scope, PayPermissions.ComponentsUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -197,7 +197,7 @@ internal sealed class PayComponentService(
         }
 
         var component = await db.Set<PayComponent>().FirstOrDefaultAsync(c => c.Id == componentId && !c.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (component is null || !await scope.AllowsAsync(component, PayComponentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (component is null || !await scope.AllowsActionAsync(component, PayComponentAccess.Scope, PayPermissions.ComponentsUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

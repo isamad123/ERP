@@ -1,4 +1,5 @@
 using System.Globalization;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Generated.Cfg;
 using Erp.Kernel.Application.Numbering;
@@ -20,7 +21,7 @@ namespace Erp.Kernel.Infrastructure.Numbering;
 /// change log records every change (S1.07). The scheme row is locked before "in use" is checked, so an edit can never
 /// race the first allocation (<c>cfg.numbering_next</c> holds the row FOR SHARE).
 /// </summary>
-public sealed class NumberingAdministrationService(KernelDbContext context, INumberingSchemeRepository schemes, DocumentTypeRegistry registry, IClock clock)
+public sealed class NumberingAdministrationService(KernelDbContext context, INumberingSchemeRepository schemes, DocumentTypeRegistry registry, IClock clock, ICallerAccess caller)
     : INumberingAdministration
 {
     public const long MaxStartValue = 999_999_999_999_999;
@@ -134,6 +135,11 @@ public sealed class NumberingAdministrationService(KernelDbContext context, INum
         }
 
         var scheme = await schemes.GetByIdAsync(schemeId, cancellationToken).ConfigureAwait(false) ?? throw new KeyNotFoundException("errors.numbering.not_found");
+        if (scheme.CompanyId is { } company && !await caller.CoversCompanyAsync(NumberingPermissions.VoidReport, company, cancellationToken).ConfigureAwait(false))
+        {
+            throw new KeyNotFoundException("errors.numbering.not_found");
+        }
+
         var connection = (NpgsqlConnection)context.Database.GetDbConnection();
         var opened = connection.State != System.Data.ConnectionState.Open;
         if (opened)

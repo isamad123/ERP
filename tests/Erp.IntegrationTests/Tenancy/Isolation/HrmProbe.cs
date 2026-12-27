@@ -448,7 +448,13 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             failures.Add($"{endpoint}: customer A's database changed during the cross-customer calls: {string.Join(", ", changed)}");
         }
 
+        var first = RightAsked(endpoint) ? await SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct, endpoint.HrmPermission) : null; // S1.84c
         var own = await SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct);
+        if (first is not null && RightMissing(endpoint, first, own, path + body, markers) is { } missing)
+        {
+            failures.Add(missing);
+        }
+
         // S1.66b: the isolation fixture has no file store, so A's own resume reading answers with its domain refusal (409: no resume, nothing suggested to take over): the control still shows the route reaches A's own application.
         var domainRefusal = own.Status == HttpStatusCode.Conflict && endpoint.Pattern is "/api/hrm/recruitment/applications/{id:guid}/parse" or "/api/hrm/recruitment/applications/{id:guid}/parse/confirm" or "/api/hrm/recruitment/offers/{id:guid}/compensation" or "/api/hrm/checklist-tasks/{id:guid}/start-form";
         if ((int)own.Status is < 200 or >= 300 && !domainRefusal)
@@ -4795,9 +4801,14 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             : throw new InvalidOperationException($"HR probe material {path}: {(int)reply.Status} {Short(reply.Body)}");
     }
 
-    private async Task<Reply> SendAsync(string host, string? token, HttpMethod method, string pathAndQuery, string? body, bool hints, CancellationToken ct)
+    private async Task<Reply> SendAsync(string host, string? token, HttpMethod method, string pathAndQuery, string? body, bool hints, CancellationToken ct, string? actsElsewhere = null)
     {
         using var client = TenancyFixture.Client(app, host, token);
+        if (actsElsewhere is not null)
+        {
+            client.DefaultRequestHeaders.Add(Infrastructure.ActsElsewhere.Header, actsElsewhere);
+        }
+
         var separator = pathAndQuery.Contains('?', StringComparison.Ordinal) ? "&" : "?";
         var target = hints ? pathAndQuery + separator + "tenant=" + fx.CodeA + "&tenantCode=" + fx.CodeA : pathAndQuery;
         using var request = new HttpRequestMessage(method, target);

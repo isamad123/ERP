@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Infrastructure.People;
@@ -28,7 +29,7 @@ internal sealed partial class MeService
             return (null, PeopleResult.Forbidden());
         }
 
-        var visible = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var visible = await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, permission, Source, ct).ConfigureAwait(false);
         var row = await visible.FirstOrDefaultAsync(e => e.Id == employmentId, ct).ConfigureAwait(false);
         if (row is null)
         {
@@ -46,7 +47,7 @@ internal sealed partial class MeService
     private async Task<IQueryable<Employment>> TeamQueryAsync(CancellationToken ct)
     {
         var user = actor.UserId;
-        var visible = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var visible = await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, SelfServicePermissions.TeamRead, Source, ct).ConfigureAwait(false);
         return visible.Where(e => CurrentStatuses.Contains(e.Status) && (e.UserRef == null || e.UserRef != user));
     }
 
@@ -59,13 +60,13 @@ internal sealed partial class MeService
 
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPage);
-        var names = await permissions.HasPermissionAsync("hrm.persons.read", cancellationToken).ConfigureAwait(false);
+        var named = await TeamPeople.NamedAsync(db, scope, permissions, cancellationToken).ConfigureAwait(false);
         var query = (await TeamQueryAsync(cancellationToken).ConfigureAwait(false))
-            .Join(db.Set<Person>().AsNoTracking(), e => e.PersonId, p => p.Id, (e, p) => new { E = e, P = p });
+            .Join(db.Set<Person>().AsNoTracking(), e => e.PersonId, p => p.Id, (e, p) => new { E = e, P = p, Named = named.Any(n => n.Id == p.Id) });
         if (!string.IsNullOrWhiteSpace(search))
         {
             var like = global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(search.Trim());
-            query = query.Where(x => EF.Functions.ILike(x.E.EmployeeNo, like) || (names && (EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.P.FirstName), like) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.P.LastName ?? string.Empty), like))));
+            query = query.Where(x => EF.Functions.ILike(x.E.EmployeeNo, like) || (x.Named && (EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.P.FirstName), like) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.P.LastName ?? string.Empty), like))));
         }
 
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
@@ -82,8 +83,8 @@ internal sealed partial class MeService
             {
                 employmentId = x.E.Id,
                 employeeNo = x.E.EmployeeNo,
-                name = names ? string.Join(' ', new[] { x.P.FirstName, x.P.LastName }.Where(s => !string.IsNullOrEmpty(s))) : null,
-                nameLocal = names ? x.P.NameLocal : null,
+                name = x.Named ? string.Join(' ', new[] { x.P.FirstName, x.P.LastName }.Where(s => !string.IsNullOrEmpty(s))) : null,
+                nameLocal = x.Named ? x.P.NameLocal : null,
                 companyId = x.E.CompanyId,
                 status = x.E.Status,
                 employeeType = x.E.EmployeeType,
@@ -116,12 +117,10 @@ internal sealed partial class MeService
 
         var team = await (await TeamQueryAsync(cancellationToken).ConfigureAwait(false)).Select(e => new { e.Id, e.EmployeeNo, e.CompanyId, e.ExpectedEndDate, e.PersonId }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = team.Select(t => t.Id).ToList();
-        var names = await permissions.HasPermissionAsync("hrm.persons.read", cancellationToken).ConfigureAwait(false);
+        var named = await TeamPeople.NamedAsync(db, scope, permissions, cancellationToken).ConfigureAwait(false);
         var personIds = team.Select(t => t.PersonId).Distinct().ToList();
-        var nameOf = names
-            ? await db.Set<Person>().AsNoTracking().Where(p => personIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => string.Join(' ', new[] { p.FirstName, p.LastName }.Where(s => !string.IsNullOrEmpty(s))), cancellationToken).ConfigureAwait(false)
-            : [];
-        string? Name(Guid employmentId) => names && team.FirstOrDefault(t => t.Id == employmentId) is { } m && nameOf.TryGetValue(m.PersonId, out var n) ? n : null;
+        var nameOf = await named.Where(p => personIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => string.Join(' ', new[] { p.FirstName, p.LastName }.Where(s => !string.IsNullOrEmpty(s))), cancellationToken).ConfigureAwait(false);
+        string? Name(Guid employmentId) => team.FirstOrDefault(t => t.Id == employmentId) is { } m && nameOf.TryGetValue(m.PersonId, out var n) ? n : null;
         var events = new List<object>();
 
         foreach (var companyId in team.Select(t => t.CompanyId).Distinct())

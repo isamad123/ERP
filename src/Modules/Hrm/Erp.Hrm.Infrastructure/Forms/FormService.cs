@@ -289,20 +289,15 @@ internal sealed class FormService(
             return PeopleResult.NotFound;
         }
 
-        var designs = await permissions.HasPermissionAsync(FormPermissions.Design, cancellationToken).ConfigureAwait(false);
-        if (designs)
-        {
-            if (!await scope.AllowsAsync(form, FormDefinitionAccess.Scope, "design", Source, cancellationToken).ConfigureAwait(false))
-            {
-                return PeopleResult.NotFound;
-            }
-        }
-        else if (!await permissions.HasPermissionAsync(FormPermissions.Respond, cancellationToken).ConfigureAwait(false))
+        var designs = await permissions.HasPermissionAsync(FormPermissions.Design, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsAsync(form, FormDefinitionAccess.Scope, "design", Source, cancellationToken).ConfigureAwait(false);
+        if (!designs && !await permissions.HasPermissionAsync(FormPermissions.Respond, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
-        else if (version.Status == "draft" || !await scope.AllowsAsync(new FormResponse { CompanyId = form.CompanyId, SubjectEmploymentId = Guid.Empty }, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false)
-            && !await OwnEmploymentInCompanyAsync(form.CompanyId, cancellationToken).ConfigureAwait(false))
+
+        if (!designs && (version.Status == "draft" || !await scope.AllowsAsync(new FormResponse { CompanyId = form.CompanyId, SubjectEmploymentId = Guid.Empty }, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false)
+            && !await OwnEmploymentInCompanyAsync(form.CompanyId, cancellationToken).ConfigureAwait(false)))
         {
             // A responder reads only a published version of a form of a company they work in.
             return PeopleResult.NotFound;

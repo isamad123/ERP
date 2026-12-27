@@ -31,6 +31,7 @@ public sealed partial class KernelDbContext(DbContextOptions<KernelDbContext> op
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FieldClassificationConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.FormDraftConfiguration());
+        modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.HomeLayoutConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.InboxMessageConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.InstalledPackConfiguration());
         modelBuilder.ApplyConfiguration(new global::Erp.Kernel.Infrastructure.Generated.Cfg.LabelConfiguration());
@@ -177,6 +178,7 @@ public static class KernelGeneratedServices
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFeatureFlagOverrideRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FeatureFlagOverrideRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFieldClassificationRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FieldClassificationRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IFormDraftRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.FormDraftRepository>();
+        services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IHomeLayoutRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.HomeLayoutRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.IInstalledPackRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.InstalledPackRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.ILabelRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.LabelRepository>();
         services.AddScoped<global::Erp.Kernel.Application.Generated.Cfg.INumberingSchemeRepository, global::Erp.Kernel.Infrastructure.Generated.Cfg.NumberingSchemeRepository>();

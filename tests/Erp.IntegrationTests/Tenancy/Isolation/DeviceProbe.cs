@@ -85,7 +85,7 @@ public sealed class DeviceProbe(IsolationFixture fx, WebApplication app)
             failures.Add($"{endpoint}: customer A's database changed during the cross-customer calls: {string.Join(", ", changed)}");
         }
 
-        var own = await SendAsync(fx.HostA, anonymous ? null : tokenA, method, plan.Path, plan.Body(), hints: false, ct);
+        var own = await RightsOfHolders.ServedAsync(endpoint, failures, () => SendAsync(fx.HostA, anonymous ? null : tokenA, method, plan.Path, plan.Body(), hints: false, ct), r => (r.Status, r.Body));
         if (own.Status != plan.ForOwn)
         {
             failures.Add($"{endpoint}: positive control failed: A on its own host expected {(int)plan.ForOwn}, got {(int)own.Status}. {Short(own.Body)}");

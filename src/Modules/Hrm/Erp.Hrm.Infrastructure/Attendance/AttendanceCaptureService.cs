@@ -297,7 +297,7 @@ internal sealed class AttendanceCaptureService(
         var allowed = new HashSet<Guid>();
         foreach (var employment in await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id)).ToListAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, AttendancePermissions.EventsAppend, Source, cancellationToken).ConfigureAwait(false))
             {
                 allowed.Add(employment.Id);
             }

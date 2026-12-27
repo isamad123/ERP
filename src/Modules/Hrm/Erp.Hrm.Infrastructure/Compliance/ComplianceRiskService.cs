@@ -70,7 +70,7 @@ internal sealed class ComplianceRiskService(
 
         var all = await runs.Select(r => new { r.Id, r.PayGroupId, r.CreatedAt }).ToListAsync(ct).ConfigureAwait(false);
         var latest = all.GroupBy(r => r.PayGroupId).Select(g => g.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).First().Id).ToList();
-        var people = await scope.ApplyAsync(db.Set<PayRunEmployee>().AsNoTracking().Where(e => latest.Contains(e.PayRunId) && e.ValidationFlags.Length > 0), PayRunEmployeeAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var people = await scope.ApplyActionAsync(db.Set<PayRunEmployee>().AsNoTracking().Where(e => latest.Contains(e.PayRunId) && e.ValidationFlags.Length > 0), PayRunEmployeeAccess.Scope, PayRunPermissions.RunsRead, Source, ct).ConfigureAwait(false);
         var rows = await people.Select(e => new { e.EmploymentId, e.PayRunId, e.ValidationFlags }).ToListAsync(ct).ConfigureAwait(false);
         var numbers = await db.Set<Employment>().AsNoTracking().Where(e => rows.Select(r => r.EmploymentId).Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, ct).ConfigureAwait(false);
 
