@@ -228,7 +228,7 @@ function TaskCard({ controller, id, onBack, onDone }: { controller: WorkspaceCon
               <>
                 <Body>{t('ws.inbox.waits_for_check', { fields: detail.phoneCheck.fields.map((l) => pickName(l, language)).join(language === 'ur' ? '، ' : ', ') })}</Body>
                 {detail.phoneCheck.error === STEP_UP
-                  ? <ProofForm words="ws" send={(proof) => controller.prove(proof)} onProved={reload} reason={(code) => reasonText(t, code)} />
+                  ? <ProofForm words="py" why={t('ws.proof.why')} send={(proof) => controller.prove(proof)} onProved={reload} reason={(code) => reasonText(t, code)} />
                   : <Body>{reasonText(t, detail.phoneCheck.error)}</Body>}
               </>
             ) : null}

@@ -92,11 +92,12 @@ describe.each(['en', 'ur'] as const)('the workspaces in %s', (language) => {
     await fireEvent.press(await screen.findByLabelText(t('ws.inbox.open')));
     expect(await screen.findByText(t('ws.inbox.waits_for_check', { fields: label[language] }))).toBeTruthy();
     expect(rendered()).not.toContain('31236');
-    await fireEvent.changeText(screen.getByLabelText(t('ws.proof.password')), 'x-test-only');
-    await fireEvent.press(screen.getByLabelText(t('ws.proof.confirm')));
+    expect(screen.getByText(t('ws.proof.why'))).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText(t('py.proof.password')), 'x-test-only');
+    await fireEvent.press(screen.getByLabelText(t('py.proof.confirm')));
     expect(await screen.findByText(t('ws.inbox.field', { label: label[language], value: '31236' }))).toBeTruthy();
     expect(prove).toHaveBeenCalledWith({ password: 'x-test-only' });
-    expect(screen.queryByLabelText(t('ws.proof.password'))).toBeNull();
+    expect(screen.queryByLabelText(t('py.proof.password'))).toBeNull();
     expect(screen.getByText(t('ws.inbox.left_out', { fields: open.leftOut[0]?.[language] ?? '' }))).toBeTruthy();
     expect(rendered()).not.toMatch(/"ws\.[a-z_.0-9]+"/);
   });
