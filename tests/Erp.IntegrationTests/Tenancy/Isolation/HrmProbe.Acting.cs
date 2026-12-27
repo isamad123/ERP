@@ -51,6 +51,7 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/assets/my/{id:guid}/return-request"] = Own,
         ["GET /api/hrm/checklist-tasks"] = Item,
         ["POST /api/hrm/checklist-tasks/{id:guid}/claim"] = Item,
+        ["POST /api/hrm/checklist-tasks/{id:guid}/start-form"] = Own,
         ["POST /api/hrm/checklist-tasks/{id:guid}/done"] = Item,
         ["POST /api/hrm/checklist-tasks/{id:guid}/not-applicable"] = Item,
         ["GET /api/hrm/tasks"] = WorkTasks,
