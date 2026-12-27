@@ -374,6 +374,73 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
         Is(HttpStatusCode.OK, null, await DecideAsync(ofOne, near));
     }
 
+    // ------------------------------------------------------------------ S1.94b: the last day of an account
+
+    [Fact]
+    public async Task S194b_R3111_FR_ADM_USR_03_the_last_day_follows_the_account_rule_and_never_ends_the_last_administrator()
+    {
+        const string past = "errors.user.access_date_past", own = "errors.user.own_access_date", ended = "errors.user.access_ended";
+        var other = await SecondCompanyAsync();
+        var (all, second) = (await AdminAsync(), await AdminAsync());
+        var ofOne = await PersonAsync("tenant_admin", _first);
+        await using var owner = await _h.OwnerAsync(_code, Ct);
+        var today = await AccessHarness.ScalarAsync<DateOnly>(owner, "select ($1::timestamptz at time zone 'Asia/Karachi')::date", Ct, _h.Clock.UtcNow);
+        async Task<Answer> UntilAsync(Guid by, Guid user, DateOnly? day)
+        {
+            var now = (await _h.GetAsync(all, $"/api/iam/users/{user}", Ct, _code)).Json;
+            string? Of(string name) => now.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            return await _h.PutAsync(by, $"/api/iam/users/{user}", new
+            {
+                username = Of("username"), email = Of("email"), displayName = Of("displayName"), defaultCompanyId = Of("defaultCompanyId"), language = Of("language"), timeZone = Of("timeZone"),
+                employeeRef = Of("employeeRef"), accessValidTo = day, rowVersion = now.GetProperty("rowVersion").GetInt64(),
+            }, Ct, _code);
+        }
+
+        // Who may: as for the name to sign in with. Today is a last day, yesterday is not one.
+        var (ordinary, far) = (await PersonAsync("employee", null), await PersonAsync("hr_admin", other));
+        Is(HttpStatusCode.OK, null, await UntilAsync(ofOne, ordinary, today));
+        Is(HttpStatusCode.BadRequest, past, await UntilAsync(ofOne, ordinary, today.AddDays(-1)));
+        Is(HttpStatusCode.Forbidden, NotCovered, await UntilAsync(ofOne, far, today.AddDays(5)));
+        Is(HttpStatusCode.OK, null, await UntilAsync(all, far, today.AddDays(5)));
+        Is(HttpStatusCode.Forbidden, NotCovered, await UntilAsync(ofOne, far, null));
+
+        // An administrator may get a last day while another one stays; then the one who stays gets none, is not disabled and keeps the role, whoever administers one company.
+        Is(HttpStatusCode.OK, null, await UntilAsync(all, second, today.AddDays(30)));
+        Is(HttpStatusCode.BadRequest, LastAdmin, await UntilAsync(second, all, today.AddDays(60)));
+        Is(HttpStatusCode.BadRequest, LastAdmin, await StatusAsync(second, all));
+        Is(HttpStatusCode.OK, null, await UntilAsync(all, second, today.AddDays(10)));
+
+        // Nobody postpones or removes their own end; shortening it is no gain.
+        Is(HttpStatusCode.Forbidden, own, await UntilAsync(second, second, today.AddDays(90)));
+        Is(HttpStatusCode.Forbidden, own, await UntilAsync(second, second, null));
+        Is(HttpStatusCode.OK, null, await UntilAsync(second, second, today.AddDays(9)));
+
+        // An account whose last day is over is opened again only with a later date.
+        await AccessHarness.ExecAsync(owner, "update iam.users set status = 'disabled', access_valid_to = $2 where id = $1", Ct, ordinary, today.AddDays(-1));
+        Is(HttpStatusCode.BadRequest, ended, await StatusAsync(all, ordinary, "active"));
+        Is(HttpStatusCode.OK, null, await UntilAsync(all, ordinary, today.AddDays(1)));
+        Is(HttpStatusCode.NoContent, null, await StatusAsync(all, ordinary, "active"));
+
+        // Upgrade: what migrate names. The first administrator has none, so the customer is not without one until that date is set by hand in the database.
+        async Task<AccessSetupResult> SetupAsync() => await AccessSetup.EnsureAsync(owner, null, fx.Migrations.AccessFolders(["hrm"]), _h.Clock.UtcNow, Ct);
+        Assert.Empty((await SetupAsync()).AccountsPastTheirLastDay);
+        await AccessHarness.ExecAsync(owner, "update iam.users set access_valid_to = $2 where id = any($1)", Ct, new[] { ordinary, second }, today.AddDays(-1));
+        var named = await SetupAsync();
+        Assert.Equal(2, named.AccountsPastTheirLastDay.Count);
+        Assert.All(named.AccountsPastTheirLastDay, n => Assert.EndsWith($"({today.AddDays(-1):yyyy-MM-dd})", n, StringComparison.Ordinal));
+        Assert.False(named.AllAdministratorsEnded);
+        await AccessHarness.ExecAsync(owner, "update iam.users set access_valid_to = $2 where id = any($1)", Ct, new[] { all, ofOne }, today.AddDays(-1));
+        Assert.True((await SetupAsync()).AllAdministratorsEnded);
+
+        // The daily job disables them all but the last administrator of all companies, and says so.
+        await using var jobs = await Jobs.JobRig.ForExistingAsync(fx, _code, _h.Clock, Ct);
+        await jobs.QueueAsync("kernel.account_end", ct: Ct);
+        await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.users where id = any($1) and status = 'active'", Ct, (object)new[] { all, second }));
+        Assert.Equal(2L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.users where id = any($1) and status = 'disabled'", Ct, (object)new[] { ordinary, ofOne }));
+        Assert.Equal(3L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.outbox_messages where event_type = 'iam.user_status_changed' and payload->>'reason' = 'access_end_date'", Ct));
+    }
+
     // ------------------------------------------------------------------ R-2983: views shared with a role
 
     [Fact]

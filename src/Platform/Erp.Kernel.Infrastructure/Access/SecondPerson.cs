@@ -31,7 +31,7 @@ internal static class SecondPerson
             join iam.roles r on r.id = h.role_id and r.is_active and not r.is_deleted
             join iam.role_permissions rp on rp.role_id = r.id
             join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = any($2)
-            where u.status = 'active' and not u.is_system and not u.is_deleted and u.id <> $1 and u.id <> all($3)
+            where u.status = 'active' and (u.access_valid_to is null or u.access_valid_to >= $4) and not u.is_system and not u.is_deleted and u.id <> $1 and u.id <> all($3)
             group by u.id having count(distinct p.code) = cardinality($2)
             order by u.id
             """, requester, permissions.Distinct(StringComparer.Ordinal).ToArray(), gaining.ToArray(), today);

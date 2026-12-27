@@ -20,7 +20,8 @@ internal sealed record UserAccount(
     DateTimeOffset? PasswordChangedAt,
     bool MustChange,
     int FailedAttempts,
-    DateTimeOffset? LockedUntil);
+    DateTimeOffset? LockedUntil,
+    DateOnly? AccessValidTo);
 
 /// <remarks>Slice S1.61a: <see cref="DeviceId"/> names the phone of a device-bound session (null for a browser).</remarks>
 internal sealed record SessionRow(Guid Id, Guid UserId, DateTimeOffset IssuedAt, DateTimeOffset LastSeenAt, DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt, string? RefreshTokenHash, string? PreviousRefreshHash, Guid? DeviceId = null);
@@ -78,7 +79,7 @@ internal static class IdentityDb
 
     private const string AccountColumns = """
         u.id, u.username, u.email, u.status, c.user_id is not null, c.password_hash, c.hash_algorithm, c.password_changed_at,
-        coalesce(c.must_change, false), coalesce(c.failed_attempts, 0), c.locked_until
+        coalesce(c.must_change, false), coalesce(c.failed_attempts, 0), c.locked_until, u.access_valid_to
         """;
 
     /// <summary>
@@ -119,7 +120,7 @@ internal static class IdentityDb
             reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4),
             reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
             reader.IsDBNull(7) ? null : reader.GetFieldValue<DateTimeOffset>(7), reader.GetBoolean(8), reader.GetInt32(9),
-            reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10));
+            reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10), reader.IsDBNull(11) ? null : reader.GetFieldValue<DateOnly>(11));
     }
 
     public static Task SetStatusAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string status, Guid actor, DateTimeOffset now, CancellationToken ct) =>

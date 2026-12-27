@@ -551,6 +551,28 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S194b_R3110_FR_HRM_MOB_28_after_the_last_day_of_the_account_a_phone_is_refused_at_once_and_wiped_once_the_job_ran()
+    {
+        var (user, name) = await PersonAsync();
+        var install = NewInstall();
+        var signIn = await MobileSignInAsync(name, install);
+        var token = signIn.Text("accessToken")!;
+        await using var owner = await h.OwnerAsync(C, Ct);
+        await IdentityHarness.ExecAsync(owner, "update iam.users set access_valid_to = ($2::timestamptz at time zone 'Asia/Karachi')::date where id = $1", Ct, user, h.Clock.UtcNow);
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(C, "/api/iam/me/devices", token, Ct)).Status);
+
+        h.Clock.Advance(TimeSpan.FromDays(1));
+        Assert.Equal("errors.iam.session.ended", (await h.GetAsync(C, "/api/iam/me/devices", token, Ct)).Text("title"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PhoneRefreshAsync(signIn.Text("refreshToken")!, install)).Status);
+
+        await using var jobs = await Jobs.JobRig.ForExistingAsync(fx, C, h.Clock, Ct);
+        await jobs.QueueAsync(AccountEndJob.JobCode, ct: Ct);
+        await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        Assert.Equal("disabled", await h.StatusAsync(C, user, Ct));
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(signIn.Text("refreshToken")!, install)).Text("title"));
+    }
+
+    [Fact]
     public async Task FR_HRM_MOB_28_OFF_12_only_a_session_the_revoke_ended_learns_of_the_wipe_and_confirms_it()
     {
         // Review S1.61a M3: a session of the phone that ended before the revoke (here replaced by a later sign-in) never confirms the wipe nor hears of it.

@@ -23,6 +23,11 @@ public sealed record TenantMigrationOutcome(string Code, bool Succeeded, int App
     /// <summary>The customer has several companies, and every tenant administrator is one of a single company (S1.94, R-2981): a platform Super Admin gives somebody the role for all with <c>tenant admin-grant</c>.</summary>
     public bool NoAdministratorOfAllCompanies { get; init; }
 
+    /// <summary>Accounts still open whose last day is over, and whether every tenant administrator is among them (S1.94b, R-3110).</summary>
+    public IReadOnlyList<string> AccountsPastTheirLastDay { get; init; } = [];
+
+    public bool AllAdministratorsEnded { get; init; }
+
     /// <summary>Shipped import templates the customer changed that do not read a column of their import type: its values are left out of a file, so its administrator decides (review S1.87 M2).</summary>
     public IReadOnlyList<string> ImportTemplatesLeavingOut { get; init; } = [];
 
@@ -103,8 +108,8 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
 
             await provisioner.RecordVersionsAsync(actor, tenant, result, cancellationToken).ConfigureAwait(false);
             await SetStatusAsync(tenant, "ready", null, actor, cancellationToken).ConfigureAwait(false);
-            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded, import_templates_leaving_out = imports.LeavingOut, no_administrator_of_all_companies = access.NoAdministratorOfAllCompanies }, cancellationToken).ConfigureAwait(false);
-            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded, ImportTemplatesLeavingOut = imports.LeavingOut, NoAdministratorOfAllCompanies = access.NoAdministratorOfAllCompanies };
+            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded, import_templates_leaving_out = imports.LeavingOut, no_administrator_of_all_companies = access.NoAdministratorOfAllCompanies, accounts_past_their_last_day = access.AccountsPastTheirLastDay.Count, all_administrators_ended = access.AllAdministratorsEnded }, cancellationToken).ConfigureAwait(false);
+            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded, ImportTemplatesLeavingOut = imports.LeavingOut, NoAdministratorOfAllCompanies = access.NoAdministratorOfAllCompanies, AccountsPastTheirLastDay = access.AccountsPastTheirLastDay, AllAdministratorsEnded = access.AllAdministratorsEnded };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -343,8 +343,8 @@ public sealed class DeviceRequestChecker(ITenantConnectionProvider database, ISe
         var now = clock.UtcNow;
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var command = IdentityDb.Command(c, null, """
-            select s.revoked_at is null and s.expires_at > $4, d.trust_state, d.app_version, d.wipe_requested_at is not null and d.wipe_confirmed_at is null, s.step_up_at
-            from iam.sessions s join iam.devices d on d.id = s.device_id
+            select s.revoked_at is null and s.expires_at > $4, d.trust_state, d.app_version, d.wipe_requested_at is not null and d.wipe_confirmed_at is null, s.step_up_at, u.access_valid_to
+            from iam.sessions s join iam.devices d on d.id = s.device_id join iam.users u on u.id = s.user_id
             where s.id = $1 and s.user_id = $2 and s.device_id = $3 and d.user_id = $2
             """, sessionId, userId, deviceId, now);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -358,6 +358,7 @@ public sealed class DeviceRequestChecker(ITenantConnectionProvider database, ISe
         var version = reader.GetString(2);
         var wipe = reader.GetBoolean(3);
         DateTimeOffset? stepUp = reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4);
+        DateOnly? last = reader.IsDBNull(5) ? null : reader.GetFieldValue<DateOnly>(5);
         if (trust == DeviceTrustStates.Revoked)
         {
             return new DeviceRequestCheck(wipe ? DeviceRequestOutcome.WipeRequired : DeviceRequestOutcome.SessionEnded);
@@ -371,6 +372,16 @@ public sealed class DeviceRequestChecker(ITenantConnectionProvider database, ISe
         if (!live)
         {
             return new DeviceRequestCheck(DeviceRequestOutcome.SessionEnded);
+        }
+
+        if (last is { } day)
+        {
+            // S1.94b: the account's last day is over, on the customer's date.
+            var zone = (await settings.GetAsync(KernelSettingKeys.OrgTimeZone, SettingContext.Customer, cancellationToken).ConfigureAwait(false)).Value;
+            if (day < Domain.Entitlements.LicenceStates.Today(now, Domain.Entitlements.LicenceStates.Zone(zone.ValueKind == JsonValueKind.String ? zone.GetString() : null)))
+            {
+                return new DeviceRequestCheck(DeviceRequestOutcome.SessionEnded);
+            }
         }
 
         var min = (await settings.GetAsync(KernelSettingKeys.ItgMobileMinVersionAndroid, SettingContext.Customer, cancellationToken).ConfigureAwait(false)).Value;

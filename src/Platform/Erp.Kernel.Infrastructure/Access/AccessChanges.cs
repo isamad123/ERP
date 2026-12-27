@@ -191,7 +191,7 @@ internal static class ProtectedRoles
 
     public static string TenantAdmin => ControlPlane.Provisioning.BaselineSeed.Current.AdminRole;
 
-    public static IReadOnlyList<string> Mandatory { get; } = 
+    public static IReadOnlyList<string> Mandatory { get; } =
     [
         Contracts.Access.AccessControlPermissions.ManageRoles, Contracts.Access.AccessControlPermissions.AssignRoles,
         Contracts.Access.AccessControlPermissions.ApproveChanges, Contracts.Settings.SettingsPermissions.Update,

@@ -387,6 +387,16 @@ public static class OperatorCommands
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW administrators: the customer has several companies and no tenant administrator for all of them, so nobody there can change what the companies share; a platform Super Admin gives somebody the role with `tenant admin-grant --code {o.Code} --email ... --reason ...`").ConfigureAwait(false);
             }
 
+            foreach (var account in o.AccountsPastTheirLastDay)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW account {account}: its access has ended by its date, so it no longer signs in and the next daily run disables it; an administrator gives it a later date first if the person still needs it").ConfigureAwait(false);
+            }
+
+            if (o.AllAdministratorsEnded)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW administrators: the access of every active tenant administrator has ended by its date, so none of them can sign in; a platform Super Admin removes the date with `tenant admin-grant --code {o.Code} --email ... --reason ...`").ConfigureAwait(false);
+            }
+
             foreach (var template in o.ImportTemplatesLeavingOut)
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW import template {template}: the customer changed this template, so it was not updated; its administrator adds the columns in the template designer").ConfigureAwait(false);

@@ -70,7 +70,7 @@ public sealed class AuthenticationService(
         }
 
         var ok = hasher.Verify(password, account.PasswordHash!, account.HashAlgorithm!, out var needsRehash);
-        if (account.Status is not (UserStatuses.Active or UserStatuses.Locked))
+        if (account.Status is not (UserStatuses.Active or UserStatuses.Locked) || await AccountEnd.HasPassedAsync(connection, tx, account, now, cancellationToken).ConfigureAwait(false))
         {
             return await FailAsync(connection, tx, login, "disabled", client, now, cancellationToken).ConfigureAwait(false);
         }
@@ -367,6 +367,12 @@ public sealed class AuthenticationService(
             return await EndAsync("user_" + (account?.Status ?? "missing")).ConfigureAwait(false);
         }
 
+        // The account's last day is over (S1.94b). A phone's session is left to the job, whose revoke ends it with the wipe command, so the phone still learns of the wipe (review S1.61a M3).
+        if (await AccountEnd.HasPassedAsync(connection, tx, account, now, cancellationToken).ConfigureAwait(false))
+        {
+            return session.DeviceId is null ? await EndAsync("user_access_ended").ConfigureAwait(false) : AuthResult.Failed;
+        }
+
         if (account.MustChange || (account.PasswordChangedAt is { } changed && PasswordRules.IsExpired(changed, now, policy.Password)))
         {
             return await EndAsync("password_change_required").ConfigureAwait(false);
@@ -394,7 +400,7 @@ public sealed class AuthenticationService(
 
         var refresh = SessionTokens.New(session.Id);
         await IdentityDb.RotateRefreshAsync(connection, tx, session.Id, OpaqueTokens.Hash(refresh), now, cancellationToken).ConfigureAwait(false);
-        var (access, expires) = issuer.Issue(session.UserId, tenant.TenantCode, session.Id, now, session.DeviceId);
+        var (access, expires) = issuer.Issue(session.UserId, tenant.TenantCode, session.Id, now, session.DeviceId, await AccountEnd.MomentAsync(connection, tx, account, now, cancellationToken).ConfigureAwait(false));
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new AuthResult(AuthOutcome.Tokens, new TokenPair(access, expires, refresh, session.Id)) { IdleTimeoutMinutes = idleMinutes };
     }
@@ -480,7 +486,7 @@ public sealed class AuthenticationService(
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var token = await IdentityDb.FindTokenAsync(connection, tx, activationToken, IdentityDb.Activation, now, cancellationToken).ConfigureAwait(false);
         var account = token is null ? null : await IdentityDb.GetAccountAsync(connection, tx, token.UserId, cancellationToken).ConfigureAwait(false);
-        if (token is null || account is null || account.Status != UserStatuses.Invited)
+        if (token is null || account is null || account.Status != UserStatuses.Invited || await AccountEnd.HasPassedAsync(connection, tx, account, now, cancellationToken).ConfigureAwait(false))
         {
             return AuthResult.Failed;
         }
@@ -589,7 +595,7 @@ public sealed class AuthenticationService(
         await Views.HomeLayoutStore.ApplyStartingLanguageAsync(connection, tx, account.Id, now, cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(connection, tx, "update iam.users set last_login_at = $2 where id = $1", cancellationToken, account.Id, now).ConfigureAwait(false);
         await IdentityDb.LogAttemptAsync(connection, tx, account.Username, "success", client, account.Id, now, cancellationToken).ConfigureAwait(false);
-        var (access, expires) = issuer.Issue(account.Id, tenant.TenantCode, sessionId, now, deviceId);
+        var (access, expires) = issuer.Issue(account.Id, tenant.TenantCode, sessionId, now, deviceId, await AccountEnd.MomentAsync(connection, tx, account, now, cancellationToken).ConfigureAwait(false));
         return new AuthResult(AuthOutcome.Tokens, new TokenPair(access, expires, refresh, sessionId), MfaEnrolBy: enrolBy) { IdleTimeoutMinutes = idleMinutes };
     }
 
@@ -598,7 +604,7 @@ public sealed class AuthenticationService(
     {
         var token = await IdentityDb.FindTokenAsync(connection, tx, challengeToken, purpose, now, cancellationToken).ConfigureAwait(false);
         var account = token is null ? null : await IdentityDb.GetAccountAsync(connection, tx, token.UserId, cancellationToken).ConfigureAwait(false);
-        return account is { Status: UserStatuses.Active, HasCredential: true } ? (token, account) : (null, null);
+        return account is { Status: UserStatuses.Active, HasCredential: true } && !await AccountEnd.HasPassedAsync(connection, tx, account, now, cancellationToken).ConfigureAwait(false) ? (token, account) : (null, null);
     }
 
     private static Task CountFailureAsync(NpgsqlConnection connection, NpgsqlTransaction tx, UserAccount account, IdentityPolicy policy, DateTimeOffset now, CancellationToken cancellationToken) =>

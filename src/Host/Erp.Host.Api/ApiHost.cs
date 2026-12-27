@@ -127,7 +127,7 @@ public static partial class ApiHost
         services.AddScoped<IAuditQueryService, AuditQueryService>();
         services.AddScoped<IAuditVerifier, AuditVerifier>();
         services.AddDbContext<KernelDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).UseErpAudit(sp)
-            .AddInterceptors(sp.GetRequiredService<CompanyLimitInterceptor>(), sp.GetRequiredService<OrgUnitUseInterceptor>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.Access.AccountNameInterceptor>())); // the company limit, after the audit interceptor (S1.09b)
+            .AddInterceptors(sp.GetRequiredService<CompanyLimitInterceptor>(), sp.GetRequiredService<OrgUnitUseInterceptor>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.Access.AccountChangeInterceptor>())); // the company limit, after the audit interceptor (S1.09b)
         services.AddDbContext<HrmDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).UseErpAudit(sp));
         services.AddKernelGeneratedRepositories().AddHrmGeneratedRepositories();
         services.AddKernelImportEngine().AddKernelImportWriters();
@@ -309,7 +309,7 @@ public static partial class ApiHost
         services.AddScoped<ILimitGuard, LimitGuard>();
         services.AddSingleton<CompanyLimitInterceptor>();
         services.AddSingleton<OrgUnitUseInterceptor>();
-        services.AddSingleton<Erp.Kernel.Infrastructure.Access.AccountNameInterceptor>(); // S1.94, R-2988
+        services.AddSingleton<Erp.Kernel.Infrastructure.Access.AccountChangeInterceptor>(); // S1.94, R-2988; S1.94b, R-3111
         services.AddScoped<SettingsService>();
         services.AddScoped<ISettings>(sp => sp.GetRequiredService<SettingsService>());
         services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<SettingsService>());
