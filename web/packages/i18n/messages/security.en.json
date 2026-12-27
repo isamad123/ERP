@@ -9,9 +9,9 @@
   "sec.failed.body": "In the last 24 hours. In the last seven days: {week}.",
   "sec.locked": "Locked accounts",
   "sec.locked.body": "People who cannot sign in now, because an administrator locked them or after too many wrong passwords.",
-  "sec.mfa": "Second factor in use",
-  "sec.mfa.body": "Active people who sign in with a second factor, out of all active people.",
-  "sec.privileged": "Sensitive rights without a second factor",
+  "sec.mfa": "Second step in use",
+  "sec.mfa.body": "Active people who sign in with a second step, out of all active people.",
+  "sec.privileged": "Sensitive rights without a second step",
   "sec.privileged.body": "Out of {all} active people who hold a sensitive right.",
   "sec.keys": "API keys ending soon",
   "sec.keys.body": "Active keys that end within {days, plural, one {# day} other {# days}} or have ended.",
@@ -252,5 +252,6 @@
   "sec.erase.done": "The data is erased.",
   "sec.erase.unsure": "No clear answer came, so it is not known whether the data was erased. The list was read again: look there before you try again.",
   "sec.erase.refused": "The data could not be erased.",
-  "sec.fields.code": "The code of the field, for example dateOfBirth."
+  "sec.fields.code": "The code of the field, for example date_of_birth.",
+  "sec.chosen": "Chosen: {name}"
 }

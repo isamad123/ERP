@@ -120,12 +120,12 @@ function MarkDialog({ onClose, done }: { onClose: () => void; done: () => Promis
       )}>
       <div className="erp-stack">
         <p>{t('sec.fields.add.effect')}</p>
-        <ComboBoxField label={t('sec.fields.list')} help={t('sec.fields.list.help')} value={table} onChange={(o) => { setTable(o); setField(null); }} search={search} isRequired />
+        <ComboBoxField label={t('sec.fields.list')} help={table ? t('sec.chosen', { name: table.label }) : t('sec.fields.list.help')} value={table} onChange={(o) => { setTable(o); setField(null); }} search={search} isRequired />
         {table && !mayList && <TextField label={t('sec.fields.field')} help={t('sec.fields.code')} value={field ?? ''} onChange={(v) => setField(v.trim() || null)} isCode isRequired />}
         {table && mayList && fields.isPending && <Skeleton lines={1} />}
         {fields.isError && <Banner tone="danger">{refusal(fields.error)}</Banner>}
-        {fields.data && <SelectField label={t('sec.fields.field')} value={field} onChange={setField} isRequired options={fields.data.map((x) => ({ id: x.field, label: names.field(table?.id ?? '', x.field), detail: kind(x.fieldClass) }))} />}
-        <SelectField label={t('sec.fields.kind')} help={t('sec.fields.kind.help')} value={given} onChange={setGiven} isRequired options={FIELD_CLASSES.map((c) => ({ id: c, label: kind(c), detail: t(`sec.class.${c}.body` as MessageKey) }))} />
+        {fields.data && <SelectField label={t('sec.fields.field')} value={field} onChange={setField} isRequired options={fields.data.map((x) => ({ id: x.field, label: `${names.field(table?.id ?? '', x.field)}${x.fieldClass ? ` (${kind(x.fieldClass)})` : ''}` }))} />}
+        <SelectField label={t('sec.fields.kind')} help={t('sec.fields.kind.help')} value={given} onChange={setGiven} isRequired options={FIELD_CLASSES.map((c) => ({ id: c, label: `${kind(c)}: ${t(`sec.class.${c}.body` as MessageKey)}` }))} />
         <TextAreaField label={t('sec.fields.reason')} value={reason} onChange={setReason} maxLength={500} isRequired />
         {error && <Banner tone="danger">{error}</Banner>}
       </div>

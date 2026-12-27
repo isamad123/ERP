@@ -55,7 +55,7 @@ export function AccessCheck({ user }: { user?: { id: string; name: string } }) {
   const resource = action ? resourceOf(action.id) : '';
   const table = isTable(resource) ? resource : null;
   const fields = useFieldsOf(table);
-  const answer = useQuery({ queryKey: ['iam', 'access-explain', asked?.question], queryFn: ({ signal }) => securityApi.explain(asked!.question, signal), enabled: asked !== null, ...IN_MEMORY });
+  const answer = useQuery({ queryKey: ['iam', 'access-explain', asked?.question], queryFn: ({ signal }) => (asked ? securityApi.explain(asked.question, signal) : Promise.reject(new Error('nothing asked'))), enabled: asked !== null, ...IN_MEMORY });
   if (!allowed) return <Banner tone="danger">{t('ops.denied')}</Banner>;
   // A record of people is found by name; any other kind is named by its id, as in the audit search.
   const picks = resource === 'iam.users' ? 'user' : (resource === 'hrm.employments' || resource === 'hrm.persons') && can('hrm.employments.read') ? 'employee' : 'id';
@@ -76,7 +76,7 @@ export function AccessCheck({ user }: { user?: { id: string; name: string } }) {
         {catalogue.isError || !can('iam.permissions.read')
           ? <TextField label={t('sec.check.action')} help={t('sec.check.action.code')} value={action?.id ?? ''} onChange={(v) => choose(v.trim() ? { id: v.trim(), label: v.trim() } : null)} isCode isRequired />
           : catalogue.isPending ? <Skeleton lines={1} />
-            : <ComboBoxField label={t('sec.check.action')} help={t('sec.check.action.help')} value={action} onChange={choose} search={search} isRequired />}
+            : <ComboBoxField label={t('sec.check.action')} help={action ? t('sec.chosen', { name: action.label }) : t('sec.check.action.help')} value={action} onChange={choose} search={search} isRequired />}
         {table !== null && (
           <>
             {picks === 'user' && <PersonPicker key={resource} label={t('sec.check.record', { list: names.table(table) })} help={t('sec.check.record.optional')} value={record} onChange={setRecord} />}

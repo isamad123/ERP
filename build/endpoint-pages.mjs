@@ -43,7 +43,7 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
   const program = ts.createProgram(files, options);
   const checker = program.getTypeChecker();
   const own = (sf) => sf && !sf.fileName.includes('/node_modules/') && !sf.isDeclarationFile;
-  const where = (node) => { const sf = node.getSourceFile(); return `${relative(root, sf.fileName)}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`; };
+  const where = (node) => { const sf = node.getSourceFile(); const p = sf.getLineAndCharacterOfPosition(node.getStart()); return `${relative(root, sf.fileName)}:${p.line + 1}:${p.character + 1}`; };
 
   const real = (symbol) => (symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
   const symbolAt = (node) => {
@@ -233,8 +233,15 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
     else if (args[i]) v = part.path.length ? valueAt(args[i], part.path) : evaluate(args[i]);
     else v = part.param.initializer ? valueAt(part.param.initializer, part.path) : none();
     if (part.or) v = otherwise(v, substitute(part.or, fn, args));
+    if (v.length === 1 && v[0].length === 1 && v[0][0] === HOLE) v = typed(part) ?? v; // what is passed cannot be read, but the parameter names its values: 'approve' | 'reject'
     return join2(all, v);
   }, [[]]))));
+  const typed = (part) => {
+    let type = checker.getTypeAtLocation(part.param);
+    for (const p of part.path) { const s = checker.getNonNullableType(type).getProperty(p); type = s ? checker.getTypeOfSymbolAtLocation(s, part.param) : checker.getAnyType(); }
+    const l = literalsOf(type);
+    return l && l.length <= WHOLE ? l.map((x) => [x]) : null;
+  };
   const attribute = (node, path) => {
     const a = node.attributes.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText() === path[0]);
     if (a) return a.initializer ? (ts.isStringLiteral(a.initializer) ? text(a.initializer.text) : valueAt(a.initializer.expression, path.slice(1))) : unknown();
@@ -434,10 +441,7 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
     const fn = part.param.parent;
     // A named function whose every use is a call is counted at those calls; anything else (a handler, a function handed on) is given values the check cannot see.
     if (isFn(fn) && named(fn) && !asValue.has(fn)) return [];
-    let type = checker.getTypeAtLocation(part.param);
-    for (const p of part.path) { const s = checker.getNonNullableType(type).getProperty(p); type = s ? checker.getTypeOfSymbolAtLocation(s, part.param) : checker.getAnyType(); }
-    const l = literalsOf(type);
-    const v = l && l.length <= WHOLE ? l.map((x) => [x]) : unknown();
+    const v = typed(part) ?? unknown();
     return join2(all, part.or ? cap(uniq([...v, ...open(part.or)])) : v);
   }, [[]]));
   const named = (fn) => ts.isFunctionDeclaration(fn) || ts.isMethodDeclaration(fn) || (fn.parent && (ts.isVariableDeclaration(fn.parent) || lazyMember(fn.parent))) || (fn.parent && ts.isCallExpression(fn.parent) && ts.isVariableDeclaration(fn.parent.parent) && /^(useCallback|memo|forwardRef)$/.test(fn.parent.expression.getText()));
@@ -454,7 +458,8 @@ export function readCalls({ root, tsconfig, files, entries, seeds, engine = {}, 
   return { links: [...new Set(links)], calls: [...calls.values()].sort((a, b) => (a.path + a.method < b.path + b.method ? -1 : 1)), files: sources.length, reached: reachedFiles.size, unreached: sources.filter((sf) => !reachedFiles.has(sf)).map((sf) => relative(root, sf.fileName)) };
 }
 
-const show = (alt) => alt.map((p) => (typeof p === 'string' ? p : p.none ? '' : '{}')).join('');
+/** A value that is not given is no text (`${suffix}`), but a whole segment of an address is never empty: there it is a value nobody could read. */
+const show = (alt) => alt.map((p) => (typeof p === 'string' ? p : p.none ? '\u0004' : '{}')).join('').replace(/\/\u0004/g, '/{}').replaceAll('\u0004', '');
 /** Without the query: what follows a question mark, or a value glued to the end of a whole segment (`/api/x${query(...)}`). */
 const address = (p) => { const path = p.split(/[?&]/)[0]; return path.replace(/([^/{}])(\{\})+$/, '$1').replace(/(\{\}){2,}$/, '{}').replace(/(.)\/+$/, '$1'); };
 
@@ -494,7 +499,8 @@ export function readList(content) {
   return groups;
 }
 
-const COMING = /^S\d/; // a slice that is building the page now: its entries may be served already, whoever finishes last removes them
+/** A slice that is building pages now. While one stands on the list, a line that has got its page is only noted, so that slices merge in any order; whoever finishes last removes the group. */
+const COMING = /^S\d/;
 export function compare({ endpoints, web, phone, groups, links = [] }) {
   const failures = [];
   const notes = [];
@@ -516,6 +522,7 @@ export function compare({ endpoints, web, phone, groups, links = [] }) {
   for (const at of links) failures.push(`${at} links to an address of the server. A link carries no session, so the server refuses it: fetch the file with the client and show or save it.`);
   const known = new Map(endpoints.map((e) => [e.key, e]));
   const listed = new Map();
+  const building = groups.some((g) => COMING.test(g.code));
   for (const g of groups) {
     if (!g.why) failures.push(`the list's group [${g.code}] gives no reason.`);
     for (const k of g.entries) {
@@ -523,7 +530,7 @@ export function compare({ endpoints, web, phone, groups, links = [] }) {
       listed.set(k, g);
       const e = known.get(k);
       if (!e) failures.push(`${k} is on the list ([${g.code}]) but the server has no such endpoint any more: remove the line.`);
-      else if (byWeb.has(k)) (COMING.test(g.code) ? notes : failures).push(`${k} is on the list ([${g.code}]) but a page calls it now: remove the line.`);
+      else if (byWeb.has(k)) (building ? notes : failures).push(`${k} is on the list ([${g.code}]) but a page calls it now: remove the line.`);
       else if (g.code === 'phone' && !byPhone.has(k)) failures.push(`${k} is listed as [phone], but the phone app does not call it.`);
       else if (g.code === 'generated' && !(e.generated && e.method === 'GET')) failures.push(`${k} is listed as [generated], but it is not a generated read.`);
     }
@@ -571,9 +578,73 @@ export const phoneApplication = () => ({
   queued: ['command', 'path'], skip: ['src/outbox.ts#enqueue', 'src/outbox.ts#run', 'src/outbox.ts#resubmit'], // the queue sends what was put into it
 });
 
+// ---------------------------------------------------------------------- the check of the check
+
+/** A small application with every way an address is written here, and one fault of each kind. */
+function selfTest() {
+  const root = mkdtempSync(join(tmpdir(), 'endpoint-pages-'));
+  const write = (name, content) => { mkdirSync(dirname(join(root, name)), { recursive: true }); writeFileSync(join(root, name), content); };
+  try {
+    write('tsconfig.json', '{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","jsx":"preserve","lib":["es2022","dom"],"types":[],"resolveJsonModule":true}}');
+    write('jsx.d.ts', 'declare namespace JSX { interface IntrinsicElements { [name: string]: unknown } type Element = unknown }');
+    write('client.ts', `
+      export async function send(method: string, path: string, body?: unknown) { return await fetch(path, { method, body: JSON.stringify(body) }); }
+      const query = (v: Record<string, string>) => { const t = new URLSearchParams(v).toString(); return t ? \`?\${t}\` : ''; };
+      const BASE = '/api/things';
+      const enc = encodeURIComponent;
+      const post = (path: string, body: unknown) => send('POST', \`\${BASE}\${path}\`, body);
+      export const api = {
+        list: (v: Record<string, string>) => send('GET', \`\${BASE}\${query(v)}\`),
+        one: (id: string) => send('GET', \`\${BASE}/\${enc(id)}\`),
+        save: (id: string | null, body: unknown) => send(id ? 'PUT' : 'POST', id ? \`\${BASE}/\${id}\` : BASE, body),
+        act: (id: string, action: 'pause' | 'resume') => post(\`/\${id}/\${action}\`, {}),
+        unused: (id: string) => send('DELETE', \`\${BASE}/\${id}\`),
+      };
+      export const run = { start: () => send('POST', '/api/run/start'), stop: () => send('POST', '/api/run/stop') };`);
+    write('meta.json', '{"route":"/api/books"}');
+    write('engine.tsx', 'export function FormPage(props: { metadata: { route: string } }) { return <p>{props.metadata.route}</p>; }');
+    write('page.tsx', `
+      import { api, run, send } from './client';
+      import { FormPage } from './engine';
+      import meta from './meta.json';
+      function Row({ id, kind }: { id: string; kind: 'pause' | 'resume' }) { return <button onClick={() => api.act(id, kind)}>x</button>; }
+      function load(options: { method?: string } = {}) { return fetch('/api/plain', { method: options.method ?? 'GET' }); }
+      export default function Page({ what }: { what: 'start' | 'stop' }) {
+        void api.list({}); void load(); const save = { fn: api.save }; void save; void run[what](); void send('GET', '/api/wrong');
+        return <div><Row id="1" kind="pause" /><FormPage metadata={meta} /><a href="/api/file/1">file</a></div>;
+      }
+      export function Forgotten() { void api.one('1'); return null; }`);
+    write('main.tsx', "const page = () => import('./page');\nvoid page;");
+    const app = { root, tsconfig: join(root, 'tsconfig.json'), files: ['jsx.d.ts', 'main.tsx'].map((f) => join(root, f)), entries: [join(root, 'main.tsx')], seeds: [{ name: 'fetch', read: viaFetch }], engine: { FormPage: [['GET', '/{}'], ['PUT', '/{}']] } };
+    const web = readCalls(app);
+    const names = [...new Set(web.calls.map((c) => `${c.method} ${c.path}`))].sort();
+    const expect = (what, given, wanted) => { if (JSON.stringify(given) !== JSON.stringify(wanted)) throw new Error(`self-test: ${what}\n  given:  ${JSON.stringify(given)}\n  wanted: ${JSON.stringify(wanted)}`); };
+    expect('the calls of the made-up application (one of an unused client function and one of an unused component are left out)', names, [
+      'GET /api/books/{}', 'GET /api/plain', 'GET /api/things', 'GET /api/wrong', 'POST /api/run/start', 'POST /api/run/stop', 'POST /api/things', 'POST /api/things/1/pause', 'POST /api/things/{}', 'PUT /api/books/{}', 'PUT /api/things', 'PUT /api/things/{}']);
+    const endpoints = readEndpoints(['GET /api/things/', 'GET /api/things/{id:guid}', 'POST /api/things', 'PUT /api/things/{id:guid}', 'DELETE /api/things/{id:guid}', 'POST /api/things/{id:guid}/pause', 'POST /api/things/{id:guid}/resume', 'GET /api/books/{id:guid} generated',
+      'PUT /api/books/{id:guid} generated', 'GET /api/plain', 'POST /api/run/start', 'POST /api/run/stop', 'GET /api/rows generated', 'POST /api/phone'].join('\n'));
+    const check = (list, phone = []) => compare({ endpoints, web: web.calls, phone, links: web.links, groups: readList(list) }).failures;
+    const phone = [{ method: 'POST', path: '/api/phone', at: 'app' }];
+    const good = '[phone] the app\nPOST /api/phone\n[generated] rows\nGET /api/rows\n[1.3] later\nPOST /api/things/{id:guid}/resume\nDELETE /api/things/{id:guid}\n[related] elsewhere\nGET /api/things/{id:guid}\n';
+    const always = check(good, phone);
+    expect('a wrong address and a plain link are always found', always.map((f) => f.replace(/ \(.*| links.*/, '').replace(/(:\d+)+$/, '')).sort(), ['page.tsx', 'web: GET /api/wrong']);
+    const more = (what, list, words, calls = phone) => { const found = check(list, calls).filter((f) => !always.includes(f)); if (found.length !== 1 || !found[0].includes(words)) throw new Error(`self-test: ${what}: expected one finding with "${words}", got ${JSON.stringify(found)}`); };
+    more('an endpoint nobody calls', good.replace('DELETE /api/things/{id:guid}\n', ''), 'DELETE /api/things/{id:guid}: no page calls it.');
+    more('one the phone calls says so', good.replace('POST /api/phone\n', ''), '(the phone app does)');
+    more('a line for an endpoint a page calls', `${good}GET /api/plain\n`, 'a page calls it now');
+    more('a line for an endpoint that is gone', `${good}GET /api/gone\n`, 'no such endpoint any more');
+    more('a line that stands twice', `${good}GET /api/rows\n`, 'stands twice');
+    more('a phone line the phone does not call', good, 'the phone app does not call it', []);
+    more('a hand-written endpoint among the generated reads', good.replace('[1.3] later\nPOST /api/things/{id:guid}/resume\n', 'POST /api/things/{id:guid}/resume\n[1.3] later\n'), 'resume is listed as [generated]');
+    expect('while a slice is building pages, a line that got its page is only noted', check(`${good}[S1.95] being built\nGET /api/plain\n`, phone), always);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+  console.log('endpoint-pages self-test: passed');
+}
+
 const LIST = join(REPO, 'build/endpoints-without-page.txt');
 const main = () => {
   const arg = (name) => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
+  if (process.argv.includes('--self-test')) { selfTest(); return; }
   const from = arg('--endpoints');
   if (!from) { console.error('usage: node build/endpoint-pages.mjs --endpoints <file> | --self-test'); process.exit(2); }
   const endpoints = readEndpoints(readFileSync(from, 'utf8'));

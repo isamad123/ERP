@@ -177,7 +177,7 @@
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(security|candidate-erase)(?=[-._A-Z]|$)"
       ],
-      "measuredKb": 26.4,
+      "measuredKb": 26.5,
       "allowanceKb": 28
     },
     "module-registry": {

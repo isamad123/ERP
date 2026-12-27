@@ -26,13 +26,16 @@ export function useNames() {
   return { table: (code: string) => of(`entities.${code}`, code), field: (table: string, key: string) => of(`fields.${table}.${key}`, key) };
 }
 
+/** What every record carries for the system itself: nothing a person would ask about or mark. */
+const KEEPING = new Set(['id', 'row_version', 'created_at', 'created_by', 'updated_at', 'updated_by', 'is_deleted', 'deleted_at', 'deleted_by']);
+
 /** The fields the server protects on a list, with the kind each has now. The read asks for a role; which one does not matter here. Custom fields cannot be marked (S1.74a1) and are left out. */
 export function useFieldsOf(table: string | null) {
   const { can } = useShell();
   const roles = useQuery({ queryKey: ['iam', 'roles', 'all'], queryFn: access.roles, staleTime: 30_000, enabled: can('iam.roles.read') });
   const role = roles.data?.[0]?.id;
   return useQuery({
-    queryKey: ['iam', 'field-preview', role, table], queryFn: async () => (await access.fieldPreview(role!, table!)).fields.filter((f) => !f.field.startsWith('custom.')),
+    queryKey: ['iam', 'field-preview', role, table], queryFn: async () => (await access.fieldPreview(role ?? '', table ?? '')).fields.filter((f) => !f.field.startsWith('custom.') && !KEEPING.has(f.field)),
     enabled: role !== undefined && table !== null && isTable(table), staleTime: 60_000, retry: false,
   });
 }

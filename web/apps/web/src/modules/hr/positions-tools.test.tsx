@@ -65,3 +65,28 @@ describe('FR-HRM-EMP-14 the ID card panel is a registered profile tab', () => {
     expect(tab?.permission).toBe('hrm.id_cards.read');
   });
 });
+
+describe('FR-HRM-EMP-14 the ID card of the employee', () => {
+  it('fetches the card file with the session of the person, and shows the refusal of the server (S1.98, R-2967)', async () => {
+    const calls: string[] = [];
+    let refuse = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (url.endsWith('/file')) return refuse ? json({ title: 'errors.access.forbidden' }, 403) : new Response('%PDF', { status: 200, headers: { 'content-disposition': 'attachment; filename="card.pdf"' } });
+      return json({ id: 'card-1' });
+    }));
+    const made = vi.fn(() => 'blob:card');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: made, revokeObjectURL: () => undefined }));
+    const tab = profileTabs().find((x) => x.id === 'id-card');
+    show(<>{tab?.render({ employmentId: 'e-1' } as never)}</>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Issue a card' }));
+    const file = await screen.findByRole('button', { name: 'Download the card' });
+    await user.click(file);
+    await waitFor(() => expect(made).toHaveBeenCalledTimes(1));
+    expect(calls.at(-1)).toBe('GET /api/hrm/id-cards/card-1/file');
+    refuse = true;
+    await user.click(file);
+    expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+});
