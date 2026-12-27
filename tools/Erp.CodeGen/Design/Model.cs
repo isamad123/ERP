@@ -88,6 +88,12 @@ public sealed class Column
     public bool ApiCreateOnly { get; set; }
 
     /// <summary>
+    /// A readable column the generated API never answers, in no list, record or export, and of which the field rules know nothing (design key <c>api_withheld</c>, CR-213, R-2625): only a hand-written view with rules
+    /// of its own shows it, for example the message log, which leaves out the text of salary and sign-in e-mails.
+    /// </summary>
+    public bool ApiWithheld { get; set; }
+
+    /// <summary>
     /// Field class (design key <c>field_class</c>, CR-018): <c>salary</c>, <c>personal</c> or <c>restricted</c>. Salary
     /// fields are hidden from every role unless a field rule opens them (GHR-06).
     /// </summary>
@@ -108,6 +114,9 @@ public sealed class Column
     public bool InFieldCatalogue { get; set; }
 
     public bool IsSensitive => Kind is ColumnKind.Encrypted or ColumnKind.Hmac;
+
+    /// <summary>Whether the generated API answers the column: not an encrypted or hashed one, and not a withheld one.</summary>
+    public bool IsAnswered => !IsSensitive && !ApiWithheld;
 
     public bool IsGenerated => GeneratedExpression is not null;
 }

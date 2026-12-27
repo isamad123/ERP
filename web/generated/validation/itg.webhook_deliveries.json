@@ -7,7 +7,6 @@
     "endpointId",
     "eventId",
     "eventCode",
-    "payload",
     "status"
   ],
   "properties": {
@@ -24,9 +23,6 @@
       "minLength": 1,
       "maxLength": 40,
       "pattern": "^[^ ](.*[^ ])?$"
-    },
-    "payload": {
-      "readOnly": true
     },
     "attempts": {
       "type": "integer",

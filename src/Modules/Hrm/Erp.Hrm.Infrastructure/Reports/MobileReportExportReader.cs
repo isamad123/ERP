@@ -14,6 +14,9 @@ internal sealed class MobileReportExportReader(IServiceProvider services, string
 
     public string ReadPermission => MobileReportPermissions.Read;
 
+    /// <summary>No pay in it (R-2626).</summary>
+    public bool HoldsPay => false;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var columns = services.GetRequiredService<IMobileReportService>().ColumnsOf(reportCode) ?? [];

@@ -53,7 +53,6 @@ public static class WorkflowTaskAccess
         new("escalated_at", "EscalatedAt", null),
         new("acted_by", "ActedBy", null),
         new("acted_at", "ActedAt", null),
-        new("comment", "Comment", null),
         new("info_requested_at", "InfoRequestedAt", null),
         new("info_requested_by", "InfoRequestedBy", null),
         new("claimed_at", "ClaimedAt", null),

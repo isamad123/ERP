@@ -18,6 +18,9 @@ internal sealed class ParallelExportReader(IServiceProvider services) : IExportR
 
     public string ReadPermission => ParallelPermissions.Read;
 
+    /// <summary>Pay of people (R-2626).</summary>
+    public bool HoldsPay => true;
+
     private static readonly (string Key, string? Class)[] Columns =
     [
         ("employeeNo", null), ("employeeKey", null), ("componentCode", null), ("isNet", null), ("class", null), ("legacyAmount", "salary"), ("ourAmount", "salary"), ("difference", "salary"), ("accepted", null), ("acceptedReason", null),

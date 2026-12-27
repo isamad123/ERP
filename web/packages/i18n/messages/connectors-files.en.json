@@ -44,6 +44,7 @@
   "fex.list.only": "Only the rows of the company chosen above",
   "fex.company.all": "All companies the owner may see",
   "fex.conflict": "Somebody else changed this exchange while the form was open. Close the form and open it again to see what it is now.",
+  "fex.failed.last": "The last run failed",
   "fex.name": "Name",
   "fex.template": "Import template",
   "fex.template.help": "Only templates of what you may import yourself.",

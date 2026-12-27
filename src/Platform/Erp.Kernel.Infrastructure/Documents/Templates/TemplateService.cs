@@ -43,7 +43,7 @@ public sealed partial class TemplateService(
     Erp.Kernel.Contracts.Identity.IDeviceSessionGate? deviceGate = null) : ITemplateService, ITemplateDocuments
 {
     private const string TemplateColumns = "id, code, name_i18n::text, kind, entity_type, company_id, language, source, active_version_id, is_active, row_version";
-    private const string OwnPayFunction = "hrm.payslip.view";
+    private const string OwnPayFunction = Contracts.Identity.MobileCodes.PayFunction;
     private const string VersionColumns = "id, template_id, version, status, output_format, body, row_version";
 
     public async Task<TemplateView> CreateAsync(TemplateCreate create, CancellationToken cancellationToken)

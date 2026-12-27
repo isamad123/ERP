@@ -26,6 +26,9 @@ internal sealed class WhatIfExportReader(IServiceProvider services) : IExportRow
 
     public string ReadPermission => WhatIfPermissions.Simulate;
 
+    /// <summary>Pay of people (R-2626).</summary>
+    public bool HoldsPay => true;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(ExportColumn, string)>>([.. Columns.Select(c => (new ExportColumn(c.Key, c.Key, c.Class, false), "visible"))]);
 

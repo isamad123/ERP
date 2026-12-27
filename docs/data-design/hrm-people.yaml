@@ -555,6 +555,8 @@
   indexes: [[employment_id], [replaces_card_id]]
   scope: {company: company_id, employment: employment_id}
   numbering: {column: card_no, type: hrm.id_card_no, assign: create, default: "IDC-{seq:6}", reset: never}
+  # the code of the printed card, which the public check answers (CR-213, R-2625).
+  api_withheld: [verify_code]
   api_actions: [read]
   reqs: [EMP-14]
 
