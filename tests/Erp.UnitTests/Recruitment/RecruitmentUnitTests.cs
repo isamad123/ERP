@@ -121,6 +121,10 @@ public sealed class RecruitmentUnitTests
         Assert.Equal("required", RecruitmentRules.Answer(number, null).Error);
         Assert.Equal(3.5m, RecruitmentRules.Answer(number, JsonSerializer.SerializeToElement("3.5")).Value!.Value.GetDecimal());
         Assert.Equal("invalid", RecruitmentRules.Answer(number, JsonSerializer.SerializeToElement("x")).Error);
+        foreach (var typed in "1,5 1,250,000 12,50,000".Split(' '))
+        {
+            Assert.Equal("invalid", RecruitmentRules.Answer(number, JsonSerializer.SerializeToElement(typed)).Error);
+        }
         var choice = new QuestionRule(Guid.NewGuid(), "choice", false, ["a"], null);
         Assert.Null(RecruitmentRules.Answer(choice, null).Error);
         Assert.Equal("invalid", RecruitmentRules.Answer(choice, JsonSerializer.SerializeToElement("z")).Error);

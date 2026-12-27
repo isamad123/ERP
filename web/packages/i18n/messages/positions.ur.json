@@ -113,5 +113,20 @@
   "pos.picker.none": "کوئی عہدہ نہیں",
   "pos.picker.full": "پُر",
   "pos.picker.loadError": "عہدے لوڈ نہیں ہو سکے۔",
-  "pos.chart.more": "{total} میں سے {shown} خانے دکھائے جا رہے ہیں۔ مزید دکھائیں"
+  "pos.chart.more": "{total} میں سے {shown} خانے دکھائے جا رہے ہیں۔ مزید دکھائیں",
+  "pos.exc.title": "بجٹ سے زائد استثنیٰ",
+  "pos.exc.new": "استثنیٰ درج کریں",
+  "pos.exc.empty": "کوئی استثنیٰ درج نہیں۔",
+  "pos.exc.person": "ملازم",
+  "pos.exc.someone": "ایسا شخص جسے آپ نہیں دیکھ سکتے",
+  "pos.exc.date": "تعیناتی کا آغاز",
+  "pos.exc.reason": "وجہ",
+  "pos.exc.noGrade": "کوئی گریڈ نہیں",
+  "pos.exc.send": "منظوری کے لیے بھیجیں",
+  "pos.exc.sent": "استثنیٰ منظوری کے لیے بھیج دیا گیا۔",
+  "pos.exc.status.pending_approval": "منظوری کا انتظار",
+  "pos.exc.status.approved": "منظور شدہ",
+  "pos.exc.status.rejected": "مسترد",
+  "pos.exc.status.cancelled": "منسوخ",
+  "pos.exc.status.used": "استعمال شدہ"
 }

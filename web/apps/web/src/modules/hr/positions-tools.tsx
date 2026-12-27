@@ -8,6 +8,7 @@ import { ApiProblem } from '../../api/client';
 import { posTools, type Row } from '../../api/postools';
 import { useShell } from '../../shell/context';
 import './positions-tools-messages';
+import JobDialog from './positions-job';
 
 function useRefusalText() {
   const { t, server } = useText();
@@ -50,6 +51,7 @@ function Jobs() {
   const { run, pending, problem } = useAct('/api/hrm/jobs');
   const [code, setCode] = useState('');
   const [title, setTitle] = useState('');
+  const [opened, setOpened] = useState<string | null>(null);
   return (
     <section>
       <p>{t('ptl.jobs.description')}</p>
@@ -59,8 +61,10 @@ function Jobs() {
         <TextField label={t('ptl.jobs.title')} value={title} onChange={setTitle} isRequired />
         <Button type="submit" variant="primary" isPending={pending} isDisabled={!activeCompany || !code || !title}>{t('ptl.create')}</Button>
       </form>
-      <RowList path="/api/hrm/jobs" columns={['jobCode', 'status']} actions={(row) => (
-        <Button variant="quiet" onPress={() => run(() => posTools.jobStatus(row.id, row.status === 'active' ? 'retired' : 'active', row.rowVersion))}>{row.status === 'active' ? t('ptl.jobs.retire') : t('ptl.jobs.activate')}</Button>)} />
+      <RowList path="/api/hrm/jobs" columns={['jobCode', 'status']} actions={(row) => (<>
+        <Button variant="quiet" aria-label={t('ptl.job.openNamed', { code: String(row.jobCode ?? '') })} onPress={() => setOpened(row.id)}>{t('ptl.job.open')}</Button>
+        <Button variant="quiet" onPress={() => run(() => posTools.jobStatus(row.id, row.status === 'active' ? 'retired' : 'active', row.rowVersion))}>{row.status === 'active' ? t('ptl.jobs.retire') : t('ptl.jobs.activate')}</Button></>)} />
+      {opened && <JobDialog id={opened} onClose={() => setOpened(null)} />}
     </section>
   );
 }

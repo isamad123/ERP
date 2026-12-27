@@ -6,10 +6,12 @@ import { useQuery } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
 import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, useToast, ScrollRegion } from '@erp/ui';
 import { useDocumentTitle } from '@erp/engine';
+import { useShell } from '../../shell/context';
 import { formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { strengthApi, type StrengthFilter, type StrengthRow } from '../../api/positions';
 import { useProblemText } from '../admin/users-parts';
+import StrengthExceptions from './strength-exceptions';
 import { todayIso, useCompanyChoice } from './positions-parts';
 
 const DIMENSIONS = ['unit', 'grade', 'location'] as const;
@@ -17,6 +19,7 @@ type Dimension = (typeof DIMENSIONS)[number];
 
 export default function StrengthScreen() {
   const { t } = useText();
+  const { can } = useShell();
   const { locale, numbers } = useLocaleSettings();
   const toast = useToast();
   const problemText = useProblemText();
@@ -96,6 +99,7 @@ export default function StrengthScreen() {
       {headcount && <Banner tone="info">{t('pos.strength.headcountNote')}</Banner>}
       {body}
       {row && companyId && <Drill filter={{ ...filter, unitId: row.unitId, gradeId: row.gradeId, locationId: row.locationId }} title={label(row)} />}
+      {companyId && can('hrm.strength_exceptions.read', companyId) && <StrengthExceptions companyId={companyId} positions={report.data?.model !== 'headcount'} />}
     </div>
   );
 }

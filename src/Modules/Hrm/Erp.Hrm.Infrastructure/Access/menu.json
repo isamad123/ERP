@@ -56,6 +56,7 @@
     {"id": "devices", "path": "/time/devices", "labelKey": "nav.devices", "icon": "Router", "group": "time", "permission": "hrm.attendance_devices.read", "feature": "hrm.core"},
     {"id": "sites", "path": "/time/sites/*", "labelKey": "nav.sites", "icon": "MapPin", "group": "time", "permission": "hrm.attendance_sites.read", "feature": "hrm.core"},
     {"id": "location-map", "path": "/time/map", "labelKey": "nav.locationMap", "icon": "MapIcon", "group": "time", "permission": "hrm.location_map.read", "feature": "hrm.core"},
+    {"id": "field-duty", "path": "/time/field-duty", "labelKey": "nav.fieldDuty", "icon": "MapPin", "group": "time", "permission": "hrm.field_duty_assignments.read", "feature": "hrm.core"},
     {"id": "field-journeys", "path": "/time/journeys", "labelKey": "nav.fieldJourneys", "icon": "MapPin", "group": "time", "permission": "hrm.field_journeys.read", "feature": "hrm.core"},
     {"id": "trails", "path": "/time/trails", "labelKey": "nav.trails", "icon": "MapIcon", "group": "time", "permission": "hrm.trails.read_team", "orPermissions": ["hrm.trails.read_person", "hrm.trails.assign", "hrm.trails.configure"], "feature": "hrm.field_trails"},
     {"id": "location-purposes", "path": "/time/location-purposes", "labelKey": "nav.locationPurposes", "icon": "ShieldCheck", "group": "time", "permission": "hrm.location_purposes.read", "feature": "hrm.core"},
