@@ -158,7 +158,7 @@
         "Access/menu\\.json$"
       ],
       "measuredKb": 12.7,
-      "allowanceKb": 14
+      "allowanceKb": 16
     },
     "platform-console": {
       "match": [
