@@ -14,7 +14,14 @@ public sealed record WorkflowStartRequest(
     Guid DocumentId,
     Guid CompanyId,
     IReadOnlyList<Guid> SubjectUserIds,
-    IReadOnlyDictionary<string, JsonElement> Values);
+    IReadOnlyDictionary<string, JsonElement> Values)
+{
+    /// <summary>
+    /// The names in <see cref="Values"/> that the route's conditions may test but that no page, history, file or message of the request shows (R-2690), because here the value would tell
+    /// something about one person: the approver reads it on the document's own page, which has its own rules. A route decides exactly as it would with the value shown.
+    /// </summary>
+    public IReadOnlyCollection<string> RouteOnly { get; init; } = [];
+}
 
 /// <summary>The request the engine opened (or resumed): its id, status and the first open tasks.</summary>
 public sealed record WorkflowStarted(Guid InstanceId, string Status, IReadOnlyList<Guid> OpenTaskIds)
@@ -51,7 +58,11 @@ public interface IWorkflowService
     /// database then cancels one of the two (deadlock), the workflow endpoints answer 409 <c>errors.workflow.busy</c> and
     /// the module should answer the same (R-050). Money values are sent in the company's base currency (R-051).
     /// </remarks>
-    Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, DbTransaction transaction, CancellationToken cancellationToken);
+    Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, DbTransaction transaction, CancellationToken cancellationToken) =>
+        ResubmitAsync(documentType, documentId, values, [], transaction, cancellationToken);
+
+    /// <summary>As above, with the values only the route may test (<see cref="WorkflowStartRequest.RouteOnly"/>, R-2690).</summary>
+    Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, IReadOnlyCollection<string> routeOnly, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>

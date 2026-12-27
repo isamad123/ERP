@@ -152,7 +152,7 @@ public static class KernelAuditCatalog
         new(typeof(global::Erp.Kernel.Domain.Generated.Wf.OutboxMessage), "wf.outbox_messages", false, "machinery: transactional outbox and inbox (S1.07 Q4)", "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowDefinition), "wf.workflow_definitions", true, null, "id", null, null, null, null),
         new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowHistory), "wf.workflow_history", false, "append-only: the row itself is the record and is never changed (S1.07 Q4)", "id", null, null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["details"] = "personal" }),
-        new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowInstance), "wf.workflow_instances", true, null, "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["context"] = "personal" }),
+        new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowInstance), "wf.workflow_instances", true, null, "id", "company_id", null, null, new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) { ["context"] = "personal" }, Withheld: ["route_values"]),
         new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowTask), "wf.workflow_tasks", true, null, "id", null, null, null, null, Withheld: ["comment"]),
         new(typeof(global::Erp.Kernel.Domain.Generated.Wf.WorkflowVersion), "wf.workflow_versions", true, null, "id", null, null, null, null),
     ];

@@ -131,7 +131,7 @@ public static partial class PortableExportRules
         ["hrm.attendance_events.distance_band"] = Location, ["hrm.attendance_exceptions.distance_m"] = Location, ["hrm.tasks.assigned_point"] = Location, ["hrm.task_activity.details"] = Location,
         ["hrm.field_duty_assignments.area_point"] = Location,
         ["hrm.id_cards.verify_code"] = Security, ["iam.support_grant_mirrors.instruction"] = Security,
-        ["itg.webhook_deliveries.payload"] = CopiedValues, ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
+        ["itg.webhook_deliveries.payload"] = CopiedValues, ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_instances.route_values"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
     };
 
     /// <summary>

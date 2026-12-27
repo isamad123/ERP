@@ -175,7 +175,7 @@ public static class AuditEndpoints
     }
 
     private static bool HoldsPay(HttpContext http, string type) =>
-        http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { } resource && resource.Fields.Fields.Any(f => f.FieldClass == "salary");
+        http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { HoldsPay: true };
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AuditEndpointMetadata(kind, resource, permission));

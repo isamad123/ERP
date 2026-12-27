@@ -66,13 +66,14 @@ public sealed class ExportReaderTests
     [Fact]
     public void FR_HRM_MSEC_09_R2626_every_list_says_whether_it_holds_pay()
     {
-        var salary = CodeGen.Design.DesignLoader.Load(Path.Combine(RepositoryLayout.Root, "docs", "data-design"), Path.Combine(RepositoryLayout.Root, "tools", "Erp.CodeGen")).DesignTables.Where(t => t.Columns.Exists(c => c.FieldClass == "salary")).Select(t => t.FullName).ToHashSet(StringComparer.Ordinal);
+        var salary = CodeGen.Design.DesignLoader.Load(Path.Combine(RepositoryLayout.Root, "docs", "data-design"), Path.Combine(RepositoryLayout.Root, "tools", "Erp.CodeGen")).DesignTables.Where(t => t.PayWithoutClass || t.Columns.Exists(c => c.FieldClass == "salary")).Select(t => t.FullName).ToHashSet(StringComparer.Ordinal);
         Assert.True(salary.Count > 20, $"{salary.Count} tables with a salary field");
+        Assert.Superset(new HashSet<string> { "hrm.pay_runs", "itg.accounting_events" }, salary); // R-2683, R-2691
         Assert.Empty(Readers().Where(t => t.Name == "ExportReader").Select(Bare).Where(r => r.HoldsPay != salary.Contains(r.Code)).Select(r => r.Code));
 
         // A reader of a family decides by its kind, which the bare type does not have: here only what is said for all of them.
         var always = Readers().Where(t => t.Name != "ExportReader" && Bare(t).HoldsPay).Select(t => t.Name).ToList();
         Assert.Empty(always.Except(BuiltWithPay, StringComparer.Ordinal));
-        Assert.Equal(["CompanyFundExportReader", "RegisterExportReader"], BuiltWithPay.Except(always, StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        Assert.Equal(["RegisterExportReader"], BuiltWithPay.Except(always, StringComparer.Ordinal).Order(StringComparer.Ordinal));
     }
 }

@@ -25,7 +25,7 @@ public static class JournalEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
         Tag(app.MapGet("/api/hrm/journals/waiting", async ([FromQuery] Guid companyId, IPayJournalService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.WaitingAsync(companyId, ct).ConfigureAwait(false))), "catalog", Resource, JournalPermissions.Read);
+            PersonEndpoints.Answer(await s.WaitingAsync(companyId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Resource, JournalPermissions.Read);
         Tag(app.MapPost("/api/hrm/journals/preview", async (JournalEventsRequest body, IPayJournalService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PreviewAsync(body.CompanyId, body.EventIds ?? [], ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Resource, JournalPermissions.Read);
         Tag(app.MapPost("/api/hrm/journals/exports", async (JournalExportRequest body, IPayJournalService s, CancellationToken ct) =>

@@ -689,8 +689,13 @@ public static class CSharpEmitter
         w.Line(Header)
             .Line("using global::Microsoft.AspNetCore.Builder;")
             .Line("using global::Microsoft.AspNetCore.Http;")
-            .Line("using global::Microsoft.AspNetCore.Routing;")
-            .Line()
+            .Line("using global::Microsoft.AspNetCore.Routing;");
+        if (PayGate(t).Contains("RequirePayGate", StringComparison.Ordinal))
+        {
+            w.Line("using global::Erp.Kernel.Api.Identity;");
+        }
+
+        w.Line()
             .Line($"namespace {N.Namespace(t, "Api")};")
             .Line();
 
@@ -1083,7 +1088,7 @@ public static class CSharpEmitter
         w.Line();
         w.Line("public bool IsTable => true;");
         w.Line();
-        w.Line($"public bool HoldsPay => {(HoldsPay(t) ? "true" : "false")};");
+        w.Line($"public bool HoldsPay => {(t.HoldsPay ? "true" : "false")};");
         w.Line();
         if (FilterColumns(t).Any(c => c.Name == "company_id"))
         {
@@ -1194,14 +1199,12 @@ public static class CSharpEmitter
         w.Line($"group.{method}({pattern}, {handler}).WithName({CodeWriter.CSharpString(t.FullName + "." + name)}).WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, {CodeWriter.CSharpString(action)}, {CodeWriter.CSharpString(N.Permission(t, action))}), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata({CodeWriter.CSharpString(t.Entitlement!)}, {CodeWriter.CSharpString(t.Module)})){PayGate(t)};");
 
     /// <summary>
-    /// S1.76b (FR-HRM-MSEC-09, R-2318): the endpoints of a table with a salary-class field ask the phone gate of payslips, so a phone that is not trusted, or a person who has not proven the
-    /// password again, reads no pay through the generated API either. A browser passes the gate untouched. A module with such a table has a <c>DeviceGate</c> in its Api project.
+    /// S1.76b (FR-HRM-MSEC-09, R-2318): the endpoints of a table with a salary-class field, or with the design key holds_pay (R-2683), ask the phone gate of payslips, so a phone that is not trusted, or a person who has not proven the
+    /// password again, reads no pay through the generated API either. A browser passes the gate untouched. A module with such a table has a <c>DeviceGate</c> in its Api project; the kernel has <c>PayGate</c>.
     /// </summary>
-    private static string PayGate(Table t) => HoldsPay(t)
-        ? $".RequireDeviceGate(global::Erp.{N.ModuleProject(t)}.Api.DeviceGate.PayslipView)"
-        : string.Empty;
-
-    private static bool HoldsPay(Table t) => t.Columns.Exists(c => c.FieldClass == "salary");
+    private static string PayGate(Table t) => !t.HoldsPay ? string.Empty
+        : N.ModuleProject(t) == "Kernel" ? ".RequirePayGate()"
+        : $".RequireDeviceGate(global::Erp.{N.ModuleProject(t)}.Api.DeviceGate.PayslipView)";
 
     private static string ResponseType(Column c)
     {
@@ -1429,7 +1432,7 @@ public static class CSharpEmitter
         {
             var access = AccessFull(t);
             w.Line($"    new({CodeWriter.CSharpString(N.Resource(t))}, {access}.Fields, {(t.IsDataScoped ? "true" : "false")}, (sp, filter, limit, ct) => global::Erp.BuildingBlocks.Infrastructure.Persistence.ScopePreviewQuery.RunAsync(sp.GetRequiredService<{N.DbContextName(t)}>(), filter, {access}.Scope, limit, ct),");
-            w.Line($"        (sp, id, ct) => global::Erp.BuildingBlocks.Infrastructure.Persistence.RecordReadAccess.ForAsync(sp.GetRequiredService<{N.DbContextName(t)}>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IDataScopeFilter>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(), {access}.Scope, {access}.Fields, id, ct)),");
+            w.Line($"        (sp, id, ct) => global::Erp.BuildingBlocks.Infrastructure.Persistence.RecordReadAccess.ForAsync(sp.GetRequiredService<{N.DbContextName(t)}>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IDataScopeFilter>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(), {access}.Scope, {access}.Fields, id, ct){(t.PayWithoutClass ? ", PayWithoutClass: true" : string.Empty)}),");
         }
 
         w.Line("];");

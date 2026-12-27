@@ -1011,7 +1011,7 @@ internal sealed class PayRunStageService(
             }
 
             var preparers = await SubjectsAsync(db, run, cancellationToken).ConfigureAwait(false);
-            var (document, dual, values) = await ReviewDocumentOfAsync(run, preparers, user, now, comment, cancellationToken).ConfigureAwait(false);
+            var (document, dual, values, leftOut) = await ReviewDocumentOfAsync(run, preparers, user, now, comment, cancellationToken).ConfigureAwait(false);
             var hash = Convert.ToHexStringLower(SHA256.HashData(PaySnapshotCodec.Canonical(JsonSerializer.SerializeToElement(document, JsonSerializerOptions.Web))));
             WorkflowStarted started;
             var resubmitted = false;
@@ -1025,12 +1025,12 @@ internal sealed class PayRunStageService(
                     return PeopleResult.Conflict(WithdrawReturnedFirst, new Dictionary<string, object?> { ["instanceId"] = returned });
                 }
 
-                started = await workflow.ResubmitAsync(PayRunEvents.ApprovalDocumentType, run.Id, values, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                started = await workflow.ResubmitAsync(PayRunEvents.ApprovalDocumentType, run.Id, values, leftOut, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 resubmitted = true;
             }
             else
             {
-                started = await workflow.StartAsync(new WorkflowStartRequest(PayRunEvents.ApprovalDocumentType, run.Id, run.CompanyId, preparers, values), tx.GetDbTransaction(), cancellationToken)
+                started = await workflow.StartAsync(new WorkflowStartRequest(PayRunEvents.ApprovalDocumentType, run.Id, run.CompanyId, preparers, values) { RouteOnly = leftOut }, tx.GetDbTransaction(), cancellationToken)
                     .ConfigureAwait(false);
             }
 
@@ -1085,7 +1085,7 @@ internal sealed class PayRunStageService(
     /// employee's amount: those stay salary-class data of the variance report), whether two approvers are needed, the fingerprint of the results and who
     /// prepared the run; and the values the approval route may test.
     /// </summary>
-    private async Task<(Dictionary<string, object?> Document, bool Dual, Dictionary<string, JsonElement> Values)> ReviewDocumentOfAsync(PayRun run, List<Guid> preparers, Guid user, DateTimeOffset now, string? comment, CancellationToken ct)
+    private async Task<(Dictionary<string, object?> Document, bool Dual, Dictionary<string, JsonElement> Values, IReadOnlyList<string> LeftOut)> ReviewDocumentOfAsync(PayRun run, List<Guid> preparers, Guid user, DateTimeOffset now, string? comment, CancellationToken ct)
     {
         var group = await db.Set<PayGroup>().AsNoTracking().FirstAsync(g => g.Id == run.PayGroupId, ct).ConfigureAwait(false);
         var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
@@ -1096,12 +1096,15 @@ internal sealed class PayRunStageService(
         decimal? previousNet = null;
         decimal? percent = null;
         // S1.82a (R-2177): the month's net before "already paid" is what the approval threshold and the comparison look at, with or without a comparison run.
-        var alreadyPaid = (await EarlySalary.EarlySalaryLedger.LinesByRunsAsync(db, [run.Id], ct).ConfigureAwait(false)).Values.Sum(own => own.Sum(l => l.Amount));
+        var early = (await EarlySalary.EarlySalaryLedger.LinesByRunsAsync(db, [run.Id], ct).ConfigureAwait(false)).Values.Select(own => own.Sum(l => l.Amount)).ToList();
+        var alreadyPaid = early.Sum();
+        int? previouslyPaid = null;
         var top = new List<Dictionary<string, object?>>();
         if (baseline is not null)
         {
             var all = await variance.CompareAsync(run.Id, baseline.Id, null, ct).ConfigureAwait(false);
             previousNet = all.Sum(e => e.PreviousNet);
+            previouslyPaid = all.Count(e => e.PreviousNet != 0m);
             percent = PayVarianceRules.Percent(totalNet + alreadyPaid, previousNet.Value);
             var largest = all.Where(e => e.NetDifference != 0m).OrderByDescending(e => Math.Abs(e.NetDifference)).ThenBy(e => e.EmploymentId).Take(ReviewTop).ToList();
             var causes = await variance.CausesAsync(run.Id, baseline.Id, largest, ct).ConfigureAwait(false);
@@ -1202,7 +1205,9 @@ internal sealed class PayRunStageService(
             values["variance_percent"] = Json(change);
         }
 
-        return (document, dual, values);
+        // R-2690: a total of one person is that person's pay; the request leaves it out and the run's page, which asks a phone, shows it.
+        var paid = await db.Set<PayResult>().AsNoTracking().CountAsync(r => r.PayRunId == run.Id && r.Net != 0m, ct).ConfigureAwait(false);
+        return (document, dual, values, PayVarianceRules.LeftOut(paid, previouslyPaid, early.Count(e => e != 0m)));
     }
 
     public async Task<PeopleResult> ReviewDocumentAsync(Guid runId, CancellationToken cancellationToken)

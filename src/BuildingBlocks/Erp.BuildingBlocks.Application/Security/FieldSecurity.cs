@@ -492,13 +492,19 @@ public sealed record ScopePreviewResult(long Count, IReadOnlyList<Guid> FirstPag
 /// <see cref="ReadAccess"/> (slice S1.07): the caller's field access to one record for <c>read</c>, or null when the record
 /// does not exist or is outside the caller's data scope (soft-deleted records count, so their history stays visible). The
 /// record-history endpoint shows before and after values through it.
+/// <see cref="PayWithoutClass"/>: the design says that the table holds pay though no field has the class salary (R-2683).
 /// </remarks>
 public sealed record ResourceAccess(
     string Resource,
     FieldCatalog Fields,
     bool IsScoped,
     Func<IServiceProvider, IDataScopeFilter, int, CancellationToken, Task<ScopePreviewResult>> Preview,
-    Func<IServiceProvider, Guid, CancellationToken, Task<FieldAccessMap?>>? ReadAccess = null);
+    Func<IServiceProvider, Guid, CancellationToken, Task<FieldAccessMap?>>? ReadAccess = null,
+    bool PayWithoutClass = false)
+{
+    /// <summary>True when what the resource answers is about pay, so a phone passes the check of payslips first.</summary>
+    public bool HoldsPay => PayWithoutClass || Fields.Fields.Any(f => f.FieldClass == "salary");
+}
 
 /// <summary>Every resource of the modules the host loads (registered by the host from each module's generated catalogue).</summary>
 /// <param name="resources">The resources with their generated fields.</param>

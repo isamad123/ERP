@@ -200,6 +200,39 @@ public static class PayVarianceRules
     }
 
     /// <summary>
+    /// The totals the approval request of a run leaves out, because fewer than two people stand behind them and a total of one person is that person's pay (R-2690, WSP-33). The approver reads them on
+    /// the run's page; the route still tests them. With a total goes the change in percent, which would give it away.
+    /// </summary>
+    /// <param name="paid">People with an amount in the run.</param>
+    /// <param name="previouslyPaid">People with an amount in the comparison run, or null without one.</param>
+    /// <param name="paidEarly">People whose pay the run lowers by an early payment.</param>
+    public static IReadOnlyList<string> LeftOut(int paid, int? previouslyPaid, int paidEarly)
+    {
+        var left = new List<string>();
+        if (paid < 2)
+        {
+            left.Add("total_net");
+        }
+
+        if (previouslyPaid < 2)
+        {
+            left.Add("previous_total_net");
+        }
+
+        if (paidEarly > 0 && (paid < 2 || paidEarly < 2))
+        {
+            left.Add("already_paid");
+        }
+
+        if (left.Count > 0 && previouslyPaid is not null)
+        {
+            left.Add("variance_percent");
+        }
+
+        return left;
+    }
+
+    /// <summary>
     /// Whether a run needs a second approver (FR-HRM-PAY-13, ruling Q2): its total net is above the pay group's approval threshold, or (when the run has a
     /// comparison run and the variance setting is set) its total net changed by more than the setting's percent.
     /// </summary>

@@ -226,7 +226,7 @@ public sealed partial class WorkflowEngine
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
         var instances = await work.InstancesAsync(
-            "select id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids, started_at, completed_at, context::text, status, row_version "
+            "select id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids, started_at, completed_at, context::text, status, row_version, route_values::text "
             + "from wf.workflow_instances where requester_user_id = $1 and status = any($2) order by started_at desc, id desc limit $3",
             cancellationToken, work.Actor, statuses, limit).ConfigureAwait(false);
 
@@ -337,8 +337,14 @@ public sealed partial class WorkflowEngine
     private static async Task<IReadOnlyList<WorkflowFieldValue>> FieldValuesAsync(WorkflowWork work, Request request, CancellationToken ct)
     {
         var result = new List<WorkflowFieldValue>();
+        var routeOnly = request.Instance.RouteOnlyValues();
         foreach (var field in request.Type.Fields)
         {
+            if (routeOnly.ContainsKey(field.Name))
+            {
+                continue; // left out, not shown as empty: the document's page has it (R-2690)
+            }
+
             JsonElement? value = request.Values.TryGetValue(field.Name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v.Clone() : null;
             string? person = null;
             IReadOnlyDictionary<string, string>? names = null;

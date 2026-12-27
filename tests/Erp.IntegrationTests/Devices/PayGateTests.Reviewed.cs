@@ -5,19 +5,13 @@ public sealed partial class PayGateTests
     /// <summary>
     /// The other hand-written HR addresses that ask no phone gate, whatever role reaches them (R-2680), by the reason why their answer, a refusal included, shows nobody's pay. Judged in S1.74d by reading the
     /// code and by the fields the test suites really received. <b>A new entry is a security decision</b>: read what the address answers (not its name); if it can hold a salary, a deduction, a tax, a net or an
-    /// offer, let it ask <c>RequireDeviceGate(DeviceGate.PayslipView)</c> instead.
+    /// offer, or a total behind which a single person may stand (a run, a journal event or a fund of one, R-2690, R-2691), let it ask <c>RequireDeviceGate(DeviceGate.PayslipView)</c> instead.
     /// </summary>
     private static readonly Dictionary<string, string[]> OtherRolesSeeNoPay = new(StringComparer.Ordinal)
     {
         ["Figures of a group of people, never of one: a group below the company's smallest number is left out, and a single person is a link to a page with its own rules (WSP-28, WSP-33)."] =
         [
             "GET /api/hrm/executive/dashboard", "GET /api/hrm/executive/definitions", "GET /api/hrm/executive/indicators/{code}", "GET /api/hrm/executive/map",
-        ],
-        ["The company's own contribution to a fund: its base, rate, liability and shares by region. What a worker earns or gets asks the gate."] =
-        [
-            "GET /api/hrm/company-funds", "POST /api/hrm/company-funds", "GET /api/hrm/company-funds/payable", "GET /api/hrm/company-funds/{id:guid}", "PUT /api/hrm/company-funds/{id:guid}",
-            "POST /api/hrm/company-funds/{id:guid}/approve", "POST /api/hrm/company-funds/{id:guid}/cancel", "POST /api/hrm/company-funds/{id:guid}/lock",
-            "POST /api/hrm/company-funds/{id:guid}/recalculate", "POST /api/hrm/company-funds/{id:guid}/return", "POST /api/hrm/company-funds/{id:guid}/reverse",
         ],
         ["Rules and rates of the company or the law, about nobody: tax tables, exchange rates, pay bands of grades, pay components and formulas, kinds of loans and benefits."] =
         [
@@ -42,7 +36,7 @@ public sealed partial class PayGateTests
         ],
         ["Read line by line in S1.74d: the steps of payroll answer an id, a number, a state, flags or counts. The amounts are read through addresses that ask the gate."] =
         [
-            "POST /api/hrm/journals/events/{id:guid}/reverse", "GET /api/hrm/journals/waiting", "POST /api/hrm/liabilities/accrue", "POST /api/hrm/loans/{id:guid}/cancel",
+            "POST /api/hrm/journals/events/{id:guid}/reverse", "POST /api/hrm/liabilities/accrue", "POST /api/hrm/loans/{id:guid}/cancel",
             "POST /api/hrm/loans/{id:guid}/disburse", "POST /api/hrm/loans/{id:guid}/installments/{installmentId:guid}/adjust", "POST /api/hrm/loans/{id:guid}/receipts",
             "GET /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings", "POST /api/hrm/parallel-mappings/import", "POST /api/hrm/parallel-mappings/{id:guid}/end",
             "POST /api/hrm/parallel-runs/{id:guid}/accept", "POST /api/hrm/parallel-runs/{id:guid}/assign", "POST /api/hrm/parallel-runs/{id:guid}/import",

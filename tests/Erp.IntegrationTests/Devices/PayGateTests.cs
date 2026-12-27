@@ -1,6 +1,4 @@
-using System.Reflection;
 using System.Text.Json;
-using Erp.BuildingBlocks.Application.Security;
 using Erp.IntegrationTests.Tenancy.Isolation;
 using Erp.Kernel.Contracts.Documents;
 
@@ -8,7 +6,7 @@ namespace Erp.IntegrationTests.Devices;
 
 /// <summary>
 /// The phone gate of a person's own pay, judged by what the endpoints answer and not by their names (review S1.76b M4, R-2318; FR-HRM-MSEC-09, MOB-81): a generated endpoint of a table
-/// with a salary-class field asks the gate, and every other read or write the shipped employee role reaches either asks it or stands on the reviewed lists below with the reason why it shows no pay.
+/// with a salary-class field, or marked <c>holds_pay</c> (R-2683), asks the gate, and every other read or write the shipped employee role reaches either asks it or stands on the reviewed lists below with the reason why it shows no pay.
 /// A browser passes the gate untouched (<c>DeviceTests</c>).
 /// </summary>
 public sealed partial class PayGateTests
@@ -41,7 +39,7 @@ public sealed partial class PayGateTests
             "/api/sync/entities", "/api/sync/receipts", "/api/sync/uploads/{id:guid}",
             "/api/sync/{entity}",
         ],
-        ["Requests and tasks: titles, states and the few fields a type declares in workflow.json. An approver must see a loan's requested principal to decide; no pay, tax or net of the person themselves."] =
+        ["Requests and tasks: titles, states and the few fields a type declares in workflow.json. An approver must see a loan's requested principal to decide. The totals of a pay run are left out when fewer than two people stand behind them (R-2690); the approver reads them on the run's page, which asks."] =
         [
             "/api/wf/inbox", "/api/wf/inbox/counts", "/api/wf/inbox/summary",
             "/api/wf/instances", "/api/wf/instances/{id:guid}", "/api/wf/my-requests",
@@ -230,6 +228,7 @@ public sealed partial class PayGateTests
         var salary = SalaryTables();
         Assert.True(salary.Count >= 30, $"only {salary.Count} tables with a salary-class field were found");
         Assert.Contains("hrm.pay_results", salary);
+        Assert.Superset(new HashSet<string> { "hrm.pay_runs", "itg.accounting_events", "itg.journal_exports", "hrm.company_contributions" }, salary); // R-2683, R-2691: a total may be about one person
         var generated = EndpointInventory.All.Where(e => e.Generated && e.Resource is not null && salary.Contains(e.Resource)).ToList();
         Assert.True(generated.Count >= 40, $"only {generated.Count} generated endpoints of such tables were found");
         Assert.Empty(generated.Where(e => e.DeviceGate is null).Select(e => e.Key));
@@ -324,11 +323,9 @@ public sealed partial class PayGateTests
         return star < 0 ? pattern == permission : permission.StartsWith(pattern[..star], StringComparison.Ordinal) && permission.EndsWith(pattern[(star + 1)..], StringComparison.Ordinal);
     }
 
-    /// <summary>The tables of the data design with a salary-class field, read from the generated field catalogues.</summary>
-    private static HashSet<string> SalaryTables() => [.. AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name is "Erp.Hrm.Application" or "Erp.Kernel.Application")
-        .SelectMany(a => a.GetTypes())
-        .Select(t => t.GetProperty("Fields", BindingFlags.Public | BindingFlags.Static)).Where(p => p?.PropertyType == typeof(FieldCatalog))
-        .Select(p => (FieldCatalog)p!.GetValue(null)!).Where(c => c.DesignFields.Any(f => f.FieldClass == "salary")).Select(c => c.Resource)];
+    /// <summary>The tables whose answers are about pay: those with a salary-class field, and those the design marks (<c>holds_pay</c>, R-2683), read from the generated catalogues.</summary>
+    private static HashSet<string> SalaryTables() =>
+        [.. Hrm.Infrastructure.Generated.HrmResourceCatalog.All.Concat(Kernel.Infrastructure.Generated.KernelResourceCatalog.All).Where(r => r.HoldsPay).Select(r => r.Resource)];
 
     private static List<string> EmployeePermissions()
     {
