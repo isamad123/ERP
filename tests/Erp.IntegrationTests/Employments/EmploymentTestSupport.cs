@@ -16,7 +16,7 @@ public static class EmploymentTestSupport
 
     /// <summary>The body of <c>POST /api/hrm/employments</c> for an existing person or a new one.</summary>
     public static object HireBody(Guid company, (Guid OrgUnit, Guid Branch) place, Guid? person = null, object? newPerson = null, string joining = "2026-01-05",
-        string? employeeNo = null, string title = "Officer", Guid? manager = null, object? costAllocation = null) => new
+        string? employeeNo = null, string title = "Officer", Guid? manager = null, object? costAllocation = null, Guid? payGroup = null) => new
         {
             personId = person,
             person = newPerson,
@@ -24,6 +24,6 @@ public static class EmploymentTestSupport
             employeeType = "permanent",
             joiningDate = joining,
             employeeNo,
-            assignment = new { orgUnitId = place.OrgUnit, branchId = place.Branch, title, managerEmploymentId = manager, costAllocation },
+            assignment = new { orgUnitId = place.OrgUnit, branchId = place.Branch, title, managerEmploymentId = manager, costAllocation, payGroupId = payGroup },
         };
 }

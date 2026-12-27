@@ -555,6 +555,8 @@
   indexes: [[employment_id], [replaces_card_id]]
   scope: {company: company_id, employment: employment_id}
   numbering: {column: card_no, type: hrm.id_card_no, assign: create, default: "IDC-{seq:6}", reset: never}
+  # the code of the printed card, which the public check answers (CR-213, R-2625).
+  api_withheld: [verify_code]
   api_actions: [read]
   reqs: [EMP-14]
 
@@ -570,7 +572,7 @@
   never_deleted: true
   status: [draft, pending_approval, approved, applying, applied, rollback_pending, rollback_approved, rolling_back, rolled_back, rejected, cancelled]
   columns:
-    - [field_code, "enum(org_unit_id,branch_id,location_id,position_id,grade_id,title,manager_employment_id,work_schedule,fte)", req, "the one field changed (the assignment and job fields the employment event catalogue allows; never pay, statutory or personal fields)"]
+    - [field_code, "enum(org_unit_id,branch_id,location_id,position_id,grade_id,title,manager_employment_id,work_schedule,fte,pay_group_id)", req, "the one field changed (the assignment and job fields the employment event catalogue allows; never pay, statutory or personal fields)"]
     - [new_value, text, req, "the new value as text: an id, a title, a schedule or a decimal; the empty text when the field is cleared"]
     - [clear_value, bool, req, "the field is emptied instead of set (optional fields only)"]
     - [kind, "enum(promotion,demotion,transfer,grade_change)", req, "the employment event kind each change is recorded as"]
@@ -596,8 +598,9 @@
   api_actions: [read]
   reqs: [EMP-12]
   # Review S1.73a M2 (R-1351): a rollback waits for a second person (rollback_pending, then rollback_approved) under document type hrm.bulk_update_rollback.
+  # S1.87b (R-2590): the pay group may be changed in bulk too (which payroll a person is in, never an amount); the column's text is that of the frozen first file.
   added_in: {table: S1.73a, S1.73a-r1: [rollback_instance_id]}
-  enum_added_in: {S1.73a-r1: {status: [rollback_pending, rollback_approved]}}
+  enum_added_in: {S1.73a-r1: {status: [rollback_pending, rollback_approved]}, S1.87b: {field_code: [pay_group_id]}}
 
 - table: hrm.bulk_update_items
   purpose: "One person of a bulk update: the old and the new value, what happened and the employment events written (FR-HRM-EMP-12)"
@@ -614,12 +617,13 @@
     - [rollback_event_id, uuid, opt, "the corrective employment event"]
     - [replaced_value, text, opt, "the value in force on the effective date just before the change was written (what a rollback puts back; review S1.73a M2); empty when the field was empty"]
     - [replaced_at, ts, opt, "when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value)"]
+    - [possible_from, date, opt, "the first day the change is possible, when the message says that payroll of another pay group already covers the days asked for (R-2632)"]
   unique: [[bulk_update_id, employment_id]]
   indexes: [[employment_id]]
   scope: {company: company_id, employment: employment_id}
   api_actions: [read]
   reqs: [EMP-12]
-  added_in: {table: S1.73a, S1.73a-r1: [replaced_value, replaced_at]}
+  added_in: {table: S1.73a, S1.73a-r1: [replaced_value, replaced_at], S1.87b: [possible_from]}
 
 # S1.73a instalment 2 (CR-149; FR-HRM-POS-05, R-959; data design D-35): the restructure tool. A restructure is a draft of steps over positions and the people in them (move a position to
 # another unit or reporting line, merge a position into another, split a position into parts, reassign people to a position) with an impact view (strength before and after, reporting

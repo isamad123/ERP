@@ -26,6 +26,9 @@ public sealed class AuditExportReader(IServiceProvider services) : IExportRowRea
 
     public string ReadPermission => AuditPermissions.Export;
 
+    /// <summary>Before and after values of every table, pay included, as far as the person may see them (R-2626).</summary>
+    public bool HoldsPay => true;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(ExportColumn, string)>>([.. Columns.Select(c => (c, "visible"))]);
 

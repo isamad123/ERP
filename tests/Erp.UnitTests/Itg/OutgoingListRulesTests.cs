@@ -19,6 +19,8 @@ public sealed class OutgoingListRulesTests
     [InlineData("wf.workflow_instances")]
     [InlineData("hrm.separations")]
     [InlineData("hrm.employee_letters")]
+    [InlineData("hrm.early_salary_releases")] // its amounts follow the salary rules of the pay results
+    [InlineData("hrm.early_salary_transactions")]
     [InlineData("hrm.a_table_nobody_reviewed")]
     public void FR_ADM_INT_05_a_list_the_copy_keeps_in_never_leaves(string table) => Assert.NotNull(OutgoingListRules.ListKeptIn(table, isTable: true));
 

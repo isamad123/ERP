@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Generated.Wf;
 
-/// <summary>API view of wf.workflow_tasks. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of wf.workflow_tasks. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: comment (CR-213).</summary>
 public sealed class WorkflowTaskResponse
 {
     public global::System.Guid Id { get; init; }
@@ -23,7 +23,6 @@ public sealed class WorkflowTaskResponse
     public global::System.DateTimeOffset? EscalatedAt { get; init; }
     public global::System.Guid? ActedBy { get; init; }
     public global::System.DateTimeOffset? ActedAt { get; init; }
-    public string? Comment { get; init; }
     public global::System.DateTimeOffset? InfoRequestedAt { get; init; }
     public global::System.Guid? InfoRequestedBy { get; init; }
     public global::System.DateTimeOffset? ClaimedAt { get; init; }
@@ -97,7 +96,6 @@ internal static class WorkflowTaskEndpoints
         EscalatedAt = row.EscalatedAt,
         ActedBy = row.ActedBy,
         ActedAt = row.ActedAt,
-        Comment = row.Comment,
         InfoRequestedAt = row.InfoRequestedAt,
         InfoRequestedBy = row.InfoRequestedBy,
         ClaimedAt = row.ClaimedAt,
@@ -118,6 +116,8 @@ internal static class WorkflowTaskEndpoints
         public string ReadPermission => "wf.workflow_tasks.read";
 
         public bool IsTable => true;
+
+        public bool HoldsPay => false;
 
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {

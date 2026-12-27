@@ -141,6 +141,7 @@
   "errors.hrm.pay.run.period_other_group": "تنخواہی دور کسی اور پے گروپ کا ہے۔",
   "errors.hrm.pay.run.not_calculable": "رن کا موجودہ مرحلے پر حساب نہیں ہو سکتا۔",
   "errors.hrm.pay.run.lock_refused": "دور کی حاضری اور چھٹی مقفل نہیں ہو سکی، اس لیے رن کا حساب نہیں ہوا۔",
+  "errors.hrm.pay.group_paid_elsewhere": "کسی دوسرے پے گروپ کا پے رول منتخب دن یا اس کے بعد کے دنوں کو پہلے ہی شامل کر چکا ہے۔ بعد کا پہلا دن چنیں۔",
   "errors.hrm.pay.run.employee_in_other_run": "اس رن کا ایک ملازم انہی دنوں کے لیے کسی اور رن میں پہلے سے ہے۔",
   "errors.hrm.pay.input.too_many": "ایک وقت میں زیادہ سے زیادہ 1,000 اندراجات شامل کریں۔",
   "errors.hrm.pay.input.amount_or_units": "رقم یا اکائیوں کی تعداد دیں۔",

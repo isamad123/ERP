@@ -45,6 +45,9 @@ public sealed partial class BulkUpdateItem : global::Erp.BuildingBlocks.Domain.E
     /// <summary>replaced_at: when replaced_value was read; empty for an item applied before review S1.73a M2 (its rollback uses old_value)</summary>
     public global::System.DateTimeOffset? ReplacedAt { get; set; }
 
+    /// <summary>possible_from: the first day the change is possible, when the message says that payroll of another pay group already covers the days asked for (R-2632)</summary>
+    public global::System.DateOnly? PossibleFrom { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

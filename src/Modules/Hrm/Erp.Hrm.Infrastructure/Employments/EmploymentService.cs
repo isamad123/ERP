@@ -441,15 +441,16 @@ internal sealed partial class EmploymentService(
 
     /// <summary>
     /// The assignment fields of a request as stored on the event (snake_case keys; a null value empties an optional field). A hire
-    /// gets every required field, with defaults: cost to the org unit, FTE 1, not acting.
+    /// gets every required field, with defaults: cost to the org unit, FTE 1, not acting. The pay group is emptied only by the approved rollback of a bulk update
+    /// (<paramref name="batch"/>; S1.87b, R-2592).
     /// </summary>
-    private static JsonObject AssignmentDelta(AssignmentInput a, Errors errors, bool hire)
+    private static JsonObject AssignmentDelta(AssignmentInput a, Errors errors, bool hire, bool batch = false)
     {
         var d = new JsonObject();
         var clear = (a.Clear ?? []).ToHashSet(StringComparer.Ordinal);
         foreach (var name in clear)
         {
-            if (hire || !AssignmentKeys.Clearable.Contains(Snake(name), StringComparer.Ordinal))
+            if (hire || !(AssignmentKeys.Clearable.Contains(Snake(name), StringComparer.Ordinal) || (batch && Snake(name) == AssignmentKeys.PayGroup)))
             {
                 errors.Add("assignment." + name, CannotClear);
             }
