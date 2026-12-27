@@ -73,7 +73,7 @@ public sealed class LeaveContractTests(TenancyFixture fx) : IAsyncLifetime
 
     public static TheoryData<string> Cases() =>
     [
-        "leave_summary_preview_apply_and_track", "leave_draft_send_and_manager_decides", "leave_refusals_are_readable",
+        "leave_summary_preview_apply_and_track", "leave_draft_send_and_manager_decides", "leave_refusals_are_readable", "leave_question_is_asked_and_answered",
     ];
 
     [Theory]

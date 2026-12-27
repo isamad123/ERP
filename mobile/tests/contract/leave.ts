@@ -118,6 +118,32 @@ export const leaveScenarios: Record<string, (w: World) => Promise<void>> = {
     assert.ok(notes.some((n: any) => n.status === 'approved' && n.comment === 'Enjoy'), JSON.stringify(notes));
   },
 
+  // S1.71d (R-2644, FR-KRN-WFL-07): the line manager asks before deciding, the person reads the question in their request and answers it, and the manager reads both.
+  async leave_question_is_asked_and_answered(w) {
+    const { s, as, c } = await leaveWorld(w);
+    const employee = as('employee');
+    const sent = await c.createLeave(employee, input(s, addDays(s.today, 4)), true);
+    const { taskId } = await w.ask('leave_task', { requestId: sent.id });
+    const manager = as('manager');
+    assert.equal((await c.fetchTask(manager, taskId)).canAsk, true);
+    await c.askQuestion(manager, taskId, 'Who covers you?');
+    const mine = as('employee');
+    const asked = await c.fetchAskedRequests(mine);
+    assert.equal(asked.length, 1, JSON.stringify(asked));
+    assert.equal(asked[0].questions[0].text, 'Who covers you?');
+    await c.answerQuestion(mine, asked[0].id, 'Bilal does');
+    assert.equal((await c.fetchAskedRequests(mine)).length, 0);
+    assert.ok((await c.fetchQuestions(mine, asked[0].id)).some((q: any) => q.answer && q.text === 'Bilal does'));
+    // a second answer finds no question
+    await assert.rejects(c.answerQuestion(mine, asked[0].id, 'Again'), (error: any) => {
+      assert.equal(error.code, 'errors.workflow.no_question');
+      return true;
+    });
+    const back = as('manager');
+    const task = await c.fetchTask(back, taskId);
+    assert.deepEqual(task.questions.map((q: any) => [q.answer, q.text]), [[false, 'Who covers you?'], [true, 'Bilal does']]);
+  },
+
   // MUX-08, LVE-04: the server's refusals reach the screen as readable reasons: no policy for a type, a bad filter, a stranger's request.
   async leave_refusals_are_readable(w) {
     const { s, as, c } = await leaveWorld(w);

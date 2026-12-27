@@ -55,5 +55,11 @@
   "req.reason.generic": "The company could not do this. Try again, or ask HR.",
   "req.reason.not_found": "This is no longer there.",
   "req.reason.forbidden": "Your role does not allow this.",
-  "req.reason.employment_required": "Your account is not linked to an employment."
+  "req.reason.employment_required": "Your account is not linked to an employment.",
+  "req.q.title": "Questions for you",
+  "req.q.none": "No question is waiting.",
+  "req.q.answer": "Your answer",
+  "req.q.send": "Send answer",
+  "req.q.sent": "Your answer was sent.",
+  "req.q.unknown": "It is not known whether this was sent. Check before you send it again."
 }
