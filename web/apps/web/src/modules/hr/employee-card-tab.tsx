@@ -24,15 +24,17 @@ function CardPanel({ employmentId }: ProfileContext) {
   const [reason, setReason] = useState('');
   const [status, setStatus] = useState('lost');
   const [problem, setProblem] = useState<string | null>(null);
+  // A refusal without words of its own is still told as one, never as an empty reason.
+  const refused = (e: ApiProblem) => { const reason = [...e.errors, e.key].map((k) => server(k)).find(Boolean); return reason ? t('ptl.refused', { reason }) : t('users.error.generic'); };
   const act = useMutation({
     mutationFn: (fn: () => Promise<unknown>) => fn(),
     onSuccess: () => { setProblem(null); setReason(''); toast.success(t('ptl.done')); },
     // No clear answer never means that nothing was done (R-2810): the card is read again either way.
-    onError: (e) => setProblem(!(e instanceof ApiProblem) || (e.status === 0 && e.key !== CANCELLED) || e.status >= 500 ? t('ptl.unsure') : t('ptl.refused', { reason: server(e.errors[0] ?? e.key) ?? '' })),
+    onError: (e) => setProblem(e instanceof ApiProblem && e.key === CANCELLED ? t(CANCELLED) : !(e instanceof ApiProblem) || e.status === 0 || e.status >= 500 ? t('ptl.unsure') : refused(e)),
     onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
   // S1.98 (R-2967): fetched with the person's session; a plain link carries none, so the server refused it.
-  const file = useMutation({ mutationFn: (id: string) => saveFile(`/api/hrm/id-cards/${id}/file`), onError: (e) => setProblem(e instanceof ApiProblem ? t('ptl.refused', { reason: server(e.key) ?? '' }) : t('ptl.loadError')) });
+  const file = useMutation({ mutationFn: (id: string) => saveFile(`/api/hrm/id-cards/${id}/file`), onError: (e) => setProblem(e instanceof ApiProblem && e.status !== 0 && e.status < 500 ? refused(e) : t('ptl.loadError')) });
   const languages = [{ id: 'en', label: 'English' }, { id: 'ur', label: 'اردو' }];
   const statuses = ['lost', 'revoked'].map((s) => ({ id: s, label: t(`ptl.card.status.${s}` as 'ptl.card.status.lost') }));
   return (

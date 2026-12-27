@@ -7,6 +7,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nRoot } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
+import { setWriteConfirmation } from '../../api/client';
 import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
 import PositionToolsScreen from './positions-tools';
@@ -109,5 +110,27 @@ describe('FR-HRM-EMP-14 the ID card of the employee', () => {
     expect(await screen.findByText(/it is not known whether this was done/)).toBeTruthy();
     expect(await screen.findByText('No card is in force.')).toBeTruthy();
     expect(bodies).toEqual([['/api/hrm/id-cards/card-1/end', { status: 'lost', reason: 'Left on a bus' }]]);
+  });
+
+  it('says that nothing was sent when the person chose not to change production, and never shows a refusal with an empty reason (S1.98, R-3023)', async () => {
+    let sent = 0;
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { sent += 1; return json({ title: 'errors.no.such.text' }, 409); }
+      return json({ items: [] });
+    }));
+    let agree = false;
+    setWriteConfirmation(async () => agree);
+    try {
+      show(<>{profileTabs().find((x) => x.id === 'id-card')?.render({ employmentId: 'e-1' } as never)}</>);
+      const user = userEvent.setup();
+      const issue = await screen.findByRole('button', { name: 'Issue a card' });
+      await user.click(issue);
+      expect(await screen.findByText('Not saved: you chose not to change production.')).toBeTruthy();
+      expect(sent).toBe(0);
+      agree = true;
+      await user.click(await screen.findByRole('button', { name: 'Issue a card' }));
+      expect(await screen.findByText('The request was refused. Check the entries and try again.')).toBeTruthy();
+      expect(sent).toBe(1);
+    } finally { setWriteConfirmation(null); }
   });
 });
