@@ -150,7 +150,8 @@ public static class TenantResolution
             {
                 TenantAccessMode.Locked when !AllowedWhenLocked(endpoint) =>
                     (StatusCodes.Status403Forbidden, tenant.Status == "suspended" ? Locked : LicenceLocked),
-                TenantAccessMode.ReadOnly when !IsReadOnlyMethod(context.Request.Method) && !AllowedWhenReadOnly(endpoint) => (StatusCodes.Status403Forbidden, ReadOnly),
+                TenantAccessMode.ReadOnly when !IsReadOnlyMethod(context.Request.Method) && !AllowedWhenReadOnly(endpoint)
+                    && endpoint.Metadata.GetMetadata<AllowedWhenReadOnlyNotLockedMetadata>() is null => (StatusCodes.Status403Forbidden, ReadOnly),
                 _ => ((int Status, string Title)?)null,
             };
             if (refusal is { } r)

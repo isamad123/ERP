@@ -1081,6 +1081,21 @@ public static class CSharpEmitter
         w.Line();
         w.Line($"public string ReadPermission => {CodeWriter.CSharpString(N.Permission(t, "read"))};");
         w.Line();
+        w.Line("public bool IsTable => true;");
+        w.Line();
+        if (FilterColumns(t).Any(c => c.Name == "company_id"))
+        {
+            w.Line("public bool LimitsToCompany => true;");
+            w.Line();
+        }
+
+        if (t.Columns.Where(c => c.IsSensitive).ToList() is { Count: > 0 } sealedColumns)
+        {
+            var names = string.Join(", ", sealedColumns.Select(c => CodeWriter.CSharpString(System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(N.Property(t, c)))));
+            w.Line($"public global::System.Collections.Generic.IReadOnlyCollection<string> NeverReturned => [{names}];");
+            w.Line();
+        }
+
         w.Open($"public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<({itg}.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken {ct})");
         w.Line($"var fields = {svc}.GetRequiredService<{sec}.IFieldAccess>(services);");
         w.Line($"var map = await fields.ForAsync({access}.Fields, \"read\", companyId, {ct}).ConfigureAwait(false);");
@@ -1174,7 +1189,15 @@ public static class CSharpEmitter
     }
 
     private static void Map(CodeWriter w, string method, string pattern, string handler, string name, string action, Table t) =>
-        w.Line($"group.{method}({pattern}, {handler}).WithName({CodeWriter.CSharpString(t.FullName + "." + name)}).WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, {CodeWriter.CSharpString(action)}, {CodeWriter.CSharpString(N.Permission(t, action))}), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata({CodeWriter.CSharpString(t.Entitlement!)}, {CodeWriter.CSharpString(t.Module)}));");
+        w.Line($"group.{method}({pattern}, {handler}).WithName({CodeWriter.CSharpString(t.FullName + "." + name)}).WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, {CodeWriter.CSharpString(action)}, {CodeWriter.CSharpString(N.Permission(t, action))}), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata({CodeWriter.CSharpString(t.Entitlement!)}, {CodeWriter.CSharpString(t.Module)})){PayGate(t)};");
+
+    /// <summary>
+    /// S1.76b (FR-HRM-MSEC-09, R-2318): the endpoints of a table with a salary-class field ask the phone gate of payslips, so a phone that is not trusted, or a person who has not proven the
+    /// password again, reads no pay through the generated API either. A browser passes the gate untouched. A module with such a table has a <c>DeviceGate</c> in its Api project.
+    /// </summary>
+    private static string PayGate(Table t) => t.Columns.Exists(c => c.FieldClass == "salary")
+        ? $".RequireDeviceGate(global::Erp.{N.ModuleProject(t)}.Api.DeviceGate.PayslipView)"
+        : string.Empty;
 
     private static string ResponseType(Column c)
     {

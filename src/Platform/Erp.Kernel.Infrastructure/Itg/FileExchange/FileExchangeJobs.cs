@@ -75,12 +75,12 @@ public sealed class FileExchangeJob : IJobHandler
     private static async Task<int> MoveOnAsync(NpgsqlConnection c, DateTimeOffset now, CancellationToken ct)
     {
         var open = await ApiClientService.ReadAsync(c, null, """
-            select r.id, r.exchange_id, r.owner_user_id, r.status, r.created_at, r.next_attempt_at, e.auto_commit and e.owner_user_id = r.owner_user_id, coalesce(e.status = 'paused' and e.paused_reason = $1, false), b.status, coalesce(b.ok_rows, 0), coalesce(b.error_rows, 0), x.status, x.error_key
+            select r.id, r.exchange_id, r.owner_user_id, r.status, r.created_at, r.next_attempt_at, e.auto_commit and e.owner_user_id = r.owner_user_id, coalesce(e.status = 'paused' and e.paused_reason = $1, false), b.status, coalesce(b.ok_rows, 0), coalesce(b.error_rows, 0) + (select count(*)::int from itg.import_batch_errors n where n.batch_id = b.id and n.message = $2), x.status, x.error_key
             from itg.file_exchange_runs r join itg.file_exchanges e on e.id = r.exchange_id
             left join itg.import_batches b on b.id = r.import_batch_id left join itg.export_jobs x on x.id = r.export_id
             where r.status in ('checking', 'committing', 'exporting') or (r.status = 'attention' and b.status = 'committed') order by r.created_at, r.id limit 1000
             """, r => new Open(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.GetBoolean(6), r.GetBoolean(7),
-                r.IsDBNull(8) ? null : r.GetString(8), r.GetInt32(9), r.GetInt32(10), r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12)), ct, FileExchangeException.PausedByPerson).ConfigureAwait(false);
+                r.IsDBNull(8) ? null : r.GetString(8), r.GetInt32(9), r.GetInt32(10), r.IsDBNull(11) ? null : r.GetString(11), r.IsDBNull(12) ? null : r.GetString(12)), ct, FileExchangeException.PausedByPerson, ImportService.ColumnNotRead).ConfigureAwait(false);
         var moved = 0;
         foreach (var o in open)
         {
@@ -101,15 +101,15 @@ public sealed class FileExchangeJob : IJobHandler
         return moved;
     }
 
-    private sealed record Open(Guid Run, Guid Exchange, Guid Owner, string Status, DateTimeOffset CreatedAt, DateTimeOffset? NextAttempt, bool AutoCommit, bool Stopped, string? Batch, int OkRows, int ErrorRows, string? Export, string? ExportError);
+    private sealed record Open(Guid Run, Guid Exchange, Guid Owner, string Status, DateTimeOffset CreatedAt, DateTimeOffset? NextAttempt, bool AutoCommit, bool Stopped, string? Batch, int OkRows, int Problems, string? Export, string? ExportError);
 
     private static async Task<bool> MoveAsync(NpgsqlConnection c, NpgsqlTransaction tx, Open o, DateTimeOffset now, CancellationToken ct)
     {
         Task End(string status, string? error = null) => FileExchangeStore.FinishAsync(c, tx, o.Run, o.Exchange, status, error, now, ct);
         switch (o.Status)
         {
-            // R-2073: only a file without one wrong row, of an exchange that says so, is written without a person. After a change of owner the earlier owner's file waits for that person.
-            case "checking" when o.Batch == "validated" && o is { AutoCommit: true, Stopped: false, ErrorRows: 0, OkRows: > 0 }:
+            // R-2073: only a file without one wrong row and without a column the template leaves out (review S1.87 M2), of an exchange that says so, is written without a person. After a change of owner the earlier owner's file waits for that person.
+            case "checking" when o.Batch == "validated" && o is { AutoCommit: true, Stopped: false, Problems: 0, OkRows: > 0 }:
                 if (await FileExchangeStore.OwnerProblemAsync(c, tx, o.Owner, now, ct).ConfigureAwait(false) is not null)
                 {
                     await End("attention").ConfigureAwait(false); // its owner can no longer write it: somebody else decides in the import centre
@@ -559,7 +559,7 @@ public sealed class FileExchangeRunJob : IJobHandler
     {
         var request = FileExchangeService.ExportOf(s.E.Definition!, s.E.Source!, s.E.Format!, s.E.Company);
         var exports = s.Get<IExportService>();
-        if (await FileExchangeService.ExportProblemAsync(exports, request, ct).ConfigureAwait(false) is { } problem)
+        if (await s.Get<OutgoingLists>().ProblemAsync(request, ct).ConfigureAwait(false) is { } problem)
         {
             await FailAsync(s, null, problem.Key, ct).ConfigureAwait(false);
             return;
@@ -611,7 +611,7 @@ public sealed class FileExchangeRunJob : IJobHandler
             // The export centre asks the owner's rights again at the download; the definition is asked again too, for an approval or reason rule that is new since the export was made.
             var request = FileExchangeService.ExportOf(s.E.Definition ?? "{}", s.E.Source ?? string.Empty, s.E.Format ?? "csv", s.E.Company);
             var exports = s.Get<IExportService>();
-            if (await FileExchangeService.ExportProblemAsync(exports, request, ct).ConfigureAwait(false) is { } problem)
+            if (await s.Get<OutgoingLists>().ProblemAsync(request, ct).ConfigureAwait(false) is { } problem)
             {
                 await FailAsync(s, run, problem.Key, ct).ConfigureAwait(false);
                 return;
@@ -858,6 +858,7 @@ public static class FileExchangeRegistration
         services.AddSingleton<SftpServers>();
         services.AddScoped<SharedFolders>();
         services.AddScoped<FolderOpener>();
+        services.AddScoped<OutgoingLists>();
         services.AddScoped<IFileExchangeService, FileExchangeService>();
         return services;
     }

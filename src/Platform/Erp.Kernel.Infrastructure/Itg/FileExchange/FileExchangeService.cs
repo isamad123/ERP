@@ -19,12 +19,12 @@ namespace Erp.Kernel.Infrastructure.Itg.FileExchange;
 /// so the right is asked for all companies (R-2087): one company's administrator would otherwise read another company's files.
 /// </summary>
 public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IAuditContext audit, IPermissionChecker permissions, ICallerAccess caller,
-    IExportService exports, ImportCatalog imports, ExportFiles files, ISensitiveAccessLog accessLog) : IFileExchangeService
+    OutgoingLists lists, ImportCatalog imports, ExportFiles files, ISensitiveAccessLog accessLog) : IFileExchangeService
 {
     private const string Select = """
         select e.id, e.name, e.company_id, e.direction, e.transport, e.connector_id, e.folder, e.owner_user_id, u.display_name, e.file_pattern, e.template_id, e.auto_commit, e.file_name, e.source, e.format,
-               e.definition::text, e.frequency, e.run_time, e.time_zone, e.weekday, e.month_day, e.status, e.paused_reason, e.consecutive_failures, e.next_run_at, e.last_run_at, e.row_version, e.content
-        from itg.file_exchanges e left join iam.users u on u.id = e.owner_user_id
+               e.definition::text, e.frequency, e.run_time, e.time_zone, e.weekday, e.month_day, e.status, e.paused_reason, e.consecutive_failures, e.next_run_at, e.last_run_at, e.row_version, e.content, t.name_i18n::text
+        from itg.file_exchanges e left join iam.users u on u.id = e.owner_user_id left join itg.import_templates t on t.id = e.template_id
         """;
 
     public async Task<IReadOnlyList<FileExchangeView>> ListAsync(CancellationToken cancellationToken)
@@ -169,7 +169,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         var may = run switch
         {
             { Template: { } template } => await ImportRightAsync(c, template, cancellationToken).ConfigureAwait(false) is not null,
-            { Source: { } source, Filter: { } filter, Company: { } company } => await ExportProblemAsync(exports, ExportOf(filter, source, run.Format ?? "csv", company), cancellationToken).ConfigureAwait(false) is null,
+            { Source: { } source, Filter: { } filter, Company: { } company } => await lists.ProblemAsync(ExportOf(filter, source, run.Format ?? "csv", company), cancellationToken).ConfigureAwait(false) is null,
             _ => await MayWriteRatesAsync(caller, cancellationToken).ConfigureAwait(false),
         };
         if (!may)
@@ -302,7 +302,7 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
             ["language"] = string.IsNullOrWhiteSpace(r.Language) ? "en" : r.Language.Trim(),
             ["columns"] = new JsonArray([.. (r.Columns ?? []).Select(f => (JsonNode?)JsonValue.Create(f))]),
         }.ToJsonString();
-        if (await ExportProblemAsync(exports, ExportOf(definition, r.Source.Trim(), format, company), ct).ConfigureAwait(false) is { } problem)
+        if (await lists.ProblemAsync(ExportOf(definition, r.Source.Trim(), format, company), ct).ConfigureAwait(false) is { } problem)
         {
             throw new FileExchangeException(problem.Status, problem.Key);
         }
@@ -329,20 +329,6 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         string? Value(string name) => d.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         var columns = d.TryGetProperty("columns", out var cols) && cols.ValueKind == JsonValueKind.Array && cols.GetArrayLength() > 0 ? cols.EnumerateArray().Select(x => new ExportColumnRequest(x.ValueKind == JsonValueKind.Object ? x.GetProperty("field").GetString() : x.GetString(), null)).ToList() : null;
         return new ExportRequest(source, d.TryGetProperty("query", out var q) ? q.Clone() : null, Value("search"), Value("sort"), columns, format, null, company, Value("language") ?? "en");
-    }
-
-    /// <summary>Why an export cannot run without a person (R-2074), or null. A reason is asked for every sensitive field class, so such an export never leaves by an exchange.</summary>
-    internal static async Task<(int Status, string Key)?> ExportProblemAsync(IExportService exports, ExportRequest request, CancellationToken ct)
-    {
-        try
-        {
-            var check = await exports.CheckAsync(request, ct).ConfigureAwait(false);
-            return check.NeedsApproval ? (400, FileExchangeException.NeedsApproval) : check.ReasonRequired ? (400, FileExchangeException.NeedsReason) : null;
-        }
-        catch (ExportException e)
-        {
-            return (e.Status is >= 400 and < 500 ? e.Status : 400, e.ErrorKey);
-        }
     }
 
     // ------------------------------------------------------------------ helpers
@@ -392,7 +378,11 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
         }
 
         return new FileExchangeView(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetString(3), r.GetString(4), Id(r, 5), r.GetString(6), r.GetGuid(7), Text(r, 8), Text(r, 9), Id(r, 10), r.GetBoolean(11), Text(r, 12), Text(r, 13), Text(r, 14),
-            definition, r.GetString(16), r.GetString(17), r.GetString(18), Int(r, 19), Int(r, 20), r.GetString(21), Text(r, 22), r.GetInt32(23), r.GetFieldValue<DateTimeOffset>(24), Time(r, 25), r.GetInt64(26), r.GetString(27));
+            definition, r.GetString(16), r.GetString(17), r.GetString(18), Int(r, 19), Int(r, 20), r.GetString(21), Text(r, 22), r.GetInt32(23), r.GetFieldValue<DateTimeOffset>(24), Time(r, 25), r.GetInt64(26), r.GetString(27))
+        {
+            AllCompanies = r.GetString(3) == "outbound" && definition is { } d && OutgoingLists.CompanyFilters(d.TryGetProperty("query", out var q) ? q : default).Count == 0,
+            TemplateName = r.IsDBNull(28) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(28)),
+        };
     }
 
     private static string? Text(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);

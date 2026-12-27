@@ -429,6 +429,7 @@
         "hrm.executive_dashboard.read",
         "hrm.workspace.hr",
         "iam.self.manage",
+        "itg.imports.manage",
         "hrm.persons.read",
         "hrm.person_identifiers.read",
         "hrm.person_contacts.read",
@@ -447,6 +448,7 @@
         "hrm.service_requests.read",
         "hrm.employee_letters.read",
         "hrm.grades.read",
+        "hrm.pay_groups.read",
         "hrm.positions.read",
         "hrm.headcount_budgets.read",
         "hrm.policies.read",
@@ -1085,6 +1087,7 @@
       "permissions": [
         "hrm.workspace.payroll",
         "iam.self.manage",
+        "itg.imports.manage",
         "hrm.employments.read",
         "hrm.employment_assignments.read",
         "hrm.persons.read",

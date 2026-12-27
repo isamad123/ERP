@@ -83,6 +83,18 @@ public interface IExportRowReader
     /// <summary>The columns of the list with the access the caller has to each (<c>hidden</c>, <c>masked</c>, <c>visible</c>) for the company.</summary>
     Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Whether the filter <c>companyId</c> limits the rows to one company (S1.74d4, R-2570, additive). A list may show a company and not know the filter: it then drops it without a word, so whoever sends a list
+    /// out for one company asks here first.
+    /// </summary>
+    bool LimitsToCompany => false;
+
+    /// <summary>Whether the list shows the table named by <see cref="Code"/>, row by row (the generated lists), and not a report a module builds (S1.74d4, R-2573, additive).</summary>
+    bool IsTable => false;
+
+    /// <summary>JSON names of columns that <see cref="ColumnsAsync"/> describes and the rows never carry (sealed values): they would be empty in every file (S1.74d4, additive).</summary>
+    IReadOnlyCollection<string> NeverReturned => [];
+
     /// <summary>One page of at most <paramref name="limit"/> rows after the cursor <paramref name="after"/> (null: the first page; a page's <c>Next</c> is the cursor of the following one).</summary>
     Task<ExportPage> ReadPageAsync(ExportQuery query, string? after, int limit, CancellationToken cancellationToken);
 }

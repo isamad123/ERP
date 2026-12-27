@@ -52,6 +52,20 @@ describe('My work trail', () => {
     await waitFor(() => expect(posts()[0]!.body).toMatchObject({ decision: 'withdrawn' }));
   });
 
+  it('CR_199_L11 shows no day while one is typed only in part: not today and not another day', async () => {
+    server(mine());
+    const user = userEvent.setup();
+    show(<MyTrailsScreen />, shell(['hrm.attendance.punch']), '/me/trails');
+    expect(await screen.findByText('No trail to show for these days')).toBeTruthy();
+    const day = screen.getByRole('group', { name: 'Day' });
+    await user.click(within(day).getByRole('spinbutton', { name: /^month,/i }));
+    await user.keyboard('02');
+    expect(screen.queryByText('No trail to show for these days')).toBeNull();
+    await user.click(within(day).getByRole('spinbutton', { name: /^month,/i }));
+    await user.keyboard('{Backspace}');
+    expect(await screen.findByText('No trail to show for these days')).toBeTruthy();
+  });
+
   it('CR_199_L1_L4 reads the new notice when the one shown was replaced, says who sees the answer, records a decline and keeps buttons off when read-only', async () => {
     let version = 2;
     serve((method, url) => {

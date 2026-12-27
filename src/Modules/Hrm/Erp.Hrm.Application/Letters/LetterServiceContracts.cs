@@ -16,6 +16,9 @@ public interface ILetterService
     /// <summary>One letter with its frozen values; a view of a salary letter is written to the access log before the answer.</summary>
     Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Whether this is a letter the caller may see that states the salary: on a phone it is a view of the person's pay (S1.76b, FR-HRM-MSEC-09).</summary>
+    Task<bool> ShowsSalaryAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>A PDF preview of a draft (the template with the frozen values; nothing is stored).</summary>
     Task<PeopleResult> PreviewAsync(Guid id, CancellationToken cancellationToken);
 

@@ -138,6 +138,17 @@ describe('tasks controller, part b (S1.70b; FR-HRM-MOB-91, -93, TFA-29, -35, -37
     expect(r.asked.some((a) => a.startsWith('fix'))).toBe(true);
   });
 
+  it('TFA-35, PRV-06 (S1.76b, R-1805): before the company has published any notice no position is taken for a task step either; the step says that there is none', async () => {
+    const r = rig({ events: ['start'] });
+    await r.store.open();
+    const task = await r.task();
+    jest.spyOn(r.controller, 'notice').mockResolvedValue({ ...notice(false), notice: null } as never);
+    await r.controller.start(task);
+    expect(r.asked).toEqual([]);
+    const location = r.body(r.commands().at(-1) as HttpRequest).location as Record<string, unknown>;
+    expect(location).not.toHaveProperty('latitude');
+  });
+
   it('TFA-38: with the company\'s location switched off no position is taken and none is sent', async () => {
     const r = rig({ events: ['start'] });
     await r.store.open();
