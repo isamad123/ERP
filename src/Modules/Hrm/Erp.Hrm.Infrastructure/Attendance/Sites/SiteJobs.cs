@@ -32,9 +32,9 @@ internal sealed class TemporarySiteHandler(IServiceProvider services, IClock clo
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.attendance_sites where id = {outcome.DocumentId} for update", cancellationToken).ConfigureAwait(false);
         var row = await db.Set<AttendanceSite>().FirstOrDefaultAsync(s => s.Id == outcome.DocumentId && s.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.data.not_found");
-        if (row.Status != SiteStatuses.Pending)
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == SiteStatuses.Pending, row.Status == SiteStatuses.Draft && row.WorkflowInstanceId == outcome.InstanceId, NotPending))
         {
-            throw new WorkflowException(NotPending);
+            return;
         }
 
         var now = clock.UtcNow;

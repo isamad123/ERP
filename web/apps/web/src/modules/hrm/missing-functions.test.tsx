@@ -117,9 +117,9 @@ describe('S1.99 FR-HRM-DOC-08 the letter of an event', () => {
 
 describe('S1.99 FR-HRM-AST-04 AST-01 entitlements and what somebody holds', () => {
   const types = [{ id: 't1', companyId: COMPANY, code: 'uniform', name: { en: 'Uniform' }, kind: 'consumable', requiresAck: false, status: 'active' }, { id: 't2', companyId: COMPANY, code: 'laptop', name: { en: 'Laptop' }, kind: 'asset', requiresAck: true, status: 'active' }] as AssetType[];
-  const row = { id: 'n1', assetTypeId: 't1', employeeType: 'permanent', quantity: 2, cycleMonths: 12, status: 'active' };
-  const page = (manage: boolean, put: () => Response = () => json({})) => {
-    serve((method, url) => (method !== 'GET' ? put() : url.includes('employment-catalogue') ? json(KINDS) : json([row, { ...row, id: 'n2', employeeType: 'contract', status: 'retired' }])));
+  const row = { id: 'n1', assetTypeId: 't1', employeeType: 'permanent', quantity: 2, cycleMonths: 12, status: 'active', rowVersion: 3 };
+  const page = (manage: boolean, put: () => Response = () => json({}), rows = () => [row, { ...row, id: 'n2', employeeType: 'contract', status: 'retired' }]) => {
+    serve((method, url) => (method !== 'GET' ? put() : url.includes('employment-catalogue') ? json(KINDS) : json(rows())));
     show(<Entitlements company={COMPANY} manage={manage} types={types} />, shell(manage ? ['hrm.assets.manage'] : ['hrm.assets.issue']));
   };
 
@@ -146,7 +146,29 @@ describe('S1.99 FR-HRM-AST-04 AST-01 entitlements and what somebody holds', () =
     await userEvent.clear(months);
     expect(save.disabled).toBe(true); // emptied is not the old value
     await userEvent.type(months, '6{Enter}');
-    await waitFor(() => expect(wrote()).toEqual([{ method: 'PUT', url: '/api/hrm/assets/entitlements', body: { companyId: COMPANY, assetTypeId: 't1', employeeType: 'contract', quantity: 3, cycleMonths: 6 } }]));
+    await waitFor(() => expect(wrote()).toEqual([{ method: 'PUT', url: '/api/hrm/assets/entitlements', body: { companyId: COMPANY, assetTypeId: 't1', employeeType: 'contract', quantity: 3, cycleMonths: 6, rowVersion: 0 } }]));
+  });
+
+  it('one that somebody else changed meanwhile is not overwritten unseen: what stands there now is shown, and a second press saves', async () => {
+    let now = row;
+    let answers = [new Response(JSON.stringify({ title: 'errors.data.concurrency', status: 409 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } })];
+    page(true, () => { now = { ...row, quantity: 5, cycleMonths: 6, rowVersion: 4 }; return answers.shift() ?? json({}); }, () => [now]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change: Permanent, Uniform' }));
+    const dialog = screen.getByRole('dialog');
+    const many = within(dialog).getByRole('textbox', { name: /How many/ }) as HTMLInputElement;
+    await userEvent.clear(many);
+    await userEvent.type(many, '9{Enter}');
+    expect(await within(dialog).findByText(/It now says: 5, every 6 months/)).toBeTruthy();
+    expect(many.value).toBe('9');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(wrote().map((c) => [(c.body as { rowVersion: number }).rowVersion, (c.body as { quantity: number }).quantity])).toEqual([[3, 9], [4, 9]]);
+
+    answers = [new Response(JSON.stringify({ title: 'errors.data.concurrency', status: 409 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } })];
+    await userEvent.click(await screen.findByRole('button', { name: 'End: Permanent, Uniform' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End' }));
+    expect(await screen.findByText(/changed this entitlement meanwhile, so it was not ended/)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('takes one back after a question, and tells a lost answer as not known', async () => {
@@ -159,7 +181,7 @@ describe('S1.99 FR-HRM-AST-04 AST-01 entitlements and what somebody holds', () =
     expect(await within(dialog).findByText(/not known/)).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'End' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(wrote()[0]?.body).toMatchObject({ ended: true, assetTypeId: 't1', employeeType: 'permanent' });
+    expect(wrote()[0]?.body).toMatchObject({ ended: true, assetTypeId: 't1', employeeType: 'permanent', rowVersion: 3 });
   });
 
   it('shows no button to somebody who only hands things out', async () => {

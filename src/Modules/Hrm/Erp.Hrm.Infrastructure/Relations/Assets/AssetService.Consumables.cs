@@ -60,6 +60,11 @@ internal sealed partial class AssetService
 
         var now = Now();
         var row = await db.Set<ConsumableEntitlement>().FirstOrDefaultAsync(e => e.CompanyId == company && e.AssetTypeId == type.Id && e.EmployeeType == employeeType, cancellationToken).ConfigureAwait(false);
+        if (Stale(write, row))
+        {
+            return PeopleResult.Conflict(ReadBefore);
+        }
+
         if (row is null)
         {
             row = new ConsumableEntitlement
@@ -78,8 +83,14 @@ internal sealed partial class AssetService
         }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return Done(new { row.Id, row.EmployeeType, row.Quantity, row.CycleMonths });
+        return Done(new { row.Id, row.EmployeeType, row.Quantity, row.CycleMonths, row.RowVersion });
     }
+
+    private const string ReadBefore = "errors.data.concurrency";
+
+    /// <summary>Whether somebody else changed the entitlement since the person read it (S1.99, R-3127); 0 is the word of a person who saw none.</summary>
+    private static bool Stale(EntitlementWrite write, ConsumableEntitlement? row) =>
+        write.RowVersion is { } read && (read == 0 ? row is { Status: "active" } : row?.RowVersion != read);
 
     /// <summary>Takes an entitlement back (S1.99, R-3046), also one of a retired type; what was handed out stays recorded. Setting it again switches it on.</summary>
     private async Task<PeopleResult> EndEntitlementAsync(Guid company, EntitlementWrite write, CancellationToken cancellationToken)
@@ -93,6 +104,11 @@ internal sealed partial class AssetService
 
         if (row.Status != "retired")
         {
+            if (Stale(write, row))
+            {
+                return PeopleResult.Conflict(ReadBefore);
+            }
+
             row.Status = "retired";
             EmploymentApplier.Bump(row, Now(), actor.UserId);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

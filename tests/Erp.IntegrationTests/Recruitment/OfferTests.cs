@@ -2,6 +2,7 @@
 using System.Net;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 using Npgsql;
 using static Erp.IntegrationTests.Recruitment.OfferSupport;
 
@@ -26,6 +27,24 @@ public sealed partial class OfferTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_an_offer_whose_returned_request_was_cancelled_is_a_draft_that_can_be_sent_anew()
+    {
+        var c = await DraftedAsync(_h, fx);
+        async Task<Guid> SendAsync()
+        {
+            var sent = await _h.PostAsync(c.Rig.Recruiter, $"{Staff}/offers/{c.Offer}/submit", new { rowVersion = await VersionAsync(_h, c.Offer) }, Ct);
+            Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+            return sent.Json.GetProperty("workflowInstanceId").GetGuid();
+        }
+
+        var first = await SendAsync();
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, c.Rig.Admin, first, Ct);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.offers where id = $1", Ct, c.Offer));
+        Assert.NotEqual(first, await SendAsync()); // a new request, from the first step
+    }
 
     [Fact]
     public async Task FR_HRM_REC_10_FR_XM_32_an_offer_is_approved_by_others_with_the_finance_step_then_sent_and_the_amounts_are_the_salary_class()

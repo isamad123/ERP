@@ -46,9 +46,11 @@
   "apm.cancel": "Cancel the request",
   "apm.cancel.of": "Cancel the request {title}",
   "apm.cancel.title": "Cancel {title}?",
-  "apm.cancel.effect": "The request ends at once and nobody decides it any more. What was asked for is not granted. The person who sent it is told. This cannot be undone.",
+  "apm.cancel.effect": "The request ends at once and nobody decides it any more, so what it asks for does not happen. The person who sent it and those who were asked to decide are told. This cannot be undone.",
   "apm.reason": "Reason",
   "apm.reason.help": "The person who sent the request can read it.",
   "apm.keep": "Keep the request",
-  "apm.cancelled": "{title} is cancelled."
+  "apm.cancelled": "{title} is cancelled.",
+  "apm.cancel.effect.hrm.task_review": "The review ends at once and nobody looks at the work any more. The person who did it is told to hand it in again; the reviewer is told too. This cannot be undone.",
+  "apm.cancel.effect.hrm.location_exception": "The review ends at once. The punch counts until HR decides on it in the list of attendance exceptions. The person and the reviewer are told. This cannot be undone."
 }

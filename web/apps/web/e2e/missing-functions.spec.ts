@@ -129,7 +129,7 @@ test('FR-KRN-SYN-01 a person removes their own phone', async ({ browser }) => {
     await urduOnAPhone(owner, 'my-phones', 'میرے فون');
     await page.getByRole('button', { name: 'Remove Pixel Test' }).click();
     const ask = page.getByRole('alertdialog');
-    await expect(ask).toContainText('the data stays on it');
+    await expect(ask).toContainText('the data stays on the phone');
     await accessible(page, 'remove a phone');
     await shot(page, 'missing-functions-remove-phone');
     await ask.getByRole('button', { name: 'Remove' }).click();

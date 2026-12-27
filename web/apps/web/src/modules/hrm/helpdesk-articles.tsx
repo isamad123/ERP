@@ -59,20 +59,21 @@ export default function Articles({ company }: { company: string }) {
           </table>
         </ScrollRegion>))}
       {writing && <ArticleDialog company={company} article={writing === 'new' ? null : writing} onClose={() => setWriting(null)} />}
-      {reading && <Preview article={reading} onClose={() => setReading(null)} />}
+      {reading && <Preview company={company} article={reading} onClose={() => setReading(null)} />}
     </section>
   );
 }
 
-function useArticle(code: string | null, language: string | undefined) {
-  return useQuery({ queryKey: [...HELPDESK_KEY, 'article', code, language ?? ''], queryFn: ({ signal }) => helpdeskApi.article(code ?? '', language, signal), enabled: code !== null });
+/** The article of the company chosen on the page, which need not be the reader's own (R-2928). */
+function useArticle(company: string, code: string | null, language: string | undefined) {
+  return useQuery({ queryKey: [...HELPDESK_KEY, 'article', company, code, language ?? ''], queryFn: ({ signal }) => helpdeskApi.article(code ?? '', language, signal, company), enabled: code !== null });
 }
 
-function Preview({ article, onClose }: { article: ArticleRow; onClose: () => void }) {
+function Preview({ company, article, onClose }: { company: string; article: ArticleRow; onClose: () => void }) {
   const { t } = useText();
   const refusal = useHelpdeskRefusal();
   const [language, setLanguage] = useState<string | undefined>(undefined);
-  const q = useArticle(article.code, language);
+  const q = useArticle(company, article.code, language);
   return (
     <Dialog title={q.data?.title ?? article.code} isOpen onOpenChange={(o) => { if (!o) onClose(); }} actions={(close) => <Button variant="quiet" onPress={close}>{t('hd.close')}</Button>}>
       {q.isPending && <Skeleton lines={4} />}
@@ -90,7 +91,7 @@ function ArticleDialog({ company, article, onClose }: { company: string; article
   const refusal = useHelpdeskRefusal();
   const client = useQueryClient();
   const [language, setLanguage] = useState('en');
-  const current = useArticle(article?.code ?? null, language);
+  const current = useArticle(company, article?.code ?? null, language);
   const has = current.data?.language === language ? (current.data as Article) : null;
   const [typed, setTyped] = useState<{ title?: string; body?: string; keywords?: string }>({});
   const [code, setCode] = useState('');

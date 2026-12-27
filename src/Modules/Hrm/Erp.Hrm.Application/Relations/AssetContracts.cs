@@ -23,8 +23,9 @@ public sealed record ResourceWrite(Guid? CompanyId, Guid? AssetTypeId, string? C
 /// <summary>A booking: the period and what for.</summary>
 public sealed record BookingWrite(DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, string? Purpose, Guid? EmploymentId);
 
-/// <summary>How much of a consumable an employee type is entitled to and how often; <paramref name="Ended"/> (S1.99, optional) takes an entitlement back, whatever the numbers say.</summary>
-public sealed record EntitlementWrite(Guid? CompanyId, Guid? AssetTypeId, string? EmployeeType, int? Quantity, int? CycleMonths, bool? Ended = null);
+/// <summary>How much of a consumable an employee type is entitled to and how often; <paramref name="Ended"/> (S1.99, optional) takes an entitlement back, whatever the numbers say.
+/// <paramref name="RowVersion"/> (S1.99, optional): the version the person read, 0 for "there was none"; when another one stands there now the answer is 409 and nothing is changed.</summary>
+public sealed record EntitlementWrite(Guid? CompanyId, Guid? AssetTypeId, string? EmployeeType, int? Quantity, int? CycleMonths, bool? Ended = null, long? RowVersion = null);
 
 /// <summary>Giving a consumable to an employment.</summary>
 public sealed record ConsumableIssueWrite(Guid? EmploymentId, Guid? AssetTypeId, int? Quantity);

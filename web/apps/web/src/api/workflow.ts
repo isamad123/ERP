@@ -107,7 +107,8 @@ export interface TaskDetail {
     documentId: string;
     companyId: string;
     status: string;
-    requesterUserId: string;
+    /** Absent where the reader need not know who asked. */
+    requesterUserId: string | null;
     startedAt: string;
     title: Names;
     link: string;

@@ -24,7 +24,7 @@ export interface AssetRow {
 }
 export interface Holder { assetId: string; employmentId: string; employeeNo: string | null; issuedOn: string; expectedReturnOn: string | null; acknowledgedAt: string | null; returnRequestedAt: string | null }
 /** What one kind of employee gets of an item that is used up, and how often; `retired` was taken back. */
-export interface Entitlement { id: string; assetTypeId: string; employeeType: string; quantity: number; cycleMonths: number; status: 'active' | 'retired' }
+export interface Entitlement { id: string; assetTypeId: string; employeeType: string; quantity: number; cycleMonths: number; status: 'active' | 'retired'; rowVersion: number }
 /** An item an employee holds or gave back (S1.99); never a serial number or a value. */
 export interface HeldAsset {
   id: string; assetId: string; tag: string | null; typeCode: string | null; typeName: Names | null; issuedOn: string; expectedReturnOn: string | null; returnedOn: string | null; status: string; acknowledgedAt: string | null;
@@ -57,7 +57,7 @@ export const assetsApi = {
   createType: (body: { companyId: string; code: string; name: Names; kind: 'asset' | 'consumable'; requiresAck: boolean }) => call<unknown>('POST', '/types', body),
   retireType: (id: string) => call<unknown>('POST', `/types/${enc(id)}/retire`, {}),
   entitlements: (companyId: string, signal?: AbortSignal) => call<Entitlement[]>('GET', `/entitlements?companyId=${enc(companyId)}`, undefined, signal),
-  setEntitlement: (body: { companyId: string; assetTypeId: string; employeeType: string; quantity: number; cycleMonths: number; ended?: boolean }) => call<unknown>('PUT', '/entitlements', body),
+  setEntitlement: (body: { companyId: string; assetTypeId: string; employeeType: string; quantity: number; cycleMonths: number; ended?: boolean; rowVersion: number }) => call<unknown>('PUT', '/entitlements', body),
   heldBy: (employmentId: string, signal?: AbortSignal) => call<HeldAsset[]>('GET', `/employments/${enc(employmentId)}`, undefined, signal),
   mine: (signal?: AbortSignal) => call<MyAsset[]>('GET', '/my', undefined, signal),
   confirm: (issueId: string) => call<unknown>('POST', `/my/${enc(issueId)}/acknowledge`, {}),

@@ -61,6 +61,6 @@ export const helpdeskApi = {
   link: (id: string, linkedId: string) => requestJson<unknown>('POST', `${BASE}/tickets/${encodeURIComponent(id)}/links`, { body: { linkedId } }),
   report: (companyId: string | undefined, signal?: AbortSignal) => requestJson<Report>('GET', `${BASE}/report${query({ companyId })}`, { signal }),
   articles: (companyId: string | undefined, search: string | undefined, signal?: AbortSignal) => requestJson<ArticleRow[]>('GET', `${BASE}/kb${query({ companyId, search })}`, { signal }),
-  article: (code: string, language: string | undefined, signal?: AbortSignal) => requestJson<Article>('GET', `${BASE}/kb/by-code/${encodeURIComponent(code)}${query({ language })}`, { signal }),
+  article: (code: string, language: string | undefined, signal?: AbortSignal, companyId?: string) => requestJson<Article>('GET', `${BASE}/kb/by-code/${encodeURIComponent(code)}${query({ language, companyId })}`, { signal }),
   vote: (code: string, helpful: boolean) => requestJson<unknown>('POST', `${BASE}/kb/by-code/${encodeURIComponent(code)}/vote`, { body: { helpful } }),
 };

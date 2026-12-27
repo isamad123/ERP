@@ -1,8 +1,8 @@
 // Making or changing a scheduled report (slice S1.99; FR-ADM-OPS-10, R-3040, R-3041). It offers the lists and standard reports this person may export; each file is made with the rights of whoever receives it.
 // What the form does not show of a schedule (filters, search, sort, language) stays as it is, and the form says so. A change somebody else made meanwhile is named, and only a second press puts this one in its place.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, CheckboxField, Dialog, RadioGroupField, SelectField, Skeleton, TextField, useToast, type Option } from '@erp/ui';
+import { Banner, Button, CheckboxField, Dialog, RadioGroupField, SelectField, Skeleton, StatusChip, TextField, useToast, type Option } from '@erp/ui';
 import { useLabel } from '@erp/engine';
 import { useLocaleSettings, useText, webMessages, type MessageKey } from '@erp/i18n';
 import { ApiProblem, CANCELLED, unclear } from '../../api/client';
@@ -48,10 +48,11 @@ export default function ScheduleForm({ id, onClose }: { id: string | null; onClo
 
 /** What a person can change here; a run of the schedule changes its version and none of this. */
 const written = (s: ReportSchedule) => JSON.stringify([s.name, s.source, s.format, s.companyId, s.definition, s.recipients.map((r) => r.userId).sort(), s.frequency, s.runTime, s.timeZone, s.weekday, s.monthDay]);
+const sorted = (o: object | null | undefined) => JSON.stringify(Object.entries(o ?? {}).sort(([a], [b]) => a.localeCompare(b)));
 /** Whether what stands there is what this form sent: after a lost answer it was done then, and is not sent again. */
 const isWhatWasSent = (s: ReportSchedule, b: ScheduleWrite) => [
   [s.name, b.name], [s.source, b.source], [s.format, b.format], [s.companyId, b.companyId], [s.frequency, b.frequency], [s.runTime, b.runTime], [s.timeZone, b.timeZone], [s.weekday ?? null, b.weekday], [s.monthDay ?? null, b.monthDay],
-  [s.definition?.columns?.join(), b.columns.join()], [s.recipients.map((x) => x.userId).sort().join(), [...b.recipients].sort().join()],
+  [s.definition?.columns?.join(), b.columns.join()], [sorted(s.definition?.query), sorted(b.query)], [b.columns.map((c) => s.definition?.labels?.[c] ?? '').join('|'), b.columns.map((c) => b.labels[c] ?? '').join('|')], [s.recipients.map((x) => x.userId).sort().join(), [...b.recipients].sort().join()],
 ].every(([stands, wanted]) => stands === wanted);
 
 function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose: () => void }) {
@@ -71,9 +72,9 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
     columns: saved?.columns ?? ([] as string[]), only: schedule === null || savedCompany, frequency: schedule?.frequency ?? ('monthly' as ReportSchedule['frequency']), runTime: schedule?.runTime ?? '', timeZone: schedule?.timeZone ?? timeZone,
     weekday: String(schedule?.weekday ?? 1), monthDay: String(schedule?.monthDay ?? 1),
   });
-  const [people, setPeople] = useState<Option[]>(() => (schedule?.recipients ?? []).map((r) => ({ id: r.userId, label: r.name ?? t('sched.form.unknownPerson') })));
+  const [people, setPeople] = useState<(Option & { left?: boolean })[]>(() => (schedule?.recipients ?? []).map((r) => ({ id: r.userId, label: r.name ?? t('sched.form.unknownPerson'), left: r.active === false })));
   const [failure, setFailure] = useState<string | null>(null);
-  const [unsure, setUnsure] = useState(false); // the last answer was lost
+  const tried = useRef<ScheduleWrite[]>([]); // sent, and the answer was lost: each of them may stand there now
   const [busy, setBusy] = useState(false);
   const set = (change: Partial<typeof v>) => setV((old) => ({ ...old, ...change }));
   const mayRun = can('itg.exports.run');
@@ -111,37 +112,46 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
     : v.columns.length === 0 ? 'sched.need.columns' : people.length === 0 ? 'sched.need.people' : people.length > MOST_PEOPLE ? 'sched.need.fewer' : !TIME.test(v.runTime.trim()) ? 'sched.need.time' : null);
   const body = (rowVersion: number | null): ScheduleWrite => {
     const filter = Object.fromEntries(Object.entries(saved?.query ?? {}).filter(([k]) => k.toLowerCase() !== 'companyid'));
-    const order = [...v.columns.filter((c) => !free.some((o) => o.field === c)), ...free.map((c) => c.field).filter((c) => v.columns.includes(c))];
+    // A column that stays keeps its place and its heading, in whatever language they were saved; only one that is added now gets the reader's heading, at the end (R-3121).
+    const stays = (saved?.columns ?? []).filter((c) => v.columns.includes(c));
+    const added = free.filter((c) => v.columns.includes(c.field) && !stays.includes(c.field));
     return {
-      name: v.name.trim(), source: v.source, format: v.format, query: limited && v.only ? { ...filter, companyId: v.companyId } : filter, search: saved?.search ?? null, sort: saved?.sort ?? null, language: saved?.language ?? locale, columns: order,
-      labels: { ...saved?.labels, ...Object.fromEntries(free.map((c) => [c.field, heading(c)])) }, companyId: v.companyId, recipients: people.map((p) => p.id), frequency: v.frequency, runTime: v.runTime.trim(), timeZone: v.timeZone,
+      name: v.name.trim(), source: v.source, format: v.format, query: limited && v.only ? { ...filter, companyId: v.companyId } : filter, search: saved?.search ?? null, sort: saved?.sort ?? null, language: saved?.language ?? locale, columns: [...stays, ...added.map((c) => c.field)],
+      labels: { ...Object.fromEntries(Object.entries(saved?.labels ?? {}).filter(([c]) => stays.includes(c))), ...Object.fromEntries(added.map((c) => [c.field, heading(c)])) }, companyId: v.companyId, recipients: people.map((p) => p.id), frequency: v.frequency, runTime: v.runTime.trim(), timeZone: v.timeZone,
       weekday: v.frequency === 'weekly' ? Number(v.weekday) : null, monthDay: v.frequency === 'monthly' ? Number(v.monthDay) : null, rowVersion,
     };
   };
   const save = async () => {
     const need = missing();
-    setFailure(need ? t(need) : null);
-    if (need) return;
+    const left = people.find((p) => p.left);
+    setFailure(need ? t(need) : left ? t('sched.need.left', { name: left.label }) : null);
+    if (need || left) return;
+    const wanted = body(null);
+    const isOurs = (s: ReportSchedule) => tried.current.some((b) => isWhatWasSent(s, b));
+    const send = async (on: ReportSchedule | null) => {
+      try { await (on === null ? schedulesApi.create(wanted) : schedulesApi.change(on.id, { ...wanted, rowVersion: on.rowVersion })); } catch (e) {
+        if (unclear(e) && !(e instanceof ApiProblem && e.key === CANCELLED)) tried.current.push(wanted);
+        throw e;
+      }
+    };
     setBusy(true);
     try {
-      if (base === null) {
-        const wanted = body(null);
-        const made = unsure && (await schedulesApi.list()).some((x) => isWhatWasSent(x, wanted));
-        if (!made) await schedulesApi.create(wanted);
-      } else {
-        try { await schedulesApi.change(base.id, body(base.rowVersion)); } catch (e) {
-          if (!(e instanceof ApiProblem) || e.status !== 409 || e.key !== 'errors.data.concurrency_conflict') throw e;
-          const now = await schedulesApi.one(base.id);
+      // A new one whose answer was lost may have been made: it is looked for, and what was typed since is a change of it.
+      const made = base === null && tried.current.length > 0 ? (await schedulesApi.list()).find(isOurs) : undefined;
+      if (made) setBase(made);
+      const on = made ?? base;
+      if (!(made && isWhatWasSent(made, wanted))) {
+        try { await send(on); } catch (e) {
+          if (on === null || !(e instanceof ApiProblem) || e.status !== 409 || e.key !== 'errors.data.concurrency_conflict') throw e;
+          const now = await schedulesApi.one(on.id);
           setBase(now);
-          const mine = unsure && isWhatWasSent(now, body(null));
-          if (!mine && written(now) !== written(base)) { setFailure(t('sched.form.changed', { name: now.name })); return; }
-          if (!mine) await schedulesApi.change(now.id, body(now.rowVersion)); // only a run of the schedule in between
+          if (!isOurs(now) && written(now) !== written(on)) { setFailure(t('sched.form.changed', { name: now.name })); return; }
+          if (!(isOurs(now) && isWhatWasSent(now, wanted))) await send(now); // a run of the schedule in between, or what this form sent before
         }
       }
       toast.success(t('sched.form.saved'));
       onClose();
     } catch (e) {
-      if (!(e instanceof ApiProblem && e.key === CANCELLED)) setUnsure((was) => was || unclear(e));
       setFailure(e instanceof ApiProblem && e.key === CANCELLED ? t(CANCELLED) : unclear(e) ? t('sched.form.unsure') : problemText(e));
     } finally {
       setBusy(false);
@@ -179,7 +189,7 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
         <fieldset className="erp-fieldset">
           <legend className="erp-label">{t('sched.form.people')}</legend>
           {people.length === 0 ? <p className="erp-small erp-muted">{t('sched.form.people.none')}</p> : (
-            <ul className="erp-config-list">{people.map((p) => <li key={p.id} className="erp-row erp-wrap"><bdi>{p.label}</bdi><Button variant="quiet" aria-label={t('sched.form.people.removeOne', { name: p.label })} onPress={() => setPeople(people.filter((x) => x.id !== p.id))}>{t('sched.form.people.remove')}</Button></li>)}</ul>
+            <ul className="erp-config-list">{people.map((p) => <li key={p.id} className="erp-row erp-wrap"><bdi>{p.label}</bdi>{p.left && <StatusChip status="blocked" label={t('sched.left')} />}<Button variant="quiet" aria-label={t('sched.form.people.removeOne', { name: p.label })} onPress={() => setPeople(people.filter((x) => x.id !== p.id))}>{t('sched.form.people.remove')}</Button></li>)}</ul>
           )}
           <PersonPicker key={people.length} label={t('sched.form.people.add')} help={t('sched.form.people.help')} value={null} onChange={(o) => { if (o && !people.some((p) => p.id === o.id)) setPeople([...people, o]); }} />
         </fieldset>

@@ -42,6 +42,16 @@ describe('S1.99 FR-ADM-USR-03 all approval requests', () => {
     expect(within(hidden).queryAllByRole('link')).toHaveLength(0);
   });
 
+  it('says before cancelling what follows, and for a task and a punch who still has something to do', async () => {
+    for (const [documentType, words] of [['hrm.leave_request', /what it asks for does not happen/], ['hrm.task_review', /told to hand it in again/], ['hrm.location_exception', /counts until HR decides/]] as const) {
+      serve(() => [item({ documentType })]);
+      open();
+      await userEvent.click(within(await row(/Leave of Ali/)).getByRole('button', { name: /^Cancel/ }));
+      expect(within(screen.getByRole('alertdialog')).getByText(words)).toBeTruthy();
+      cleanup();
+    }
+  });
+
   it('cancels with a reason only, and keeps the reason when the server refuses or no answer comes', async () => {
     const answers: (() => Response | Promise<Response>)[] = [() => new Response(JSON.stringify({ title: 'errors.workflow.not_running', status: 409 }), { status: 409 }), () => Promise.reject(new TypeError('cut')), () => json({})];
     serve(() => [item()], () => (answers.shift() ?? (() => json({})))());

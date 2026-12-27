@@ -65,8 +65,8 @@ export function DayField({ label, help, error, value, onChange }: { label: strin
   return <DateField label={label} value={value ? parseDate(value) : null} onChange={(v) => onChange(v ? v.toString() : '')} error={error ?? null} {...(help ? { help } : {})} />;
 }
 
-export function AssetDialog<T>({ title, action, send, done, onDone, onClose, isDisabled, danger, children }: {
-  title: string; action: string; send: () => Promise<T>; done: string; onDone?: (answer: T) => void; onClose: () => void; isDisabled?: boolean; danger?: boolean; children: ReactNode;
+export function AssetDialog<T>({ title, action, send, done, onDone, onClose, onRefused, isDisabled, danger, children }: {
+  title: string; action: string; send: () => Promise<T>; done: string; onDone?: (answer: T) => void; onClose: () => void; onRefused?: (error: unknown) => string | null; isDisabled?: boolean; danger?: boolean; children: ReactNode;
 }) {
   const { t } = useText();
   const toast = useToast();
@@ -77,7 +77,7 @@ export function AssetDialog<T>({ title, action, send, done, onDone, onClose, isD
     mutationFn: send, gcTime: 0,
     onSuccess: (answer) => { toast.success(done); onClose(); onDone?.(answer); void client.invalidateQueries({ queryKey: ASSETS_KEY }); },
     // Somebody else was quicker, it is gone, or the answer was lost: the page behind the dialog reads again after every failure.
-    onError: (e) => { setProblem(refusal(e, true)); void client.invalidateQueries({ queryKey: ASSETS_KEY }); },
+    onError: (e) => { setProblem(onRefused?.(e) ?? refusal(e, true)); void client.invalidateQueries({ queryKey: ASSETS_KEY }); },
   });
   const press = () => { if (isDisabled || run.isPending) return; setProblem(null); run.mutate(); };
   return (

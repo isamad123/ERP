@@ -40,7 +40,8 @@ public sealed record ReportScheduleView(Guid Id, string Name, string Source, str
     string Frequency, string RunTime, string TimeZone, int? Weekday, int? MonthDay, DateTimeOffset NextRunAt, DateTimeOffset? LastRunAt, int ConsecutiveFailures, string? PausedReason,
     int FailedRunsLast30Days, DateTimeOffset CreatedAt, JsonElement? Definition = null, long RowVersion = 0);
 
-public sealed record ReportRecipientView(Guid UserId, string? Name);
+/// <summary>A recipient. <paramref name="Active"/> (S1.99, R-3126) is false when the account can no longer receive a file; a schedule that names such a person is refused until somebody takes them out.</summary>
+public sealed record ReportRecipientView(Guid UserId, string? Name, bool Active = true);
 
 /// <summary>One recipient's run of a schedule: <see cref="Status"/> queued, delivered or failed.</summary>
 public sealed record ReportScheduleRunView(Guid Id, Guid ScheduleId, Guid RecipientUserId, string? RecipientName, DateTimeOffset DueAt, string Status, Guid? ExportId, string? ErrorKey, DateTimeOffset? NotifiedAt);

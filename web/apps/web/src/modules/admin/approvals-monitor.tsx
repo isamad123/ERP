@@ -126,6 +126,9 @@ function RequestDialog({ item, onClose }: { item: MonitorItem; onClose: () => vo
   );
 }
 
+/** The kinds after whose cancelling somebody still has something to do: the page says what (R-3122). */
+const OWN_EFFECT = ['apm.cancel.effect.hrm.task_review', 'apm.cancel.effect.hrm.location_exception'] as const;
+
 function CancelDialog({ item, onClose }: { item: MonitorItem; onClose: () => void }) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
@@ -149,7 +152,7 @@ function CancelDialog({ item, onClose }: { item: MonitorItem; onClose: () => voi
     <Dialog role="alertdialog" title={t('apm.cancel.title', { title })} isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }}
       actions={() => (<><Button variant="secondary" isDisabled={busy} onPress={onClose}>{t('apm.keep')}</Button><Button variant="danger" isPending={busy} isDisabled={reason.trim() === ''} onPress={() => { void send(); }}>{t('apm.cancel')}</Button></>)}>
       <div className="erp-stack">
-        <p>{t('apm.cancel.effect')}</p>
+        <p>{t(OWN_EFFECT.find((k) => k.endsWith(`.${item.documentType}`)) ?? 'apm.cancel.effect')}</p>
         <TextAreaField label={t('apm.reason')} help={t('apm.reason.help')} isRequired maxLength={500} value={reason} onChange={setReason} />
         {problem && <Banner tone="danger">{problem}</Banner>}
       </div>

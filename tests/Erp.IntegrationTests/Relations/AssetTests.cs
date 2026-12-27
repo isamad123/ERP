@@ -335,6 +335,36 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("active", Assert.Single((await _h.GetAsync(hr, $"{Base}/entitlements?companyId={org.Company}", Ct)).Json.EnumerateArray()).GetProperty("status").GetString());
     }
 
+    [Trait("Requirement", "FR-HRM-AST-04")]
+    [Fact]
+    public async Task FR_HRM_AST_04_S199_an_entitlement_somebody_else_changed_meanwhile_is_not_overwritten_unseen()
+    {
+        var (org, hr, employment, _, type) = await RigAsync(kind: "consumable", ack: false);
+        var employeeType = await _h.ScalarAsync<string>("select employee_type from hrm.employments where id = $1", Ct, employment);
+        Task<Answer> Set(int quantity, long? rowVersion, bool ended = false) => _h.PutAsync(hr, $"{Base}/entitlements", new { companyId = org.Company, assetTypeId = type, employeeType, quantity, cycleMonths = 12, ended, rowVersion }, Ct);
+        async Task<(int Quantity, long Version, string? Status)> StandsAsync()
+        {
+            var row = Assert.Single((await _h.GetAsync(hr, $"{Base}/entitlements?companyId={org.Company}", Ct)).Json.EnumerateArray());
+            return (row.GetProperty("quantity").GetInt32(), row.GetProperty("rowVersion").GetInt64(), row.GetProperty("status").GetString());
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await Set(2, 0)).Status); // 0: the person saw none, and there was none
+        var second = await Set(9, 0); // somebody else sets the same one, having seen none either
+        Assert.Equal(HttpStatusCode.Conflict, second.Status);
+        Assert.Contains("errors.data.concurrency", second.Body, StringComparison.Ordinal);
+        var (_, read, _) = await StandsAsync();
+        Assert.Equal(HttpStatusCode.OK, (await Set(3, read)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await Set(9, read)).Status); // read before the change
+        Assert.Equal(HttpStatusCode.Conflict, (await Set(1, read, ended: true)).Status);
+        var (quantity, now, status) = await StandsAsync();
+        Assert.Equal((3, "active"), (quantity, status));
+        Assert.Equal(HttpStatusCode.OK, (await Set(1, now, ended: true)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Set(1, now, ended: true)).Status); // taken back already: nothing to overwrite
+        Assert.Equal(HttpStatusCode.OK, (await Set(4, 0)).Status); // one that was taken back is set anew
+        Assert.Equal(HttpStatusCode.OK, (await Set(5, null)).Status); // a caller that does not say what it read is served as before
+        Assert.Equal((5, "active"), (await StandsAsync()) switch { var s => (s.Quantity, s.Status) });
+    }
+
     [Trait("Requirement", "FR-HRM-AST-05")]
     [Fact]
     public async Task FR_HRM_AST_05_an_import_is_all_or_nothing_and_the_link_report_names_broken_links()

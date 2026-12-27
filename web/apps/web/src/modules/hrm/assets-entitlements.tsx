@@ -2,9 +2,9 @@
 // and the tab says so. An entitlement set by mistake is taken back.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, EmptyState, ScrollRegion, SelectField, Skeleton, StatusChip, TextField } from '@erp/ui';
+import { Banner, Button, EmptyState, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText } from '@erp/i18n';
-import { lost } from '../../api/client';
+import { ApiProblem, lost } from '../../api/client';
 import { assetsApi, type AssetType, type Entitlement } from '../../api/assets';
 import { employeesApi } from '../../api/employees';
 import { useShell } from '../../shell/context';
@@ -12,6 +12,8 @@ import { wholeNumber } from '../payroll/salary-model';
 import { ASSETS_KEY, AssetDialog, AssetProblem, useAssetFormat } from './assets-parts';
 
 const MONTHS = 120;
+/** Somebody else set it since this page read it (R-3127): nothing was saved; what stands there now is read and shown, and a second press saves over it knowingly. */
+const meanwhile = (e: unknown) => e instanceof ApiProblem && e.status === 409 && e.key === 'errors.data.concurrency';
 const whole = (typed: string, most: number): number | null => { const n = wholeNumber(typed); return n !== null && n <= most ? n : null; };
 
 export default function Entitlements({ company, manage, types }: { company: string; manage: boolean; types: AssetType[] }) {
@@ -19,6 +21,7 @@ export default function Entitlements({ company, manage, types }: { company: stri
   const f = useAssetFormat();
   const { numbers } = useLocaleSettings();
   const { writable } = useShell();
+  const toast = useToast();
   const [editing, setEditing] = useState<Entitlement | 'new' | null>(null);
   const [ending, setEnding] = useState<Entitlement | null>(null);
   const [adding, setAdding] = useState(false);
@@ -59,10 +62,10 @@ export default function Entitlements({ company, manage, types }: { company: stri
             })}</tbody>
           </table>
         </ScrollRegion>))}
-      {editing && <SetDialog company={company} row={editing === 'new' ? null : editing} rows={rows} items={usable} kinds={(kinds.data?.employeeTypes ?? []).map((k) => ({ id: k.code, label: f.name(k.name, k.code) }))} names={{ itemOf, kindOf }} onClose={() => setEditing(null)} />}
+      {editing && <SetDialog company={company} all={list.data ?? []} row={editing === 'new' ? null : editing} rows={rows} items={usable} kinds={(kinds.data?.employeeTypes ?? []).map((k) => ({ id: k.code, label: f.name(k.name, k.code) }))} names={{ itemOf, kindOf }} onClose={() => setEditing(null)} />}
       {ending && (
-        <AssetDialog title={t('ast.ent.end.title')} action={t('ast.ent.end')} danger done={t('ast.ent.ended')} onClose={() => setEnding(null)}
-          send={() => assetsApi.setEntitlement({ companyId: company, assetTypeId: ending.assetTypeId, employeeType: ending.employeeType, quantity: ending.quantity, cycleMonths: ending.cycleMonths, ended: true })}>
+        <AssetDialog title={t('ast.ent.end.title')} action={t('ast.ent.end')} danger done={t('ast.ent.ended')} onClose={() => setEnding(null)} onRefused={(e) => { if (!meanwhile(e)) return null; setEnding(null); toast.error(t('ast.ent.meanwhile.end')); return ''; }}
+          send={() => assetsApi.setEntitlement({ companyId: company, assetTypeId: ending.assetTypeId, employeeType: ending.employeeType, quantity: ending.quantity, cycleMonths: ending.cycleMonths, ended: true, rowVersion: ending.rowVersion })}>
           <p>{t('ast.ent.end.body', { who: kindOf(ending.employeeType), item: itemOf(ending.assetTypeId) })}</p>
         </AssetDialog>)}
       {adding && <ItemDialog company={company} onClose={() => setAdding(false)} />}
@@ -70,8 +73,8 @@ export default function Entitlements({ company, manage, types }: { company: stri
   );
 }
 
-function SetDialog({ company, row, rows, items, kinds, names, onClose }: {
-  company: string; row: Entitlement | null; rows: Entitlement[]; items: AssetType[]; kinds: { id: string; label: string }[]; names: { itemOf: (id: string) => string; kindOf: (code: string) => string }; onClose: () => void;
+function SetDialog({ company, all, row, rows, items, kinds, names, onClose }: {
+  company: string; all: Entitlement[]; row: Entitlement | null; rows: Entitlement[]; items: AssetType[]; kinds: { id: string; label: string }[]; names: { itemOf: (id: string) => string; kindOf: (code: string) => string }; onClose: () => void;
 }) {
   const { t } = useText();
   const f = useAssetFormat();
@@ -81,12 +84,17 @@ function SetDialog({ company, row, rows, items, kinds, names, onClose }: {
   const [months, setMonths] = useState(row ? String(row.cycleMonths) : '');
   const count = whole(quantity, 999_999);
   const cycle = whole(months, MONTHS);
-  const same = row === null ? rows.find((r) => r.assetTypeId === item && r.employeeType === kind) : undefined;
+  const [seen, setSeen] = useState<number | null>(row ? row.rowVersion : 0); // the version this person saw; null: another one stands there, and the list is read again
+  const stands = all.find((r) => r.assetTypeId === item && r.employeeType === kind);
+  const over = seen === null; // told once, the next press saves over what is shown
+  const same = row === null && !over ? rows.find((r) => r.assetTypeId === item && r.employeeType === kind) : undefined;
   return (
     <AssetDialog title={row ? t('ast.ent.change.of', { who: names.kindOf(row.employeeType), item: names.itemOf(row.assetTypeId) }) : t('ast.ent.add')} action={t('ast.save')} done={t('ast.ent.saved')} onClose={onClose}
-      isDisabled={!item || !kind || count === null || cycle === null || !!same} send={() => assetsApi.setEntitlement({ companyId: company, assetTypeId: item, employeeType: kind, quantity: count ?? 0, cycleMonths: cycle ?? 0 })}>
-      {row === null && <SelectField label={t('ast.ent.who')} isRequired value={kind || null} onChange={setKind} options={kinds} />}
-      {row === null && <SelectField label={t('ast.ent.item')} isRequired value={item || null} onChange={setItem} options={items.map((x) => ({ id: x.id, label: f.name(x.name, x.code) }))} error={same ? t('ast.ent.same') : null} />}
+      isDisabled={!item || !kind || count === null || cycle === null || !!same} send={() => assetsApi.setEntitlement({ companyId: company, assetTypeId: item, employeeType: kind, quantity: count ?? 0, cycleMonths: cycle ?? 0, rowVersion: seen ?? stands?.rowVersion ?? 0 })}
+      onRefused={(e) => { if (!meanwhile(e)) return null; setSeen(null); return ''; }}>
+      {over && <Banner tone="warning">{stands?.status === 'active' ? t('ast.ent.meanwhile', { quantity: stands.quantity, count: stands.cycleMonths }) : t('ast.ent.meanwhile.gone')}</Banner>}
+      {row === null && <SelectField label={t('ast.ent.who')} isRequired value={kind || null} onChange={(k) => { setKind(k); setSeen(0); }} options={kinds} />}
+      {row === null && <SelectField label={t('ast.ent.item')} isRequired value={item || null} onChange={(i) => { setItem(i); setSeen(0); }} options={items.map((x) => ({ id: x.id, label: f.name(x.name, x.code) }))} error={same ? t('ast.ent.same') : null} />}
       <TextField label={t('ast.ent.quantity')} isRequired inputMode="numeric" maxLength={6} value={quantity} onChange={setQuantity} error={quantity.trim() !== '' && count === null ? t('ast.ent.quantity.bad') : null} />
       <TextField label={t('ast.ent.months')} help={t('ast.ent.months.help')} isRequired inputMode="numeric" maxLength={3} value={months} onChange={setMonths} error={months.trim() !== '' && cycle === null ? t('ast.ent.months.bad') : null} />
     </AssetDialog>

@@ -156,7 +156,7 @@ public sealed class NotificationConsumerTests(TenancyFixture fx) : IAsyncLifetim
         var approver = await UserAsync();
         var payload = new { instance_id = Guid.CreateVersion7(), document_type = "leave.request", document_id = Guid.CreateVersion7(), company_id = Guid.CreateVersion7(), requester_user_id = requester, recipients = new[] { requester }, outcome = "rejected", link = "/requests/1" };
         await EventAsync("wf", "kernel.workflow.instance_completed", payload);
-        await EventAsync("wf", "kernel.workflow.instance_completed", payload with { outcome = "cancelled", recipients = new[] { approver } });
+        await EventAsync("wf", "kernel.workflow.instance_completed", new { payload.instance_id, payload.document_type, payload.document_id, payload.company_id, outcome = "cancelled", cancel_notice = "own", approvers = new[] { approver }, sender = requester, payload.link }); // a kind with a notice of its own
         await DispatchAsync();
 
         Assert.Equal("Your request was rejected", await _rig.ScalarAsync<string>("select title from ntf.in_app_items where user_id = $1", Ct, null, requester));

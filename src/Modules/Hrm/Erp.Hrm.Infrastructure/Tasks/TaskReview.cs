@@ -41,6 +41,14 @@ internal sealed class TaskReviewHandler(IServiceProvider services, IClock clock)
             .FirstOrDefaultAsync(t => t.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.data.not_found");
         var submission = await db.Set<TaskSubmission>().Where(s => s.TaskId == task.Id).OrderByDescending(s => s.RevisionNo).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (outcome.WasReturned && task.WorkflowInstanceId == outcome.InstanceId)
+        {
+            task.WorkflowInstanceId = null; // sent back and then cancelled: the next time the work is handed in, a new review starts
+            EmploymentApplier.Bump(task, clock.UtcNow, outcome.DecidedBy);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (task.Status != TaskStatuses.Submitted || task.WorkflowInstanceId != outcome.InstanceId || submission is null)
         {
             return; // decided meanwhile, or a request this task no longer waits for

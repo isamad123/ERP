@@ -3,25 +3,30 @@
 import { useCallback, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { CalendarDate } from '@internationalized/date';
-import { Button, ErrorPanel, Skeleton } from '@erp/ui';
+import { Banner, Button, ErrorPanel, Skeleton } from '@erp/ui';
 import { formatDate, formatDateTime, formatDecimal, formatInteger, useLocaleSettings, useText } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, lost } from '../../api/client';
 import { nameOf } from '../../api/workflow';
 import './ops-messages';
 import './users.css';
 
-/** Loading, permission-denied and error states of one query (spec 13 STA-01 to STA-06); `children` gets the data. */
+/**
+ * Loading, permission-denied and error states of one query (spec 13 STA-01 to STA-06); `children` gets the data. A list that cannot be read again stays on show and says so: what is open on it is not thrown away (R-3120).
+ */
 export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
   const { t } = useText();
   if (query.isPending) return <Skeleton lines={4} />;
-  if (query.isError) {
+  if (lost(query) || query.data === undefined) {
     const problem = query.error instanceof ApiProblem ? query.error : null;
     return (
       <ErrorPanel message={problem?.status === 403 ? t('ops.denied') : t('ops.loadError')} reference={problem?.reference ?? null}
         action={problem?.status === 403 ? undefined : <Button variant="primary" onPress={() => { void query.refetch(); }}>{t('common.retry')}</Button>} />
     );
   }
-  return <>{children(query.data)}</>;
+  return (<>
+    {query.isError && <Banner tone="warning" action={<Button onPress={() => { void query.refetch(); }}>{t('common.retry')}</Button>}>{t('ops.stale')}</Banner>}
+    {children(query.data)}
+  </>);
 }
 
 /** The server's text for a refusal (its key is localised), or a plain fallback. */

@@ -3,6 +3,7 @@ using System.Net;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 
 namespace Erp.IntegrationTests.Employments;
 
@@ -95,6 +96,36 @@ public sealed class BulkUpdateTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         Assert.Equal("approved", await StatusAsync(batch));
         return task;
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_bulk_update_and_its_way_back_that_were_sent_back_are_ended_by_a_cancel()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync();
+        await NoPerPersonApprovalAsync(company);
+        var person = await HireAsync(hr, company, place);
+        async Task<Guid> BatchAsync()
+        {
+            var made = await _h.PostAsync(hr, Bulk, Request(company, [person]), Ct);
+            Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+            return made.Json.GetProperty("id").GetGuid();
+        }
+
+        var first = await BatchAsync();
+        var sent = await _h.PostAsync(hr, $"{Bulk}/{first}/submit", new { }, Ct);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, approver, sent.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", await StatusAsync(first));
+
+        var second = await BatchAsync();
+        await ApprovedAsync(hr, approver, second);
+        Assert.Equal("applied", (await _h.PostAsync(hr, $"{Bulk}/{second}/apply", new { }, Ct)).Text("status"));
+        var back = await _h.PostAsync(hr, $"{Bulk}/{second}/rollback", new { reasonCode = "vacancy", effectiveDate = Iso(Today.AddDays(-1)) }, Ct);
+        Assert.True(back.Status == HttpStatusCode.Accepted, back.Body);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, approver, back.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("applied", await StatusAsync(second)); // what was applied stands
     }
 
     [Fact]

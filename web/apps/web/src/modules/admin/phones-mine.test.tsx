@@ -18,7 +18,7 @@ function serve(rows: () => DeviceLine[] | Response, write: () => Response | Prom
     return write();
   }));
 }
-const open = (writable = true) => show('/', '/', <MyPhonesScreen />, shell(['iam.self.manage'], writable));
+const open = (state: 'active' | 'read_only' | 'locked' = 'active') => { const s = shell(['iam.self.manage'], state === 'active'); show('/', '/', <MyPhonesScreen />, { ...s, capabilities: { ...s.capabilities, state } }); };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('S1.99 FR-KRN-SYN-01 my phones', () => {
@@ -32,8 +32,8 @@ describe('S1.99 FR-KRN-SYN-01 my phones', () => {
     expect(screen.queryByRole('button', { name: 'Remove Old phone' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Remove Pixel 9' }));
     const dialog = screen.getByRole('alertdialog');
-    expect(within(dialog).getByText(/next time it reaches the server/)).toBeTruthy();
-    expect(within(dialog).getByText(/While the phone is off or has no network, the data stays on it/)).toBeTruthy();
+    expect(within(dialog).getByText(/when it is opened there and next reaches the server/)).toBeTruthy();
+    expect(within(dialog).getByText(/Until then the data stays on the phone/)).toBeTruthy();
     expect(sent).toEqual([]);
     rows = [phone({ trustState: 'revoked' })];
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
@@ -52,6 +52,20 @@ describe('S1.99 FR-KRN-SYN-01 my phones', () => {
     await waitFor(() => expect(reads).toBeGreaterThan(before));
   });
 
+  it('when the answer was lost and the list shows the phone as removed, the question says so and only closes', async () => {
+    let rows = [phone()];
+    serve(() => rows, () => { rows = [phone({ trustState: 'revoked' })]; return Promise.reject(new TypeError('cut')); });
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Pixel 9' }));
+    const dialog = screen.getByRole('alertdialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await within(dialog).findByText('Pixel 9 is removed.')).toBeTruthy();
+    expect(within(dialog).queryByText(/not known/)).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Remove' })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('says an empty list, a failed read and a read-only customer', async () => {
     serve(() => []);
     open();
@@ -62,7 +76,10 @@ describe('S1.99 FR-KRN-SYN-01 my phones', () => {
     expect(await screen.findByRole('button', { name: /again/i })).toBeTruthy();
     cleanup();
     serve(() => [phone()]);
-    open(false);
+    open('read_only'); // a lost phone can still be removed
+    expect((await screen.findByRole('button', { name: 'Remove Pixel 9' }) as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+    open('locked');
     expect((await screen.findByRole('button', { name: 'Remove Pixel 9' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

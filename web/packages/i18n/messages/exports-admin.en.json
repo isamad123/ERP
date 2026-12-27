@@ -143,7 +143,7 @@
   "sched.form.time": "Time",
   "sched.form.time.help": "Hours and minutes, for example 07:30 ({zone}).",
   "sched.form.changed": "Somebody else changed this schedule while your form was open. Nothing of yours was saved yet. Press Save again to put your version in place of theirs, or close the form to see the schedule \"{name}\" as it is now.",
-  "sched.form.unsure": "No clear answer came, so it is not known whether the schedule was saved. Close the form and look at the list before you try again.",
+  "sched.form.unsure": "No clear answer came, so it is not known whether the schedule was saved. Press Save again: what was already saved is not made twice.",
   "sched.need.name": "Give a name and a company.",
   "sched.need.right": "You need the right to export lists to make or change a schedule.",
   "sched.need.list": "Choose a report or a list.",
@@ -151,5 +151,7 @@
   "sched.need.columns": "Choose at least one column.",
   "sched.need.people": "Add at least one person who receives it.",
   "sched.need.fewer": "At most 50 people can receive one schedule.",
-  "sched.need.time": "Give the time as hours and minutes, for example 07:30."
+  "sched.need.time": "Give the time as hours and minutes, for example 07:30.",
+  "sched.left": "Cannot receive files any more",
+  "sched.need.left": "{name} cannot receive files any more. Remove them from the list first."
 }

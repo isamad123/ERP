@@ -108,7 +108,7 @@ public sealed partial class WorkflowEngine
             if (await LoadAsync(work, row.Instance, cancellationToken).ConfigureAwait(false) is { } request)
             {
                 var i = row.Instance;
-                items.Add(new MonitorItem(i.Id, i.DocumentType, i.DocumentId, i.CompanyId, i.Status, i.RequesterUserId, i.StartedAt, i.CompletedAt, Titles(request), Link(request),
+                items.Add(new MonitorItem(i.Id, i.DocumentType, i.DocumentId, i.CompanyId, i.Status, request.Type.Confidential && i.RequesterUserId != work.Actor ? null : i.RequesterUserId, i.StartedAt, i.CompletedAt, Titles(request), Link(request),
                     row.Open, row.Overdue, row.Cannot, request.Type.Name, request.Type.Confidential ? null : requesters.GetValueOrDefault(i.RequesterUserId), request.Type.Confidential,
                     i.Status is "running" or "returned" && !request.Type.Confidential && cancels.CoversCompany(i.CompanyId) && !i.Excludes(work.Actor), waiting.GetValueOrDefault(i.Id)));
             }
@@ -161,7 +161,7 @@ public sealed partial class WorkflowEngine
             // S1.72a review H1 (BR-14): an administrator sees that a confidential request exists, its title, link and status,
             // never who it is about, its values, the people of its tasks, comments or history details.
             var empty = JsonSerializer.SerializeToElement(new Dictionary<string, string>());
-            return new RequestDetail(InstanceView(request) with { SubjectUserIds = [], Values = empty },
+            return new RequestDetail(InstanceView(request) with { RequesterUserId = null, SubjectUserIds = [], Values = empty },
                 [.. tasks.Select(t => t with { AssigneeUserId = null, AssigneeRoleId = null, ActingForUserId = null, ActedBy = null, Comment = null, InfoRequestedBy = null })],
                 [.. history.Select(h => h with { ActorId = null, ActingForUserId = null, Details = empty, ActorName = null, ActingForName = null })]);
         }
@@ -309,9 +309,9 @@ public sealed partial class WorkflowEngine
             throw new WorkflowException(ConfidentialRefused); // S1.72a review H1: only the requester's withdrawal ends it
         }
 
-        await CloseOthersAsync(work, req, null, "cancelled", cancellationToken).ConfigureAwait(false);
+        var asked = await AskedAsync(work, req, await CloseOthersAsync(work, req, null, "cancelled", cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         await work.HistoryAsync(instance.Id, null, "cancelled", work.Actor, null, new { reason }, cancellationToken).ConfigureAwait(false);
-        await CompleteAsync(work, req, WorkflowOutcomes.Cancelled, reason, null, cancellationToken).ConfigureAwait(false);
+        await CompleteAsync(work, req, WorkflowOutcomes.Cancelled, reason, null, cancellationToken, asked).ConfigureAwait(false);
         await work.FlushAsync(cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new DecisionResult(instance.Id, "cancelled", []);

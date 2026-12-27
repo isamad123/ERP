@@ -224,4 +224,25 @@ public sealed class ReportScheduleTests(TenancyFixture fx) : IAsyncLifetime
         var file = await _rig.GetAsync($"/api/itg/exports/{export}/download", Ct, reader);
         Assert.Contains("Branch code", file.Text, StringComparison.Ordinal);
     }
+
+    /// <summary>S1.99 (R-3126): a schedule that names somebody who has left is refused at every change, so the page must be able to say who that is.</summary>
+    [Fact]
+    public async Task S199_FR_ADM_OPS_10_a_recipient_whose_account_ended_is_marked_until_somebody_takes_them_out()
+    {
+        var (stays, leaves) = (await ReaderAsync(), await ReaderAsync());
+        object Full(params Guid[] recipients) => new
+        {
+            name = "Left " + leaves.ToString("N")[..8], source = "org.branches", format = "csv", companyId = Company, recipients, frequency = "daily", runTime = "08:00", timeZone = "Asia/Karachi", language = "en", columns = CodeOnly,
+        };
+        var id = await CreateAsync(Full(stays, leaves));
+        async Task<Dictionary<Guid, bool>> ActiveAsync() =>
+            (await _rig.GetAsync($"{Base}/{id}", Ct)).Json.GetProperty("recipients").EnumerateArray().ToDictionary(r => r.GetProperty("userId").GetGuid(), r => r.GetProperty("active").GetBoolean());
+        Assert.All(await ActiveAsync(), r => Assert.True(r.Value));
+        await _rig.ExecAsync("update iam.users set status = 'disabled' where id = $1", Ct, leaves);
+        var now = await ActiveAsync();
+        Assert.True(now[stays]);
+        Assert.False(now[leaves]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _rig.Docs.SendAsync(HttpMethod.Put, _rig.Admin, $"{Base}/{id}", JsonContent.Create(Full(stays, leaves)), Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _rig.Docs.SendAsync(HttpMethod.Put, _rig.Admin, $"{Base}/{id}", JsonContent.Create(Full(stays)), Ct)).Status);
+    }
 }

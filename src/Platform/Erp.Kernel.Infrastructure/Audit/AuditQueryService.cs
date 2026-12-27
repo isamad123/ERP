@@ -242,7 +242,11 @@ public sealed class AuditQueryService(
     private async Task<List<ChangeLog>> ChangeRowsAsync(ChangeQuery query, int take, CancellationToken cancellationToken)
     {
         var hidden = await HiddenTypesAsync(cancellationToken).ConfigureAwait(false);
-        var q = await scopes.ApplyAsync(db.Set<ChangeLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType)), ChangesScope, "view",
+        // An entry about a request or a task is listed when the plain lists of the engine would answer the row (ConfidentialRequests).
+        var listed = db.Set<ChangeLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType)
+            && (e.EntityType != "wf.workflow_instances" || db.Set<Domain.Generated.Wf.WorkflowInstance>().Any(i => i.Id == e.EntityId))
+            && (e.EntityType != "wf.workflow_tasks" || db.Set<Domain.Generated.Wf.WorkflowTask>().Any(t => t.Id == e.EntityId)));
+        var q = await scopes.ApplyAsync(listed, ChangesScope, "view",
             new BuildingBlocks.Infrastructure.Persistence.DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
         if (query.UserId is { } user)
         {

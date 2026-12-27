@@ -317,9 +317,10 @@ public sealed class ReportScheduleService(
     private static async Task<List<ReportScheduleView>> WithNamesAsync(NpgsqlConnection c, List<Row> rows, CancellationToken ct, NpgsqlTransaction? tx = null)
     {
         var ids = rows.SelectMany(r => r.Recipients).Distinct().ToArray();
-        var names = (await Access.ApiClientService.ReadAsync(c, tx, "select id, display_name from iam.users where id = any($1)", r => (Id: r.GetGuid(0), Name: r.GetString(1)), ct, ids).ConfigureAwait(false))
-            .ToDictionary(x => x.Id, x => x.Name);
-        return [.. rows.Select(r => r.View with { Recipients = [.. r.Recipients.Select(u => new ReportRecipientView(u, names.GetValueOrDefault(u)))] })];
+        var people = (await Access.ApiClientService.ReadAsync(c, tx, "select id, display_name, status = 'active' and not is_deleted and not is_system from iam.users where id = any($1)",
+                r => new ReportRecipientView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), ct, ids).ConfigureAwait(false))
+            .ToDictionary(x => x.UserId);
+        return [.. rows.Select(r => r.View with { Recipients = [.. r.Recipients.Select(u => people.GetValueOrDefault(u) ?? new ReportRecipientView(u, null, false))] })];
     }
 
     private static async Task<List<ReportScheduleView>> WithNamesAsync(NpgsqlConnection c, IReadOnlyList<Row> rows, CancellationToken ct) => await WithNamesAsync(c, [.. rows], ct).ConfigureAwait(false);

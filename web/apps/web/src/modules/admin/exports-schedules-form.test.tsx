@@ -82,7 +82,56 @@ describe('S1.99 FR-ADM-OPS-10 a scheduled report is made on a page', () => {
     await userEvent.click(within(dialog()).getByRole('checkbox', { name: 'Branch name' }));
     await userEvent.click(save());
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'PUT', url: '/api/itg/scheduled-reports/s1', body: { query: { companyId: COMPANY, isActive: true }, search: 'main', sort: 'code', language: 'ur', columns: ['secret', 'code', 'name'], monthDay: 5, rowVersion: 4 } });
+    expect(sent[0]).toMatchObject({ method: 'PUT', url: '/api/itg/scheduled-reports/s1', body: { query: { companyId: COMPANY, isActive: true }, search: 'main', sort: 'code', language: 'ur', columns: ['code', 'secret', 'name'], labels: { code: 'Code then', secret: 'Old column', name: 'Branch name' }, monthDay: 5, rowVersion: 4 } });
+  });
+
+  it('changing only the time, in another language than the schedule was made in, leaves the headings and their order as they were', async () => {
+    const was = schedule({ definition: { query: { companyId: COMPANY }, language: 'ur', columns: ['name', 'code'], labels: { name: 'دفتر کا نام', code: 'کوڈ' } } });
+    serve(() => was);
+    open();
+    await change();
+    const time = within(dialog()).getByRole('textbox', { name: /^Time/ });
+    await userEvent.clear(time);
+    await userEvent.type(time, '08:45');
+    await userEvent.click(save());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const { runTime, columns, labels, language, query } = sent[0]?.body ?? {};
+    expect(runTime).toBe('08:45');
+    expect({ columns, labels, language, query }).toEqual(was.definition);
+  });
+
+  it('a list that cannot be read again after a failed save leaves the form and what was typed on show', async () => {
+    serve(schedule, () => Promise.reject(new TypeError('cut')));
+    let down = false;
+    const usual = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') !== 'GET') down = true;
+      else if (down) return Promise.reject(new TypeError('cut'));
+      return usual(url, init);
+    }));
+    open();
+    await change();
+    const name = within(dialog()).getByRole('textbox', { name: /^Name/ });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Mine');
+    await userEvent.click(save());
+    await within(dialog()).findByText(/not known whether the schedule was saved/);
+    expect((await screen.findAllByText(/could not be read again/)).length).toBeGreaterThan(0);
+    expect((within(dialog()).getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('Mine');
+    expect(screen.getByRole('article', { name: 'Branches', hidden: true })).toBeTruthy(); // the list too
+  });
+
+  it('names a recipient who has left, and saves once they are taken out', async () => {
+    serve(() => schedule({ recipients: [{ userId: 'u1', name: 'Ali Raza', active: true }, { userId: 'u9', name: 'Gone Person', active: false }] }));
+    open();
+    await change();
+    expect(within(dialog()).getByText('Cannot receive files any more')).toBeTruthy();
+    await userEvent.click(save());
+    expect(within(dialog()).getByText('Gone Person cannot receive files any more. Remove them from the list first.')).toBeTruthy();
+    expect(sent).toEqual([]);
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Remove Gone Person' }));
+    await userEvent.click(save());
+    await waitFor(() => expect(sent.map((s) => s.body?.recipients)).toEqual([['u1']]));
   });
 
   it('a run in between is no conflict; somebody else’s change is named, keeps what was typed, and goes in only at a second press', async () => {
@@ -145,7 +194,7 @@ describe('S1.99 FR-ADM-OPS-10 a scheduled report is made on a page', () => {
       if (init?.method === 'POST') {
         const b = JSON.parse(String(init.body)) as Record<string, unknown>;
         sent.push({ method: 'POST', url, body: b });
-        rows = [schedule({ id: 's9', name: 'Twice', source: 'org.branches', format: 'xlsx', runTime: '07:05', monthDay: 1, definition: { columns: ['code'] } })];
+        rows = [schedule({ id: 's9', name: 'Twice', source: 'org.branches', format: 'xlsx', runTime: '07:05', monthDay: 1, definition: { columns: ['code'], query: b.query as Record<string, unknown>, labels: b.labels as Record<string, string> } })];
         return Promise.reject(new TypeError('cut'));
       }
       return usual(url, init);
@@ -167,13 +216,37 @@ describe('S1.99 FR-ADM-OPS-10 a scheduled report is made on a page', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('what was changed in the form after a lost answer is sent as a change of what was made, never left out', async () => {
+    let now = schedule();
+    let first = true;
+    serve(() => now, () => {
+      if (!first) return json({});
+      first = false;
+      now = schedule({ rowVersion: 5, definition: sent[0]?.body as ReportSchedule['definition'] }); // as it was sent, all rows of the company only
+      return Promise.reject(new TypeError('cut'));
+    });
+    const conflictOnce = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT' && !first && JSON.parse(String(init.body)).rowVersion === 4) { sent.push({ method: 'PUT', url, body: JSON.parse(String(init.body)) }); return Promise.resolve(new Response(JSON.stringify({ title: 'errors.data.concurrency_conflict', status: 409 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } })); }
+      return conflictOnce(url, init);
+    }));
+    open();
+    await change();
+    await userEvent.click(save());
+    await within(dialog()).findByText(/not known whether the schedule was saved/);
+    await userEvent.click(within(dialog()).getByRole('checkbox', { name: /Only the rows of the company/ }));
+    await userEvent.click(save());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent.map((s) => [s.body?.rowVersion, (s.body?.query as Record<string, unknown>).companyId ?? null])).toEqual([[4, COMPANY], [4, null], [5, null]]);
+  });
+
   it('after a lost answer to a change that was made, a second press is not told that somebody else changed it', async () => {
     let now = schedule();
     let first = true;
     serve(() => now, () => {
       if (!first) return new Response(JSON.stringify({ title: 'errors.data.concurrency_conflict', status: 409 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } });
       first = false;
-      now = schedule({ name: 'Mine', rowVersion: 5, definition: { ...schedule().definition, columns: ['secret', 'code'] } }); // as it was sent
+      now = schedule({ name: 'Mine', rowVersion: 5, definition: schedule().definition }); // as it was sent
       return Promise.reject(new TypeError('cut'));
     });
     open();

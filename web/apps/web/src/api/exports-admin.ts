@@ -11,7 +11,7 @@ export interface ScheduleWrite {
   frequency: 'daily' | 'weekly' | 'monthly'; runTime: string; timeZone: string; weekday: number | null; monthDay: number | null; rowVersion: number | null;
 }
 export interface ReportSchedule {
-  id: string; name: string; source: string; format: string; status: 'active' | 'paused'; ownerName: string | null; recipients: { userId: string; name: string | null }[]; frequency: 'daily' | 'weekly' | 'monthly'; runTime: string;
+  id: string; name: string; source: string; format: string; status: 'active' | 'paused'; ownerName: string | null; recipients: { userId: string; name: string | null; active?: boolean }[]; frequency: 'daily' | 'weekly' | 'monthly'; runTime: string;
   timeZone: string; weekday: number | null; monthDay: number | null; nextRunAt: string; lastRunAt: string | null; consecutiveFailures: number; pausedReason: string | null; failedRunsLast30Days: number;
   companyId: string; definition: ScheduleDefinition | null; rowVersion: number;
 }
