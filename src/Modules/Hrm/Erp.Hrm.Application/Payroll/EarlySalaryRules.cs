@@ -161,4 +161,26 @@ public static class EarlySalaryRules
             .Sum(l => l.Amount);
         return (Sum(TaxCalculation.IncomeTaxFlag), Sum(ContributionCalculation.ContributionFlag));
     }
+
+    /// <summary>
+    /// Whether a day after <paramref name="end"/> and before the first day in the other company can still be paid by the first one (review S1.92 M1, R-2780): it lies in none of the <paramref name="paid"/> spans, whose
+    /// ends are both included.
+    /// </summary>
+    public static bool DayLeft(DateOnly end, DateOnly firstDayElsewhere, IReadOnlyCollection<(DateOnly Start, DateOnly End)> paid)
+    {
+        ArgumentNullException.ThrowIfNull(paid);
+        var day = end.AddDays(1);
+        while (day < firstDayElsewhere)
+        {
+            var over = paid.Where(s => s.Start <= day && s.End >= day).Select(s => s.End).DefaultIfEmpty(end).Max();
+            if (over < day)
+            {
+                return true;
+            }
+
+            day = over.AddDays(1);
+        }
+
+        return false;
+    }
 }

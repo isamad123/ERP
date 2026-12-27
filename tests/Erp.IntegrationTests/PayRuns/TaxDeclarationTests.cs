@@ -211,6 +211,24 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.previous_employer_income where employment_id = $1", Ct, plain));
         Assert.Equal(1, (await _h.GetAsync(officer, $"/api/hrm/employments/{plain}/previous-employer-income", Ct)).Json.GetProperty("pending").GetArrayLength());
         Assert.NotEqual(HttpStatusCode.OK, (await _h.PostAsync(officer, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "mine" }, Ct)).Status);
+
+        // S1.92 (R-2656): an approver whose right to amounts reaches their own only sees and approves nobody else's; whoever may see them leaves an entry in the access log.
+        Task<long> Logged(Guid user) => _h.ScalarAsync<long>(
+            "select count(*) from aud.access_log where entity_type = 'hrm.previous_employer_income' and entity_id = $2 and actor_user_id = $1 and fields @> array['taxable_income', 'tax_deducted']", Ct, user, plain);
+        async Task<string> CardAsync(Guid user) => (await _h.GetAsync(user, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == request).ToString();
+        string[] rights = ["hrm.previous_employer_income.read", "hrm.previous_employer_income.update"];
+        var narrow = await _h.UserAsync(Ct);
+        await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, ["hrm.pay.change.approve", "iam.maker_checker_requests.read", .. rights], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, rights, [("*", "own")], [("*", "class:salary", "editable")]), null, _h.Today.AddDays(-1), null, Ct);
+        var hidden = await CardAsync(narrow);
+        Assert.DoesNotContain("300000", hidden, StringComparison.Ordinal);
+        Assert.DoesNotContain("7500", hidden, StringComparison.Ordinal);
+        Assert.Contains("hrm.pay.change.detail.amount_hidden", hidden, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(narrow, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "unseen" }, Ct)).Status);
+        Assert.Equal(0L, await Logged(narrow));
+        Assert.Contains("300000", await CardAsync(manager), StringComparison.Ordinal);
+        Assert.Equal(1L, await Logged(manager));
+
         var ok = await _h.PostAsync(manager, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "certificate seen" }, Ct);
         Assert.True(ok.Status == HttpStatusCode.OK, ok.Body);
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.previous_employer_income where employment_id = $1", Ct, plain));

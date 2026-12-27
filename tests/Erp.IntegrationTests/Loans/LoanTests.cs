@@ -690,6 +690,41 @@ public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "GHR-06")]
+    [Trait("Requirement", "FR-KRN-AUD-02")]
+    public async Task S192_R_2656_GHR_06_FR_KRN_AUD_02_a_repayment_waiting_for_approval_shows_its_amount_person_by_person_and_the_view_is_logged()
+    {
+        var rig = await RigAsync();
+        var staff = await StaffAsync(rig, Today.AddYears(-2));
+        var loan = await ApplyAndApproveAsync(rig, staff, await TypeAsync(rig), 12_000m, 4);
+        await DisburseAsync(rig, loan);
+        var asked = await _h.PostAsync(rig.Payroll, $"{Loans}/{loan}/receipts", new { amount = 4_567m, date = Iso(Today), reference = "RCPT-S192" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var request = asked.Json.GetProperty("requestId").GetGuid();
+        Task<long> Logged(Guid user) => _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.loans' and entity_id = $2 and actor_user_id = $1 and 'principal' = any(fields)", Ct, user, loan);
+        async Task<(bool May, string Amount)> CardAsync(Guid user)
+        {
+            var inbox = await _h.GetAsync(user, "/api/iam/maker-checker-requests/pending", Ct);
+            var card = inbox.Json.GetProperty("toDecide").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == request);
+            return (card.GetProperty("canApprove").GetBoolean(), card.GetProperty("details").EnumerateArray().Single(d => d.GetProperty("label").GetString() == "hrm.loan.receipt.detail.amount").GetProperty("text").GetString()!);
+        }
+
+        // Every right over loans but no right to amounts, and the same person with a right to their own amounts.
+        var blind = await _h.UserAsync(Ct);
+        await _h.AssignAsync(blind, await _h.RoleAsync(Ct, ["hrm.loans.read", "hrm.loans.receipt_approve", "iam.maker_checker_requests.read"], [("*", "all")]), null, Today.AddDays(-1), null, Ct);
+        Assert.Equal((false, "hrm.pay.change.detail.amount_hidden"), await CardAsync(blind));
+        await _h.AssignAsync(blind, await _h.RoleAsync(Ct, ["hrm.loans.read"], [("*", "own")], [("*", "class:salary", "read_only")]), null, Today.AddDays(-1), null, Ct);
+        Assert.Equal((false, "hrm.pay.change.detail.amount_hidden"), await CardAsync(blind));
+        Assert.Equal(0L, await Logged(blind));
+
+        var before = await Logged(rig.Finance);
+        var (may, amount) = await CardAsync(rig.Finance);
+        Assert.True(may);
+        Assert.StartsWith("4567 ", amount, StringComparison.Ordinal);
+        Assert.Equal(before + 1, await Logged(rig.Finance));
+    }
+
+    [Fact]
     public async Task GHR_06_amounts_are_hidden_without_the_salary_field_class_in_every_answer_and_the_loan_endpoints_check_permissions()
     {
         var rig = await RigAsync();

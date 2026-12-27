@@ -115,6 +115,46 @@ public sealed partial class PayRunStageTests
         Assert.Equal(new[] { own, one, two }.Order(), (await InAsync(await CalculatedAsync(s, both, other))).Order());
     }
 
+    /// <summary>S1.92: a way back from a day the new group's payroll covers could never be finished; it is refused when it is asked for and when it is approved, with the first possible day.</summary>
+    [Fact]
+    public async Task S192_R_2635_FR_HRM_PAY_01_FR_HRM_EMP_12_a_way_back_from_a_paid_day_is_refused_before_anybody_approves_and_the_approved_day_is_the_one_that_counts()
+    {
+        var s = await StageAsync();
+        var (_, month) = await PeriodAsync(s, 2);
+        var next = month.AddMonths(1);
+        var (other, otherPeriod) = await OtherGroupAsync(s, month);
+        var (one, two) = (await EmployeeAsync(s, 50_000m), await EmployeeAsync(s, 60_000m));
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var id = (await BulkAsync(s, other, month, one, two)).Json.GetProperty("id").GetGuid();
+        await ApproveTaskAsync(approver, await _h.PostAsync(s.Rig.Hr, $"{BulkUpdates}/{id}/submit", new { }, Ct));
+        Assert.Equal(2, (await _h.PostAsync(s.Rig.Hr, $"{BulkUpdates}/{id}/apply", new { }, Ct)).Json.GetProperty("applied").GetInt32());
+        Task<Answer> Back(DateOnly day) => _h.PostAsync(s.Rig.Hr, $"{BulkUpdates}/{id}/rollback", new { reasonCode = "business_need", effectiveDate = PayRunRig.Iso(day) }, Ct);
+
+        // Asked before the new group paid the month, decided after it: refused, and rejecting it leaves the change as it was.
+        var early = await Back(month);
+        await CloseAsync(await CalculatedAsync(s, otherPeriod, other));
+        await ApproveTaskAsync(approver, early, HttpStatusCode.BadRequest, PaidElsewhere);
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, early.Json.GetProperty("instanceId").GetGuid());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{task}/reject", new { comment = "the month is paid" }, Ct)).Status);
+        Assert.Equal("applied", await _h.ScalarAsync<string>("select status from hrm.bulk_updates where id = $1", Ct, id));
+
+        // Asked now: refused at once with the first possible day; nothing waits for anybody.
+        var refused = await Back(month);
+        Assert.Equal((HttpStatusCode.Conflict, PaidElsewhere, PayRunRig.Iso(next)), (refused.Status, refused.Text("title"), refused.Json.GetProperty("possibleFrom").GetString()));
+        Assert.Equal("applied", await _h.ScalarAsync<string>("select status from hrm.bulk_updates where id = $1", Ct, id));
+
+        // From that day it goes through; another day sent with the call is answered in words, and the approved one counts.
+        await ApproveTaskAsync(approver, await Back(next));
+        var changed = await Back(next.AddDays(4));
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.bulk.rollback_day_fixed", PayRunRig.Iso(next)), (changed.Status, changed.Text("title"), changed.Json.GetProperty("effectiveDate").GetString()));
+        var rolled = await _h.PostAsync(s.Rig.Hr, $"{BulkUpdates}/{id}/rollback", new { }, Ct);
+        Assert.Equal(("rolled_back", 2), (rolled.Text("status"), rolled.Json.GetProperty("rolledBack").GetInt32()));
+        foreach (var e in new[] { one, two })
+        {
+            Assert.Equal(s.Rig.Group, await _h.ScalarAsync<Guid>("select pay_group_id from hrm.employment_assignments where employment_id = $1 and valid_from = $2 and valid_to is null", Ct, e, next));
+        }
+    }
+
     [Fact]
     public async Task S187b_R_2632_FR_HRM_PAY_01_FR_XM_32_a_change_that_waited_for_approval_is_asked_again_when_it_is_approved()
     {
