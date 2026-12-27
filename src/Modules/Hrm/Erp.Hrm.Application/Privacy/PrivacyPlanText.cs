@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 namespace Erp.Hrm.Application.Privacy;
 
 /// <summary>
-/// The stored plan and outcome of a privacy request say the same whether or not the person has records of a confidential category (S1.93, R-2844). Plans stored before said the number and named the case that
-/// held the identity back; every read goes through here (<c>PrivacyPlanConvention</c>), so they answer as a plan made today does. Applying it twice changes nothing.
+/// The stored plan and outcome of a privacy request say the same whether or not the person has records of a confidential category (S1.93, R-2844). Plans stored before said the number and named the records
+/// that held the identity back; every read goes through here (<c>PrivacyPlanConvention</c>), so they answer as a plan made today does. Applying it twice changes nothing.
 /// </summary>
 public static class PrivacyPlanText
 {
@@ -44,9 +44,9 @@ public static class PrivacyPlanText
                 item["records"] = null;
             }
 
-            if (IsConfidential(item["until"]) || Text(item["reason"]) == CaseOpen)
+            if (Text(item["until"]) is not null || Text(item["reason"]) is CaseOpen or PrivacyRules.KeptRecordsRunning)
             {
-                item["reason"] = PrivacyRules.LinkedRecords;
+                item["reason"] = PrivacyRules.KeptRecordsRunning;
                 item["retainUntil"] = null;
                 item["until"] = null;
             }

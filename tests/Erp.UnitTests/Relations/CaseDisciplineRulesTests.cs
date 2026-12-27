@@ -181,7 +181,7 @@ public sealed class CaseDisciplineRulesTests
                      PrivacyRules.Plan([new(identity, 1, null), new(cases, 2, null)], [], new Dictionary<string, PrivacyRules.Period>(periods) { ["cases"] = new(120, "tenant") }, facts).ToDictionary(i => i.Category),
                  })
         {
-            Assert.Equal((PrivacyRules.LinkedRecords, null, null), (plan["identity"].Reason, plan["identity"].Until, plan["identity"].RetainUntil));
+            Assert.Equal((PrivacyRules.KeptRecordsRunning, null, null), (plan["identity"].Reason, plan["identity"].Until, plan["identity"].RetainUntil));
         }
 
         // Whether somebody has cases at all is not told: the same line for two and for none; and any other reason is told first.

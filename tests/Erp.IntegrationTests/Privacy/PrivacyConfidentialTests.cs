@@ -1,10 +1,12 @@
 using System.Net;
 using System.Text.Json;
 using Erp.Hrm.Application.Privacy;
+using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Privacy;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Settlements;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Contracts.Privacy;
 
 namespace Erp.IntegrationTests.Privacy;
 
@@ -65,7 +67,7 @@ public sealed class PrivacyConfidentialTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(without["cases"].GetRawText(), withCase["cases"].GetRawText());
         Assert.Equal(("kept", JsonValueKind.Null), (withCase["cases"].GetProperty("outcome").GetString(), withCase["cases"].GetProperty("records").ValueKind));
         var identity = withCase["identity"];
-        Assert.Equal(("refused", "privacy.refused.linked_records"), (identity.GetProperty("outcome").GetString(), identity.GetProperty("reason").GetString()));
+        Assert.Equal(("refused", "privacy.refused.kept_records_retention"), (identity.GetProperty("outcome").GetString(), identity.GetProperty("reason").GetString()));
         Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (identity.GetProperty("until").ValueKind, identity.GetProperty("retainUntil").ValueKind));
         Assert.Equal("allowed", without["identity"].GetProperty("outcome").GetString());
 
@@ -100,7 +102,7 @@ public sealed class PrivacyConfidentialTests(TenancyFixture fx) : IAsyncLifetime
         var never = await _h.GetAsync(r.Hr, $"{Requests}/{copies[1]}", Ct);
         Assert.Equal(JsonSerializer.Serialize(Holdings(never.Json.GetProperty("plan"))), JsonSerializer.Serialize(Holdings(old.Json.GetProperty("plan"))));
         var refused = old.Json.GetProperty("outcome").GetProperty("subjects")[0].GetProperty("refused").EnumerateArray().ToList();
-        Assert.Equal(["privacy.refused.linked_records", "privacy.refused.linked_records", "privacy.keep.payroll"], refused.Select(i => i.GetProperty("reason").GetString()));
+        Assert.Equal(["privacy.refused.kept_records_retention", "privacy.refused.kept_records_retention", "privacy.keep.payroll"], refused.Select(i => i.GetProperty("reason").GetString()));
         Assert.All(refused, i => Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (i.GetProperty("until").ValueKind, i.GetProperty("retainUntil").ValueKind)));
         Assert.Equal(5, refused[2].GetProperty("records").GetInt32());
         var list = await _h.GetAsync(r.Hr, $"{Requests}?companyId={r.Company}&limit=100", Ct);
@@ -116,6 +118,25 @@ public sealed class PrivacyConfidentialTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         Assert.DoesNotContain("holdings", history.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void S193_GHR_05_BR_14_the_summary_that_hr_can_open_is_the_same_with_and_without_a_case_and_the_persons_own_file_holds_it()
+    {
+        PersonalDataTable Table(string name, string category) => new(name, category, [new System.Text.Json.Nodes.JsonObject { ["case_no"] = "TEST-7" }], new Dictionary<string, string>(StringComparer.Ordinal), false);
+        var subject = new PrivacySubject(new Person { PersonNo = "P-1", FirstName = "TEST" }, [], new PersonalDataSubject(Guid.NewGuid(), [], [], Guid.NewGuid()));
+        var request = new PrivacyRequest { RequestNo = "PRV-TEST" };
+        IReadOnlyList<PersonalDataSection> Sections(params PersonalDataTable[] tables) => [new PersonalDataSection("hrm", tables)];
+        var with = Sections(Table("hrm.person_contacts", "contact"), Table("hrm.cases", "cases"));
+        var without = Sections(Table("hrm.person_contacts", "contact"));
+        foreach (var language in new[] { "en", "ur" })
+        {
+            var summary = PrivacyExporter.Html(request, subject, with, [], language, new DateOnly(2030, 1, 31));
+            Assert.Equal(PrivacyExporter.Html(request, subject, without, [], language, new DateOnly(2030, 1, 31)), summary);
+            Assert.Contains("hrm.person_contacts", summary, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("TEST-7", System.Text.Encoding.UTF8.GetString(PrivacyExporter.Json(request, subject, Sections(Table("hrm.cases", "cases")), [], DateTimeOffset.UnixEpoch, new DateOnly(2030, 1, 31))), StringComparison.Ordinal);
     }
 
     private static List<JsonElement> Holdings(JsonElement plan) => [.. plan.GetProperty("subjects")[0].GetProperty("holdings").EnumerateArray()];

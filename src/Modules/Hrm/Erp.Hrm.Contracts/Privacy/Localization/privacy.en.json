@@ -39,7 +39,7 @@
   "privacy.refused.legal_hold": "A file of this person is under legal hold.",
   "privacy.refused.retention": "The retention period has not ended yet.",
   "privacy.refused.retention_not_set": "No retention period is set for this data, so it is never erased.",
-  "privacy.refused.kept_records_retention": "Records that must stay linked to the person are still within their retention period.",
+  "privacy.refused.kept_records_retention": "Records that must stay linked to the person are still kept.",
   "privacy.blocked.active_user": "A user linked to the person can still sign in. Disable the user first.",
   "privacy.warning.retention_fallback": "No period is set for this category; the longest period set for another category is used.",
   "privacy.warning.retention_unvalidated": "This retention period was entered by the company and not validated by a professional. Confirm it against the law before relying on it.",
@@ -76,5 +76,5 @@
   "privacy.keep.assets": "Who held which asset, who booked which resource and who received which consumable are kept for the period set for assets; the register itself belongs to the company.",
   "privacy.keep.tasks": "Field tasks, what was submitted for them and their reminders are kept as work records for the period set for tasks; their evidence files are destroyed by their own retention and a file under a legal hold is never destroyed.",
   "privacy.keep.cases": "Employee-relations cases, their team, sealed notes and stage history are confidential records kept as they are; the generic privacy tools never erase or anonymise them, and their retention is set for cases.",
-  "privacy.refused.linked_records": "Records that must stay linked to this person do not allow it yet."
+  "privacy.export.confidential": "Confidential matters are not listed here for anybody; where there are any, they are in the data file, which only the person can open."
 }

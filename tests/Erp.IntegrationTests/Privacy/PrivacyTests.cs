@@ -265,7 +265,7 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("allowed", plan["contact"].GetProperty("outcome").GetString());
         Assert.Equal("refused", plan["identity"].GetProperty("outcome").GetString());
         Assert.Equal("privacy.refused.kept_records_retention", plan["identity"].GetProperty("reason").GetString());
-        Assert.Equal("payroll", plan["identity"].GetProperty("until").GetString());
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (plan["identity"].GetProperty("until").ValueKind, plan["identity"].GetProperty("retainUntil").ValueKind)); // S1.93 (R-2844): not which records, nor until when
         Assert.Equal("kept", plan["payroll"].GetProperty("outcome").GetString());
         Assert.Equal("privacy.keep.payroll", plan["payroll"].GetProperty("reason").GetString());
         Assert.Contains("privacy.warning.retention_unvalidated", plan["contact"].GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
