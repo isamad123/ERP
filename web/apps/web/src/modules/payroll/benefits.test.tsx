@@ -52,6 +52,16 @@ describe('FR-HRM-CMP-05 plans, enrolments and claims for HR', () => {
     expect(vi.mocked(fetch).mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'PUT' && String(c[0]).endsWith('/benefit-plans/pl1'))).toBe(true);
   });
 
+  it('S197 an enrolment without an employee is not sent, and the field says what is missing', async () => {
+    const sent: string[] = [];
+    serveBenefits({}, (m, url) => { if (m === 'POST') { sent.push(url); return json({}); } return undefined; });
+    show(<BenefitsScreen />, shell(HR));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Enrolments' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Enrol an employee' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enrol' }));
+    expect(screen.getByRole('combobox', { name: /Employee number/ }).getAttribute('aria-invalid')).toBe('true');
+    expect(sent).toEqual([]);
+  });
   it('shows an enrolment with its dependants and premiums, and ends it', async () => {
     serveBenefits();
     show(<BenefitsScreen />, shell(HR));

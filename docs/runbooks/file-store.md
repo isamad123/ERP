@@ -36,6 +36,7 @@ An infected file is quarantined with the security event `doc.file_infected` and 
 - `kernel.doc_retention` daily 03:45: applies the customer's retention rules (`doc.retention_rules`): archive hides a file,
   delete destroys the content and keeps the record, review only lists the file for an administrator
   (`GET /api/doc/attachments/retention-review`). No rule ships by default, so nothing is deleted until a customer or a country pack sets one.
+  The administrator's page is "Keeping of files" (`/settings/files`, S1.97): the review, the files held by hand and the rules.
   A file under legal hold is never touched, nor any other version of the same attachment (a new version takes the hold over);
   a country pack's minimum months can never be shortened. Content is removed after the database records it; when the store
   cannot remove it the job logs a warning and the encrypted leftover can be deleted by hand (its file row shows `purged`).

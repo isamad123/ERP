@@ -271,7 +271,7 @@ function EnrolDialog({ companyId, change, onClose }: { companyId: string; change
         planId: plan ?? '', employmentId: employee?.id ?? '', validFrom: v.from, coverageLevel: v.level.trim() || null, employeePremium: decimalText(v.premium), employerPremium: decimalText(v.employer), policyNumber: v.policy.trim() || null, coveredRelationIds: covered,
       }))}
       onDone={async () => { toast.success(t(change ? 'ben.edit.done' : 'ben.enrol.done')); onClose(); await queryClient.invalidateQueries({ queryKey: KEY }); }}>
-      {!change && <EmploymentPicker companyId={companyId} label={t('ben.enrol.employee')} isRequired value={employee} onChange={(e) => { setEmployee(e); setCovered([]); }} />}
+      {!change && <EmploymentPicker companyId={companyId} label={t('ben.enrol.employee')} isRequired value={employee} onChange={(e) => { setEmployee(e); setCovered([]); }} error={tried && employee === null ? t('sal.need.choice') : null} />}
       {!change && <SelectField label={t('ben.enrol.plan')} isRequired options={(plans.data?.plans ?? []).filter((p) => p.isActive).map((p) => ({ id: p.id, label: planName(p.name, p.code, shown.lang), detail: p.code }))} value={plan} onChange={setPlan} error={tried && plan === null ? t('sal.need.choice') : null} />}
       <DayField label={t(change ? 'ben.edit.from' : 'ben.enrol.from')} value={v.from} onChange={(from) => set({ from })} error={tried && !isDay(v.from) ? t('sal.need.date') : null} />
       <TextField label={t('ben.enrol.level')} value={v.level} onChange={(level) => set({ level })} error={cleared('level') ? t('ben.edit.kept') : null} />
