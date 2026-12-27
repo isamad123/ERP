@@ -63,7 +63,7 @@ internal sealed class FundStatementReader(
 
         var source = new DbContextScopeSource(db);
         var account = await db.Set<ProvidentFundAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, ct).ConfigureAwait(false);
-        if (account is null || !await scope.AllowsAsync(account, ProvidentFundAccountAccess.Scope, "read", source, ct).ConfigureAwait(false))
+        if (account is null || !await scope.AllowsActionAsync(account, ProvidentFundAccountAccess.Scope, FundPermissions.LedgerRead, source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
         }

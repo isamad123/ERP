@@ -436,7 +436,7 @@ internal sealed class IncrementService(
         }
 
         var cycle = await db.Set<IncrementCycle>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cycleId, cancellationToken).ConfigureAwait(false);
-        if (cycle is null || !await scope.AllowsAsync(cycle, IncrementCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (cycle is null || !await scope.AllowsActionAsync(cycle, IncrementCycleAccess.Scope, CompensationPermissions.ProposalsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

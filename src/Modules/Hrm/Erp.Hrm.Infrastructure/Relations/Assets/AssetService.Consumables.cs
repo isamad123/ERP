@@ -16,7 +16,7 @@ internal sealed partial class AssetService
             return PeopleResult.NotFound;
         }
 
-        if (await CompanyAsync(companyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(companyId, cancellationToken, Staff).ConfigureAwait(false) is not { } company)
         {
             return Done(Array.Empty<object>());
         }
@@ -34,7 +34,7 @@ internal sealed partial class AssetService
             return PeopleResult.Forbidden();
         }
 
-        if (await CompanyAsync(write.CompanyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(write.CompanyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false) is not { } company)
         {
             return PeopleResult.NotFound;
         }
@@ -85,7 +85,7 @@ internal sealed partial class AssetService
         }
 
         var employment = write.EmploymentId is { } eid ? await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == eid && Current.Contains(e.Status), cancellationToken).ConfigureAwait(false) : null;
-        if (employment is null)
+        if (employment is null || !await MayInAsync(employment.CompanyId, cancellationToken, AssetPermissions.Issue).ConfigureAwait(false))
         {
             return PeopleResult.Invalid(EmploymentInvalid);
         }
@@ -131,7 +131,7 @@ internal sealed partial class AssetService
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null)
+        if (employment is null || (!mine && !await MayInAsync(employment.CompanyId, cancellationToken, Staff).ConfigureAwait(false)))
         {
             return PeopleResult.NotFound;
         }

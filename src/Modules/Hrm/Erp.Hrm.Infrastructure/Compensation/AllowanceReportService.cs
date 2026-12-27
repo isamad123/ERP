@@ -118,7 +118,7 @@ internal sealed class AllowanceReportService(
         }
 
         var day = q.AsOf ?? await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
-        var employments = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && (e.Status == "active" || e.Status == "on_notice")), EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var employments = await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && (e.Status == "active" || e.Status == "on_notice")), EmploymentAccess.Scope, CompensationPermissions.AllowancesRead, Source, ct).ConfigureAwait(false);
         // People whose pay the caller may read: a role that reads pay and shows its amounts covers them (S1.84b, R-2297), not only the right to read their employment.
         employments = (await scope.ApplyActionAsync(employments, EmploymentAccess.Scope, PayPermissions.CompensationRead, Source, ct).ConfigureAwait(false))
             .Where((await fields.PlanAsync(CompensationLineAccess.Fields, EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false)).RowsWhere("amount", FieldAccessLevel.ReadOnly));

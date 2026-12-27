@@ -169,7 +169,7 @@ internal sealed class JobService(
         return await InTransactionAsync(async () =>
         {
             var job = await LockedAsync(jobId, cancellationToken).ConfigureAwait(false);
-            if (job is null || !await scope.AllowsAsync(job, JobAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (job is null || !await scope.AllowsActionAsync(job, JobAccess.Scope, PositionPermissions.JobsUpdate, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -263,7 +263,7 @@ internal sealed class JobService(
         return await InTransactionAsync(async () =>
         {
             var job = await LockedAsync(jobId, cancellationToken).ConfigureAwait(false);
-            if (job is null || !await scope.AllowsAsync(job, JobAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (job is null || !await scope.AllowsActionAsync(job, JobAccess.Scope, PositionPermissions.JobsUpdate, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }

@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Performance;
@@ -33,7 +34,7 @@ internal sealed partial class ReviewService
         }
 
         var peek = await db.Set<ReviewCycle>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cycleId, cancellationToken).ConfigureAwait(false);
-        if (peek is null || !await scope.AllowsAsync(peek, ReviewCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (peek is null || !await scope.AllowsActionAsync(peek, ReviewCycleAccess.Scope, ReviewPermissions.ManageAssignments, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -171,7 +172,7 @@ internal sealed partial class ReviewService
             else
             {
                 status = "pending";
-                source = await IsHrAsync(cancellationToken).ConfigureAwait(false) ? "hr" : "manager";
+                source = await IsHrOfAsync(cycle, cancellationToken).ConfigureAwait(false) ? "hr" : "manager";
             }
 
             var duplicate = await db.Set<ReviewAssignment>().AsNoTracking().AnyAsync(a => a.ParticipantId == p.Id && a.ReviewerEmploymentId == reviewer.Id && a.ReviewType == type, cancellationToken).ConfigureAwait(false);
@@ -284,7 +285,7 @@ internal sealed partial class ReviewService
 
         var cycle = await db.Set<ReviewCycle>().AsNoTracking().FirstAsync(c => c.Id == p.CycleId, cancellationToken).ConfigureAwait(false);
         var subjectIsMe = await IsMineAsync(p.EmploymentId, cancellationToken).ConfigureAwait(false);
-        var hr = !subjectIsMe && await IsHrAsync(cancellationToken).ConfigureAwait(false);
+        var hr = !subjectIsMe && await IsHrOfAsync(cycle, cancellationToken).ConfigureAwait(false);
         var rows = await db.Set<ReviewAssignment>().AsNoTracking().Where(a => a.ParticipantId == participantId).ToListAsync(cancellationToken).ConfigureAwait(false);
         var min = await MinRespondentsAsync(p.CompanyId, cancellationToken).ConfigureAwait(false);
         var named = rows.Where(a => !a.IsAnonymous && a.Status != "cancelled").ToList();

@@ -76,7 +76,7 @@ internal sealed class StrengthExceptionService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == request.EmploymentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PositionPermissions.ExceptionsCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

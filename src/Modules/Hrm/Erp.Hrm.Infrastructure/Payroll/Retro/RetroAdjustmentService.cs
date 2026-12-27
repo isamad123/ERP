@@ -143,7 +143,7 @@ internal sealed class RetroAdjustmentService(
         }
 
         var adjustment = await db.Set<RetroAdjustment>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == adjustmentId, ct).ConfigureAwait(false);
-        if (adjustment is null || !await scope.AllowsAsync(adjustment, RetroAdjustmentAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (adjustment is null || !await scope.AllowsActionAsync(adjustment, RetroAdjustmentAccess.Scope, OffCyclePermissions.RetroAdjust, Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

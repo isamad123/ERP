@@ -63,7 +63,7 @@ internal sealed class PayrollReportService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayslipPermissions.ReportsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -97,7 +97,7 @@ internal sealed class PayrollReportService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayslipPermissions.ReportsRead, Source, ct).ConfigureAwait(false))
         {
             return null;
         }

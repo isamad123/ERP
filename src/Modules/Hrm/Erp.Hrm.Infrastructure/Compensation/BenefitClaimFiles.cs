@@ -16,7 +16,7 @@ namespace Erp.Hrm.Infrastructure.Compensation;
 /// claims and whose data scope covers the employee may read; so may a reader of claims in scope whose role also shows restricted fields of a claim (S1.84a, R-2280: medical bills;
 /// the shipped auditor hides them); nobody else, and nothing in another company's scope. The list of files is copied into the claim when it is decided.
 /// </summary>
-internal sealed class BenefitClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, ICallerAccess caller) : IAttachmentOwner, ISensitiveFilesOwner
+internal sealed class BenefitClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IDataScopeFilter scope, IFieldAccess fields, ICallerAccess caller) : IAttachmentOwner, ISensitiveFilesOwner
 {
     public string OwnerType => BenefitClaimEvents.OwnerType;
 
@@ -33,8 +33,8 @@ internal sealed class BenefitClaimAttachmentOwner(HrmDbContext db, ICurrentActor
         }
 
         var source = new DbContextScopeSource(db);
-        var inScope = await scope.AllowsAsync(enrolment, BenefitEnrollmentAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
-        var reader = inScope && await permissions.HasPermissionAsync(CompensationPermissions.ClaimsRead, cancellationToken).ConfigureAwait(false)
+        var inScope = await scope.AllowsActionAsync(enrolment, BenefitEnrollmentAccess.Scope, CompensationPermissions.ClaimsRead, source, cancellationToken).ConfigureAwait(false);
+        var reader = inScope
             && (await caller.CoversCompanyAsync(CompensationPermissions.ClaimsDecide, claim.CompanyId, cancellationToken).ConfigureAwait(false) // as the decision asks it (review S1.84 M1, O1)
                 || await RecordFileRules.ShownAsync(fields, RecordFileRules.BenefitClaims, BenefitEnrollmentAccess.Scope, "read", enrolment, cancellationToken).ConfigureAwait(false));
         var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == enrolment.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);

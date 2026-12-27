@@ -59,7 +59,7 @@ internal sealed class TaxCertificateService(
         }
 
         var company = request.CompanyId!.Value;
-        if (!await scope.AllowsAsync(new StatutoryReturn { CompanyId = company, EmploymentId = request.EmploymentId }, StatutoryReturnAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsActionAsync(new StatutoryReturn { CompanyId = company, EmploymentId = request.EmploymentId }, StatutoryReturnAccess.Scope, ReturnPermissions.CertificateGenerate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -92,7 +92,7 @@ internal sealed class TaxCertificateService(
             return PeopleResult.Forbidden();
         }
 
-        var q = await scope.ApplyAsync(db.Set<StatutoryReturn>().AsNoTracking().Where(r => r.Kind == ReturnEvents.Certificate), StatutoryReturnAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var q = await scope.ApplyActionAsync(db.Set<StatutoryReturn>().AsNoTracking().Where(r => r.Kind == ReturnEvents.Certificate), StatutoryReturnAccess.Scope, ReturnPermissions.CertificateReadAll, Source, cancellationToken).ConfigureAwait(false);
         if (query.CompanyId is { } company)
         {
             q = q.Where(r => r.CompanyId == company);

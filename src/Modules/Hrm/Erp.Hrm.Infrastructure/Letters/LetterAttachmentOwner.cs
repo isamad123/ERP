@@ -26,7 +26,7 @@ internal sealed class LetterAttachmentOwner(HrmDbContext db, LetterAccess access
         var service = issuing.Allows(row.Id);
         var canRead = service || (await access.InScopeAsync(row, "read", cancellationToken).ConfigureAwait(false) && await access.VisibleAsync(row, cancellationToken).ConfigureAwait(false));
         var open = row.Status is LetterStatuses.Draft or LetterStatuses.Approved;
-        var canWrite = open && (service || (canRead && await access.IsHrAsync(cancellationToken).ConfigureAwait(false) && await access.InScopeAsync(row, "update", cancellationToken).ConfigureAwait(false)));
+        var canWrite = open && (service || (canRead && await access.IsHrOfAsync(row, cancellationToken).ConfigureAwait(false) && await access.InScopeAsync(row, "update", cancellationToken).ConfigureAwait(false)));
         return new AttachmentOwnerAccess(row.CompanyId, canRead, canWrite, canRead);
     }
 }

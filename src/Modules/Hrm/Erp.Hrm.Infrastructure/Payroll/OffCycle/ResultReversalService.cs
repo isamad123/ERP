@@ -71,7 +71,7 @@ internal sealed class ResultReversalService(
         }
 
         var result = await db.Set<PayResult>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == resultId, cancellationToken).ConfigureAwait(false);
-        if (result is null || !await scope.AllowsAsync(result, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (result is null || !await scope.AllowsActionAsync(result, PayResultAccess.Scope, OffCyclePermissions.Reverse, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -106,7 +106,7 @@ internal sealed class ResultReversalService(
         }
 
         var results = db.Set<PayResult>().AsNoTracking().Where(r => runId == null || r.PayRunId == runId);
-        results = await scope.ApplyAsync(results, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        results = await scope.ApplyActionAsync(results, PayResultAccess.Scope, PayRunPermissions.ResultsRead, Source, cancellationToken).ConfigureAwait(false);
         var rows = await (from v in db.Set<PayResultReversal>().AsNoTracking()
                           join x in results on v.ResultId equals x.Id
                           join r in db.Set<PayRun>().AsNoTracking() on x.PayRunId equals r.Id

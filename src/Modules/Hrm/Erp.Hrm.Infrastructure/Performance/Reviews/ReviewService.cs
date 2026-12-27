@@ -3,6 +3,7 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Forms;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Performance;
 using Erp.Hrm.Contracts.Generated;
@@ -113,6 +114,10 @@ internal sealed partial class ReviewService(
         await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
 
     private async Task<bool> IsHrAsync(CancellationToken ct) => await permissions.HasPermissionAsync(PerformancePermissions.ManageCycles, ct).ConfigureAwait(false);
+
+    /// <summary>Whether the caller is HR for the cycle's company: the right of a role for another company does not count (S1.84c, R-2600).</summary>
+    private async Task<bool> IsHrOfAsync(ReviewCycle cycle, CancellationToken ct) =>
+        await IsHrAsync(ct).ConfigureAwait(false) && await scope.AllowsAsync(cycle, ReviewCycleAccess.Scope, "manage", Source, ct).ConfigureAwait(false);
 
     private sealed record Person(string No, string Name);
 

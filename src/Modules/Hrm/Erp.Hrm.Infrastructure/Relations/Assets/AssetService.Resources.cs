@@ -21,7 +21,7 @@ internal sealed partial class AssetService
             return PeopleResult.NotFound;
         }
 
-        if (await CompanyAsync(companyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(companyId, cancellationToken, Booking).ConfigureAwait(false) is not { } company)
         {
             return Done(Array.Empty<object>());
         }
@@ -48,7 +48,7 @@ internal sealed partial class AssetService
             return PeopleResult.Invalid(NameInvalid);
         }
 
-        if (await CompanyAsync(write.CompanyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(write.CompanyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false) is not { } company)
         {
             return PeopleResult.NotFound;
         }
@@ -83,7 +83,7 @@ internal sealed partial class AssetService
         }
 
         var row = await db.Set<Resource>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await MayInAsync(row.CompanyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -111,7 +111,8 @@ internal sealed partial class AssetService
             return PeopleResult.NotFound;
         }
 
-        if (!await db.Set<Resource>().AsNoTracking().AnyAsync(r => r.Id == resourceId, cancellationToken).ConfigureAwait(false))
+        var resource = await db.Set<Resource>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == resourceId, cancellationToken).ConfigureAwait(false);
+        if (resource is null || !await MayInAsync(resource.CompanyId, cancellationToken, Booking).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -152,7 +153,8 @@ internal sealed partial class AssetService
         }
 
         var resource = await db.Set<Resource>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == resourceId, cancellationToken).ConfigureAwait(false);
-        if (resource is null || who is null || who.CompanyId != resource.CompanyId)
+        if (resource is null || who is null || who.CompanyId != resource.CompanyId
+            || !await MayInAsync(resource.CompanyId, cancellationToken, who.Id == own?.Id ? AssetPermissions.Book : AssetPermissions.Issue).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -190,7 +192,7 @@ internal sealed partial class AssetService
     {
         var own = await OwnAsync(cancellationToken).ConfigureAwait(false);
         var row = await db.Set<ResourceAssignment>().FirstOrDefaultAsync(b => b.Id == bookingId, cancellationToken).ConfigureAwait(false);
-        if (row is null || (row.EmploymentId != own?.Id && !await MayAsync(AssetPermissions.Issue, cancellationToken).ConfigureAwait(false)))
+        if (row is null || (row.EmploymentId != own?.Id && !await MayInAsync(row.CompanyId, cancellationToken, AssetPermissions.Issue).ConfigureAwait(false)))
         {
             return PeopleResult.NotFound; // somebody else's booking answers like one that does not exist
         }

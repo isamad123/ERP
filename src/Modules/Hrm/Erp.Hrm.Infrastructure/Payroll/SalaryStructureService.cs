@@ -132,7 +132,7 @@ internal sealed partial class SalaryStructureService(
         }
 
         var row = await db.Set<SalaryStructure>().FirstOrDefaultAsync(s => s.Id == structureId && !s.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, SalaryStructureAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, SalaryStructureAccess.Scope, PayPermissions.StructuresUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

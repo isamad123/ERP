@@ -261,7 +261,7 @@ internal sealed class TalentPoolService(
     /// <summary>Whether the caller's data scope reaches an application of the candidate (or a row merged with them).</summary>
     private async Task<bool> InScopeAsync(List<Guid> group, CancellationToken ct)
     {
-        var applications = await scope.ApplyAsync(db.Set<JobApplication>().AsNoTracking().Where(a => group.Contains(a.CandidateId)), ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var applications = await scope.ApplyActionAsync(db.Set<JobApplication>().AsNoTracking().Where(a => group.Contains(a.CandidateId)), ApplicationAccess.Scope, RecruitmentPermissions.CandidatesRead, Source, ct).ConfigureAwait(false);
         return await applications.AnyAsync(ct).ConfigureAwait(false);
     }
 
@@ -293,7 +293,7 @@ internal sealed class TalentPoolService(
         var groups = await retention.GroupsOfAsync([.. members.Select(x => x.Member.CandidateId)], ct).ConfigureAwait(false);
         var inForce = await retention.PoolsInForceAsync([.. groups.Values.DistinctBy(g => g[0])], now, ct).ConfigureAwait(false);
         var allIds = groups.Values.SelectMany(g => g).Distinct().ToList();
-        var applications = await scope.ApplyAsync(db.Set<JobApplication>().AsNoTracking().Where(a => allIds.Contains(a.CandidateId)), ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var applications = await scope.ApplyActionAsync(db.Set<JobApplication>().AsNoTracking().Where(a => allIds.Contains(a.CandidateId)), ApplicationAccess.Scope, RecruitmentPermissions.CandidatesRead, Source, ct).ConfigureAwait(false);
         var reached = (await applications.Select(a => a.CandidateId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var keptIds = groups.Values.Select(g => g[0]).Distinct().ToList();
         var kept = await db.Set<Candidate>().AsNoTracking().Where(c => keptIds.Contains(c.Id) && c.AnonymisedAt == null).ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);

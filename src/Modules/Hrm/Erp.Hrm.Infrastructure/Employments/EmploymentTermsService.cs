@@ -106,7 +106,7 @@ internal sealed class EmploymentTermsService(
         }
 
         var old = await db.Set<Contract>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == contractId, cancellationToken).ConfigureAwait(false);
-        if (old is null || !await scope.AllowsAsync(old, ContractAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (old is null || !await scope.AllowsActionAsync(old, ContractAccess.Scope, EmploymentPermissions.ContractsCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

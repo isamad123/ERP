@@ -220,7 +220,7 @@ internal sealed class BulkUpdateService(
         }
 
         var batch = await db.Set<BulkUpdate>().FirstOrDefaultAsync(b => b.Id == id, cancellationToken).ConfigureAwait(false);
-        if (batch is null || !await scope.AllowsAsync(batch, BulkUpdateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (batch is null || !await scope.AllowsActionAsync(batch, BulkUpdateAccess.Scope, EmploymentPermissions.BulkUpdatesCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -271,7 +271,7 @@ internal sealed class BulkUpdateService(
         }
 
         var batch = await db.Set<BulkUpdate>().FirstOrDefaultAsync(b => b.Id == id, cancellationToken).ConfigureAwait(false);
-        if (batch is null || !await scope.AllowsAsync(batch, BulkUpdateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (batch is null || !await scope.AllowsActionAsync(batch, BulkUpdateAccess.Scope, EmploymentPermissions.BulkUpdatesCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -298,7 +298,7 @@ internal sealed class BulkUpdateService(
         }
 
         var batch = await db.Set<BulkUpdate>().AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, cancellationToken).ConfigureAwait(false);
-        if (batch is null || !await scope.AllowsAsync(batch, BulkUpdateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (batch is null || !await scope.AllowsActionAsync(batch, BulkUpdateAccess.Scope, EmploymentPermissions.BulkUpdatesApply, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -420,7 +420,7 @@ internal sealed class BulkUpdateService(
         }
 
         var batch = await db.Set<BulkUpdate>().AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, cancellationToken).ConfigureAwait(false);
-        if (batch is null || !await scope.AllowsAsync(batch, BulkUpdateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (batch is null || !await scope.AllowsActionAsync(batch, BulkUpdateAccess.Scope, EmploymentPermissions.BulkUpdatesApply, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

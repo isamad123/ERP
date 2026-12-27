@@ -360,7 +360,7 @@ internal sealed class PaymentBatchService(
             return refusal;
         }
 
-        if (!await permissions.HasPermissionAsync(PaymentPermissions.LinesRead, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsActionAsync(batch!, PaymentBatchAccess.Scope, PaymentPermissions.LinesRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
@@ -738,7 +738,7 @@ internal sealed class PaymentBatchService(
         }
 
         var line = await db.Set<PaymentLine>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == lineId, cancellationToken).ConfigureAwait(false);
-        if (line is null || !await scope.AllowsAsync(line, PaymentLineAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (line is null || !await scope.AllowsActionAsync(line, PaymentLineAccess.Scope, PaymentPermissions.Reveal, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -784,7 +784,7 @@ internal sealed class PaymentBatchService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
-        return run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false) ? (null, PeopleResult.NotFound) : (run, null);
+        return run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, permission, Source, ct).ConfigureAwait(false) ? (null, PeopleResult.NotFound) : (run, null);
     }
 
     internal async Task<(PaymentBatch? Batch, PeopleResult? Refusal)> BatchAsync(Guid batchId, string permission, CancellationToken ct)
@@ -795,7 +795,7 @@ internal sealed class PaymentBatchService(
         }
 
         var batch = await db.Set<PaymentBatch>().AsNoTracking().FirstOrDefaultAsync(b => b.Id == batchId, ct).ConfigureAwait(false);
-        return batch is null || !await scope.AllowsAsync(batch, PaymentBatchAccess.Scope, "read", Source, ct).ConfigureAwait(false) ? (null, PeopleResult.NotFound) : (batch, null);
+        return batch is null || !await scope.AllowsActionAsync(batch, PaymentBatchAccess.Scope, permission, Source, ct).ConfigureAwait(false) ? (null, PeopleResult.NotFound) : (batch, null);
     }
 
     /// <summary>The currency's minor-unit digits, never more than the four a money column holds (numeric(19,4)).</summary>
