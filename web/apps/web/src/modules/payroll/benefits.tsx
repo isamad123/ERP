@@ -1,15 +1,16 @@
 // The benefits screen of HR and payroll (slice S1.44a Build item 3; FR-HRM-CMP-05, GHR-06, FR-XM-32): plans, who is enrolled with which dependants and premium, and the claims waiting for a decision.
 // Every rule is the server's (eligibility, dependants, the premium component, nobody decides their own claim); this screen shows what it answered. A premium or an amount appears only for a person who may see pay data.
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem, lost, unclear } from '../../api/client';
+import { ApiProblem, lost } from '../../api/client';
 import { benefitsApi, CLAIM_STATUSES, PLAN_KINDS, type Claim, type Dependant, type EnrolChange, type Enrollment, type Plan } from '../../api/benefits';
 import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import { EmploymentPicker } from '../hrm/performance-pickers';
+import { StaleNote, useChange } from '../../app/answer';
 import { planName, useRefusal, useShown } from './benefits-common';
 import { decimalText, isDay } from './salary-model';
 import { ChangeDialog, DayField } from './salary-parts';
@@ -48,7 +49,13 @@ function Listed<T>({ query, rows, empty, children }: { query: { isPending: boole
     return <ErrorPanel message={denied ? t('ben.denied') : t('ben.error')} reference={query.error instanceof ApiProblem ? query.error.reference : null}
       action={denied ? undefined : <Button variant="secondary" onPress={() => { void query.refetch(); }}>{t('ben.retry')}</Button>} />;
   }
-  return <>{query.isError && <Banner tone="warning">{t('sal.stale')}</Banner>}{rows.length === 0 ? <EmptyState title={empty} /> : children(rows)}</>;
+  return <><StaleNote query={query} />{rows.length === 0 ? <EmptyState title={empty} /> : children(rows)}</>;
+}
+
+/** One change of this page: when its answer is lost or the record moved on, every list here is read again before the next press (R-3083). */
+function useBenefitChange() {
+  const queryClient = useQueryClient();
+  return useChange(useRefusal(), () => queryClient.invalidateQueries({ queryKey: KEY }));
 }
 
 function Plans({ companyId }: { companyId: string }) {
@@ -56,19 +63,16 @@ function Plans({ companyId }: { companyId: string }) {
   const { can, writable } = useShell();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const refusal = useRefusal();
   const shown = useShown();
-  const [problem, setProblem] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
+  const change = useBenefitChange();
   const plans = useQuery({ queryKey: [...KEY, 'plans', companyId], queryFn: ({ signal }) => benefitsApi.plans(companyId, signal) });
-  const switchPlan = useMutation({
-    mutationFn: (p: Plan) => benefitsApi.switchPlan(p.id, !p.isActive),
-    onSuccess: async () => { setProblem(null); toast.success(t('ben.plan.switched')); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (e) => setProblem(refusal(e)),
-  });
+  const switchPlan = (p: Plan) => { void change.run(() => benefitsApi.switchPlan(p.id, !p.isActive), async () => { toast.success(t('ben.plan.switched')); await queryClient.invalidateQueries({ queryKey: KEY }); }); };
   return (
     <div className="erp-stack">
-      {writable && can('hrm.benefit_plans.create', companyId) && <div><NewPlan companyId={companyId} /></div>}
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {writable && can('hrm.benefit_plans.create', companyId) && <div><Button variant="primary" onPress={() => setMaking(true)}>{t('ben.plan.new')}</Button></div>}
+      {making && <NewPlan companyId={companyId} onClose={() => setMaking(false)} />}
+      {change.problem && <Banner tone="danger">{change.problem}</Banner>}
       <Listed query={plans} rows={plans.data?.plans} empty={t('ben.plans.empty')}>
         {(rows) => (
           <ScrollRegion label={t('ben.plans.table')}>
@@ -83,7 +87,7 @@ function Plans({ companyId }: { companyId: string }) {
                     <td>{t(`ben.kind.${p.kind}` as MessageKey)}</td>
                     <td>{p.provider ?? ''}</td>
                     <td>{t(p.isActive ? 'ben.state.active' : 'ben.state.inactive')}</td>
-                    <td>{writable && can('hrm.benefit_plans.update', companyId) && <Button variant="secondary" isPending={switchPlan.isPending} aria-label={`${t(p.isActive ? 'ben.plan.switchOff' : 'ben.plan.switchOn')} ${p.code}`} onPress={() => switchPlan.mutate(p)}>{t(p.isActive ? 'ben.plan.switchOff' : 'ben.plan.switchOn')}</Button>}</td>
+                    <td>{writable && can('hrm.benefit_plans.update', companyId) && <Button variant="secondary" isPending={change.busy} aria-label={`${t(p.isActive ? 'ben.plan.switchOff' : 'ben.plan.switchOn')} ${p.code}`} onPress={() => switchPlan(p)}>{t(p.isActive ? 'ben.plan.switchOff' : 'ben.plan.switchOn')}</Button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -95,11 +99,11 @@ function Plans({ companyId }: { companyId: string }) {
   );
 }
 
-function NewPlan({ companyId }: { companyId: string }) {
+function NewPlan({ companyId, onClose }: { companyId: string; onClose: () => void }) {
   const { t } = useText();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const refusal = useRefusal();
+  const change = useBenefitChange();
   const shown = useShown();
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -108,22 +112,20 @@ function NewPlan({ companyId }: { companyId: string }) {
   const [component, setComponent] = useState<string | null>(null);
   const [dependants, setDependants] = useState(true);
   const [max, setMax] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
   const whole = /^\d{0,3}$/.test(max.trim());
   const components = useQuery({ queryKey: [...KEY, 'components', companyId], queryFn: ({ signal }) => benefitsApi.components(companyId, signal) });
-  const create = useMutation({
-    mutationFn: () => benefitsApi.createPlan({ companyId, code: code.trim(), name: { [shown.lang]: name.trim() }, kind: kind ?? 'medical', provider: provider.trim() || null, employeePremiumComponentId: component,
+  const create = () => {
+    void change.run(() => benefitsApi.createPlan({ companyId, code: code.trim(), name: { [shown.lang]: name.trim() }, kind: kind ?? 'medical', provider: provider.trim() || null, employeePremiumComponentId: component,
       dependentsAllowed: dependants, maxDependents: dependants && max.trim() !== '' ? Number(max) : null }),
-    onSuccess: async () => { toast.success(t('ben.plan.created')); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (e) => setProblem(refusal(e)),
-  });
+      async () => { toast.success(t('ben.plan.created')); onClose(); await queryClient.invalidateQueries({ queryKey: KEY }); });
+  };
   const kinds: Option[] = PLAN_KINDS.map((k) => ({ id: k, label: t(`ben.kind.${k}` as MessageKey) }));
   return (
-    <Dialog title={t('ben.plan.new')} trigger={<Button variant="primary">{t('ben.plan.new')}</Button>}
-      actions={(close) => (
+    <Dialog title={t('ben.plan.new')} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
+      actions={() => (
         <>
-          <Button variant="secondary" onPress={close}>{t('ben.cancel')}</Button>
-          <Button variant="primary" isPending={create.isPending} isDisabled={!code.trim() || !name.trim() || !kind || (dependants && !whole)} onPress={() => create.mutate(undefined, { onSuccess: close })}>{t('ben.plan.save')}</Button>
+          <Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('ben.cancel')}</Button>
+          <Button variant="primary" isPending={change.busy} isDisabled={!code.trim() || !name.trim() || !kind || (dependants && !whole)} onPress={create}>{t('ben.plan.save')}</Button>
         </>
       )}>
       <TextField label={t('ben.plan.code')} value={code} onChange={setCode} isRequired />
@@ -134,7 +136,7 @@ function NewPlan({ companyId }: { companyId: string }) {
       <CheckboxField label={t('ben.plan.dependents')} isSelected={dependants} onChange={setDependants} />
       {dependants && <TextField label={t('ben.plan.max')} inputMode="numeric" value={max} onChange={setMax} error={whole ? null : t('sal.need.number')} />}
       <p className="erp-muted">{t('ben.plan.everyone')}</p>
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {change.problem && <Banner tone="danger">{change.problem}</Banner>}
     </Dialog>
   );
 }
@@ -144,11 +146,13 @@ function Enrollments({ companyId }: { companyId: string }) {
   const { can, writable } = useShell();
   const shown = useShown();
   const [open, setOpen] = useState<Enrollment | 'new' | null>(null);
+  const [ending, setEnding] = useState<Enrollment | null>(null);
   const list = useQuery({ queryKey: [...KEY, 'enrollments', companyId], queryFn: ({ signal }) => benefitsApi.enrollments(companyId, signal) });
   return (
     <div className="erp-stack">
       {writable && can('hrm.benefit_enrollments.create', companyId) && <div><Button variant="primary" onPress={() => setOpen('new')}>{t('ben.enrol.new')}</Button></div>}
       {open && <EnrolDialog companyId={companyId} change={open === 'new' ? null : open} onClose={() => setOpen(null)} />}
+      {ending && <EndDialog e={ending} label={ending.employeeNo ?? ending.employmentId} onClose={() => setEnding(null)} />}
       <Listed query={list} rows={list.data?.enrollments} empty={t('ben.enrol.empty')}>
         {(rows) => (
           <ScrollRegion label={t('ben.enrol.table')}>
@@ -160,7 +164,7 @@ function Enrollments({ companyId }: { companyId: string }) {
                   <th scope="col">{t('ben.col.dependants')}</th><th scope="col">{t('ben.col.premium')}</th><th scope="col">{t('ben.col.employer')}</th><th scope="col"><span className="erp-visually-hidden">{t('ben.col.actions')}</span></th>
                 </tr>
               </thead>
-              <tbody>{rows.map((e) => <EnrolRow key={`${e.id}-${e.rowVersion}`} e={e} companyId={companyId} onChange={() => setOpen(e)} money={shown.money} day={shown.day} lang={shown.lang} />)}</tbody>
+              <tbody>{rows.map((e) => <EnrolRow key={e.id} e={e} companyId={companyId} onChange={() => setOpen(e)} onEnd={() => setEnding(e)} money={shown.money} day={shown.day} lang={shown.lang} />)}</tbody>
             </table>
           </ScrollRegion>
         )}
@@ -169,7 +173,7 @@ function Enrollments({ companyId }: { companyId: string }) {
   );
 }
 
-function EnrolRow({ e, companyId, onChange, money, day, lang }: { e: Enrollment; companyId: string; onChange: () => void; money: (v: number | string | null | undefined, c: string | null | undefined) => string; day: (v: string | null) => string; lang: string }) {
+function EnrolRow({ e, companyId, onChange, onEnd, money, day, lang }: { e: Enrollment; companyId: string; onChange: () => void; onEnd: () => void; money: (v: number | string | null | undefined, c: string | null | undefined) => string; day: (v: string | null) => string; lang: string }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const label = e.employeeNo ?? e.employmentId;
@@ -186,35 +190,30 @@ function EnrolRow({ e, companyId, onChange, money, day, lang }: { e: Enrollment;
       <td>
         <div className="erp-row">
           {writable && e.validTo === null && can('hrm.benefit_enrollments.create', companyId) && <Button variant="secondary" aria-label={t('ben.edit.of', { who: label })} onPress={onChange}>{t('ben.edit')}</Button>}
-          {writable && e.validTo === null && can('hrm.benefit_enrollments.update', companyId) && <EndDialog e={e} label={label} />}
+          {writable && e.validTo === null && can('hrm.benefit_enrollments.update', companyId) && <Button variant="secondary" aria-label={`${t('ben.enrol.end')} ${label}`} onPress={onEnd}>{t('ben.enrol.end')}</Button>}
         </div>
       </td>
     </tr>
   );
 }
 
-function EndDialog({ e, label }: { e: Enrollment; label: string }) {
+function EndDialog({ e, label, onClose }: { e: Enrollment; label: string; onClose: () => void }) {
   const { t } = useText();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const refusal = useRefusal();
+  const change = useBenefitChange();
   const [date, setDate] = useState<CalendarDate | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const end = useMutation({
-    mutationFn: () => benefitsApi.end(e.id, date?.toString() ?? ''),
-    onSuccess: async () => { toast.success(t('ben.enrol.ended')); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (x) => setProblem(refusal(x)),
-  });
+  const end = () => { void change.run(() => benefitsApi.end(e.id, date?.toString() ?? ''), async () => { toast.success(t('ben.enrol.ended')); onClose(); await queryClient.invalidateQueries({ queryKey: KEY }); }); };
   return (
-    <Dialog title={`${t('ben.enrol.end')} ${label}`} trigger={<Button variant="secondary" aria-label={`${t('ben.enrol.end')} ${label}`}>{t('ben.enrol.end')}</Button>}
-      actions={(close) => (
+    <Dialog title={`${t('ben.enrol.end')} ${label}`} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
+      actions={() => (
         <>
-          <Button variant="secondary" onPress={close}>{t('ben.cancel')}</Button>
-          <Button variant="primary" isPending={end.isPending} isDisabled={!date} onPress={() => end.mutate(undefined, { onSuccess: close })}>{t('ben.enrol.end')}</Button>
+          <Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('ben.cancel')}</Button>
+          <Button variant="primary" isPending={change.busy} isDisabled={!date} onPress={end}>{t('ben.enrol.end')}</Button>
         </>
       )}>
       <DateField label={t('ben.enrol.endDate')} isRequired value={date} onChange={(v) => setDate(v ? parseDate(v.toString()) : null)} />
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {change.problem && <Banner tone="danger">{change.problem}</Banner>}
     </Dialog>
   );
 }
@@ -229,9 +228,12 @@ function Covered({ employmentId, now, value, onChange }: { employmentId: string;
   });
   const people = new Map([...now.map((d) => [d.id, d.name ?? d.relation ?? t('ben.edit.unnamed')] as const), ...(family.data ?? []).map((r) => [r.id, r.fullName] as const)]);
   if (employmentId === '') return null;
+  const denied = !can('hrm.person_relations.read') || (family.error instanceof ApiProblem && (family.error.status === 403 || family.error.status === 404));
+  const unread = family.isError && !denied; // a line that is down is no missing right (R-3095)
   return (
     <fieldset className="erp-fieldset"><legend className="erp-label">{t('ben.edit.covered')}</legend>
-      {people.size === 0 ? <p className="erp-muted">{t(family.isError || !can('hrm.person_relations.read') ? 'ben.edit.familyHidden' : 'ben.edit.noFamily')}</p>
+      {unread && <Banner tone="warning" action={<div><Button variant="secondary" isPending={family.isFetching} onPress={() => { void family.refetch(); }}>{t('ben.retry')}</Button></div>}>{t('ben.edit.familyUnread')}</Banner>}
+      {people.size === 0 ? (!unread && !family.isFetching && <p className="erp-muted">{t(denied ? 'ben.edit.familyHidden' : 'ben.edit.noFamily')}</p>)
         : [...people].map(([id, name]) => <CheckboxField key={id} label={name} isSelected={value.includes(id)} onChange={(on) => onChange(on ? [...value, id] : value.filter((x) => x !== id))} />)}
     </fieldset>
   );
@@ -264,10 +266,11 @@ function EnrolDialog({ companyId, change, onClose }: { companyId: string; change
     validFrom: v.from, ...(v.level.trim() !== before.level ? { coverageLevel: v.level.trim() } : {}), ...(v.policy.trim() !== before.policy ? { policyNumber: v.policy.trim() } : {}),
     ...(amount('premium') !== undefined ? { employeePremium: amount('premium') } : {}), ...(amount('employer') !== undefined ? { employerPremium: amount('employer') } : {}), ...(sameCovered ? {} : { coveredRelationIds: covered }),
   }) as EnrolChange;
+  const nothing = change !== null && Object.keys(changed()).length === 1; // only the day: a change nobody made has no place in the history (R-3090)
   const who = change ? (change.employeeNo ?? change.employmentId) : '';
   return (
     <ChangeDialog title={change ? t('ben.edit.of', { who }) : t('ben.enrol.new')} action={t(change ? 'ben.edit.save' : 'ben.enrol.save')} reload={KEY} onClose={onClose} {...(change ? { help: t('ben.edit.help') } : {})}
-      ready={() => { setTried(true); return (change !== null || (employee !== null && plan !== null)) && isDay(v.from) && !wrong('premium') && !wrong('employer') && !cleared('level') && !cleared('policy'); }}
+      ready={() => { setTried(true); return !nothing && (change !== null || (employee !== null && plan !== null)) && isDay(v.from) && !wrong('premium') && !wrong('employer') && !cleared('level') && !cleared('policy'); }}
       send={() => (change ? benefitsApi.change(change.id, changed()) : benefitsApi.enrol({
         planId: plan ?? '', employmentId: employee?.id ?? '', validFrom: v.from, coverageLevel: v.level.trim() || null, employeePremium: decimalText(v.premium), employerPremium: decimalText(v.employer), policyNumber: v.policy.trim() || null, coveredRelationIds: covered,
       }))}
@@ -278,6 +281,7 @@ function EnrolDialog({ companyId, change, onClose }: { companyId: string; change
       <TextField label={t('ben.enrol.level')} value={v.level} onChange={(level) => set({ level })} error={cleared('level') ? t('ben.edit.kept') : null} />
       {amounts.map(([k, label, now]) => (change === null || now !== undefined) && <TextField key={k} label={t(label)} autoComplete="off" maxLength={24} value={v[k]} onChange={(x) => set({ [k]: x })} error={wrong(k)} />)}
       <TextField label={t('ben.enrol.policy')} value={v.policy} onChange={(policy) => set({ policy })} error={cleared('policy') ? t('ben.edit.kept') : null} />
+      {tried && nothing && <Banner tone="info">{t('ans.nothing')}</Banner>}
       <Covered employmentId={change?.employmentId ?? employee?.id ?? ''} now={change?.covered ?? []} value={covered} onChange={setCovered} />
     </ChangeDialog>
   );
@@ -302,7 +306,7 @@ function Claims({ companyId }: { companyId: string }) {
                   <th scope="col">{t('ben.col.approved')}</th><th scope="col">{t('ben.col.claimStatus')}</th><th scope="col"><span className="erp-visually-hidden">{t('ben.col.actions')}</span></th>
                 </tr>
               </thead>
-              <tbody>{rows.map((c) => <ClaimRow key={`${c.id}-${c.rowVersion}`} c={c} companyId={companyId} shown={shown} />)}</tbody>
+              <tbody>{rows.map((c) => <ClaimRow key={c.id} c={c} companyId={companyId} shown={shown} />)}</tbody>
             </table>
           </ScrollRegion>
         )}
@@ -316,14 +320,12 @@ function ClaimRow({ c, companyId, shown }: { c: Claim; companyId: string; shown:
   const toast = useToast();
   const queryClient = useQueryClient();
   const { can, writable } = useShell();
-  const refusal = useRefusal();
+  const change = useBenefitChange();
   const [amount, setAmount] = useState(c.amountClaimed === undefined ? '' : String(c.amountClaimed));
-  const [problem, setProblem] = useState<string | null>(null);
   const label = c.employeeNo ?? c.employmentId ?? c.id;
-  const done = async (text: MessageKey) => { setProblem(null); toast.success(t(text)); await queryClient.invalidateQueries({ queryKey: KEY }); };
-  const failed = (e: unknown) => { setProblem(refusal(e)); if (unclear(e)) void queryClient.invalidateQueries({ queryKey: KEY }); };
-  const decide = useMutation({ mutationFn: (d: 'approve' | 'reject') => benefitsApi.decide(c.id, d, d === 'approve' ? decimalText(amount) : null), onSuccess: () => done('ben.claim.decided'), onError: failed });
-  const paid = useMutation({ mutationFn: () => benefitsApi.paid(c.id), onSuccess: () => done('ben.claim.markedPaid'), onError: failed });
+  const done = (text: MessageKey) => async () => { toast.success(t(text)); await queryClient.invalidateQueries({ queryKey: KEY }); };
+  const decide = (d: 'approve' | 'reject') => { void change.run(() => benefitsApi.decide(c.id, d, d === 'approve' ? decimalText(amount) : null), done('ben.claim.decided')); };
+  const paid = () => { void change.run(() => benefitsApi.paid(c.id), done('ben.claim.markedPaid')); };
   const mayDecide = writable && c.status === 'submitted' && can('hrm.benefit_claims.decide', companyId);
   const mayPay = writable && c.status === 'approved' && can('hrm.benefit_claims.update', companyId);
   return (
@@ -339,11 +341,11 @@ function ClaimRow({ c, companyId, shown }: { c: Claim; companyId: string; shown:
       <td>{t(`ben.status.${c.status}` as MessageKey)}</td>
       <td>
         <div className="erp-row">
-          {mayDecide && <Button variant="primary" isPending={decide.isPending} isDisabled={decimalText(amount) === null} aria-label={`${t('ben.claim.approve')} ${label}`} onPress={() => decide.mutate('approve')}>{t('ben.claim.approve')}</Button>}
-          {mayDecide && <Button variant="secondary" isPending={decide.isPending} aria-label={`${t('ben.claim.reject')} ${label}`} onPress={() => decide.mutate('reject')}>{t('ben.claim.reject')}</Button>}
-          {mayPay && <Button variant="primary" isPending={paid.isPending} aria-label={`${t('ben.claim.paid')} ${label}`} onPress={() => paid.mutate()}>{t('ben.claim.paid')}</Button>}
+          {mayDecide && <Button variant="primary" isPending={change.busy} isDisabled={decimalText(amount) === null} aria-label={`${t('ben.claim.approve')} ${label}`} onPress={() => decide('approve')}>{t('ben.claim.approve')}</Button>}
+          {mayDecide && <Button variant="secondary" isPending={change.busy} aria-label={`${t('ben.claim.reject')} ${label}`} onPress={() => decide('reject')}>{t('ben.claim.reject')}</Button>}
+          {mayPay && <Button variant="primary" isPending={change.busy} aria-label={`${t('ben.claim.paid')} ${label}`} onPress={paid}>{t('ben.claim.paid')}</Button>}
         </div>
-        {problem && <Banner tone="danger">{problem}</Banner>}
+        {change.problem && <Banner tone="danger">{change.problem}</Banner>}
       </td>
     </tr>
   );

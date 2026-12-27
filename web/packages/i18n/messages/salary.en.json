@@ -189,7 +189,5 @@
   "sal.str.until": "Already ends on {day}. If you change nothing here, it still does.",
   "sal.give.locked": "Payroll has already locked the months until {day} without this employee. This salary pays nothing for them, and payroll does not work it out later. Pay those months with one-time inputs.",
   "sal.give.without": "Also in this salary, without a value here: {codes}. Payroll works them out, or they are entered for each period.",
-  "sal.in.either": "Give an amount or units, not both.",
-  "sal.unsure": "The server gave no clear answer, so it is not known whether this was done. Look at what the page shows now before you try again.",
-  "sal.stale": "This could not be read again. What is shown is what was read before."
+  "sal.in.either": "Give an amount or units, not both."
 }

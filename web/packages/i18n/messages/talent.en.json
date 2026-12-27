@@ -239,6 +239,7 @@
   "tal.sc.changeOf": "Change the critical role {role}",
   "tal.sc.off": "Roles no longer followed",
   "tal.sc.followed": "This role is followed",
-  "tal.sc.followed.help": "The role leaves the overview. Its successors stay recorded and it can be followed again.",
-  "tal.unsure": "The server gave no clear answer, so it is not known whether this was done. Look at what the page shows now before you try again."
+  "tal.sc.followed.yes": "Yes",
+  "tal.sc.followed.no": "No",
+  "tal.sc.followed.help": "The role leaves the overview. Its successors stay recorded and it can be followed again."
 }

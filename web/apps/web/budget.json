@@ -18,7 +18,7 @@
         "^apps/web/index\\.html$",
         "^packages/(ui|engine)/",
         "^packages/i18n/src/(format|index|pseudo)",
-        "^packages/i18n/messages/(en|ur)\\.json$",
+        "^packages/i18n/messages/(answer\\.)?(en|ur)\\.json$",
         "^\\x00",
         "runtime\\.js$",
         "polyfill"

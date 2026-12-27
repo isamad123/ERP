@@ -39,7 +39,7 @@ function BankList() {
   const title = useTitle();
   return (
     <ListPage metadata={metadata} columns={['code', 'nameI18n', 'countryCode', 'swiftCode', 'ibanPrefix', 'isActive']} canCreate={writable && can('ref.banks.create')} canShare={can('cfg.saved_views.share')} canExport={can('itg.exports.run')}
-      description={t('co.bank.description')} onCreate={() => { void navigate(`${PATH}/new`); }} onOpen={(row: Row) => { void navigate(`${PATH}/${row.id}`); }} rowLabel={title} />
+      description={writable && (can('ref.banks.create') || can('ref.banks.update')) ? t('co.bank.description') : `${t('co.bank.description')} ${t('co.bank.readOnly')}`} onCreate={() => { void navigate(`${PATH}/new`); }} onOpen={(row: Row) => { void navigate(`${PATH}/${row.id}`); }} rowLabel={title} />
   );
 }
 

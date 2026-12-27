@@ -30,7 +30,7 @@
     {"id": "option-lists", "path": "/settings/option-lists", "labelKey": "nav.optionLists", "icon": "ClipboardCheck", "group": "administration", "permission": "cfg.option_lists.read"},
     {"id": "custom-fields", "path": "/settings/custom-fields", "labelKey": "nav.customFields", "icon": "Filter", "group": "administration", "permission": "cfg.custom_field_defs.read"},
     {"id": "currencies", "path": "/settings/currencies", "labelKey": "nav.currencies", "icon": "Banknote", "group": "administration", "permission": "ref.currencies.read"},
-    {"id": "banks", "path": "/settings/banks/*", "labelKey": "nav.banks", "icon": "Landmark", "group": "administration", "permission": "ref.banks.update", "tables": ["ref.banks"]},
+    {"id": "banks", "path": "/settings/banks/*", "labelKey": "nav.banks", "icon": "Landmark", "group": "administration", "permission": "ref.banks.update", "orPermissions": ["org.company_bank_accounts.update"], "tables": ["ref.banks"]},
     {"id": "files-kept", "path": "/settings/files", "labelKey": "nav.filesKept", "icon": "FileSearch", "group": "administration", "permission": "doc.retention_rules.read", "orPermissions": ["doc.files.retention_review", "doc.files.legal_hold"], "tables": ["doc.retention_rules"]},
     {"id": "connectors", "path": "/admin/connectors", "labelKey": "nav.connectors", "icon": "Plug", "group": "administration", "permission": "itg.connectors.read"},
     {"id": "file-exchanges", "path": "/admin/file-exchanges", "labelKey": "nav.fileExchanges", "icon": "ArrowLeftRight", "group": "administration", "permission": "itg.file_exchanges.manage"},

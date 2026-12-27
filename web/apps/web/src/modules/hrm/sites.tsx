@@ -10,13 +10,14 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
 import { MapView, type MapPoint, type MapShape, type MapTexts } from '@erp/ui/map';
 import { formatDate, formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem, lost, unclear } from '../../api/client';
+import { ApiProblem, lost } from '../../api/client';
 import type { PolicyType } from '../../api/policies';
 import { SITE_KINDS, sitesApi, type ApplicabilityRow, type RuleCondition, type FenceInput, type FenceRow, type Geometry, type Overlap, type PeopleAnswer, type SiteDetail, type SiteRow } from '../../api/sites';
 import { useShell } from '../../shell/context';
 import { RuleEditor } from '../hr/policy-assignments';
 import { useTypes } from '../hr/policies-common';
 import { toInputs, type DraftCondition } from '../hr/policies-model';
+import { StaleNote, keepOr, Meanwhile, useAnswerWords, useChange } from '../../app/answer';
 import { zonedToIso } from '../zoned-time';
 import './sites-messages';
 
@@ -174,7 +175,7 @@ function SitePage() {
     <div className="erp-page">
       <PageHeader title={siteName(s, lang)} description={`${t(`site.kind.${s.kind}` as MessageKey)} · ${s.locationCode ?? ''}`} />
       <div className="erp-stack">
-        {detail.isError && <Banner tone="warning" title={t('site.stale')}>{null}</Banner>}
+        <StaleNote query={detail} />
         <section className="erp-card erp-stack" aria-labelledby="site-life">
           <h2 id="site-life" className="erp-h2">{t('site.life')}</h2>
           <div className="erp-row erp-wrap">
@@ -195,35 +196,41 @@ function SitePage() {
   );
 }
 
-/** Kind, note and the last moment of a temporary site (S1.97, FR-HRM-ATT-23); the location and the dates have their own actions. */
+/**
+ * Kind, note and the last moment of a temporary site (S1.97, FR-HRM-ATT-23); the location and the dates have their own actions. Only what was changed here is sent: the rest is what the site says now, not what it said when
+ * the form was filled (R-3087).
+ */
 function ChangeSiteDialog({ site, onClose }: { site: SiteRow; onClose: () => void }) {
   const { t } = useText();
-  const { timeZone } = useLocaleSettings();
+  const { timeZone, locale, numbers } = useLocaleSettings();
   const toast = useToast();
-  const refusal = useRefusal();
   const client = useQueryClient();
-  const ends = site.expiresAt ? parseAbsolute(site.expiresAt, timeZone) : null;
-  const was = ends ? [toCalendarDate(ends).toString(), toTime(ends).toString().slice(0, 5)] : [];
-  const [kind, setKind] = useState(site.kind);
-  const [note, setNote] = useState(site.note ?? '');
+  const reread = () => client.invalidateQueries({ queryKey: KEY });
+  const change = useChange(useAnswerWords(t('site.error.generic')), reread);
+  const [was] = useState({ kind: site.kind, note: site.note ?? '', expiresAt: site.expiresAt ?? null });
+  const ends = was.expiresAt ? parseAbsolute(was.expiresAt, timeZone) : null;
+  const first = { day: ends ? toCalendarDate(ends).toString() : '', time: ends ? toTime(ends).toString().slice(0, 5) : '' };
+  const [kind, setKind] = useState(was.kind);
+  const [note, setNote] = useState(was.note);
   const [day, setDay] = useState<CalendarDate | null>(ends ? toCalendarDate(ends) : null);
-  const [time, setTime] = useState(was[1] ?? '');
-  const [problem, setProblem] = useState<string | null>(null);
+  const [time, setTime] = useState(first.time);
   const moment = day && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? zonedToIso(day.toString(), time, timeZone) : null;
-  const moved = day?.toString() !== was[0] || time !== was[1];
-  const save = useMutation({
-    mutationFn: () => sitesApi.update(site.id, { kind, note: note.trim(), ...(site.temporary && moved ? { expiresAt: moment } : {}), rowVersion: site.rowVersion }),
-    onSuccess: async () => { toast.success(t('site.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
-    onError: (e) => { setProblem(unclear(e) ? t('site.unsure') : refusal(e)); if (unclear(e)) void client.invalidateQueries({ queryKey: KEY }); },
-  });
+  const moved = (day?.toString() ?? '') !== first.day || time !== first.time;
+  const save = () => {
+    void change.run(() => sitesApi.update(site.id, { kind: keepOr(was.kind, kind, site.kind), note: keepOr(was.note, note.trim(), site.note ?? ''), ...(site.temporary && moved ? { expiresAt: moment } : {}), rowVersion: site.rowVersion }),
+      async () => { toast.success(t('site.saved')); onClose(); await reread(); });
+  };
+  const at = (iso: string | null | undefined) => (iso ? formatDateTime(iso, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) : '');
+  const name = (k: string) => t(`site.kind.${k}` as MessageKey);
   return (
-    <Dialog title={t('site.change.title')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
-      actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('site.cancel')}</Button>
-        <Button variant="primary" isPending={save.isPending} isDisabled={site.temporary && moment === null} onPress={() => { setProblem(null); save.mutate(); }}>{t('site.save')}</Button>
+    <Dialog title={t('site.change.title')} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
+      actions={() => (<>
+        <Button variant="quiet" isDisabled={change.busy} onPress={onClose}>{t('site.cancel')}</Button>
+        <Button variant="primary" isPending={change.busy} isDisabled={site.temporary && moment === null} onPress={save}>{t('site.save')}</Button>
       </>)}>
-      {problem && <Banner tone="danger" title={problem}>{null}</Banner>}
-      <SelectField label={t('site.col.kind')} value={kind} onChange={setKind} options={SITE_KINDS.map((k) => ({ id: k, label: t(`site.kind.${k}` as MessageKey) }))} />
+      {change.problem && <Banner tone="danger" title={change.problem}>{null}</Banner>}
+      <Meanwhile values={[[t('site.col.kind'), name(was.kind), name(kind), name(site.kind)], [t('site.note'), was.note, note.trim(), site.note ?? ''], [t('site.expires.day'), at(was.expiresAt), at(moved ? moment : was.expiresAt), at(site.expiresAt)]]} />
+      <SelectField label={t('site.col.kind')} value={kind} onChange={setKind} options={SITE_KINDS.map((k) => ({ id: k, label: name(k) }))} />
       {site.temporary && (<>
         <DateField label={t('site.expires.day')} isRequired value={day} onChange={(v) => setDay(v as CalendarDate | null)} />
         <TextField label={t('site.expires.time')} help={t('site.expires.time.help')} value={time} onChange={setTime} />

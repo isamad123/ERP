@@ -40,6 +40,10 @@
  "fund.currency": "Currency",
  "fund.source": "Where the figure comes from",
  "fund.proof": "Attach proof",
+ "fund.proofNo": "File {n}",
+ "fund.proofRemove": "Take out {file}",
+ "fund.proofRemove.short": "Take out",
+ "fund.proofFailed": "{file} could not be attached. Try again.",
  "fund.proofCount": "{count, plural, one {# file attached} other {# files attached}}",
  "fund.created": "The draft is saved. A second person approves it.",
  "fund.open": "Open {fund}",
@@ -125,7 +129,5 @@
  "tel.addYear": "Add a year",
  "fund.edit": "Correct the base",
  "fund.edit.help": "Only a draft can be corrected. Whoever corrects it becomes the person who entered it, so another person must approve it.",
- "fund.edit.done": "The base was corrected.",
-  "fund.unsure": "The server gave no clear answer, so it is not known whether this was done. Look at what the page shows now before you try again.",
-  "fund.stale": "This could not be read again. What is shown is what was read before."
+ "fund.edit.done": "The base was corrected."
 }

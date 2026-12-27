@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lost } from '../../api/client';
+import { StaleNote } from '../../app/answer';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, EmptyState, PageHeader, ScrollRegion, SelectField, StatusChip, Tabs, TextField, useToast, type Status } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { salaryApi, type Band, type BandReportRow, type BandStatus, type GradeOf } from '../../api/salary';
 import { useShell } from '../../shell/context';
 import { decimalText, isDay } from './salary-model';
-import { ChangeDialog, CompanySelect, CONFIDENTIAL, DayField, LoadProblem, Loading, SALARY_KEY, useCompanies, useShown } from './salary-parts';
+import { ChangeDialog, CompanySelect, CONFIDENTIAL, DayField, LoadProblem, Loading, SALARY_KEY, useCompanies, useShown, useTodayIso } from './salary-parts';
 import './salary-bands-messages';
 
 const KEY = [...SALARY_KEY, 'bands'];
@@ -44,17 +45,32 @@ const useGradeName = () => {
   return (g: { code?: string | undefined; name?: Record<string, string> | undefined }) => [g.code, g.name ? shown.name(g.name) : ''].filter(Boolean).join(' ');
 };
 
+/** The day is typed above what it asks for and read by a press, as in the report: each reading shows amounts and is logged, and a field that goes while the page reads cannot be typed in (R-3084). */
 function Bands({ companyId }: { companyId: string }) {
+  const { t } = useText();
+  const [day, setDay] = useState(useTodayIso());
+  const [asOf, setAsOf] = useState('');
+  return (
+    <div className="erp-stack">
+      <form className="erp-row erp-wrap" onSubmit={(e) => { e.preventDefault(); if (isDay(day)) setAsOf(day); }}>
+        <DayField label={t('band.asOf')} value={day} onChange={setDay} />
+        <Button type="submit" variant="secondary" isDisabled={!isDay(day)}>{t('band.report.show')}</Button>
+      </form>
+      <BandsOf key={asOf} companyId={companyId} asOf={asOf} />
+    </div>
+  );
+}
+
+function BandsOf({ companyId, asOf }: { companyId: string; asOf: string }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const shown = useShown();
   const gradeName = useGradeName();
-  const [day, setDay] = useState('');
   const [adding, setAdding] = useState(false);
-  const asOf = isDay(day) ? day : '';
   const list = useQuery({ queryKey: [...KEY, companyId, asOf], ...CONFIDENTIAL, queryFn: ({ signal }) => salaryApi.bands(companyId, asOf, signal) });
   // What starts after the day on show; the ranges' own read has the grade's id only, the name comes from the answer above.
-  const later = useQuery({ queryKey: [...KEY, 'later', companyId], ...CONFIDENTIAL, enabled: can('hrm.salary_bands.read', companyId), queryFn: ({ signal }) => salaryApi.allBands(companyId, signal) });
+  const mayList = can('hrm.salary_bands.read', companyId);
+  const later = useQuery({ queryKey: [...KEY, 'later', companyId], ...CONFIDENTIAL, enabled: mayList, queryFn: ({ signal }) => salaryApi.allBands(companyId, signal) });
   if (list.isPending) return <Loading />;
   if (list.data === undefined || lost(list)) return <LoadProblem error={list.error} retry={() => { void list.refetch(); }} />;
   const { bands, gradesWithoutBand } = list.data;
@@ -63,13 +79,11 @@ function Bands({ companyId }: { companyId: string }) {
   const nameOf = (b: Band) => gradeName(grades.get(b.gradeId) ?? {});
   return (
     <div className="erp-stack">
-      <div className="erp-row erp-wrap">
-        <DayField label={t('band.asOf')} isRequired={false} value={day || list.data.asOf} onChange={setDay} />
-        {writable && can('hrm.salary_bands.create', companyId) && grades.size > 0 && <Button variant="primary" onPress={() => setAdding(true)}>{t('band.new')}</Button>}
-      </div>
-      {list.isError && <Banner tone="warning">{t('sal.stale')}</Banner>}
+      {writable && can('hrm.salary_bands.create', companyId) && grades.size > 0 && <div><Button variant="primary" onPress={() => setAdding(true)}>{t('band.new')}</Button></div>}
+      <StaleNote query={list} />
       {bands.length === 0 ? <EmptyState title={t('band.none', { day: shown.day(list.data.asOf) })} /> : <BandTable label={t('band.table', { day: shown.day(list.data.asOf) })} rows={bands} nameOf={nameOf} />}
       {gradesWithoutBand.length > 0 && <Banner tone="info" title={t('band.without')}>{gradesWithoutBand.map((g) => gradeName(g)).join(', ')}</Banner>}
+      {later.isError && <Banner tone="info">{t('band.coming.unread')}</Banner>}
       {coming.length > 0 && <><h2 className="erp-h2">{t('band.coming')}</h2><BandTable label={t('band.coming')} rows={coming} nameOf={nameOf} /></>}
       {adding && <NewBand companyId={companyId} grades={[...grades.values()]} onClose={() => setAdding(false)} />}
     </div>
@@ -179,6 +193,9 @@ function People({ companyId, componentId, day, at }: { companyId: string; compon
   const counts: Record<View, number> = { outside: s.below + s.above, below: s.below, above: s.above, no_band: s.noBand, no_salary: s.noSalary, inside: s.inside, all: s.total };
   const grades = new Map([...(bands.data?.gradesWithoutBand ?? []), ...(bands.data?.bands ?? []).map((b) => ({ id: b.gradeId, code: b.gradeCode ?? '', name: b.gradeName ?? {} }))].map((g) => [g.id, g]));
   const money = (value: string | undefined, r: BandReportRow) => (value === undefined ? '' : shown.money(value, r.currencyCode ?? ''));
+  // A range the reader's rules hide takes both ratios with it (R-3093).
+  const hidden = (r: BandReportRow) => ['below', 'inside', 'above'].includes(r.status) && r.minimum === undefined;
+  const range = (value: string | null | undefined, r: BandReportRow, text: (v: string) => string) => (hidden(r) ? t('sal.hidden') : value ? text(value) : '');
   const label = t('band.report.table', { component: report.data.basisComponentCode, day: shown.day(report.data.asOf) });
   return (
     <div className="erp-stack">
@@ -196,8 +213,8 @@ function People({ companyId, componentId, day, at }: { companyId: string; compon
                 <th scope="row"><bdi>{[r.employeeNo, names[r.employmentId]].filter(Boolean).join(' ')}</bdi></th>
                 <td><bdi>{r.gradeId ? gradeName(grades.get(r.gradeId) ?? {}) : t('band.report.noGrade')}</bdi></td>
                 <td><StatusChip status={CHIP[r.status] ?? 'info'} label={t(`band.view.${r.status}`)} /></td>
-                <td className="erp-run-num">{money(r.salary, r)}</td><td className="erp-run-num">{money(r.minimum, r)}</td><td className="erp-run-num">{money(r.maximum, r)}</td>
-                <td className="erp-run-num">{r.compaRatio ? shown.decimal(r.compaRatio) : ''}</td><td className="erp-run-num">{r.rangePenetration ? shown.decimal(r.rangePenetration) : ''}</td>
+                <td className="erp-run-num">{money(r.salary, r)}</td><td className="erp-run-num">{range(r.minimum, r, (v) => money(v, r))}</td><td className="erp-run-num">{range(r.maximum, r, (v) => money(v, r))}</td>
+                <td className="erp-run-num">{range(r.compaRatio, r, shown.decimal)}</td><td className="erp-run-num">{range(r.rangePenetration, r, shown.decimal)}</td>
               </tr>
             ))}</tbody>
           </table>

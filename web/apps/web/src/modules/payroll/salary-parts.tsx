@@ -1,14 +1,16 @@
 // What the salary pages share (slice S1.86): how they read (amounts stay in memory only while they are on show), a refusal in the server's words, days, amounts and names, and a dialog that sends one
 // change and stays open with the reason when it is refused.
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { parseDate } from '@internationalized/date';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, DateField, Dialog, ErrorPanel, SelectField, Skeleton } from '@erp/ui';
-import { currencyDecimals, formatDate, formatDecimal, formatMoney, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDate, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { nameIn } from '@erp/engine';
-import { ApiProblem, unclear } from '../../api/client';
+import { ApiProblem } from '../../api/client';
 import type { Names } from '../../api/salary';
 import { companyName, useShell } from '../../shell/context';
+import { useAnswerWords, useChange } from '../../app/answer';
+import { exactMoney } from './salary-model';
 import './salary-messages';
 import './runs.css';
 
@@ -25,9 +27,7 @@ export function useShown() {
   const decimal = (value: string) => formatDecimal(value.includes('.') ? value.replace(/\.?0+$/, '') : value, numbers);
   return {
     day: (iso: string | null | undefined) => (iso ? formatDate(`${iso.slice(0, 10)}T12:00:00Z`, lang, timeZone, numbers) : ''),
-    // Every digit that is kept is shown: 1,250.5075 is not 1,250.51 (review L3).
-    money: (value: string, currency: string) => ((value.includes('.') ? value.replace(/0+$/, '').split('.')[1] ?? '' : '').length > currencyDecimals(currency)
-      ? isolate(lang === 'ur' ? `${decimal(value)} ${currency}` : `${currency} ${decimal(value)}`) : formatMoney(value, currency, lang, numbers)),
+    money: (value: string, currency: string) => exactMoney(value, currency, lang, numbers),
     decimal,
     name: (names: Names) => nameIn(names, locale),
   };
@@ -96,23 +96,21 @@ export function ChangeDialog<T>({ title, action, help, reload = SALARY_KEY, read
   title: string; action: string; help?: string; reload?: readonly unknown[]; ready: () => boolean; send: () => Promise<T>; onDone: (answer: T) => Promise<void> | void; onClose: () => void; children: ReactNode;
 }) {
   const { t } = useText();
-  const refusal = useSalaryRefusal();
+  const words = useAnswerWords(t('sal.error'));
   const queryClient = useQueryClient();
-  const [problem, setProblem] = useState<string | null>(null);
-  // Without a clear answer nobody knows whether it was done: the page behind is read again, and what was typed stays.
-  const request = useMutation({ mutationFn: send, gcTime: 0, onSuccess: onDone, onError: (e) => { setProblem(unclear(e) ? t('sal.unsure') : refusal(e)); if (unclear(e)) void queryClient.invalidateQueries({ queryKey: [...reload] }); } });
+  const change = useChange(words, () => queryClient.invalidateQueries({ queryKey: [...reload] }));
   return (
-    <Dialog title={title} drawer isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+    <Dialog title={title} drawer isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
       actions={() => (
         <>
-          <Button variant="secondary" onPress={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" isPending={request.isPending} onPress={() => { setProblem(null); if (ready()) request.mutate(); }}>{action}</Button>
+          <Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('common.cancel')}</Button>
+          <Button variant="primary" isPending={change.busy} onPress={() => { change.clear(); if (ready()) void change.run(send, onDone); }}>{action}</Button>
         </>
       )}>
       <div className="erp-stack">
         {help && <p className="erp-muted">{help}</p>}
         {children}
-        {problem && <Banner tone="danger">{problem}</Banner>}
+        {change.problem && <Banner tone="danger">{change.problem}</Banner>}
       </div>
     </Dialog>
   );

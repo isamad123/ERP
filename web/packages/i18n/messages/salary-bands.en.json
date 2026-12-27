@@ -10,6 +10,7 @@
   "band.none": "No band is in force on {day}",
   "band.table": "Bands in force on {day}",
   "band.without": "Grades without a band on this day",
+  "band.coming.unread": "Bands that start later could not be read, so there may be some that are not shown.",
   "band.coming": "Bands that start later",
   "band.grade": "Grade",
   "band.minimum": "Minimum",

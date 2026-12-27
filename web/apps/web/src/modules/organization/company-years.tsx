@@ -9,6 +9,8 @@ import { companyApi, type FiscalCalendar, type FiscalPeriod, type PeriodStatus }
 import type { Names } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
 import { cleanNames, NamePair } from '../admin/config-parts';
+import '../admin/config-messages';
+import { Meanwhile } from '../../app/answer';
 import { useFormats } from '../admin/ops-parts';
 import { Day, isDay, Loaded, SaveDialog, Table } from './company-parts';
 
@@ -97,7 +99,7 @@ function Calendar({ calendar, manage }: { calendar: FiscalCalendar; manage: bool
           </>
         );
       }}</Loaded>
-      {move && <MoveDialog {...move} name={`${nameOf(move.period)}, ${move.period.fiscalYear}`} onClose={() => setMove(null)} />}
+      {move && <MoveDialog {...move} now={query.data?.find((p) => p.id === move.period.id) ?? move.period} name={`${nameOf(move.period)}, ${move.period.fiscalYear}`} onClose={() => setMove(null)} />}
     </section>
   );
 }
@@ -113,7 +115,7 @@ function CalendarDialog({ companyId, onClose }: { companyId: string; onClose: ()
   const [tried, setTried] = useState(false);
   const need = (missing: boolean) => (tried && missing ? t('co.need') : null);
   return (
-    <SaveDialog title={t('co.fy.new')} action={t('co.save')} done={t('co.saved')} reload={KEY} onClose={onClose}
+    <SaveDialog title={t('co.fy.new')} action={t('co.save')} done={t('co.saved')} reload={[KEY]} onClose={onClose}
       ready={() => { setTried(true); return code.trim() !== '' && (name.en ?? '').trim() !== '' && pattern !== null && start !== null; }}
       send={() => companyApi.addCalendar({ companyId, code: code.trim(), name: cleanNames(name), pattern: pattern ?? '', startMonth: Number(start), adjustmentPeriods: Number(adjustments) })}>
       <p className="erp-muted">{t('co.fy.new.help')}</p>
@@ -139,7 +141,7 @@ function YearDialog({ calendar, after, onClose }: { calendar: FiscalCalendar; af
   const [tried, setTried] = useState(false);
   const good = /^\d{4}$/.test(year);
   return (
-    <SaveDialog title={t('co.fy.year.new')} action={t('co.save')} done={t('co.fy.year.done', { year })} reload={KEY} onClose={onClose}
+    <SaveDialog title={t('co.fy.year.new')} action={t('co.save')} done={t('co.fy.year.done', { year })} reload={[KEY]} onClose={onClose}
       ready={() => { setTried(true); return good && isDay(from); }} send={() => companyApi.addYear(calendar.id, { fiscalYear: Number(year), startsOn: from, fiftyThreeWeeks: long })}>
       <p className="erp-muted">{t('co.fy.year.help')}</p>
       <TextField label={t('co.fy.year')} help={t('co.fy.year.label')} isRequired inputMode="numeric" maxLength={4} value={year} onChange={setYear} error={tried && !good ? t('co.need') : null} />
@@ -149,14 +151,16 @@ function YearDialog({ calendar, after, onClose }: { calendar: FiscalCalendar; af
   );
 }
 
-function MoveDialog({ period, action, name, onClose }: { period: FiscalPeriod; action: Move; name: string; onClose: () => void }) {
+/** `period` as it stood when the button was pressed, `now` as it was read last: its version is the one that is sent. */
+function MoveDialog({ period, now, action, name, onClose }: { period: FiscalPeriod; now: FiscalPeriod; action: Move; name: string; onClose: () => void }) {
   const { t } = useText();
   const [reason, setReason] = useState('');
   const [tried, setTried] = useState(false);
   const closing = action === 'closed';
   return (
-    <SaveDialog title={t('co.fy.move.aria', { action: t(`co.fy.move.${action}`), period: name })} action={t(`co.fy.move.${action}`)} danger={closing} done={t('co.saved')} reload={KEY} onClose={onClose}
-      ready={() => { setTried(true); return !closing || reason.trim() !== ''; }} send={() => companyApi.movePeriod(period.id, { status: action === 'reopen' ? 'open' : action, reason: closing ? reason.trim() : null, rowVersion: period.rowVersion })}>
+    <SaveDialog title={t('co.fy.move.aria', { action: t(`co.fy.move.${action}`), period: name })} action={t(`co.fy.move.${action}`)} danger={closing} done={t('co.saved')} reload={[KEY]} onClose={onClose}
+      ready={() => { setTried(true); return !closing || reason.trim() !== ''; }} send={() => companyApi.movePeriod(period.id, { status: action === 'reopen' ? 'open' : action, reason: closing ? reason.trim() : null, rowVersion: now.rowVersion })}>
+      <Meanwhile values={[[t('co.state'), t(`co.fy.status.${period.status}`), t(`co.fy.status.${action === 'reopen' ? 'open' : action}`), t(`co.fy.status.${now.status}`)]]} />
       {closing && <Banner tone="warning" title={t('co.fy.close.final')}>{t('co.fy.close.body')}</Banner>}
       {action !== 'closed' && <p>{t(`co.fy.explain.${action}`)}</p>}
       {closing && <TextAreaField label={t('co.fy.close.reason')} isRequired value={reason} onChange={setReason} maxLength={1000} error={tried && reason.trim() === '' ? t('co.need') : null} />}

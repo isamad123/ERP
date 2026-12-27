@@ -89,6 +89,14 @@ test('FR-HRM-CMP-01 POS-06 payroll enters a band for a grade HR made, and looks 
   const row = page.getByRole('row').filter({ hasText: `${GRADE} Officer` });
   await expect(row).toContainText('1,000.50');
   await expect(row).toContainText('2,000.25');
+  // Another day, typed whole with the keyboard: the field stays where it is and the page asks by a press (R-3084).
+  await typeDate(page.locator('main') as Locator, /Bands on this day/, '2019-12-25');
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(page.getByText('Grades without a band on this day')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Bands that start later' })).toContainText(`${GRADE} Officer`);
+  await typeDate(page.locator('main') as Locator, /Bands on this day/, '2021-12-25');
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(page.getByRole('table', { name: /^Bands in force on/ })).toContainText('2,000.25');
   await everywhere(payroll, '/payroll/salary-bands', 'salary-bands', 'تنخواہ کی حدود', async (p) => { await expect(p.locator('main')).toContainText(GRADE); });
 
   await page.getByRole('tab', { name: 'Outside the band' }).click();
@@ -280,5 +288,17 @@ test('FR-KRN-DOC-04 a file whose time is over is put under legal hold and releas
   await page.getByRole('row').filter({ hasText: `Court case ${mark}` }).getByRole('button', { name: /^Release/ }).click();
   await dialog(page).getByRole('button', { name: 'Release', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: `Court case ${mark}` })).toHaveCount(0);
+
+  // A file is found by its name and held before any rule comes to it (R-3089).
+  await page.getByRole('tab', { name: 'Find a file' }).click();
+  await field(page, 'Part of the file name').fill(`logo-${mark}`);
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await accessible(page, 'find a file');
+  await page.getByRole('button', { name: `Put under legal hold: logo-${mark}.png` }).click();
+  await dialog(page).getByRole('textbox').fill(`legal.dept: letter ${mark}`);
+  await dialog(page).getByRole('button', { name: 'Put under legal hold' }).click();
+  await expect(page.getByText('No such file is found that you may read and that is not held already')).toBeVisible();
+  await page.getByRole('tab', { name: 'Under legal hold' }).click();
+  await expect(page.getByRole('row').filter({ hasText: `"legal.dept: letter ${mark}"` })).toBeVisible();
   noProblems(page);
 });

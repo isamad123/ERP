@@ -193,6 +193,35 @@ public sealed class AttachmentTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R3089_FR_KRN_DOC_04_any_file_whose_record_the_person_may_read_is_found_by_name_and_held()
+    {
+        var (user, _) = await OwnerOfRecordAsync();
+        var admin = await _rig.UserAsync(Ct, "tenant_admin");
+        var mine = _rig.Records.Add(_rig.Company, [user, admin], [user], [user]);
+        var closed = _rig.Records.Add(_rig.Company, [user], [user]);
+        var word = "Contract_" + Guid.NewGuid().ToString("N")[..8];
+        var old = IdOf(await _rig.UploadAsync(user, mine, word + " 100%.pdf", DocumentRig.PdfBytes("1"), Ct));
+        var file = IdOf(await _rig.UploadAsync(user, mine, word + " 100%.pdf", DocumentRig.PdfBytes("2"), Ct, replaces: old));
+        await _rig.UploadAsync(user, mine, word + " pay.pdf", DocumentRig.PdfBytes("3"), Ct, sensitive: true); // the record may be read, this file may not
+        await _rig.UploadAsync(user, closed, word + " closed.pdf", DocumentRig.PdfBytes("4"), Ct);
+        async Task<Guid[]> FindAsync(string name)
+        {
+            var found = await _rig.GetAsync(admin, "/api/doc/attachments/holdable?name=" + Uri.EscapeDataString(name), Ct);
+            Assert.True(found.Status == HttpStatusCode.OK, found.Text);
+            Assert.False(found.Json.GetProperty("more").GetBoolean());
+            return [.. found.Json.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("fileId").GetGuid())];
+        }
+
+        Assert.Equal([file], await FindAsync(word.ToLowerInvariant())); // the newest version only, whatever the case of the letters
+        Assert.Contains(file, await FindAsync("0%.pd"));
+        Assert.Empty(await FindAsync(word.Replace('_', '%'))); // what was typed is text, never a pattern
+        Assert.Equal(HttpStatusCode.BadRequest, (await _rig.GetAsync(admin, "/api/doc/attachments/holdable?name=ab", Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _rig.GetAsync(user, "/api/doc/attachments/holdable?name=" + word, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await _rig.PutJsonAsync(admin, $"/api/doc/attachments/{file}/legal-hold", """{"hold":true,"reason":"Dispute"}""", Ct)).Status);
+        Assert.Empty(await FindAsync(word)); // it is held now
+    }
+
+    [Fact]
     public async Task S111c1_KRN_DOC_02_the_storage_limit_of_the_licence_refuses_a_file_that_does_not_fit()
     {
         var (user, record) = await OwnerOfRecordAsync();

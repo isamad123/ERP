@@ -181,6 +181,23 @@ public sealed class BandTests(TenancyFixture fx) : IAsyncLifetime
         var bands = await _h.GetAsync(onlyMasked, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct);
         Assert.True(bands.Status == HttpStatusCode.OK, bands.Body);
         Assert.DoesNotContain("midpoint", bands.Body, StringComparison.OrdinalIgnoreCase);
+
+        // R-3093: the report shows a range by the same rules; one hidden amount takes the whole range and both ratios with it.
+        var person = await HireAsync(rig, grade, 180m);
+        foreach (var (field, level) in new[] { ("minimum", "masked"), ("midpoint", "hidden"), ("maximum", "hidden") })
+        {
+            var without = await _h.UserAsync(Ct);
+            await _h.AssignAsync(without, await _h.RoleAsync(Ct, Permissions, [("*", "all")], [("*", "class:salary", "read_only"), ("hrm.salary_bands", field, level)]), null, Today.AddDays(-1), null, Ct);
+            var row = Row(await _h.GetAsync(without, $"/api/hrm/comp/band-report?companyId={rig.Company}&basisComponentId={rig.Basic}", Ct), person);
+            Assert.Equal(180m, row.GetProperty("salary").GetDecimal());
+            foreach (var name in new[] { "minimum", "midpoint", "maximum", "compaRatio", "rangePenetration" })
+            {
+                Assert.False(row.TryGetProperty(name, out _), $"{field} {level}: {name}");
+            }
+        }
+
+        var whole = Row(await _h.GetAsync(rig.Officer, $"/api/hrm/comp/band-report?companyId={rig.Company}&basisComponentId={rig.Basic}", Ct), person);
+        Assert.Equal((100m, 1.2m), (whole.GetProperty("minimum").GetDecimal(), whole.GetProperty("compaRatio").GetDecimal()));
         var nobody = await _h.UserAsync(Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(nobody, "/api/hrm/comp/bands", new { companyId = rig.Company, gradeId = grade, minimum = 1m, midpoint = 2m, maximum = 3m, validFrom = Iso(Today) }, Ct)).Status);

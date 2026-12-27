@@ -5,11 +5,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ScrollRegion, SelectField, StatusChip, SwitchField, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { criticalRoles, type CriticalRole } from '@erp/generated/api/hrm';
-import { unclear } from '../../api/client';
 import { talentApi, type CriticalRoleView } from '../../api/talent';
 import { optionListsApi } from '../../api/config';
 import { positionsApi } from '../../api/positions';
 import { useShell } from '../../shell/context';
+import { keepOr, Meanwhile, useAnswerWords, useChange } from '../../app/answer';
 import { IsoDateField, nameOf } from '../hr/employee-pickers';
 import { Frame, Loaded, PersonPicker, useDay, useFieldErrors, useRefusal, who } from './talent-parts';
 
@@ -147,38 +147,47 @@ function EditRole({ id, onClose }: { id: string; onClose: () => void }) {
   return role.data ? <RoleDialog role={role.data} onClose={onClose} /> : null;
 }
 
+/** A critical role, new or changed. A change is made to the role as it stands now: what was not touched here stays as somebody else may have left it meanwhile (R-3086, R-3087). */
 function RoleDialog({ role, onClose }: { role?: CriticalRole; onClose: () => void }) {
   const { t } = useText();
   const { me } = useShell();
   const { locale } = useLocaleSettings();
   const toast = useToast();
-  const refusal = useRefusal();
   const client = useQueryClient();
+  const reread = () => client.invalidateQueries({ queryKey: KEY });
+  const answer = useChange(useAnswerWords(t('tal.error.generic')), reread);
   const lang = locale === 'ur' ? 'ur' : 'en';
+  const at = (r?: CriticalRole) => ({ position: r?.positionId ?? '', code: r?.code ?? '', en: r?.nameI18n.en ?? '', ur: r?.nameI18n.ur ?? '', why: r?.rationale ?? '', followed: r?.isActive ?? true });
+  const now = at(role);
+  const [was] = useState(now);
   const [companyId, setCompany] = useState(role?.companyId ?? me.defaultCompanyId ?? me.companies[0]?.id ?? '');
-  const [position, setPosition] = useState(role?.positionId ?? '');
-  const [code, setCode] = useState(role?.code ?? '');
-  const [en, setEn] = useState(role?.nameI18n.en ?? '');
-  const [ur, setUr] = useState(role?.nameI18n.ur ?? '');
-  const [why, setWhy] = useState(role?.rationale ?? '');
-  const [followed, setFollowed] = useState(role?.isActive ?? true);
+  const [position, setPosition] = useState(was.position);
+  const [code, setCode] = useState(was.code);
+  const [en, setEn] = useState(was.en);
+  const [ur, setUr] = useState(was.ur);
+  const [why, setWhy] = useState(was.why);
+  const [followed, setFollowed] = useState(was.followed);
   const positions = useQuery({ queryKey: ['hrm', 'talent', 'positions', companyId], enabled: companyId !== '', retry: false, queryFn: async () => (await positionsApi.list(companyId, null)).items });
-  const save = useMutation({
-    mutationFn: () => {
-      const body = { companyId, code: code.trim(), nameI18n: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, positionId: position, rationale: why.trim() || null, isActive: followed };
-      return role ? criticalRoles.update(role.id, { ...body, rowVersion: role.rowVersion }) : criticalRoles.create(body);
-    },
-    onSuccess: async () => { toast.success(t('tal.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
-    onError: (e) => { if (unclear(e)) void client.invalidateQueries({ queryKey: KEY }); },
-  });
+  const save = () => {
+    const nameUr = keepOr(was.ur, ur.trim(), now.ur);
+    const body = {
+      companyId, code: keepOr(was.code, code.trim(), now.code), nameI18n: { en: keepOr(was.en, en.trim(), now.en), ...(nameUr ? { ur: nameUr } : {}) }, positionId: keepOr(was.position, position, now.position),
+      rationale: keepOr(was.why, why.trim(), now.why) || null, isActive: keepOr(was.followed, followed, now.followed),
+    };
+    void answer.run<unknown>(() => (role ? criticalRoles.update(role.id, { ...body, rowVersion: role.rowVersion }) : criticalRoles.create(body)), async () => { toast.success(t('tal.saved')); onClose(); await reread(); });
+  };
+  const place = (id: string) => { const p = (positions.data ?? []).find((x) => x.id === id); return p ? `${p.positionCode} ${p.title}` : ''; };
+  const follows = (on: boolean) => t(on ? 'tal.sc.followed.yes' : 'tal.sc.followed.no');
   return (
-    <Dialog title={role ? t('tal.sc.changeOf', { role: role.code }) : t('tal.sc.role.add')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
-      actions={(close) => <>
-        <Button variant="quiet" onPress={close}>{t('tal.cancel')}</Button>
-        <Button variant="primary" isDisabled={!position || !code.trim() || !en.trim()} isPending={save.isPending} onPress={() => save.mutate()}>{t('tal.save')}</Button>
+    <Dialog title={role ? t('tal.sc.changeOf', { role: role.code }) : t('tal.sc.role.add')} isOpen onOpenChange={(open) => { if (!open && !answer.busy) onClose(); }}
+      actions={() => <>
+        <Button variant="quiet" isDisabled={answer.busy} onPress={onClose}>{t('tal.cancel')}</Button>
+        <Button variant="primary" isDisabled={!position || !code.trim() || !en.trim()} isPending={answer.busy} onPress={save}>{t('tal.save')}</Button>
       </>}>
       <div className="erp-tal-form">
-        {save.isError && <Banner tone="danger" title={unclear(save.error) ? t('tal.unsure') : refusal(save.error)}>{null}</Banner>}
+        {answer.problem && <Banner tone="danger" title={answer.problem}>{null}</Banner>}
+        {role && <Meanwhile values={[[t('tal.hc.line.position'), place(was.position), place(position), place(now.position)], [t('tal.sc.role.code'), was.code, code.trim(), now.code], [t('tal.sc.role.nameEn'), was.en, en.trim(), now.en],
+          [t('tal.sc.role.nameUr'), was.ur, ur.trim(), now.ur], [t('tal.sc.role.why'), was.why, why.trim(), now.why], [t('tal.sc.followed'), follows(was.followed), follows(followed), follows(now.followed)]]} />}
         {!role && me.companies.length > 1 && <SelectField label={t('tal.company')} value={companyId} onChange={(v) => { setCompany(v); setPosition(''); }} options={me.companies.map((c) => ({ id: c.id, label: nameOf(c.name, lang, c.code) }))} />}
         <SelectField label={t('tal.hc.line.position')} isRequired value={position || null} onChange={setPosition} options={(positions.data ?? []).map((p) => ({ id: p.id, label: `${p.positionCode} ${p.title}` }))} />
         <TextField label={t('tal.sc.role.code')} isRequired value={code} onChange={setCode} isCode />

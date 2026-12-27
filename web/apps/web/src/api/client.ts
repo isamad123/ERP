@@ -32,8 +32,15 @@ export class ApiProblem extends Error {
   }
 }
 
-/** Whether the answer to a change leaves open if it was done: none came, or the server broke off. It is never told as "not done" (R-2810). */
-export const unclear = (error: unknown): boolean => !(error instanceof ApiProblem) || error.status === 0 || error.status >= 500;
+/**
+ * Whether the answer to a change leaves open if it was done: none came, or the server broke off. It is never told as "not done" (R-2810). A refusal (any 4xx, or 503 of a server that says it is busy or in maintenance)
+ * is a clear "no" (R-3081), and a person who chose not to change production sent nothing (R-3088).
+ */
+export const unclear = (error: unknown): boolean => {
+  if (!(error instanceof ApiProblem)) return true;
+  if (error.key === 'env.confirm.cancelled') return false;
+  return error.status === 0 || (error.status >= 500 && !(error.status === 503 && error.key.startsWith('errors.')));
+};
 
 /** Whether a read that failed leaves nothing to show. A failed reload keeps what is on show, with whatever is being typed in it, unless the right to read it is gone. */
 export const lost = (query: { isError: boolean; data: unknown; error: unknown }): boolean =>
@@ -157,12 +164,16 @@ export async function requestJson<T>(method: string, path: string, options: Send
   return (await response.json()) as T;
 }
 
-/** The generated client uses the same path: header, token, busy retry and single refresh. */
+/** The generated client uses the same path: header, token, busy retry and single refresh. Its refusals are an ApiProblem like every other (R-3081); its own error type never reaches a page. */
 export function configureGeneratedClient(): void {
-  configureApi('', (input, init) => send(init.method ?? 'GET', input, {
-    body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
-    ...(init.signal ? { signal: init.signal } : {}),
-  }));
+  configureApi('', async (input, init) => {
+    const response = await send(init.method ?? 'GET', input, {
+      body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+      ...(init.signal ? { signal: init.signal } : {}),
+    });
+    if (!response.ok) throw await problemOf(response);
+    return response;
+  });
 }
 
 /**

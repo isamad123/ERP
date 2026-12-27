@@ -25,8 +25,9 @@ async function all<T>(path: string, signal?: AbortSignal): Promise<T[]> {
 export type { FiscalCalendar, FiscalPeriod, RetentionRule, RetentionRuleWrite };
 export type PeriodStatus = FiscalPeriod['status'];
 export type Ownership = Omit<CompanyRelationship, 'ownershipPercent'> & { ownershipPercent: string };
-export interface DueFile { fileId: string; ownerType: string; ownerId: string; fileName: string; documentType: string; dueOn: string }
-export interface HeldFile { fileId: string; ownerType: string; ownerId: string; fileName: string; documentType: string | null; reason: string }
+export interface AnyFile { fileId: string; ownerType: string; ownerId: string; fileName: string; documentType: string | null }
+export interface DueFile extends AnyFile { dueOn: string }
+export interface HeldFile extends AnyFile { reason: string }
 
 const files = '/api/doc/attachments';
 export const companyApi = {
@@ -42,6 +43,8 @@ export const companyApi = {
 
   due: (signal?: AbortSignal) => requestJson<DueFile[]>('GET', `${files}/retention-review`, { signal }),
   held: (signal?: AbortSignal) => requestJson<HeldFile[]>('GET', `${files}/legal-holds`, { signal }),
+  /** Files by a part of their name that the person may read and that nobody holds; `more` when there are others beyond the newest. */
+  find: (name: string, signal?: AbortSignal) => requestJson<{ files: AnyFile[]; more: boolean }>('GET', `${files}/holdable?name=${enc(name)}`, { signal }),
   hold: (fileId: string, hold: boolean, reason: string | null) => requestJson<unknown>('PUT', `${files}/${enc(fileId)}/legal-hold`, { body: { hold, reason } }),
   /** The file itself, for whoever may read its record; the server refuses everybody else. */
   content: async (fileId: string): Promise<Blob> => {

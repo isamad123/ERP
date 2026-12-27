@@ -8,6 +8,7 @@ import { formatDecimal, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { companyApi, type Ownership } from '../../api/company';
 import { companyName, useShell } from '../../shell/context';
 import { useFormats } from '../admin/ops-parts';
+import { keepOr, Meanwhile } from '../../app/answer';
 import { Day, isDay, Loaded, SaveDialog, Table } from './company-parts';
 
 const KEY = ['org', 'ownership'];
@@ -27,17 +28,20 @@ export default function OwnershipScreen() {
   const f = useFormats();
   const nameOf = useCompanyName();
   useDocumentTitle(t('co.own.title'));
-  const [open, setOpen] = useState<Ownership | 'new' | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const list = useQuery({ queryKey: KEY, queryFn: ({ signal }) => companyApi.ownership(signal), refetchOnMount: 'always' });
   // The server asks the right for both companies of a link.
   const manage = (id: string) => writable && can('org.company_relationships.manage', id);
   const mine = me.companies.filter((c) => manage(c.id));
+  // The server names a link only to whoever may see the owner: for somebody without the right for all companies an empty list is not "none" (R-3092).
+  const seesAll = me.permissions.some((p) => p.code === 'org.company_relationships.read' && p.companies === null);
+  const link = list.data?.find((o) => o.id === open);
   const stateOf = (o: Ownership) => (o.validFrom > today ? 'coming' : o.validTo !== null && o.validTo <= today ? 'ended' : 'now');
   return (
     <div className="erp-page erp-stack">
       <PageHeader title={t('co.own.title')} description={t('co.own.description')} actions={mine.length > 1 ? <Button variant="primary" onPress={() => setOpen('new')}>{t('co.own.new')}</Button> : undefined} />
-      <Loaded query={list}>{(rows) => (rows.length === 0 ? <EmptyState title={t('co.own.none')}>{t(me.companies.length > 1 ? 'co.own.none.body' : 'co.own.one')}</EmptyState> : (
+      <Loaded query={list}>{(rows) => (rows.length === 0 ? <EmptyState title={t(seesAll ? 'co.own.none' : 'co.own.noneSeen')}>{mine.length > 1 ? t('co.own.none.body') : seesAll && me.companies.length === 1 ? t('co.own.one') : null}</EmptyState> : (
         <Table label={t('co.own.title')} heads={[t('co.own.owner'), t('co.own.owned'), t('co.own.percent'), t('co.from'), t('co.own.until'), t('co.state'), t('co.actions')]}>
           {[...rows].sort((a, b) => nameOf(a.parentCompanyId).localeCompare(nameOf(b.parentCompanyId)) || a.validFrom.localeCompare(b.validFrom)).map((o) => {
             const state = stateOf(o);
@@ -46,13 +50,13 @@ export default function OwnershipScreen() {
                 <th scope="row"><bdi>{nameOf(o.parentCompanyId)}</bdi></th><td><bdi>{nameOf(o.subsidiaryCompanyId)}</bdi></td>
                 <td>{isolate(`${formatDecimal(o.ownershipPercent.includes('.') ? o.ownershipPercent.replace(/\.?0+$/, '') : o.ownershipPercent, numbers)}%`)}</td><td>{f.day(o.validFrom)}</td><td>{o.validTo ? f.day(o.validTo) : ''}</td>
                 <td><StatusChip status={state === 'now' ? 'active' : state === 'coming' ? 'draft' : 'inactive'} label={t(`co.own.state.${state}`)} /></td>
-                <td>{manage(o.parentCompanyId) && manage(o.subsidiaryCompanyId) && <Button variant="secondary" aria-label={t('co.own.change.aria', { owner: nameOf(o.parentCompanyId), owned: nameOf(o.subsidiaryCompanyId) })} onPress={() => setOpen(o)}>{t('co.change')}</Button>}</td>
+                <td>{manage(o.parentCompanyId) && manage(o.subsidiaryCompanyId) && <Button variant="secondary" aria-label={t('co.own.change.aria', { owner: nameOf(o.parentCompanyId), owned: nameOf(o.subsidiaryCompanyId) })} onPress={() => setOpen(o.id)}>{t('co.change')}</Button>}</td>
               </tr>
             );
           })}
         </Table>
       ))}</Loaded>
-      {open && <LinkDialog link={open === 'new' ? null : open} companies={mine.map((c) => ({ id: c.id, label: nameOf(c.id), detail: c.code }))} onClose={() => setOpen(null)} />}
+      {(open === 'new' || link) && <LinkDialog link={link ?? null} companies={mine.map((c) => ({ id: c.id, label: nameOf(c.id), detail: c.code }))} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -61,19 +65,21 @@ export default function OwnershipScreen() {
 function LinkDialog({ link, companies, onClose }: { link: Ownership | null; companies: { id: string; label: string; detail: string }[]; onClose: () => void }) {
   const { t } = useText();
   const nameOf = useCompanyName();
+  const [was] = useState({ percent: link?.ownershipPercent ?? '', until: link?.validTo ?? '' });
   const [owner, setOwner] = useState<string | null>(null);
   const [owned, setOwned] = useState<string | null>(null);
-  const [percent, setPercent] = useState(link?.ownershipPercent ?? '');
+  const [percent, setPercent] = useState(was.percent);
   const [from, setFrom] = useState(link?.validFrom ?? '');
-  const [until, setUntil] = useState(link?.validTo ?? '');
+  const [until, setUntil] = useState(was.until);
   const [tried, setTried] = useState(false);
   const good = PERCENT.test(percent.trim());
-  const emptied = !!link?.validTo && until === '';
+  const emptied = was.until !== '' && until === '';
   return (
-    <SaveDialog title={link ? t('co.own.change.aria', { owner: nameOf(link.parentCompanyId), owned: nameOf(link.subsidiaryCompanyId) }) : t('co.own.new')} action={t('co.save')} done={t('co.saved')} reload={KEY} onClose={onClose}
+    <SaveDialog title={link ? t('co.own.change.aria', { owner: nameOf(link.parentCompanyId), owned: nameOf(link.subsidiaryCompanyId) }) : t('co.own.new')} action={t('co.save')} done={t('co.saved')} reload={[KEY]} onClose={onClose}
       ready={() => { setTried(true); return good && isDay(from) && (until === '' ? !emptied : isDay(until)) && (link !== null || (owner !== null && owned !== null)); }}
-      send={() => (link ? companyApi.changeOwnership(link.id, { ownershipPercent: percent.trim(), validTo: until || null, rowVersion: link.rowVersion })
+      send={() => (link ? companyApi.changeOwnership(link.id, { ownershipPercent: keepOr(was.percent, percent.trim(), link.ownershipPercent), validTo: keepOr(was.until, until, link.validTo ?? '') || null, rowVersion: link.rowVersion })
         : companyApi.addOwnership({ parentCompanyId: owner ?? '', subsidiaryCompanyId: owned ?? '', ownershipPercent: percent.trim(), validFrom: from, validTo: until || null }))}>
+      {link && <Meanwhile values={[[t('co.own.percent'), was.percent, percent.trim(), link.ownershipPercent], [t('co.own.until'), was.until, until, link.validTo ?? '']]} />}
       {!link && <>
         <SelectField label={t('co.own.owner')} isRequired options={companies} value={owner} onChange={setOwner} error={tried && owner === null ? t('co.need') : null} />
         <SelectField label={t('co.own.owned')} isRequired options={companies} value={owned} onChange={setOwned} error={tried && owned === null ? t('co.need') : null} />

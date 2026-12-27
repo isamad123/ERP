@@ -1,5 +1,6 @@
 // Pure helpers of the salary pages (slice S1.86): how a typed amount becomes exact decimal text, which value a component's calculation method takes, and the bodies sent to the server. Nothing here
 // decides whether a salary is right: the server checks every rule (R-2411).
+import { currencyDecimals, formatDecimal, formatMoney, isolate, type NumberPreferences } from '@erp/i18n';
 import type { Method, SalaryRow, StructureLine, VersionRow } from '../../api/salary';
 
 /** Digits of the person's keyboard (Urdu or Arabic) as Western digits. */
@@ -20,6 +21,14 @@ export function decimalText(typed: string): string | null {
 export function wholeNumber(typed: string, least = 1): number | null {
   const text = western(typed).trim();
   return /^\d{1,9}$/.test(text) && Number(text) >= least ? Number(text) : null;
+}
+
+/** An amount with every digit that is kept: 1,250.5075 is not 1,250.51 (review S1.86 L3, R-3091). */
+export function exactMoney(value: string, currency: string, lang: 'en' | 'ur', numbers: NumberPreferences): string {
+  const digits = (value.includes('.') ? value.replace(/0+$/, '').split('.')[1] ?? '' : '').length;
+  if (digits <= currencyDecimals(currency)) return formatMoney(value, currency, lang, numbers);
+  const text = formatDecimal(value.replace(/0+$/, ''), numbers);
+  return isolate(lang === 'ur' ? `${text} ${currency}` : `${currency} ${text}`);
 }
 
 /** Whether a day is complete: while a year is being typed the field gives the years 2, 20 and 202 first (review M5). */

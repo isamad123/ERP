@@ -228,6 +228,10 @@ internal sealed class BandService(
                          where ids.Contains(c.EmploymentId) && c.ValidFrom <= day && (c.ValidTo == null || c.ValidTo > day) && l.ComponentId == basisComponentId
                          select new { c.EmploymentId, c.CurrencyCode, l.Amount }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var bands = await db.Set<SalaryBand>().AsNoTracking().Where(b => b.CompanyId == companyId && b.ValidFrom <= day && (b.ValidTo == null || b.ValidTo > day)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // R-3093: the range by its own field rules, as in the list of bands; either ratio gives the range away, so they go with it.
+        var plan = await fields.PlanAsync(SalaryBandAccess.Fields, SalaryBandAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var access = await plan.ResolveAsync(bands, Source, cancellationToken).ConfigureAwait(false);
+        var shown = bands.Where((_, i) => access[i].Shows("minimum") && access[i].Shows("midpoint") && access[i].Shows("maximum")).Select(b => b.Id).ToHashSet();
 
         var rows = new List<Dictionary<string, object?>>();
         foreach (var p in people)
@@ -249,11 +253,14 @@ internal sealed class BandService(
                 row["status"] = BandRules.Position(salary, band.Minimum, band.Maximum);
                 row["currencyCode"] = line.CurrencyCode;
                 row["salary"] = salary;
-                row["minimum"] = band.Minimum;
-                row["midpoint"] = band.Midpoint;
-                row["maximum"] = band.Maximum;
-                row["compaRatio"] = BandRules.CompaRatio(salary, band.Midpoint);
-                row["rangePenetration"] = BandRules.RangePenetration(salary, band.Minimum, band.Maximum);
+                if (shown.Contains(band.Id))
+                {
+                    row["minimum"] = band.Minimum;
+                    row["midpoint"] = band.Midpoint;
+                    row["maximum"] = band.Maximum;
+                    row["compaRatio"] = BandRules.CompaRatio(salary, band.Midpoint);
+                    row["rangePenetration"] = BandRules.RangePenetration(salary, band.Minimum, band.Maximum);
+                }
             }
 
             rows.Add(row);

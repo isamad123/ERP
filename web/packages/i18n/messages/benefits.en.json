@@ -138,8 +138,8 @@
  "ben.edit.kept": "This cannot be emptied; enter the new value.",
  "ben.edit.covered": "Who is covered besides the employee",
  "ben.edit.noFamily": "No dependant is recorded in the employee's family records.",
- "ben.edit.familyHidden": "You do not have access to the employee's family records, so nobody can be added here.",
+ "ben.edit.familyUnread": "The family records could not be read just now. Try again.",
+  "ben.edit.familyHidden": "You do not have access to the employee's family records, so nobody can be added here.",
  "ben.edit.unnamed": "A dependant",
-  "ben.unsure": "The server gave no clear answer, so it is not known whether this was done. Look at what the page shows now before you try again.",
   "ben.need.number": "Enter a number, for example 50,000 or 12.5."
 }

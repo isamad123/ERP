@@ -101,6 +101,7 @@ public sealed class DocumentProbe(IsolationFixture fx, WebApplication app)
             "GET /api/doc/attachments/" or "GET /api/doc/attachments" => new Plan($"/api/doc/attachments?ownerType={Task}&ownerId={m.Task}", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),
             "GET /api/doc/attachments/retention-review" => new Plan("/api/doc/attachments/retention-review", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
             "GET /api/doc/attachments/legal-holds" => new Plan("/api/doc/attachments/legal-holds", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
+            "GET /api/doc/attachments/holdable" => new Plan("/api/doc/attachments/holdable?name=probe", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
             "GET /api/doc/attachments/{id:guid}" => new Plan($"/api/doc/attachments/{m.V2}", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),
             "GET /api/doc/attachments/{id:guid}/versions" => new Plan($"/api/doc/attachments/{m.V2}/versions", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),
             "GET /api/doc/attachments/{id:guid}/content" => new Plan($"/api/doc/attachments/{m.V2}/content", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),

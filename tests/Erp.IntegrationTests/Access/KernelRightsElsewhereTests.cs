@@ -122,6 +122,7 @@ public sealed class KernelRightsElsewhereTests(TenancyFixture fx) : IAsyncLifeti
     [InlineData("hrm.tax_declarations/0197a000-0000-7000-8000-000000000001/0197a000-0000-7000-8000-000000000002")]
     [InlineData("hrm.tasks/0197a000-0000-7000-8000-000000000001/submission/1")]
     [InlineData("Signed document")]
+    [InlineData("audit archive (FR-KRN-AUD-05)")]
     public async Task R2947_FR_KRN_DOC_04_a_hold_the_product_set_for_a_record_is_never_named_in_the_list_of_holds(string reason)
     {
         await GiveBothAsync("doc.files.legal_hold");
@@ -130,6 +131,55 @@ public sealed class KernelRightsElsewhereTests(TenancyFixture fx) : IAsyncLifeti
         var list = (await _h.GetAsync(_here, "/api/doc/attachments/legal-holds", Ct)).Body;
         Assert.DoesNotContain(file.ToString(), list, StringComparison.Ordinal);
         Assert.Contains(byHand.ToString(), list, StringComparison.Ordinal);
+
+        // R-3094: nobody replaces or releases it by hand; a hold a person set is replaced and released as before.
+        foreach (var body in new object[] { new { hold = true, reason = "mine now" }, new { hold = false } })
+        {
+            var refused = await _h.PutAsync(_here, $"/api/doc/attachments/{file}/legal-hold", body, Ct);
+            Assert.True(refused.Status == HttpStatusCode.Conflict && refused.Body.Contains("errors.document.held_by_product", StringComparison.Ordinal), $"{refused.Status} {refused.Body}");
+            Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, $"/api/doc/attachments/{byHand}/legal-hold", body, Ct)).Status);
+        }
+
+        Assert.Equal(reason, await _h.ScalarAsync<string>("select legal_hold_reason from doc.files where id = $1 and legal_hold", Ct, file));
+    }
+
+    [Theory]
+    [InlineData("legal.dept: letter of the court")]
+    [InlineData("Signed document")]
+    [InlineData("audit archive (FR-KRN-AUD-05)")]
+    public async Task R3089_FR_KRN_DOC_04_a_reason_a_person_typed_is_never_taken_for_one_of_the_product(string reason)
+    {
+        await GiveBothAsync("doc.files.legal_hold");
+        var file = await RowAsync("doc.files", _company, new() { ["document_type"] = null, ["status"] = "clean", ["legal_hold"] = false, ["legal_hold_reason"] = null, ["retention_until"] = null, ["archived_at"] = null });
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, $"/api/doc/attachments/{file}/legal-hold", new { hold = true, reason }, Ct)).Status);
+        var listed = (await _h.GetAsync(_here, "/api/doc/attachments/legal-holds", Ct)).Json.EnumerateArray().Single(x => x.GetProperty("fileId").GetGuid() == file);
+        Assert.Equal($"\"{reason}\"", listed.GetProperty("reason").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, $"/api/doc/attachments/{file}/legal-hold", new { hold = false }, Ct)).Status);
+        Assert.False(await _h.ScalarAsync<bool>("select legal_hold from doc.files where id = $1", Ct, file));
+    }
+
+    [Theory]
+    [InlineData("hrm.cases")]
+    [InlineData("hrm.case_notes")]
+    [InlineData("hrm.case_exports")]
+    public async Task R3094_FR_KRN_DOC_04_a_file_of_a_confidential_record_is_on_no_list_and_is_held_by_its_module_only(string owner)
+    {
+        await GiveBothAsync("doc.files.legal_hold", "doc.files.retention_review");
+        var type = "t" + Guid.NewGuid().ToString("N")[..10];
+        await RowAsync("doc.retention_rules", _company, new() { ["document_type"] = type, ["keep_months"] = 1, ["legal_minimum_months"] = null, ["action_after"] = "review" });
+        Task<Guid> FileAsync(string ownerType, string? reason) => RowAsync("doc.files", _company, new()
+        {
+            ["owner_type"] = ownerType, ["file_name"] = type + ".pdf", ["document_type"] = type, ["status"] = "clean", ["legal_hold"] = reason is not null, ["legal_hold_reason"] = reason, ["retention_until"] = new DateOnly(2020, 1, 1),
+            ["created_at"] = _h.Clock.UtcNow.AddYears(-5), ["archived_at"] = null,
+        });
+        var (free, held, other) = (await FileAsync(owner, null), await FileAsync(owner, "The court asked for it"), await FileAsync("test.records", null));
+        var due = (await _h.GetAsync(_here, "/api/doc/attachments/retention-review", Ct)).Body;
+        Assert.Contains(other.ToString(), due, StringComparison.Ordinal);
+        Assert.DoesNotContain(free.ToString(), due, StringComparison.Ordinal);
+        Assert.DoesNotContain(held.ToString(), (await _h.GetAsync(_here, "/api/doc/attachments/legal-holds", Ct)).Body, StringComparison.Ordinal);
+        Assert.Empty((await _h.GetAsync(_here, $"/api/doc/attachments/holdable?name={type}", Ct)).Json.GetProperty("files").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PutAsync(_here, $"/api/doc/attachments/{free}/legal-hold", new { hold = true, reason = "a dispute" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PutAsync(_here, $"/api/doc/attachments/{held}/legal-hold", new { hold = false }, Ct)).Status);
     }
 
     [Fact]

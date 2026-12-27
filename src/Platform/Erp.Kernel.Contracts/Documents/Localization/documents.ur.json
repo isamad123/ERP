@@ -8,6 +8,7 @@
   "errors.document.not_ready": "فائل ابھی دستیاب نہیں۔ وہ وائرس کی جانچ کی منتظر ہے یا روک دی گئی ہے۔",
   "errors.document.storage_full": "لائسنس کی اسٹوریج کی حد پوری ہو گئی ہے۔",
   "errors.document.legal_hold": "فائل قانونی روک کے تحت ہے۔",
+  "errors.document.held_by_product": "یہ فائل سسٹم نے روکی ہوئی ہے کیونکہ ایک مکمل ریکارڈ اس پر منحصر ہے۔ یہ روک ہاتھ سے نہ بدلی جا سکتی ہے نہ ختم کی جا سکتی ہے۔",
   "permissions.doc.files.legal_hold": "فائلوں کو قانونی روک میں رکھیں یا چھوڑیں",
   "permissions.doc.files.retention_review": "جائزے کی منتظر فائلیں دیکھیں",
   "errors.template.invalid": "سانچہ درست نہیں۔",
