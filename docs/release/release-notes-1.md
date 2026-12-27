@@ -33,14 +33,14 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - No iPhone app, no Arabic, no SMS or WhatsApp, no sign-in through the company's own identity provider, no direct link to banks or tax offices.
 - Pay in another currency cannot be calculated when it counts for tax or contributions (the person is stopped, never guessed).
 - Wrong sign-ins are limited per account and per network address (60 a minute, R-1801). While somebody behind an address goes on failing on purpose, a **new** phone or browser there has to wait; one the person has used before gets in (R-2321).
-- For a customer with several companies: somebody who sees all companies in one role and may act for one company in another role can still act on records of the other companies, for example check their pay run (R-2296). Approvals are closed already (R-2288); the rest follows as S1.84c. With one company, or the same roles for every company, this does not happen.
+- **Several companies: give a person the same roles for every company they work for**, until S1.84c is in (R-2296). Roles that differ from company to company are not kept apart everywhere yet; approvals are (R-2288). With one company there is nothing to do.
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
 - The phone app checks the server's certificate as Android does, against the authorities Android trusts. It cannot be tied to one certificate ("pinning"); the product owner accepted this for Release 1 (R-2313).
 - **An old part inside the phone app** (R-1804): one library the app brings in is no longer maintained. Its published warnings are about functions the app does not use, and there is no newer version to take yet. The other old parts are raised.
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-26
-**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); a page that shows each month whether payroll's totals agree (today only inside the test simulation, no slice yet: R-2370); rights that count only in the company they were given for (S1.84c); the security review and test brief (#420); the load test on the final code.
+**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); a page that shows each month whether payroll's totals agree (today only inside the test simulation, no slice yet: R-2370); the rest of the rights per company (S1.84c); the security review and test brief (#420); the load test on the final code.
 
 ## Changes to what the shipped roles see (S1.84a)
 Files attached to a record now follow the same field rules as the record. Four roles that hide or mask personal details no longer open such files, and a few copies of the same details are closed too.

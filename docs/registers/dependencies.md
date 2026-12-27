@@ -129,5 +129,5 @@ S1.76b (2026-12-26, CR-191 part b, R-1804, R-2310): no dependency added; three A
   (`nativeSources` in `mobile/native-dependencies.json`; Gradle does not list its carrier, so the build file that names it is checked). Any advisory fails the build unless `acceptedAdvisories` names it with a reason, a register number and a last day. When a library moves, update its `nativeSources` entry.
 - **Raised to a version without a known vulnerability** (`mobile/apps/app/plugins/fixed-libraries.js`, a lowest version, never a downgrade; all Apache-2.0 as before): `commons-io` 2.6 → 2.14.0
   (CVE-2024-47554, CVE-2021-29425), `com.google.code.gson:gson` 2.8.6 → 2.8.9 (CVE-2022-25647), `com.google.guava:guava` 33.3.1-android → 33.7.2-android (CVE-2026-102554). Remove a line once the library that brings it asks for a newer version.
-- **Accepted now:** six advisories of OpenSSL 3.3.2 (`io.github.ronickg:openssl`, used by SQLCipher only), none reachable, until 2027-03-31 (R-1804).
+- **Accepted now:** one point, low, until 2027-03-31 (R-1804).
 - **Packages that may never enter the lockfile:** `DENIED_PACKAGES` in `mobile/scripts/security.mjs` (plain storage, code from the network, crash reporting and analytics, web views, location libraries).
