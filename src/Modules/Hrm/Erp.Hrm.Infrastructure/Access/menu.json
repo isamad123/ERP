@@ -59,6 +59,7 @@
     {"id": "shifts", "path": "/time/shifts/*", "labelKey": "nav.shifts", "icon": "Timer", "group": "time", "permission": "hrm.shifts.read", "feature": "hrm.core", "tables": ["hrm.shifts"]},
     {"id": "rosters", "path": "/time/rosters/*", "labelKey": "nav.rosters", "icon": "LayoutGrid", "group": "time", "permission": "hrm.rosters.read", "feature": "hrm.core", "tables": ["hrm.rosters"]},
     {"id": "optional-holidays", "path": "/time/optional-holidays", "labelKey": "nav.optionalHolidays", "icon": "SunMoon", "group": "time", "permission": "hrm.holidays.read", "feature": "hrm.core"},
+    {"id": "timesheets", "path": "/timesheets/*", "labelKey": "nav.timesheets", "icon": "Timer", "group": "time", "permission": "hrm.timesheets.read", "orPermissions": ["hrm.timesheet_reports.read", "hrm.timesheet_projects.read"], "feature": "hrm.core", "setting": "hrm.att.timesheets_enabled"},
     {"id": "leave", "path": "/time/leave/*", "labelKey": "nav.leave", "icon": "CalendarDays", "group": "time", "permission": "hrm.leave_requests.read", "feature": "hrm.core"},
     {"id": "leave-team", "path": "/time/leave-team", "labelKey": "nav.leaveTeam", "icon": "UsersRound", "group": "time", "permission": "hrm.leave_requests.read", "feature": "hrm.core"},
     {"id": "leave-types", "path": "/time/leave-admin/types", "labelKey": "nav.leaveTypes", "icon": "ListChecks", "group": "time", "permission": "hrm.leave_types.update", "feature": "hrm.core"},
