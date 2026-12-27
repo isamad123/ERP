@@ -30,7 +30,9 @@ public sealed record AuditPage<T>(IReadOnlyList<T> Items, string? Next);
 
 public sealed record AccessLogQuery(Guid? UserId, string? EntityType, Guid? EntityId, DateTimeOffset? From, DateTimeOffset? To, string? Cursor, int Limit);
 
-public sealed record AccessLogItem(Guid Id, DateTimeOffset OccurredAt, Guid ActorUserId, string EntityType, Guid? EntityId, IReadOnlyList<string> Fields, string Action, int? RowCount, Guid? CorrelationId);
+/// <summary>One look at sensitive fields. <see cref="ActorName"/> (slice S1.98, R-2961): the display name of the person who looked, null for the system or a person who no longer exists.</summary>
+public sealed record AccessLogItem(Guid Id, DateTimeOffset OccurredAt, Guid ActorUserId, string EntityType, Guid? EntityId, IReadOnlyList<string> Fields, string Action, int? RowCount, Guid? CorrelationId,
+    string? ActorName = null);
 
 public sealed record SecurityEventQuery(string? EventType, string? Severity, string? Actor, string? Subject, DateTimeOffset? From, DateTimeOffset? To, string? Cursor, int Limit);
 

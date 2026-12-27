@@ -160,7 +160,9 @@ public sealed class AuditQueryService(
         }
 
         var rows = await q.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var page = rows.Take(limit).Select(e => new AccessLogItem(e.Id, e.OccurredAt, e.ActorUserId, e.EntityType, e.EntityId, e.Fields, e.Action, e.RowCount, e.CorrelationId)).ToList();
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var names = await ActorNamesAsync(connection, rows.Select(r => (Guid?)r.ActorUserId), cancellationToken).ConfigureAwait(false);
+        var page = rows.Take(limit).Select(e => new AccessLogItem(e.Id, e.OccurredAt, e.ActorUserId, e.EntityType, e.EntityId, e.Fields, e.Action, e.RowCount, e.CorrelationId, names.GetValueOrDefault(e.ActorUserId))).ToList();
         return new AuditPage<AccessLogItem>(page, rows.Count > limit ? Cursor(page[^1].OccurredAt, page[^1].Id) : null);
     }
 
@@ -308,7 +310,7 @@ public sealed class AuditQueryService(
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var reader = new AuditValueReader(connection, key);
         var maps = new Dictionary<(string, Guid?), FieldAccessMap?>();
-        var actorNames = await ActorNamesAsync(connection, rows, cancellationToken).ConfigureAwait(false);
+        var actorNames = await ActorNamesAsync(connection, rows.Select(r => r.ActorUserId), cancellationToken).ConfigureAwait(false);
         var withheld = new Dictionary<string, IReadOnlySet<Guid>>(StringComparer.Ordinal);
         foreach (var type in rows.Select(r => r.EntityType).Distinct(StringComparer.Ordinal))
         {
@@ -414,10 +416,10 @@ public sealed class AuditQueryService(
         return refused;
     }
 
-    /// <summary>Display names of the people who made the changes (S1.12c: "who" in the record-history panel).</summary>
-    private static async Task<Dictionary<Guid, string>> ActorNamesAsync(NpgsqlConnection connection, List<ChangeLog> rows, CancellationToken cancellationToken)
+    /// <summary>Display names of the people who made the changes (S1.12c: "who" in the record-history panel) or looked (S1.98).</summary>
+    private static async Task<Dictionary<Guid, string>> ActorNamesAsync(NpgsqlConnection connection, IEnumerable<Guid?> actors, CancellationToken cancellationToken)
     {
-        var ids = rows.Where(r => r.ActorUserId is not null).Select(r => r.ActorUserId!.Value).Distinct().ToArray();
+        var ids = actors.OfType<Guid>().Distinct().ToArray();
         var names = new Dictionary<Guid, string>();
         if (ids.Length == 0)
         {

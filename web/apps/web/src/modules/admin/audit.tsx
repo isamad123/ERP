@@ -1,7 +1,7 @@
 // The audit search screen (slice S1.13b Build item 11; FR-KRN-AUD-04, ruling Q9): one plain search over the change log
 // (person, table, record, dates, action, source) and the security events, with the existing audit export. Values the viewer
-// may not see arrive hidden from the server. There is no chain verification button here (operator command, S1.07).
-import { useMemo, useState, type FormEvent } from 'react';
+// may not see arrive hidden from the server. Who looked at protected values and the check that the history is complete are tabs of their own (S1.98).
+import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
@@ -17,6 +17,8 @@ import { PersonPicker, useProblemText } from './users-parts';
 import './reports-messages';
 import './users.css';
 
+const LooksTab = lazy(() => import('./security-audit').then((m) => ({ default: m.LooksTab })));
+const CompleteTab = lazy(() => import('./security-audit').then((m) => ({ default: m.CompleteTab })));
 const exportApi: EngineApi = { send: sendText };
 export const AUDIT_PATH = '/admin/audit';
 const PAGE = 50;
@@ -28,12 +30,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function AuditScreen() {
   const { t } = useText();
   const { can } = useShell();
-  const [tab, setTab] = useState(can('aud.changes.view') ? 'changes' : 'events');
+  const [search] = useSearchParams();
+  const [chosen, setTab] = useState(search.get('tab'));
   useDocumentTitle(t('audit.title'));
-  const tabs = [
-    ...(can('aud.changes.view') ? [{ id: 'changes', title: t('audit.tab.changes'), content: tab === 'changes' ? <Changes /> : null }] : []),
-    ...(can('aud.security_events.view') ? [{ id: 'events', title: t('audit.tab.events'), content: tab === 'events' ? <Events /> : null }] : []),
-  ];
+  const all = [
+    { id: 'changes', may: 'aud.changes.view', title: t('audit.tab.changes'), show: () => <Changes /> },
+    { id: 'events', may: 'aud.security_events.view', title: t('audit.tab.events'), show: () => <Events /> },
+    { id: 'looks', may: 'aud.access_log.view', title: t('audit.tab.looks'), show: () => <LooksTab /> },
+    { id: 'complete', may: 'aud.verify', title: t('audit.tab.complete'), show: () => <CompleteTab /> },
+  ].filter((x) => can(x.may));
+  const tab = all.find((x) => x.id === chosen)?.id ?? all[0]?.id ?? '';
+  const tabs = all.map((x) => ({ id: x.id, title: x.title, content: tab === x.id ? <Suspense fallback={<Skeleton lines={6} />}>{x.show()}</Suspense> : null }));
   return (
     <div className="erp-page">
       <PageHeader title={t('audit.title')} description={t('audit.description')} />

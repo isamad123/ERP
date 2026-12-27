@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Banner, Button, SelectField, TextField, useToast } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
+import { saveFile } from '../../api/exports';
 import { posTools } from '../../api/postools';
 import { registerProfileTab, type ProfileContext } from './profile-tabs';
 import './positions-tools-messages';
@@ -22,6 +23,8 @@ function CardPanel({ employmentId }: ProfileContext) {
     onSuccess: (data) => { setProblem(null); toast.success(t('ptl.done')); const id = (data as { id?: string } | null)?.id; if (id) setCardId(id); },
     onError: (e) => setProblem(e instanceof ApiProblem ? t('ptl.refused', { reason: server(e.errors[0] ?? e.key) ?? '' }) : t('ptl.loadError')),
   });
+  // S1.98 (R-2967): fetched with the person's session; a plain link carries none, so the server refused it.
+  const file = useMutation({ mutationFn: (id: string) => saveFile(`/api/hrm/id-cards/${id}/file`), onError: (e) => setProblem(e instanceof ApiProblem ? t('ptl.refused', { reason: server(e.key) ?? '' }) : t('ptl.loadError')) });
   const languages = [{ id: 'en', label: 'English' }, { id: 'ur', label: 'اردو' }];
   const statuses = ['lost', 'revoked', 'expired'].map((s) => ({ id: s, label: t(`ptl.card.status.${s}` as 'ptl.card.status.lost') }));
   return (
@@ -36,7 +39,7 @@ function CardPanel({ employmentId }: ProfileContext) {
           <Button variant="secondary" isDisabled={!reason} onPress={() => act.mutate(() => posTools.replaceCard(cardId, language, reason))}>{t('ptl.card.replace')}</Button>
           <SelectField label={t('ptl.card.endStatus')} options={statuses} value={status} onChange={setStatus} />
           <Button variant="quiet" isDisabled={!reason} onPress={() => act.mutate(() => posTools.endCard(cardId, status, reason))}>{t('ptl.card.end')}</Button>
-          <a href={`/api/hrm/id-cards/${cardId}/file`} target="_blank" rel="noreferrer">{t('ptl.card.file')}</a>
+          <Button variant="quiet" isPending={file.isPending} onPress={() => file.mutate(cardId)}>{t('ptl.card.file')}</Button>
         </>
       ) : <p>{t('ptl.card.none')}</p>}
       <h3>{t('ptl.main.title')}</h3>
