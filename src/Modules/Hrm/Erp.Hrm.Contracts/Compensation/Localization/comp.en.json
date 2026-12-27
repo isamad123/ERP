@@ -96,7 +96,7 @@
  "errors.hrm.fund.approver_cannot_see_amounts": "You need access to salary data to decide on a fund request.",
  "errors.hrm.fund.reopen_withdrawn": "The run cannot be reopened: its provident fund contributions have been used already.",
  "errors.hrm.fund.moved_away": "The provident fund of these people went along to another company, so nothing can be entered into it or taken back from it here. For a payroll run: leave them out, or end their fund registration here, and calculate again.",
- "errors.hrm.fund.currency_differs": "The provident fund account of these people is kept in another currency than this payroll pays in. Amounts are never converted: correct the account or the pay group, and calculate again.",
+ "errors.hrm.fund.currency_differs": "The provident fund account of these people is kept in another currency than this payroll pays in. Amounts are never converted, and an account keeps its currency: correct the pay group if it is the wrong one, or end the registration of these people for this fund, and calculate again.",
  "errors.hrm.fund.run_not_locked": "The pay run is not locked.",
  "errors.hrm.liability.period_unknown": "The pay period does not exist.",
  "errors.hrm.liability.run_not_locked": "The regular pay run of this period is not locked yet.",

@@ -96,6 +96,9 @@ public static class BulkUpdateRules
     public const string NotClearable = "errors.hrm.bulk.not_clearable";
     public const string BadKind = "errors.hrm.bulk.bad_kind";
     public const string RollbackWaiting = "errors.hrm.bulk.rollback_waiting";
+
+    /// <summary>A way back is run from the day that was approved, never from another one sent with the call (S1.92, R-2635).</summary>
+    public const string RollbackDayFixed = "errors.hrm.bulk.rollback_day_fixed";
     public const string TooMany = "errors.hrm.bulk.too_many";
     public const string NoneSelected = "errors.hrm.bulk.none_selected";
     public const string BadSelection = "errors.hrm.bulk.bad_selection";

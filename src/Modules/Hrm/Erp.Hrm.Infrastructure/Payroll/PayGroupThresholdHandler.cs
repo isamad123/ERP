@@ -59,7 +59,7 @@ internal sealed class PayGroupThresholdHandler(IServiceProvider services, IDataS
 
         // The second person decides on an amount, so they must be able to see it (GHR-06).
         var map = await fields.ForAsync(PayGroupAccess.Fields, "read", plan.CompanyId, ct).ConfigureAwait(false);
-        if (map.Of("approval_threshold") == FieldAccessLevel.Hidden)
+        if (map.Of("approval_threshold") < FieldAccessLevel.ReadOnly)
         {
             return new HeldChangeProblem(PayHeldChanges.ApproverCannotSee, Forbidden: true);
         }
@@ -104,7 +104,7 @@ internal sealed class PayGroupThresholdHandler(IServiceProvider services, IDataS
         var group = await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == plan.GroupId, cancellationToken).ConfigureAwait(false);
         var subject = group?.NameI18n.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => $"{group.Code} {p.Value.GetString()}", StringComparer.Ordinal);
         var map = await fields.ForAsync(PayGroupAccess.Fields, "read", plan.CompanyId, cancellationToken).ConfigureAwait(false);
-        if (map.Of("approval_threshold") == FieldAccessLevel.Hidden)
+        if (map.Of("approval_threshold") < FieldAccessLevel.ReadOnly)
         {
             return new HeldChangeDescription(subject, []); // the amounts only for someone who may see them (GHR-06)
         }
@@ -114,7 +114,8 @@ internal sealed class PayGroupThresholdHandler(IServiceProvider services, IDataS
         [
             new HeldChangeDetail("hrm.pay.change.detail.threshold_before", "text", Text: Amount(plan.Before)),
             new HeldChangeDetail("hrm.pay.change.detail.threshold_after", "text", Text: Amount(plan.Threshold)),
-        ]);
+        ],
+        Shown: [new HeldChangeShown("hrm.pay_groups", plan.GroupId, ["approval_threshold"])]);
     }
 
     private async Task<PayGroupThresholdPlan?> ReadAsync(HeldChange change, CancellationToken ct) =>

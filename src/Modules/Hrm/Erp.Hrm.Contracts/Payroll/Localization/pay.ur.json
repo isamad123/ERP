@@ -81,6 +81,7 @@
   "errors.hrm.pay.compensation_mandatory_missing": "ڈھانچے کے ایک لازمی جزو کی سطر نہیں۔",
   "errors.hrm.pay.compensation_reason": "تنخواہ پر نظرثانی کی وجوہات کی فہرست میں سے وجہ منتخب کریں۔",
   "errors.hrm.pay.compensation_own": "کوئی اپنی تنخواہ کی تبدیلی منظور نہیں کر سکتا۔",
+  "hrm.pay.change.detail.amount_hidden": "نہیں دکھائی گئی: آپ تنخواہ کی رقوم نہیں دیکھ سکتے",
   "hrm.pay.change.detail.assign_rule": "تفویض کا اصول",
   "hrm.pay.change.detail.components": "اجزا (حساب کی ترتیب میں)",
   "hrm.pay.change.detail.structure": "تنخواہی ڈھانچہ",

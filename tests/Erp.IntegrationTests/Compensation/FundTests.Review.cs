@@ -91,31 +91,54 @@ public sealed partial class FundTests
     {
         var (first, second) = (await StageAsync(), await StageAsync());
         await SameCurrencyAsync(first, second);
-        var (held, reversed, plain) = (await EmployeeAsync(first, 100_000m), await EmployeeAsync(first, 60_000m), await EmployeeAsync(first, 50_000m));
+        var (held, reversed, plain, both) = (await EmployeeAsync(first, 100_000m), await EmployeeAsync(first, 60_000m), await EmployeeAsync(first, 50_000m), await EmployeeAsync(first, 40_000m));
+        await AccountAsync(first, both, 300m, first.Rig.Period.Start);
         await AccountAsync(first, reversed, 700m, first.Rig.Period.Start); // so something is left after the reversal
-        foreach (var e in new[] { held, reversed, plain })
+        foreach (var e in new[] { held, reversed, plain, both })
         {
             await MoveAsync(first, second.Rig.Company, second.Rig.Group, e);
         }
 
         await GoLiveAsync(first);
         var run = await CalculatedAsync(first);
-        var hold = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"{Runs}/{run}/holds", new { employmentId = held, reason = "TEST clearance first" }, Ct);
-        Assert.True(hold.Status == HttpStatusCode.Created, hold.Body);
+        async Task<Guid> HoldAsync(Guid employment)
+        {
+            var hold = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"{Runs}/{run}/holds", new { employmentId = employment, reason = "TEST clearance first" }, Ct);
+            Assert.True(hold.Status == HttpStatusCode.Created, hold.Body);
+            return hold.Json.GetProperty("id").GetGuid();
+        }
+
+        async Task AgreedAsync(string path, object body)
+        {
+            var asked = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), path, body, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            var agreed = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct);
+            Assert.True(agreed.Status == HttpStatusCode.OK, agreed.Body);
+        }
+
+        await HoldAsync(held);
+        var let = await HoldAsync(both);
         await ApproveAndLockAsync(first, run);
-        var asked = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_officer"), $"/api/hrm/pay-results/{await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, reversed)}/reverse", new { reason = "TEST keyed wrong" }, Ct);
-        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
-        var agreed = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct);
-        Assert.True(agreed.Status == HttpStatusCode.OK, agreed.Body);
+        await AgreedAsync($"/api/hrm/salary-holds/{let}/release", new { reason = "TEST cleared" });
+        foreach (var e in new[] { reversed, both })
+        {
+            await AgreedAsync($"/api/hrm/pay-results/{await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, e)}/reverse", new { reason = "TEST entered twice" });
+        }
+
         await InCustomerScopeAsync(sp => sp.GetRequiredService<IPayRunStages>().MarkPaidAsync(run, first.Rig.Admin, null, Ct));
         await InCustomerScopeAsync(sp => sp.GetRequiredService<IPayRunStages>().MarkPostedAsync(run, Guid.CreateVersion7(), first.Rig.Admin, null, Ct));
 
         await DailyAsync();
         Assert.Equal((("active", "waiting_salary"), ("active", "waiting_salary"), "closed"), (await ShownAsync(first, held), await ShownAsync(first, reversed), (await ShownAsync(first, plain)).Status));
-        await _h.ExecAsync("update hrm.pay_runs set status = 'closed', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'closed', 'at', now(), 'by', created_by)) where id = $1", Ct, run);
+        Assert.Equal(("active", "waiting_salary"), await ShownAsync(first, both)); // reversed and not paid again: that is what it waits for
+
+        // R-2658: the month is closed, so nothing pays the reversed salary any more; the hold that was on it holds nothing. A salary still held does wait.
         await CloseMonthsAsync(first, first.Rig.Period.Start);
         await DailyAsync();
-        Assert.Equal(("closed", "closed"), ((await ShownAsync(first, held)).Status, (await ShownAsync(first, reversed)).Status));
+        Assert.Equal((("active", "waiting_salary"), "closed", "closed"), (await ShownAsync(first, held), (await ShownAsync(first, reversed)).Status, (await ShownAsync(first, both)).Status));
+        await _h.ExecAsync("update hrm.pay_runs set status = 'closed', stage_log = stage_log || jsonb_build_array(jsonb_build_object('stage', 'closed', 'at', now(), 'by', created_by)) where id = $1", Ct, run);
+        await DailyAsync();
+        Assert.Equal("closed", (await ShownAsync(first, held)).Status);
         Assert.Equal((0m, 0m), (await BalanceAsync(await AccountOfAsync(held)), await BalanceAsync(await AccountOfAsync(reversed))));
     }
 
