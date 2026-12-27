@@ -70,7 +70,7 @@ internal sealed class GratuityService(
             .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= serviceEnd && (a.ValidTo == null || a.ValidTo > serviceEnd)).OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false)
             ?? await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employment.Id).OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var salary = false;
-        if (compensation is not null && await scope.AllowsAsync(compensation, CompensationAssignmentAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (compensation is not null && await scope.AllowsActionAsync(compensation, CompensationAssignmentAccess.Scope, GratuityPermissions.Read, Source, ct).ConfigureAwait(false))
         {
             var plan = await fields.PlanAsync(CompensationAssignmentAccess.Fields, CompensationAssignmentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
             salary = (await plan.ResolveAsync([compensation], Source, ct).ConfigureAwait(false))[0].Of("gross_amount") >= FieldAccessLevel.ReadOnly;

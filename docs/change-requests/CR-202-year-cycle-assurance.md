@@ -24,6 +24,8 @@ After every month and at each year-end it asserts **invariants** (each failing n
 A readable report (`docs/performance/` style: a table per month and invariant with pass or fail and the figures) is written as a build artifact so the product owner can read it, not only see green ticks.
 
 ## Part 2: monthly tie-out report (separate small part, after part 1)
+**Left out of Release 1 for now by the product owner on 2026-12-26 (R-2641).** The simulation has tie-out tables of its own (S1.83c, R-2370).
+
 A read-only report for payroll and finance: for a chosen month and company the totals that must agree (payslips, bank file, journal, loan ledger movement, leave ledger movement, tax withheld, contributions) with differences listed and a status word; permission and salary-class rules as for payroll reports; export; English and Urdu; web page.
 
 ## Not in scope

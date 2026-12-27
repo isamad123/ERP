@@ -26,7 +26,7 @@ public sealed partial class PayGateTests
         ["The shell's texts, menu, settings and reference data; no person's record."] =
         [
             "/api/cfg/me/settings/{key}", "/api/cfg/saved-views/", "/api/cfg/saved-views/roles",
-            "/api/kernel/capabilities", "/api/kernel/custom-fields/{entityType}", "/api/kernel/labels",
+            "/api/kernel/capabilities", "/api/kernel/custom-fields/{entityType}", "/api/kernel/home", "/api/kernel/labels",
             "/api/kernel/me", "/api/kernel/menu", "/api/kernel/mobile/policy",
             "/api/kernel/texts", "/api/ref/currencies", "/api/ref/exchange-rate-gaps",
         ],
@@ -44,6 +44,10 @@ public sealed partial class PayGateTests
             "/api/wf/inbox", "/api/wf/inbox/counts", "/api/wf/inbox/summary",
             "/api/wf/instances", "/api/wf/instances/{id:guid}", "/api/wf/my-requests",
             "/api/wf/tasks/{id:guid}",
+        ],
+        ["Project timesheets (S1.90): minutes, projects and notes; the tables hold no rate and no amount (R-2730), and pay never reads them."] =
+        [
+            "/api/hrm/my/timesheets/{day}", "/api/hrm/timesheets", "/api/hrm/timesheets/{id:guid}",
         ],
         ["Things and rooms: tag, condition, dates; the recovery value is null without hrm.assets.read_value, which only HR holds."] =
         [
@@ -64,6 +68,10 @@ public sealed partial class PayGateTests
             "/api/hrm/employments/{id:guid}/leave-balances", "/api/hrm/employments/{id:guid}/leave-transfer", "/api/hrm/leave-calendar",
             "/api/hrm/leave-requests/{id:guid}/coverage", "/api/hrm/leave-requests/{id:guid}/details", "/api/hrm/me/leave/requests",
             "/api/hrm/me/leave/summary", "/api/hrm/my/leave-balances",
+        ],
+        ["The person's own requests for a copy of their data: number, dates, state and two file ids. The files hold pay and ask the gate where they are opened (PrivacyCopyOwner, S1.89b)."] =
+        [
+            "/api/hrm/me/data-export",
         ],
         ["The person's record: names, contacts, job, documents by title. The bank accounts are masked here (the reveal asks its own gate), the payslip password is only \"set or not\"."] =
         [
@@ -155,6 +163,10 @@ public sealed partial class PayGateTests
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver", "POST /api/hrm/attendance/punch", "POST /api/hrm/attendance/qr-punch",
             "POST /api/hrm/attendance/regularization-requests", "POST /api/hrm/trails/my/decision", "POST /api/hrm/trails/points",
             "PUT /api/hrm/employments/{id:guid}/optional-holidays",
+        ],
+        ["Project timesheets (S1.90): minutes, projects and notes; the tables hold no rate and no amount (R-2730), and pay never reads them."] =
+        [
+            "POST /api/hrm/my/timesheets/{day}/correction", "POST /api/hrm/my/timesheets/{day}/give-up", "PUT /api/hrm/my/timesheets/{day}",
         ],
         ["Leave: days and hours, the preview included; never their value."] =
         [

@@ -462,6 +462,8 @@
         }
       }
     },
+    "hrm.timesheets": {"columns": {"correction_reason": {"strategy": "text"}, "return_note": {"strategy": "text"}}},
+    "hrm.timesheet_entries": {"columns": {"note": {"strategy": "text"}}},
     "hrm.travel_requests": {
       "columns": {
         "purpose": {

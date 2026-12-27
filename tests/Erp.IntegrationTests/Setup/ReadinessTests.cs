@@ -78,6 +78,22 @@ public sealed class ReadinessTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R2600_FR_KRN_IAM_12_FR_ADM_ONB_03_only_who_may_for_this_company_ticks_its_checklist_and_takes_it_live()
+    {
+        var company = await _h.CompanyAsync(Ct);
+        var elsewhere = await _h.CompanyAsync(Ct);
+        var role = await _h.RoleAsync(Ct, ["cfg.setup_tasks.read", "cfg.setup_tasks.update", "cfg.setup_tasks.go_live", "org.companies.read"], [("org.companies", "all"), ("cfg.setup_tasks", "all")]);
+        var reader = await _h.RoleAsync(Ct, ["org.companies.read"], [("org.companies", "all")]);
+        var user = await _h.UserAsync(Ct);
+        await _h.AssignAsync(user, role, elsewhere, _h.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(user, reader, null, _h.Today.AddDays(-1), null, Ct);
+        Expect(HttpStatusCode.OK, await _h.GetAsync(user, $"{Readiness}?companyId={elsewhere}", Ct));
+        Expect(HttpStatusCode.NotFound, await _h.GetAsync(user, $"{Readiness}?companyId={company}", Ct));
+        Expect(HttpStatusCode.NotFound, await _h.PostAsync(user, Readiness + "/hrm/go-live", new { companyId = company, overrideReason = "not mine" }, Ct));
+        Expect(HttpStatusCode.OK, await _h.PostAsync(user, Readiness + "/hrm/go-live", new { companyId = elsewhere, overrideReason = "ready" }, Ct));
+    }
+
+    [Fact]
     public async Task FR_ADM_ONB_03_checklist_lists_kernel_items_with_status_links_and_a_message()
     {
         var company = await _h.CompanyAsync(Ct);

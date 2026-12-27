@@ -40,6 +40,7 @@ public sealed partial class DependencyCoverageTests(TenancyFixture fx) : IAsyncL
 
     /// <summary>What was done, or one person's record: it keeps what it was made with and breaks nothing when the object is retired.</summary>
     private const string Records = """
+        cfg.home_layouts.tiles cfg.home_layouts.cards cfg.home_layouts.links cfg.home_layouts.welcome
         cfg.custom_records.data cfg.setting_value_history.old_value cfg.setting_value_history.new_value doc.generated_documents.signature hrm.application_answers.value hrm.application_stage_history.rule
         hrm.applications.knockout hrm.applications.parsed hrm.applications.score_summary hrm.attendance_adjustments.old_summary hrm.attendance_adjustments.new_summary hrm.attendance_adjustments.status_history
         hrm.attendance_days.explanation hrm.attendance_penalties.explanation hrm.bulk_updates.selection hrm.candidates.profile hrm.case_members.role hrm.case_notes.file_ids hrm.change_requests.proposed

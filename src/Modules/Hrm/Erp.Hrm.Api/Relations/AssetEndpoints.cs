@@ -34,8 +34,8 @@ public static class AssetEndpoints
             PersonEndpoints.Answer(await s.CreateTypeAsync(body, ct).ConfigureAwait(false))), "create", Assets, AssetPermissions.Manage);
         Tag(app.MapPost(Base + "/types/{id:guid}/retire", async (Guid id, IAssetService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RetireTypeAsync(id, ct).ConfigureAwait(false))), "record_action", Assets, AssetPermissions.Manage);
-        Tag(app.MapGet(Base, async ([FromQuery] Guid? companyId, [FromQuery] string? status, [FromQuery] Guid? typeId, [FromQuery] string? search, [FromQuery] int? limit, [FromQuery] int? offset, IAssetService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.AssetsAsync(companyId, status, typeId, search, limit, offset, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Assets, AssetPermissions.Issue);
+        Tag(app.MapGet(Base, async ([FromQuery] Guid? companyId, [FromQuery] string? status, [FromQuery] Guid? typeId, [FromQuery] string? search, [FromQuery] string? waiting, [FromQuery] int? limit, [FromQuery] int? offset, IAssetService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AssetsAsync(companyId, status, typeId, search, waiting, limit, offset, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Assets, AssetPermissions.Issue);
         Tag(app.MapPost(Base, async (AssetWrite body, IAssetService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateAssetAsync(body, ct).ConfigureAwait(false))), "create", Assets, AssetPermissions.Manage);
         Tag(app.MapGet(Base + "/{id:guid}", async (Guid id, IAssetService s, CancellationToken ct) =>

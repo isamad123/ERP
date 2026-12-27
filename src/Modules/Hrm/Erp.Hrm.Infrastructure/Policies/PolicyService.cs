@@ -585,7 +585,7 @@ internal sealed partial class PolicyService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PolicyPermissions.Read, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -706,7 +706,7 @@ internal sealed partial class PolicyService(
 
         var query = tracked ? db.Set<Policy>() : db.Set<Policy>().AsNoTracking();
         var policy = await query.FirstOrDefaultAsync(p => p.Id == policyId && !p.IsDeleted, ct).ConfigureAwait(false);
-        if (policy is null || !await scope.AllowsAsync(policy, PolicyAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (policy is null || !await scope.AllowsActionAsync(policy, PolicyAccess.Scope, PolicyPermissions.Manage, Source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
         }
@@ -739,7 +739,7 @@ internal sealed partial class PolicyService(
 
         var version = await db.Set<PolicyVersion>().FirstOrDefaultAsync(v => v.Id == versionId, ct).ConfigureAwait(false);
         var policy = version is null ? null : await db.Set<Policy>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == version.PolicyId && !p.IsDeleted, ct).ConfigureAwait(false);
-        if (policy is null || !await scope.AllowsAsync(policy, PolicyAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (policy is null || !await scope.AllowsActionAsync(policy, PolicyAccess.Scope, PolicyPermissions.Manage, Source, ct).ConfigureAwait(false))
         {
             return (null, null, PeopleResult.NotFound);
         }

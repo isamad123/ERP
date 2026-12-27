@@ -73,7 +73,7 @@ internal sealed partial class PersonService
         }
 
         var row = await db.Set<PersonIdentifier>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == identifierId && i.PersonId == personId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await AllowsAsync(row, PersonIdentifierAccess.Scope, "read", cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, PersonIdentifierAccess.Scope, PeoplePermissions.IdentifiersReveal, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

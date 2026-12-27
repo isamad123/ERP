@@ -50,7 +50,7 @@ public sealed class BaselineWildcardTests
     /// </summary>
     private static readonly HashSet<string> Reviewed = [.. """
         aud.access_log.view aud.changes.view aud.export aud.history.view aud.security_events.view aud.verify cfg.custom_field_defs.read cfg.custom_objects.read
-        cfg.custom_records.read cfg.feature_flag_overrides.read cfg.field_classifications.read cfg.form_drafts.read cfg.installed_packs.read cfg.labels.read
+        cfg.custom_records.read cfg.feature_flag_overrides.read cfg.field_classifications.read cfg.form_drafts.read cfg.home_layouts.read cfg.installed_packs.read cfg.labels.read
         cfg.licence.read cfg.numbering_schemes.read cfg.numbering_voids.read cfg.option_list_items.read cfg.option_lists.read cfg.pack_items.read
         cfg.setting_value_history.read cfg.setting_values.read cfg.setup_tasks.read cfg.status_model_rules.read cfg.status_models.read cfg.text_overrides.read
         cfg.translations.read doc.generated_documents.read doc.print_jobs.read doc.printers.read doc.retention_rules.read doc.template_versions.read doc.templates.read
@@ -83,6 +83,7 @@ public sealed class BaselineWildcardTests
         hrm.rosters.read hrm.salary_bands.read hrm.salary_holds.read hrm.salary_structure_components.read hrm.salary_structures.read hrm.scorecard_templates.read
         hrm.separations.read hrm.service_requests.read hrm.session_enrollments.read hrm.shift_effective.read hrm.shift_patterns.read hrm.shifts.read
         hrm.statutory_return_templates.read hrm.statutory_returns.read hrm.statutory_table_rows.read hrm.statutory_tables.read hrm.strength_exceptions.read
+        hrm.timesheet_clients.read hrm.timesheet_project_tasks.read hrm.timesheet_projects.read hrm.timesheet_reports.read hrm.timesheets.read
         hrm.tasks.read hrm.tasks.reports.read hrm.tax_declaration_lines.read hrm.tax_declarations.read hrm.tax_election_years.read hrm.tax_elections.read
         hrm.taxpayer_class_records.read hrm.team.read hrm.training_bonds.read hrm.training_requirements.read hrm.unmapped_punches.read iam.api_clients.read
         iam.data_scopes.read iam.delegations.read iam.devices.read iam.field_policies.read iam.keys.read iam.maker_checker_requests.read iam.permissions.read

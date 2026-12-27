@@ -382,7 +382,7 @@ internal sealed class TravelRequestService(
             && await scope.AllowsAsync(request, TravelRequestAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var approver = !party && request.Status == "submitted"
             && ((await approvals.OpenApprovalsOfAsync(actor.UserId, null, ct).ConfigureAwait(false)).TasksToDecide.Any(t => t.DocumentId == request.Id && t.DocumentType == TravelEvents.DocumentType)
-                || (reader && await permissions.HasPermissionAsync(TravelPermissions.Decide, ct).ConfigureAwait(false)));
+                || (reader && await scope.AllowsActionAsync(request, TravelRequestAccess.Scope, TravelPermissions.Decide, Source, ct).ConfigureAwait(false)));
         var open = party || approver;
         if (!open && reader)
         {

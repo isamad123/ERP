@@ -22,6 +22,7 @@ internal sealed partial class AssetService(
     IClock clock,
     ICurrentActor actor,
     IPermissionChecker permissions,
+    ICallerAccess caller,
     IFieldEncryptorProvider keys,
     EmploymentApplier applier,
     ISensitiveAccessLog accessLog) : IAssetService
@@ -66,13 +67,31 @@ internal sealed partial class AssetService(
     private async Task<bool> StaffAsync(CancellationToken ct) =>
         await MayAsync(AssetPermissions.Manage, ct).ConfigureAwait(false) || await MayAsync(AssetPermissions.Issue, ct).ConfigureAwait(false);
 
+    private static readonly string[] Staff = [AssetPermissions.Manage, AssetPermissions.Issue];
+    private static readonly string[] Booking = [AssetPermissions.Book, .. Staff];
+
+    /// <summary>Whether one of the rights is held for this company: a right given for another company does not count here (S1.84c, R-2600).</summary>
+    private async Task<bool> MayInAsync(Guid company, CancellationToken ct, params string[] rights)
+    {
+        foreach (var right in rights)
+        {
+            if (await caller.CoversCompanyAsync(right, company, ct).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private async Task<Employment?> OwnAsync(CancellationToken ct) =>
         await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && Current.Contains(e.Status)).OrderBy(e => e.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
 
-    private async Task<Guid?> CompanyAsync(Guid? asked, CancellationToken ct)
+    /// <summary>The company asked for, or the person's own, when one of the rights is held for it.</summary>
+    private async Task<Guid?> CompanyAsync(Guid? asked, CancellationToken ct, params string[] rights)
     {
         var company = asked ?? (await OwnAsync(ct).ConfigureAwait(false))?.CompanyId;
-        return company is { } c && await CaseTypeService.CompanyExistsAsync(db, c, ct).ConfigureAwait(false) ? c : null;
+        return company is { } c && await MayInAsync(c, ct, rights).ConfigureAwait(false) && await CaseTypeService.CompanyExistsAsync(db, c, ct).ConfigureAwait(false) ? c : null;
     }
 
     private async Task<DateOnly> TodayAsync(Guid company, CancellationToken ct)
@@ -110,7 +129,7 @@ internal sealed partial class AssetService(
             return PeopleResult.NotFound;
         }
 
-        if (await CompanyAsync(companyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(companyId, cancellationToken, Staff).ConfigureAwait(false) is not { } company)
         {
             return Done(Array.Empty<object>());
         }
@@ -142,7 +161,7 @@ internal sealed partial class AssetService(
             return PeopleResult.Invalid(KindInvalid);
         }
 
-        if (await CompanyAsync(write.CompanyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(write.CompanyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false) is not { } company)
         {
             return PeopleResult.NotFound;
         }
@@ -171,7 +190,7 @@ internal sealed partial class AssetService(
         }
 
         var row = await db.Set<AssetType>().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await MayInAsync(row.CompanyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

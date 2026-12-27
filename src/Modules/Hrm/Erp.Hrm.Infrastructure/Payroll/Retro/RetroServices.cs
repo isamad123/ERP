@@ -144,7 +144,7 @@ internal sealed class RetroPreviewService(
         var employmentId = input.EmploymentId!.Value;
 
         // The employee's results the caller may read, with the salary class of each (as the run's results list); none: not found.
-        var visible = await (await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.EmploymentId == employmentId), PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        var visible = await (await scope.ApplyActionAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.EmploymentId == employmentId), PayResultAccess.Scope, PayRunPermissions.ResultsRead, Source, ct).ConfigureAwait(false))
             .ToListAsync(ct).ConfigureAwait(false);
         if (visible.Count == 0)
         {

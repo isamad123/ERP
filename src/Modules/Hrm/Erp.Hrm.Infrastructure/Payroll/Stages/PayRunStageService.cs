@@ -393,6 +393,11 @@ internal sealed class PayRunStageService(
                     flags[id].Add(flag);
                 }
             }
+
+            foreach (var id in run.Kind == PayRunKinds.EarlySalary ? [] : await EarlySalary.EarlySalaryLedger.LeftAfterMoveAsync(db, run, [.. snapshots.Where(x => !x.Value.InputsOnly).Select(x => x.Key)], ct).ConfigureAwait(false))
+            {
+                flags[id].Add(PayFlags.EarlyAfterMove);
+            }
         }
 
         // S1.87 (R-2547): a month payroll locked without the employee is paid by nobody; somebody enters it as a one-time input, or accepts that nothing is owed.
@@ -1247,7 +1252,7 @@ internal sealed class PayRunStageService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, permission, Source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
         }

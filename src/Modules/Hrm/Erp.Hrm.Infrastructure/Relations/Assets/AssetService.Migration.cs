@@ -50,7 +50,7 @@ internal sealed partial class AssetService
             return PeopleResult.Forbidden();
         }
 
-        if (await CompanyAsync(companyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(companyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false) is not { } company)
         {
             return Done(new { issuedWithoutIssue = Array.Empty<object>(), issueWithoutIssuedAsset = Array.Empty<object>(), outWithPeopleWhoLeft = Array.Empty<object>() });
         }

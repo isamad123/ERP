@@ -7,5 +7,14 @@
   "errors.views.invalid_definition": "ویو محفوظ نہیں ہو سکا: اس میں بہت زیادہ معلومات ہیں۔ کچھ فلٹر یا کالم ہٹا دیں۔",
   "errors.views.too_many": "اس فہرست کے آپ کے پاس پہلے ہی 50 ویوز ہیں۔ نیا محفوظ کرنے سے پہلے ایک حذف کریں۔",
   "errors.views.unknown_role": "یہ رول موجود نہیں یا فعال نہیں ہے۔",
-  "errors.views.duplicate_name": "اس فہرست کے لیے اس نام کا ویو آپ کے پاس پہلے سے ہے۔"
+  "errors.views.duplicate_name": "اس فہرست کے لیے اس نام کا ویو آپ کے پاس پہلے سے ہے۔",
+  "permissions.cfg.home_layouts.read": "دیکھیں کہ ہر کردار کے لیے صفحۂ اول کیسے ترتیب دیا گیا ہے",
+  "permissions.cfg.home_layouts.update": "کسی کردار کے لیے صفحۂ اول ترتیب دیں",
+  "errors.home.invalid_order": "ہر کردار ایک بار لکھیں۔",
+  "errors.home.invalid_tiles": "ٹائلوں کی فہرست درست نہیں ہے۔",
+  "errors.home.invalid_cards": "فون کارڈز کی فہرست درست نہیں ہے۔",
+  "errors.home.invalid_links": "زیادہ سے زیادہ 8 فوری روابط چنیں، ہر ایک مینو کا صفحہ ہو۔",
+  "errors.home.welcome_both": "خوش آمدید کا پیغام انگریزی اور اردو دونوں میں لکھیں، یا دونوں خالی چھوڑیں۔",
+  "errors.home.welcome_long": "خوش آمدید کے پیغام میں زیادہ سے زیادہ 500 حروف ہو سکتے ہیں۔",
+  "errors.home.invalid_language": "انگریزی یا اردو چنیں۔"
 }

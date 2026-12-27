@@ -633,3 +633,15 @@
 .erp-catalogue-wide .erp-table {
   min-inline-size: 90rem;
 }
+
+/* S1.91: the welcome text of a role's home set-up keeps its line breaks. */
+.erp-home-welcome {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* S1.91: in the home set-up the name takes the room, so the move buttons line up. */
+.erp-home-order > li > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}

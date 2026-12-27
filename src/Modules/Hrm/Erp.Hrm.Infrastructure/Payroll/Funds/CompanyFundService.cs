@@ -97,7 +97,8 @@ internal sealed class CompanyFundService(
             return PeopleResult.Forbidden();
         }
 
-        if (await ReadableAsync(id, ct).ConfigureAwait(false) is not { } row)
+        if (await ReadableAsync(id, ct).ConfigureAwait(false) is not { } row
+            || !await scope.AllowsActionAsync(row, CompanyContributionAccess.Scope, CompanyFundPermissions.WorkersRead, Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

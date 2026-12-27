@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Performance;
@@ -156,7 +157,7 @@ internal sealed partial class ReviewService
         }
 
         var peek = await db.Set<ReviewCycle>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cycleId, cancellationToken).ConfigureAwait(false);
-        if (peek is null || !await scope.AllowsAsync(peek, ReviewCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (peek is null || !await scope.AllowsAsync(peek, ReviewCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false) || !await IsHrOfAsync(peek, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -194,7 +195,7 @@ internal sealed partial class ReviewService
         }
 
         var cycle = await db.Set<ReviewCycle>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cycleId, cancellationToken).ConfigureAwait(false);
-        if (cycle is null || !await scope.AllowsAsync(cycle, ReviewCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (cycle is null || !await scope.AllowsActionAsync(cycle, ReviewCycleAccess.Scope, ReviewPermissions.ReadOutcomes, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

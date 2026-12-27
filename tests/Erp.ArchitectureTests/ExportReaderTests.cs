@@ -16,7 +16,7 @@ public sealed class ExportReaderTests
         ["AllowanceExportReader"] = true, ["AttendanceReportExportReader"] = true, ["AuditExportReader"] = false, ["CandidateExportReader"] = true, ["CompanyFundExportReader"] = true, ["HelpdeskExportReader"] = true,
         ["HrReportExportReader"] = true, ["LeaveReportExportReader"] = true, ["LocationPointsExportReader"] = true, ["MobileReportExportReader"] = false, ["ParallelExportReader"] = false, ["PayrollReportExportReader"] = false,
         ["PublicationExportReader"] = false, ["RecruitmentReportExportReader"] = true, ["RegisterExportReader"] = true, ["SiteExportReader"] = true, ["SodConflictExportReader"] = false, ["TaskReportExportReader"] = true,
-        ["TrailDayExportReader"] = false, ["UserExportReader"] = true, ["WhatIfExportReader"] = false,
+        ["TimesheetReportExportReader"] = true, ["TrailDayExportReader"] = false, ["UserExportReader"] = true, ["WhatIfExportReader"] = false,
     };
 
     private static List<Type> Readers() =>

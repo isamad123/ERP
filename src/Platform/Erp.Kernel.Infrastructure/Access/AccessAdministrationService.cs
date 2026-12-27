@@ -36,7 +36,8 @@ public sealed partial class AccessAdministrationService(
     IFieldAccess fieldAccess,
     ResourceCatalog resources,
     IServiceProvider services,
-    IWorkforceDirectory workforce)
+    IWorkforceDirectory workforce,
+    ISensitiveAccessLog accessLog)
     : IRoleService, IAssignmentService, IMakerCheckerService, IAccessPreviewService
 {
     public const string Forbidden = "errors.access.forbidden";

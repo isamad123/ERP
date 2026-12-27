@@ -57,7 +57,8 @@ internal sealed class ApplicationFileOwner(HrmDbContext db, IPermissionChecker p
         var read = await permissions.HasPermissionAsync(RecruitmentPermissions.ApplicationsRead, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(row, ApplicationAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false)
             && await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.Applications, ApplicationAccess.Scope, "read", row, cancellationToken).ConfigureAwait(false);
-        var sensitive = read && await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false);
+        var sensitive = read && await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsActionAsync(row, ApplicationAccess.Scope, RecruitmentPermissions.CandidatesRead, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false); // of this application (S1.84c, R-2600)
         return new AttachmentOwnerAccess(row.CompanyId, read && sensitive, false, sensitive);
     }
 }

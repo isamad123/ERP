@@ -103,6 +103,11 @@ api_excluded:
   - hrm.field_journey_members
   - hrm.field_journey_days
   - hrm.field_journey_day_people
+  # S1.90 (CR-216, R-2732): a person's week and its entries are read and written only through /api/hrm/my/timesheets, /api/hrm/timesheets and the timesheet reports: a draft is seen by its person only.
+  # Who may book on a project is read and set through /api/hrm/timesheet-projects/{id}/members.
+  - hrm.timesheet_project_members
+  - hrm.timesheets
+  - hrm.timesheet_entries
   # S1.67b (CR-154): the reminders already raised are read by no screen.
   - hrm.task_reminders
   # S1.72a (CR-161, R-1192): case types, cases, members, notes and the stage log are read only through the case services (/api/hrm/case-types, /api/hrm/cases,
@@ -194,6 +199,8 @@ api_excluded:
   - hrm.attendance_month_totals
   # S1.12c (ruling Q12): saved views are read and changed only through /api/cfg/saved-views (own and shared views).
   - cfg.saved_views
+  # S1.91 (CR-217): home set-ups are read and changed only through /api/cfg/home-setup (menu ids and texts are checked there).
+  - cfg.home_layouts
   # S1.15b (CR-071 S1.15b detail, ruling Q7): option lists and their items are read and changed only through /api/cfg/option-lists (one answer with the items).
   - cfg.option_lists
   - cfg.option_list_items

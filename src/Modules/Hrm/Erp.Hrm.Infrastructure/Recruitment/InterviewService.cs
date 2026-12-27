@@ -77,7 +77,7 @@ internal sealed class InterviewService(
                 return PeopleResult.Forbidden();
             }
 
-            var apps = await scope.ApplyAsync(db.Set<JobApplication>().AsNoTracking(), ApplicationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+            var apps = await scope.ApplyActionAsync(db.Set<JobApplication>().AsNoTracking(), ApplicationAccess.Scope, RecruitmentPermissions.InterviewsRead, Source, cancellationToken).ConfigureAwait(false);
             rows = rows.Where(i => apps.Any(a => a.Id == i.ApplicationId));
             if (query.ApplicationId is { } application)
             {
@@ -166,7 +166,7 @@ internal sealed class InterviewService(
         }
 
         var application = await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == query.ApplicationId, cancellationToken).ConfigureAwait(false);
-        if (application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+        if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.InterviewsManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -220,7 +220,7 @@ internal sealed class InterviewService(
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.applications where id = {applicationId} for update", cancellationToken).ConfigureAwait(false);
             var application = await db.Set<JobApplication>().FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken).ConfigureAwait(false);
-            if (application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+            if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.InterviewsManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -537,7 +537,7 @@ internal sealed class InterviewService(
         if (await permissions.HasPermissionAsync(RecruitmentPermissions.InterviewsRead, ct).ConfigureAwait(false))
         {
             var application = await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == interview.ApplicationId, ct).ConfigureAwait(false);
-            if (application is not null && await scope.AllowsAsync(application, ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            if (application is not null && await scope.AllowsActionAsync(application, ApplicationAccess.Scope, RecruitmentPermissions.InterviewsRead, Source, ct).ConfigureAwait(false))
             {
                 return Reach.Staff;
             }
@@ -568,7 +568,7 @@ internal sealed class InterviewService(
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.interviews where id = {id} for update", ct).ConfigureAwait(false);
         var interview = await db.Set<Interview>().FirstOrDefaultAsync(i => i.Id == id, ct).ConfigureAwait(false);
         var application = interview is null ? null : await db.Set<JobApplication>().FirstOrDefaultAsync(a => a.Id == interview.ApplicationId, ct).ConfigureAwait(false);
-        if (interview is null || application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, ct).ConfigureAwait(false))
+        if (interview is null || application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.InterviewsManage, Source, ct).ConfigureAwait(false))
         {
             return (null, null, PeopleResult.NotFound);
         }

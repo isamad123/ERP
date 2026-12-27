@@ -175,7 +175,7 @@ internal sealed class DeviceMappingService(
         }
 
         var row = await db.Set<DeviceUserMap>().FirstOrDefaultAsync(m => m.Id == mapId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, DeviceUserMapAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, DeviceUserMapAccess.Scope, DevicePermissions.MapsEnd, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -227,7 +227,7 @@ internal sealed class DeviceMappingService(
         }
 
         var row = await db.Set<DeviceUserMap>().FirstOrDefaultAsync(m => m.Id == mapId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, DeviceUserMapAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, DeviceUserMapAccess.Scope, DevicePermissions.MapsRemoval, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -343,7 +343,7 @@ internal sealed class DeviceMappingService(
         }
 
         var row = await db.Set<UnmappedPunch>().FirstOrDefaultAsync(p => p.Id == punchId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, UnmappedPunchAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, UnmappedPunchAccess.Scope, DevicePermissions.UnmappedDiscard, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

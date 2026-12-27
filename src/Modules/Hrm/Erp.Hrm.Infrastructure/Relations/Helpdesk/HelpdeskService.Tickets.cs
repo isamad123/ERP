@@ -103,7 +103,7 @@ internal sealed partial class HelpdeskService
         }
 
         var requester = onBehalf ? await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == write.ForEmploymentId, cancellationToken).ConfigureAwait(false) : own;
-        if (requester is null)
+        if (requester is null || (onBehalf && !await MayInAsync(requester.CompanyId, cancellationToken, Staff).ConfigureAwait(false)))
         {
             return PeopleResult.Invalid(EmploymentRequired);
         }
@@ -389,14 +389,18 @@ internal sealed partial class HelpdeskService
 
     public async Task<PeopleResult> QueueTicketsAsync(Guid? queueId, string? status, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var manager = await IsManagerAsync(cancellationToken).ConfigureAwait(false);
-        if (!manager && !await permissions.HasPermissionAsync(HelpdeskPermissions.Agent, cancellationToken).ConfigureAwait(false))
+        if (!await IsManagerAsync(cancellationToken).ConfigureAwait(false) && !await permissions.HasPermissionAsync(HelpdeskPermissions.Agent, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
 
-        var mine = manager ? null : await db.Set<HelpdeskQueueMember>().AsNoTracking().Where(m => m.UserId == actor.UserId && m.RemovedAt == null).Select(m => m.QueueId).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var query = db.Set<HelpdeskTicket>().AsNoTracking().Where(t => mine == null || mine.Contains(t.QueueId));
+        // Every ticket of the companies whose helpdesk the caller manages, and those of the queues the caller works as an agent of the queue's company.
+        var queues = await db.Set<HelpdeskQueue>().AsNoTracking().Select(x => new { x.Id, x.CompanyId }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var managed = await CompaniesAsync(queues.Select(x => x.CompanyId), cancellationToken, HelpdeskPermissions.Manage).ConfigureAwait(false);
+        var agentIn = await CompaniesAsync(queues.Select(x => x.CompanyId), cancellationToken, HelpdeskPermissions.Agent).ConfigureAwait(false);
+        var member = await db.Set<HelpdeskQueueMember>().AsNoTracking().Where(m => m.UserId == actor.UserId && m.RemovedAt == null).Select(m => m.QueueId).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var worked = queues.Where(x => managed.Contains(x.CompanyId) || (agentIn.Contains(x.CompanyId) && member.Contains(x.Id))).Select(x => x.Id).ToList();
+        var query = db.Set<HelpdeskTicket>().AsNoTracking().Where(t => worked.Contains(t.QueueId));
         if (queueId is { } q)
         {
             query = query.Where(t => t.QueueId == q);
@@ -535,7 +539,7 @@ internal sealed partial class HelpdeskService
         }
 
         var company = await CompanyAsync(companyId, cancellationToken).ConfigureAwait(false);
-        if (company is null)
+        if (company is not { } of || !await MayInAsync(of, cancellationToken, HelpdeskPermissions.Reports).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

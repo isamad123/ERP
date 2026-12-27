@@ -63,7 +63,7 @@ internal sealed class FundStatementReader(
 
         var source = new DbContextScopeSource(db);
         var account = await db.Set<ProvidentFundAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, ct).ConfigureAwait(false);
-        if (account is null || !await scope.AllowsAsync(account, ProvidentFundAccountAccess.Scope, "read", source, ct).ConfigureAwait(false))
+        if (account is null || !await scope.AllowsActionAsync(account, ProvidentFundAccountAccess.Scope, FundPermissions.LedgerRead, source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
         }
@@ -81,7 +81,7 @@ internal sealed class FundStatementReader(
                          where e.Id == account.EmploymentId
                          select new { e.EmployeeNo, Person = p }).FirstAsync(ct).ConfigureAwait(false);
         var level = await fields.LevelAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundAccountAccess.Scope, account, "amount", source, ct).ConfigureAwait(false); // by the person's account (S1.84b, R-2297)
-        var visible = level != FieldAccessLevel.Hidden;
+        var visible = level >= FieldAccessLevel.ReadOnly;
         FundStatement? statement = null;
         if (visible)
         {

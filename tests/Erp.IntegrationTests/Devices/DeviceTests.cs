@@ -209,6 +209,27 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-SSP-11")]
+    public async Task S191_FR_HRM_SSP_11_the_policy_answer_names_the_card_order_of_the_persons_role_and_none_without_a_set_up()
+    {
+        var (user, name) = await PersonAsync();
+        var signIn = await MobileSignInAsync(name, NewInstall());
+        var access = signIn.Text("accessToken")!;
+        var before = await h.GetAsync(C, "/api/kernel/mobile/policy", access, Ct);
+        Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(before.Body).RootElement.GetProperty("widgetOrder").ValueKind);
+
+        var (role, system) = (Guid.CreateVersion7(), BaselineSeed.SystemUserId);
+        await ExecAsync("insert into iam.roles (id, code, name_i18n, source, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Cards\"}', 'tenant', now(), $3, now(), $3)", role, "cards_" + Guid.NewGuid().ToString("N")[..8], system);
+        await ExecAsync("insert into iam.user_roles (id, user_id, role_id, reason, valid_from, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 'test', $4, now(), $5, now(), $5)", Guid.CreateVersion7(), user, role, DateOnly.FromDateTime(h.Clock.UtcNow.UtcDateTime).AddDays(-1), system);
+        await ExecAsync("insert into cfg.home_layouts (id, role_id, position, tiles, cards, links, created_at, created_by, updated_at, updated_by) values ($1, $2, 1, '[]', '[{\"id\":\"leave_balance\",\"shown\":true},{\"id\":\"notifications\",\"shown\":false},{\"id\":\"check_in\",\"shown\":true}]', '[]', now(), $3, now(), $3)", Guid.CreateVersion7(), role, system);
+
+        var after = await h.GetAsync(C, "/api/kernel/mobile/policy", access, Ct);
+        var answer = JsonDocument.Parse(after.Body).RootElement;
+        Assert.Equal(["leave_balance", "check_in"], answer.GetProperty("widgetOrder").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["notifications"], answer.GetProperty("hiddenWidgets").EnumerateArray().Select(x => x.GetString()));
+    }
+
+    [Fact]
     public async Task FR_HRM_MOB_28_OFF_12_MSEC_04_revoke_refuses_every_request_at_once_sends_the_wipe_and_the_phone_confirms_it_once()
     {
         var (user, name) = await PersonAsync();

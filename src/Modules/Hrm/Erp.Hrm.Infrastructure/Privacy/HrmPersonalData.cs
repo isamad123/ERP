@@ -149,7 +149,9 @@ internal sealed partial class HrmPersonalData(
              // S1.81b (CR-199 Part B, R-1944): when a trail ran and when it did not is a time record; where the person was is the category Trails.
              "hrm.trail_sessions", "hrm.trail_gaps",
              // S1.81a (CR-199 Part A): who a field journey assignment names is a record of how the time was watched over, kept with it; the stops are the evidence rows (Location).
-             "hrm.field_journey_members", "hrm.field_journey_day_people"],
+             "hrm.field_journey_members", "hrm.field_journey_day_people",
+             // S1.90 (R-2735): what a person worked on is a time record; so is which projects they could book on.
+             "hrm.timesheets", "hrm.timesheet_entries", "hrm.timesheet_project_members"],
             Time, "privacy.keep.time", AttributesIdentity: true),
         // S1.67b (CR-154, R-1056; slice S1.67 item 15): field tasks have a category of their own. Who a task is for, what they submitted, the reminders raised for them and their
         // field-duty allowances are kept for the period set in hrm.privacy.retention.tasks (no default) and become anonymous with the identity; the task itself and its history are
