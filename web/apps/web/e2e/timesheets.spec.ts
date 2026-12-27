@@ -25,6 +25,9 @@ async function onTop(page: Page) {
     const box = element.getBoundingClientRect();
     return [0.1, 0.5, 0.9].every((part) => element.contains(document.elementFromPoint(box.left + box.width * part, box.top + box.height / 2)));
   }, [selector, n] as const);
+  // A message ("The week is saved") lies over the bottom of a small window for some seconds: gone first (R-2801). A pointer resting on it would keep it.
+  await page.mouse.move(0, 0);
+  await expect(page.locator('.erp-toast')).toHaveCount(0, { timeout: 20_000 });
   await cells.nth(6).scrollIntoViewIfNeeded();
   await cells.nth(6).focus();
   for (let n = 6; n >= 0; n--) {
@@ -147,6 +150,13 @@ test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first pro
   await mine.getByRole('button', { name: 'Next week' }).click();
   await mine.getByRole('alertdialog').getByRole('button', { name: 'Save and go on' }).click();
   await expect(week).not.toHaveText(written);
+  await expect(week).toContainText(' to ');
+  await mine.goBack(); // the same visit again (R-2799)
+  await expect(week).toHaveText(written);
+  await expect(cells.nth(1)).toHaveValue('1:00');
+  await mine.goForward();
+  await expect(week).not.toHaveText(written);
+  await expect(week).toContainText(' to ');
   await mine.getByRole('button', { name: 'Previous week' }).click();
   await expect(cells.nth(1)).toHaveValue('1:00');
 

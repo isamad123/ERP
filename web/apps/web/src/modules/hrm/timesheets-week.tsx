@@ -34,10 +34,11 @@ export function MyWeek() {
   const key = [...TS, 'mine', read.day, read.person ?? ''];
   const week = useQuery({ queryKey: key, queryFn: ({ signal }) => timesheetsApi.mine(read.day, read.person, signal), retry: false });
   if ((read.day !== day || read.person !== person) && !shows(week.data, day, person)) setRead({ day, person });
-  // The router changes the page a moment after the button: until then this week gives way to "loading", so nothing is typed into a week that is about to go. `left` is the visit being left; every
-  // move that is carried out makes a new one, so the page never waits for a week that is already there.
+  // The router changes the page a moment after the button: until then this week gives way to "loading", so nothing is typed into a week that is about to go. `left` is the visit being left, until
+  // the move is carried out, so the page never waits for a week that is already there.
   const [left, setLeft] = useState<string | null>(null);
   const moving = left === at.key;
+  useEffect(() => setLeft(null), [at.key]); // the browser's Back button returns to the same visit
   const go = (to: string, who = person) => {
     if (!shows(week.data, to, who)) setLeft(at.key);
     setParams({ week: to, ...(who ? { person: who } : {}) });

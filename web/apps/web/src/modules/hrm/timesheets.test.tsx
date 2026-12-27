@@ -206,6 +206,32 @@ describe('FR-HRM-ATT-22 my week', () => {
     expect(posts()).toHaveLength(1);
   });
 
+  it('R-2799 the Back button brings the week left before, after a plain step and after "Save and go on"', async () => {
+    const next = { weekStart: '2026-12-21', weekEnd: '2026-12-27', days: DAYS.map((d, i) => ({ ...d, date: `2026-12-${21 + i}` })), sheet: sheet({ entries: [e('2026-12-21', 240)] }) };
+    serve((method, url) => (method === 'PUT' ? json(view({ sheet: sheet({ rowVersion: 4 }) })) : json(url.includes('2026-12-21') ? view(next) : view())));
+    const router = open();
+    const user = userEvent.setup();
+    const shown = async (search: string, hours: string) => {
+      await waitFor(() => expect(router.state.location.search).toBe(search));
+      await waitFor(() => expect(cell(/^Website, Monday/).value).toBe(hours));
+      expect(screen.queryByText('Loading the week')).toBeNull();
+      expect(cell(/^Website, Monday/).closest('[hidden]')).toBeNull();
+    };
+    await shown('?week=2026-12-14', '7:30');
+    for (const typed of [false, true]) {
+      if (typed) await user.type(cell(/^Website, Tuesday/), '1');
+      await user.click(screen.getByRole('button', { name: 'Next week' }));
+      if (typed) await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save and go on' }));
+      await shown('?week=2026-12-21', '4:00');
+      await act(() => router.navigate(-1));
+      await shown('?week=2026-12-14', '7:30');
+      await act(() => router.navigate(1));
+      await shown('?week=2026-12-21', '4:00');
+      await act(() => router.navigate(-1));
+      await shown('?week=2026-12-14', '7:30');
+    }
+  });
+
   it('copies last week without its notes', async () => {
     serve((_, url) => json(url.includes('2026-12-13') ? view({ weekStart: '2026-12-07', sheet: sheet({ entries: [e('2026-12-08', 120, { note: 'old', taskId: 't1' }), e('2026-12-11', 60, { projectId: 'p2', billable: false })] }) }) : view()));
     open();
