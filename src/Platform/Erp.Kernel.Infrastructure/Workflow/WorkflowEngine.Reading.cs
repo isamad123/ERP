@@ -357,6 +357,8 @@ public sealed partial class WorkflowEngine
             {
                 switch (field.Type)
                 {
+                    case Contracts.Workflow.WorkflowFieldTypes.Text:
+                        continue; // the id of a record, which a route or the link uses: it tells the reader nothing (R-2696)
                     case "user":
                         person = (await UserNamesAsync(work, [id], ct).ConfigureAwait(false)).GetValueOrDefault(id);
                         break;
