@@ -383,6 +383,21 @@ public sealed class TimesheetTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FR_HRM_ATT_22_R_2799_the_week_without_a_named_employment_is_that_of_the_first_in_its_list()
+    {
+        var r = await RigAsync();
+        var elsewhere = (await RigAsync()).Org.Company; // one employment for each company
+        var second = await _h.ScalarAsync<Guid>("""
+            insert into hrm.employments
+            select (jsonb_populate_record(null::hrm.employments, to_jsonb(e) || jsonb_build_object('id', gen_random_uuid(), 'company_id', $2::uuid, 'employee_no', '0' || e.employee_no, 'is_primary', false))).*
+            from hrm.employments e where e.id = $1 returning id
+            """, Ct, r.Employment, elsewhere);
+        var mine = (await _h.GetAsync(r.User, Mine + r.Week, Ct)).Json;
+        Assert.Equal((r.Employment, $"{r.Employment},{second}"), (mine.GetProperty("employmentId").GetGuid(), string.Join(',', mine.GetProperty("employments").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()))));
+        Assert.Equal(second, (await _h.GetAsync(r.User, $"{Mine}{r.Week}?employmentId={second}", Ct)).Json.GetProperty("employmentId").GetGuid());
+    }
+
+    [Fact]
     public async Task FR_HRM_ATT_22_R_2797_a_correction_changes_the_mark_on_a_closed_project_and_reduces_hours_above_a_newer_limit()
     {
         var r = await RigAsync();

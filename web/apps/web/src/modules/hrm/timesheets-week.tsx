@@ -1,7 +1,7 @@
 // My week (slice S1.90; FR-HRM-ATT-22, FR-XM-05): the person's own hours per day, project, task and billable mark. The grid is written with the keyboard alone (arrow keys between cells, F2 for the
 // note of a cell); it is saved as a whole, so a refusal of the server stands at its cell. A sent week can be taken back while it waits; an approved one is corrected by a new version.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { useBlocker, useSearchParams } from 'react-router';
+import { useBlocker, useLocation, useSearchParams, type Location } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import type { DateValue } from 'react-aria-components';
@@ -15,25 +15,36 @@ import { Answer, AttendanceRow, DayHeads, LineName, SheetChip, TS, useShow, useW
 
 const today = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
+/** Whether an address leads to the week on show: any day of it, its employment named or left to the server, which takes the first (R-2799). */
+const shows = (view: MyWeekView | undefined, day: string, person: string | undefined) =>
+  !!view && day >= view.weekStart && day <= view.weekEnd && (person ?? view.employments[0]?.id) === view.employmentId;
+
 export function MyWeek() {
   const { t } = useText();
   const { me } = useShell();
   const show = useShow();
   const words = useWords();
   const [params, setParams] = useSearchParams();
-  const asked = params.get('week') ?? '';
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today(me.timeZone);
+  const at = useLocation();
+  const dayOf = (q: URLSearchParams) => /^\d{4}-\d{2}-\d{2}$/.exec(q.get('week') ?? '')?.[0] ?? today(me.timeZone);
+  const day = useMemo(() => dayOf(params), [at.key]); // eslint-disable-line react-hooks/exhaustive-deps -- "today" is the day the page was opened: midnight never takes a week away while it is written
   const person = params.get('person') ?? undefined;
-  const key = [...TS, 'mine', day, person ?? ''];
-  const week = useQuery({ queryKey: key, queryFn: ({ signal }) => timesheetsApi.mine(day, person, signal), retry: false });
-  // The router changes the page a moment after the button: until then this week gives way to "loading", so nothing is typed into a week that is about to go. `left` is the address being left.
-  const here = `${day}|${person ?? ''}`;
+  // The same week under another address (`/timesheets`, `?week=` with any of its days) stays as it was read, with what was typed; anything else is read anew.
+  const [read, setRead] = useState({ day, person });
+  const key = [...TS, 'mine', read.day, read.person ?? ''];
+  const week = useQuery({ queryKey: key, queryFn: ({ signal }) => timesheetsApi.mine(read.day, read.person, signal), retry: false });
+  if ((read.day !== day || read.person !== person) && !shows(week.data, day, person)) setRead({ day, person });
+  // The router changes the page a moment after the button: until then this week gives way to "loading", so nothing is typed into a week that is about to go. `left` is the visit being left; every
+  // move that is carried out makes a new one, so the page never waits for a week that is already there.
   const [left, setLeft] = useState<string | null>(null);
-  const moving = left === here;
-  useEffect(() => setLeft(null), [here]);
+  const moving = left === at.key;
   const go = (to: string, who = person) => {
-    if (`${to}|${who ?? ''}` !== here) setLeft(here);
+    if (!shows(week.data, to, who)) setLeft(at.key);
     setParams({ week: to, ...(who ? { person: who } : {}) });
+  };
+  const stays = (to: Location) => {
+    const q = new URLSearchParams(to.search);
+    return to.pathname === at.pathname && (q.get('tab') ?? 'mine') === 'mine' && shows(week.data, dayOf(q), q.get('person') ?? undefined);
   };
   const [choosing, setChoosing] = useState(false);
   const view = moving ? undefined : week.data;
@@ -59,7 +70,7 @@ export function MyWeek() {
       </div>
       {moving && <Skeleton lines={6} />}
       <div hidden={moving}>
-        <Answer query={week}>{(v) => <Week key={`${v.weekStart}|${v.employmentId}|${v.sheet?.versionNo ?? 1}`} view={v} queryKey={key} moved={moved} onLeave={(yes) => setLeft(yes ? here : null)} />}</Answer>
+        <Answer query={week}>{(v) => <Week key={`${v.weekStart}|${v.employmentId}|${v.sheet?.versionNo ?? 1}`} view={v} queryKey={key} moved={moved} stays={stays} onLeave={(yes) => setLeft(yes ? at.key : null)} />}</Answer>
       </div>
       {choosing && <ChooseWeek onClose={() => setChoosing(false)} onChosen={(d) => { setChoosing(false); go(d); }} />}
     </div>
@@ -79,7 +90,7 @@ function ChooseWeek({ onClose, onChosen }: { onClose: () => void; onChosen: (day
 }
 
 /** What the week lets its person do: write it, take it back, or correct it. */
-function Week({ view, queryKey, moved, onLeave }: { view: MyWeekView; queryKey: unknown[]; moved: RefObject<boolean>; onLeave: (yes: boolean) => void }) {
+function Week({ view, queryKey, moved, stays, onLeave }: { view: MyWeekView; queryKey: unknown[]; moved: RefObject<boolean>; stays: (to: Location) => boolean; onLeave: (yes: boolean) => void }) {
   const { t } = useText();
   const { writable } = useShell();
   const toast = useToast();
@@ -108,7 +119,7 @@ function Week({ view, queryKey, moved, onLeave }: { view: MyWeekView; queryKey: 
       {problem && !(problem instanceof ApiProblem && problem.key === CANCELLED) && <Banner tone="danger">{words(problem)}</Banner>}
       {sheet?.correctionReason && <Banner tone="info" title={t('ts.correction.title', { no: sheet.versionNo })}><bdi dir="auto">{sheet.correctionReason}</bdi></Banner>}
       {draft && sheet?.returnNote && <Banner tone="warning" title={t('ts.returned')}><bdi dir="auto">{sheet.returnNote}</bdi></Banner>}
-      {draft && open ? <Grid view={view} onLeave={onLeave} onSaved={(next, sent) => { void fresh(next, !sent); }} />
+      {draft && open ? <Grid view={view} stays={stays} onLeave={onLeave} onSaved={(next, sent) => { void fresh(next, !sent); }} />
         : sheet ? <WeekTable week={{ ...view, sheet }} /> : view.enabled && <EmptyState title={t('ts.week.none')} />}
       {open && sheet && (
         <div className="erp-row erp-ts-steps">
@@ -137,7 +148,7 @@ function Correct({ view, onClose, onOpened }: { view: MyWeekView; onClose: () =>
 }
 
 /** The grid being written. It starts from what was read and stays as typed until it is saved or read again on request; another window that saved in between is refused by the version. */
-function Grid({ view, onLeave, onSaved }: { view: MyWeekView; onLeave: (yes: boolean) => void; onSaved: (next: MyWeekView, sent: boolean) => void }) {
+function Grid({ view, stays, onLeave, onSaved }: { view: MyWeekView; stays: (to: Location) => boolean; onLeave: (yes: boolean) => void; onSaved: (next: MyWeekView, sent: boolean) => void }) {
   const { t, server } = useText();
   const show = useShow();
   const words = useWords();
@@ -224,9 +235,9 @@ function Grid({ view, onLeave, onSaved }: { view: MyWeekView; onLeave: (yes: boo
     return save.mutateAsync(submit).then(() => true, () => false);
   };
 
-  // Leaving with hours that are not saved asks first, whatever the way out (FR-ADM-UXA-05); the week and the tab stand in the address.
-  const blocker = useBlocker(({ currentLocation: a, nextLocation: b }) => {
-    const asks = dirty && (a.pathname !== b.pathname || a.search !== b.search);
+  // Leaving with hours that are not saved asks first, whatever the way out (FR-ADM-UXA-05); the same week under another address is no way out (R-2799).
+  const blocker = useBlocker(({ nextLocation }) => {
+    const asks = dirty && !stays(nextLocation);
     if (asks) onLeave(false); // the week stays on show behind the question
     return asks;
   });

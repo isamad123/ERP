@@ -269,7 +269,7 @@ internal sealed class MyTimesheets(
 
     private async Task<object> ViewAsync(Employment own, DateOnly day, CancellationToken ct)
     {
-        var others = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && CurrentStatuses.Contains(e.Status)).OrderBy(e => e.EmployeeNo)
+        var others = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && CurrentStatuses.Contains(e.Status)).OrderByDescending(e => e.IsPrimary).ThenBy(e => e.EmployeeNo) // the first is the one OwnAsync takes (R-2799)
             .Select(e => new { id = e.Id, employeeNo = e.EmployeeNo, companyId = e.CompanyId }).ToListAsync(ct).ConfigureAwait(false);
         var (week, versions) = await WeekAsync(own, day, track: false, ct).ConfigureAwait(false);
         var on = await data.IsOnAsync(own.CompanyId, ct).ConfigureAwait(false);

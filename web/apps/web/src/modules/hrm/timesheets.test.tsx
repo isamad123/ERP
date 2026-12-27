@@ -1,7 +1,7 @@
 // Project timesheets (slice S1.90; FR-HRM-ATT-22, FR-XM-05, FR-XM-32): the grid by keyboard, what is sent, a refusal at its cell, another window, taking back and correcting, unsaved hours, the read
 // view with what a correction changes, the reports with their drill-down, the lists, off and denied, Urdu.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { MyWeekView, OwnSheet, SheetEntry } from '../../api/timesheets';
@@ -153,6 +153,56 @@ describe('FR-HRM-ATT-22 my week', () => {
     await user.click(screen.getByRole('button', { name: 'Next week' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save and go on' }));
     await waitFor(() => expect(router.state.location.search).toBe('?week=2026-12-21'));
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('R-2799 the same week under another address asks nothing and keeps what was typed', async () => {
+    const now = new Intl.DateTimeFormat('en-CA', { timeZone: shell(ME).me.timeZone }).format(new Date());
+    const at = (n: number) => new Date(Date.parse(`${now}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const week = (from: number, extra: Partial<MyWeekView> = {}) => view({ weekStart: at(from), weekEnd: at(from + 6), today: now, days: DAYS.map((d, i) => ({ ...d, date: at(from + i) })), limits: { dayMinutes: null, weekMinutes: null }, ...extra });
+    let version = 3;
+    const reads: string[] = [];
+    serve((method, url) => {
+      if (method === 'PUT') { version++; return json(week(-3, { sheet: sheet({ rowVersion: version, entries: [e(at(-3), 60)] }) })); }
+      reads.push(url);
+      return json(url.includes(at(-4)) ? week(-10, { sheet: null }) : week(-3, { sheet: sheet({ rowVersion: version, entries: [e(at(-3), version === 3 ? 450 : 60)] }) }));
+    });
+    const router = open(ME, '/timesheets');
+    const user = userEvent.setup();
+    const first = async () => (await screen.findAllByRole('textbox', { name: /^Website/ }))[0] as HTMLInputElement;
+    await user.clear(await first());
+    await user.type(await first(), '1');
+    const same = async () => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.queryByText('Loading the week')).toBeNull();
+      expect((await first()).value).toMatch(/^1(:00)?$/);
+      expect((await first()).closest('[hidden]')).toBeNull();
+    };
+    // "This week", any other day of it, its employment named, and the menu entry again.
+    await user.click(screen.getByRole('button', { name: 'This week' }));
+    await waitFor(() => expect(router.state.location.search).toBe(`?week=${now}`));
+    await same();
+    for (const to of [`/timesheets?week=${at(-3)}`, `/timesheets?week=${at(3)}&person=e1`, '/timesheets?tab=mine', '/timesheets']) {
+      await act(() => router.navigate(to));
+      expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(to);
+      await same();
+    }
+    expect(reads).toHaveLength(1);
+    // Another week still asks; saved on the way out, it goes on, and the way back is open too.
+    await user.click(screen.getByRole('button', { name: 'Previous week' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save and go on' }));
+    await waitFor(() => expect(router.state.location.search).toBe(`?week=${at(-4)}`));
+    expect(posts()).toHaveLength(1);
+    await user.click(await screen.findByRole('button', { name: 'This week' }));
+    await same();
+    // Without saving: the other week comes, and this one afterwards as it was stored.
+    await user.clear(await first());
+    await user.type(await first(), '5');
+    await user.click(screen.getByRole('button', { name: 'Previous week' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Leave without saving' }));
+    await waitFor(() => expect(router.state.location.search).toBe(`?week=${at(-4)}`));
+    await user.click(await screen.findByRole('button', { name: 'This week' }));
+    await same();
     expect(posts()).toHaveLength(1);
   });
 

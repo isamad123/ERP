@@ -67,8 +67,21 @@ test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first pro
   // The employee: the arrow keys and F2 are enough.
   const mine = staff.page;
   await mine.goto('/');
-  await mine.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Timesheets' }).click();
+  const entry = mine.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Timesheets' });
+  await entry.click();
+  // The same week under another address keeps what was typed (R-2799); another week asks.
+  await mine.getByRole('combobox', { name: 'Project' }).fill(run);
+  await mine.getByRole('option', { name: new RegExp(`Website ${run}`) }).click();
+  await mine.getByRole('button', { name: 'Add row' }).click();
+  await mine.locator('input[data-cell]:focus').fill('2');
+  await mine.getByRole('button', { name: 'This week' }).click();
+  await expect(mine).toHaveURL(/week=/);
+  await expect(mine.getByRole('row', { name: /Website/ }).getByRole('textbox').first()).toHaveValue('2:00');
+  await entry.click();
+  await expect(mine).toHaveURL(/\/timesheets$/);
+  await expect(mine.getByRole('row', { name: /Website/ }).getByRole('textbox').first()).toHaveValue('2:00');
   await mine.getByRole('button', { name: 'Previous week' }).click();
+  await mine.getByRole('alertdialog').getByRole('button', { name: 'Leave without saving' }).click();
   const week = mine.locator('main h2').first();
   await expect(mine).toHaveURL(/week=/);
   await expect(week).toContainText(' to ');
