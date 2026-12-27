@@ -1829,7 +1829,7 @@ export interface FinalSettlementLine
     kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery' | 'early_salary_recovery';
     componentId: string | null;
     amount?: number | string;
-    basis: unknown;
+    basis?: unknown | string;
     source: 'calculator' | 'resolution' | 'manual' | null;
     lineStatus: 'calculated' | 'not_applicable' | 'rule_missing' | 'incomplete' | null;
     reasonKey: string | null;

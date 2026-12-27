@@ -260,6 +260,12 @@ internal sealed partial class HrmPersonalData(
                             Withhold(row, withheld, "status", "decision_date");
                         }
                     }
+                    else if (table == "hrm.privacy_requests")
+                    {
+                        // Read as raw rows, so a plan stored before S1.93 is made neutral here as every other reader sees it (R-2844, R-2852).
+                        Application.Privacy.PrivacyPlanText.Neutral(row["plan"]);
+                        Application.Privacy.PrivacyPlanText.Neutral(row["outcome"]);
+                    }
 
                     Shape(table, located.Value.Audit, row, bytea, encryptor, withheld);
                     if (table == "hrm.form_responses" && row["context_type"]?.GetValue<string>() == Erp.Hrm.Contracts.Forms.FormValues.ContextExit)
