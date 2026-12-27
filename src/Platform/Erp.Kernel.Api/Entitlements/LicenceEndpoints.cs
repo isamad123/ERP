@@ -39,7 +39,7 @@ public static class LicenceEndpoints
             .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("version", LicencePermissions.Read), new AllowedWhenLockedMetadata());
         // Slice S1.74a-r1 (FR-KRN-ENT-08, R-1257): a renewed, upgraded or re-issued licence file, uploaded without reinstalling. Allowed in read-only and locked
         // states (that is how a lapsed customer recovers); refused in SaaS (errors.licence.vendor_managed).
-        app.MapPost("/api/cfg/licence/file", (IFormFile file, ILicenceUpload s, IPermissionChecker p, CancellationToken ct) =>
+        Generated.GeneratedEndpointSupport.ForAllCompanies(app.MapPost("/api/cfg/licence/file", (IFormFile file, ILicenceUpload s, IPermissionChecker p, CancellationToken ct) =>
                 RunAsync(p, LicencePermissions.Upload, async () =>
                 {
                     if (file.Length is <= 0 or > MaxLicenceFileBytes)
@@ -53,7 +53,7 @@ public static class LicenceEndpoints
                 }, ct))
             .DisableAntiforgery()
             .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxLicenceFileBytes + 16_384 })
-            .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("upload", LicencePermissions.Upload), new AllowedWhenLockedMetadata());
+            .WithTags("cfg.licence").WithMetadata(new LicenceEndpointMetadata("upload", LicencePermissions.Upload), new AllowedWhenLockedMetadata()), LicencePermissions.Upload); // the licence is the whole customer's (S1.94)
         // Slice S1.74b (FR-ADM-PLT-12, R-1514): the diagnostic bundle for the vendor's support; on premises only, allowed whatever the licence state (a lapsed customer needs help most).
         app.MapGet("/api/cfg/diagnostics", (Erp.Kernel.Contracts.Releases.IDiagnosticsBundle s, IPermissionChecker p, CancellationToken ct) =>
                 RunAsync(p, Erp.Kernel.Contracts.Access.SecurityAdminPermissions.DiagnosticsExport, async () =>
@@ -125,6 +125,11 @@ public static class LimitResponses
                 var d = ex.Decision;
                 await Results.Problem(statusCode: StatusCodes.Status409Conflict, title: LimitReachedException.ErrorKey, detail: "errors.licence.limit_reached." + d.LimitKey,
                     extensions: new Dictionary<string, object?> { ["limit"] = d.LimitKey, ["used"] = d.Used, ["max"] = d.Max }).ExecuteAsync(context).ConfigureAwait(false);
+            }
+            catch (Contracts.Access.NobodyElseDecidesException ex) when (!context.Response.HasStarted)
+            {
+                context.Response.Clear();
+                await Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: ex.Message).ExecuteAsync(context).ConfigureAwait(false); // S1.94, R-2980
             }
         });
 }

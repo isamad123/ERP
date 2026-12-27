@@ -45,6 +45,18 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
         }, Ct, code);
         Assert.Equal(HttpStatusCode.Created, permissions.Status);
 
+        // Review S1.98 L5 (R-3030): the list says how many people an alert reaches today, by the job's own rule: none when its only person's account is switched off.
+        await using (var owner = await _h.OwnerAsync(code, Ct))
+        {
+            async Task<int> ReachesAsync(string rule) => (await _h.GetAsync(admin, "/api/iam/security-alert-rules", Ct, code)).Json.GetProperty("items").EnumerateArray()
+                .Single(r => r.GetProperty("code").GetString() == rule).GetProperty("reaches").GetInt32();
+            Assert.Equal(1, await ReachesAsync("failures"));
+            Assert.True(await ReachesAsync("perms") >= 1);
+            await AccessHarness.ExecAsync(owner, "update iam.users set status = 'disabled' where id = $1", Ct, watcher);
+            Assert.Equal(0, await ReachesAsync("failures"));
+            await AccessHarness.ExecAsync(owner, "update iam.users set status = 'active' where id = $1", Ct, watcher);
+        }
+
         // Three failed sign-ins for one login, and one change of a role's permissions.
         _h.Clock.Advance(TimeSpan.FromSeconds(5));
         using (var anonymous = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(code)))

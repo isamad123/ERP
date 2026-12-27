@@ -13781,11 +13781,6 @@
     "reviewer": "Ibrahim Samad",
     "changed": false
    },
-   "errors.tenant_admin.mandatory_permission": {
-    "date": "2026-12-02",
-    "reviewer": "Ibrahim Samad",
-    "changed": false
-   },
    "errors.tenant_admin.protected_role": {
     "date": "2026-12-02",
     "reviewer": "Ibrahim Samad",

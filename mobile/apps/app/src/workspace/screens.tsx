@@ -12,6 +12,7 @@ import { Apart, Body, Button, Card, Chip, touchTarget, useLook, TextInput } from
 import type { Translate } from '../shell/ui';
 import { STEP_UP } from '../work/base';
 import { ProofForm } from '../work/proof';
+import { QuestionTrail, askRequester } from '../shell/questions';
 import { useLoaded } from '../work/useLoaded';
 import type { WorkspaceController } from './controller';
 
@@ -216,6 +217,12 @@ function TaskCard({ controller, id, onBack, onDone }: { controller: WorkspaceCon
     if (out.kind === 'done') onDone();
     else setProblem(out.kind === 'refused' ? reasonText(t, out.code) : out.kind === 'offline' ? t('ws.needs_connection') : null);
   };
+  const ask = async (detail: InboxTaskDetail) => {
+    const out = await askRequester(t, comment, (q) => controller.ask(detail.taskId, q), (code) => reasonText(t, code));
+    setProblem(out.said);
+    if (out.asked) setComment('');
+    if (out.again) reload();
+  };
   return (
     <View style={styles.gap}>
       <Button label={t('ws.back')} secondary onPress={onBack} />
@@ -233,6 +240,7 @@ function TaskCard({ controller, id, onBack, onDone }: { controller: WorkspaceCon
               </>
             ) : null}
             {detail.leftOut.length > 0 ? <Body>{t('ws.inbox.left_out', { fields: detail.leftOut.map((l) => pickName(l, language)).join(language === 'ur' ? '، ' : ', ') })}</Body> : null}
+            <QuestionTrail items={detail.questions} />
             <TextInput accessibilityLabel={t('ws.inbox.comment')} placeholder={t('ws.inbox.comment')} value={comment} onChangeText={setComment} multiline style={styles.input} />
             {problem ? <Body>{problem}</Body> : null}
             <View style={styles.row}>
@@ -240,6 +248,7 @@ function TaskCard({ controller, id, onBack, onDone }: { controller: WorkspaceCon
               {detail.actions.includes('return') ? <Button label={t('ws.inbox.return')} secondary onPress={() => void decide(detail, 'return')} /> : null}
               {detail.actions.includes('reject') ? <Apart><Button label={t('ws.inbox.reject')} secondary danger onPress={() => void decide(detail, 'reject')} /></Apart> : null}
             </View>
+            {detail.canAsk ? <Button label={t('ws.q.ask')} secondary onPress={() => void ask(detail)} /> : null}
           </Card>
         )}
       </Loadable>

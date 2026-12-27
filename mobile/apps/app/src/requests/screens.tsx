@@ -15,7 +15,7 @@ import type { RequestsController, Sent } from './controller';
 const pick = (name: Record<string, string>, language: Language, fallback: string) => name[language] ?? name.en ?? fallback;
 const toneOf = (status: string): 'ok' | 'bad' | 'wait' => (['fulfilled', 'resolved', 'closed'].includes(status) ? 'ok' : ['cancelled', 'rejected'].includes(status) ? 'bad' : 'wait');
 
-export function RequestsScreen({ controller, helpdesk, initial }: { controller: RequestsController; helpdesk: boolean; initial: string | null }) {
+export function RequestsScreen({ controller, helpdesk, initial, onAsked }: { controller: RequestsController; helpdesk: boolean; initial: string | null; onAsked?: () => void }) {
   const { t } = useLook();
   const [tab, setTab] = useState<'hr' | 'desk'>(initial && helpdesk ? 'desk' : 'hr');
   const [open, setOpen] = useState<string | null>(initial);
@@ -27,6 +27,7 @@ export function RequestsScreen({ controller, helpdesk, initial }: { controller: 
     <View style={styles.gap}>
       {helpdesk ? <Choices value={tab} options={[{ code: 'hr', label: t('req.tab.hr') }, { code: 'desk', label: t('req.tab.desk') }]} onPick={setTab} /> : null}
       <Waiting controller={controller} tick={tick} onChanged={again} />
+      {onAsked ? <Button label={t('req.q.title')} secondary onPress={onAsked} /> : null}
       {tab === 'hr'
         ? <HrRequests controller={controller} catalogue={catalogue.value?.kind === 'server' ? catalogue.value.value : null} tick={tick} onChanged={again} />
         : <Desk controller={controller} catalogue={catalogue.value?.kind === 'server' ? catalogue.value.value : null} tick={tick} onChanged={again} onOpen={setOpen} />}

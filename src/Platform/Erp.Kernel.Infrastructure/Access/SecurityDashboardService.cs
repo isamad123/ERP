@@ -14,8 +14,9 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// The security dashboard (FR-ADM-SEC-01; slice S1.74a, R-1264): counts only, worked out from the records the security reports already use (sign-in attempts,
 /// credentials, active authenticators, roles holding a sensitive permission, API client ends, last sign-ins, the licence in force and the security events). Each count
 /// matches its existing list (user console, role-usage report, API clients, licence page, security events), so a tile drills to a list with the same people in it.
+/// The figures are of the whole customer: the rights are asked for all companies (S1.98).
 /// </summary>
-public sealed class SecurityDashboardService(ITenantConnectionProvider tenant, IClock clock, IPermissionChecker permissions, ICurrentLicence licence) : ISecurityDashboard
+public sealed class SecurityDashboardService(ITenantConnectionProvider tenant, IClock clock, ICallerAccess caller, ICurrentLicence licence) : ISecurityDashboard
 {
     private const int DefaultInactiveDays = 90;
     private const int DefaultNoticeDays = 14;
@@ -23,7 +24,7 @@ public sealed class SecurityDashboardService(ITenantConnectionProvider tenant, I
 
     public async Task<SecurityDashboard?> ReadAsync(CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.DashboardRead, cancellationToken).ConfigureAwait(false))
+        if (!await caller.CoversCompanyAsync(SecurityAdminPermissions.DashboardRead, null, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -60,7 +61,7 @@ public sealed class SecurityDashboardService(ITenantConnectionProvider tenant, I
             select count(*) from iam.users where status = 'active' and not is_deleted and not is_system and (last_login_at is null or last_login_at < $1)
             """, cancellationToken, now.AddDays(-inactiveDays)).ConfigureAwait(false);
         IReadOnlyList<SecurityEventLine>? events = null;
-        if (await permissions.HasPermissionAsync(AuditPermissions.ViewSecurityEvents, cancellationToken).ConfigureAwait(false))
+        if (await caller.CoversCompanyAsync(AuditPermissions.ViewSecurityEvents, null, cancellationToken).ConfigureAwait(false))
         {
             events = await ApiClientService.ReadAsync(c, tx, """
                 select id, occurred_at, event_type, severity, subject from aud.security_events where occurred_at <= $1 order by occurred_at desc, id desc limit $2

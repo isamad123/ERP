@@ -253,14 +253,23 @@ public sealed class ApiClientMeter(ITenantContext tenantContext, ITenantConnecti
 /// requester saw the secret once and it opens nothing until a second person approves here. The approver needs <c>iam.maker_checker.approve</c> and
 /// <see cref="ApiClientPermissions.Manage"/>; the kernel refuses the requester (FR-XM-32).
 /// </summary>
-public abstract class ApiClientHeldHandler(IServiceProvider services, string kind) : IHeldChangeHandler
+public abstract class ApiClientHeldHandler(IServiceProvider services, string kind) : IHeldChangeHandler, ICustomerWideHeldChange
 {
     public string Kind => kind;
 
     public string ApprovePermission => AccessControlPermissions.ApproveChanges;
 
-    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
-        services.GetRequiredService<IPermissionChecker>().HasPermissionAsync(ApiClientPermissions.Manage, cancellationToken).AsTask();
+    // It belongs to the whole customer: somebody else must be able to decide it for all companies (R-2980).
+    Task<IReadOnlyList<string>?> ICustomerWideHeldChange.NeededForAllCompaniesAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>?>([ApprovePermission, ApiClientPermissions.Manage]);
+
+    // An API client belongs to the whole customer, so only an approver for all companies sees or decides it (S1.94, R-2860).
+    public async Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        var caller = services.GetRequiredService<ICallerAccess>();
+        return await caller.CoversCompanyAsync(ApiClientPermissions.Manage, null, cancellationToken).ConfigureAwait(false)
+            && await caller.CoversCompanyAsync(ApprovePermission, null, cancellationToken).ConfigureAwait(false);
+    }
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {

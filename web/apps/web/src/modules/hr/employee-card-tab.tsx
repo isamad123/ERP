@@ -1,10 +1,11 @@
 // The ID card and main-employment panel of the employee profile (slice S1.73a instalment 2; FR-HRM-EMP-14, EMP-13). Registered as a profile tab when the profile loads.
 // The server checks permissions, scope and approvals again; a refusal is shown in the server's words.
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { Banner, Button, SelectField, TextField, useToast } from '@erp/ui';
-import { useText } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Banner, Button, SelectField, Skeleton, TextField, useToast } from '@erp/ui';
+import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
+import { ApiProblem, CANCELLED } from '../../api/client';
+import { saveFile } from '../../api/exports';
 import { posTools } from '../../api/postools';
 import { registerProfileTab, type ProfileContext } from './profile-tabs';
 import './positions-tools-messages';
@@ -13,32 +14,50 @@ function CardPanel({ employmentId }: ProfileContext) {
   const { t, server } = useText();
   const toast = useToast();
   const [language, setLanguage] = useState('en');
-  const [cardId, setCardId] = useState<string | null>(null);
+  const client = useQueryClient();
+  const { locale, timeZone, numbers } = useLocaleSettings();
+  const day = (d: unknown) => (typeof d === 'string' ? formatDate(`${d}T12:00:00Z`, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) : null);
+  // The card in force is read whenever the tab opens: a card issued yesterday can be printed, replaced or ended today (review S1.98 M4, R-3023).
+  const key = ['hrm', 'id-card', employmentId];
+  const card = useQuery({ queryKey: key, queryFn: ({ signal }) => posTools.card(employmentId, signal), refetchOnMount: 'always' });
+  const cardId = card.data?.id ?? null;
   const [reason, setReason] = useState('');
   const [status, setStatus] = useState('lost');
   const [problem, setProblem] = useState<string | null>(null);
+  // A refusal without words of its own is still told as one, never as an empty reason.
+  const refused = (e: ApiProblem) => { const reason = [...e.errors, e.key].map((k) => server(k)).find(Boolean); return reason ? t('ptl.refused', { reason }) : t('users.error.generic'); };
   const act = useMutation({
     mutationFn: (fn: () => Promise<unknown>) => fn(),
-    onSuccess: (data) => { setProblem(null); toast.success(t('ptl.done')); const id = (data as { id?: string } | null)?.id; if (id) setCardId(id); },
-    onError: (e) => setProblem(e instanceof ApiProblem ? t('ptl.refused', { reason: server(e.errors[0] ?? e.key) ?? '' }) : t('ptl.loadError')),
+    onSuccess: () => { setProblem(null); setReason(''); toast.success(t('ptl.done')); },
+    // No clear answer never means that nothing was done (R-2810): the card is read again either way.
+    onError: (e) => setProblem(e instanceof ApiProblem && e.key === CANCELLED ? t(CANCELLED) : !(e instanceof ApiProblem) || e.status === 0 || e.status >= 500 ? t('ptl.unsure') : refused(e)),
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
+  // S1.98 (R-2967): fetched with the person's session; a plain link carries none, so the server refused it.
+  const file = useMutation({ mutationFn: (id: string) => saveFile(`/api/hrm/id-cards/${id}/file`), onError: (e) => setProblem(e instanceof ApiProblem && e.status !== 0 && e.status < 500 ? refused(e) : t('ptl.loadError')) });
   const languages = [{ id: 'en', label: 'English' }, { id: 'ur', label: 'اردو' }];
-  const statuses = ['lost', 'revoked', 'expired'].map((s) => ({ id: s, label: t(`ptl.card.status.${s}` as 'ptl.card.status.lost') }));
+  const statuses = ['lost', 'revoked'].map((s) => ({ id: s, label: t(`ptl.card.status.${s}` as 'ptl.card.status.lost') }));
   return (
     <section>
       <h3>{t('ptl.card.title')}</h3>
       {problem && <Banner tone="danger">{problem}</Banner>}
-      <SelectField label={t('ptl.card.language')} options={languages} value={language} onChange={setLanguage} />
-      <Button variant="primary" isPending={act.isPending} onPress={() => act.mutate(() => posTools.issueCard(employmentId, language))}>{t('ptl.card.issue')}</Button>
-      {cardId ? (
+      {card.isPending ? <Skeleton lines={3} /> : card.isError ? (
+        <Banner tone="danger">{t('ptl.loadError')} <Button variant="quiet" onPress={() => { void card.refetch(); }}>{t('common.retry')}</Button></Banner>
+      ) : (
         <>
-          <TextField label={t('ptl.reason')} value={reason} onChange={setReason} />
-          <Button variant="secondary" isDisabled={!reason} onPress={() => act.mutate(() => posTools.replaceCard(cardId, language, reason))}>{t('ptl.card.replace')}</Button>
-          <SelectField label={t('ptl.card.endStatus')} options={statuses} value={status} onChange={setStatus} />
-          <Button variant="quiet" isDisabled={!reason} onPress={() => act.mutate(() => posTools.endCard(cardId, status, reason))}>{t('ptl.card.end')}</Button>
-          <a href={`/api/hrm/id-cards/${cardId}/file`} target="_blank" rel="noreferrer">{t('ptl.card.file')}</a>
+          <p>{card.data === null ? t('ptl.card.none') : t(day(card.data.validTo) ? 'ptl.card.inForce.until' : 'ptl.card.inForce', { number: String(card.data.cardNo ?? ''), issued: day(card.data.issuedOn) ?? '', until: day(card.data.validTo) ?? '' })}</p>
+          {cardId && <Button variant="secondary" isPending={file.isPending} onPress={() => file.mutate(cardId)}>{t('ptl.card.file')}</Button>}
+          <SelectField label={t('ptl.card.language')} options={languages} value={language} onChange={setLanguage} />
+          {cardId === null ? <Button variant="primary" isPending={act.isPending} onPress={() => act.mutate(() => posTools.issueCard(employmentId, language))}>{t('ptl.card.issue')}</Button> : (
+            <>
+              <TextField label={t('ptl.reason')} value={reason} onChange={setReason} />
+              <Button variant="secondary" isDisabled={!reason.trim() || act.isPending} onPress={() => act.mutate(() => posTools.replaceCard(cardId, language, reason))}>{t('ptl.card.replace')}</Button>
+              <SelectField label={t('ptl.card.endStatus')} options={statuses} value={status} onChange={setStatus} />
+              <Button variant="quiet" isDisabled={!reason.trim() || act.isPending} onPress={() => act.mutate(() => posTools.endCard(cardId, status, reason))}>{t('ptl.card.end')}</Button>
+            </>
+          )}
         </>
-      ) : <p>{t('ptl.card.none')}</p>}
+      )}
       <h3>{t('ptl.main.title')}</h3>
       <p>{t('ptl.main.help')}</p>
       <Button variant="secondary" isPending={act.isPending} onPress={() => act.mutate(() => posTools.makeMain(employmentId, reason || 'profile'))}>{t('ptl.main.make')}</Button>

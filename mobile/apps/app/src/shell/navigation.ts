@@ -119,6 +119,8 @@ const LINK_MAP: readonly (readonly [RegExp, string])[] = [
   [/^\/(me\/(separation|settlement)|people\/separations)(\/|$)/, 'exit'],
   [/^\/me\/cases(\/|$)/, 'cases'],
   [/^\/me\/trails(\/|$)/, 'trails'],
+  // S1.71d (R-2901): the notice of an approver's question opens the person's own requests that wait for an answer.
+  [/^\/sent-requests(\/|$)/, 'requests.sent'],
   // S1.68c: the vault's and the letters' own links (`/me/documents?paper=<id>`, `/me/letters?letter=<id>`) open the documents function; a letter opens on its letters tab.
   [/^\/me\/letters(\/|$)/, 'documents.letters'],
   [/^\/me\/documents(\/|$)/, 'documents'],

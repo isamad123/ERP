@@ -23,6 +23,8 @@ import { PersonPicker, ReasonDialog, UserStatusChip, accessKey, listKey, recordK
 const UserEmployeeLink = lazy(() => import('../hr/employee-userlink').then((m) => ({ default: m.UserEmployeeLink })));
 // S1.61a (FR-KRN-SYN-01, FR-HRM-MOB-28): the person's phones of the mobile app, shown with the mobile licence to people who may read them.
 const UserPhones = lazy(() => import('./users-phones').then((m) => ({ default: m.UserPhones })));
+// S1.98 (FR-ADM-ROL-05): what this person may do, and why.
+const AccessCheck = lazy(() => import('./security-access').then((m) => ({ default: m.AccessCheck })));
 const metadata = usersMetadata as unknown as TableMetadata;
 const USERS_PATH = '/admin/users';
 
@@ -56,6 +58,7 @@ function Record({ user, writable, can, mobile }: { user: UserRecord; writable: b
     { id: 'roles', title: t('users.tab.roles'), content: tab === 'roles' ? <RolesTab user={user} access={access} canAssign={writable && can('iam.roles.assign')} /> : null },
     { id: 'groups', title: t('users.tab.groups'), content: tab === 'groups' ? <GroupsTab access={access} /> : null },
     { id: 'scopes', title: t('users.tab.scopes'), content: tab === 'scopes' ? <ScopesTab access={access} /> : null },
+    ...(can('iam.access.explain') ? [{ id: 'may', title: t('nav.accessCheck'), content: tab === 'may' ? <Suspense fallback={<Skeleton />}><AccessCheck user={{ id: user.id, name: user.displayName }} /></Suspense> : null }] : []),
     { id: 'delegations', title: t('users.tab.delegations'), content: tab === 'delegations' ? <DelegationsTab access={access} userId={user.id} /> : null },
     ...(can('iam.users.read_sessions') ? [{ id: 'sessions', title: t('users.tab.sessions'), content: tab === 'sessions' ? <SessionsTab user={user} access={access} canRevoke={writable && can('iam.users.revoke_sessions')} /> : null }] : []),
     ...(mobile && can('iam.devices.read') ? [{ id: 'phones', title: t('users.tab.phones'), content: tab === 'phones'

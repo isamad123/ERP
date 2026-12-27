@@ -282,8 +282,9 @@ public sealed partial class WorkflowEngine
         }
 
         // The page of a task: the amounts of pay are shown while the task is to be decided, and afterwards only to whoever may read them (S1.93, R-2841).
-        var amounts = await WithheldAmountsAsync(work, request, mine: task.Status == "pending" && instance.Status == "running", cancellationToken).ConfigureAwait(false);
-        var history = (await HistoryAsync(work, instance.Id, cancellationToken).ConfigureAwait(false)).Select(h => amounts.Withheld.Count == 0 ? h : h with { Details = WithoutValues(h.Details, amounts.Withheld) }).ToList();
+        var entries = await HistoryAsync(work, instance.Id, cancellationToken).ConfigureAwait(false);
+        var amounts = await WithheldAmountsAsync(work, request, entries, mine: task.Status == "pending" && instance.Status == "running", cancellationToken).ConfigureAwait(false);
+        var history = entries.Select(h => amounts.Withheld.Count == 0 ? h : h with { Details = WithoutValues(h.Details, amounts.Withheld) }).ToList();
         Guid[] people = capacity.ActingFor is { } delegator ? [instance.RequesterUserId, delegator] : [instance.RequesterUserId];
         var names = await UserNamesAsync(work, people, cancellationToken).ConfigureAwait(false);
         var step = request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey);
@@ -343,14 +344,8 @@ public sealed partial class WorkflowEngine
     private static async Task<IReadOnlyList<WorkflowFieldValue>> FieldValuesAsync(WorkflowWork work, Request request, HashSet<string> withheld, CancellationToken ct)
     {
         var result = new List<WorkflowFieldValue>();
-        var routeOnly = request.Instance.RouteOnlyValues();
-        foreach (var field in request.Type.Fields.Where(f => !withheld.Contains(f.Name)))
+        foreach (var field in request.Type.Fields.Where(f => !withheld.Contains(f.Name))) // left out, not shown as empty: the task names it in LeftOut or PhoneCheck
         {
-            if (routeOnly.ContainsKey(field.Name))
-            {
-                continue; // left out, not shown as empty: the task names it in LeftOut and the document's page has it (R-2690, R-2693)
-            }
-
             JsonElement? value = request.Values.TryGetValue(field.Name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v.Clone() : null;
             string? person = null;
             IReadOnlyDictionary<string, string>? names = null;

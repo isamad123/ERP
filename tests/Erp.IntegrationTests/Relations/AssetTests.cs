@@ -330,7 +330,7 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", Ended(employeeType), Ct)).Status);
         Assert.Equal("retired", Assert.Single((await _h.GetAsync(hr, $"{Base}/entitlements?companyId={org.Company}", Ct)).Json.EnumerateArray()).GetProperty("status").GetString());
         Assert.Equal(0, (await _h.GetAsync(user, $"{Base}/consumables/{employment}", Ct)).Json.GetArrayLength());
-        Assert.Equal(1L, await CountAsync("select count(*) from hrm.consumable_issues"));
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.consumable_issues where employment_id = $1", employment)); // other tests of this customer hand things out too
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", new { companyId = org.Company, assetTypeId = type, employeeType, quantity = 1, cycleMonths = 6 }, Ct)).Status);
         Assert.Equal("active", Assert.Single((await _h.GetAsync(hr, $"{Base}/entitlements?companyId={org.Company}", Ct)).Json.EnumerateArray()).GetProperty("status").GetString());
     }

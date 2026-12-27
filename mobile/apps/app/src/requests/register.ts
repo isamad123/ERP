@@ -5,6 +5,7 @@ import type { OfflineFeature } from '../shell/offlineMatrix';
 import type { ShellRuntime } from '../shell/runtime';
 import { RequestsController } from './controller';
 import type { RequestsScreen as RequestsScreenType } from './screens';
+import type { AskedScreen as AskedScreenType } from '../shell/questions';
 
 export const requestsOfflineFeatures: readonly OfflineFeature[] = [
   { code: 'requests.new', label: 'req.matrix.new', feature: 'hrm.core', mode: 'queue' },
@@ -16,7 +17,13 @@ export function registerRequests(runtime: ShellRuntime): RequestsController {
   runtime.screens.register('requests', (id) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded when first opened
     const { RequestsScreen } = require('./screens') as { RequestsScreen: typeof RequestsScreenType };
-    return createElement(RequestsScreen, { controller, initial: id, helpdesk: offers(runtime.policyView, 'hrm.relations'), key: id ?? 'all' });
+    return createElement(RequestsScreen, { controller, initial: id, helpdesk: offers(runtime.policyView, 'hrm.relations'), onAsked: () => runtime.open('/sent-requests'), key: id ?? 'all' });
+  });
+  // S1.71d: the person's requests that wait for an answer to an approver's question (the notice's link and the home card open it).
+  runtime.screens.register('requests.sent', (id) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded when first opened
+    const { AskedScreen } = require('../shell/questions') as { AskedScreen: typeof AskedScreenType };
+    return createElement(AskedScreen, { api: () => runtime.client, id, key: id ?? 'all' });
   });
   return controller;
 }
