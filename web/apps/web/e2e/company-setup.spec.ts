@@ -245,7 +245,7 @@ test('FR-HRM-EMP-06 a missing bank is added and switched off, never deleted', as
 test('FR-KRN-DOC-04 a file whose time is over is put under legal hold and released; a rule that destroys files needs a tick', async () => {
   const page = admin.page;
   await page.goto('/organization/companies');
-  await page.getByRole('link', { name: `OWN${mark}` }).click();
+  await page.getByRole('button', { name: `OWN${mark}` }).click();
   await page.locator('input[type="file"]').first().setInputFiles({ name: `logo-${mark}.png`, mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
   await expect(page.getByRole('button', { name: 'Replace the file' })).toBeVisible();
   await page.goto('/settings/files');

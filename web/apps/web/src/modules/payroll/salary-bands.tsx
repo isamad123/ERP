@@ -63,7 +63,7 @@ function Bands({ companyId }: { companyId: string }) {
   return (
     <div className="erp-stack">
       <div className="erp-row erp-wrap">
-        <DayField label={t('band.asOf')} value={day || list.data.asOf} onChange={setDay} />
+        <DayField label={t('band.asOf')} isRequired={false} value={day || list.data.asOf} onChange={setDay} />
         {writable && can('hrm.salary_bands.create', companyId) && grades.size > 0 && <Button variant="primary" onPress={() => setAdding(true)}>{t('band.new')}</Button>}
       </div>
       {bands.length === 0 ? <EmptyState title={t('band.none', { day: shown.day(list.data.asOf) })} /> : <BandTable label={t('band.table', { day: shown.day(list.data.asOf) })} rows={bands} nameOf={nameOf} />}
@@ -139,7 +139,7 @@ function Report({ companyId }: { companyId: string }) {
       <p className="erp-muted">{t('band.report.help')}</p>
       <div className="erp-row erp-wrap">
         <SelectField label={t('band.report.component')} options={components.data.filter((c) => c.isActive && c.kind === 'earning').map((c) => ({ id: c.id, label: c.code }))} value={componentId} onChange={(id) => { setComponent(id); setAsked(null); }} />
-        <DayField label={t('band.report.day')} value={day} onChange={(d) => { setDay(d); setAsked(null); }} />
+        <DayField label={t('band.report.day')} isRequired={false} value={day} onChange={(d) => { setDay(d); setAsked(null); }} />
         <Button variant="primary" isDisabled={componentId === null || (day !== '' && !isDay(day))} onPress={() => { if (componentId) setAsked({ componentId, day, at: (asked?.at ?? 0) + 1 }); }}>{t('band.report.show')}</Button>
       </div>
       {asked && <People key={asked.at} companyId={companyId} {...asked} />}

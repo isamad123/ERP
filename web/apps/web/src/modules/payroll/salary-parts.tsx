@@ -62,10 +62,10 @@ export function LoadProblem({ error, retry }: { error: unknown; retry: () => voi
 export const Loading = () => { const { t } = useText(); return <><Skeleton lines={4} /><span className="erp-visually-hidden" role="status">{t('sal.loading')}</span></>; };
 
 /** A day kept as ISO text. */
-export function DayField({ label, help, value, onChange, error }: { label: string; help?: string; value: string; onChange: (iso: string) => void; error?: string | null }) {
+export function DayField({ label, help, value, onChange, error, isRequired = true }: { label: string; help?: string; value: string; onChange: (iso: string) => void; error?: string | null; isRequired?: boolean }) {
   let day = null;
   try { day = value ? parseDate(value) : null; } catch { day = null; }
-  return <DateField label={label} isRequired value={day} onChange={(v) => onChange(v ? v.toString() : '')} {...(help ? { help } : {})} {...(error ? { error } : {})} />;
+  return <DateField label={label} isRequired={isRequired} value={day} onChange={(v) => onChange(v ? v.toString() : '')} {...(help ? { help } : {})} {...(error ? { error } : {})} />;
 }
 
 /** The companies a permission covers, and the one in hand among them. */

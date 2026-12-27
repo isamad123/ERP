@@ -68,7 +68,7 @@ function Calendar({ calendar, manage }: { calendar: FiscalCalendar; manage: bool
   const query = useQuery({ queryKey: [...KEY, 'periods', calendar.id], queryFn: ({ signal }) => companyApi.periods(calendar.id, signal) });
   const nameOf = (p: FiscalPeriod) => t(p.isAdjustment ? 'co.fy.adjustment' : 'co.fy.period', { number: p.number });
   return (
-    <section className="erp-card erp-stack" aria-labelledby="fy-calendar">
+    <section className="erp-stack" aria-labelledby="fy-calendar">
       <h2 id="fy-calendar" className="erp-h2"><bdi>{f.name(calendar.nameI18n, calendar.code)}</bdi></h2>
       <p className="erp-muted">{t('co.fy.facts', { pattern: t(`co.fy.pattern.${calendar.pattern}`), month: month(calendar.startMonth), adjustments: calendar.adjustmentPeriods })}</p>
       <Loaded query={query}>{(periods) => {

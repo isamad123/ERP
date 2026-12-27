@@ -111,7 +111,7 @@ function Held() {
         <Table label={t('co.file.tab.held')} heads={[t('co.file.name'), t('co.file.owner'), t('co.file.reason'), t('co.actions')]}>
           {rows.map((x) => (
             <tr key={x.fileId}>
-              <th scope="row"><bdi>{x.fileName}</bdi></th><td>{owner(x.ownerType)}</td><td dir="auto">{x.reason}</td>
+              <th scope="row"><bdi>{x.fileName}</bdi></th><td>{owner(x.ownerType)}</td><td><bdi>{x.reason}</bdi></td>
               <td><div className="erp-row erp-wrap"><OpenFile file={x} />{writable && <Button variant="secondary" aria-label={t('co.file.release.aria', { file: x.fileName })} onPress={() => setReleasing(x)}>{t('co.file.release')}</Button>}</div></td>
             </tr>
           ))}

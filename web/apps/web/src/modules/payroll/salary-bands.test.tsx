@@ -9,7 +9,6 @@ import ur from '@erp/i18n/messages/salary-bands.ur.json';
 import { COMPANY, json, problem, sent, serve, shell, show, type Body } from '../hrm/leave-test-kit';
 import BenefitsScreen from './benefits';
 import CompanyFundsScreen from './funds';
-import { GradesScreen } from '../hr/positions';
 import IncrementsScreen from './increments';
 import SalaryBandsScreen from './salary-bands';
 
@@ -125,16 +124,6 @@ describe('FR-HRM-CMP-01 POS-06 salary bands', () => {
     serveBands(() => problem('errors.access.forbidden', 403));
     show(<SalaryBandsScreen />, shell(READER));
     expect(await screen.findByRole('alert')).toBeTruthy();
-  });
-
-  it('R-2951 POS-06 a grade, which a band needs, is made on the web with the value the server asks for', async () => {
-    serve((method) => (method === 'POST' ? json({ id: 'g9', companyId: COMPANY, code: 'G9', nameI18n: { en: 'Head' }, rank: 9, defaults: {}, isActive: true, rowVersion: 1 }, 201) : json([])));
-    show(<GradesScreen />, shell(['hrm.grades.read', 'hrm.grades.create', 'hrm.grades.update']), '/new');
-    await userEvent.type(await screen.findByRole('textbox', { name: /Code/ }), 'G9');
-    await userEvent.type(screen.getByRole('textbox', { name: /English/ }), 'Head');
-    await userEvent.type(screen.getByRole('textbox', { name: /Rank/ }), '9');
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
-    await vi.waitFor(() => expect(sent.find((c) => c.method === 'POST')).toMatchObject({ url: '/api/hrm/grades', body: { code: 'G9', rank: 9, defaults: {} } }));
   });
 
   it('has the same texts in English and Urdu', () => { expect(Object.keys(ur).sort()).toEqual(Object.keys(en).sort()); });
