@@ -9,7 +9,7 @@ import { ApiProblem, lost, unclear } from '../../api/client';
 import { phones, type DeviceLine, type TrustState } from '../../api/phones';
 import { useShell } from '../../shell/context';
 import './phones-messages';
-import './users.css';
+import './configure.css';
 
 const KEY = ['iam', 'my-phones'] as const;
 const TONE: Record<TrustState, Status> = { pending: 'pending', trusted: 'active', blocked: 'blocked', revoked: 'inactive' };
@@ -33,11 +33,11 @@ export default function MyPhonesScreen() {
         {list.isPending && <Skeleton lines={4} />}
         {lost(list) ? <ErrorPanel message={words} reference={problem?.reference ?? null} action={again} /> : list.isError && <Banner tone="warning" action={again}>{t('phones.stale')}</Banner>}
         {!lost(list) && list.data && (rows.length === 0 ? <EmptyState title={t('phones.empty')}>{t('phones.mine.empty')}</EmptyState> : (
-          <ul className="erp-stack" aria-label={t('phones.mine')}>
+          <ul className="erp-config-list" aria-label={t('phones.mine')}>
             {rows.map((d) => {
               const name = nameOfPhone(d, t('phones.unnamed'));
               return (
-                <li key={d.id} className="erp-card erp-stack">
+                <li key={d.id} className="erp-card erp-config-card">
                   <div className="erp-row erp-wrap"><strong><bdi>{name}</bdi></strong><StatusChip status={TONE[d.trustState]} label={t(`phones.mine.state.${d.trustState}`)} /></div>
                   <span className="erp-muted">{t('phones.line', { platform: d.platform, version: d.appVersion, registered: when(d.registeredAt), seen: when(d.lastSeenAt) })}</span>
                   {(d.trustState === 'pending' || d.trustState === 'blocked') && <span>{t(`phones.mine.${d.trustState}`)}</span>}

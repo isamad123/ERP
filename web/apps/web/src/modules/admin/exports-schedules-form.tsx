@@ -25,7 +25,7 @@ const KEY = ['itg', 'scheduled-reports'];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MOST_PEOPLE = 50;
 /** Columns that say how the system keeps a row, not what it is about. */
-const KEEPING = ['row_version', 'created_by', 'updated_by', 'is_deleted', 'deleted_at', 'deleted_by'];
+const KEEPING = ['id', 'row_version', 'created_by', 'updated_by', 'is_deleted', 'deleted_at', 'deleted_by'];
 /** Where the headings of the standard reports stand; a report of another kind has no headings to offer and is left out. */
 const HEADINGS: [string, string][] = [['hrm.rpt_hr_', 'hrRep.col.'], ['hrm.rpt_att_', 'arep.col.'], ['hrm.rpt_leave_', 'lrep.col.'], ['hrm.rpt_rec_', 'rrp.col.'], ['hrm.rpt_tfa_', 'tf.reports.col.'], ['hrm.rpt_mob_', 'mobRep.col.']];
 const headingOf = (source: string) => HEADINGS.find(([prefix]) => source.startsWith(prefix))?.[1];

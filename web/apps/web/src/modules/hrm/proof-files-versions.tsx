@@ -6,6 +6,7 @@ import { Banner, Button, Dialog, Skeleton, StatusChip, useToast } from '@erp/ui'
 import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem, CANCELLED, lost, unclear } from '../../api/client';
 import { fileVersionsApi, type FileVersion } from '../../api/proof-files';
+import '../admin/configure.css';
 import './proof-files-messages';
 
 export default function FileVersions({ fileId, title, mayReplace, handedIn, note, touched, onClose }: {
@@ -55,11 +56,11 @@ export default function FileVersions({ fileId, title, mayReplace, handedIn, note
         {list.isError && <Banner tone={lost(list) ? 'danger' : 'warning'} action={again}>{words(list.error)}</Banner>}
         {rows.length === 1 && <p>{t('pfv.only')}</p>}
         {rows.length > 0 && (
-          <ol className="erp-stack" aria-label={t('pfv.title', { name: title })}>
+          <ol className="erp-config-list" aria-label={t('pfv.title', { name: title })}>
             {rows.map((v) => {
               const of = { version: v.versionNo, name: v.fileName };
               return (
-                <li key={v.id} className="erp-card erp-stack">
+                <li key={v.id} className="erp-card erp-config-card">
                   <div className="erp-row erp-wrap"><strong>{t('pfv.version', { version: v.versionNo })}</strong>{v.id === newest && <StatusChip status="active" label={t('pfv.newest')} />}{handedIn === v.id && <StatusChip status="info" label={t('pfv.handedIn')} />}</div>
                   <span><bdi>{v.fileName}</bdi> <span className="erp-muted">· {formatDateTime(v.uploadedAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers)}</span></span>
                   {v.status !== 'clean' && <span>{t(v.status === 'uploading' ? 'pfv.scanning' : 'pfv.unsafe')}</span>}

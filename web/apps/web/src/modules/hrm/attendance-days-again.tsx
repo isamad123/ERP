@@ -57,7 +57,7 @@ function AgainDialog({ employmentId, from, to, onClose }: { employmentId: string
         <DateField label={t('atd.again.from')} isRequired value={first} onChange={change(setFirst)} onUnfinished={(u) => setUnfinished((x) => ({ ...x, first: u }))} />
         <DateField label={t('atd.again.to')} isRequired value={last} onChange={change(setLast)} onUnfinished={(u) => setUnfinished((x) => ({ ...x, last: u }))} error={wrong} />
         {problem && <Banner tone="danger">{problem}</Banner>}
-        <div role="status">{days && <Outcome days={days} />}</div>
+        {days && <Outcome days={days} />}
       </div>
     </Dialog>
   );

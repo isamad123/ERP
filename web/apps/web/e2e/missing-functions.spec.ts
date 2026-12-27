@@ -145,7 +145,7 @@ test.describe('HR', () => {
     await expect(dialog(page).getByText(`letter_safety_${mark}`)).toBeVisible();
     await accessible(page, 'new letter type');
     await dialog(page).getByRole('button', { name: 'Add a letter type' }).click();
-    await expect(page.getByRole('cell', { name: `Safety letter ${mark}` })).toBeVisible();
+    await expect(page.getByRole('cell', { name: `Safety letter ${mark}`, exact: true })).toBeVisible();
     noProblems(page);
   });
 
@@ -190,7 +190,7 @@ test.describe('HR', () => {
     await page.getByRole('button', { name: 'Work out again' }).click();
     await accessible(page, 'work out again');
     await dialog(page).getByRole('button', { name: 'Work out', exact: true }).click();
-    await expect(dialog(page).getByRole('status')).toContainText(/left as|new result/);
+    await expect(dialog(page).getByRole('status')).toContainText(/came out|new result/); await expect(dialog(page)).toContainText(/left as|new result/);
     await accessible(page, 'worked out again');
     await shot(page, 'missing-functions-work-out-again');
     await dialog(page).getByRole('button', { name: 'Close', exact: true }).last().click();
@@ -210,8 +210,8 @@ test.describe('HR', () => {
     };
     await page.goto('/me/documents');
     await page.getByRole('button', { name: 'Add a paper' }).click();
-    await dialog(page).getByRole('button', { name: /Kind of paper|Type/ }).click();
-    await page.getByRole('option').first().click();
+    await dialog(page).getByRole('button', { name: /Kind of paper/ }).click();
+    await page.getByRole('option', { name: 'Degree or certificate' }).click();
     await dialog(page).getByRole('button', { name: 'Add a paper' }).click();
     await page.getByTestId('vault-file').setInputFiles(pdf('first'));
     await dialog(page).getByRole('button', { name: 'Hand in', exact: true }).click();
