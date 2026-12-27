@@ -293,6 +293,16 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
         Assert.DoesNotContain(fromBob.ToString(), (await _w.GetAsync(alice, "/api/wf/my-requests", Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(2, (await _w.GetAsync(alice, "/api/wf/my-requests", Ct)).Json.GetArrayLength());
         Assert.Equal(0, (await _w.GetAsync(alice, "/api/wf/my-requests?status=approved", Ct)).Json.GetArrayLength());
+
+        // S1.95 (R-3008): only the requests with a question that waits, whatever else is newer; none once it is answered, and nobody else's.
+        _w.H.Clock.Advance(TimeSpan.FromMinutes(1));
+        _ = InstanceOf(await _w.StartAsync(bob, Expense, await CompanyAsync(), new { amount = "3" }, ct: Ct));
+        Assert.Equal(2, (await _w.GetAsync(bob, "/api/wf/my-requests", Ct)).Json.GetArrayLength());
+        Assert.NotEqual(fromBob, (await _w.GetAsync(bob, "/api/wf/my-requests?limit=1", Ct)).Json[0].GetProperty("id").GetGuid());
+        Assert.Equal(fromBob, Assert.Single((await _w.GetAsync(bob, "/api/wf/my-requests?openQuestion=true&limit=1", Ct)).Json.EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(0, (await _w.GetAsync(alice, "/api/wf/my-requests?openQuestion=true", Ct)).Json.GetArrayLength());
+        Assert.Equal(HttpStatusCode.OK, (await _w.PostAsync(bob, $"/api/wf/instances/{fromBob}/answer", new { answer = "Acme" }, Ct)).Status);
+        Assert.Equal(0, (await _w.GetAsync(bob, "/api/wf/my-requests?openQuestion=true", Ct)).Json.GetArrayLength());
     }
 
     [Fact]

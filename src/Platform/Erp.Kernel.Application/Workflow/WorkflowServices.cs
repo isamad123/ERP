@@ -233,8 +233,9 @@ public sealed record MyRequestView(
     IReadOnlyList<MyRequestTask> CurrentTasks,
     IReadOnlyList<WaitingQuestion> Questions);
 
-/// <summary><see cref="Status"/>: running, returned, approved, rejected, cancelled (default: running and returned). <see cref="Limit"/> 1 to 200.</summary>
-public sealed record MyRequestsQuery(string? Status = null, int? Limit = null);
+/// <summary><see cref="Status"/>: running, returned, approved, rejected, cancelled (default: running and returned). <see cref="Limit"/> 1 to 200. <see cref="OpenQuestion"/>: only requests with a question
+/// waiting for the requester, however old they are (S1.95, R-3008).</summary>
+public sealed record MyRequestsQuery(string? Status = null, int? Limit = null, bool OpenQuestion = false);
 
 public sealed record WorkflowTaskView(
     Guid Id,

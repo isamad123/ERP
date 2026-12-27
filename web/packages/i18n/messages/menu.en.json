@@ -196,5 +196,9 @@
   "nav.myAssets": "Company things I have",
   "nav.myData": "My data",
   "nav.privacy": "Privacy requests",
-  "nav.fieldDuty": "Field duty"
+  "nav.fieldDuty": "Field duty",
+  "nav.sentRequests": "Sent for approval",
+  "nav.account": "My account",
+  "nav.notificationChoices": "Notification settings",
+  "nav.internalJobs": "Internal jobs"
 }

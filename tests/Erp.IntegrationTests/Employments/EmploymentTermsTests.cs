@@ -569,6 +569,7 @@ public sealed class EmploymentTermsTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from ntf.in_app_items where user_id = $1 and event_code = 'hrm.contract_ending'", Ct, managerUser));
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from ntf.in_app_items where user_id = $1 and event_code = 'hrm.contract_ending'", Ct, hrInCompany));
+        Assert.Equal($"/people/employees/{id}?tab=contracts", await _h.ScalarAsync<string>("select link from ntf.in_app_items where user_id = $1 and event_code = 'hrm.contract_ending'", Ct, managerUser)); // S1.95 (R-2905): the page where it is renewed
 
         // A renewal is a new linked contract from the day after the end; the renewed one is never edited, only marked renewed.
         var renewed = await _h.PostAsync(hr, $"/api/hrm/contracts/{contract}/renew", new { endDate = Iso(Today.AddDays(375)), rowVersion = created.Json.GetProperty("rowVersion").GetInt64() }, Ct);

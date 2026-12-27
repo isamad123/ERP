@@ -173,6 +173,13 @@
       "measuredKb": 15.6,
       "allowanceKb": 17
     },
+    "self-service-pages": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(self|contracts)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 22.9,
+      "allowanceKb": 23
+    },
     "module-registry": {
       "match": [
         "^apps/web/src/modules/(all|declare|home-widgets|hrm|kernel|menu-icons|zoned-time)\\.ts$",

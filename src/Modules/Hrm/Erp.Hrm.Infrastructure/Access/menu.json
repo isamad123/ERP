@@ -32,6 +32,7 @@
     {"id": "my-letters", "path": "/me/letters", "labelKey": "nav.myLetters", "icon": "MailCheck", "group": "my", "permission": "hrm.employee_letters.acknowledge", "feature": "hrm.core"},
     {"id": "publications", "path": "/people/policy-publications", "labelKey": "nav.publications", "icon": "Megaphone", "group": "people", "permission": "hrm.policy_publications.create", "feature": "hrm.core"},
     {"id": "recruitment", "path": "/recruitment", "labelKey": "nav.recruitment", "icon": "UserPlus", "group": "people", "permission": "hrm.requisitions.read", "feature": "hrm.recruitment", "tables": []},
+    {"id": "internal-jobs", "path": "/me/internal-jobs/*", "labelKey": "nav.internalJobs", "icon": "Briefcase", "group": "my", "permission": "hrm.internal_jobs.read", "feature": "hrm.recruitment", "tables": []},
     {"id": "my-interviews", "path": "/me/interviews", "labelKey": "nav.myInterviews", "icon": "UserPlus", "group": "my", "permission": "hrm.scorecards.submit", "feature": "hrm.recruitment", "tables": []},
     {"id": "positions", "path": "/hr/positions/*", "labelKey": "nav.positions", "icon": "Briefcase", "group": "people", "permission": "hrm.positions.read", "feature": "hrm.core", "tables": ["hrm.positions"]},
     {"id": "headcount", "path": "/hr/headcount/*", "labelKey": "nav.headcount", "icon": "Grid3x3", "group": "people", "permission": "hrm.headcount_budgets.read", "feature": "hrm.core", "tables": ["hrm.headcount_budgets"]},
