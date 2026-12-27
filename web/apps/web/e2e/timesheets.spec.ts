@@ -68,11 +68,9 @@ test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first pro
   const mine = staff.page;
   await mine.goto('/');
   await mine.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Timesheets' }).click();
-  const week = mine.locator('main h2').first();
-  await expect(week).toContainText(' to ');
-  const thisWeek = await week.innerText();
   await mine.getByRole('button', { name: 'Previous week' }).click();
-  await expect(week).not.toHaveText(thisWeek); // this week stays on show until the previous one is read; what is typed before that is lost with it
+  const week = mine.locator('main h2').first();
+  await expect(mine).toHaveURL(/week=/);
   await expect(week).toContainText(' to ');
   await mine.getByRole('combobox', { name: 'Project' }).fill(run);
   await mine.getByRole('option', { name: new RegExp(`Website ${run}`) }).click();

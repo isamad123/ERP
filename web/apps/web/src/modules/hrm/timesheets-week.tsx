@@ -5,7 +5,7 @@ import { useBlocker, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import type { DateValue } from 'react-aria-components';
-import { Banner, Button, CheckboxField, ComboBoxField, DateField, Dialog, EmptyState, IconButton, ScrollRegion, SelectField, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
+import { Banner, Button, CheckboxField, ComboBoxField, DateField, Dialog, EmptyState, IconButton, ScrollRegion, SelectField, Skeleton, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, CANCELLED } from '../../api/client';
 import { timesheetsApi, type MyWeekView, type SheetDay, type SheetProject } from '../../api/timesheets';
@@ -26,9 +26,17 @@ export function MyWeek() {
   const person = params.get('person') ?? undefined;
   const key = [...TS, 'mine', day, person ?? ''];
   const week = useQuery({ queryKey: key, queryFn: ({ signal }) => timesheetsApi.mine(day, person, signal), retry: false });
-  const go = (to: string, who = person) => setParams({ week: to, ...(who ? { person: who } : {}) });
+  // The router changes the page a moment after the button: until then this week gives way to "loading", so nothing is typed into a week that is about to go. `left` is the address being left.
+  const here = `${day}|${person ?? ''}`;
+  const [left, setLeft] = useState<string | null>(null);
+  const moving = left === here;
+  useEffect(() => setLeft(null), [here]);
+  const go = (to: string, who = person) => {
+    if (`${to}|${who ?? ''}` !== here) setLeft(here);
+    setParams({ week: to, ...(who ? { person: who } : {}) });
+  };
   const [choosing, setChoosing] = useState(false);
-  const view = week.data;
+  const view = moving ? undefined : week.data;
   // Sending, taking back, correcting and giving up take the pressed button away; the keyboard goes on at the first open cell, or at what can be done with the week now (R-2796).
   const place = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
@@ -49,7 +57,10 @@ export function MyWeek() {
         {view?.sheet && <SheetChip status={view.sheet.status} />}
         {view && view.employments.length > 1 && <SelectField label={t('ts.employment')} options={view.employments.map((e) => ({ id: e.id, label: e.employeeNo }))} value={view.employmentId} onChange={(id) => go(day, id)} />}
       </div>
-      <Answer query={week}>{(v) => <Week key={`${v.weekStart}|${v.employmentId}|${v.sheet?.versionNo ?? 1}`} view={v} queryKey={key} moved={moved} />}</Answer>
+      {moving && <Skeleton lines={6} />}
+      <div hidden={moving}>
+        <Answer query={week}>{(v) => <Week key={`${v.weekStart}|${v.employmentId}|${v.sheet?.versionNo ?? 1}`} view={v} queryKey={key} moved={moved} onLeave={(yes) => setLeft(yes ? here : null)} />}</Answer>
+      </div>
       {choosing && <ChooseWeek onClose={() => setChoosing(false)} onChosen={(d) => { setChoosing(false); go(d); }} />}
     </div>
   );
@@ -68,7 +79,7 @@ function ChooseWeek({ onClose, onChosen }: { onClose: () => void; onChosen: (day
 }
 
 /** What the week lets its person do: write it, take it back, or correct it. */
-function Week({ view, queryKey, moved }: { view: MyWeekView; queryKey: unknown[]; moved: RefObject<boolean> }) {
+function Week({ view, queryKey, moved, onLeave }: { view: MyWeekView; queryKey: unknown[]; moved: RefObject<boolean>; onLeave: (yes: boolean) => void }) {
   const { t } = useText();
   const { writable } = useShell();
   const toast = useToast();
@@ -97,7 +108,7 @@ function Week({ view, queryKey, moved }: { view: MyWeekView; queryKey: unknown[]
       {problem && !(problem instanceof ApiProblem && problem.key === CANCELLED) && <Banner tone="danger">{words(problem)}</Banner>}
       {sheet?.correctionReason && <Banner tone="info" title={t('ts.correction.title', { no: sheet.versionNo })}><bdi dir="auto">{sheet.correctionReason}</bdi></Banner>}
       {draft && sheet?.returnNote && <Banner tone="warning" title={t('ts.returned')}><bdi dir="auto">{sheet.returnNote}</bdi></Banner>}
-      {draft && open ? <Grid view={view} onSaved={(next, sent) => { void fresh(next, !sent); }} />
+      {draft && open ? <Grid view={view} onLeave={onLeave} onSaved={(next, sent) => { void fresh(next, !sent); }} />
         : sheet ? <WeekTable week={{ ...view, sheet }} /> : view.enabled && <EmptyState title={t('ts.week.none')} />}
       {open && sheet && (
         <div className="erp-row erp-ts-steps">
@@ -126,7 +137,7 @@ function Correct({ view, onClose, onOpened }: { view: MyWeekView; onClose: () =>
 }
 
 /** The grid being written. It starts from what was read and stays as typed until it is saved or read again on request; another window that saved in between is refused by the version. */
-function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView, sent: boolean) => void }) {
+function Grid({ view, onLeave, onSaved }: { view: MyWeekView; onLeave: (yes: boolean) => void; onSaved: (next: MyWeekView, sent: boolean) => void }) {
   const { t, server } = useText();
   const show = useShow();
   const words = useWords();
@@ -214,7 +225,12 @@ function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView,
   };
 
   // Leaving with hours that are not saved asks first, whatever the way out (FR-ADM-UXA-05); the week and the tab stand in the address.
-  const blocker = useBlocker(({ currentLocation: a, nextLocation: b }) => dirty && (a.pathname !== b.pathname || a.search !== b.search));
+  const blocker = useBlocker(({ currentLocation: a, nextLocation: b }) => {
+    const asks = dirty && (a.pathname !== b.pathname || a.search !== b.search);
+    if (asks) onLeave(false); // the week stays on show behind the question
+    return asks;
+  });
+  const leave = () => { onLeave(true); blocker.proceed?.(); };
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -319,8 +335,8 @@ function Grid({ view, onSaved }: { view: MyWeekView; onSaved: (next: MyWeekView,
         <Dialog role="alertdialog" title={t('ts.leave')} isOpen onOpenChange={(open) => { if (!open) blocker.reset(); }}
           actions={() => (<>
             <Button variant="quiet" onPress={() => blocker.reset()}>{t('ts.leave.stay')}</Button>
-            <Button onPress={() => blocker.proceed()}>{t('ts.leave.drop')}</Button>
-            <Button variant="primary" isPending={save.isPending} onPress={() => { void ask(false).then((ok) => (ok ? blocker.proceed() : blocker.reset())); }}>{t('ts.leave.save')}</Button>
+            <Button onPress={leave}>{t('ts.leave.drop')}</Button>
+            <Button variant="primary" isPending={save.isPending} onPress={() => { void ask(false).then((ok) => (ok ? leave() : blocker.reset())); }}>{t('ts.leave.save')}</Button>
           </>)}>
           <p>{t('ts.leave.body')}</p>
         </Dialog>)}
