@@ -639,3 +639,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* S1.91: in the home set-up the name takes the room, so the move buttons line up. */
+.erp-home-order > li > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}

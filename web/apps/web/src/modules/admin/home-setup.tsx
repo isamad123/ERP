@@ -205,7 +205,7 @@ function Ordered({ legend, help, ids, name, onMove, remove, render }: {
     <fieldset className="erp-stack">
       <legend>{legend}</legend>
       <p className="erp-small erp-muted">{help}</p>
-      <ol className="erp-stack">
+      <ol className="erp-stack erp-home-order">
         {ids.map((id, i) => {
           const label = name(id);
           return (

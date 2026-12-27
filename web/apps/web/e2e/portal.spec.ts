@@ -148,7 +148,7 @@ test('FR-HRM-SSP-06 an administrator sets up the home page of a role; its people
   const page = admin.page;
   await page.goto('/settings/home');
   await expect(page.getByText('No role has a set-up yet')).toBeVisible();
-  await choose(page, 'Role', /^Employee/);
+  await choose(page, 'Role', /^Business user/i);
   await page.getByRole('button', { name: 'Set up a role' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Welcome text (English)' }).fill('Welcome to the team.\nAsk HR if you need help.');
