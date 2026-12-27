@@ -13,14 +13,14 @@ An HR and payroll system for companies in Pakistan, in English and Urdu, on the 
 | **Time** | Check-in by web, QR code, kiosk, fingerprint device and phone; shifts, rosters, holidays and Ramzan times; lateness, overtime, corrections; the month is locked when payroll is calculated |
 | **Location** (off until switched on) | Sites with boundaries, punches judged against them, a map of punches, journeys of field staff; work-time trails only for chosen people who agreed |
 | **Leave** | Types and balances, requests and approvals, the year end, blackout days, what the company owes in leave |
-| **Payroll** | Monthly runs from calculation to lock with two people, income tax and contributions from tables, gratuity, arrears, bonuses, salary holds, corrections, final settlement, loans, expense claims, travel advances and company cards, bank files, payslips, a journal file for the accounts, comparison with the old system, "what if" calculations, several companies and currencies |
+| **Payroll** | Pay components, salary structures and salaries on their own pages; monthly runs from calculation to lock with two people, income tax and contributions from tables, gratuity, arrears, bonuses, salary holds, a salary paid early in the month, corrections, final settlement, loans, expense claims, travel advances and company cards, bank files, payslips, a journal file for the accounts, comparison with the old system, "what if" calculations, several companies and currencies |
 | **Pay and benefits** | Pay ranges, increment rounds, benefits, provident fund, a statement of everything a person gets |
 | **Performance and learning** | Goals, reviews with anonymous colleagues' answers, calibration, talent grid, improvement plans, courses, compulsory training, training bonds |
 | **Recruitment** | Requests to hire, a public careers page, interviews with score cards, offers accepted online, reports |
 | **Employee relations** | Confidential cases, anonymous reports, a helpdesk, company assets (partly without screens), announcements, polls and surveys |
 | **Field work** | Tasks with photographs, signature and place, reviewed by a supervisor |
 | **For everyone** | A page of one's own, a manager's page, workspaces for HR and payroll, a dashboard for directors that hides small groups |
-| **Android app** | Attendance, leave, payslips, documents, tasks, requests, learning, reviews, approvals, resignation and own grievances; it works without a connection and sends later |
+| **Android app** | Attendance, work-time trails for those who agreed, leave, payslips, documents, tasks, requests, learning, reviews, approvals, resignation and own grievances; it works without a connection and sends later |
 | **Safety** | Roles, record and field rules, a second person for sensitive changes, conflict-of-duty rules, a change log that cannot be altered unseen, privacy tools, encrypted backups |
 | **For the operator** | A console for customers and licences, upgrades in steps with test customers first, test copies with masked data, support access only with the customer's consent |
 
@@ -28,9 +28,11 @@ An HR and payroll system for companies in Pakistan, in English and Urdu, on the 
 **Nobody qualified has checked the Pakistan tax and contribution values yet.** They are drafts. No official bank file, tax return or tax certificate layout is included; each is loaded when a professional or the bank supplies it. Retention periods are empty until the customer's lawyer gives them.
 
 What a customer will notice first (the full list is `release-1-missing.md`):
-- **There is no screen to enter a salary, to set up pay components and salary structures, or to enter a one-time payment** (R-2396). The product owner decided on 2026-12-26 that these pages are built for Release 1 (S1.86); this line goes when they are in.
-- No web screens yet for overtime claims, waiving a lateness deduction, one's own attendance days, company assets, privacy requests, the security overview and alerts, scheduled reports and the full data export.
-- No iPhone app, no Arabic, no SMS or WhatsApp, no sign-in through the company's own identity provider, no direct link to banks or tax offices.
+- **Somebody hired, or put into a pay group, after a month was locked is not paid for that month by itself** (R-2421). Payroll names the person and the month in every run, and HR pays it with a one-time input. Paying it automatically waits for the payroll and tax professional (S1.88).
+- No web screens yet for booking desks or lockers and for uniforms and consumables, nor for the security overview and alerts. A report schedule can be seen on a page but not made there.
+- No page shows payroll and finance each month whether the totals agree (payslips, bank file, journal, loans, tax). The product owner left it out of Release 1 for now (R-2641); the payroll reports, the bank file and the journal file hold the figures to compare.
+- No iPhone app, no Arabic, no SMS, no direct link to banks or tax offices.
+- **Left for a later release by the product owner** (R-2305): asking to swap a shift, street addresses for positions, an assistant in the phone app and written summaries by it, a check that the phone app is the genuine one, sign-in through the company's identity provider, WhatsApp.
 - Pay in another currency cannot be calculated when it counts for tax or contributions (the person is stopped, never guessed).
 - Wrong sign-ins are limited per account and per network address (60 a minute, R-1801). While somebody behind an address goes on failing on purpose, a **new** phone or browser there has to wait; one the person has used before gets in (R-2321).
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
@@ -38,8 +40,8 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - **An old part inside the phone app** (R-1804): one library the app brings in is no longer maintained. Its published warnings are about functions the app does not use, and there is no newer version to take yet. The other old parts are raised.
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
-## Still being built on 2026-12-26
-**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); a page that shows each month whether payroll's totals agree (today only inside the test simulation, no slice yet: R-2370); the security review and test brief (#420); the load test on the final code.
+## Still being built on 2026-12-27
+The pages for functions that have none yet (S1.95 to S1.98); the last parts on access rules and shown amounts (S1.93, S1.94); the load test on the final code. The outside security test has not been ordered yet.
 
 ## Changes to what the shipped roles see (S1.84a)
 Files attached to a record now follow the same field rules as the record. Four roles that hide or mask personal details no longer open such files, and a few copies of the same details are closed too.

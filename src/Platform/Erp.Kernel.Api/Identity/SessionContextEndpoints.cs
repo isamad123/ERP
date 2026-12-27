@@ -3,6 +3,7 @@ using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Application.Identity;
 using Erp.Kernel.Contracts.Identity;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -30,9 +31,25 @@ public static class SessionContextEndpoints
             .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), new AllowedWhenLockedMetadata());
         // Slice S1.78b (web menu as data): the screens of the licensed modules, in menu order, for the same people as /me; the shell
         // still shows each entry only when the person holds its permission.
-        app.MapGet("/api/kernel/menu", async (MenuCatalog menu, ILicenceService licence, IPermissionChecker permissions, Erp.Kernel.Contracts.Access.SupportGrantContext support, CancellationToken ct) =>
+        // S1.90 (R-2736): a screen that names a setting is left out while the setting is off in all of the person's companies.
+        app.MapGet("/api/kernel/menu", async (MenuCatalog menu, ILicenceService licence, IPermissionChecker permissions, ISessionContextService service, ISettings settings,
+                Erp.Kernel.Contracts.Access.SupportGrantContext support, CancellationToken ct) =>
                 support.IsBound || await permissions.HasPermissionAsync(IdentityPermissions.SelfManage, ct).ConfigureAwait(false)
-                    ? Results.Ok(new { screens = menu.For((await licence.CapabilitiesAsync(ct).ConfigureAwait(false)).Features) })
+                    ? Results.Ok(new
+                    {
+                        screens = await menu.ForAsync((await licence.CapabilitiesAsync(ct).ConfigureAwait(false)).Features, async key =>
+                        {
+                            foreach (var company in (await service.GetAsync(null, ct).ConfigureAwait(false))?.Companies ?? [])
+                            {
+                                if ((await settings.GetAsync(key, new SettingContext(company.Id, null), ct).ConfigureAwait(false)).Value.ValueKind == System.Text.Json.JsonValueKind.True)
+                                {
+                                    return true;
+                                }
+                            }
+
+                            return false;
+                        }).ConfigureAwait(false),
+                    })
                     : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"))
             .WithTags("kernel.menu")
             .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), new AllowedWhenLockedMetadata());

@@ -787,6 +787,52 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             }
         });
 
+        // S1.89b: the named person as a current employee, and somebody who left 400 days ago with a contact row and no user: what a privacy request finds, and what may go once a period is set.
+        app.MapPost("/privacy/seed", async (PeopleSeedBody body) =>
+        {
+            try
+            {
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+                var mark = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+                var user = await UserIdAsync(code, body.Username);
+                await using var tx = await c.BeginTransactionAsync(Ct);
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
+                    (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
+                var unit = await Row("org.org_units");
+                async Task<Guid> PersonAsync(string first, string number, Guid? signIn, DateOnly joined, DateOnly? left)
+                {
+                    var person = await Row("hrm.persons", ("first_name", first), ("middle_name", null), ("last_name", "Seed"), ("merged_into_person_id", null), ("anonymised_at", null));
+                    var employment = await Row("hrm.employments", ("company_id", company), ("person_id", person), ("employee_no", number), ("user_ref", signIn), ("status", left is null ? "active" : "separated"),
+                        ("employee_type", "permanent"), ("is_primary", true), ("joining_date", joined), ("service_start_date", joined), ("separation_date", left), ("previous_employment_id", null));
+                    var change = await Row("hrm.employment_events", ("company_id", company), ("employment_id", employment));
+                    await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("org_unit_id", unit), ("branch_id", branch),
+                        ("valid_from", joined), ("valid_to", null), ("location_id", null), ("manager_employment_id", null), ("pay_group_id", null));
+                    await Row("hrm.person_contacts", ("person_id", person));
+                    return person;
+                }
+
+                await PersonAsync("Nida" + mark, "NOW-" + mark, user, today.AddDays(-400), null);
+                var leaver = await PersonAsync("Laila" + mark, "LEFT-" + mark, null, today.AddDays(-900), today.AddDays(-400));
+                await tx.CommitAsync(Ct);
+                return Results.Ok(new { name = "Nida" + mark, number = "NOW-" + mark, leaver = "Laila" + mark, leaverId = leaver });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+        // S1.89b: how many contact rows a person still has (the proof that an erasure did what the page says).
+        app.MapGet("/privacy/contacts", async (Guid person) =>
+        {
+            await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+            return Results.Ok(new { count = await new NpgsqlCommand("select count(*) from hrm.person_contacts where person_id = $1", c) { Parameters = { new NpgsqlParameter { Value = person } } }.ExecuteScalarAsync(Ct) });
+        });
+
         // S1.38c: a pay group, an open pay period and a regular run of it already calculated (no employees: the stages, not the arithmetic, are on show; the arithmetic is
         // proved by the integration tests of S1.35 and S1.38). With `foreign` (S1.75b) the group pays in PKR, one of its people has pay agreed in USD, and the company's rate list
         // holds one made-up TEST rate. With `kind` (S1.82b) the run is of that kind. Answers the ids the browser tests open.
@@ -1218,6 +1264,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
     private sealed record AttendanceSeedBody(string Username);
 
     private sealed record LeaveSeedBody(string Username);
+
+    private sealed record PeopleSeedBody(string Username);
 
     private sealed record CasesSeedBody(string Opener, string[] Usernames);
 

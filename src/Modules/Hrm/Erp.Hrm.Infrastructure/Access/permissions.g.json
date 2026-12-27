@@ -999,6 +999,60 @@
       "sensitive": true
     },
     {
+      "code": "hrm.timesheet_clients.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_clients.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheet_clients.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_clients.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheet_clients.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_clients.update",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheet_project_tasks.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_project_tasks.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheet_project_tasks.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_project_tasks.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheet_project_tasks.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_project_tasks.update",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheet_projects.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_projects.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheet_projects.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_projects.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheet_projects.update",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_projects.update",
+      "sensitive": false
+    },
+    {
       "code": "hrm.training_bonds.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.training_bonds.read",

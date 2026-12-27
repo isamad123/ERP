@@ -21,6 +21,7 @@
     {"id": "settings", "path": "/settings", "labelKey": "nav.settings", "icon": "Settings", "group": "administration", "permission": "cfg.setting_values.read"},
     {"id": "feature-flags", "path": "/settings/flags", "labelKey": "nav.featureFlags", "icon": "Flag", "group": "administration", "permission": "cfg.feature_flag_overrides.read"},
     {"id": "sign-in-page", "path": "/settings/sign-in-page", "labelKey": "nav.signInPage", "icon": "ImagePlus", "group": "administration", "permission": "cfg.setting_values.read"},
+    {"id": "home-setup", "path": "/settings/home", "labelKey": "nav.homeSetup", "icon": "House", "group": "administration", "permission": "cfg.home_layouts.read"},
     {"id": "labels", "path": "/settings/labels", "labelKey": "nav.labels", "icon": "FileText", "group": "administration", "permission": "cfg.labels.read"},
     {"id": "option-lists", "path": "/settings/option-lists", "labelKey": "nav.optionLists", "icon": "ClipboardCheck", "group": "administration", "permission": "cfg.option_lists.read"},
     {"id": "custom-fields", "path": "/settings/custom-fields", "labelKey": "nav.customFields", "icon": "Filter", "group": "administration", "permission": "cfg.custom_field_defs.read"},

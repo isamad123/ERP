@@ -34,6 +34,7 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/policy-publications/{id:guid}/acknowledge"] = Own,
         ["GET /api/hrm/expense-claims/{id:guid}/detail"] = Own,
         ["GET /api/hrm/expense-claims/new-context"] = Own,
+        ["GET /api/hrm/timesheets/{id:guid}"] = Own,
         ["GET /api/hrm/employments/{id:guid}/task-activity"] = Own,
         ["POST /api/hrm/loan-change-requests"] = Own,
         ["POST /api/hrm/card-statements/read-file"] = "reads the file sent and names no record",

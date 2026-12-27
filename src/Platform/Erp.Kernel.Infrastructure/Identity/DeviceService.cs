@@ -314,12 +314,16 @@ public sealed class MobilePolicyService(ITenantConnectionProvider database, ICur
             }
         }
 
+        // S1.91 (R-912, R-2747): the order and hidden home cards of the person's role; without a set-up the app keeps its own.
+        var home = await Views.HomeLayoutStore.ResolveAsync(c, null, userId, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
+
         var claims = licence.Licence.Claims;
         IReadOnlyList<string> features = claims is null ? [] : [.. claims.Features.Concat(claims.Addons).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         return new MobilePolicy(DevicePlatforms.Android, s.MinVersion, s.CurrentVersion, s.UpdateMode, version is null ? UpdateAdvice.None : DeviceRules.Advice(version, s.MinVersion, s.CurrentVersion, s.UpdateMode),
             s.MaxOfflineHours > 0 ? s.MaxOfflineHours : null, s.BackdatingHours, s.SessionIdleMinutes, s.SessionAbsoluteMinutes, s.InactivityLockMinutes, s.BiometricUnlock,
             s.StepUpActions, s.StepUpMinutes, trust, s.TrustedFunctions, s.TrustRequired, features, now,
-            new MobileSyncLimits(s.SyncPageSize, s.SyncMaxAgeDays, s.UploadChunkBytes, s.BackdatingAction));
+            new MobileSyncLimits(s.SyncPageSize, s.SyncMaxAgeDays, s.UploadChunkBytes, s.BackdatingAction), home is { Cards.Count: > 0 } ? [.. home.Cards.Where(x => x.Shown).Select(x => x.Id)] : null,
+            home is { Cards.Count: > 0 } ? [.. home.Cards.Where(x => !x.Shown).Select(x => x.Id)] : null);
     }
 }
 

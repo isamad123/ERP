@@ -97,7 +97,14 @@ internal sealed class PrivacyService(
         var company = subject.Latest!.CompanyId;
         var today = await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
         var plan = await planner.PlanAsync(subject, asked, company, today, ct).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { personId = subject.Person.Id, today, items = plan });
+        // S1.89b (R-2714): what would refuse a request or its completion later, said before anything is asked: a request already on its way, and a person without a user, for whom no copy can be made.
+        var waiting = await db.Set<PrivacyRequest>().AsNoTracking().Where(r => r.PersonId == subject.Person.Id && Waiting.Contains(r.Status)).OrderBy(r => r.Id)
+            .Select(r => new { r.Id, r.Kind, r.RequestNo, r.Status }).ToListAsync(ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            personId = subject.Person.Id, today, items = plan, personNo = subject.Person.PersonNo, companyId = company, employments = subject.Employments.Count, hasUser = subject.Subject.UserIds.Count > 0, waiting,
+            withIdentity = planner.Categories.Where(c => c.RetentionOf == PrivacyRules.Identity && c.Code != PrivacyRules.Identity).Select(c => c.Code).ToList(),
+        });
     }
 
     public async Task<PeopleResult> CreateAsync(PrivacyRequestInput input, CancellationToken cancellationToken)
@@ -160,6 +167,31 @@ internal sealed class PrivacyService(
         }
 
         return await CreateForAsync(subject, PrivacyRules.KindAccess, reason, [], null, input.Language, ct).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> OwnRequestsAsync(CancellationToken cancellationToken)
+    {
+        var ct = cancellationToken;
+        if (!await permissions.HasPermissionAsync(PrivacyPermissions.RequestOwn, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        // The signed-in user's own persons, from the employments that name them; never a request input. An erasure is not listed: this is the page of the person's copies.
+        var mine = db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => (Guid?)e.PersonId);
+        var rows = await db.Set<PrivacyRequest>().AsNoTracking().Where(r => r.Kind == PrivacyRules.KindAccess && mine.Contains(r.PersonId)).OrderByDescending(r => r.Id).Take(50).ToListAsync(ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items = rows.Select(r => new { r.Id, r.RequestNo, r.ReceivedOn, r.Status, r.CompletedAt, r.ExpiresOn, files = CopyFiles(r) }) });
+    }
+
+    /// <summary>The two files of a copy that is still there: the summary to print and the data file (the order <see cref="ExportAsync"/> writes them in).</summary>
+    private static List<object> CopyFiles(PrivacyRequest row)
+    {
+        if (row.Status != PrivacyRules.Completed || row.Outcome is null || !row.Outcome.RootElement.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return [.. files.EnumerateArray().Zip(["summary", "data"], (f, kind) => (object)new { id = f.GetGuid(), kind })];
     }
 
     private async Task<PeopleResult> CreateForAsync(PrivacySubject subject, string kind, string reason, List<string> asked, DateOnly? receivedOn, string? language, CancellationToken ct)

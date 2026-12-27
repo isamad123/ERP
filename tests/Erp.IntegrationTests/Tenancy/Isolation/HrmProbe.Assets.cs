@@ -87,7 +87,7 @@ public sealed partial class HrmProbe
             case "POST /api/hrm/assets/types/{id:guid}/retire":
                 return ($"{Base}/types/{await TypeAsync("asset")}/retire", Json(new { }), markers);
             case "GET /api/hrm/assets":
-                await AssetAsync();
+                await IssueAsync(); // S1.89b: the answer also names who has each asset
                 return ($"{Base}?companyId={company}", null, markers);
             case "POST /api/hrm/assets":
                 return (Base, Json(new { companyId = company, assetTypeId = await TypeAsync("asset"), tag = Code(), condition = "new" }), markers);

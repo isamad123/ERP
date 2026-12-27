@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 405 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 412 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
-| customer | cfg | 25 |
+| customer | cfg | 26 |
 | customer | doc | 9 |
-| customer | hrm | 261 |
+| customer | hrm | 267 |
 | customer | iam | 32 |
 | customer | itg | 23 |
 | customer | job | 5 |
@@ -469,6 +469,32 @@ Constraints:
 Indexes:
 
 - `ix_form_drafts_expires_at` CREATE INDEX ix_form_drafts_expires_at ON cfg.form_drafts USING btree (expires_at)
+
+### cfg.home_layouts
+
+The home page set-up of a role: tiles, phone cards, quick links, welcome text and starting language; the role highest in the order wins (FR-HRM-SSP-06). Requirements: HRM-SSP-06, HRM-SSP-11. Source: kernel.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| role_id | uuid | no |  | fk iam.roles; the role whose holders see this set-up |
+| position | integer | no |  | place in the administrator's order of roles; the lowest held one decides |
+| tiles | jsonb | no |  | web tiles in order: [{id, shown}]; at most 50 |
+| cards | jsonb | no |  | phone cards in order: [{id, shown}]; at most 50 |
+| links | jsonb | no |  | quick links: menu screen ids, at most 8; never an address |
+| welcome | jsonb | yes |  | {en, ur} plain text, at most 500 characters each |
+| language | character(2) | yes |  | en or ur; the language a person of the role starts with at their first sign-in |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_home_layouts_role_id` FOREIGN KEY (role_id) REFERENCES iam.roles(id)
+- `pk_home_layouts` PRIMARY KEY (id)
+- `uq_home_layouts_role_id` UNIQUE (role_id)
 
 ### cfg.inbox_messages
 
@@ -11732,6 +11758,251 @@ Triggers:
 - `tg_taxpayer_class_records_append_only` CREATE TRIGGER tg_taxpayer_class_records_append_only BEFORE DELETE OR UPDATE ON hrm.taxpayer_class_records FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
 - `tg_taxpayer_class_records_no_truncate` CREATE TRIGGER tg_taxpayer_class_records_no_truncate BEFORE TRUNCATE ON hrm.taxpayer_class_records FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
 
+### hrm.timesheet_clients
+
+A client the company works for, as named in project timesheets (FR-HRM-ATT-22); not a party or customer record. Requirements: ATT-22. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| is_active | boolean | no | true |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_timesheet_clients_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_timesheet_clients_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `fk_timesheet_clients_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_timesheet_clients` PRIMARY KEY (id)
+- `uq_timesheet_clients_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `uq_timesheet_clients_company_id_code` CREATE UNIQUE INDEX uq_timesheet_clients_company_id_code ON hrm.timesheet_clients USING btree (company_id, lower(code))
+
+Triggers:
+
+- `tg_timesheet_clients_rules` CREATE TRIGGER tg_timesheet_clients_rules BEFORE DELETE OR UPDATE ON hrm.timesheet_clients FOR EACH ROW EXECUTE FUNCTION hrm.tg_timesheet_lists_rules()
+
+### hrm.timesheet_entries
+
+Minutes a person worked on one day on one project, optionally on one of its tasks, billable or not (FR-HRM-ATT-22). Requirements: ATT-22. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| timesheet_id | uuid | no |  | fk hrm.timesheets |
+| employment_id | uuid | no |  | fk hrm.employments; the person of the timesheet |
+| work_date | date | no |  |  |
+| project_id | uuid | no |  | fk hrm.timesheet_projects |
+| task_id | uuid | yes |  | fk hrm.timesheet_project_tasks; a task of the same project |
+| billable | boolean | no | false |  |
+| minutes | integer | no |  | whole minutes (R-2734) |
+| note | text | yes |  | what was done, in the person's words |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_timesheet_entries_minutes` CHECK (((minutes >= 1) AND (minutes <= 1440)))
+- `fk_timesheet_entries_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_timesheet_entries_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_timesheet_entries_project_id` FOREIGN KEY (company_id, project_id) REFERENCES hrm.timesheet_projects(company_id, id)
+- `fk_timesheet_entries_task_id` FOREIGN KEY (company_id, task_id) REFERENCES hrm.timesheet_project_tasks(company_id, id)
+- `fk_timesheet_entries_timesheet_id` FOREIGN KEY (company_id, timesheet_id) REFERENCES hrm.timesheets(company_id, id)
+- `pk_timesheet_entries` PRIMARY KEY (id)
+- `uq_timesheet_entries_timesheet_id_work_date_project_id_287e6b29` UNIQUE NULLS NOT DISTINCT (timesheet_id, work_date, project_id, task_id, billable)
+
+Indexes:
+
+- `ix_timesheet_entries_company_id_employment_id` CREATE INDEX ix_timesheet_entries_company_id_employment_id ON hrm.timesheet_entries USING btree (company_id, employment_id)
+- `ix_timesheet_entries_company_id_project_id` CREATE INDEX ix_timesheet_entries_company_id_project_id ON hrm.timesheet_entries USING btree (company_id, project_id)
+- `ix_timesheet_entries_company_id_task_id` CREATE INDEX ix_timesheet_entries_company_id_task_id ON hrm.timesheet_entries USING btree (company_id, task_id)
+- `ix_timesheet_entries_company_id_timesheet_id` CREATE INDEX ix_timesheet_entries_company_id_timesheet_id ON hrm.timesheet_entries USING btree (company_id, timesheet_id)
+- `ix_timesheet_entries_company_id_work_date` CREATE INDEX ix_timesheet_entries_company_id_work_date ON hrm.timesheet_entries USING btree (company_id, work_date)
+- `ix_timesheet_entries_employment_id_work_date` CREATE INDEX ix_timesheet_entries_employment_id_work_date ON hrm.timesheet_entries USING btree (employment_id, work_date)
+- `ix_timesheet_entries_project_id_work_date` CREATE INDEX ix_timesheet_entries_project_id_work_date ON hrm.timesheet_entries USING btree (project_id, work_date)
+
+Triggers:
+
+- `tg_timesheet_entries_rules` CREATE TRIGGER tg_timesheet_entries_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.timesheet_entries FOR EACH ROW EXECUTE FUNCTION hrm.tg_timesheet_entries_rules()
+
+### hrm.timesheet_project_members
+
+An employee who may book on a project that is not open to everyone (FR-HRM-ATT-22); taking a person off the list leaves the hours they booked. Requirements: ATT-22. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| project_id | uuid | no |  | fk hrm.timesheet_projects |
+| employment_id | uuid | no |  | fk hrm.employments |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `fk_timesheet_project_members_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_timesheet_project_members_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_timesheet_project_members_project_id` FOREIGN KEY (company_id, project_id) REFERENCES hrm.timesheet_projects(company_id, id)
+- `pk_timesheet_project_members` PRIMARY KEY (id)
+- `uq_timesheet_project_members_project_id_employment_id` UNIQUE (project_id, employment_id)
+
+Indexes:
+
+- `ix_timesheet_project_members_company_id` CREATE INDEX ix_timesheet_project_members_company_id ON hrm.timesheet_project_members USING btree (company_id)
+- `ix_timesheet_project_members_company_id_employment_id` CREATE INDEX ix_timesheet_project_members_company_id_employment_id ON hrm.timesheet_project_members USING btree (company_id, employment_id)
+- `ix_timesheet_project_members_company_id_project_id` CREATE INDEX ix_timesheet_project_members_company_id_project_id ON hrm.timesheet_project_members USING btree (company_id, project_id)
+
+### hrm.timesheet_project_tasks
+
+A part of a project hours can be booked on (FR-HRM-ATT-22); nothing to do with field tasks (hrm.tasks). Requirements: ATT-22. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| project_id | uuid | no |  | fk hrm.timesheet_projects; never changes |
+| is_active | boolean | no | true |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_timesheet_project_tasks_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_timesheet_project_tasks_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `fk_timesheet_project_tasks_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_timesheet_project_tasks_project_id` FOREIGN KEY (company_id, project_id) REFERENCES hrm.timesheet_projects(company_id, id)
+- `pk_timesheet_project_tasks` PRIMARY KEY (id)
+- `uq_timesheet_project_tasks_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_timesheet_project_tasks_company_id_project_id` CREATE INDEX ix_timesheet_project_tasks_company_id_project_id ON hrm.timesheet_project_tasks USING btree (company_id, project_id)
+- `uq_timesheet_project_tasks_project_id_code` CREATE UNIQUE INDEX uq_timesheet_project_tasks_project_id_code ON hrm.timesheet_project_tasks USING btree (project_id, lower(code))
+
+Triggers:
+
+- `tg_timesheet_project_tasks_rules` CREATE TRIGGER tg_timesheet_project_tasks_rules BEFORE DELETE OR UPDATE ON hrm.timesheet_project_tasks FOR EACH ROW EXECUTE FUNCTION hrm.tg_timesheet_lists_rules()
+
+### hrm.timesheet_projects
+
+A project hours are booked on, with its optional client, its days and who may book on it (FR-HRM-ATT-22); is_active false means closed. Requirements: ATT-22. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| code | text | no |  |  |
+| name_i18n | jsonb | no |  |  |
+| client_id | uuid | yes |  | fk hrm.timesheet_clients; empty: work of the company's own; fixed once hours are booked (rule hrm.tg_timesheet_projects_rules, R-2721) |
+| first_day | date | yes |  | the first day hours may be booked on; empty: no first day |
+| last_day | date | yes |  | the last day hours may be booked on; empty: no last day |
+| open_to | text | no |  | who may book: every employee of the company, or the people in hrm.timesheet_project_members |
+| billable_default | boolean | no | false | whether a new row of the grid starts as billable; the person decides per entry |
+| is_active | boolean | no | true |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_timesheet_projects_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
+- `ck_timesheet_projects_days` CHECK (((first_day IS NULL) OR (last_day IS NULL) OR (last_day >= first_day)))
+- `ck_timesheet_projects_name_i18n_object` CHECK ((jsonb_typeof(name_i18n) = 'object'::text))
+- `ck_timesheet_projects_open_to` CHECK ((open_to = ANY (ARRAY['everyone'::text, 'members'::text])))
+- `fk_timesheet_projects_client_id` FOREIGN KEY (company_id, client_id) REFERENCES hrm.timesheet_clients(company_id, id)
+- `fk_timesheet_projects_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_timesheet_projects` PRIMARY KEY (id)
+- `uq_timesheet_projects_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_timesheet_projects_company_id_client_id` CREATE INDEX ix_timesheet_projects_company_id_client_id ON hrm.timesheet_projects USING btree (company_id, client_id)
+- `uq_timesheet_projects_company_id_code` CREATE UNIQUE INDEX uq_timesheet_projects_company_id_code ON hrm.timesheet_projects USING btree (company_id, lower(code))
+
+Triggers:
+
+- `tg_timesheet_projects_rules` CREATE TRIGGER tg_timesheet_projects_rules BEFORE DELETE OR UPDATE ON hrm.timesheet_projects FOR EACH ROW EXECUTE FUNCTION hrm.tg_timesheet_lists_rules()
+
+### hrm.timesheets
+
+One version of one person's week of project hours: entered by the person, approved by the line manager, then locked (FR-HRM-ATT-22, FR-XM-05, FR-XM-32). Requirements: ATT-22. Source: hrm-time.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| employment_id | uuid | no |  | fk hrm.employments |
+| week_start | date | no |  | the first day of the week, by the company's first day of the week when the week was opened |
+| week_end | date | no |  | the last day; earlier than the seventh day only in the week after the company changed its first day of the week (R-2726) |
+| version_no | integer | no |  | 1, then one more per correction |
+| previous_id | uuid | yes |  | fk hrm.timesheets; the approved version a correction replaces when it is approved |
+| correction_reason | text | yes |  | why an approved week is corrected, in the person's words |
+| submitted_at | timestamp with time zone | yes |  | when it was last sent |
+| approved_at | timestamp with time zone | yes |  |  |
+| approved_by | uuid | yes |  | who gave the last approval (never the person, FR-XM-32) |
+| return_note | text | yes |  | what the approver wrote when the week was given back last |
+| superseded_at | timestamp with time zone | yes |  | when an approved correction replaced this version |
+| workflow_instance_id | uuid | yes |  | fk wf.workflow_instances; the request that waits or was returned, or approved it |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_timesheets_approval` CHECK ((((status = ANY (ARRAY['approved'::text, 'superseded'::text])) = (approved_at IS NOT NULL)) AND ((approved_at IS NULL) = (approved_by IS NULL)) AND (approved_by IS DISTINCT FROM created_by)))
+- `ck_timesheets_status` CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text, 'approved'::text, 'superseded'::text, 'cancelled'::text])))
+- `ck_timesheets_submitted` CHECK (((status <> 'submitted'::text) OR (submitted_at IS NOT NULL)))
+- `ck_timesheets_superseded` CHECK (((status = 'superseded'::text) = (superseded_at IS NOT NULL)))
+- `ck_timesheets_version` CHECK (((version_no >= 1) AND ((version_no = 1) = (previous_id IS NULL)) AND ((version_no = 1) = (correction_reason IS NULL))))
+- `ck_timesheets_week` CHECK (((week_end >= week_start) AND (week_end <= (week_start + 6))))
+- `ex_timesheets_one_approved` EXCLUDE USING gist (employment_id WITH =, daterange(week_start, week_end, '[]'::text) WITH &&) WHERE ((status = 'approved'::text))
+- `ex_timesheets_one_open` EXCLUDE USING gist (employment_id WITH =, daterange(week_start, week_end, '[]'::text) WITH &&) WHERE ((status = ANY (ARRAY['draft'::text, 'submitted'::text])))
+- `fk_timesheets_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_timesheets_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
+- `fk_timesheets_previous_id` FOREIGN KEY (company_id, previous_id) REFERENCES hrm.timesheets(company_id, id)
+- `fk_timesheets_workflow_instance_id` FOREIGN KEY (company_id, workflow_instance_id) REFERENCES wf.workflow_instances(company_id, id)
+- `pk_timesheets` PRIMARY KEY (id)
+- `uq_timesheets_company_id_id` UNIQUE (company_id, id)
+- `uq_timesheets_employment_id_week_start_version_no` UNIQUE (employment_id, week_start, version_no)
+
+Indexes:
+
+- `ix_timesheets_company_id_employment_id` CREATE INDEX ix_timesheets_company_id_employment_id ON hrm.timesheets USING btree (company_id, employment_id)
+- `ix_timesheets_company_id_previous_id` CREATE INDEX ix_timesheets_company_id_previous_id ON hrm.timesheets USING btree (company_id, previous_id)
+- `ix_timesheets_company_id_week_start_status` CREATE INDEX ix_timesheets_company_id_week_start_status ON hrm.timesheets USING btree (company_id, week_start, status)
+- `ix_timesheets_company_id_workflow_instance_id` CREATE INDEX ix_timesheets_company_id_workflow_instance_id ON hrm.timesheets USING btree (company_id, workflow_instance_id)
+
+Triggers:
+
+- `tg_timesheets_replaced` CREATE CONSTRAINT TRIGGER tg_timesheets_replaced AFTER UPDATE OF status ON hrm.timesheets DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_timesheets_replaced()
+- `tg_timesheets_rules` CREATE TRIGGER tg_timesheets_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.timesheets FOR EACH ROW EXECUTE FUNCTION hrm.tg_timesheets_rules()
+
 ### hrm.trail_acknowledgements
 
 A person's answer to a trail notice version: accepted, declined or, later, withdrawn; the last one counts (CR-199 Part B, R-1936). Requirements: ATT-43, PRV-06. Source: hrm-trails.yaml.
@@ -15823,6 +16094,10 @@ Constraints:
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.tg_tax_election_years_frozen` 
 - `hrm.tg_tax_elections_rules` 
+- `hrm.tg_timesheet_entries_rules` 
+- `hrm.tg_timesheet_lists_rules` 
+- `hrm.tg_timesheets_replaced` 
+- `hrm.tg_timesheets_rules` 
 - `hrm.tg_trail_assignments_rules` 
 - `hrm.tg_trail_notices_rules` 
 - `hrm.tg_trail_points_rules` 

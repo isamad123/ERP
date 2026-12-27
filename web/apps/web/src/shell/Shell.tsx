@@ -17,24 +17,10 @@ import { EnvironmentBanner } from './EnvironmentBanner';
 import { companyName, ShellDataProvider, useShell } from './context';
 import { TopBar, unreadKey } from './TopBar';
 import { useBranding } from '../app/branding';
+import { menuKey, useServedScreens } from './screens-query';
 
 // Only while an administrator previews another language (S1.74d2, FR-ADM-LOC-06).
 const PreviewBanner = lazy(() => import('../modules/admin/configure-preview-banner'));
-
-export const menuKey = ['kernel', 'menu'] as const;
-
-/** The server's menu with the module components put to it (S1.78b): both arrive beside /me, so the first screen waits for no extra round trip. */
-function useServedScreens(enabled: boolean) {
-  return useQuery({
-    queryKey: menuKey,
-    queryFn: async () => {
-      const [menu, modules] = await Promise.all([kernel.menu(), import('../modules/all')]);
-      return modules.screensFrom(menu.screens);
-    },
-    enabled,
-    refetchInterval: 5 * 60_000,
-  });
-}
 
 /** `screens` is given by component tests only; the application asks the server. */
 export function ShellLayout({ screens }: { screens?: readonly ScreenDeclaration[] }) {

@@ -10,7 +10,7 @@ public static partial class PortableExportRules
     {
         ["cfg"] =
         """
-        config_versions custom_field_defs custom_objects custom_records feature_flag_overrides feature_flags field_classifications installed_packs labels numbering_counters
+        config_versions custom_field_defs custom_objects custom_records feature_flag_overrides feature_flags field_classifications home_layouts installed_packs labels numbering_counters
         numbering_schemes numbering_voids option_list_items option_lists pack_items saved_views setting_value_history setting_values settings
         setup_tasks status_model_rules text_overrides
         """,
@@ -50,6 +50,7 @@ public static partial class PortableExportRules
         strength_exceptions succession_candidates survey_invites surveys talent_placements talent_pool_members talent_pools task_activity
         task_assignees task_checkpoints task_reminders task_submissions task_templates task_types tasks tax_declaration_lines tax_declarations
         tax_election_years tax_elections taxpayer_class_records trail_acknowledgements trail_assignment_members trail_assignments trail_notices
+        timesheet_clients timesheet_entries timesheet_project_members timesheet_project_tasks timesheet_projects timesheets
         trail_policies trail_protected_members trail_use_acknowledgements training_bonds training_requirements travel_advance_entries
         travel_request_legs travel_requests unmapped_punches
         """,

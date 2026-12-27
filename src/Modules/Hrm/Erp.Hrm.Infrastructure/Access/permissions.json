@@ -802,6 +802,24 @@
       "sensitive": false
     },
     {
+      "code": "hrm.timesheets.create",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheets.create",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheets.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheets.read",
+      "sensitive": false
+    },
+    {
+      "code": "hrm.timesheet_reports.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.timesheet_reports.read",
+      "sensitive": false
+    },
+    {
       "code": "hrm.travel_requests.create",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.travel_requests.create",

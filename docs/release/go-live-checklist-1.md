@@ -9,34 +9,35 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 
 | Who | Lines |
 | --- | --- |
-| Product owner | A1 to A14 |
+| Product owner | A1 to A15 |
 | Payroll and tax professional | B1 to B7 |
-| Accountant | C1 to C3 |
+| Accountant | C1 to C4 |
 | Lawyer | D1 to D7 |
 | Native Urdu reviewer | E1 to E3 |
 | Outside security tester | F1 |
 | Hosting and operations | G1 to G16 |
 | Firebase, Google Play, a real phone | H1 to H10 |
 | The customer's own people | I1 to I13 |
-| Build team, final round | J1 to J12 |
+| Build team, final round | J1 to J13 |
 
 ## A. Product owner: decisions
 | # | What | When | Done when | Behind it |
 | --- | --- | --- | --- | --- |
-| A1 | **The missing salary screens: decided on 2026-12-26, they are built now, for Release 1** (slice S1.86). Until they are merged there is no screen to set up pay components and salary structures, to give an employee a salary, or to enter a one-time payment, and a customer cannot run a first payroll without a programmer. | R | S1.86 is merged and line J11 has passed | R-2396, R-285 |
-| A2 | **Decide on what is not built.** `release-1-missing.md`, "Not built": shift swaps, time sheets, WhatsApp, home page set-up per role, single sign-on, reverse address lookup and others have no decision that leaves them out. | R | Each line is either built or ruled out | R-2397 |
+| A1 | **The salary screens are built** (S1.86, S1.87, decided on 2026-12-26): pay components, salary structures, an employee's salary and pay group, one-time payments. Somebody other than the build team tries them once on the final package. | R | Line J11 has passed | R-2396, R-2427, R-2428 |
+| A2 | **Decide on what is not built.** You ruled on nine on 2026-12-27: project timesheets and the home page per role are built, the other seven are later. **Left:** confirm that what you ruled out before the releases became one stays out (iPhone app, claims and loan requests from the phone, automatic accounts in other systems, unions, learning platforms, skills matching, government hiring and reports): `release-1-missing.md`, "Not built". | R | Each line is either built or ruled out | R-2305, R-2397 |
 | A3 | Order the outside security test (part F). The test brief is ready and with you, not in the repository; you fill in its section 6 (dates, addresses, contacts) and give it to the firm directly. | R | A firm is chosen and has a date | 1.0: 8; R-203 |
 | A4 | Sign the security reviews (`docs/security/`). | R | Name and date in the review | S1.53b |
-| A5 | Confirm three money rules marked "confirm at release": who pays the company card's bill (R-2051), whose card it was (R-2130), and how money paid early is taken back later (R-2096 to R-2098, when early salary release is merged). | R | A ruling per rule | R-2051, R-2130, R-2096 to R-2098 |
+| A5 | Confirm three money rules marked "confirm at release": who pays the company card's bill (R-2051), whose card it was (R-2130), and how money paid early is taken back later (R-2096 to R-2098). | R | A ruling per rule | R-2051, R-2130, R-2096 to R-2098 |
 | A6 | Accept or change the known limits in the release notes, section "Known limits", one by one. Of the three accepted on 2026-12-24 for the former 1.1 (R-1872), two are solved since S1.76b: sign-in attempts are limited per address (R-1801) and no position is taken before the notice is published (R-1805). One is left to confirm here **by name**: the old part inside the phone app (R-1804), accepted until 2027-03-31; after that day the phone build stops until the part is raised or the decision renewed. The details are in the private security review. | R | A ruling per limit | R-1798, R-1801, R-1804, R-1805, R-1872, R-1981, R-2313, R-2315 |
 | A7 | Test the phone app's screens with a few real employees (script: `docs/runbooks/mobile-prototype-test.md`), or decide in writing to go without. | R | Test notes, or the decision | 1.1; MUX-13 |
 | A8 | Confirm the oldest Android version that is supported (now: Android 8, API 26). | R | Decision in the release notes | 1.1; R-814 |
-| A9 | Go through the acceptance script (`acceptance-script-1.0.md`) on the final package. Steps 5 and 14 need the screens of A1. | R | Pass or fail per step, signed | S1.53 |
+| A9 | Go through the acceptance script (`acceptance-script-1.0.md`) on the final package. | R | Pass or fail per step, signed | S1.53 |
 | A10 | Name who is on call for the platform, and one deputy. Before the first on-premises customer the two names are also in `docs/runbooks/push-relay.md`. | R | The two names | R-771, R-1099 |
 | A11 | Say what happens to data when a customer has been on an older trial version: a trial database that held real people is made new, because its old change log keeps names readable. | C (if trial) | Database made new, or the note accepted in writing | 1.0: 9a; R-603, R-609 |
-| A12 | Confirm that no company has settled leavers on an earlier version. If one has, ask the build team first. | C (if earlier use) | "None", or a plan | R-2148 |
+| A12 | Confirm that no company has settled leavers, or moved people to another company, on an earlier version. If one has, ask the build team first; the two lists for people who moved are in the handoff note of S1.83e. | C (if earlier use) | "None", or a plan | R-2148, R-2381 |
 | A13 | Slow screens at 50,000 employees were accepted (payroll comparison view 5.6 s, attendance dashboard 2.3 s). Look again when a customer of that size signs. | C (if above 10,000 people) | New figures from G15 accepted | 1.0: 10; R-598 |
 | A14 | **No serious defect is open** (severity 1 or 2) **and no finding of a privacy or security review**, or each one is ruled on by name. | R | The list of open findings, empty or with a ruling behind every line | 1.1; ROA-04 |
+| A15 | **Make the GitHub repository private,** and set a spending limit in GitHub billing before: a private repository's automatic checks use paid minutes. It is public until then by your decision. Going private takes nothing back that somebody copied before, so line J13 is needed too. | R, before the release is published | The repository page says "Private"; the limit is shown under Billing | R-2640 |
 
 ## B. Payroll and tax professional
 Nobody qualified has checked a statutory value yet. The build may not decide any of these.
@@ -45,7 +46,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | B1 | **Check the Pakistan values** (tax slabs, surcharge, minimum wage, EOBI, social security, gratuity and fund rules) and mark every cell that says "confirm". | R | Signed sheet; their name, qualification and date are inside the signed pack | 1.0: 2; R-460, R-580 |
 | B2 | **Five to ten worked examples** (low earner, high earner above the surcharge line, mid-year joiner, a bonus month; province; filer or not). The build team loads them as tests. | R | All examples give the same figures; run again on the customer's own set-up before its first payroll | 1.0: 2 |
 | B3 | **Confirm the pay conventions** the program had to choose: the 30-day rule for joiners and leavers, arrears and recoveries in one month, how holds and reversals work, gratuity service counting, minimum wage for part months. | R | A yes or a correction per line | R-175, R-242, R-442 to R-449, R-487 to R-500, R-503 to R-508, R-518 |
-| B4 | **Tax treatment of special payments**: bonus and advance runs, correction runs, notice pay, leave paid out, elected arrears. Until it is given, the program stops such a person instead of guessing. | R | Treatment per kind of payment, entered in the pack | R-245, R-445, R-446, R-463 |
+| B4 | **Tax treatment of special payments**: bonus and advance runs, correction runs, notice pay, leave paid out, elected arrears, and a locked month paid later to somebody who was not in it (S1.88 waits for this). Until it is given, the program stops such a person instead of guessing. | R | Treatment per kind of payment, entered in the pack | R-245, R-445, R-446, R-463, R-2421 |
 | B5 | Pay in another currency: how it enters tax and contributions. Until then such an employee cannot be calculated if the pay counts for tax. | C (if foreign pay) | Rule given | R-2057, R-2066 |
 | B6 | Interest when a loan is repaid early, and tax on low-interest loans. Not worked out by the program today. | C (if loans with interest) | Rule given, or handled by hand | R-182, R-2053, R-2054 |
 | B7 | **Official layouts for returns and tax certificates**, one at a time, each with a test file and the expected result. Until then returns are filed outside the program. | C | A signed pack per layout | 1.0: 5; R-560, R-191, R-562 |
@@ -56,6 +57,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | C1 | Say which accounts each kind of payroll entry goes to, the payment of claims and of held salaries included. Until every kind has its accounts, the journal file cannot be made. | C | First test journal accepted | R-741 |
 | C2 | Confirm the two rules for leave owed at the year end: days carried over still count on the last day, and what stands when the month was locked before the year end was confirmed. | C | Yes, or a correction | R-2147 |
 | C3 | Confirm the divisor for an unpaid absent day, if the company deducts absence. | C (if used) | The number in the attendance policy | R-487 |
+| C4 | Confirm what the old company takes back from its books when somebody moves to another company of the group: the money for leave goes with the leave, the gratuity goes only with the years of service. | C (if people move) | Yes, or a correction | R-2379, R-2552 |
 
 ## D. Lawyer
 | # | What | When | Done when | Behind it |
@@ -105,11 +107,11 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | --- | --- | --- | --- | --- | --- |
 | H1 | Two Firebase projects (test and real) under the company's own Google account, with two named owners. The real project file goes to the build, the server's key into the key store. | Product owner | R (for push) | A test alert arrives on a phone | 1.1; R-772, R-1871 |
 | H2 | On-premises customers get push through the vendor's relay: deployed, limits set, installation registered. | Operations | C (if on-premises) | `push relay status` says ok | 1.1; R-771, R-786, R-728 |
-| H3 | Google Play developer account and listing; the privacy answers from `docs/runbooks/mobile-release.md`, section 4 (location **is** collected). | Product owner | R | Listing accepted by Google | 1.1; R-1808 |
+| H3 | Google Play developer account and listing; the privacy answers from `docs/runbooks/mobile-release.md`, section 4 (location **is** collected), and there the declaration of the trail's visible service with its short video. | Product owner | R | Listing accepted by Google | 1.1; R-1808, R-2260 |
 | H4 | The Android signing key, kept outside the repository, with a second person who can use it. | Product owner | R | Key owners named | 1.1 |
 | H5 | A customer who gets the app directly: the package with its checksum handed to their IT. | Operations | C (if private package) | IT confirms the checksum | 1.1; R-622 |
 | H6 | **First sign-in, sign-out and change of person on a real phone** with the release package, better also on the oldest supported Android: the app opens after a first sign-in; no alert of the person arrives after sign-out from the lock screen; B sees nothing of A and A's waiting punch is not sent in B's name; closing the app in the middle of B's sign-in does no harm; if A signs in again, A's punch is still sent. | Tester with a phone | R | Phone, Android and app version, date and name for each case | 1.1; R-1802 |
-| H7 | On a real phone: a punch with location, a photograph and a signature on a task, opening a payslip, a long day without a connection. | Tester with a phone | R | The same record | R-1448, R-1583, R-814 |
+| H7 | On a real phone: a punch with location, a photograph and a signature on a task, opening a payslip, a long day without a connection. With work-time trails also the list for a real phone in `docs/runbooks/mobile-release.md`. | Tester with a phone | R | The same record | R-1448, R-1583, R-814, S1.81e |
 | H8 | Speed, memory and battery on a cheap phone, within `mobile/budget.json`. | Tester with a phone | R | Figures in `docs/performance/S1.65-mobile.md` | 1.1; MOB-05 |
 | H9 | The lowest app version that may still connect, and how old apps are told to update. The app of 2026-12-25 can lose waiting work when a customer is suspended; newer ones do not. | Product owner | R, then every app release | Plan written; setting `itg.mobile.min_version.android` | 1.1; R-2398 |
 | H10 | Company logo, card order and help link in the app, if wanted (the server does not send them today). | Product owner | R | Built, or decided against | 1.1; R-912 |
@@ -135,14 +137,15 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | # | What | State on 2026-12-26 | Behind it |
 | --- | --- | --- | --- |
 | J1 | Every part of Release 1 merged, each class B part with its fresh review. | Open: `release-1-missing.md`, "Being built" | R-1990 |
-| J2 | Package twice and compare; install test of both profiles; container images (workflow `release`). | First round passed by hand; images and workflow not run | `rehearsal-1-round-1.md` |
+| J2 | Package twice and compare; install test of both profiles; container images (workflow `release`). | First round passed by hand and in the workflow `release` (run 51977358080, `24c6eff2`); the images were built, none has run as a server | `rehearsal-1-round-1.md` |
 | J3 | Upgrade with data, restore, way back. | First round: see the report. The way back from a failed upgrade is part of it | the same; R-2404 |
 | J4 | Previous phone client, frozen calls, offline matrix. | First round: see the report | the same |
-| J5 | Emulator run on Android 8 and 14 (workflow `mobile-device-test`) on the commit that is released; keep its report: it also reads the app's files as root (R-2310). | Not run in this round | 1.1 |
+| J5 | Emulator run on Android 8 and 14 (workflow `mobile-device-test`) on the commit that is released; keep its report: it also reads the app's files as root (R-2310). | Only the trail part has run (Android 14, S1.81e) | 1.1 |
 | J6 | Record the frozen phone calls once more **on the commit that is released**, then tag. Never after. Replace the pinned client in `tests/Mobile/previous`. | Open | R-1974 |
 | J7 | Load test on the final code (S1.76c), the executive dashboard included. | Open | R-1399 to R-1409 |
 | J8 | The release's own line in the program (`release-catalogue.json`): it still says 1.0.0 of 2026-12-08 with the old notes. The date decides whether a customer's maintenance covers the release, so it must be right. | Open | R-2401 |
 | J9 | App version and `versionCode` raised; no key or Firebase file in the repository. | Open | 1.1 |
 | J10 | The scope ledger made again and read: `python3 build/release/scope-ledger.py`. | First round made | R-1990 |
-| J11 | **Give a salary through the web pages only**: pay components, a salary structure, an employee's salary, a raise and a one-time payment, then a payroll month with them. No programming interface and no help from the build team. | Open: waits for S1.86 | R-2396 |
+| J11 | **Give a salary through the web pages only**: pay components, a salary structure, an employee's salary, a raise and a one-time payment, then a payroll month with them. No programming interface and no help from the build team. | Open. An automated browser test does it on every pull request (`first-payroll.spec.ts`); the final round does it by hand | R-2396 |
 | J12 | Sign with the vendor's real key, offline. Never in a rehearsal. | Open | `docs/runbooks/release-and-install.md` |
+| J13 | **No security fault that is still open is described on GitHub:** register, reviews, handoff notes, pull requests, comments and issues are searched before the release is published. | Open | R-2640 |

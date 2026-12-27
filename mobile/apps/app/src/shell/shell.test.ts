@@ -123,6 +123,8 @@ describe('home widgets (FR-HRM-MOB-30 to -33, SSP-06)', () => {
     expect(visibleWidgets(registry, all, permissions, ['last_synced', 'notifications']).map((w) => w.code)).toEqual(['last_synced', 'notifications', 'payslip_notice', 'pending_sync']);
     expect(widgetOrderOf({ widgetOrder: ['a', 7, 'b'] })).toEqual(['a', 'b']);
     expect(widgetOrderOf(null)).toEqual([]);
+    // FR-HRM-SSP-11 (S1.91): a card the set-up of the person's role hides is not shown.
+    expect(visibleWidgets(registry, all, permissions, [], undefined, widgetOrderOf({ hiddenWidgets: ['notifications'] }, 'hiddenWidgets')).map((w) => w.code)).toEqual(['payslip_notice', 'pending_sync', 'last_synced']);
   });
 
   it('MOB-33: the home reads the cache first, then refreshes; a failing widget keeps its cached copy and says why', async () => {

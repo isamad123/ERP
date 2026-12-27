@@ -43,7 +43,9 @@
   "nav.teamAttendance": "My team's attendance",
   "nav.kiosk": "Attendance kiosk",
   "nav.qr": "Gate QR code",
-  "nav.attendance": "Attendance",
+  "nav.attendance": "Attendance days",
+  "nav.overtime": "Overtime",
+  "nav.penalties": "Late and early deductions",
   "nav.leave": "Leave",
   "nav.leaveTeam": "Team leave calendar",
   "nav.leaveTypes": "Leave types",
@@ -69,6 +71,7 @@
   "nav.settings": "Settings",
   "nav.featureFlags": "Feature flags",
   "nav.signInPage": "Sign-in page",
+  "nav.homeSetup": "Home page set-up",
   "nav.labels": "Labels",
   "nav.optionLists": "Option lists",
   "nav.adminHelp": "Help for administrators",
@@ -187,5 +190,10 @@
   "nav.portableExport": "Copy of all data",
   "nav.fileExchanges": "File exchange",
   "nav.trails": "Work trails",
-  "nav.myTrails": "My work trail"
+  "nav.timesheets": "Timesheets",
+  "nav.myTrails": "My work trail",
+  "nav.companyAssets": "Company assets",
+  "nav.myAssets": "Company things I have",
+  "nav.myData": "My data",
+  "nav.privacy": "Privacy requests"
 }

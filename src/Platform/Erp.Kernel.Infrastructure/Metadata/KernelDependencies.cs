@@ -36,6 +36,7 @@ public sealed class KernelDependencies : IDependencySource
             """),
         new(Role, "notification_rule", RulesRead, "select jsonb_build_object('en', coalesce(name, event_code)), company_id from ntf.subscriptions where audience -> 'roles' ? lower($2)"),
         new(Role, "custom_object", "cfg.custom_objects.read", "select name_i18n, null::uuid from cfg.custom_objects where read_roles ? $2 or write_roles ? $2"),
+        new(Role, "home_setup", "cfg.home_layouts.read", "select null::jsonb, null::uuid from cfg.home_layouts where role_id = $1"),
         new(Role, "list_view", "cfg.saved_views.share", "select jsonb_build_object('en', name), null::uuid from cfg.saved_views where role_id = $1"),
         new(Role, "setting", "cfg.setting_values.read", """
             select jsonb_build_object('en', setting_key), null::uuid from cfg.setting_values

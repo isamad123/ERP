@@ -28,6 +28,7 @@ internal static partial class RightsOfHolders
         ["GET /api/cfg/custom-objects/"] = NoCompany,
         ["GET /api/cfg/custom-objects/{code}"] = NoCompany,
         ["GET /api/cfg/field-classifications"] = NoCompany,
+        ["GET /api/cfg/home-setup/"] = NoCompany,
         ["GET /api/cfg/label-overrides/"] = NoCompany,
         ["GET /api/cfg/licence"] = NoCompany,
         ["GET /api/cfg/licence/usage"] = NoCompany,
