@@ -2,6 +2,14 @@
 .erp-ts-table th,
 .erp-ts-table td {
   padding-inline: var(--space-2);
+  vertical-align: middle;
+}
+
+/* The days and the totals stand under each other in both directions of writing. */
+.erp-ts-table td:not(:nth-child(2)),
+.erp-ts-table tfoot td,
+.erp-ts-table thead th:nth-child(n + 3) {
+  text-align: center;
 }
 
 .erp-ts-table th[scope='row']:not([colspan]) {
@@ -19,6 +27,7 @@
 .erp-ts-line {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   overflow-wrap: anywhere;
 }
 
@@ -39,7 +48,7 @@
 .erp-ts-cell input {
   min-inline-size: calc(var(--space-8) + var(--space-3));
   padding-inline: var(--space-2);
-  text-align: end;
+  text-align: center;
 }
 
 .erp-ts-cell input[aria-invalid='true'] {

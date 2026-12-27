@@ -33,6 +33,7 @@ export default function TimesheetProjects() {
   const dates = (p: ProjectRow) => (p.firstDay || p.lastDay ? t('ts.week.name', { from: p.firstDay ? show.day(p.firstDay) : '…', to: p.lastDay ? show.day(p.lastDay) : '…' }) : t('ts.project.anyDay'));
   const add = (kind: ListKind, row: Form['row'] = {}) => may(kind, 'create') && company && <Button icon={<Plus size={18} aria-hidden="true" />} onPress={() => setForm({ kind, row })}>{t(`ts.new.${kind}`)}</Button>;
   const edit = (kind: ListKind, row: ListRow) => may(kind, 'update') && <Button variant="quiet" aria-label={t('ts.edit.of', { name: row.code })} onPress={() => setForm({ kind, row })}>{t('ts.edit')}</Button>;
+  const taskCount = (p: ProjectRow) => t('ts.tasks', { count: (tasks.data ?? []).filter((k) => k.projectId === p.id && k.isActive).length });
   const chip = (row: ListRow) => <StatusChip status={row.isActive ? 'active' : 'inactive'} label={t(row.isActive ? 'ts.open' : 'ts.closed')} />;
   return (
     <div className="erp-stack">
@@ -53,7 +54,7 @@ export default function TimesheetProjects() {
                   <td>{t(`ts.openTo.${p.openTo}`)}</td><td>{chip(p)}</td>
                   <td><div className="erp-row">
                     {edit('projects', p)}
-                    {tasks.isSuccess && <Button variant="quiet" aria-label={t('ts.tasks.of', { name: p.code })} onPress={() => setTasksOf(p)}>{t('ts.tasks', { count: tasks.data.filter((k) => k.projectId === p.id && k.isActive).length })}</Button>}
+                    {tasks.isSuccess && <Button variant="quiet" aria-label={`${taskCount(p)}: ${p.code}`} onPress={() => setTasksOf(p)}>{taskCount(p)}</Button>}
                     {p.openTo === 'members' && <Button variant="quiet" aria-label={t('ts.people.of', { name: p.code })} onPress={() => setPeople(p)}>{t('ts.people')}</Button>}
                   </div></td>
                 </tr>))}</tbody>

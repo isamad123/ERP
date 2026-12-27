@@ -165,6 +165,7 @@ async function focusFollowsReading(page: Page): Promise<string[]> {
 let sweep: { username: string; hrefs: string[]; served: string[] } | null = null;
 async function sweepSetup(browser: Browser): Promise<{ username: string; hrefs: string[]; served: string[] }> {
   if (sweep) return sweep;
+  await server.setting('hrm.att.timesheets_enabled', 'true'); // a menu entry that follows a setting is swept too (S1.90)
   const user = await server.newUser({ displayName: 'Sweep Person' });
   await server.role(user.username, declaredPermissions());
 

@@ -195,7 +195,7 @@ describe('FR-HRM-ATT-22 what others see', () => {
     expect((await screen.findByRole('row', { name: /Acme/ })).textContent).toMatch(/7:40.*6:00.*78.26%/);
     expect(screen.getByRole('row', { name: /Own work, no client/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Export/ })).toBeNull(); // not without the right to export
-    await userEvent.click(screen.getByRole('button', { name: /Show the entries of Own work/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Show entries of Own work/ }));
     await waitFor(() => expect(sent[sent.length - 1]?.url).toContain('/timesheet-reports/entries?'));
     expect(await screen.findByRole('cell', { name: 'Header' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Own work, no client. Show all/ })).toBeTruthy();

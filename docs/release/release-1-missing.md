@@ -9,12 +9,12 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | State | Requirements |
 | --- | --- |
 | Built, and an automated test names it | 633 |
-| Built, and checked by a test that does not name it (looked up by hand) | 49 |
+| Built, and checked by a test that does not name it (looked up by hand) | 50 |
 | Built, but no test checks it | 1 |
 | Partly built: something it asks for is missing or untested | 136 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 7 |
-| Not built | 20 |
+| Not built | 19 |
 | Only a person can fulfil it | 5 |
 | **All of Release 1** | **869** |
 
@@ -34,18 +34,16 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 10. There is no screen to claim overtime or ask for it in advance. (FR-HRM-ATT-12; build session)
 11. There is no screen for an approver to waive a lateness deduction. (FR-HRM-ATT-13; build session)
 12. The web has no screen that shows a day's attendance result and why. (FR-HRM-ATT-10; build session)
-13. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
-14. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
-15. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
-16. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
-17. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
-18. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
+13. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
+14. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
+15. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
+16. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
+17. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
 
-## Not built (20)
+## Not built (19)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-HRM-ATT-22 (must) | There are no timesheets for project, client or task time. | product owner (build it, or rule it out) | docs/slices/S1.64 and S1.67 defer it to S1.75, but the S1.75 slice does not include it; no ruling found |
 | FR-HRM-MOB-03 (must) | There is no iPhone app, so nothing is consistent across Android and iOS. | ruled out so far; product owner may bring it back | R-622; docs/slices/release-1.1-build-plan.md (iOS needs its own ruling) |
 | FR-HRM-ROA-03 (must) | There is no iPhone release, so no parity check or list of platform differences. | ruled out so far; product owner may bring it back | R-622 (iOS out) |
 | FR-HRM-SSP-06 (must) | A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). | product owner (build it, or rule it out) | docs/slices/S1.26-self-service-web.md; web/apps/web/src/modules/home-widgets.ts comment; R-912 |

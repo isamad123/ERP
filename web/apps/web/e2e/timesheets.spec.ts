@@ -1,0 +1,138 @@
+// Project timesheets end to end (slice S1.90; FR-HRM-ATT-22, FR-XM-05, FR-XM-32): real API host, real access engine with the shipped roles, real workflow engine and PostgreSQL. Nothing is there until the
+// company switches it on; HR makes a client, a project and a task; an employee writes last week with the keyboard alone and sends it; HR, who decides where there is no line manager, sees the hours in
+// the approvals inbox and approves; the report counts them; the employee corrects the locked week; the grid holds at 360 pixels and right to left in Urdu.
+import { expect, test, type Page } from '@playwright/test';
+import { accessible, display, fitsWidth, mainText, menuEntries, noProblems, person, server, shot } from './support';
+
+const SWITCH = 'hrm.att.timesheets_enabled';
+test.afterAll(async () => { await server.clearSetting(SWITCH); });
+
+async function make(page: Page, button: string, code: string, name: string, more?: (dialog: ReturnType<Page['getByRole']>) => Promise<void>) {
+  await page.getByRole('button', { name: button, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: button });
+  await dialog.getByRole('textbox', { name: /^Code/ }).fill(code);
+  await dialog.getByRole('textbox', { name: /^Name in English/ }).fill(name);
+  if (more) await more(dialog);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+test('FR_HRM_ATT_22 FR_XM_05 FR_XM_32 a week of project hours from the first project to the report and its correction', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const staff = await person(browser, { permissions: [], baselineRole: 'employee', displayName: 'Tania Time' });
+  await server.attendanceSeed(staff.username);
+  const hr = await person(browser, { permissions: ['org.companies.read'], baselineRole: 'hr_admin', displayName: 'Hina HR' });
+  const run = Date.now().toString(36).slice(-5).toUpperCase();
+
+  // Off: no menu entry and no page.
+  expect(await menuEntries(staff.page)).not.toContain('Timesheets');
+  await staff.page.goto('/timesheets');
+  await expect(staff.page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await server.setting(SWITCH, 'true');
+
+  const page = hr.page;
+  await page.goto('/timesheets?tab=projects');
+  await make(page, 'New client', `ACME-${run}`, `Acme ${run}`);
+  await make(page, 'New project', `WEB-${run}`, `Website ${run}`, async (dialog) => {
+    await dialog.getByRole('combobox', { name: 'Client' }).fill(run);
+    await page.getByRole('option', { name: new RegExp(`Acme ${run}`) }).click();
+    await dialog.getByText('New rows start as billable').click();
+  });
+  await page.getByRole('button', { name: `Tasks (0): WEB-${run}` }).click();
+  await make(page, 'New task', 'DESIGN', 'Design');
+  await expect(page.getByRole('dialog').getByRole('row', { name: /DESIGN/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await accessible(page, 'timesheet projects en');
+  await shot(page, 'timesheets-projects-en-1280');
+
+  // The employee: the arrow keys and F2 are enough.
+  const mine = staff.page;
+  await mine.goto('/');
+  await mine.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Timesheets' }).click();
+  await mine.getByRole('button', { name: 'Previous week' }).click();
+  const week = mine.locator('main h2').first();
+  await expect(mine).toHaveURL(/week=/);
+  await expect(week).toContainText(' to ');
+  await mine.getByRole('combobox', { name: 'Project' }).fill(run);
+  await mine.getByRole('option', { name: new RegExp(`Website ${run}`) }).click();
+  await mine.getByRole('button', { name: 'Add row' }).click();
+  const cells = mine.locator('input[data-cell]');
+  await expect(cells).toHaveCount(7);
+  await cells.nth(0).focus();
+  await mine.keyboard.type('7,5');
+  await mine.keyboard.press('F2');
+  await mine.keyboard.type('Start page');
+  await mine.keyboard.press('Escape');
+  await mine.keyboard.press('ArrowRight');
+  await expect(cells.nth(1)).toBeFocused();
+  await mine.keyboard.type('0:20');
+  await mine.keyboard.press('Enter');
+  await expect(cells.nth(0)).toHaveValue('7:30');
+  await accessible(mine, 'timesheet grid en');
+  await shot(mine, 'timesheets-grid-en-1280');
+  await mine.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(mine.getByText('Waiting for approval')).toBeVisible();
+  await expect(cells).toHaveCount(0);
+
+  // The approver sees the hours in the inbox and decides there.
+  await page.goto('/approvals');
+  await page.getByRole('grid', { name: 'Requests' }).getByRole('button', { name: /Timesheet of/ }).click();
+  const card = page.getByRole('region', { name: 'Timesheet', exact: true });
+  await expect(card.getByText('7:50').first()).toBeVisible();
+  await expect(card.getByText('Start page')).toBeVisible();
+  await accessible(page, 'timesheet approval en');
+  await shot(page, 'timesheets-approval-en-1280');
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  const confirm = page.getByRole('dialog').or(page.getByRole('alertdialog'));
+  await confirm.getByRole('button', { name: 'Approve' }).click();
+  await expect(confirm).toHaveCount(0);
+
+  // The report holds the approved hours, all of them billable.
+  await page.goto('/timesheets?tab=reports');
+  const from = page.getByRole('group', { name: 'From' });
+  for (const [part, digits] of [['month', '01'], ['day', '01'], ['year', '2026']] as const) {
+    await from.getByRole('spinbutton', { name: new RegExp(`^${part},`, 'i') }).click();
+    await page.keyboard.type(digits);
+  }
+  const line = page.getByRole('row', { name: new RegExp(`Website ${run}`) });
+  await expect(line).toContainText('7:50');
+  await expect(line).toContainText('100%');
+  await accessible(page, 'timesheet report en');
+  await shot(page, 'timesheets-report-en-1280');
+  await line.getByRole('button', { name: /Show entries/ }).click();
+  await expect(page.getByRole('cell', { name: 'Start page' })).toBeVisible();
+  noProblems(page);
+
+  // Locked for its person, until a correction with a reason; unsaved hours are not lost by a wrong step.
+  await mine.reload();
+  await mine.getByRole('button', { name: 'Correct this week' }).click();
+  await mine.getByRole('textbox', { name: /What was wrong/ }).fill('Tuesday was an hour');
+  await mine.getByRole('button', { name: 'Start the correction' }).click();
+  await cells.nth(1).fill('1');
+  const written = await week.innerText();
+  await mine.getByRole('button', { name: 'Next week' }).click();
+  await mine.getByRole('alertdialog').getByRole('button', { name: 'Save and go on' }).click();
+  await expect(week).not.toHaveText(written);
+  await mine.getByRole('button', { name: 'Previous week' }).click();
+  await expect(cells.nth(1)).toHaveValue('1:00');
+
+  // 360 pixels: the grid scrolls inside its own region; Urdu runs the other way.
+  await mine.setViewportSize({ width: 360, height: 800 });
+  await fitsWidth(mine);
+  await shot(mine, 'timesheets-grid-en-360');
+  await display(staff.context, { language: 'ur' });
+  await mine.reload();
+  await expect(cells).toHaveCount(7);
+  expect(await mine.evaluate(() => document.documentElement.dir)).toBe('rtl');
+  expect(await mainText(mine)).toContain('منظوری کے لیے بھیجیں');
+  await fitsWidth(mine);
+  await cells.nth(0).focus();
+  await mine.keyboard.press('ArrowLeft');
+  await expect(cells.nth(1)).toBeFocused();
+  await accessible(mine, 'timesheet grid ur 360');
+  await shot(mine, 'timesheets-grid-ur-360');
+  await mine.setViewportSize({ width: 1280, height: 900 });
+  await shot(mine, 'timesheets-grid-ur-1280');
+  noProblems(mine);
+  await Promise.all([staff.context.close(), hr.context.close()]);
+});

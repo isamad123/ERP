@@ -99,7 +99,7 @@ export function AttendanceRow({ days, before, after }: { days: readonly SheetDay
     <tr className="erp-muted">
       <th scope="row" colSpan={before}>{t('ts.attendance')}</th>
       {days.map((d) => <td key={d.date}>{d.attendanceMinutes === null ? '–' : show.hours(d.attendanceMinutes)}</td>)}
-      <td>{show.hours(days.reduce((n, d) => n + (d.attendanceMinutes ?? 0), 0))}</td>
+      <td>{days.some((d) => d.attendanceMinutes !== null) ? show.hours(days.reduce((n, d) => n + (d.attendanceMinutes ?? 0), 0)) : '–'}</td>
       {after > 0 && <td colSpan={after} />}
     </tr>
   );
