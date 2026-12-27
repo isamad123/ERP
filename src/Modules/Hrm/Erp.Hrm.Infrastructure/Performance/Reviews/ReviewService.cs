@@ -35,7 +35,8 @@ internal sealed partial class ReviewService(
     IFieldAccess fields,
     EmploymentApplier applier,
     IWorkflowService workflow,
-    ISettings settings) : IReviewService, IReviewOutcomes
+    ISettings settings,
+    ICallerAccess caller) : IReviewService, IReviewOutcomes
 {
     private static readonly string[] CurrentStatuses = ["active", "on_notice"];
     private static readonly string[] OpenCycle = [PerformanceStatus.GoalSetting, PerformanceStatus.InProgress, PerformanceStatus.Reviewing];

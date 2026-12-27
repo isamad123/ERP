@@ -152,6 +152,11 @@ public sealed partial class AccessAdministrationService
                 return AccessResult.Forbidden(OwnRequest);
             }
 
+            if (AccessChange.TryFromJson(request.Payload) is { } change && await ApproverProblemAsync(c, tx, change, by, cancellationToken).ConfigureAwait(false) is { Error: CompanyNotCovered } elsewhere)
+            {
+                return elsewhere; // the right to decide counts for the company of the change
+            }
+
             await IdentityDb.ExecuteAsync(c, tx, """
                 update iam.maker_checker_requests set status = 'rejected', decided_by = $2, decided_at = $3, reason = $4, updated_at = $3, updated_by = $2,
                     row_version = row_version + 1 where id = $1

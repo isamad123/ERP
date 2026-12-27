@@ -89,6 +89,10 @@ public sealed class HelpdeskTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(d.Queue.ToString("D"), (await _h.GetAsync(other, $"{Base}/queues", Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(other, $"{Base}/report?companyId={d.Org.Company}", Ct)).Status);
         Assert.Contains(id.ToString("D"), (await _h.GetAsync(d.HrAdmin, $"{Base}/queue-tickets", Ct)).Body, StringComparison.Ordinal); // the company's own HR sees it
+        const string Workspace = "/api/hrm/workspaces/hr?source=helpdesk&pageSize=50"; // the HR workspace follows the helpdesk's rule (R-2670)
+        Assert.DoesNotContain(id.ToString("D"), (await _h.GetAsync(other, Workspace, Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(0, (await _h.GetAsync(other, Workspace, Ct)).Json.GetProperty("total").GetInt32());
+        Assert.True((await _h.GetAsync(d.HrAdmin, Workspace, Ct)).Json.GetProperty("total").GetInt32() > 0);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(d.HrAdmin, $"{Base}/kb/{article}/publish", new { }, Ct)).Status);
     }
 

@@ -41,9 +41,9 @@ public static class AllowAllAccess
 
         public ValueTask<bool> HoldsAsync(string permission, CancellationToken cancellationToken) => ValueTask.FromResult(true);
 
-        public ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken) => ValueTask.FromResult(true);
+        public ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken) => ValueTask.FromResult(!ActsElsewhere.Refuses(permission, reading: true));
 
-        public ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, IReadOnlyCollection<FieldReach> fields, CancellationToken cancellationToken) => ValueTask.FromResult(true);
+        public ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, IReadOnlyCollection<FieldReach> fields, CancellationToken cancellationToken) => ValueTask.FromResult(!ActsElsewhere.Refuses(permission, reading: true));
 
         public ValueTask<bool> CoversCompanyAsync(string permission, Guid? companyId, CancellationToken cancellationToken) => ValueTask.FromResult(!ActsElsewhere.Refuses(permission, reading: true));
     }
@@ -94,6 +94,24 @@ public static class ActsElsewhere
     public const string Header = "X-Test-Acts-Elsewhere";
 
     private static readonly AsyncLocal<string?> Current = new();
+
+    private static readonly AsyncLocal<string?> Asking = new();
+
+    /// <summary>Sends with the header on every client made inside: the caller's right (this permission) covers other companies.</summary>
+    public static async Task<T> AsAsync<T>(string permission, Func<Task<T>> send)
+    {
+        Asking.Value = permission; // ends with this method: an async-local value never flows back to the caller
+        return await send();
+    }
+
+    /// <summary>Marks a client made inside <see cref="AsAsync{T}"/>.</summary>
+    public static void Mark(HttpClient client)
+    {
+        if (Asking.Value is { } permission)
+        {
+            client.DefaultRequestHeaders.Add(Header, permission);
+        }
+    }
 
     /// <param name="permission">The permission whose reach is asked.</param>
     /// <param name="reading">False when a right of another resource is asked for these rows, which is never plain reading.</param>

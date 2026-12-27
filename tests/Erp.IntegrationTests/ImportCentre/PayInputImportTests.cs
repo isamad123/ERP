@@ -209,10 +209,15 @@ public sealed class PayInputImportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("You may not read this row.", seen.Text, StringComparison.Ordinal);
         Assert.Equal(1L, await LoggedAsync(colleague));
 
-        // Payroll of another company only.
+        // Payroll of another company only: a file of this company is not found (R-2672); in a file of their own company the row of this company's employee stays hidden.
         var elsewhere = await _rig.Docs.UserAsync(Ct, "tenant_admin");
-        await GiveAsync(elsewhere, await _rig.ScalarAsync<Guid>("select id from iam.roles where code = 'payroll_manager'", Ct), (await _rig.UnitSetupAsync(Ct)).CompanyB);
+        var companyB = (await _rig.UnitSetupAsync(Ct)).CompanyB;
+        await GiveAsync(elsewhere, await _rig.ScalarAsync<Guid>("select id from iam.roles where code = 'payroll_manager'", Ct), companyB);
+        Assert.Equal(HttpStatusCode.NotFound, (await _rig.GetAsync(path, Ct, elsewhere)).Status);
+        var companyA = await _rig.ScalarAsync<Guid>("select company_id from itg.import_batches where id = $1", Ct, id);
+        await _rig.ExecAsync("update itg.import_batches set company_id = $2 where id = $1", Ct, id, companyB);
         var hidden = await _rig.GetAsync(path, Ct, elsewhere);
+        await _rig.ExecAsync("update itg.import_batches set company_id = $2 where id = $1", Ct, id, companyA);
         Assert.Equal(HttpStatusCode.OK, hidden.Status);
         Assert.DoesNotMatch("987654|111222|" + _asha, hidden.Text);
         Assert.Equal(0L, await LoggedAsync(elsewhere)); // no value was shown

@@ -84,6 +84,11 @@ public sealed partial class AccessAdministrationService
 
             var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
             string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.By, row.Id, cancellationToken).ConfigureAwait(false);
+            if (!own && change is not null && await ApproverProblemAsync(c, tx, change, me, cancellationToken).ConfigureAwait(false) is { Error: CompanyNotCovered })
+            {
+                continue; // a change of a company the caller does not approve for is not offered, as a module's change outside the data scope
+            }
+
             (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem, change?.WorkflowVersionId));
         }
 

@@ -79,7 +79,7 @@ public sealed class DocumentPrintProbe(IsolationFixture fx, WebApplication app)
             failures.Add($"{endpoint}: a person was not refused on the agent route.");
         }
 
-        var own = await SendAsync(fx.HostA, authA, plan, hints: false, ct);
+        var own = await RightsOfHolders.ServedAsync(endpoint, failures, () => SendAsync(fx.HostA, authA, plan, hints: false, ct), r => (r.Status, r.Body));
         if (own.Status != plan.ForOwn)
         {
             failures.Add($"{endpoint}: positive control failed: A on its own host expected {(int)plan.ForOwn}, got {(int)own.Status}. {Short(own.Body)}");

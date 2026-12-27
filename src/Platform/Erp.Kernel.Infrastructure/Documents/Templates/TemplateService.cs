@@ -495,13 +495,13 @@ public sealed partial class TemplateService(
     {
         await RequireAsync(TemplatePermissions.GeneratedRead, cancellationToken).ConfigureAwait(false);
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        var rows = await NotificationConsumer.ReadAsync(c, null, "select id, template_version_id, owner_type, owner_id, file_id, created_at from doc.generated_documents where owner_type = $1 and owner_id = $2 order by created_at desc, id",
-            r => new GeneratedDocumentInfo(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetGuid(3), r.GetGuid(4), TemplateFormats.Pdf, null, r.GetFieldValue<DateTimeOffset>(5)), cancellationToken, ownerType, ownerId).ConfigureAwait(false);
+        var rows = await NotificationConsumer.ReadAsync(c, null, "select id, template_version_id, owner_type, owner_id, file_id, created_at, company_id from doc.generated_documents where owner_type = $1 and owner_id = $2 order by created_at desc, id",
+            r => (Document: new GeneratedDocumentInfo(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetGuid(3), r.GetGuid(4), TemplateFormats.Pdf, null, r.GetFieldValue<DateTimeOffset>(5)), Company: r.GetGuid(6)), cancellationToken, ownerType, ownerId).ConfigureAwait(false);
         var visible = new List<GeneratedDocumentInfo>();
-        foreach (var row in rows)
+        foreach (var (row, company) in rows)
         {
-            // The record's own rules decide: a file the caller may not read (a sensitive one, or a record out of scope) is not listed.
-            if (row.FileId is { } file && await attachments.GetAsync(file, cancellationToken).ConfigureAwait(false) is not null)
+            // The record's own rules decide: a file the caller may not read (a sensitive one, or a record out of scope) is not listed; nor a document of a company the right does not cover.
+            if (await access.CoversCompanyAsync(TemplatePermissions.GeneratedRead, company, cancellationToken).ConfigureAwait(false) && row.FileId is { } file && await attachments.GetAsync(file, cancellationToken).ConfigureAwait(false) is not null)
             {
                 visible.Add(row);
             }

@@ -70,6 +70,7 @@ A right counts for the companies and people its role was given for, in every act
 - Who works for several companies needs the role in each of them, or for all companies. This now holds for company assets, resources and bookings, the helpdesk, the knowledge base and the set-up checklist too: with a role for one company they show that company only. One's own assets, bookings and tickets, and articles for everybody, stay as they were.
 - Who holds different roles in different companies uses each role where it was given, also when another role shows them more: payroll, payments, loans, settlements, letters, recruitment, planning and employee records.
 - A candidate who applied to several companies is erased by somebody who holds the right in all of them.
+- Report schedules, imported files, notification rules, findings, waiting changes and the HR workspace show the companies the role was given for, and what counts for all companies.
 - "Team" pages show the people of the role that gives the team right.
 - Reports and dashboards show the rows a person may read, as before.
 

@@ -102,6 +102,7 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
         Assert.DoesNotContain(HrmProbe.ReviewedForEveryHolder, k => !keys.Contains(k));
         var asked = EndpointInventory.All.Count(e => e.HrmPermission is not null && HrmProbe.RightAsked(e));
         Assert.True(asked > 800, $"only {asked} HR endpoints are asked for their right");
+        Assert.DoesNotContain(RightsOfHolders.Reviewed, k => !keys.Contains(k));
     }
 
     [Fact]

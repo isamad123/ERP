@@ -59,6 +59,11 @@ internal sealed partial class EmploymentService : IEmploymentMoves
             return problem;
         }
 
+        if (r.EmployeeNo is not null && !await AllowsAsync(plan!.To, EmploymentAccess.Scope, NumberOverrideAction, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(AccessDeniedException.OutOfScope); // the right to type a number in the receiving company (R-2673)
+        }
+
         if (!save)
         {
             return new PeopleResult(PeopleOutcome.Done, Body: new

@@ -103,6 +103,9 @@ internal sealed partial class EmploymentService(
     private const int TitleLength = 200;
     private const int NotesLength = 2000;
 
+    /// <summary>The action of <see cref="EmploymentPermissions.NumberOverride"/>, asked for the employment that gets the typed number.</summary>
+    private const string NumberOverrideAction = "number_override";
+
     private static EmploymentCatalogue Catalogue => EmploymentCatalogue.Default;
 
     private DbContextScopeSource Source => new(db);
@@ -230,6 +233,7 @@ internal sealed partial class EmploymentService(
         // the company (FR-KRN-IAM-13).
         employment.PersonId = request.PersonId ?? Guid.Empty;
         if (!await AllowsAsync(employment, EmploymentAccess.Scope, "create", cancellationToken).ConfigureAwait(false)
+            || (request.EmployeeNo is not null && !await AllowsAsync(employment, EmploymentAccess.Scope, NumberOverrideAction, cancellationToken).ConfigureAwait(false)) // R-2673
             || !await AllowsAsync(FirstRow(employment, hire, delta), EmploymentAssignmentAccess.Scope, "read", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);

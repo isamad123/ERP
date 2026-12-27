@@ -323,7 +323,8 @@ public sealed class ImportService(
         var mapping = TemplateMapping.Parse(JsonSerializer.SerializeToElement(template.Mapping));
         var now = clock.UtcNow;
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        var company = companyId ?? await DefaultCompanyAsync(c, cancellationToken).ConfigureAwait(false);
+        var company = companyId ?? await CompanyToImportAsync(c, type, cancellationToken).ConfigureAwait(false);
+        await RequireInCompanyAsync(type, company, cancellationToken).ConfigureAwait(false);
         var batchId = Guid.CreateVersion7(now);
         Guid fileId;
         string format;
@@ -637,7 +638,7 @@ public sealed class ImportService(
             throw new ImportException("errors.import.not_found", 404);
         }
 
-        await RequireTypeAsync(catalog.Find(batch.EntityType) ?? throw new ImportException("errors.import.type_unknown", 400), cancellationToken).ConfigureAwait(false);
+        await RequireInCompanyAsync(catalog.Find(batch.EntityType) ?? throw new ImportException("errors.import.type_unknown", 400), batch.CompanyId, cancellationToken).ConfigureAwait(false);
         return batch;
     }
 
@@ -655,7 +656,36 @@ public sealed class ImportService(
         return catalog.Find(batch.EntityType) is { } type
             && await permissions.HasPermissionAsync("itg.import_batches.read", ct).ConfigureAwait(false)
             && await permissions.HasPermissionAsync(type.ReadRight, ct).ConfigureAwait(false)
-            && await access.CoversCompanyAsync("itg.import_batches.read", batch.CompanyId, ct).ConfigureAwait(false);
+            && await access.CoversCompanyAsync("itg.import_batches.read", batch.CompanyId, ct).ConfigureAwait(false)
+            && await access.CoversCompanyAsync(type.ReadRight, batch.CompanyId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The right to import and the right of the type, both for the batch's company (R-2672).</summary>
+    private async Task RequireInCompanyAsync(ImportTypeDefinition type, Guid company, CancellationToken ct)
+    {
+        await RequireTypeAsync(type, ct).ConfigureAwait(false);
+        if (!await MayImportAsync(type, company, ct).ConfigureAwait(false))
+        {
+            throw new ImportException("errors.import.type_forbidden", 403);
+        }
+    }
+
+    private async Task<bool> MayImportAsync(ImportTypeDefinition type, Guid company, CancellationToken ct) =>
+        await access.CoversCompanyAsync(ImportPermissions.Manage, company, ct).ConfigureAwait(false) && await access.CoversCompanyAsync(type.Permission, company, ct).ConfigureAwait(false);
+
+    /// <summary>The company of a file nobody named one for: the person's own, else the first in which they may import it.</summary>
+    private async Task<Guid> CompanyToImportAsync(NpgsqlConnection c, ImportTypeDefinition type, CancellationToken ct)
+    {
+        var first = await DefaultCompanyAsync(c, ct).ConfigureAwait(false);
+        foreach (var company in (Guid[])[first, .. await OpsAlerts.ReadAsync(c, "select id from org.companies where not is_deleted order by created_at, id", r => r.GetGuid(0), ct).ConfigureAwait(false)])
+        {
+            if (await MayImportAsync(type, company, ct).ConfigureAwait(false))
+            {
+                return company;
+            }
+        }
+
+        return first;
     }
 
     private async Task<Guid> DefaultCompanyAsync(NpgsqlConnection c, CancellationToken ct) =>
