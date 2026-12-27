@@ -92,16 +92,16 @@ export function AskedScreen({ api, id }: { api: () => ApiClient | null; id: stri
 }
 
 /** What was asked and answered, for the person who decides. */
-export function QuestionTrail({ items }: { items: readonly QuestionEntry[] }) {
+export function QuestionTrail({ items = [] }: { items?: readonly QuestionEntry[] }) {
   const { t } = useLook();
-  return <>{items.map((q, i) => <Body key={i}>{t(q.answer ? 'ws.q.answer' : 'ws.q.question', { text: q.text })}</Body>)}</>;
+  return <>{items.map((q, i) => <Body key={i}>{t(q.answer ? 'lv.q.answer' : 'lv.q.question', { text: q.text })}</Body>)}</>;
 }
 
 /** Sends the comment box's text as a question. `asked`: it went; `again`: read the request again. */
 export async function askRequester(t: Translate, question: string, ask: (question: string) => Promise<{ kind: string; code?: string }>, reason: (code: string) => string): Promise<{ said: string | null; asked: boolean; again: boolean }> {
-  if (!question.trim()) return { said: t('ws.q.need'), asked: false, again: false };
+  if (!question.trim()) return { said: t('lv.q.need'), asked: false, again: false };
   const out = await ask(question.trim());
-  if (out.kind === 'done') return { said: t('ws.q.asked'), asked: true, again: true };
+  if (out.kind === 'done') return { said: t('lv.q.asked'), asked: true, again: true };
   if (out.kind === 'offline') return { said: t('req.q.unknown'), asked: false, again: true };
   return { said: out.kind === 'refused' ? reason(out.code ?? '') : null, asked: false, again: false };
 }

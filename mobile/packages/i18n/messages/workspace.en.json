@@ -126,9 +126,5 @@
   "ws.hr.age_today": "Today",
   "ws.reason.bulk_empty": "Select at least one request first.",
   "ws.reason.bulk_too_many": "Too many are selected at once. Select fewer.",
-  "ws.q.question": "Question: {text}",
-  "ws.q.answer": "Answer: {text}",
-  "ws.q.ask": "Ask the requester",
-  "ws.q.asked": "Your question was sent.",
-  "ws.q.need": "Write your question in the box first."
+  "ws.q.ask": "Ask the requester"
 }

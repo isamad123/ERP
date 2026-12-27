@@ -138,13 +138,13 @@ describe('an approver question on the phone (S1.71d, R-2644)', () => {
 
   it('the approver sees what was asked and answered, and asking needs words', async () => {
     await show('en', <QuestionTrail items={readQuestions(history)} />);
-    expect(screen.getByText(translate('en', 'ws.q.question', { text: 'Who covers you?' }))).toBeTruthy();
-    expect(screen.getByText(translate('en', 'ws.q.answer', { text: 'Bilal' }))).toBeTruthy();
+    expect(screen.getByText(translate('en', 'lv.q.question', { text: 'Who covers you?' }))).toBeTruthy();
+    expect(screen.getByText(translate('en', 'lv.q.answer', { text: 'Bilal' }))).toBeTruthy();
     const say = ((key: Parameters<typeof translate>[1]) => translate('en', key)) as Translate;
     const asked: string[] = [];
     const ask = async (q: string) => { asked.push(q); return { kind: 'done' }; };
-    expect(await askRequester(say, '  ', ask, String)).toEqual({ said: t('ws.q.need'), asked: false, again: false });
-    expect(await askRequester(say, ' Why? ', ask, String)).toEqual({ said: t('ws.q.asked'), asked: true, again: true });
+    expect(await askRequester(say, '  ', ask, String)).toEqual({ said: t('lv.q.need'), asked: false, again: false });
+    expect(await askRequester(say, ' Why? ', ask, String)).toEqual({ said: t('lv.q.asked'), asked: true, again: true });
     expect(await askRequester(say, 'Why?', async () => ({ kind: 'offline' }), String)).toEqual({ said: t('req.q.unknown'), asked: false, again: true });
     expect(await askRequester(say, 'Why?', async () => ({ kind: 'refused', code: 'x' }), String)).toEqual({ said: 'x', asked: false, again: false });
     expect(asked).toEqual(['Why?']);
