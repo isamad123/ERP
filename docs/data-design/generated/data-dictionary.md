@@ -11973,6 +11973,7 @@ Indexes:
 
 Triggers:
 
+- `tg_timesheets_replaced` CREATE CONSTRAINT TRIGGER tg_timesheets_replaced AFTER UPDATE OF status ON hrm.timesheets DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hrm.tg_timesheets_replaced()
 - `tg_timesheets_rules` CREATE TRIGGER tg_timesheets_rules BEFORE INSERT OR DELETE OR UPDATE ON hrm.timesheets FOR EACH ROW EXECUTE FUNCTION hrm.tg_timesheets_rules()
 
 ### hrm.trail_acknowledgements
@@ -16068,6 +16069,7 @@ Constraints:
 - `hrm.tg_tax_elections_rules` 
 - `hrm.tg_timesheet_entries_rules` 
 - `hrm.tg_timesheet_lists_rules` 
+- `hrm.tg_timesheets_replaced` 
 - `hrm.tg_timesheets_rules` 
 - `hrm.tg_trail_assignments_rules` 
 - `hrm.tg_trail_notices_rules` 

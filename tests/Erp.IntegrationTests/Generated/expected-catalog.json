@@ -74389,7 +74389,8 @@
         "ix_timesheets_company_id_workflow_instance_id"
       ],
       "triggers": [
-        "tg_timesheets_rules"
+        "tg_timesheets_rules",
+        "tg_timesheets_replaced"
       ],
       "append_only_updatable": [],
       "has_api": false,

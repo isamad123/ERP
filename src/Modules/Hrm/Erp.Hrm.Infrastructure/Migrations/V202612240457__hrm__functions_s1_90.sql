@@ -23,6 +23,11 @@ begin
             raise exception 'timesheet: a correction follows the approved version of the same person and week'
                 using errcode = '23514', constraint = 'ck_timesheets_rules';
         end if;
+        if new.previous_id is null and exists (
+            select 1 from hrm.timesheets t where t.employment_id = new.employment_id and t.status <> 'cancelled' and t.week_start <= new.week_end and t.week_end >= new.week_start) then
+            raise exception 'timesheet: a day of this week already stands in another week of the person'
+                using errcode = '23514', constraint = 'ck_timesheets_rules';
+        end if;
         return new;
     end if;
     if (new.company_id, new.employment_id, new.week_start, new.week_end, new.version_no, new.previous_id, new.correction_reason, new.created_by, new.created_at)
@@ -36,9 +41,10 @@ begin
         raise exception 'timesheet %: % does not become %', old.id, old.status, new.status
             using errcode = '23514', constraint = 'ck_timesheets_rules';
     end if;
-    if old.status in ('approved', 'superseded', 'cancelled')
-       and (new.submitted_at, new.approved_at, new.approved_by, new.return_note, new.workflow_instance_id)
-           is distinct from (old.submitted_at, old.approved_at, old.approved_by, old.return_note, old.workflow_instance_id) then
+    if (old.status in ('approved', 'superseded', 'cancelled')
+            and (new.submitted_at, new.approved_at, new.approved_by, new.return_note, new.workflow_instance_id)
+                is distinct from (old.submitted_at, old.approved_at, old.approved_by, old.return_note, old.workflow_instance_id))
+       or (new.superseded_at is distinct from old.superseded_at and not (old.status = 'approved' and new.status = 'superseded')) then
         raise exception 'timesheet %: a finished version never changes; correct it with a new version', old.id
             using errcode = '23514', constraint = 'ck_timesheets_rules';
     end if;
@@ -53,6 +59,22 @@ $fn$;
 drop trigger if exists tg_timesheets_rules on hrm.timesheets;
 create trigger tg_timesheets_rules before insert or update or delete on hrm.timesheets
     for each row execute function hrm.tg_timesheets_rules();
+
+-- hrm.tg_timesheets_replaced: A version becomes superseded only when the version that follows it is approved in the same transaction; refused with constraint ck_timesheets_replaced.
+create or replace function hrm.tg_timesheets_replaced() returns trigger
+language plpgsql as $fn$
+begin
+    if new.status = 'superseded' and old.status <> 'superseded' and not exists (
+        select 1 from hrm.timesheets w where w.company_id = new.company_id and w.previous_id = new.id and w.status in ('approved', 'superseded')) then
+        raise exception 'timesheet %: an approved week is replaced only by its approved correction', new.id
+            using errcode = '23514', constraint = 'ck_timesheets_replaced';
+    end if;
+    return null;
+end
+$fn$;
+drop trigger if exists tg_timesheets_replaced on hrm.timesheets;
+create constraint trigger tg_timesheets_replaced after update of status on hrm.timesheets
+    deferrable initially deferred for each row execute function hrm.tg_timesheets_replaced();
 
 -- hrm.tg_timesheet_entries_rules: Entries change only while their version is a draft, stay in its week and with its person, and name a task of their own project; refused with constraint ck_timesheet_entries_rules.
 create or replace function hrm.tg_timesheet_entries_rules() returns trigger
@@ -126,7 +148,7 @@ create trigger tg_timesheet_project_tasks_rules before update or delete on hrm.t
 -- hrm.rpt_att_timesheet_entries: Entries of sent and approved timesheets (FR-HRM-ATT-22): one row per entry with its week, project, client and task and whether it counts as approved or as the newest sent version; no draft, no superseded version.
 create or replace view hrm.rpt_att_timesheet_entries with (security_invoker = true) as
 select n.id, n.company_id, n.timesheet_id, t.week_start, t.status = 'approved' as approved,
-       t.status = 'submitted' or not exists (select 1 from hrm.timesheets w where w.previous_id = t.id and w.status = 'submitted') as latest,
+       t.status = 'submitted' or not exists (select 1 from hrm.timesheets w where w.company_id = t.company_id and w.previous_id = t.id and w.status = 'submitted') as latest,
        n.employment_id, e.employee_no, n.work_date, n.project_id, p.client_id, n.task_id, n.billable, n.minutes, n.note
 from hrm.timesheet_entries n
 join hrm.timesheets t on t.id = n.timesheet_id

@@ -237,6 +237,50 @@ public sealed class TimesheetTests(TenancyFixture fx) : IAsyncLifetime
         await DatabaseRefusesAsync("ck_timesheets_rules", "update hrm.timesheets set status = 'draft', approved_at = null, approved_by = null where id = $1", id);
         await DatabaseRefusesAsync("ck_timesheets_rules", "update hrm.timesheets set approved_at = now() where id = $1", id);
         await DatabaseRefusesAsync("ck_timesheets_rules", "delete from hrm.timesheets where id = $1", id);
+
+        // Its hours never leave the reports without the approved correction in their place (R-2790), and no second week holds one of its days (R-2792).
+        await DatabaseRefusesAsync("ck_timesheets_replaced", "update hrm.timesheets set status = 'superseded', superseded_at = now() where id = $1", id);
+        await DatabaseRefusesAsync("ck_timesheets_rules", """
+            insert into hrm.timesheets (id, company_id, employment_id, week_start, week_end, version_no, status, created_at, created_by, updated_at, updated_by)
+            select gen_random_uuid(), company_id, employment_id, week_end, week_end + 6, 1, 'draft', now(), created_by, now(), created_by from hrm.timesheets where id = $1
+            """, id);
+    }
+
+    [Fact]
+    public async Task FR_HRM_ATT_22_R_2791_the_change_log_keeps_what_was_written_in_a_draft_from_everybody_but_its_person()
+    {
+        const string Note = "TEST-DRAFT-NOTE";
+        var r = await RigAsync();
+        var project = await ProjectAsync(r, Code("P"));
+        var auditor = await _h.UserAsync(Ct, null, "auditor");
+        var draft = Sheet(await SaveAsync(r.User, r.Week, null, false, E(r.Day(0), project, 60, note: Note), E(r.Day(1), project, 45, note: Note)));
+        var id = draft.GetProperty("id").GetGuid();
+        var entries = await _h.ScalarAsync<Guid[]>("select array_agg(id) from hrm.timesheet_entries where timesheet_id = $1", Ct, id);
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_id = any($1) and changes::text like '%' || $2 || '%'", Ct, entries, Note) > 0); // the log itself is complete
+        await SaveAsync(r.User, r.Week, draft.GetProperty("rowVersion").GetInt64(), false, E(r.Day(0), project, 60, note: Note)); // Tuesday is taken out: its row is gone
+
+        async Task HiddenAsync(bool sent)
+        {
+            foreach (var reader in new[] { auditor, r.ManagerUser, r.Org.Approver })
+            {
+                foreach (var entry in entries)
+                {
+                    Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(reader, $"/api/aud/history/hrm.timesheet_entries/{entry}", Ct)).Status);
+                }
+
+                Assert.Equal(sent, (await _h.GetAsync(reader, $"/api/aud/history/hrm.timesheets/{id}", Ct)).Status == HttpStatusCode.OK);
+            }
+
+            var log = await _h.GetAsync(auditor, $"/api/aud/changes?entityType=hrm.timesheet_entries&entityId={entries[0]}", Ct);
+            Assert.True(log.Status == HttpStatusCode.OK, log.Body);
+            Assert.Contains(entries[0].ToString(), log.Body, StringComparison.Ordinal); // that something was entered stays visible
+            Assert.DoesNotContain(Note, log.Body, StringComparison.Ordinal);
+        }
+
+        await HiddenAsync(sent: false);
+        var now = Sheet(await _h.GetAsync(r.User, Mine + r.Week, Ct));
+        await SendAsync(r.User, r.Week, now.GetProperty("rowVersion").GetInt64(), E(r.Day(0), project, 30));
+        await HiddenAsync(sent: true);
     }
 
     [Fact]
@@ -303,6 +347,7 @@ public sealed class TimesheetTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((360, 360), (await MinutesAsync(), await MinutesAsync("&waiting=true")));
         Assert.Equal("approved,cancelled,superseded", await _h.ScalarAsync<string>("select string_agg(status, ',' order by status) from hrm.timesheets where employment_id = $1", Ct, r.Employment));
         Assert.Equal(480, await _h.ScalarAsync<int>("select minutes from hrm.timesheet_entries where timesheet_id = $1", Ct, first)); // what was approved first is still there
+        await DatabaseRefusesAsync("ck_timesheets_rules", "update hrm.timesheets set superseded_at = now() where id = $1", first);
 
         // An empty correction says "nothing that week".
         opened = await CorrectAsync("I was on leave");

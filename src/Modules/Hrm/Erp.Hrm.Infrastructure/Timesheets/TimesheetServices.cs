@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Application.Audit;
 using Erp.Hrm.Application.Timesheets;
 using Erp.Kernel.Contracts.Itg;
 using Erp.Kernel.Contracts.Workflow;
@@ -14,6 +15,8 @@ public static class TimesheetServices
     {
         services.TryAddScoped<TimesheetData>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowOutcomeHandler, TimesheetHandler>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, TimesheetHistoryGate>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, TimesheetEntryHistoryGate>());
         services.TryAddScoped<ITimesheetReportService, TimesheetReportService>();
         foreach (var code in TimesheetReportCodes.All)
         {
