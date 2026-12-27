@@ -17,6 +17,8 @@ import './recruitment-offers-messages';
 const KEY = ['hrm', 'recruitment', 'offers'];
 const EMPLOYEE_TYPES = ['permanent', 'contract', 'probation', 'intern', 'daily_wage', 'consultant', 'part_time'];
 
+import { AddPoolMember } from './recruitment-changes';
+
 function useRefusal() {
   const { t, server } = useText();
   return (e: unknown): string => (e instanceof ApiProblem ? server(e.key) ?? t('off.err.other') : t('off.err.other'));
@@ -339,6 +341,7 @@ export function PoolsTab({ companyId }: { companyId: string }) {
             </fieldset>
           )}
           {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}
+          {manage && pool && can('hrm.candidates.read', companyId) && <AddPoolMember key={pool} companyId={companyId} poolId={pool} />}
         </>
       )}
       <form className="erp-careers-actions" onSubmit={(e) => { e.preventDefault(); setApplied({ skill: skill.trim(), role: role.trim(), location: place.trim() }); }} aria-label={t('off.pool.search')}>

@@ -25,6 +25,7 @@ const LocationMapScreen = lazy(() => import('./hrm/location-map'));
 const FieldJourneysScreen = lazy(() => import('./hrm/location-journeys'));
 const MyLocationsScreen = lazy(() => import('./hrm/my-locations'));
 // S1.81d (CR-199 Part B3): the work trails.
+const FieldDutyScreen = lazy(() => import('./hrm/tasks-field-duty'));
 const TrailsScreen = lazy(() => import('./hrm/trails'));
 const MyTrailsScreen = lazy(() => import('./hrm/my-trails'));
 const LocationPurposesScreen = lazy(() => import('./hrm/location-purposes'));
@@ -320,6 +321,7 @@ export const hrmComponents: ScreenComponents = {
   sites: SitesScreen,
   'location-map': LocationMapScreen,
   'field-journeys': FieldJourneysScreen,
+  'field-duty': FieldDutyScreen,
   trails: TrailsScreen,
   'my-trails': MyTrailsScreen,
   'location-purposes': LocationPurposesScreen,

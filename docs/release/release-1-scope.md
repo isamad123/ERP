@@ -3,7 +3,7 @@
 Owner: the coordinator keeps this file current; the product owner reads it. Basis for the Release 1 functional specification (to be written when Release 1 is complete, for the product owner's client pitches).
 
 ## How to read the names
-**Release 1 is everything built under the earlier names 1.0, 1.1 and 1.2** (CR-200, R-1990, product owner 2026-12-25). `docs/registers/requirements.csv` keeps the old `release` values for history (368 rows `1.0`, 470 `1.1`, 11 `1.2` and 12 `1`: 861 requirements, all Release 1). Out of Release 1 until the product owner names them: 262 requirements marked `Later` today and 9 `Not planned` (R-1991, R-1992, R-2305), including face matching, continuous real-time tracking, default-on background location and predictions from task or location data.
+**Release 1 is everything built under the earlier names 1.0, 1.1 and 1.2** (CR-200, R-1990, product owner 2026-12-25). `docs/registers/requirements.csv` keeps the old `release` values for history (368 rows `1.0`, 461 `1.1`, 11 `1.2` and 12 `1`: 852 requirements, all Release 1). **Release 1.3 is not part of Release 1:** it is the name of everything that was called "later" (271 requirements, R-2503; R-1991, R-2305), without a date, and nothing of it is built until the product owner names it. 9 more are `Not planned` (R-1992), including face matching, continuous real-time tracking, default-on background location and predictions from task or location data.
 
 ## Where each kind of fact lives
 | Fact | File |

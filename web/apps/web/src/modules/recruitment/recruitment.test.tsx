@@ -104,6 +104,34 @@ describe('FR-HRM-REC-03 the public careers page', () => {
     expect(posts().some((p) => p.url.includes('/applications'))).toBe(false);
   });
 
+  it('FR-HRM-REC-03: a number that could be read two ways is refused, and a plain or separated one is sent as its digits', async () => {
+    serve((method, url) => {
+      if (url.includes('/form')) return json({ ...FORM, questions: [{ id: 'n1', kind: 'number', required: false, text: { en: 'Expected salary' }, options: null }] });
+      if (method === 'POST') return json({ received: true }, 202);
+      return json({ publicId: 'c'.repeat(32), title: 'TEST Clerk', description: '<p>x</p>', location: null, department: null, employmentType: null, language: 'en', publishedAt: '2026-12-01T00:00:00Z', closesAt: null });
+    });
+    publicPage(`/careers/${'c'.repeat(32)}`);
+    await userEvent.type(await screen.findByRole('textbox', { name: /First name/ }), 'Test');
+    await userEvent.type(screen.getByRole('textbox', { name: /Last name/ }), 'Person');
+    await userEvent.type(screen.getByRole('textbox', { name: /E-mail/ }), 'person@example.test');
+    await userEvent.upload(screen.getByLabelText(/Resume/), new File(['%PDF-1.4'], 'cv.pdf', { type: 'application/pdf' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: en['car.consent'] }));
+    const salary = screen.getByRole('textbox', { name: /Expected salary/ });
+    await userEvent.type(salary, '1,5');
+    await userEvent.click(screen.getByRole('button', { name: 'Send me a code' }));
+    expect(screen.getByText(en['car.err.number'])).toBeTruthy();
+    expect(posts()).toHaveLength(0);
+    await userEvent.clear(salary);
+    await userEvent.type(salary, '12,50,000');
+    await userEvent.click(screen.getByRole('button', { name: 'Send me a code' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /code/i }), '123456');
+    await userEvent.click(screen.getByRole('button', { name: /Send (my )?application/i }));
+    await vi.waitFor(() => expect(posts().some((p) => p.url.includes('/applications'))).toBe(true));
+    const body = posts().find((p) => p.url.includes('/applications'))!.body as unknown;
+    const payload = body instanceof FormData ? JSON.parse(String(body.get('application') ?? [...body.values()][0])) : body;
+    expect((payload as { answers: Record<string, unknown> }).answers['n1']).toBe('1250000');
+  });
+
   it('FR-HRM-REC-04: the candidate page keeps the session in memory only, never in the browser storage', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     serve((method, url) => {
