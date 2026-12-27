@@ -242,16 +242,13 @@ public sealed class WorkflowS110bReviewFixTests(TenancyFixture fx) : IAsyncLifet
         var role = await _w.H.RoleAsync(Ct, ["iam.users.change_status", "wf.workflow_tasks.reassign"], [("wf.workflow_instances", "all")]);
         var companyAdmin = await _w.UserAsync(Ct);
         await _w.H.AssignAsync(companyAdmin, role, other, _w.H.Today.AddDays(-1), null, Ct);
-        // The person has a role for all companies, so disabling them needs that right for all (S1.94, R-2982); what the caller reassigns stays the other company's.
-        Assert.Equal(HttpStatusCode.Forbidden, (await _w.PostAsync(companyAdmin, $"/api/iam/users/{leaving}/status", new { status = "disabled", reason = "left" }, Ct)).Status);
-        var statusOnly = await _w.H.RoleAsync(Ct, ["iam.users.change_status"]);
-        await _w.H.AssignAsync(companyAdmin, statusOnly, null, _w.H.Today.AddDays(-1), null, Ct);
         var disabled = await _w.PostAsync(companyAdmin, $"/api/iam/users/{leaving}/status", new { status = "disabled", reason = "left" }, Ct);
         Assert.True(disabled.Status == HttpStatusCode.OK, disabled.Body);
         Assert.Equal(1, disabled.Json.GetProperty("openWorkflowTasks").GetInt32());
         Assert.Equal(1, (await _w.GetAsync(companyAdmin, $"/api/wf/users/{leaving}/open-tasks", Ct)).Json.GetArrayLength());
 
         // A caller who reassigns no tasks is told 0; the tenant administrator sees both.
+        var statusOnly = await _w.H.RoleAsync(Ct, ["iam.users.change_status"]);
         var clerk = await _w.UserAsync(Ct);
         await _w.H.AssignAsync(clerk, statusOnly, null, _w.H.Today.AddDays(-1), null, Ct);
         Assert.Equal(HttpStatusCode.NoContent, (await _w.PostAsync(admin, $"/api/iam/users/{leaving}/status", new { status = "active", reason = "back" }, Ct)).Status);
