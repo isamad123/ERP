@@ -129,7 +129,7 @@ function NewDuty({ company, onClose }: { company: string; onClose: () => void })
   return (
     <Dialog title={t('tf.duty.new')} isOpen onOpenChange={(o) => { if (!o) onClose(); }} drawer
       actions={(close) => (<><Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
-        <Button variant="primary" isPending={save.isPending} isDisabled={!person || !from} onPress={() => save.mutate()}>{t('tf.duty.assign')}</Button></>)}>
+        <Button variant="primary" isPending={save.isPending} isDisabled={!person || !from || chosen.length === 0} onPress={() => save.mutate()}>{t('tf.duty.assign')}</Button></>)}>
       <div className="erp-stack">
         {save.isError && <Banner tone="danger">{refusal(save.error)}</Banner>}
         <EmployeePicker label={t('tf.duty.person')} mode="employment" value={person} onChange={setPerson} isRequired />

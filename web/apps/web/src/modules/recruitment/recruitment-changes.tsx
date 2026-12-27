@@ -56,6 +56,7 @@ export function AddPoolMember({ companyId, poolId }: { companyId: string; poolId
   const [candidate, setCandidate] = useState<Option | null>(null);
   const [review, setReview] = useState('');
   const [note, setNote] = useState('');
+  const [added, setAdded] = useState(0);
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     if (text.trim().length < 2) return [];
     const page = await recruitmentApi.candidates(companyId, text.trim(), signal);
@@ -63,14 +64,14 @@ export function AddPoolMember({ companyId, poolId }: { companyId: string; poolId
   }, [companyId]);
   const add = useMutation({
     mutationFn: () => offersApi.addMember(poolId, candidate?.id ?? '', review || null, note.trim()),
-    onSuccess: async () => { setCandidate(null); setReview(''); setNote(''); toast.success(t('rec.chg.member.added')); await client.invalidateQueries({ queryKey: ['hrm', 'recruitment'] }); },
+    onSuccess: async () => { setCandidate(null); setAdded((n) => n + 1); setReview(''); setNote(''); toast.success(t('rec.chg.member.added')); await client.invalidateQueries({ queryKey: ['hrm', 'recruitment'] }); },
   });
   let date = null;
   try { date = review ? parseDate(review) : null; } catch { date = null; }
   return (
     <fieldset className="erp-careers-actions">
       <legend>{t('rec.chg.member.title')}</legend>
-      <ComboBoxField label={t('rec.chg.member.candidate')} search={search} value={candidate} onChange={setCandidate} />
+      <ComboBoxField key={added} label={t('rec.chg.member.candidate')} search={search} value={candidate} onChange={setCandidate} />
       <DateField label={t('rec.chg.member.review')} value={date} onChange={(v) => setReview(v ? v.toString() : '')} />
       <TextField label={t('rec.chg.member.note')} value={note} onChange={setNote} maxLength={1000} />
       <Button variant="secondary" isPending={add.isPending} isDisabled={!candidate} onPress={() => add.mutate()}>{t('rec.chg.member.add')}</Button>

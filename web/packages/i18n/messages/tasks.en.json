@@ -572,7 +572,7 @@
   "tf.duty.state.active": "Active",
   "tf.duty.state.cancelled": "Cancelled",
   "tf.duty.cancel": "Cancel duty",
-  "tf.duty.cancelNamed": "Cancel the field duty of {name}",
+  "tf.duty.cancelNamed": "Cancel duty of {name}",
   "tf.duty.cancelled": "The field duty was cancelled.",
   "tf.duty.reason": "Reason"
 }

@@ -19,6 +19,7 @@ export function QueueMembers({ queue }: { queue: QueueRow }) {
   const client = useQueryClient();
   const [pick, setPick] = useState<Option | null>(null);
   const [problem, setProblem] = useState('');
+  const [added, setAdded] = useState(0); // a new picker after each agent, so the last one typed is not left in the box
   const names = useQueries({
     queries: queue.members.map((userId) => ({
       queryKey: [...HELPDESK_KEY, 'member', userId],
@@ -34,7 +35,7 @@ export function QueueMembers({ queue }: { queue: QueueRow }) {
       await helpdeskApi.addMember(queue.id, found.userRef);
       return true;
     },
-    onSuccess: async (done) => { if (!done) { setProblem(t('hd.member.noUser')); return; } setProblem(''); setPick(null); toast.success(t('hd.member.added')); await refresh(); },
+    onSuccess: async (done) => { if (!done) { setProblem(t('hd.member.noUser')); return; } setProblem(''); setPick(null); setAdded((n) => n + 1); toast.success(t('hd.member.added')); await refresh(); },
     onError: (e) => setProblem(refusal(e)),
   });
   const remove = useMutation({
@@ -54,7 +55,7 @@ export function QueueMembers({ queue }: { queue: QueueRow }) {
               <Button variant="quiet" isDisabled={!writable} aria-label={t('hd.member.removeNamed', { name: label })} onPress={() => remove.mutate(userId)}>{t('hd.member.remove')}</Button></li>);
         })}</ul>)}
       <div className="erp-row">
-        <EmployeePicker label={t('hd.member.add')} mode="employment" value={pick} onChange={setPick} />
+        <EmployeePicker key={added} label={t('hd.member.add')} mode="employment" value={pick} onChange={setPick} />
         <Button variant="secondary" isDisabled={!writable || !pick} isPending={add.isPending} onPress={() => pick && add.mutate(pick.id)}>{t('hd.member.addButton')}</Button>
       </div>
       {problem && <Banner tone="danger" title={problem}>{null}</Banner>}

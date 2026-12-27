@@ -70,7 +70,7 @@ describe('FR-HRM-ATT-39 field duty', () => {
     });
     show(<FieldDutyScreen />, shell(['hrm.field_duty_assignments.read', 'hrm.field_duty_assignments.manage', 'hrm.employments.read']));
     expect(await screen.findByText('Head office')).toBeTruthy();
-    await userEvent.click(await screen.findByRole('button', { name: /Cancel the field duty of Sana/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Cancel duty of Sana/ }));
     await userEvent.type(await screen.findByRole('textbox', { name: /Reason/ }), 'Back at the office');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel duty' }));
     await vi.waitFor(() => expect(sent.find((c) => c.method === 'POST')?.body).toEqual({ reason: 'Back at the office', rowVersion: 2 }));
