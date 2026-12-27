@@ -69,10 +69,11 @@ A role given for one company reads only that company's versions, lines, approval
 A right counts for the companies and people its role was given for, in every action and on every page. With one company, or the same roles for every company, nothing changes. Otherwise look at these before the upgrade:
 - Who works for several companies needs the role in each of them, or for all companies. This now holds for company assets, resources and bookings, the helpdesk, the knowledge base and the set-up checklist too: with a role for one company they show that company only. One's own assets, bookings and tickets, and articles for everybody, stay as they were.
 - Who holds different roles in different companies uses each role where it was given, also when another role shows them more: payroll, payments, loans, settlements, letters, recruitment, planning and employee records.
+- A document made on request asks its right, and the right for salaries, for the company of the record it is about (S1.94).
 - A candidate who applied to several companies is erased by somebody who holds the right in all of them.
 - Report schedules, imported files, notification rules, findings, waiting changes and the HR workspace show the companies the role was given for, and what counts for all companies.
 - "Team" pages show the people of the role that gives the team right.
-- What the whole customer shares is changed only with a role for all companies (S1.94): wording, option lists, custom fields, packs, roles and groups, notice texts, webhooks and API clients, banks, calendars, kinds of units, hierarchies, kinds of documents and letters. A Company Admin of one company no longer adds hierarchies or kinds of units; an HR Admin of one company no longer changes the kinds of documents and letters. Roles for all companies: nothing changes.
+- What the whole customer shares is changed only with a role for all companies (S1.94): wording, option lists, custom fields, packs, roles and groups, notice texts, webhooks and API clients, banks, calendars, kinds of units, hierarchies, kinds of documents and letters, letting the vendor's support in and the licence file. A Company Admin of one company no longer adds hierarchies or kinds of units; an HR Admin of one company no longer changes the kinds of documents and letters. Roles for all companies: nothing changes.
 - Reports and dashboards show the rows a person may read, as before.
 
 ## For operators

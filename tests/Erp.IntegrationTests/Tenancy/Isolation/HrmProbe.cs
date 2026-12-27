@@ -457,6 +457,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
         // S1.66b: the isolation fixture has no file store, so A's own resume reading answers with its domain refusal (409: no resume, nothing suggested to take over): the control still shows the route reaches A's own application.
         var domainRefusal = own.Status == HttpStatusCode.Conflict && endpoint.Pattern is "/api/hrm/recruitment/applications/{id:guid}/parse" or "/api/hrm/recruitment/applications/{id:guid}/parse/confirm" or "/api/hrm/recruitment/offers/{id:guid}/compensation" or "/api/hrm/checklist-tasks/{id:guid}/start-form";
+        if (domainRefusal && first is not null && first.Status == own.Status)
+        {
+            failures.Add($"{endpoint} [the caller's right covers other records]: refused with the ordinary caller's own answer, which shows nothing. Ask {endpoint.HrmPermission} for the record first. {Short(first.Body)}"); // S1.94
+        }
+
         if ((int)own.Status is < 200 or >= 300 && !domainRefusal)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");
