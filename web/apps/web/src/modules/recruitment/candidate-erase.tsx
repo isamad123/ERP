@@ -3,16 +3,15 @@
 import { useState } from 'react';
 import { Banner, CheckboxField, TextAreaField, TextField, useToast } from '@erp/ui';
 import { useText } from '@erp/i18n';
-import { ApiProblem, CANCELLED } from '../../api/client';
 import type { Candidate } from '../../api/recruitment';
 import { offersApi } from '../../api/recruitment-offers';
-import { ConfirmDialog } from '../admin/security-parts';
+import { ConfirmDialog, useChangeProblem } from '../admin/security-parts';
 
 const GOES = ['contact', 'files', 'answers', 'words', 'signin', 'history'] as const;
 const STAYS = ['steps', 'scores', 'consents'] as const;
 
 export default function EraseCandidate({ candidate: c, name, onClose, onDone }: { candidate: Candidate; name: string; onClose: () => void; onDone: () => void }) {
-  const { t, server } = useText();
+  const { t } = useText();
   const toast = useToast();
   const [reason, setReason] = useState('');
   const [sure, setSure] = useState(false);
@@ -20,12 +19,7 @@ export default function EraseCandidate({ candidate: c, name, onClose, onDone }: 
   // The address says who it is without doubt; a role that does not see it types the name.
   const proof = (c.email ?? name).trim();
   const same = proof !== '' && typed.trim().toLowerCase() === proof.toLowerCase();
-  /** No answer, or one that says nothing, never means that nothing was done (R-2810). */
-  const problem = (e: unknown) => {
-    if (e instanceof ApiProblem && e.key === CANCELLED) return t(CANCELLED);
-    if (!(e instanceof ApiProblem) || e.status === 0 || e.status >= 500) return t('sec.erase.unsure');
-    return server(Object.values(e.fieldErrors)[0]?.[0] ?? e.key) ?? t('sec.erase.refused');
-  };
+  const problem = useChangeProblem('sec.erase.unsure'); // No answer never means that nothing was done (R-2810).
   return (
     <ConfirmDialog title={t('sec.erase.title', { name })} confirmLabel={t('sec.erase.confirm')} danger isDisabled={!sure || !same} onClose={onClose} problem={problem}
       onConfirm={async () => {

@@ -1,11 +1,12 @@
 // What the security pages share (slice S1.98): the names of lists and fields from the label catalogue, the fields the server protects on a list, the names of people behind ids, and a dialog that states
 // what will happen before it does.
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useLabel } from '@erp/engine';
 import { Banner, Button, Dialog } from '@erp/ui';
-import { useText } from '@erp/i18n';
+import { useText, type MessageKey } from '@erp/i18n';
 import { access } from '../../api/access';
+import { ApiProblem, CANCELLED } from '../../api/client';
 import { users } from '../../api/users';
 import { useShell } from '../../shell/context';
 import { recordKey, useProblemText } from './users-parts';
@@ -48,12 +49,22 @@ export function useUserNames(ids: readonly string[]): (id: string) => string | n
   return (id) => found[wanted.indexOf(id)]?.data?.displayName ?? null;
 }
 
+/** The refusal of a step that changes something, in the server's words; no answer, or one that says nothing, never means that nothing was done: it is not known (R-2810). */
+export function useChangeProblem(unsure: MessageKey = 'sec.unsure'): (error: unknown) => string {
+  const { t } = useText();
+  const refusal = useProblemText();
+  return useCallback((e) => {
+    if (e instanceof ApiProblem && e.key === CANCELLED) return t(CANCELLED);
+    return !(e instanceof ApiProblem) || e.status === 0 || e.status >= 500 ? t(unsure) : refusal(e);
+  }, [t, refusal, unsure]);
+}
+
 /** A step without a reason: what will happen, then the button; a refusal stays in the dialog, in the server's words. */
 export function ConfirmDialog({ title, confirmLabel, danger, isDisabled, onClose, onConfirm, problem, children }: {
   title: string; confirmLabel: string; danger?: boolean; isDisabled?: boolean; onClose: () => void; onConfirm: () => Promise<void>; problem?: (error: unknown) => string; children: ReactNode;
 }) {
   const { t } = useText();
-  const refusal = useProblemText();
+  const refusal = useChangeProblem();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async () => {

@@ -39,13 +39,15 @@ export interface ReasonDialogProps {
   onClose: () => void;
   /** Runs the action; throws to keep the dialog open with the problem shown. */
   onConfirm: (reason: string) => Promise<void>;
+  /** Other words for what went wrong. */
+  problem?: (error: unknown) => string;
   /** Extra fields between the effect and the reason. */
   children?: ReactNode;
   reasonOptional?: boolean;
   isDisabled?: boolean;
 }
 
-export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onClose, onConfirm, children, reasonOptional, isDisabled }: ReasonDialogProps) {
+export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onClose, onConfirm, children, reasonOptional, isDisabled, problem }: ReasonDialogProps) {
   const { t } = useText();
   const problemText = useProblemText();
   const [reason, setReason] = useState('');
@@ -60,7 +62,7 @@ export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onCl
       setReason('');
       onClose();
     } catch (e) {
-      setError(problemText(e));
+      setError((problem ?? problemText)(e));
     } finally {
       setBusy(false);
     }

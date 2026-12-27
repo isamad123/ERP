@@ -10,7 +10,7 @@ import { ApiProblem } from '../../api/client';
 import { securityApi, type AuditArchive, type ChainCheck, type LookFilters } from '../../api/security';
 import { useShell } from '../../shell/context';
 import { Loaded, useFormats, useProblemText } from './ops-parts';
-import { useNames } from './security-parts';
+import { useChangeProblem, useNames } from './security-parts';
 import { PersonPicker } from './users-parts';
 
 const PAGE = 50;
@@ -86,6 +86,7 @@ export function LooksTab() {
               ))}
             </tbody>
           </table>
+          {list.isError && <Banner tone="danger">{problem?.status === 403 ? t('ops.denied') : t('audit.loadError')}</Banner>}
           <p className="erp-small erp-muted">{t('rep.shown', { count: f.int(rows.length) })}</p>
           {list.hasNextPage && <div><Button variant="secondary" isPending={list.isFetchingNextPage} onPress={() => { void list.fetchNextPage(); }}>{t('rep.more')}</Button></div>}
         </>
@@ -146,7 +147,7 @@ function Archives() {
   const { writable } = useShell();
   const toast = useToast();
   const client = useQueryClient();
-  const refusal = useProblemText();
+  const refusal = useChangeProblem();
   const finding = useFinding();
   const [refused, setRefused] = useState<string | null>(null);
   const key = ['aud', 'archives'];

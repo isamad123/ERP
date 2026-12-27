@@ -8,7 +8,7 @@ import { useText, type MessageKey } from '@erp/i18n';
 import { FIELD_CLASSES, securityApi, type FieldMark } from '../../api/security';
 import { useShell } from '../../shell/context';
 import { Loaded, useFormats, useProblemText } from './ops-parts';
-import { TABLES, useFieldsOf, useNames, useUserNames } from './security-parts';
+import { TABLES, useChangeProblem, useFieldsOf, useNames, useUserNames } from './security-parts';
 import { ReasonDialog } from './users-parts';
 
 const KEY = ['cfg', 'field-classifications'];
@@ -28,6 +28,7 @@ export default function SensitiveFieldsScreen() {
   const allowed = can('cfg.field_classifications.read');
   const manage = writable && can('cfg.field_classifications.manage');
   const [adding, setAdding] = useState(false);
+  const problem = useChangeProblem();
   const [ending, setEnding] = useState<FieldMark | null>(null);
   const marks = useQuery({ queryKey: KEY, queryFn: ({ signal }) => securityApi.marks(signal), refetchOnMount: 'always', enabled: allowed });
   const reload = () => client.invalidateQueries({ queryKey: KEY });
@@ -39,7 +40,7 @@ export default function SensitiveFieldsScreen() {
       )}
       {adding && <MarkDialog onClose={() => setAdding(false)} done={reload} />}
       {ending && (
-        <ReasonDialog isOpen title={t('sec.fields.end.title', { field: names.field(ending.resource, ending.fieldKey) })} effect={t('sec.fields.end.effect')} confirmLabel={t('sec.fields.end.confirm')} onClose={() => setEnding(null)}
+        <ReasonDialog isOpen title={t('sec.fields.end.title', { field: names.field(ending.resource, ending.fieldKey) })} effect={t('sec.fields.end.effect')} confirmLabel={t('sec.fields.end.confirm')} onClose={() => setEnding(null)} problem={problem}
           onConfirm={async (reason) => { try { await securityApi.endMark(ending.id, reason); } finally { await reload(); } toast.info(t('sec.fields.end.done')); }} />
       )}
     </div>
@@ -82,6 +83,7 @@ function MarkDialog({ onClose, done }: { onClose: () => void; done: () => Promis
   const { t } = useText();
   const toast = useToast();
   const refusal = useProblemText();
+  const changeProblem = useChangeProblem();
   const names = useNames();
   const kind = useClassName();
   const [table, setTable] = useState<Option | null>(null);
@@ -108,7 +110,7 @@ function MarkDialog({ onClose, done }: { onClose: () => void; done: () => Promis
       await done();
       toast.success(t('sec.fields.add.done', { field: names.field(table.id, field) }));
       onClose();
-    } catch (e) { setError(refusal(e)); } finally { setBusy(false); }
+    } catch (e) { setError(changeProblem(e)); void done(); } finally { setBusy(false); }
   };
   return (
     <Dialog title={t('sec.fields.add')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}

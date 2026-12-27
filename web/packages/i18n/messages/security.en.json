@@ -35,6 +35,7 @@
   "sec.end": "End",
   "sec.remove": "Remove",
   "sec.save": "Save",
+  "sec.unsure": "No clear answer came, so it is not known whether this was done. Look at the list before you try again.",
   "sec.yes": "Yes",
   "sec.no": "No",
   "sec.alerts.title": "Security alerts",
@@ -250,8 +251,7 @@
   "sec.erase.type.name": "Type the candidate's name",
   "sec.erase.type.help": "To make sure it is the right person: {proof}",
   "sec.erase.done": "The data is erased.",
-  "sec.erase.unsure": "No clear answer came, so it is not known whether the data was erased. The list was read again: look there before you try again.",
-  "sec.erase.refused": "The data could not be erased.",
+  "sec.erase.unsure": "No clear answer came, so it is not known whether the data was erased. Look at the list before you try again.",
   "sec.fields.code": "The code of the field, for example date_of_birth.",
   "sec.chosen": "Chosen: {name}"
 }

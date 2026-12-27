@@ -10,8 +10,8 @@ import { ALERT_KINDS, securityApi, type AlertRule } from '../../api/security';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { Loaded, useFormats } from './ops-parts';
-import { ConfirmDialog, useUserNames } from './security-parts';
-import { PersonPicker, useProblemText } from './users-parts';
+import { ConfirmDialog, useChangeProblem, useUserNames } from './security-parts';
+import { PersonPicker } from './users-parts';
 import './configure.css';
 
 const KEY = ['iam', 'security-alert-rules'];
@@ -109,7 +109,7 @@ function RuleDialog({ rule, onClose }: { rule: AlertRule | null; onClose: () => 
   const { t } = useText();
   const toast = useToast();
   const client = useQueryClient();
-  const refusal = useProblemText();
+  const refusal = useChangeProblem();
   const { options, nameOfRole } = useRoleNames();
   const nameOfUser = useUserNames(rule?.recipientUserIds ?? []);
   const [code, setCode] = useState(rule?.code ?? '');
@@ -134,7 +134,7 @@ function RuleDialog({ rule, onClose }: { rule: AlertRule | null; onClose: () => 
       onClose();
     } catch (e) {
       setError(refusal(e));
-      if (rule) void client.invalidateQueries({ queryKey: KEY });
+      void client.invalidateQueries({ queryKey: KEY });
     } finally {
       setBusy(false);
     }

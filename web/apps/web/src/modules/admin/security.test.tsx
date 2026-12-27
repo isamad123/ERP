@@ -105,6 +105,28 @@ describe('FR-ADM-SEC-03 security alerts', () => {
     expect(sent).toEqual([{ method: 'POST', url: '/api/iam/security-alert-rules', body: { code: 'exports', name: 'Big exports', kind: 'bulk_export', threshold: 5000, windowMinutes: null, recipientUserIds: [], recipientRoleCodes: ['payroll_officer'], active: true } }]);
   });
 
+  it('R-2810 keeps what was typed when the answer is lost, says that it is not known and reads the list again', async () => {
+    serve({ 'GET /api/iam/security-alert-rules': { items: [rule()] }, 'PUT /api/iam/security-alert-rules/a1': json({}, 502), 'POST /api/iam/security-alert-rules/a1/end': json({}, 504) });
+    open(<SecurityAlertsScreen />, all);
+    const user = userEvent.setup();
+    const reads = () => vi.mocked(fetch).mock.calls.filter(([url, init]) => url === '/api/iam/security-alert-rules' && (init?.method ?? 'GET') === 'GET').length;
+    await user.click(await screen.findByRole('button', { name: 'Change: Many wrong passwords' }));
+    const dialog = screen.getByRole('dialog');
+    const name = within(dialog).getByLabelText(/^Name/) as HTMLInputElement;
+    await user.clear(name);
+    await user.type(name, 'Wrong passwords at night');
+    const before = reads();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText(/it is not known whether this was done/)).toBeTruthy();
+    expect((within(dialog).getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Wrong passwords at night');
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: 'End: Many wrong passwords' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'End' }));
+    expect(await within(screen.getByRole('alertdialog')).findByText(/it is not known whether this was done/)).toBeTruthy();
+    expect(reads()).toBe(before + 2);
+  });
+
   it('switches a rule off and ends it after saying what that means; a reader sees no button', async () => {
     serve({ 'GET /api/iam/security-alert-rules': { items: [rule()] }, 'PUT /api/iam/security-alert-rules/a1': { outcome: 'done' }, 'POST /api/iam/security-alert-rules/a1/end': { outcome: 'done' } });
     open(<SecurityAlertsScreen />, all);
@@ -267,6 +289,20 @@ describe('FR-ADM-SEC-05 sensitive fields', () => {
     open(<SensitiveFieldsScreen />, ['cfg.field_classifications.read']);
     await screen.findByText('End waits for a second person');
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('R-2810 a lost answer about a mark', () => {
+  it('leaves the reason in place and never says that nothing was done', async () => {
+    serve({ 'GET /api/cfg/field-classifications': { items: [mark()] }, 'POST /api/cfg/field-classifications/f1/end': json({}, 502) });
+    open(<SensitiveFieldsScreen />, ['cfg.field_classifications.read', 'cfg.field_classifications.manage']);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^End:/ }));
+    const dialog = screen.getByRole('alertdialog');
+    await user.type(within(dialog).getByRole('textbox'), 'No longer needed');
+    await user.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
+    expect(await within(dialog).findByText(/it is not known whether this was done/)).toBeTruthy();
+    expect((within(dialog).getByRole('textbox') as HTMLTextAreaElement).value).toBe('No longer needed');
   });
 });
 
