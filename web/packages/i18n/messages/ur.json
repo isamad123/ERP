@@ -1069,6 +1069,8 @@
   "fsec.field": "فیلڈ",
   "fsec.class": "فیلڈ کی قسم",
   "fsec.class.none": "کوئی نہیں",
+  "fsec.gone": "یہ خانہ اب موجود نہیں۔ اس اصول کا کوئی اثر نہیں اور اسے ہٹایا جا سکتا ہے۔",
+  "fsec.gone.remove": "اصول ہٹائیں",
   "fsec.level.default": "طے شدہ",
   "fsec.level.hidden": "پوشیدہ",
   "fsec.level.masked": "ماسک",

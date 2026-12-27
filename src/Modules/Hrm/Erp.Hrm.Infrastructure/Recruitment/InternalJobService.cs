@@ -295,7 +295,7 @@ internal sealed class InternalJobService(
                         ["employee_no"] = employment.EmployeeNo,
                         ["posting_title"] = posting.Title,
                         ["manager_user_id"] = manager,
-                        ["link"] = "/recruitment/applications/" + applicationId,
+                        ["link"] = "/recruitment?application=" + applicationId,
                     });
                     await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 }

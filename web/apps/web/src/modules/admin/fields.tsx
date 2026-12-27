@@ -72,6 +72,8 @@ function Matrix({ resource }: { resource: string }) {
       action={problem?.status === 403 ? undefined : <Button variant="primary" onPress={() => { void roles.refetch(); void preview.refetch(); }}>{t('common.retry')}</Button>} />;
   }
   const fields = preview.data?.fields ?? [];
+  // R-2681: rules of the shown roles for a field a later version no longer has; they can only be taken away.
+  const gone = [...new Set(summaries.flatMap((s) => (s.data?.fieldPolicies ?? []).filter((p) => p.resource === resource && !p.field.startsWith('class:') && !fields.some((f) => f.field === p.field)).map((p) => p.field)))].sort();
   const addable = active.filter((r) => !shown.includes(r.id));
   return (
     <div className="erp-stack">
@@ -103,6 +105,23 @@ function Matrix({ resource }: { resource: string }) {
                         <SelectField label={`${itemLabel(f)} — ${roleName(id)}`} value={v} isDisabled={!canChange || !summaries[i]?.data}
                           onChange={(next) => setEdits((e) => ({ ...e, [id]: { ...(e[id] ?? {}), [f.field]: next as Cell } }))}
                           options={[{ id: 'default', label: t('fsec.level.default') }, ...ACCESS_LEVELS.map((l) => ({ id: l, label: t(levelKey(l)) }))]} />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+              {gone.map((field) => (
+                <tr key={field}>
+                  <th scope="row"><span className="erp-code">{field}</span> <span className="erp-small erp-muted">{t('fsec.gone')}</span></th>
+                  <td><span className="erp-muted">{t('fsec.class.none')}</span></td>
+                  {shown.map((id, i) => {
+                    const rule = explicit(i, field);
+                    const v = value(i, field);
+                    return (
+                      <td key={id} className={v !== rule ? 'erp-changed' : undefined}>
+                        {rule !== 'default' && <SelectField label={`${field} — ${roleName(id)}`} value={v} isDisabled={!canChange}
+                          onChange={(next) => setEdits((e) => ({ ...e, [id]: { ...(e[id] ?? {}), [field]: next as Cell } }))}
+                          options={[{ id: 'default', label: t('fsec.gone.remove') }, { id: rule, label: t(levelKey(rule)) }]} />}
                       </td>
                     );
                   })}

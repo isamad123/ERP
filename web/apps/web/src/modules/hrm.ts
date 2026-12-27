@@ -366,7 +366,7 @@ export const hrmComponents: ScreenComponents = {
   'learning-sessions': LearningSessionsScreen,
   // S1.50b (FR-HRM-LND-04 to LND-07): required training, certifications and learning reports.
   'learning-compliance': TrainingComplianceScreen,
-  // The approvals inbox links an enrolment to /learning/enrolments/<id>: it opens the person's learning (a link target only, not in the menu).
+  // Approval requests linked an enrolment to /learning/enrolments/<id> before S1.74d (R-2694); notices already sent still do, so it opens the person's own learning (not in the menu).
   'learning-enrolment': MyLearningScreen,
   'learning-courses': LearningCoursesScreen,
   // S1.49a (FR-HRM-PRF-01, FR-HRM-PRF-02): performance; each entry needs the read permission of what it shows. The approvals inbox links a goal to /performance/goals/<id>.

@@ -365,6 +365,13 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
         var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, instance);
         var own = await _h.PostAsync(hr, $"/api/wf/tasks/{task}/approve", new { comment = "mine" }, Ct);
         Assert.NotEqual(HttpStatusCode.OK, own.Status);
+
+        // R-2694, R-2696: the request opens the employee's page and does not list the internal id that takes it there.
+        var page = (await _h.GetAsync(checker, $"/api/wf/tasks/{task}", Ct)).Json;
+        Assert.Equal($"/people/employees/{id}?tab=timeline", page.GetProperty("request").GetProperty("link").GetString());
+        var names = page.GetProperty("context").GetProperty("fields").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToList();
+        Assert.Contains("employee_no", names);
+        Assert.DoesNotContain("employment", names);
         Assert.Equal("pending_approval", await _h.ScalarAsync<string>("select status from hrm.employment_events where id = $1", Ct, eventId));
         var approved = await _h.PostAsync(checker, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);

@@ -1734,7 +1734,7 @@
    "group": "system",
    "mandatory": true,
    "audited": false,
-   "link_template": "/admin/security",
+   "link_template": "/admin/audit",
    "fields": [
     {
      "name": "rule",
@@ -1774,7 +1774,7 @@
    "group": "system",
    "mandatory": true,
    "audited": false,
-   "link_template": "/admin/security",
+   "link_template": "/admin/audit",
    "fields": [
     {
      "name": "rule",

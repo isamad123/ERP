@@ -154,7 +154,7 @@ internal sealed class RetroTrueUp(HrmDbContext db, IReadOnlyList<IStatutoryCalcu
                     ["cause_type"] = cause.Type,
                     ["periods"] = failed.Count.ToString(CultureInfo.InvariantCulture),
                     ["problems"] = string.Join(", ", failed.SelectMany(p => p.Problems).Select(x => x.Key).Distinct()),
-                    ["link"] = $"/hrm/employments/{employmentId}",
+                    ["link"] = $"/people/employees/{employmentId}",
                 }),
                 Headers = JsonSerializer.SerializeToDocument(new { actor }, JsonSerializerOptions.Web),
             });

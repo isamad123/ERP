@@ -153,7 +153,7 @@ internal sealed partial class RosterService
                 ["period_end"] = Iso(roster.PeriodEnd),
                 ["reason"] = reason ?? string.Empty,
                 ["company_id"] = roster.CompanyId,
-                ["link"] = $"/hrm/rosters/{roster.Id}",
+                ["link"] = $"/time/rosters/{roster.Id}",
             });
         }
     }

@@ -42,6 +42,9 @@ public sealed partial class WorkflowInstance : global::Erp.BuildingBlocks.Domain
     /// <summary>subject_user_ids: the people the document is about; excluded from approving like the requester (CR-041, Q6)</summary>
     public global::System.Guid[] SubjectUserIds { get; set; } = [];
 
+    /// <summary>route_values: values only the route's conditions test: they would tell something about one person, so no page, history, file or message of the request shows them (R-2690)</summary>
+    public global::System.Text.Json.JsonDocument? RouteValues { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 
