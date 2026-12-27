@@ -67,8 +67,8 @@ internal static class PayRunEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/hrm/pay-runs").WithTags(Resource);
-        group.MapGet("/", ListAsync).WithName("hrm.pay_runs.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.pay_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.pay_runs.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.pay_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
+        group.MapGet("/", ListAsync).WithName("hrm.pay_runs.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.pay_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
+        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.pay_runs.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.pay_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] PayRunListQuery query, global::Erp.Hrm.Application.Generated.IPayRunRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -121,7 +121,7 @@ internal static class PayRunEndpoints
 
         public bool IsTable => true;
 
-        public bool HoldsPay => false;
+        public bool HoldsPay => true;
 
         public bool LimitsToCompany => true;
 

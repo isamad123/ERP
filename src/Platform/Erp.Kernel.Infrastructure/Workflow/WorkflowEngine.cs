@@ -58,7 +58,15 @@ public sealed partial class WorkflowEngine(
     private readonly Dictionary<string, bool> _licensed = new(StringComparer.Ordinal);
 
     /// <summary>A request with what the engine needs to route it.</summary>
-    private sealed record Request(InstanceRow Instance, WorkflowDocumentType Type, Route Route, IReadOnlyDictionary<string, RouteField> Fields, IReadOnlyDictionary<string, JsonElement> Values);
+    private sealed record Request(InstanceRow Instance, WorkflowDocumentType Type, Route Route, IReadOnlyDictionary<string, RouteField> Fields, IReadOnlyDictionary<string, JsonElement> Values)
+    {
+        /// <summary>What a condition tests: the values the request shows and those only its route may read (R-2690).</summary>
+        public IReadOnlyDictionary<string, JsonElement> Tested()
+        {
+            var routeOnly = Instance.RouteOnlyValues();
+            return routeOnly.Count == 0 ? Values : Values.Concat(routeOnly).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        }
+    }
 
     // ================================================================== module side (IWorkflowService)
 
@@ -97,16 +105,16 @@ public sealed partial class WorkflowEngine(
 
         var fields = catalog.Fields(type.Code);
         var subjects = new HashSet<Guid>(request.SubjectUserIds);
-        var values = PrepareValues(type, fields, request.Values, request.CompanyId, subjects, fixedSubjects: false);
+        var (values, routeOnly) = Split(PrepareValues(type, fields, request.Values, request.CompanyId, subjects, fixedSubjects: false), request.RouteOnly);
         var route = ParseRoute(json, fields, type);
         var instance = new InstanceRow(work.NewId(), request.CompanyId, versionId, type.Code, request.DocumentId, work.Actor, [.. subjects.Order()],
-            work.Now, null, Context(values), "running", 1);
+            work.Now, null, Context(values), "running", 1, routeOnly);
         await work.ExecuteAsync("""
             insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids,
-                started_at, context, status, created_at, created_by, updated_at, updated_by, row_version)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'running', $8, $6, $8, $6, 1)
+                started_at, context, status, created_at, created_by, updated_at, updated_by, row_version, route_values)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'running', $8, $6, $8, $6, 1, $10)
             """, cancellationToken, instance.Id, instance.CompanyId, versionId, type.Code, instance.DocumentId, instance.RequesterUserId, instance.SubjectUserIds,
-            work.Now, new JsonPayload(instance.ContextJson)).ConfigureAwait(false);
+            work.Now, new JsonPayload(instance.ContextJson), Payload(routeOnly)).ConfigureAwait(false);
         work.Change("wf.workflow_instances", instance.Id, instance.CompanyId, "create",
             ("version_id", null, versionId), ("document_type", null, type.Code), ("document_id", null, instance.DocumentId),
             ("requester_user_id", null, instance.RequesterUserId), ("subject_user_ids", null, instance.SubjectUserIds), ("status", null, "running"));
@@ -123,7 +131,8 @@ public sealed partial class WorkflowEngine(
         return new WorkflowStarted(instance.Id, "running", opened) { CannotAssign = await CannotAssignReasonAsync(work, opened, cancellationToken).ConfigureAwait(false) };
     }
 
-    public async Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, DbTransaction transaction, CancellationToken cancellationToken)
+    public async Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, IReadOnlyCollection<string> routeOnly,
+        DbTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(values);
         var work = Work(transaction);
@@ -148,14 +157,14 @@ public sealed partial class WorkflowEngine(
         }
 
         var fields = catalog.Fields(type.Code);
-        var prepared = PrepareValues(type, fields, values, instance.CompanyId, [.. instance.SubjectUserIds], fixedSubjects: true);
+        var (prepared, hidden) = Split(PrepareValues(type, fields, values, instance.CompanyId, [.. instance.SubjectUserIds], fixedSubjects: true), routeOnly);
         var json = await work.VersionJsonAsync(instance.VersionId, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("request without version");
         var route = ParseRoute(json, fields, type);
         var context = Context(prepared);
         await work.ExecuteAsync("""
-            update wf.workflow_instances set status = 'running', context = $2, completed_at = null, updated_at = $3, updated_by = $4, row_version = row_version + 1
+            update wf.workflow_instances set status = 'running', context = $2, completed_at = null, updated_at = $3, updated_by = $4, row_version = row_version + 1, route_values = $5
             where id = $1
-            """, cancellationToken, instance.Id, new JsonPayload(context), work.Now, work.Actor).ConfigureAwait(false);
+            """, cancellationToken, instance.Id, new JsonPayload(context), work.Now, work.Actor, Payload(hidden)).ConfigureAwait(false);
         using (var before = JsonDocument.Parse(instance.ContextJson))
         using (var after = JsonDocument.Parse(context))
         {
@@ -164,7 +173,7 @@ public sealed partial class WorkflowEngine(
 
         var earlier = (await work.TasksOfAsync(instance.Id, cancellationToken).ConfigureAwait(false)).Select(t => t.Id).ToList();
         await work.HistoryAsync(instance.Id, null, "resubmitted", work.Actor, null, new { values = prepared, previous_tasks = earlier }, cancellationToken).ConfigureAwait(false);
-        var running = instance with { Status = "running", ContextJson = context };
+        var running = instance with { Status = "running", ContextJson = context, RouteValuesJson = hidden };
         var opened = await AdvanceAsync(work, new Request(running, type, route, fields, prepared), 0, cancellationToken).ConfigureAwait(false);
         if (opened.Count == 0)
         {
@@ -280,7 +289,7 @@ public sealed partial class WorkflowEngine(
     }
 
     private static bool Applies(RouteStep step, Request request) =>
-        step.Condition is null || ConditionEvaluator.Evaluate(step.Condition, request.Values, request.Fields);
+        step.Condition is null || ConditionEvaluator.Evaluate(step.Condition, request.Tested(), request.Fields);
 
     /// <summary>
     /// The people a step names who may decide the request (its approver, else its fallback). Someone without the right to
@@ -1211,6 +1220,16 @@ public sealed partial class WorkflowEngine(
 
         return values;
     }
+
+    /// <summary>What the request shows, and what only its route tests (null when that is nothing; R-2690).</summary>
+    private static (Dictionary<string, JsonElement> Shown, string? RouteOnly) Split(Dictionary<string, JsonElement> values, IReadOnlyCollection<string>? routeOnly)
+    {
+        var hidden = values.Where(p => routeOnly?.Contains(p.Key) == true).OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        return hidden.Count == 0 ? (values, null)
+            : (values.Where(p => !hidden.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal), JsonSerializer.Serialize(hidden, WorkflowWork.Json));
+    }
+
+    private static JsonPayload? Payload(string? json) => json is null ? null : new JsonPayload(json);
 
     private static string Context(IReadOnlyDictionary<string, JsonElement> values) =>
         JsonSerializer.Serialize(new { values = values.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value) }, WorkflowWork.Json);

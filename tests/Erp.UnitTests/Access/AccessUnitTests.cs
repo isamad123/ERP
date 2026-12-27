@@ -180,10 +180,10 @@ public sealed partial class AccessUnitTests
     [Fact]
     public void CR_024_R_008_the_Tenant_Admin_role_must_keep_Manage_Roles_and_Assign_Roles()
     {
-        Assert.Equal(["iam.roles.manage", "iam.roles.assign"], ProtectedRoles.Mandatory);
+        Assert.Equal(["iam.roles.manage", "iam.roles.assign", "iam.maker_checker.approve", "cfg.setting_values.update"], ProtectedRoles.Mandatory); // the last two: R-2987
         Assert.True(ProtectedRoles.IsProtected("TENANT_ADMIN"));
-        Assert.True(ProtectedRoles.Keeps("tenant_admin", ["iam.roles.manage", "iam.roles.assign", "org.companies.read"]));
-        Assert.False(ProtectedRoles.Keeps("tenant_admin", ["iam.roles.manage"]));
+        Assert.True(ProtectedRoles.Keeps("tenant_admin", [.. ProtectedRoles.Mandatory, "org.companies.read"]));
+        Assert.All(ProtectedRoles.Mandatory, one => Assert.False(ProtectedRoles.Keeps("tenant_admin", ProtectedRoles.Mandatory.Where(m => m != one))));
         Assert.False(ProtectedRoles.Keeps("tenant_admin", []));
         Assert.True(ProtectedRoles.Keeps("company_admin", [])); // only the protected role is bound
     }

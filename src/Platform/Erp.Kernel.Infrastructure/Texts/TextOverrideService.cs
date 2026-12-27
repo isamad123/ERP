@@ -444,7 +444,7 @@ public sealed class TextOverrideService(
 /// Approval of a held text change (kind <see cref="TextOverrideService.HeldKind"/>): the approver needs <see cref="TextPermissions.Approve"/>; the kernel refuses the
 /// requester (FR-XM-32). The rows are checked again against the shipped texts and applied as the approver.
 /// </summary>
-public sealed class TextChangeHandler(IServiceProvider services, ICurrentActor actor) : IHeldChangeHandler
+public sealed class TextChangeHandler(IServiceProvider services, ICurrentActor actor) : IHeldChangeHandler, Access.ICustomerWideHeldChange
 {
     private TextOverrideService Service => (TextOverrideService)services.GetService(typeof(ITextOverrides))!;
 
@@ -452,7 +452,13 @@ public sealed class TextChangeHandler(IServiceProvider services, ICurrentActor a
 
     public string ApprovePermission => TextPermissions.Approve;
 
-    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
+    // It belongs to the whole customer: somebody else must be able to decide it for all companies (R-2980).
+    Task<IReadOnlyList<string>?> Access.ICustomerWideHeldChange.NeededForAllCompaniesAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>?>([ApprovePermission]);
+
+    // It belongs to the whole customer, so only an approver for all companies sees or decides it (S1.94, R-2860).
+    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        services.GetRequiredService<ICallerAccess>().CoversCompanyAsync(ApprovePermission, null, cancellationToken).AsTask();
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(Run(change, apply: null));
 

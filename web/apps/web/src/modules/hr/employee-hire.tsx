@@ -110,7 +110,7 @@ function HireWizard({ initial, recordId, draftRow, writable }: { initial: HireFo
       const salary = payroll && SALARY_RIGHTS.every((p) => can(p, form.companyId));
       if (payroll && !salary) toast.info(t('emp.hire.salaryLater'));
       // Away from the form first: the draft is gone, and the form of a draft that is gone says so.
-      await navigate(salary ? `${EMPLOYEES_PATH}/new/salary/${id}` : id ? `${EMPLOYEES_PATH}/${id}` : EMPLOYEES_PATH, { replace: true });
+      await navigate(salary ? `${EMPLOYEES_PATH}/new/salary/${id}` : id ? `${EMPLOYEES_PATH}/${id}?hired` : EMPLOYEES_PATH, { replace: true });
       void queryClient.invalidateQueries({ queryKey: ['hrm', 'employees'] });
       void queryClient.invalidateQueries({ queryKey: DRAFTS_KEY });
     },

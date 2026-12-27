@@ -162,7 +162,9 @@ public sealed class SelfGrantTests(TenancyFixture fx) : IAsyncLifetime
         // The permission's own resource, no table (re-check S1.84 N2).
         const string Trails = "hrm.trails.read_person";
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
-        await _h.AssignAsync(admin, await _h.RoleAsync(Ct, [Trails], Everybody, [("*", "class:restricted", "hidden")]), null, _h.Today, null, Ct);
+        var held = await _h.RoleAsync(Ct, [Trails], Everybody, [("*", "class:restricted", "hidden")]);
+        await _h.AssignAsync(admin, held, null, _h.Today, null, Ct);
+        await _h.AssignAsync(await _h.UserAsync(Ct, null, "tenant_admin"), held, null, _h.Today, null, Ct); // the second person who could decide it (S1.94, R-2980)
         Refused(await GiveAsync(admin, admin, await _h.RoleAsync(Ct, [Trails], Everybody)));
         var closed = await _h.RoleAsync(Ct, [Trails], Everybody, [("hrm.trails", "position", "hidden")]);
         Refused(await FieldAsync(admin, closed, "hrm.trails", "position", "read_only"));
@@ -221,6 +223,7 @@ public sealed class SelfGrantTests(TenancyFixture fx) : IAsyncLifetime
         // An administrator who is also HR administrator and payroll manager copies every shipped role and gives files back to a changed one, as the release notes say.
         // Line manager too: only that role holds hrm.trails.read_team (R-1949), so nobody else ever copied it (CR-210).
         var full = await _h.UserAsync(Ct, null, "tenant_admin", "hr_admin", "payroll_manager", "employee", "line_manager");
+        await _h.UserAsync(Ct, null, "tenant_admin", "hr_admin", "payroll_manager", "employee", "line_manager"); // the second person who could decide what waits (S1.94, R-2980)
         foreach (var code in new[] { "line_manager", "payroll_approver", "finance_approver", "payroll_officer", "hr_admin", "recruiter", "employee" })
         {
             var copy = await MakeAsync(full, await _h.RoleIdAsync(code, Ct));
@@ -235,5 +238,41 @@ public sealed class SelfGrantTests(TenancyFixture fx) : IAsyncLifetime
             var given = await FieldAsync(full, manager, resource, field, "read_only");
             Assert.True(given.Status is HttpStatusCode.OK or HttpStatusCode.Accepted, $"{resource}.{field}: {given.Text("title")}");
         }
+    }
+
+    [Fact]
+    public async Task R2681_FR_ADM_ROL_07_a_rule_for_a_field_that_no_longer_exists_can_be_removed_and_never_travels()
+    {
+        const string Resource = "org.branches";
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var code = "g" + Guid.NewGuid().ToString("N")[..10];
+        var made = await _h.PostAsync(admin, "/api/iam/roles", new { code, name = new { en = "Branches" } }, Ct);
+        Done(made);
+        var role = await _h.ScalarAsync<Guid>("select id from iam.roles where code = $1", Ct, code);
+        Done(await PermissionsAsync(admin, role, "org.branches.read"));
+        Done(await FieldAsync(admin, role, Resource, "class:personal", "hidden"));
+        // As an upgrade leaves it: the field was withdrawn, the rule stayed.
+        await _h.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 'old_note', 'hidden', now(), $4, now(), $4)",
+            Ct, Guid.CreateVersion7(), role, Resource, admin);
+        Task<string[]> RulesAsync(Guid of) => _h.ScalarAsync<string[]>("select coalesce(array_agg(field_key order by field_key), '{}') from iam.field_policies where role_id = $1", Ct, of);
+
+        // It is neither copied nor exported; the rule beside it is.
+        var copied = await MakeAsync(admin, role);
+        Done(copied);
+        Assert.Equal(["class:personal"], await RulesAsync(copied.Json.GetProperty("id").GetGuid()));
+        var file = await _h.GetAsync(admin, $"/api/iam/roles/export?codes={code}", Ct);
+        Assert.Equal(HttpStatusCode.OK, file.Status);
+        Assert.Contains("class:personal", file.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("old_note", file.Body, StringComparison.Ordinal);
+
+        // It cannot be changed or set anew, only removed, and only where it is; the other rule can still be changed.
+        foreach (var refused in new[] { await FieldAsync(admin, role, Resource, "old_note", "read_only"), await FieldAsync(admin, role, Resource, "never_was", null) })
+        {
+            Assert.Equal((HttpStatusCode.BadRequest, "errors.role.unknown_field"), (refused.Status, refused.Text("title")));
+        }
+
+        Done(await FieldAsync(admin, role, Resource, "old_note", null));
+        Assert.Equal(["class:personal"], await RulesAsync(role));
+        Assert.Equal(HttpStatusCode.BadRequest, (await FieldAsync(admin, role, Resource, "old_note", null)).Status);
     }
 }

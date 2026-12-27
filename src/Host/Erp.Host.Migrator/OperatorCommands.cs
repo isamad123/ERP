@@ -382,6 +382,11 @@ public static class OperatorCommands
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW role {role}: no shipped role of this kind includes them; the role is the customer's own, so its administrator decides").ConfigureAwait(false);
             }
 
+            if (o.NoAdministratorOfAllCompanies)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW administrators: the customer has several companies and no tenant administrator for all of them, so nobody there can change what the companies share; a platform Super Admin gives somebody the role with `tenant admin-grant --code {o.Code} --email ... --reason ...`").ConfigureAwait(false);
+            }
+
             foreach (var template in o.ImportTemplatesLeavingOut)
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW import template {template}: the customer changed this template, so it was not updated; its administrator adds the columns in the template designer").ConfigureAwait(false);

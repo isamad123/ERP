@@ -297,6 +297,9 @@
       "columns": {
         "context": {
           "strategy": "json_text"
+        },
+        "route_values": {
+          "strategy": "json_text"
         }
       }
     },

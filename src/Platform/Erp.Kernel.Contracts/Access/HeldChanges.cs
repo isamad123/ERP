@@ -38,6 +38,12 @@ public sealed record HeldChangeShown(string Resource, Guid? EntityId, IReadOnlyL
 /// <summary>A change of one record that still waits for its second person: the request, when it was asked for and whether the signed-in person asked for it. No content (S1.21a, R-233).</summary>
 public sealed record PendingHeldChange(Guid RequestId, DateTimeOffset RequestedAt, bool Mine);
 
+/// <summary>
+/// A change of the whole customer asked for while nobody else could decide it for all companies (review S1.94, R-2980): it is refused at once (400) instead of waiting for ever.
+/// <see cref="Exception.Message"/> is the localization key, which says what to do. Raised by <see cref="IHeldChanges.SubmitAsync"/>; the caller's transaction must not commit.
+/// </summary>
+public sealed class NobodyElseDecidesException(string errorKey) : Exception(errorKey);
+
 /// <summary>Holds a module's change for a second person (the kernel's maker-checker requests).</summary>
 public interface IHeldChanges
 {

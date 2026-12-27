@@ -10,14 +10,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type CalendarDate } from '@internationalized/date';
 import { AlarmClock, ArrowUpCircle, MessageCircleQuestion, UserRound } from 'lucide-react';
 import { DataGrid, type GridColumn } from '@erp/engine';
-import { Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, useToast } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, useToast } from '@erp/ui';
 import { formatDate, formatDateTime, formatDecimal, formatInteger, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { nameOf, workflow, type BulkResult, type FieldValue, type HistoryEntry, type InboxFilters, type InboxItem, type TaskAction, type TaskDetail } from '../../api/workflow';
+import { nameOf, workflow, type BulkResult, type FieldValue, type InboxFilters, type InboxItem, type TaskAction, type TaskDetail } from '../../api/workflow';
 import { usePageTitle } from '../../pages/errors';
 import { companyName, useShell } from '../../shell/context';
 import { ChangeApprovals } from './approvals-changes';
 import { approvalCardFor } from './approval-cards';
+import { HistoryRow } from './approvals-history';
 import './inbox-messages';
 import './approvals.css';
 
@@ -288,6 +289,7 @@ function TaskPanel({ taskId, onDone }: { taskId: string; onDone: () => void }) {
             <FieldRow key={f.name} field={f} />
           ))}
         </dl>
+        {!!context.leftOut?.length && <Banner tone="info">{t('inbox.leftOut', { fields: context.leftOut.map((l) => nameOf(l, locale)).join(locale === 'ur' ? '، ' : ', ') })}</Banner>}
         <Link href={request.link}>{t('approvals.detail.openDocument')}</Link>
       </section>
       <DocumentCard task={data} />
@@ -357,25 +359,6 @@ function FieldRow({ field }: { field: FieldValue }) {
       <dt><bdi>{nameOf(field.label, locale) || field.name}</bdi></dt>
       <dd>{shown}</dd>
     </>
-  );
-}
-
-const EVENTS = ['started', 'task_assigned', 'approved', 'rejected', 'returned', 'info_requested', 'info_answered', 'reassigned', 'claimed', 'released', 'escalated',
-  'escalation_not_possible', 'step_skipped', 'cannot_assign', 'task_closed', 'resubmitted', 'withdrawn', 'cancelled', 'completed'] as const;
-
-function HistoryRow({ entry }: { entry: HistoryEntry }) {
-  const { t } = useText();
-  const { locale, timeZone, numbers } = useLocaleSettings();
-  const event = (EVENTS as readonly string[]).includes(entry.event) ? (`approvals.event.${entry.event}` as MessageKey) : 'approvals.event.other';
-  const note = ['comment', 'reason', 'question', 'answer'].map((k) => entry.details[k]).find((v): v is string => typeof v === 'string' && v.length > 0);
-  const who = entry.actorName ? isolate(entry.actorName) : t('approvals.history.system');
-  return (
-    <li className="erp-stack">
-      <strong>{t(event)}</strong>
-      <span>{entry.actingForName ? t('approvals.history.byFor', { who, for: isolate(entry.actingForName) }) : entry.actorName ? <bdi>{entry.actorName}</bdi> : who}</span>
-      <time className="erp-muted" dateTime={entry.at}>{formatDateTime(entry.at, locale === 'ur' ? 'ur' : 'en', timeZone, numbers)}</time>
-      {note && <q><bdi>{note}</bdi></q>}
-    </li>
   );
 }
 

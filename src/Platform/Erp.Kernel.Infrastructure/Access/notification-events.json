@@ -205,9 +205,14 @@
    "group": "my_requests",
    "mandatory": false,
    "audited": true,
-   "link": "link",
+   "link_template": "/sent-requests/{instance_id}",
    "company": "company_id",
    "fields": [
+    {
+     "name": "instance_id",
+     "type": "text",
+     "class": "general"
+    },
     {
      "name": "document_type",
      "type": "text",
@@ -1729,7 +1734,7 @@
    "group": "system",
    "mandatory": true,
    "audited": false,
-   "link_template": "/admin/security",
+   "link_template": "/admin/audit",
    "fields": [
     {
      "name": "rule",
@@ -1769,7 +1774,7 @@
    "group": "system",
    "mandatory": true,
    "audited": false,
-   "link_template": "/admin/security",
+   "link_template": "/admin/audit",
    "fields": [
     {
      "name": "rule",

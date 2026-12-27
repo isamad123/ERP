@@ -55,7 +55,7 @@ export interface TextFieldProps extends FieldBase {
   onChange?: (value: string) => void;
   type?: 'text' | 'email' | 'search' | 'tel' | 'url';
   autoComplete?: string;
-  inputMode?: 'text' | 'numeric' | 'email' | 'tel' | 'search' | 'url';
+  inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'search' | 'url';
   maxLength?: number;
   /** Codes and identifiers read left to right inside Urdu text too. */
   isCode?: boolean;
@@ -142,13 +142,22 @@ export function SelectField({ label, help, error, options, value, onChange, plac
  * A lookup that asks the server as the person types (debounced 250 ms; FR-UX-CMP-06): code or name in any language,
  * with a second line of context. `search` gets the text and an AbortSignal; an older answer never replaces a newer one.
  */
-export function ComboBoxField({ label, help, error, search, value, onChange, ...props }: FieldBase & {
+export function ComboBoxField({ label, help, error, search, value, onChange, onUnchosen, ...props }: FieldBase & {
   search: (text: string, signal: AbortSignal) => Promise<Option[]>;
   value?: Option | null;
   onChange?: (option: Option | null) => void;
+  /** Tells whether the field holds a typed text that was not chosen from the list: it stands there and counts for nothing, so a page that searches says so (review S1.98 L6). */
+  onUnchosen?: (unchosen: boolean) => void;
 }) {
   const { t } = useText();
   const [text, setText] = useState(value?.label ?? '');
+  // Typed by hand (the browser's input event comes first) or put there by the field itself, which writes the name of what was chosen.
+  const typing = useRef(false);
+  const change = (next: string) => {
+    onUnchosen?.(typing.current && next.trim() !== '');
+    typing.current = false;
+    setText(next);
+  };
   const [items, setItems] = useState<Option[]>(value ? [value] : []);
   const [loading, setLoading] = useState(false);
   const latest = useRef<AbortController | null>(null);
@@ -166,12 +175,12 @@ export function ComboBoxField({ label, help, error, search, value, onChange, ...
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [text, search]);
   return (
-    <AriaComboBox {...props} className="erp-field" isInvalid={!!error} validationBehavior="aria" items={items} inputValue={text} onInputChange={setText}
+    <AriaComboBox {...props} className="erp-field" isInvalid={!!error} validationBehavior="aria" items={items} inputValue={text} onInputChange={change}
       allowsEmptyCollection selectedKey={value?.id ?? null}
       onSelectionChange={(key: Key | null) => onChange?.(items.find((i) => i.id === key) ?? null)} disabledKeys={items.filter((o) => o.isDisabled).map((o) => o.id)}>
       <FieldLabel label={label} isRequired={props.isRequired} />
       <div className="erp-input-group">
-        <Input className="erp-input" />
+        <Input className="erp-input" onInput={() => { typing.current = true; }} />
         <AriaButton className="erp-button erp-icon-button" data-variant="secondary" aria-label={t('ui.combobox.showOptions')}>
           <ChevronDown size={16} aria-hidden="true" />
         </AriaButton>

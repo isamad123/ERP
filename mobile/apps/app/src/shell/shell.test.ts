@@ -72,6 +72,11 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     // S1.68c item 17: the links of the change-request, document and letter notices (no id of a person or a file travels beyond the record's own id)
     expect(parseDeepLink('/me/requests')).toEqual({ destination: 'profile', id: null });
     expect(parseDeepLink('/me/assets')).toEqual({ destination: 'assets', id: null });
+    // S1.74d (R-2694): the corrected links of approval requests; the phone has no page for a pay run, a loan or a hiring request, so those open Home.
+    for (const link of ['/payroll/runs/0192a000-0000-7000-8000-000000000001', '/payroll/loans/0192a000-0000-7000-8000-000000000001', '/recruitment?offer=0192a000-0000-7000-8000-000000000001', '/people/employees/0192a000-0000-7000-8000-000000000001?tab=timeline']) {
+      expect(parseDeepLink(link)?.destination).toBe('home');
+    }
+    expect(parseDeepLink('/learning/my?employmentId=0192a000-0000-7000-8000-000000000001')).toEqual({ destination: 'learning', id: null });
     expect(parseDeepLink('/me/separation')).toEqual({ destination: 'exit', id: null });
     // S1.71c review L6: the leaver's own acceptance notice carries the record's web address
     expect(parseDeepLink('/people/separations/0197a0a0-0000-7000-8000-000000000001')).toEqual({ destination: 'exit', id: '0197a0a0-0000-7000-8000-000000000001' });

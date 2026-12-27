@@ -3,7 +3,7 @@
 // thing kept on the phone is the last executive dashboard (WSP-32), through `ExecutiveCache`: only what the server marked cacheable, for the company's hours, removed at sign-out, wipe and
 // when the offline limit locks the data (the encrypted store is closed then). Every read says whether it came from the server, from that copy, or could not be made.
 import {
-  ApiError, ExecutiveCache, OfflineError, bulkApprove, bulkCheck, decideTask, fetchDelegations, fetchExecDashboardText, fetchExecDefinitions, fetchExecMap, fetchHrWorkspace, fetchInbox,
+  ApiError, ExecutiveCache, OfflineError, askQuestion, bulkApprove, bulkCheck, decideTask, fetchDelegations, fetchExecDashboardText, fetchExecDefinitions, fetchExecMap, fetchHrWorkspace, fetchInbox,
   fetchInboxSummary, fetchInboxTaskDetail, fetchTeamToday, fetchWorkforce, fetchWorkspaceFlags, readExecDashboard, revokeDelegation,
 } from '@erp/mobile-api-client';
 import type {
@@ -11,6 +11,8 @@ import type {
 } from '@erp/mobile-api-client';
 import { STEP_UP, Guarded, refusalCode } from '../work/base';
 import type { Acted, Loaded } from '../work/base';
+import { prove } from '../work/proof';
+import type { ProofOutcome } from '../work/proof';
 
 export interface WorkspaceDeps {
   api: () => ApiClient | null;
@@ -56,12 +58,21 @@ export class WorkspaceController extends Guarded {
     return this.read((api) => fetchInboxTaskDetail(api, taskId));
   }
 
+  /** Sends the proof once to the step-up endpoint, so the amounts of a request come with the next read (S1.74d, R-2684); it is never kept. */
+  prove(proof: { password?: string; code?: string }): Promise<ProofOutcome> {
+    return prove(this.apiOf(), proof);
+  }
+
   /** A decision on one task. A reject or return without a reason is stopped here and again by the server; the server alone refuses one's own request (FR-XM-32). Online only. */
   decide(detail: Pick<InboxTaskDetail, 'taskId' | 'reasonRequired'>, decision: 'approve' | 'reject' | 'return', comment: string): Promise<Acted<void>> {
     if (detail.reasonRequired.includes(decision) && comment.trim() === '') return Promise.resolve({ kind: 'refused', code: 'errors.workflow.reason_required' });
     return this.act(async (api) => {
       await decideTask(api, detail.taskId, decision, comment);
     });
+  }
+
+  ask(taskId: string, question: string): Promise<Acted<void>> {
+    return this.act((api) => askQuestion(api, taskId, question));
   }
 
   /** What approving these now would do; nothing is written. */

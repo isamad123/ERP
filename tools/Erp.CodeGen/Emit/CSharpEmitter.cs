@@ -689,8 +689,13 @@ public static class CSharpEmitter
         w.Line(Header)
             .Line("using global::Microsoft.AspNetCore.Builder;")
             .Line("using global::Microsoft.AspNetCore.Http;")
-            .Line("using global::Microsoft.AspNetCore.Routing;")
-            .Line()
+            .Line("using global::Microsoft.AspNetCore.Routing;");
+        if (PayGate(t).Contains("RequirePayGate", StringComparison.Ordinal))
+        {
+            w.Line("using global::Erp.Kernel.Api.Identity;");
+        }
+
+        w.Line()
             .Line($"namespace {N.Namespace(t, "Api")};")
             .Line();
 
@@ -1083,7 +1088,7 @@ public static class CSharpEmitter
         w.Line();
         w.Line("public bool IsTable => true;");
         w.Line();
-        w.Line($"public bool HoldsPay => {(HoldsPay(t) ? "true" : "false")};");
+        w.Line($"public bool HoldsPay => {(t.HoldsPay ? "true" : "false")};");
         w.Line();
         if (FilterColumns(t).Any(c => c.Name == "company_id"))
         {
@@ -1191,17 +1196,19 @@ public static class CSharpEmitter
     }
 
     private static void Map(CodeWriter w, string method, string pattern, string handler, string name, string action, Table t) =>
-        w.Line($"group.{method}({pattern}, {handler}).WithName({CodeWriter.CSharpString(t.FullName + "." + name)}).WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, {CodeWriter.CSharpString(action)}, {CodeWriter.CSharpString(N.Permission(t, action))}), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata({CodeWriter.CSharpString(t.Entitlement!)}, {CodeWriter.CSharpString(t.Module)})){PayGate(t)};");
+        w.Line($"group.{method}({pattern}, {handler}).WithName({CodeWriter.CSharpString(t.FullName + "." + name)}).WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, {CodeWriter.CSharpString(action)}, {CodeWriter.CSharpString(N.Permission(t, action))}), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata({CodeWriter.CSharpString(t.Entitlement!)}, {CodeWriter.CSharpString(t.Module)})){PayGate(t)}{AllCompanies(t, action)};");
+
+    /// <summary>S1.94 (R-2860): a table without a data scope belongs to the whole customer, so only a right that covers all companies changes it.</summary>
+    private static string AllCompanies(Table t, string action) =>
+        action == "read" || t.IsDataScoped ? string.Empty : $".ForAllCompanies({CodeWriter.CSharpString(N.Permission(t, action))})";
 
     /// <summary>
-    /// S1.76b (FR-HRM-MSEC-09, R-2318): the endpoints of a table with a salary-class field ask the phone gate of payslips, so a phone that is not trusted, or a person who has not proven the
-    /// password again, reads no pay through the generated API either. A browser passes the gate untouched. A module with such a table has a <c>DeviceGate</c> in its Api project.
+    /// S1.76b (FR-HRM-MSEC-09, R-2318): the endpoints of a table with a salary-class field, or with the design key holds_pay (R-2683), ask the phone gate of payslips, so a phone that is not trusted, or a person who has not proven the
+    /// password again, reads no pay through the generated API either. A browser passes the gate untouched. A module with such a table has a <c>DeviceGate</c> in its Api project; the kernel has <c>PayGate</c>.
     /// </summary>
-    private static string PayGate(Table t) => HoldsPay(t)
-        ? $".RequireDeviceGate(global::Erp.{N.ModuleProject(t)}.Api.DeviceGate.PayslipView)"
-        : string.Empty;
-
-    private static bool HoldsPay(Table t) => t.Columns.Exists(c => c.FieldClass == "salary");
+    private static string PayGate(Table t) => !t.HoldsPay ? string.Empty
+        : N.ModuleProject(t) == "Kernel" ? ".RequirePayGate()"
+        : $".RequireDeviceGate(global::Erp.{N.ModuleProject(t)}.Api.DeviceGate.PayslipView)";
 
     private static string ResponseType(Column c)
     {
@@ -1248,8 +1255,10 @@ public static class CSharpEmitter
     {
         var w = new CodeWriter();
         w.Line(Header)
+            .Line("using global::Microsoft.AspNetCore.Builder;")
             .Line("using global::Microsoft.AspNetCore.Http;")
             .Line("using global::Microsoft.AspNetCore.Routing;")
+            .Line("using global::Microsoft.Extensions.DependencyInjection;")
             .Line()
             .Line($"namespace Erp.{project}.Api.Generated;")
             .Line();
@@ -1266,6 +1275,19 @@ public static class CSharpEmitter
 
         w.Line("/// <summary>Permission check, error mapping and JSON helpers shared by the generated endpoints. Titles are localization keys.</summary>");
         w.Open("internal static class GeneratedEndpointSupport");
+        w.Line("/// <summary>");
+        w.Line("/// A write of something that belongs to the whole customer (S1.94, R-2860): whoever holds the permission for some companies only is refused. Without the permission the endpoint's own");
+        w.Line("/// check answers as before.");
+        w.Line("/// </summary>");
+        w.Open("public static global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder ForAllCompanies(this global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint, string permission)");
+        w.Open("return endpoint.WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.CustomerWideMetadata(permission)).AddEndpointFilter(async (context, next) =>");
+        w.Line("var http = context.HttpContext;");
+        w.Line("return await http.RequestServices.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IPermissionChecker>().HasPermissionAsync(permission, http.RequestAborted).ConfigureAwait(false)");
+        w.Line("    && !await http.RequestServices.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.ICallerAccess>().CoversCompanyAsync(permission, null, http.RequestAborted).ConfigureAwait(false)");
+        w.Line("    ? TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: global::Erp.BuildingBlocks.Application.Security.AccessDeniedException.AllCompanies)");
+        w.Line("    : await next(context).ConfigureAwait(false);");
+        w.Close(");");
+        w.Close().Line();
         w.Open("public static async global::System.Threading.Tasks.Task<IResult> RunAsync(global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, string permission, global::System.Func<global::System.Threading.Tasks.Task<IResult>> action, global::System.Threading.CancellationToken cancellationToken)");
         w.Open("if (!await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false))");
         w.Line("return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: \"errors.access.forbidden\");");
@@ -1429,7 +1451,7 @@ public static class CSharpEmitter
         {
             var access = AccessFull(t);
             w.Line($"    new({CodeWriter.CSharpString(N.Resource(t))}, {access}.Fields, {(t.IsDataScoped ? "true" : "false")}, (sp, filter, limit, ct) => global::Erp.BuildingBlocks.Infrastructure.Persistence.ScopePreviewQuery.RunAsync(sp.GetRequiredService<{N.DbContextName(t)}>(), filter, {access}.Scope, limit, ct),");
-            w.Line($"        (sp, id, ct) => global::Erp.BuildingBlocks.Infrastructure.Persistence.RecordReadAccess.ForAsync(sp.GetRequiredService<{N.DbContextName(t)}>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IDataScopeFilter>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(), {access}.Scope, {access}.Fields, id, ct)),");
+            w.Line($"        (sp, id, ct) => global::Erp.BuildingBlocks.Infrastructure.Persistence.RecordReadAccess.ForAsync(sp.GetRequiredService<{N.DbContextName(t)}>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IDataScopeFilter>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(), {access}.Scope, {access}.Fields, id, ct){(t.PayWithoutClass ? ", PayWithoutClass: true" : string.Empty)}),");
         }
 
         w.Line("];");

@@ -35,13 +35,13 @@ public static class TextEndpoints
                 return Results.File(sheet.Content, sheet.ContentType, sheet.FileName);
             }, ct)),
             "catalog", table, TextPermissions.Read);
-        Tag(g.MapPut("/", (TextOverrideWrite body, ITextOverrides s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPut("/", (TextOverrideWrite body, ITextOverrides s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, TextPermissions.Update, async () => Answer(await s.SetAsync(body, ct).ConfigureAwait(false)), ct)),
             "create", table, TextPermissions.Update);
-        Tag(g.MapPost("/reset", (TextResetBody body, ITextOverrides s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/reset", (TextResetBody body, ITextOverrides s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, TextPermissions.Update, async () => Answer(await s.ResetAsync(body.Catalogue, body.Key, body.Reason, ct).ConfigureAwait(false)), ct)),
             "create", table, TextPermissions.Update);
-        Tag(g.MapPost("/import", async ([FromForm] IFormFile file, [FromQuery] bool? dryRun, ITextOverrides s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/import", async ([FromForm] IFormFile file, [FromQuery] bool? dryRun, ITextOverrides s, IPermissionChecker p, CancellationToken ct) =>
             await RunAsync(p, TextPermissions.Update, async () =>
             {
                 using var buffer = new MemoryStream();
@@ -83,6 +83,9 @@ public static class TextEndpoints
                 : Results.Problem(statusCode: refusal.Status, title: refusal.ErrorKey, extensions: extensions);
         }
     }
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, resource, permission));

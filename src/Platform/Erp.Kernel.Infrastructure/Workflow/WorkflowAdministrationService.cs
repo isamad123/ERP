@@ -213,6 +213,11 @@ public sealed class WorkflowAdministrationService(
                     Reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim(),
                 };
                 var pending = await AccessAdministrationService.SubmitChangeAsync(work.Connection, work.Transaction, change, work.Now, work.Actor, cancellationToken).ConfigureAwait(false);
+                if (pending.Outcome != Application.Access.AccessOutcome.Pending)
+                {
+                    throw new WorkflowException(pending.Error!); // nobody else could decide it (S1.94, R-2980)
+                }
+
                 return new ActivationResult("pending", null, pending.RequestId);
             }
 

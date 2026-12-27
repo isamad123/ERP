@@ -7,7 +7,9 @@ using Erp.Hrm.Contracts.Relations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.People;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Relations.Assets;
 
@@ -35,6 +37,8 @@ internal sealed partial class AssetService(
     public const string TagTaken = "errors.hrm.asset.tag_taken";
     public const string ConditionInvalid = "errors.hrm.asset.condition_invalid";
     public const string ValueInvalid = "errors.hrm.asset.value_invalid";
+    /// <summary>Somebody else changed the same row first (R-2850).</summary>
+    public const string ChangedMeanwhile = PersonService.Concurrency;
     public const string NotInStock = "errors.hrm.asset.not_in_stock";
     public const string EmploymentInvalid = "errors.hrm.asset.employment_invalid";
     public const string DateInvalid = "errors.hrm.asset.date_invalid";
@@ -209,5 +213,20 @@ internal sealed partial class AssetService(
         }
 
         return Done(new { row.Id, row.Status });
+    }
+
+    /// <summary>Saves, or answers false when somebody else changed one of the rows since they were read (S1.93, R-2850); nothing is written then.</summary>
+    private async Task<bool> SavedAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || e.InnerException is PostgresException { ConstraintName: "uq_asset_returns_asset_issue_id" })
+        {
+            db.ChangeTracker.Clear(); // an asset is taken back once: the database refuses the second return
+            return false;
+        }
     }
 }

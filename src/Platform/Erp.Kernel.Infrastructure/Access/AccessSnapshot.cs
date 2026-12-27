@@ -184,10 +184,24 @@ internal sealed class AccessSnapshot
         return snapshot;
     }
 
-    public AccessSnapshot(IReadOnlyList<Assignment> assignments, IReadOnlyDictionary<Guid, RoleRules> roles)
+    public AccessSnapshot(IReadOnlyList<Assignment> assignments, IReadOnlyDictionary<Guid, RoleRules> roles, Guid? soleCompany = null)
     {
         Assignments = assignments;
         Roles = roles;
+        SoleCompany = soleCompany;
+    }
+
+    /// <summary>The customer's company while it has exactly one, else null: a role for it then covers the whole customer (R-2981).</summary>
+    public Guid? SoleCompany { get; }
+
+    /// <summary>
+    /// Whether an assignment covers the company, or the whole customer (<paramref name="companyId"/> null). While the customer has exactly one company, a role for that company covers all (R-2981);
+    /// a second company ends that, and is refused while nobody administers all companies (<see cref="SecondCompanyRule"/>).
+    /// </summary>
+    public bool Covers(Assignment assignment, Guid? companyId)
+    {
+        ArgumentNullException.ThrowIfNull(assignment);
+        return assignment.CompanyId is not { } own || (companyId ?? SoleCompany) == own;
     }
 
     public IReadOnlyList<Assignment> Assignments { get; }
@@ -206,7 +220,7 @@ internal sealed class AccessSnapshot
         ArgumentNullException.ThrowIfNull(fields);
         var resource = AccessDb.ResourceOf(permission);
         var wanted = scopeKind is null ? null : ScopeRule.Parse(scopeKind, scopeDefinition ?? "{}");
-        var covering = Granting(permission).Where(g => (g.Assignment.CompanyId is null || (companyId is not null && g.Assignment.CompanyId == companyId))
+        var covering = Granting(permission).Where(g => Covers(g.Assignment, companyId)
             && ScopeRule.Reaches(g.Role.ScopeFor(resource), wanted)).Select(g => g.Role).Distinct().ToList();
         return covering.Count > 0 && fields.All(f => covering.Any(r => r.FieldLevel(resource, f.Field) >= f.Level));
     }
@@ -256,6 +270,8 @@ internal sealed class AccessSnapshot
                 select fp.role_id, fp.resource_type, fp.field_key, fp.access from iam.field_policies fp
                 where fp.role_id in (select role_id from valid)
                 """,
+            // Both parameters are named so that the batch binds them alike for every statement.
+            $"select {AccessDb.SoleCompanySql} where $1::uuid is not null and $2::date is not null",
         })
         {
             var command = new NpgsqlBatchCommand(sql);
@@ -294,7 +310,9 @@ internal sealed class AccessSnapshot
             Role(reader.GetGuid(0)).Fields[(reader.GetString(1), reader.GetString(2))] = ParseLevel(reader.GetString(3));
         }
 
-        return new AccessSnapshot(assignments, roles);
+        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+        var sole = await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(0) ? reader.GetGuid(0) : (Guid?)null;
+        return new AccessSnapshot(assignments, roles, sole);
     }
 
     public static FieldAccessLevel ParseLevel(string access) => access switch

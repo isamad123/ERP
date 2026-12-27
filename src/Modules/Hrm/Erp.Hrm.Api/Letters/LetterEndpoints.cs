@@ -51,9 +51,9 @@ public static class LetterEndpoints
             PersonEndpoints.Answer(await s.AcknowledgeAsync(id, body.RowVersion, ct).ConfigureAwait(false))), "record_action", LetterPermissions.Acknowledge);
         Tag(app.MapGet("/api/hrm/letter-types", async (ILetterService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.TypesAsync(ct).ConfigureAwait(false))), "catalog", LetterPermissions.Read);
-        Tag(app.MapPost("/api/hrm/letter-types", async (LetterTypeWrite body, ILetterService s, CancellationToken ct) =>
+        Wide(app.MapPost("/api/hrm/letter-types", async (LetterTypeWrite body, ILetterService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SaveTypeAsync(null, body, ct).ConfigureAwait(false))), "create", LetterPermissions.ManageTypes);
-        Tag(app.MapPut("/api/hrm/letter-types/{code}", async (string code, LetterTypeWrite body, ILetterService s, CancellationToken ct) =>
+        Wide(app.MapPut("/api/hrm/letter-types/{code}", async (string code, LetterTypeWrite body, ILetterService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SaveTypeAsync(code, body, ct).ConfigureAwait(false))), "record_action", LetterPermissions.ManageTypes);
         return app;
     }
@@ -62,6 +62,9 @@ public static class LetterEndpoints
     private static async Task<bool> ShowsSalary(HttpContext http) =>
         Guid.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id)
         && await http.RequestServices.GetRequiredService<ILetterService>().ShowsSalaryAsync(id, http.RequestAborted).ConfigureAwait(false);
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string permission) =>
         endpoint.WithTags(Resource).WithMetadata(new HrmEndpointMetadata(kind, Resource, permission), Core);

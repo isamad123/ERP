@@ -82,7 +82,7 @@ internal sealed class ExpenseOpenItemSource(IExpenseOpenClaims claims) : ISepara
 
     public async Task<IReadOnlyList<SeparationOpenItem>> OpenItemsAsync(Guid employmentId, CancellationToken cancellationToken) =>
         [.. (await claims.OpenForAsync(employmentId, cancellationToken).ConfigureAwait(false))
-            .Select(c => new SeparationOpenItem(Code, c.ClaimId.ToString(), "hrm.separation.open.expense_claim", null, c.ClaimNo, "/me/expenses", true))];
+            .Select(c => new SeparationOpenItem(Code, c.ClaimId.ToString(), "hrm.separation.open.expense_claim", null, c.ClaimNo, "/expenses", true))];
 }
 
 /// <summary>Open travel advances as an open-item source (slice S1.75d, FR-XM-29, R-2052): one item per trip with money still open; no amount is shown.</summary>

@@ -84,7 +84,7 @@ public sealed partial class AccessAdministrationService
                 change = null; // a request not written by these services: listed, never approvable
             }
 
-            if (!own && change is not null && !await MayDecideForAsync(change, allCompanies: true, cancellationToken).ConfigureAwait(false))
+            if (!own && change is not null && !await MayDecideForAsync(c, tx, change, allCompanies: true, cancellationToken).ConfigureAwait(false))
             {
                 continue; // a change of a company the caller does not approve for is not offered, like a module's change outside the data scope (review S1.20a finding 2)
             }

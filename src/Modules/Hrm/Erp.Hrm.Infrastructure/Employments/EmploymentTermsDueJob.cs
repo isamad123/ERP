@@ -208,7 +208,7 @@ internal sealed class EmploymentTermsDueJob(IClock clock) : IJobHandler
             ["employee_no"] = employment.EmployeeNo,
             ["end_date"] = endText,
             ["manager_user_id"] = managerUser,
-            ["link"] = $"/hrm/employments/{employmentId}",
+            ["link"] = $"/people/employees/{employmentId}?tab={(aggregate == "hrm.contract" ? "contracts" : "probation")}", // S1.95 (R-2905)
         };
         applier.RaiseFor(type, aggregate, id, now, actor, payload);
         return true;

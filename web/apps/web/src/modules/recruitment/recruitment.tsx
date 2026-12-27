@@ -8,8 +8,9 @@ import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPane
 import { useDocumentTitle } from '@erp/engine';
 import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { applicationFile, recruitmentApi, type ApplicationRow, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
+import { applicationFile, recruitmentApi, type ApplicationRow, type Candidate, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
 import { companyName, useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import { UnitPicker } from '../hrm/performance-pickers';
 import { EmployeePicker } from '../hr/employee-pickers';
 import { wholeNumber } from '../payroll/salary-model';
@@ -30,6 +31,9 @@ const PoolsTab = lazy(() => import('./recruitment-offers').then((m) => ({ defaul
 // The reports and the typed costs of hiring of part d load with their tab (slice S1.66d).
 const ReportsTab = lazy(() => import('./recruitment-reports').then((m) => ({ default: m.ReportsTab })));
 
+// Erasing a candidate loads when it is asked for (S1.98).
+const EraseCandidate = lazy(() => import('./candidate-erase'));
+
 const KEY = ['hrm', 'recruitment'];
 
 function useRefusal() {
@@ -49,7 +53,7 @@ export default function RecruitmentScreen() {
   useDocumentTitle(t('rec.title'));
   const readable = useMemo(() => me.companies.filter((c) => can('hrm.requisitions.read', c.id) || can('hrm.applications.read', c.id)), [me.companies, can]);
   const [picked, setPicked] = useState<string | null>(null);
-  const [tab, setTab] = useState('requisitions');
+  const [tab, setTab] = useState(() => (linked('offer') ? 'offers' : linked('application') ? 'applications' : 'requisitions'));
   const companyId = picked ?? readable.find((c) => c.id === activeCompany?.id)?.id ?? readable[0]?.id ?? null;
   if (!companyId) return <div className="erp-page"><PageHeader title={t('rec.title')} /><ErrorPanel level={1} message={t('rec.denied')} /></div>;
   const tabs = [
@@ -90,7 +94,7 @@ function Requisitions({ companyId }: { companyId: string }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const list = useQuery({ queryKey: [...KEY, 'requisitions', companyId], queryFn: ({ signal }) => recruitmentApi.requisitions(companyId, null, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('requisition'));
   const mayWrite = writable && can('hrm.requisitions.manage', companyId);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
@@ -354,7 +358,7 @@ function Applications({ companyId }: { companyId: string }) {
   const day = useDay();
   const [review, setReview] = useState(true);
   const list = useQuery({ queryKey: [...KEY, 'applications', companyId, review], queryFn: ({ signal }) => recruitmentApi.applications(companyId, review, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('application'));
   return (
     <div className="erp-stack">
       <CheckboxField label={t('rec.app.reviewOnly')} isSelected={review} onChange={setReview} />
@@ -478,6 +482,10 @@ function Candidates({ companyId }: { companyId: string }) {
   const day = useDay();
   const [search, setSearch] = useState('');
   const [applied, setApplied] = useState('');
+  const { can, writable } = useShell();
+  const client = useQueryClient();
+  const mayErase = writable && can('hrm.candidates.erase', companyId);
+  const [erasing, setErasing] = useState<Candidate | null>(null);
   const list = useQuery({ queryKey: [...KEY, 'candidates', companyId, applied], queryFn: ({ signal }) => recruitmentApi.candidates(companyId, applied, signal) });
   return (
     <div className="erp-stack">
@@ -491,15 +499,17 @@ function Candidates({ companyId }: { companyId: string }) {
         <ScrollRegion label={t('rec.cand.table')}>
           <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rec.cand.table')}</caption>
-            <thead><tr><th scope="col">{t('rec.app.candidate')}</th><th scope="col">{t('car.email')}</th><th scope="col">{t('rec.cand.applications')}</th><th scope="col">{t('rec.cand.last')}</th></tr></thead>
+            <thead><tr><th scope="col">{t('rec.app.candidate')}</th><th scope="col">{t('car.email')}</th><th scope="col">{t('rec.cand.applications')}</th><th scope="col">{t('rec.cand.last')}</th>{mayErase && <th scope="col"><span className="erp-visually-hidden">{t('rec.actions')}</span></th>}</tr></thead>
             <tbody>
               {list.data.items.map((c) => (
-                <tr key={c.id}><td>{nameOf(c) || t('rec.app.hidden')}</td><td>{c.email ?? ''}</td><td>{c.applications ?? 0}</td><td>{day(c.lastAppliedAt)}</td></tr>
+                <tr key={c.id}><td>{nameOf(c) || t('rec.app.hidden')}</td><td>{c.email ?? ''}</td><td>{c.applications ?? 0}</td><td>{day(c.lastAppliedAt)}</td>
+                  {mayErase && <td>{!c.anonymisedAt && <Button variant="quiet" aria-label={t('rec.cand.erase.for', { name: nameOf(c) || t('rec.app.hidden') })} onPress={() => setErasing(c)}>{t('rec.cand.erase')}</Button>}</td>}</tr>
               ))}
             </tbody>
           </table>
         </ScrollRegion>
       ))}
+      {erasing && <Suspense fallback={<Loading />}><EraseCandidate candidate={erasing} name={nameOf(erasing) || t('rec.app.hidden')} onClose={() => setErasing(null)} onDone={() => { void client.invalidateQueries({ queryKey: KEY }); }} /></Suspense>}
     </div>
   );
 }

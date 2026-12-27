@@ -72,4 +72,18 @@ public sealed class ImportRoleTests(TenancyFixture fx) : IAsyncLifetime
         await _rig.ExecAsync("update iam.user_roles set company_id = $2 where user_id = $1", Ct, importer, companyB);
         Assert.Equal(HttpStatusCode.Accepted, (await _rig.PostJsonAsync($"/api/itg/imports/batches/{id}/validate", new { }, Ct, importer)).Status);
     }
+
+    [Fact]
+    public async Task S194_FR_KRN_IAM_12_a_file_of_rows_that_belong_to_no_company_needs_the_right_for_all_companies()
+    {
+        var (companyB, _, _, _) = await _rig.UnitSetupAsync(Ct);
+        var importer = await _rig.UnitImporterAsync(companyB, Ct);
+        await _rig.ExecAsync("insert into iam.role_permissions (role_id, permission_id) select u.role_id, p.id from iam.user_roles u, iam.permissions p where u.user_id = $1 and p.code = 'ref.holidays.create'", Ct, importer);
+        var template = await _rig.TemplateAsync("holidays", Ct);
+        var file = (await _rig.GetAsync($"/api/itg/imports/templates/{template}/file?format=csv", Ct)).Bytes;
+        var refused = await _rig.UploadAsync(template, "holidays.csv", file, Ct, importer);
+        Assert.True(refused.Status == HttpStatusCode.Forbidden && refused.Text.Contains("errors.access.all_companies", StringComparison.Ordinal), $"{refused.Status} {refused.Text}");
+        await _rig.ExecAsync("update iam.user_roles set company_id = null where user_id = $1", Ct, importer);
+        Assert.Equal(HttpStatusCode.Created, (await _rig.UploadAsync(template, "holidays.csv", file, Ct, importer)).Status);
+    }
 }

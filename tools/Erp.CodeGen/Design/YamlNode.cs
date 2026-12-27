@@ -1,3 +1,4 @@
+using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 
 namespace Erp.CodeGen.Design;
@@ -5,9 +6,20 @@ namespace Erp.CodeGen.Design;
 /// <summary>Reads YAML into plain lists, maps and strings and offers strict accessors with clear errors.</summary>
 public static class YamlNode
 {
-    private static readonly IDeserializer Deserializer = new DeserializerBuilder().Build();
+    /// <summary>A key given twice stops the generator: the later one would silently replace the earlier one, for example what two branches withhold from the API (S1.74d, R-2685).</summary>
+    private static readonly IDeserializer Deserializer = new DeserializerBuilder().WithDuplicateKeyChecking().Build();
 
-    public static object? Load(string path) => Deserializer.Deserialize<object?>(File.ReadAllText(path));
+    public static object? Load(string path)
+    {
+        try
+        {
+            return Deserializer.Deserialize<object?>(File.ReadAllText(path));
+        }
+        catch (YamlException ex)
+        {
+            throw new DesignException(Path.GetFileName(path), $"line {ex.Start.Line}: {ex.Message}");
+        }
+    }
 
     public static IReadOnlyDictionary<string, object?> Map(object? node, string where) =>
         node switch

@@ -57,10 +57,10 @@ public static class NotificationEndpoints
             RunAsync(async () => Results.Ok(await s.CatalogueAsync(ct).ConfigureAwait(false)))), "catalog", Templates, NotificationPermissions.CatalogueRead);
         Tag(g.MapGet("/text-templates", (string? eventCode, INotificationAdmin s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.TemplatesAsync(eventCode, ct).ConfigureAwait(false)))), "catalog", Templates, NotificationPermissions.TemplatesRead);
-        Tag(g.MapPost("/text-templates", (TemplateEdit body, INotificationAdmin s, CancellationToken ct) =>
+        Wide(g.MapPost("/text-templates", (TemplateEdit body, INotificationAdmin s, CancellationToken ct) =>
             RunAsync(async () => Results.Created("/api/ntf/text-templates?eventCode=" + Uri.EscapeDataString(body.EventCode), await s.EditTemplateAsync(body, ct).ConfigureAwait(false)))),
             "catalog", Templates, NotificationPermissions.TemplatesCreate);
-        Tag(g.MapPost("/text-templates/restore", (RestoreRequest body, INotificationAdmin s, CancellationToken ct) =>
+        Wide(g.MapPost("/text-templates/restore", (RestoreRequest body, INotificationAdmin s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.RestoreProductTextAsync(body.EventCode, body.Channel, body.Language, ct).ConfigureAwait(false)))),
             "catalog", Templates, NotificationPermissions.TemplatesCreate);
         Tag(g.MapPost("/text-templates/preview", (TemplatePreviewRequest body, INotificationAdmin s, CancellationToken ct) =>
@@ -99,7 +99,7 @@ public static class NotificationEndpoints
                 var copy = await s.ResendAsync(id, ct).ConfigureAwait(false);
                 return Results.Created("/api/ntf/deliveries/" + copy.Id, copy);
             })), "record_action", Deliveries, NotificationPermissions.DeliveriesResend);
-        Tag(g.MapPost("/text-templates/test-send", (TestSendRequest body, IDeliveryLog s, CancellationToken ct) =>
+        Wide(g.MapPost("/text-templates/test-send", (TestSendRequest body, IDeliveryLog s, CancellationToken ct) =>
             RunAsync(async () => Results.Accepted(null, await s.TestSendAsync(body, ct).ConfigureAwait(false)))), "catalog", Templates, NotificationPermissions.TemplatesTestSend);
         return app;
     }
@@ -116,6 +116,9 @@ public static class NotificationEndpoints
             return Results.Problem(statusCode: ex.Status, title: ex.Message, extensions: ex.Details.Count == 0 ? null : new Dictionary<string, object?> { ["details"] = ex.Details });
         }
     }
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new NotificationEndpointMetadata(kind, resource, permission));

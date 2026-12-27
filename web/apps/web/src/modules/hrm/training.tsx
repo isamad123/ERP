@@ -5,6 +5,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { EmptyState, PageHeader, Tabs } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import { BudgetTab } from './training-budget';
 import { BondsTab } from './training-bonds';
 import { CertificationsTab } from './training-certs';
@@ -17,7 +18,7 @@ import './training-messages';
 export default function TrainingComplianceScreen() {
   const { t } = useText();
   const { can } = useShell();
-  const [tab, setTab] = useState('required');
+  const [tab, setTab] = useState(() => linked('tab') ?? 'required');
   useDocumentTitle(t('trn.title'));
   const heading = <PageHeader title={t('trn.title')} description={t('trn.description')} />;
   const tabs = [

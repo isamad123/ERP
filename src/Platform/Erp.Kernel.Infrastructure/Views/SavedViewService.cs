@@ -186,6 +186,12 @@ public sealed partial class SavedViewService(KernelDbContext db, ICurrentActor a
             return ViewOutcome.Fail(Forbidden, "errors.access.forbidden", "roleId");
         }
 
+        // The holders of a role are in every company, so the view is shared with the whole customer (S1.94, R-2983).
+        if (!await access.CoversCompanyAsync(ViewPermissions.Share, null, cancellationToken).ConfigureAwait(false))
+        {
+            return ViewOutcome.Fail(Forbidden, AccessDeniedException.AllCompanies, "roleId");
+        }
+
         var exists = await db.Set<Domain.Generated.Iam.Role>().AnyAsync(r => r.Id == role && !r.IsDeleted && r.IsActive, cancellationToken).ConfigureAwait(false);
         return exists ? null : ViewOutcome.Fail(BadRequest, "errors.views.unknown_role", "roleId");
     }

@@ -158,7 +158,10 @@ function Complete({ r, who, nothing, onClose }: { r: PrivacyRequest; who: string
   );
 }
 
-/** What was done, kind by kind, and what was refused on the day although it was approved. */
+/**
+ * What was done, kind by kind, which steps were interrupted once, and what was refused on the day although it was approved. An erasure that has begun and is not finished (`progress`; S1.93, R-2858) says so, with
+ * what is gone, what was under way and what is still to come: never that nothing was done.
+ */
 function Result({ r, outcome, subjects }: { r: PrivacyRequest; outcome: Outcome; subjects: PlannedSubject[] }) {
   const { t } = useText();
   const f = usePrivacyFormat();
@@ -167,23 +170,36 @@ function Result({ r, outcome, subjects }: { r: PrivacyRequest; outcome: Outcome;
   const { can } = useShell();
   const file = useMutation({ mutationFn: (id: string) => privacyApi.file(id), gcTime: 0, onSuccess: (b) => save(b, 'summary.pdf'), onError: (e) => toast.error(refusal(e)) });
   const summary = r.status === 'completed' ? outcome.files?.[0] : undefined;
-  const people = outcome.subjects ?? [];
+  const half = outcome.progress;
+  const people = half ? Object.entries(half).map(([personId, e]) => ({ personId, done: e.done, interrupted: [...e.running, ...e.interrupted], refused: [] })) : outcome.subjects ?? [];
   const done = new Map<string, { deleted: number; anonymised: number }>();
   for (const d of people.flatMap((s) => s.done ?? [])) {
     const sum = done.get(d.category) ?? { deleted: 0, anonymised: 0 };
     done.set(d.category, { deleted: sum.deleted + d.deleted, anonymised: sum.anonymised + d.anonymised });
   }
+  const names = (codes: string[]) => [...new Set(codes)].map(f.category).join('; ');
+  const cut = names(people.flatMap((s) => s.interrupted ?? []));
+  const open = half ? names(subjects.flatMap((s) => {
+    const seen = people.find((x) => x.personId === s.personId);
+    return allowedOf(s).filter((c) => !seen?.interrupted?.includes(c) && !seen?.done?.some((d) => d.category === c));
+  })) : '';
+  const title = t(half ? 'prv.half' : 'prv.result');
   const refused = people.flatMap((s) => (s.refused ?? []).map((i) => ({ i, no: subjects.find((x) => x.personId === s.personId)?.personNo ?? '' })));
   return (
     <section className="erp-stack" aria-labelledby="prv-result">
-      <h2 id="prv-result">{t('prv.result')}</h2>
+      <h2 id="prv-result">{title}</h2>
+      {half && <Banner tone="warning">{t('prv.half.body')}</Banner>}
       {r.kind === 'access' ? (<>
         <p>{r.status === 'expired' ? t('prv.copy.gone') : t('prv.copy.where')} {t('prv.copy.size', { rows: f.count(outcome.rows ?? 0), tables: f.count(outcome.tables ?? 0) })}</p>
         {summary && can('hrm.employee_documents.read') && <div className="erp-row"><Button isPending={file.isPending} onPress={() => file.mutate(summary)}>{t('prv.copy.summary')}</Button></div>}
-      </>) : done.size === 0 ? <p>{t('prv.result.none')}</p> : (
-        <Facts label={t('prv.result')} head={[t('prv.col.data'), t('prv.result.deleted'), t('prv.result.anonymised')]}>
-          {[...done].map(([category, d]) => <tr key={category}><th scope="row">{f.category(category)}</th><td>{f.count(d.deleted)}</td><td>{f.count(d.anonymised)}</td></tr>)}
-        </Facts>)}
+      </>) : <>
+        {done.size > 0 && (
+          <Facts label={title} head={[t('prv.col.data'), t('prv.result.deleted'), t('prv.result.anonymised')]}>
+            {[...done].map(([category, d]) => <tr key={category}><th scope="row">{f.category(category)}</th><td>{f.count(d.deleted)}</td><td>{f.count(d.anonymised)}</td></tr>)}
+          </Facts>)}
+        {cut && <p>{t('prv.result.cut', { data: cut })}</p>}
+        {open && <p>{t('prv.half.open', { data: open })}</p>}
+        {!half && !cut && done.size === 0 && <p>{t('prv.result.none')}</p>}</>}
       {refused.length > 0 && (<>
         <h3>{t('prv.result.refused')}</h3>
         <ul>{refused.slice(0, 100).map(({ i, no }) => <li key={`${no}-${i.category}`}>{refusedLine(people.length > 1 ? no : '', f.category(i.category), f.why(i))}</li>)}</ul></>)}

@@ -113,7 +113,7 @@ test('FR-HRM-PAY-02 to PAY-07 FR-XM-32 from a component to a calculated run: set
   await expect(page.getByRole('button', { name: 'Give a salary' })).toBeVisible();
   await accessible(page, 'salary step after a hire');
   await page.getByRole('button', { name: 'Later' }).click();
-  await expect(page).toHaveURL(new RegExp(`/people/employees/${seed.employment}$`));
+  await expect(page).toHaveURL(new RegExp(`/people/employees/${seed.employment}\\?hired$`));
   await page.goto(`/people/employees/${seed.employment}`);
   await page.getByRole('tab', { name: 'Salary', exact: true }).click();
   await page.getByRole('button', { name: 'Give a salary' }).click();

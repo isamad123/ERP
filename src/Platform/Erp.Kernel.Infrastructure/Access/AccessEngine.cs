@@ -90,8 +90,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).Holds(permission);
 
     public async ValueTask<bool> CoversCompanyAsync(string permission, Guid? companyId, CancellationToken cancellationToken) =>
-        (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).Granting(permission)
-            .Any(g => g.Assignment.CompanyId is null || (companyId is not null && g.Assignment.CompanyId == companyId));
+        await SnapshotAsync(cancellationToken).ConfigureAwait(false) is var snapshot && snapshot.Granting(permission).Any(g => snapshot.Covers(g.Assignment, companyId));
 
     public async ValueTask<bool> CoversReachAsync(string permission, Guid? companyId, string? scopeKind, string? scopeDefinition, CancellationToken cancellationToken) =>
         (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).CoversReach(permission, companyId, scopeKind, scopeDefinition);
@@ -216,6 +215,12 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         ArgumentNullException.ThrowIfNull(target);
         var snapshot = await SnapshotAsync(cancellationToken).ConfigureAwait(false);
         var grants = snapshot.Granting(target.Resource + "." + action).ToList();
+        if (target.Resource == "org.companies" && action == "create")
+        {
+            // Adding a company is a change of the whole customer: a role for the only company covers it, and the rule about the second company then answers with its own reason (R-2981).
+            grants = grants.ConvertAll(g => snapshot.Covers(g.Assignment, null) ? (g.Assignment with { CompanyId = null }, g.Role) : g);
+        }
+
         return await GrantsPredicateAsync(target, grants, source, cancellationToken).ConfigureAwait(false);
     }
 
