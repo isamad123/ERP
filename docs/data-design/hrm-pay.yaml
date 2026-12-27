@@ -763,7 +763,8 @@
   enum_added_in: {S1.43: {kind: [asset_recovery]}, S1.82a: {kind: [early_salary_recovery]}}
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
-  field_class: {amount: salary, steps: salary}
+  # S1.93 (R-2853): basis repeats what the calculator worked with.
+  field_class: {amount: salary, steps: salary, basis: salary}
   api_actions: [read]
   reqs: [PAY-26, LND-06, CMP-04]
 

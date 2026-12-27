@@ -246,7 +246,7 @@ internal sealed partial class AssetService
             EventType = AssetNames.ReturnRequestedEvent,
             AggregateType = AssetNames.AggregateType,
             AggregateId = issue.Id,
-            Payload = JsonSerializer.SerializeToDocument(new Dictionary<string, object?> { ["id"] = issue.Id, ["company_id"] = issue.CompanyId, ["link"] = "/people/employees/" + issue.EmploymentId.ToString("D"), ["user_id"] = issue.IssuedBy, ["asked_by"] = actor.UserId }, JsonSerializerOptions.Web),
+            Payload = JsonSerializer.SerializeToDocument(new Dictionary<string, object?> { ["id"] = issue.Id, ["company_id"] = issue.CompanyId, ["link"] = "/assets/" + issue.AssetId.ToString("D"), ["user_id"] = issue.IssuedBy, ["asked_by"] = actor.UserId }, JsonSerializerOptions.Web),
             Headers = JsonSerializer.SerializeToDocument(new { actor = actor.UserId }, JsonSerializerOptions.Web),
         });
         if (!await SavedAsync(cancellationToken).ConfigureAwait(false))

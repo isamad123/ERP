@@ -8,13 +8,13 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 648 |
-| Built, and checked by a test that does not name it (looked up by hand) | 53 |
+| Built, and an automated test names it | 653 |
+| Built, and checked by a test that does not name it (looked up by hand) | 54 |
 | Built, but no test checks it | 1 |
-| Partly built: something it asks for is missing or untested | 125 |
+| Partly built: something it asks for is missing or untested | 120 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 0 |
-| Not built | 11 |
+| Not built | 10 |
 | Only a person can fulfil it | 5 |
 | **All of Release 1** | **861** |
 
@@ -28,17 +28,13 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 4. No real bank payment file layout is loaded; only a neutral example ships. (FR-HRM-PAY-23; customer's bank)
 5. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
 6. The mobile security review is done; the outside penetration test is not, and known security items are accepted. (NFR-05; outside security tester)
-7. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; build session S1.90)
-8. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; build session S1.89b)
-9. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session S1.89b)
-10. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
-11. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
+7. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
+8. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
 
-## Not built (11)
+## Not built (10)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-HRM-ATT-22 (must) | There are no timesheets for project, client or task time. | build session S1.90 | CR-216; R-2305 |
 | FR-HRM-MOB-03 (must) | There is no iPhone app, so nothing is consistent across Android and iOS. | ruled out so far; product owner may bring it back | R-622; docs/slices/release-1.1-build-plan.md (iOS needs its own ruling) |
 | FR-HRM-ROA-03 (must) | There is no iPhone release, so no parity check or list of platform differences. | ruled out so far; product owner may bring it back | R-622 (iOS out) |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing to build; the rule applies when an assistant is ever added. | nobody now | docs/slices/S1.67-field-tasks.md (TFA-60 met by exposing no task data to any AI) |
@@ -50,7 +46,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-REC-13 (should) | No government hiring scoring, quotas or shortlists. | ruled out so far; product owner may bring it back | R-1311 |
 | FR-HRM-ERL-04 (could) | No union membership or collective agreement records. | ruled out so far; product owner may bring it back | R-1308 |
 
-## Partly built (125)
+## Partly built (120)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -70,13 +66,10 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-ADM-SEC-01 (must) | The security dashboard has no screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
 | FR-ADM-SEC-03 (must) | Security alert rules have no screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
 | FR-ADM-SEC-05 (must) | Administrators cannot mark fields as sensitive on any screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
-| FR-ADM-SEC-06 (must) | Privacy tools (find, export, erase a person) have no screen. | build session S1.89b | R-537; go-live item 9; CR-215; R-2305 |
 | FR-ADM-USR-10 (must) | There is no self-service screen for time zone, calendar, notification preferences or signed-in sessions. | build session | S1.12 slice (moved to S1.26); code check: no such web page |
 | FR-ADM-UXA-01 (must) | Right-to-left, contrast, screen-reader checks and keyboard use of lists are tested on most screens; keyboard use of every designer is not. | build session | Found by reading the tests |
 | FR-ADM-UXA-07 (must) | Help and the first tour are there in English and Urdu; the third launch language the requirement asks for (Arabic) is not. | product owner | R-2084; docs/handoff/2026-12-25-S1.74d2.md |
 | FR-HRM-API-10 (must) | Audit entries carry a correlation id, but no test follows one phone request to its server audit entry, and the phone request receipt does not keep that id. | build session | Found by reading the code (itg.client_actions) |
-| FR-HRM-AST-01 (must) | Issuing and returning assets has no web screen for HR. | build session S1.89b | R-1745; no web screen found in web/apps/web/src for /api/hrm/assets; CR-215; R-2305 |
-| FR-HRM-AST-02 (must) | Unreturned company assets are in clearance, but HR has no web screen to record them in the asset register. | build session | R-1561; no web screen found in web/apps/web/src for /api/hrm/assets |
 | FR-HRM-AST-05 (must) | The asset import template and link repair have no screen. | build session | R-1563; R-1564 |
 | FR-HRM-ATT-01 (must) | Attendance cannot be captured with a selfie photo. | build session | CR-088 Q2; R-884; AttendanceCaptureService.cs |
 | FR-HRM-ATT-24 (must) | A site has no list of its own authorised administrators; who may manage sites is decided by role. | build session | R-797 |
@@ -91,7 +84,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-CMP-04 (must) | Provident fund loans are not built. | build session | R-467; docs/handoff/2026-12-26-S1.83f.md |
 | FR-HRM-EMP-01 (must) | Employee records have no section for skills. | build session | R-1476; employee-sections.tsx qualification kinds |
 | FR-HRM-EMP-12 (must) | Changing a field other than the pay group for many people still asks for internal ids on the older page; the pay group has a page of its own. | build session, later | R-2595; docs/handoff/2026-12-26-S1.87b.md |
-| FR-HRM-EMP-19 (must) | An employee can request their data only through the programming interface; there is no screen. | build session | docs/slices/S1.73-items.md; no web screen found in web/apps/web/src for me/data-export |
 | FR-HRM-EXP-02 (must) | Receipts are not read automatically to fill in amounts, and claims cannot be made from the phone. | build session | R-183; R-1217; code check: no OCR |
 | FR-HRM-MOB-01 (must) | The Android app has never been run and measured on a real low-end phone. | product owner | R-814; go-live-checklist-1.md |
 | FR-HRM-MOB-02 (must) | Tests show the server refuses what it should, but no automated check shows the app holds no business rule of its own. | build session | found by reading the code and tests |
@@ -165,7 +157,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-API-11 (should) | Versioning and deprecation rules exist. There is no published interface description, examples or error list for partners. | build session | Found by reading the code and docs/runbooks/api-versioning.md |
 | FR-HRM-AST-03 (should) | Booking lockers, desks, parking and similar has no web screen. | build session | no web screen found in web/apps/web/src for /api/hrm/assets |
 | FR-HRM-AST-04 (should) | Uniform and consumable issuing has no web screen. | build session | no web screen found in web/apps/web/src for /api/hrm/assets |
-| FR-HRM-AST-06 (should) | Employees see their assets on the phone but not on the web. | build session | R-1745; R-1758; no web screen found in web/apps/web/src |
 | FR-HRM-ATT-61 (should) | Reviewers cannot approve attendance exceptions in bulk or filter them by location or team on screen. | build session | web/apps/web/src/modules/hrm/exceptions.tsx; workflow.json bulk_approval |
 | FR-HRM-MOB-110 (should) | Employees cannot refer a candidate. | build session | R-1326 |
 | FR-HRM-MOB-120 (should) | Course materials and certificate files cannot be opened on the phone. | build session | R-1492 |

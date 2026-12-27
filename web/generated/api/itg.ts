@@ -58,9 +58,6 @@ export interface AccountingEvent
     postingVersion: number;
     eventDate: string;
     currencyCode: string;
-    lines: unknown;
-    totalDebit: number;
-    totalCredit: number;
     supersedesEventId: string | null;
     createdAt: string;
     createdBy: string;
@@ -327,7 +324,6 @@ export interface JournalExport
     fileId: string;
     checksum: string | null;
     lineCount: number | null;
-    totalDebit: number | null;
     currencyCode: string | null;
     eventSetKey: string | null;
     status: 'generated' | 'downloaded' | 'cancelled';

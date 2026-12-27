@@ -46,8 +46,9 @@ Owner: the coordinator keeps this file current; the product owner reads it. Basi
 | Early salary release | CR-201, R-2090 to R-2109, R-2170 to R-2179 | merged, server and web pages; none on the phone |
 | Year-cycle assurance (simulation suite, monthly tie-out) | CR-202 | year simulation merged, with tie-out tables of its own; the tie-out page of the product is left out of Release 1 for now (R-2641) |
 | Administrator gives standard HR and payroll roles | CR-210 | merged |
-| The missing web screens (attendance day, overtime claims, lateness waiver, company assets, privacy requests) | CR-215, R-2305 | attendance pages merged; company assets and privacy requests in CI (S1.89b) |
-| Project timesheets | CR-216, R-2305 | being built (S1.90) |
+| The missing web screens (attendance day, overtime claims, lateness waiver, company assets, privacy requests) | CR-215, R-2305 | merged (S1.89) |
+| Project timesheets | CR-216, R-2305 | merged (S1.90) |
+| Pages for functions that have none yet: everyday functions and administrator functions | CR-221 to CR-224, R-2308 | being built (S1.95 to S1.98); the specialist ones are Release 1.3 |
 | Home page per role | CR-217, R-2305 | merged |
 | The provident fund goes along on a move to another company | S1.83f, R-2560 to R-2565, R-2650 to R-2655 | merged |
 | Items moved back from "later" releases: expense travel requests, card statements, loan changes and low-interest loan facts, multi-currency payroll and transfers, rate sources, connector screens | S1.74d, S1.75d, R-1650 reversed by R-1990 | merged (S1.74d, S1.75d) |

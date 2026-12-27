@@ -40,6 +40,13 @@
       "measuredKb": 19.5,
       "allowanceKb": 21
     },
+    "timesheets": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(timesheets)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 21.9,
+      "allowanceKb": 23
+    },
     "leave": {
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(leave)(?=[-._A-Z]|$)"
@@ -128,7 +135,7 @@
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(duplicates|employee|employees|employeeChanges|import-employees|unfinished-hires|position|positions|postools|profile-tabs|strength|org|org-chart|organization|calendars|companies|location-editors|locations|logo-editor|units|branches|alumni|checklist|checklists|onboarding|preboarding|probations|resign|separation|separations|vault|documents|letters|my-letters|my-documents|my-tasks|my-policies|policy|policies|publications|proof-files|directory)(?=[-._A-Z]|$)"
       ],
-      "measuredKb": 165.3,
+      "measuredKb": 174.1,
       "allowanceKb": 176
     },
     "cases-relations": {
@@ -151,6 +158,20 @@
       ],
       "measuredKb": 209.5,
       "allowanceKb": 270
+    },
+    "company-assets": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(assets)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 12.3,
+      "allowanceKb": 14
+    },
+    "privacy-tools": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(privacy)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 15.6,
+      "allowanceKb": 17
     },
     "module-registry": {
       "match": [

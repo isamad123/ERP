@@ -195,6 +195,10 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.expense_claims.advance_applied_total"] = _ => 0m,
         ["hrm.expense_claim_lines.company_paid"] = _ => false,
         ["hrm.card_statement_lines.already_reimbursed"] = _ => false,
+        // S1.90: a week starts as the draft of its first version (tg_timesheets_rules, ck_timesheets_version); an entry holds at most a day (ck_timesheet_entries_minutes).
+        ["hrm.timesheets.status"] = _ => "draft",
+        ["hrm.timesheets.version_no"] = _ => 1,
+        ["hrm.timesheet_entries.minutes"] = _ => 60,
         ["hrm.travel_requests.status"] = _ => "draft",
         ["hrm.travel_requests.estimated_cost"] = _ => 1000m,
         ["hrm.travel_request_legs.seq"] = n => n,
@@ -410,6 +414,14 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
                 (values["employment_id"], values["session_date"], values["retention_until"]) = (reader.GetGuid(0), reader.GetFieldValue<DateOnly>(1), reader.GetFieldValue<DateOnly>(1));
                 values["captured_at"] = reader.GetFieldValue<DateTimeOffset>(2);
             }
+        }
+
+        if (table.FullName == "hrm.timesheet_entries" && values.TryGetValue("timesheet_id", out var sheet))
+        {
+            // S1.90: an entry is of its week's person (tg_timesheet_entries_rules).
+            await using var person = new NpgsqlCommand("select employment_id from hrm.timesheets where id = $1", connection, transaction);
+            person.Parameters.Add(new NpgsqlParameter { Value = sheet! });
+            values["employment_id"] = await person.ExecuteScalarAsync(ct).ConfigureAwait(false);
         }
 
         if (table.FullName == "hrm.case_notes")

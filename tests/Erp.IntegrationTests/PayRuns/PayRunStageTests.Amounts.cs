@@ -59,4 +59,51 @@ public sealed partial class PayRunStageTests
             Assert.False(row.TryGetProperty("stageLog", out _));
         }
     }
+
+    /// <summary>
+    /// Every generated list of HR, asked by somebody whose role masks salaries: a value of the class is there as "****" and nothing else, in the lists and in the change log (R-2851). What a list needs a parameter
+    /// for, or has no page of its own, is passed over; the salary columns that were seen are counted.
+    /// </summary>
+    [Fact]
+    public async Task S193_R_2851_GHR_06_no_generated_list_shows_a_part_of_a_masked_amount()
+    {
+        var s = await StageAsync();
+        await EmployeeAsync(s, 50_111m);
+        await EmployeeAsync(s, 62_111m);
+        var run = await CalculatedAsync(s);
+        var reads = await _h.ScalarAsync<string[]>("select array_agg(code) from iam.permissions where code like 'hrm.%.read' or code in ('aud.history.view', 'hrm.pay.results.read', 'hrm.pay.compensation.read')", Ct);
+        var masked = await ReaderAsync(reads!, [("*", "class:salary", "masked")]);
+        var open = await ReaderAsync(reads!, [("*", "class:salary", "read_only")]);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var resource in Erp.Hrm.Infrastructure.Generated.HrmResourceCatalog.All.Where(r => r.Fields.DesignFields.Any(f => f.FieldClass == "salary")))
+        {
+            var list = "/api/hrm/" + resource.Resource["hrm.".Length..].Replace('_', '-') + "?limit=100";
+            var answer = await _h.GetAsync(masked, list, Ct);
+            if (answer.Status != HttpStatusCode.OK || !answer.Json.TryGetProperty("items", out var items))
+            {
+                continue;
+            }
+
+            foreach (var row in items.EnumerateArray())
+            {
+                foreach (var field in resource.Fields.DesignFields.Where(f => f.FieldClass == "salary"))
+                {
+                    if (row.TryGetProperty(field.JsonName, out var value) && value.ValueKind != System.Text.Json.JsonValueKind.Null)
+                    {
+                        Assert.True(value.ValueKind == System.Text.Json.JsonValueKind.String && value.GetString() == "****", $"{list}: {field.JsonName} is {value.GetRawText()}");
+                        seen.Add(resource.Resource + "." + field.Key);
+                    }
+                }
+            }
+        }
+
+        Assert.Superset(new HashSet<string>(["hrm.pay_results.net", "hrm.pay_result_lines.amount", "hrm.compensation_lines.amount"], StringComparer.Ordinal), seen);
+
+        var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and net = 49111", Ct, run);
+        Assert.Contains("49111", (await _h.GetAsync(open, $"/api/aud/history/hrm.pay_results/{result}", Ct)).Body, StringComparison.Ordinal);
+        var history = await _h.GetAsync(masked, $"/api/aud/history/hrm.pay_results/{result}", Ct);
+        Assert.True(history.Status == HttpStatusCode.OK, history.Body);
+        Assert.DoesNotContain("111", System.Text.RegularExpressions.Regex.Replace(history.Body, "[0-9a-f]{8}-[0-9a-f-]{27}", string.Empty), StringComparison.Ordinal);
+        Assert.Contains("\"****\"", history.Body, StringComparison.Ordinal);
+    }
 }

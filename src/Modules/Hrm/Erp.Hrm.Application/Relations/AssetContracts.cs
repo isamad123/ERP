@@ -38,7 +38,8 @@ public interface IAssetService
 
     Task<PeopleResult> RetireTypeAsync(Guid id, CancellationToken cancellationToken);
 
-    Task<PeopleResult> AssetsAsync(Guid? companyId, string? status, Guid? typeId, string? search, int? limit, int? offset, CancellationToken cancellationToken);
+    /// <summary>The register. <paramref name="waiting"/> (S1.89b): <c>unconfirmed</c>, <c>return_asked</c> or <c>overdue</c>, only the assets that wait for that.</summary>
+    Task<PeopleResult> AssetsAsync(Guid? companyId, string? status, Guid? typeId, string? search, string? waiting, int? limit, int? offset, CancellationToken cancellationToken);
 
     Task<PeopleResult> AssetAsync(Guid id, CancellationToken cancellationToken);
 

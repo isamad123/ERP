@@ -83,7 +83,9 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.75d: card statements and their lines, travel requests, their legs and the advance ledger.
         // S1.75b: the approved rate of a pay period.
         // S1.91: the home page set-up of a role.
-        Assert.Equal(416, design.Count);
+        // S1.90 (CR-216): six tables of project timesheets.
+        Assert.Equal(422, design.Count);
+        Assert.Equal(6, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("timesheet", StringComparison.Ordinal)));
         // S1.81b (CR-199 Part B): the ten tables of work-time trails (hrm-trails.yaml).
         Assert.Equal(10, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("trail_", StringComparison.Ordinal)));
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "field_key_hosts");

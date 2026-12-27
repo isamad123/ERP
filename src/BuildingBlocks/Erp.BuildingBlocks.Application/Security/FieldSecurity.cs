@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Linq.Expressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -419,7 +418,10 @@ public static class FieldShaping
         return [.. shown];
     }
 
-    /// <summary>"****" followed by the last four characters of the value's text; null stays null.</summary>
+    /// <summary>
+    /// "****" followed by the last four characters of a text, which finds an account or an identifier again; "****" alone for everything else: a number, yes or no, a list or an object, and a text that is an amount,
+    /// because the end of an amount is a part of it (S1.93, R-2851; R-613). Null stays null.
+    /// </summary>
     public static JsonNode? Mask(JsonNode? value)
     {
         if (value is null)
@@ -427,10 +429,16 @@ public static class FieldShaping
             return null;
         }
 
-        var text = value is JsonValue v && v.TryGetValue<decimal>(out var number)
-            ? number.ToString("0.############################", CultureInfo.InvariantCulture)
-            : value is JsonValue s && s.TryGetValue<string>(out var str) ? str : value.ToJsonString();
-        return JsonValue.Create(text.Length <= 4 ? MaskPrefix : MaskPrefix + text[^4..]);
+        var text = value is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.TryGetValue<string>(out var str) ? str : v.ToJsonString().Trim('"') : string.Empty;
+        return JsonValue.Create(text.Length <= 4 || IsAmount(text) ? MaskPrefix : MaskPrefix + text[^4..]);
+    }
+
+    /// <summary>A number with decimals written as text, as exact money is answered and logged. Digits alone are an account, a telephone or another number that names something.</summary>
+    private static bool IsAmount(string text)
+    {
+        var digits = text.AsSpan(text[0] is '-' or '+' ? 1 : 0);
+        var point = digits.IndexOf('.');
+        return point > 0 && point < digits.Length - 1 && digits[..point].IndexOfAnyExceptInRange('0', '9') < 0 && digits[(point + 1)..].IndexOfAnyExceptInRange('0', '9') < 0;
     }
 
     /// <summary>

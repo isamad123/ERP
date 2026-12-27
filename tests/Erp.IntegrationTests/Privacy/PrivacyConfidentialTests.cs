@@ -7,6 +7,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Settlements;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Contracts.Privacy;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Privacy;
 
@@ -118,6 +119,14 @@ public sealed class PrivacyConfidentialTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         Assert.DoesNotContain("holdings", history.Body, StringComparison.Ordinal);
+
+        // The person's own data file reads the rows as they are stored (review of S1.93, R-2852): the same there.
+        var file = await r.InCustomerScopeAsync(sp => sp.GetRequiredService<IEnumerable<IPersonalDataSource>>().Single(x => x.ModuleCode == "hrm").ExportAsync(new PersonalDataSubject(party, [], [], r.Hr), Ct));
+        var own = file.Tables.Single(t => t.Table == "hrm.privacy_requests").Rows.Single(x => x["id"]!.GetValue<string>() == copies[0].ToString()).ToJsonString();
+        Assert.Contains("privacy.refused.kept_records_retention", own, StringComparison.Ordinal);
+        Assert.DoesNotContain("case_open", own, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"records\":7", own, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"until\":\"cases\"", own, StringComparison.Ordinal);
     }
 
     [Fact]

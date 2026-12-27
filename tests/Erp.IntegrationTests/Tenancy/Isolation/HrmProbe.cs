@@ -229,6 +229,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (TimesheetRoute(endpoint.Pattern))
+        {
+            // S1.90: timesheets switched on in both customers, A's project and a week of the token user's own employment in the state the route needs.
+            var made = await TimesheetSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (TaskRoute(endpoint.Pattern))
         {
             // S1.67a: A's task type, template and task in the status the action needs (assigned to the token user's own employment), A's field-duty assignment.
@@ -3011,6 +3019,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/policies/simulate" => ("/api/hrm/policies/simulate", Json(new { companyId = m.Org.Company, policyType = "probation", assignments = Array.Empty<object>() })),
             // S1.73a: the employee's own request for a copy of their data (the token user is A's own employee user of the probe: it names no person).
             "POST /api/hrm/me/data-export" => ("/api/hrm/me/data-export", Json(new { reason = "probe", language = "en" })),
+            "GET /api/hrm/me/data-export" => ("/api/hrm/me/data-export", null), // S1.89b: the token user's own copy requests
             "POST /api/hrm/policies/pack-impact" => ("/api/hrm/policies/pack-impact", Json(new { packId })),
             "GET /api/hrm/policy-resolution" => ($"/api/hrm/policy-resolution?employmentId={m.Employment}&policyType=probation", null),
             // S1.27a: punches of the token user's own employment, a kiosk punch for a mapped badge, a QR scan of A's location, A's QR code, the events batch of A's employment.
@@ -3559,6 +3568,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.81b: placeholder; TrailSetupAsync makes A's own material and replaces it.
             var key when TrailRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.90: placeholder; TimesheetSetupAsync makes A's own material and replaces it.
+            var key when TimesheetRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72a: placeholder; CaseSetupAsync makes A's own material and replaces it.
             var key when CaseRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72c: placeholder; HelpdeskSetupAsync makes A's own material and replaces it.

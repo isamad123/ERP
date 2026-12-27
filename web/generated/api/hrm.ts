@@ -1829,7 +1829,7 @@ export interface FinalSettlementLine
     kind: 'pending_salary' | 'leave_encashment' | 'gratuity' | 'notice_pay' | 'notice_recovery' | 'loan_recovery' | 'advance_recovery' | 'bond_recovery' | 'bonus' | 'tax_adjustment' | 'pf_payout' | 'other' | 'asset_recovery' | 'early_salary_recovery';
     componentId: string | null;
     amount?: number | string;
-    basis: unknown;
+    basis?: unknown | string;
     source: 'calculator' | 'resolution' | 'manual' | null;
     lineStatus: 'calculated' | 'not_applicable' | 'rule_missing' | 'incomplete' | null;
     reasonKey: string | null;
@@ -5755,6 +5755,146 @@ export const taxpayerClassRecords =
 {
     list: (query: TaxpayerClassRecordListQuery = {}) => request<PagedResult<TaxpayerClassRecord>>('GET', '/api/hrm/taxpayer-class-records', { query }),
     get: (id: string) => request<TaxpayerClassRecord>('GET', `/api/hrm/taxpayer-class-records/${id}`),
+};
+
+/** hrm.timesheet_clients: A client the company works for, as named in project timesheets (FR-HRM-ATT-22); not a party or customer record. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TimesheetClient
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    isActive: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface TimesheetClientWrite
+{
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    isActive?: boolean;
+}
+
+export interface TimesheetClientListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const timesheetClients =
+{
+    list: (query: TimesheetClientListQuery = {}) => request<PagedResult<TimesheetClient>>('GET', '/api/hrm/timesheet-clients', { query }),
+    get: (id: string) => request<TimesheetClient>('GET', `/api/hrm/timesheet-clients/${id}`),
+    create: (body: TimesheetClientWrite) => request<TimesheetClient>('POST', '/api/hrm/timesheet-clients', { body }),
+    update: (id: string, body: TimesheetClientWrite & { rowVersion: number }) => request<TimesheetClient>('PUT', `/api/hrm/timesheet-clients/${id}`, { body }),
+};
+
+/** hrm.timesheet_project_tasks: A part of a project hours can be booked on (FR-HRM-ATT-22); nothing to do with field tasks (hrm.tasks). Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TimesheetProjectTask
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    projectId: string;
+    isActive: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface TimesheetProjectTaskWrite
+{
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    projectId: string;
+    isActive?: boolean;
+}
+
+export interface TimesheetProjectTaskListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    projectId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const timesheetProjectTasks =
+{
+    list: (query: TimesheetProjectTaskListQuery = {}) => request<PagedResult<TimesheetProjectTask>>('GET', '/api/hrm/timesheet-project-tasks', { query }),
+    get: (id: string) => request<TimesheetProjectTask>('GET', `/api/hrm/timesheet-project-tasks/${id}`),
+    create: (body: TimesheetProjectTaskWrite) => request<TimesheetProjectTask>('POST', '/api/hrm/timesheet-project-tasks', { body }),
+    update: (id: string, body: TimesheetProjectTaskWrite & { rowVersion: number }) => request<TimesheetProjectTask>('PUT', `/api/hrm/timesheet-project-tasks/${id}`, { body }),
+};
+
+/** hrm.timesheet_projects: A project hours are booked on, with its optional client, its days and who may book on it (FR-HRM-ATT-22); is_active false means closed. Field rules (S1.06) may leave a field out or mask it as text. */
+export interface TimesheetProject
+{
+    id: string;
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    clientId: string | null;
+    firstDay: string | null;
+    lastDay: string | null;
+    openTo: 'everyone' | 'members';
+    billableDefault: boolean;
+    isActive: boolean;
+    createdAt: string;
+    createdBy: string;
+    updatedAt: string;
+    updatedBy: string;
+    rowVersion: number;
+}
+
+export interface TimesheetProjectWrite
+{
+    companyId: string;
+    code: string;
+    nameI18n: Record<string, string>;
+    clientId?: string | null;
+    firstDay?: string | null;
+    lastDay?: string | null;
+    openTo: 'everyone' | 'members';
+    billableDefault?: boolean;
+    isActive?: boolean;
+}
+
+export interface TimesheetProjectListQuery
+{
+    after?: string;
+    limit?: number;
+    companyId?: string;
+    clientId?: string;
+    isActive?: boolean;
+    /** code; a leading minus sorts descending. */
+    sort?: 'code' | '-code';
+    search?: string;
+}
+
+export const timesheetProjects =
+{
+    list: (query: TimesheetProjectListQuery = {}) => request<PagedResult<TimesheetProject>>('GET', '/api/hrm/timesheet-projects', { query }),
+    get: (id: string) => request<TimesheetProject>('GET', `/api/hrm/timesheet-projects/${id}`),
+    create: (body: TimesheetProjectWrite) => request<TimesheetProject>('POST', '/api/hrm/timesheet-projects', { body }),
+    update: (id: string, body: TimesheetProjectWrite & { rowVersion: number }) => request<TimesheetProject>('PUT', `/api/hrm/timesheet-projects/${id}`, { body }),
 };
 
 /** hrm.training_bonds: TrainingBond. Field rules (S1.06) may leave a field out or mask it as text. */

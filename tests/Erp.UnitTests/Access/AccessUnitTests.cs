@@ -32,8 +32,27 @@ public sealed partial class AccessUnitTests
     {
         Assert.Equal("****7890", FieldShaping.Mask(JsonValue.Create("PK1234567890"))!.GetValue<string>());
         Assert.Equal("****", FieldShaping.Mask(JsonValue.Create("abc"))!.GetValue<string>());
-        Assert.Equal("****5000", FieldShaping.Mask(JsonValue.Create(125000.0000m))!.GetValue<string>());
+        Assert.Equal("****2030", FieldShaping.Mask(JsonValue.Create("03001112030"))!.GetValue<string>()); // digits alone name something
+        Assert.Equal("****", FieldShaping.Mask(JsonValue.Create(125000.0000m))!.GetValue<string>()); // S1.93 (R-2851): the end of an amount is a part of it
         Assert.Null(FieldShaping.Mask(null));
+    }
+
+    [Theory]
+    [InlineData("125000")]
+    [InlineData("-125000.5")]
+    [InlineData("\"125000.0000\"")]
+    [InlineData("\"-9876.5\"")]
+    [InlineData("false")]
+    [InlineData("[125000]")]
+    [InlineData("""{"amount": "125000.0000"}""")]
+    public void S193_R_2851_GHR_06_a_masked_number_amount_list_or_object_shows_nothing_of_the_value(string json) =>
+        Assert.Equal("****", FieldShaping.Mask(JsonNode.Parse(json))!.GetValue<string>());
+
+    [Fact]
+    public void S193_R_2851_a_date_or_an_id_made_in_code_is_masked_as_its_text()
+    {
+        var id = Guid.CreateVersion7();
+        Assert.Equal("****" + id.ToString()[^4..], FieldShaping.Mask(JsonValue.Create(id))!.GetValue<string>());
     }
 
     [Fact]

@@ -33,6 +33,7 @@ internal static partial class RightsOfHolders
         ["GET /api/cfg/field-classifications"] = NoCompany,
         ["POST /api/cfg/field-classifications"] = NoCompany,
         ["POST /api/cfg/field-classifications/{id:guid}/end"] = NoCompany,
+        ["GET /api/cfg/home-setup/"] = NoCompany,
         ["GET /api/cfg/label-overrides/"] = NoCompany,
         ["PUT /api/cfg/label-overrides/"] = NoCompany,
         ["GET /api/cfg/licence"] = NoCompany,

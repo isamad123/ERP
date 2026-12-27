@@ -28,6 +28,8 @@
   "privacy.category.audit_values": "Personal values in the change log",
   "privacy.category.security_log": "Sign-in and security records",
   "privacy.category.decisions": "Approval requests and decisions",
+  "privacy.category.cases": "Employee-relations cases (confidential)",
+  "privacy.category.recruitment": "Applications for a job",
   "privacy.keep.employment": "Employment records are kept: they are the employer's record of the employment and are made anonymous once the identity is.",
   "privacy.keep.time": "Attendance and leave records are kept for payroll and legal records; punches are removed month by month by the attendance purge.",
   "privacy.keep.payroll": "Payroll records are never erased (they are statutory and append-only); they become anonymous when the identity is, after their retention period.",

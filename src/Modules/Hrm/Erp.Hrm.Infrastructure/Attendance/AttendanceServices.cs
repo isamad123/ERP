@@ -55,6 +55,7 @@ public static class AttendanceServices
         services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, PeriodReopenHandler>();
         services.AddScoped<Kernel.Contracts.Workflow.IWorkflowOutcomeHandler, AttendanceAdjustmentHandler>();
         services.TryAddScoped<IAttendanceAdjustments, AttendanceAdjustmentReader>(); // S1.31 payroll hand-off (S1.35, S1.39 read it)
+        Timesheets.TimesheetServices.AddHrmTimesheets(services); // S1.90 project timesheets: approval end, reports and their export readers
         return services;
     }
 
@@ -86,6 +87,7 @@ public static class AttendanceServices
         services.AddScoped<Reports.ITeamDayClassifier>(sp => sp.GetRequiredService<Reports.AttendanceDashboardService>()); // S1.69a: the team page uses the dashboard's classification
         services.AddScoped<IAttendanceLockService, AttendanceLockService>(); // S1.31 lock console and adjustments
         services.AddScoped<IAttendanceAdjustmentService, AttendanceAdjustmentService>();
+        Timesheets.TimesheetServices.AddHrmTimesheetsApi(services); // S1.90 the own weeks, sent weeks and who may book
         return services;
     }
 
