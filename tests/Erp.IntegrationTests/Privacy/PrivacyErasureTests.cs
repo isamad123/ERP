@@ -109,4 +109,33 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.privacy_requests where person_id = $1 and kind = $2", Ct, person, kind));
         }
     }
+    [Fact]
+    public async Task S193_R_2856_FR_HRM_PRV_04_how_long_a_company_keeps_its_data_is_told_only_to_those_who_answer_its_privacy_requests()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        var other = await _h.CompanyAsync(Ct);
+        await r.SettingAsync("hrm.privacy.retention.contact", 7);
+        var (mine, theirs, whole) = (await _h.UserAsync(Ct), await _h.UserAsync(Ct), await _h.UserAsync(Ct));
+        var role = await _h.RoleAsync(Ct, ["hrm.privacy_requests.manage"], [("*", "all")]);
+        await _h.AssignAsync(mine, role, r.Company, r.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(theirs, role, other, r.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(whole, role, null, r.Today.AddDays(-1), null, Ct);
+
+        async Task<(HttpStatusCode, string?)> PeriodAsync(Guid user, Guid company)
+        {
+            var answer = await _h.GetAsync(user, $"/api/hrm/privacy/categories?companyId={company}", Ct);
+            return (answer.Status, answer.Status == HttpStatusCode.OK ? answer.Json.EnumerateArray().Single(c => c.GetProperty("code").GetString() == "contact").GetProperty("retentionMonths").GetRawText() : null);
+        }
+
+        Assert.Equal((HttpStatusCode.OK, "7"), await PeriodAsync(mine, r.Company));
+        Assert.Equal((HttpStatusCode.OK, "7"), await PeriodAsync(whole, r.Company));
+        Assert.Equal((HttpStatusCode.OK, "null"), await PeriodAsync(theirs, other));
+        Assert.Equal((HttpStatusCode.NotFound, null), await PeriodAsync(theirs, r.Company));
+        Assert.Equal((HttpStatusCode.NotFound, null), await PeriodAsync(mine, other));
+
+        // Without a company nobody is told a period: the kinds of data and what an erasure does with each.
+        var kinds = await _h.GetAsync(theirs, "/api/hrm/privacy/categories", Ct);
+        Assert.Equal(HttpStatusCode.OK, kinds.Status);
+        Assert.All(kinds.Json.EnumerateArray(), c => Assert.Equal(JsonValueKind.Null, c.GetProperty("retentionMonths").ValueKind));
+    }
 }

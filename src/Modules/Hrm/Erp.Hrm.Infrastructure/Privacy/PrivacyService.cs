@@ -38,6 +38,7 @@ internal sealed class PrivacyService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    ICallerAccess caller,
     EmploymentApplier applier,
     IWorkflowService workflow,
     INumberAllocator numbers,
@@ -64,6 +65,12 @@ internal sealed class PrivacyService(
         if (!await permissions.HasPermissionAsync(PrivacyPermissions.Manage, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
+        }
+
+        // S1.93 (R-2856): how long a company keeps its data is told to those who answer privacy requests for that company; any other company is not found, like one that is not there.
+        if (companyId is { } asked && !await caller.CoversCompanyAsync(PrivacyPermissions.Manage, asked, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
         }
 
         var periods = companyId is { } company ? await planner.PeriodsAsync(company, ct).ConfigureAwait(false) : new Dictionary<string, PrivacyRules.Period>();
