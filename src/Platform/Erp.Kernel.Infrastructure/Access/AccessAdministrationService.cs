@@ -135,7 +135,7 @@ public sealed partial class AccessAdministrationService(
                         }
                     }
 
-                    foreach (var (resource, field, level) in copiedRules)
+                    foreach (var (resource, field, level) in copiedRules.Where(r => FieldRuleKeys.Exists(resources, r.Resource, r.Field))) // R-2681: not a rule for a field that is gone
                     {
                         await IdentityDb.ExecuteAsync(c, tx, """
                             insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by)
@@ -529,29 +529,19 @@ public sealed partial class AccessAdministrationService(
                         return AccessResult.Invalid(AccessInvalid);
                     }
 
-                    var isClass = field.Field.StartsWith(RoleRules.ClassPrefix, StringComparison.Ordinal)
-                        && Array.IndexOf(["salary", "personal", "restricted"], field.Field[RoleRules.ClassPrefix.Length..]) >= 0;
-                    if (field.Resource == RoleRules.AnyResource)
+                    if (FieldRuleKeys.Exists(resources, field.Resource, field.Field))
                     {
-                        if (!isClass)
-                        {
-                            return AccessResult.Invalid(UnknownField);
-                        }
-
                         continue;
                     }
 
-                    if (resources.Find(field.Resource) is not { } resource)
+                    // R-2681: a rule the role still has for a field that is gone may be taken away, never set.
+                    if (field.Access is null && await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.field_policies where role_id = $1 and resource_type = $2 and field_key = $3)", ct,
+                            change.RoleId!.Value, field.Resource, field.Field).ConfigureAwait(false))
                     {
-                        return AccessResult.Invalid(UnknownResource);
+                        continue;
                     }
 
-                    var known = isClass || resource.Fields.Find(field.Field) is not null
-                        || (field.Field.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal) && field.Field.Length > FieldAccessMap.CustomPrefix.Length && resource.Fields.Find("custom") is not null);
-                    if (!known)
-                    {
-                        return AccessResult.Invalid(UnknownField);
-                    }
+                    return AccessResult.Invalid(field.Resource != RoleRules.AnyResource && resources.Find(field.Resource) is null ? UnknownResource : UnknownField);
                 }
 
                 return null;
@@ -889,9 +879,9 @@ public sealed partial class AccessAdministrationService(
                     yield return (resource, field.Key);
                 }
             }
-            else
+            else if (FieldRuleKeys.Exists(resources, resource.Resource, change.Field))
             {
-                yield return (resource, change.Field);
+                yield return (resource, change.Field); // a rule for a field that is gone affects nothing (R-2681)
             }
         }
     }

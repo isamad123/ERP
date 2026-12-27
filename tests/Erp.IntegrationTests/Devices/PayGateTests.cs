@@ -11,7 +11,7 @@ namespace Erp.IntegrationTests.Devices;
 /// with a salary-class field asks the gate, and every other read or write the shipped employee role reaches either asks it or stands on the reviewed lists below with the reason why it shows no pay.
 /// A browser passes the gate untouched (<c>DeviceTests</c>).
 /// </summary>
-public sealed class PayGateTests
+public sealed partial class PayGateTests
 {
     /// <summary>
     /// The hand-written reads the employee role reaches without the gate, by the reason why they show no pay of the person. <b>A new entry is a security decision</b>: read what the
@@ -194,7 +194,7 @@ public sealed class PayGateTests
         [
             "POST /api/hrm/comp/benefit-claims", "POST /api/hrm/letters/requests", "POST /api/hrm/letters/{id:guid}/acknowledge",
             "POST /api/hrm/loan-change-requests", "POST /api/hrm/me/settlement/{id:guid}/acknowledge", "POST /api/hrm/me/tax-declarations/{taxYear:int}/submit",
-            "PUT /api/hrm/me/tax-declarations/{taxYear:int}", "PUT /api/hrm/my/payslip-password",
+            "PUT /api/hrm/my/payslip-password",
         ],
         ["Read line by line: what the person has just typed about a bill or a trip comes back, with what is approved of it; costs of the person's work, not pay."] =
         [
@@ -204,8 +204,8 @@ public sealed class PayGateTests
         ],
     };
 
-    /// <summary>Writes that answer the document itself, or the largest amount of a loan (a multiple of the salary).</summary>
-    private static readonly string[] PayInAnAnswer = ["POST /api/doc/templates/generate", "POST /api/hrm/loans", "POST /api/hrm/loans/preview"];
+    /// <summary>Writes that answer the document itself, the largest amount of a loan (a multiple of the salary) or a tax declaration with its verified amounts (R-2680).</summary>
+    private static readonly string[] PayInAnAnswer = ["PUT /api/hrm/me/tax-declarations/{taxYear:int}", "POST /api/doc/templates/generate", "POST /api/hrm/loans", "POST /api/hrm/loans/preview"];
 
     private static readonly HashSet<string> NoPay = [.. ShowsNoPay.Values.SelectMany(p => p).Select(p => "GET " + p)];
 
@@ -277,11 +277,26 @@ public sealed class PayGateTests
         Assert.Empty(FilesWithoutGate.Except(open, StringComparer.Ordinal));
     }
 
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_MOB_81_R2680_every_hand_written_HR_address_asks_the_gate_or_was_judged_to_show_nobodys_pay()
+    {
+        var hand = EndpointInventory.All.Where(e => !e.Generated && !e.Anonymous && e.Pattern.StartsWith("/api/hrm/", StringComparison.Ordinal)).ToList();
+        Assert.True(hand.Count > 900, $"only {hand.Count} hand-written HR addresses were found");
+        var others = OtherRolesSeeNoPay.Values.SelectMany(p => p).ToList();
+        Assert.Equal(others.Count, others.Distinct(StringComparer.Ordinal).Count());
+        var judged = others.Concat(NoPay).Concat(AnswersNoPay.Values.SelectMany(p => p)).ToHashSet(StringComparer.Ordinal);
+        var open = hand.Where(e => e.DeviceGate is null).Select(e => e.Key).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.True(open.TrueForAll(judged.Contains), "These addresses neither ask the phone gate nor were judged: ask it (RequireDeviceGate) or say on the list why their answer, a refusal included, shows nobody's pay."
+            + Environment.NewLine + string.Join(Environment.NewLine, open.Where(k => !judged.Contains(k))));
+        Assert.Empty(others.Except(open, StringComparer.Ordinal)); // nothing on the list that is gone or asks the gate by now
+    }
+
     /// <summary>The ways out of the kernel that may carry pay as a file or as before and after values (R-2626). The service asks only when the list, the import type or the table holds such data (<c>DeviceTests</c>).</summary>
     private static readonly string[] WaysOut =
     [
         "GET /api/aud/changes", "GET /api/aud/export", "GET /api/aud/history/{entityType}/{id:guid}", "GET /api/itg/exports/{id:guid}/download", "GET /api/itg/file-exchanges/{id:guid}/runs/{runId:guid}/file",
-        "GET /api/itg/imports/batches/{id:guid}/errors.csv", "GET /api/itg/portable-exports/{id:guid}/parts/{part:int}", "POST /api/itg/exports/",
+        "GET /api/iam/maker-checker-requests/pending", "GET /api/itg/imports/batches/{id:guid}/errors.csv", "GET /api/itg/portable-exports/{id:guid}/parts/{part:int}", "POST /api/itg/exports/",
     ];
 
     /// <summary>Files of the same kernel areas that hold no record of a person.</summary>

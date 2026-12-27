@@ -39,7 +39,7 @@ public static class PersonEndpoints
         Tag(app.MapDelete("/api/hrm/persons/{id:guid}/identifiers/{rowId:guid}", async (Guid id, Guid rowId, [FromQuery] long? rowVersion, IPersonService s, CancellationToken ct) =>
             Answer(await s.DeleteIdentifierAsync(id, rowId, rowVersion, ct).ConfigureAwait(false))), "record_action", Persons, PeoplePermissions.IdentifiersDelete);
         Tag(app.MapGet("/api/hrm/persons/{id:guid}/identifiers/{rowId:guid}/value", async (Guid id, Guid rowId, IPersonService s, CancellationToken ct) =>
-            Answer(await s.RevealIdentifierAsync(id, rowId, ct).ConfigureAwait(false))), "record_action", Persons, PeoplePermissions.IdentifiersReveal);
+            Answer(await s.RevealIdentifierAsync(id, rowId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.RegistrationReveal), "record_action", Persons, PeoplePermissions.IdentifiersReveal);
 
         Section<ContactInput>(app, "contacts", "hrm.person_contacts",
             (s, id, b, ct) => s.AddContactAsync(id, b, ct), (s, id, r, b, ct) => s.UpdateContactAsync(id, r, b, ct), (s, id, r, v, ct) => s.DeleteContactAsync(id, r, v, ct));

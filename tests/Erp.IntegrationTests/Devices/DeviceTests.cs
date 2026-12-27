@@ -467,6 +467,54 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public async Task FR_HRM_MSEC_09_MOB_81_R2680_every_page_of_pay_is_closed_to_a_phone_that_has_not_passed_the_check_and_to_no_browser()
+    {
+        var (_, name) = await PersonAsync();
+        var phone = (await MobileSignInAsync(name, NewInstall())).Text("accessToken")!; // trusted as shipped, the password not proven again
+        var browser = (await h.SignInAsync(C, name, IdentityHarness.Password, Ct)).Text("accessToken")!;
+        var pages = Tenancy.Isolation.EndpointInventory.All.Where(e => !e.Generated && e.DeviceGate is not null && e.Pattern.StartsWith("/api/hrm/", StringComparison.Ordinal)).ToList();
+        Assert.True(pages.Count > 130, $"only {pages.Count} such addresses were found");
+        var wrong = new List<string>();
+        foreach (var page in pages)
+        {
+            var path = System.Text.RegularExpressions.Regex.Replace(page.Pattern, @"\{(\w+)(:\w+)?\}", m => m.Groups[2].Value switch { ":guid" => Guid.NewGuid().ToString(), ":int" => "2026", _ => "x" });
+            // A write needs a body it can read to reach the check; the letter's own pages ask only for a letter that states the salary, and there is none here.
+            var answer = await PageAsync(page.Method, path, phone);
+            if (!(answer.Status == HttpStatusCode.Forbidden && answer.Body.Contains("errors.iam.step_up.required", StringComparison.Ordinal)) && !page.Pattern.StartsWith("/api/hrm/letters/", StringComparison.Ordinal))
+            {
+                wrong.Add($"phone {page.Key}: {(int)answer.Status} {answer.Body[..Math.Min(120, answer.Body.Length)]}");
+            }
+
+            if (page.Method == "GET" && (await PageAsync(page.Method, path, browser)).Body.Contains("errors.iam.", StringComparison.Ordinal))
+            {
+                wrong.Add("browser " + page.Key);
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
+
+        // What the phone app itself opens in the workspaces stays open, the executive figures included (S1.69d).
+        foreach (var path in new[] { "/api/hrm/me/functions", "/api/hrm/team/today", "/api/hrm/workspaces/hr", "/api/hrm/workspaces/hr/workforce", "/api/hrm/executive/dashboard", "/api/hrm/executive/definitions", "/api/hrm/executive/map", "/api/wf/inbox/summary" })
+        {
+            Assert.DoesNotContain("errors.iam.", (await PageAsync("GET", path, phone)).Body, StringComparison.Ordinal);
+        }
+    }
+
+    private async Task<Answer> PageAsync(string method, string path, string token)
+    {
+        using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(C), token);
+        using var request = new HttpRequestMessage(new HttpMethod(method), new Uri(path, UriKind.Relative));
+        if (method != "GET")
+        {
+            request.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+        }
+
+        using var response = await client.SendAsync(request, Ct);
+        return new Answer(response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
     public void FR_HRM_MOB_61_MOB_81_every_reveal_and_payslip_route_asks_the_device_gate()
     {
         // Review S1.61a M1: a later route that reveals a number in full, or serves a payslip, cannot forget the gate (it is found by its endpoint metadata).

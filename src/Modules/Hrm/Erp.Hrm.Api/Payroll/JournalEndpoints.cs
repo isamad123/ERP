@@ -27,22 +27,22 @@ public static class JournalEndpoints
         Tag(app.MapGet("/api/hrm/journals/waiting", async ([FromQuery] Guid companyId, IPayJournalService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.WaitingAsync(companyId, ct).ConfigureAwait(false))), "catalog", Resource, JournalPermissions.Read);
         Tag(app.MapPost("/api/hrm/journals/preview", async (JournalEventsRequest body, IPayJournalService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.PreviewAsync(body.CompanyId, body.EventIds ?? [], ct).ConfigureAwait(false))), "catalog", Resource, JournalPermissions.Read);
+            PersonEndpoints.Answer(await s.PreviewAsync(body.CompanyId, body.EventIds ?? [], ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Resource, JournalPermissions.Read);
         Tag(app.MapPost("/api/hrm/journals/exports", async (JournalExportRequest body, IPayJournalService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ExportAsync(body.CompanyId, body.EventIds ?? [], body.Format, ct).ConfigureAwait(false))), "record_action", Resource, JournalPermissions.Export);
+            PersonEndpoints.Answer(await s.ExportAsync(body.CompanyId, body.EventIds ?? [], body.Format, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Resource, JournalPermissions.Export);
         Tag(app.MapGet("/api/hrm/journals/exports", async ([FromQuery] Guid companyId, [FromQuery] int? limit, IPayJournalService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.HistoryAsync(companyId, limit ?? 100, ct).ConfigureAwait(false))), "catalog", Resource, JournalPermissions.Read);
+            PersonEndpoints.Answer(await s.HistoryAsync(companyId, limit ?? 100, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Resource, JournalPermissions.Read);
         Tag(app.MapGet("/api/hrm/journals/exports/{id:guid}/file", async (Guid id, [FromQuery] Guid companyId, IPayJournalService s, CancellationToken ct) =>
         {
             var answer = await s.FileAsync(companyId, id, ct).ConfigureAwait(false);
             return answer.Refusal is not null ? PersonEndpoints.Answer(answer.Refusal) : Results.File(answer.File!.Content, answer.File.ContentType, answer.File.FileName);
-        }), "record_action", Resource, JournalPermissions.Export);
+        }).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Resource, JournalPermissions.Export);
         Tag(app.MapPost("/api/hrm/journals/events/{id:guid}/reverse", async (Guid id, [FromQuery] Guid companyId, IPayJournalService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReverseAsync(companyId, id, ct).ConfigureAwait(false))), "record_action", Resource, JournalPermissions.Reverse);
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/journal", async (Guid id, IPayJournalService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RunAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, JournalPermissions.Read);
+            PersonEndpoints.Answer(await s.RunAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Runs, JournalPermissions.Read);
         Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/journal/export", async (Guid id, JournalFormatRequest body, IPayJournalService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ExportRunAsync(id, body.Format, ct).ConfigureAwait(false))), "record_action", Runs, JournalPermissions.Export);
+            PersonEndpoints.Answer(await s.ExportRunAsync(id, body.Format, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Runs, JournalPermissions.Export);
         return app;
     }
 
