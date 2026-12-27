@@ -33,6 +33,12 @@ public static class MobileCodes
     /// <summary>The daily job that tells administrators about wipes the phone has not confirmed.</summary>
     public const string WipeReminderJob = "kernel.device_wipe_reminders";
 
+    /// <summary>
+    /// The function a phone is asked for before it shows or hands out pay, the same one for a payslip, a pay result and every file that holds such data (R-2626); it is on the shipped lists of
+    /// <c>iam.device.trusted_functions</c> and <c>iam.step_up.actions</c>.
+    /// </summary>
+    public const string PayFunction = "hrm.payslip.view";
+
     public const string ErrorNotTrusted = "errors.iam.device.not_trusted";
     public const string ErrorStepUpRequired = "errors.iam.step_up.required";
 }

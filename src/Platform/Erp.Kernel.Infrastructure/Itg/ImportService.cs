@@ -38,7 +38,8 @@ public sealed class ImportService(
     ImportCatalog catalog,
     ImportFiles files,
     ICallerAccess access,
-    IServiceProvider services) : IImportService
+    IServiceProvider services,
+    Contracts.Identity.IDeviceSessionGate? deviceGate = null) : IImportService
 {
     private const int MaxTestRows = 200;
     private const int MaxTestRead = 1000;
@@ -541,6 +542,12 @@ public sealed class ImportService(
     public async Task<ImportFileContent> ErrorFileAsync(Guid batchId, CancellationToken cancellationToken)
     {
         var batch = await GetAsync(batchId, cancellationToken).ConfigureAwait(false);
+        // The file repeats the rows, so a phone is asked what the page with such values asks (R-2626).
+        if (await PhoneGate.RefusalAsync(deviceGate, catalog.Find(batch.EntityType)?.PhoneGate, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            throw new ImportException(refused, 403);
+        }
+
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         var (fileId, batchMapping) = (await OpsAlerts.ReadAsync(c, "select file_id, mapping::text from itg.import_batches where id = $1", r => (File: r.GetGuid(0), Mapping: r.IsDBNull(1) ? null : r.GetString(1)), cancellationToken, batchId).ConfigureAwait(false)).Single();
         var template = (await OpsAlerts.ReadAsync(c, TemplateSelect + " where t.id = $1", ReadTemplate, cancellationToken, batch.TemplateId).ConfigureAwait(false)).Single();

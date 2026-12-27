@@ -2290,7 +2290,6 @@ export interface IdCard
     companyId: string;
     employmentId: string;
     cardNo: string;
-    verifyCode: string;
     issuedOn: string;
     validTo: string | null;
     language: 'en' | 'ur';
@@ -2315,8 +2314,8 @@ export interface IdCardListQuery
     employmentId?: string;
     replacesCardId?: string;
     status?: 'issued' | 'replaced' | 'lost' | 'revoked';
-    /** cardNo, verifyCode; a leading minus sorts descending. */
-    sort?: 'cardNo' | '-cardNo' | 'verifyCode' | '-verifyCode';
+    /** cardNo; a leading minus sorts descending. */
+    sort?: 'cardNo' | '-cardNo';
 }
 
 export const idCards =

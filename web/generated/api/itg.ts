@@ -469,7 +469,6 @@ export interface WebhookDelivery
     endpointId: string;
     eventId: string;
     eventCode: string;
-    payload: unknown;
     attempts: number;
     nextAttemptAt: string | null;
     lastHttpStatus: number | null;

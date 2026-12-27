@@ -78,16 +78,6 @@
       "maxLength": 40
     },
     {
-      "column": "payload",
-      "field": "payload",
-      "kind": "Json",
-      "required": true,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.itg.webhook_deliveries.payload"
-    },
-    {
       "column": "attempts",
       "field": "attempts",
       "kind": "Int4",

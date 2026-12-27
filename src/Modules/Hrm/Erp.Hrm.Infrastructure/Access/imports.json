@@ -4,6 +4,7 @@
   "types": [
     {
       "code": "hrm.employees",
+      "phoneGate": "hrm.registration.reveal",
       "table": "hrm.employments",
       "name": {
         "en": "Employees",
@@ -279,6 +280,7 @@
     },
     {
       "code": "hrm.sites",
+      "phoneGate": null,
       "table": "hrm.attendance_sites",
       "name": {
         "en": "Attendance sites",
@@ -408,6 +410,7 @@
     },
     {
       "code": "hrm.site_applicability",
+      "phoneGate": null,
       "table": "hrm.site_applicability",
       "name": {
         "en": "Who attendance sites apply to",
@@ -540,6 +543,7 @@
     },
     {
       "code": "hrm.tasks",
+      "phoneGate": null,
       "table": "hrm.tasks",
       "name": {
         "en": "Tasks",
@@ -683,6 +687,7 @@
     },
     {
       "code": "hrm.pay_inputs",
+      "phoneGate": "hrm.payslip.view",
       "table": "hrm.pay_inputs",
       "name": {
         "en": "One-time pay inputs",

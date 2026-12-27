@@ -26,6 +26,9 @@ public sealed class UserExportReader(IServiceProvider services) : IExportRowRead
 
     public string ReadPermission => "iam.users.read";
 
+    /// <summary>No pay in it (R-2626).</summary>
+    public bool HoldsPay => false;
+
     /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
     public bool LimitsToCompany => true;
 

@@ -3,6 +3,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.ImportCentre;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
@@ -149,6 +151,28 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.security_events where event_type like 'itg.portable_export.%'", Ct) >= 2);
     }
 
+    /// <summary>An employee of this customer raises a request at the helpdesk through the product.</summary>
+    private async Task<Guid> RaiseTicketAsync(string text)
+    {
+        var h = AccessHarness.Over(fx, _rig.Docs);
+        ReportOrg.AvoidMidnight(h);
+        var org = await ReportOrg.CreateAsync(h, withPolicy: false);
+        var (_, requester) = await org.HireAsync("employee");
+        async Task<Guid> MadeAsync(Guid user, string path, object body)
+        {
+            var made = await h.PostAsync(user, "/api/hrm/helpdesk" + path, body, Ct);
+            Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+            return made.Json.GetProperty("id").GetGuid();
+        }
+
+        var queue = await MadeAsync(org.Approver, "/queues", new { companyId = org.Company, code = "pay", name = new { en = "Payroll queries", ur = "پے رول سوالات" } });
+        var category = await MadeAsync(org.Approver, "/categories", new
+        {
+            companyId = org.Company, code = "slip", name = new { en = "Payslip", ur = "پے سلپ" }, queueId = queue, responseHours = 8, resolutionHours = 48, hoursBasis = "calendar", routing = Array.Empty<object>(),
+        });
+        return await MadeAsync(requester, "/tickets", new { categoryId = category, subject = "Wrong month", body = text });
+    }
+
     private async Task<(Guid Request, Guid Checker)> AskAsync()
     {
         var checker = await PersonAsync("itg.portable_exports.manage");
@@ -188,8 +212,17 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
     {
         await _rig.ExecAsync("insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), $1, id, null, 'test', current_date - 1, now(), $2, now(), $2 from iam.roles where code in ('hr_admin', 'payroll_manager')",
             Ct, _rig.Admin, BaselineSeed.SystemUserId);
+        const string text = "Please check the March payslip: opened only in the copy.";
+        var ticket = await RaiseTicketAsync(text);
+        Assert.Equal(0L, await _rig.ScalarAsync<long>("select count(*) from hrm.helpdesk_messages where position(convert_to('payslip', 'UTF8') in body) > 0", Ct));
         var (request, checker) = await AskAsync();
         var files = await RunAndReadAsync(request, checker);
+
+        // Review S1.74d4 R1 (R-2575): a message of a real request is sealed in the database and stands opened in the copy, with its request.
+        string Of(string table) => string.Concat(files.Where(f => f.Key.Contains($"/{table}.", StringComparison.Ordinal)).Select(f => Encoding.UTF8.GetString(f.Value)));
+        Assert.Contains(text, Of("hrm.helpdesk_messages"), StringComparison.Ordinal);
+        Assert.Contains(ticket.ToString("D"), Of("hrm.helpdesk_messages"), StringComparison.Ordinal);
+        Assert.Contains(ticket.ToString("D"), Of("hrm.helpdesk_tickets"), StringComparison.Ordinal);
         var manifest = JsonDocument.Parse(files["manifest.json"]).RootElement;
         var omitted = manifest.GetProperty("omittedTables").EnumerateArray().Where(t => t.GetProperty("reason").GetString() == "not_readable_by_requester").Select(t => t.GetProperty("table").GetString()!).ToList();
         TestContext.Current.TestOutputHelper?.WriteLine("not readable: " + string.Join(", ", omitted));
@@ -216,7 +249,8 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         foreach (var table in new[] { "hrm.helpdesk_tickets", "hrm.helpdesk_messages", "hrm.resources", "hrm.resource_assignments", "iam.api_client_usage", "iam.security_alert_rules", "itg.accounting_event_exports" })
         {
             Assert.DoesNotContain(table, nobodys);
-            Assert.True(files.Keys.Any(n => n.Contains($"/{table}.", StringComparison.Ordinal)) || omitted.Contains(table), table);
+            Assert.DoesNotContain(table, omitted);
+            Assert.Contains(files.Keys, n => n.Contains($"/{table}.", StringComparison.Ordinal));
         }
     }
 

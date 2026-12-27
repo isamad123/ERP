@@ -53,6 +53,9 @@ public sealed record FileExchangeView(Guid Id, string Name, Guid CompanyId, stri
     /// <summary>An outgoing list without a company filter: its file holds the rows of every company the owner may see, whatever company the exchange is filed under (S1.74d4, R-2572, additive).</summary>
     public bool AllCompanies { get; init; }
 
+    /// <summary>Why the last run failed, while the runs since the last good one have failed (R-2576, additive): an exchange that a new rule stops says so before it is paused.</summary>
+    public string? LastErrorKey { get; init; }
+
     /// <summary>The name of the import template, by language (S1.74d4, additive).</summary>
     public IReadOnlyDictionary<string, string>? TemplateName { get; init; }
 }

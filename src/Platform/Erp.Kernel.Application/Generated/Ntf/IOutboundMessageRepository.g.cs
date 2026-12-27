@@ -45,7 +45,6 @@ public static class OutboundMessageAccess
         new("channel", "Channel", null),
         new("recipient", "Recipient", null),
         new("template_id", "TemplateId", null),
-        new("payload", "Payload", null),
         new("dedup_key", "DedupKey", null),
         new("attempts", "Attempts", null),
         new("next_attempt_at", "NextAttemptAt", null),
