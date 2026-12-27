@@ -195,5 +195,19 @@
   "rec.cand.id": "شناختی دستاویز",
   "rec.cand.reveal": "نمبر دکھائیں",
   "rec.cand.noId": "کوئی نمبر نہیں دیا گیا",
-  "car.trap": "ویب سائٹ"
+  "car.trap": "ویب سائٹ",
+  "rec.chg.requisition": "درخواست تبدیل کریں",
+  "rec.chg.member.title": "اس پول میں امیدوار شامل کریں",
+  "rec.chg.member.candidate": "امیدوار",
+  "rec.chg.member.review": "دوبارہ دیکھنے کی تاریخ",
+  "rec.chg.member.note": "نوٹ",
+  "rec.chg.member.add": "پول میں شامل کریں",
+  "rec.chg.member.added": "امیدوار شامل ہو گیا۔",
+  "rec.chg.free": "اس وقت انٹرویو لینے والوں کے لیے کچھ اور طے نہیں۔",
+  "rec.chg.busy": "اس وقت انٹرویو لینے والوں کی کوئی اور مصروفیت ہے",
+  "rec.chg.kind.leave": "رخصت پر",
+  "rec.chg.kind.duty": "سرکاری ڈیوٹی پر",
+  "rec.chg.kind.weekly_off": "ہفتہ وار چھٹی",
+  "rec.chg.kind.holiday": "تعطیل",
+  "rec.chg.kind.interview": "ایک اور انٹرویو"
 }

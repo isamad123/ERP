@@ -13,6 +13,7 @@ import { companyName, useShell } from '../../shell/context';
 import { UnitPicker } from '../hrm/performance-pickers';
 import { EmployeePicker } from '../hr/employee-pickers';
 import './recruitment-messages';
+import { ChangeRequisition } from './recruitment-changes';
 import './recruitment-flow-messages';
 import './recruitment-offers-messages';
 import './recruitment-reports-messages';
@@ -190,6 +191,7 @@ function RequisitionDialog({ id, companyId, onClose }: { id: string; companyId: 
             {post.isError && <Banner tone="danger">{refusal(post.error)}</Banner>}
             {mayWrite && r.status === 'draft' && (
               <>
+                <div><ChangeRequisition key={r.rowVersion} row={r} /></div>
                 {exceptionNeeded && <TextAreaField label={t('rec.req.exception')} help={t('rec.req.exceptionHelp')} value={reason} onChange={setReason} maxLength={2000} />}
                 <div className="erp-careers-actions">
                   <Button variant="primary" isPending={act.isPending} isDisabled={exceptionNeeded && !reason.trim()} onPress={() => act.mutate((x) => recruitmentApi.submit(x.id, x.rowVersion, exceptionNeeded ? reason : null))}>{t('rec.req.submit')}</Button>

@@ -195,5 +195,19 @@
   "rec.cand.id": "Identity document",
   "rec.cand.reveal": "Show the number",
   "rec.cand.noId": "No number given",
-  "car.trap": "Website"
+  "car.trap": "Website",
+  "rec.chg.requisition": "Change the request",
+  "rec.chg.member.title": "Add a candidate to this pool",
+  "rec.chg.member.candidate": "Candidate",
+  "rec.chg.member.review": "Look again on",
+  "rec.chg.member.note": "Note",
+  "rec.chg.member.add": "Add to pool",
+  "rec.chg.member.added": "The candidate was added.",
+  "rec.chg.free": "Nothing else is planned for the interviewers in this time.",
+  "rec.chg.busy": "The interviewers have something else in this time",
+  "rec.chg.kind.leave": "On leave",
+  "rec.chg.kind.duty": "On official duty",
+  "rec.chg.kind.weekly_off": "Weekly day off",
+  "rec.chg.kind.holiday": "Holiday",
+  "rec.chg.kind.interview": "Another interview"
 }

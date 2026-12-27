@@ -15,6 +15,8 @@ import './recruitment-flow-messages';
 
 const KEY = ['hrm', 'recruitment', 'flow'];
 
+import { Availability } from './recruitment-changes';
+
 function useRefusal() {
   const { t, server } = useText();
   return (e: unknown): string => {
@@ -325,6 +327,7 @@ function ScheduleDialog({ applicationId, companyId, onClose }: { applicationId: 
         <SelectField label={t('flow.iv.template')} options={(templates.data?.items ?? []).map((x): Option => ({ id: x.id, label: nameOf(x.name, locale) || x.code }))} value={template} onChange={setTemplate} placeholder={t('flow.iv.noTemplate')} />
         <EmployeePicker label={t('flow.iv.addPanel')} mode="employment" value={picking} onChange={(o) => { if (o && !panel.some((p) => p.id === o.id)) setPanel([...panel, o]); setPicking(null); }} />
         <ul>{panel.map((p) => <li key={p.id}>{p.label}<Button variant="quiet" onPress={() => setPanel(panel.filter((x) => x.id !== p.id))}>{t('flow.remove')}</Button></li>)}</ul>
+        <Availability applicationId={applicationId} panel={panel} from={startsAt} to={endsAt} />
         {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}
       </div>
     </Dialog>
@@ -622,6 +625,13 @@ function Pipelines({ companyId }: { companyId: string }) {
   const { locale } = useLocaleSettings();
   const list = useQuery({ queryKey: [...KEY, 'pipelines', companyId], queryFn: ({ signal }) => flowApi.pipelines(companyId, signal) });
   const [editing, setEditing] = useState<Pipeline | 'new' | null>(null);
+  const [archiving, setArchiving] = useState<Pipeline | null>(null);
+  const client = useQueryClient();
+  const refusal = useRefusal();
+  const archive = useMutation({
+    mutationFn: (p: Pipeline) => flowApi.archivePipeline(p.id, p.rowVersion),
+    onSuccess: async () => { setArchiving(null); await client.invalidateQueries({ queryKey: [...KEY, 'pipelines', companyId] }); },
+  });
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
   const may = writable && can('hrm.pipelines.manage', companyId);
@@ -634,10 +644,18 @@ function Pipelines({ companyId }: { companyId: string }) {
             <li key={p.id} className="erp-board-card">
               <strong>{nameOf(p.name, locale)}</strong> ({p.code}){p.isDefault ? ` · ${t('flow.pl.default')}` : ''}{p.autoRejectEnabled ? ` · ${t('flow.pl.autoOn')}` : ''}{p.blindScoring ? ` · ${t('flow.pl.blind')}` : ''}
               <div>{p.stages.filter((s) => s.active).map((s) => nameOf(s.name, locale)).join(' → ')}</div>
-              {may && <Button variant="quiet" onPress={() => setEditing(p)}>{t('flow.edit')}</Button>}
+              {may && <><Button variant="quiet" aria-label={t('flow.pl.editNamed', { name: nameOf(p.name, locale) })} onPress={() => setEditing(p)}>{t('flow.edit')}</Button>
+                <Button variant="quiet" aria-label={t('flow.pl.archiveNamed', { name: nameOf(p.name, locale) })} onPress={() => { archive.reset(); setArchiving(p); }}>{t('flow.pl.archive')}</Button></>}
             </li>
           ))}
         </ul>
+      )}
+      {archiving && (
+        <Dialog title={t('flow.pl.archiveNamed', { name: nameOf(archiving.name, locale) })} isOpen onOpenChange={(o) => { if (!o) setArchiving(null); }}
+          actions={() => <Button variant="danger" isPending={archive.isPending} onPress={() => archive.mutate(archiving)}>{t('flow.pl.archive')}</Button>}>
+          <p>{t('flow.pl.archiveHelp')}</p>
+          {archive.isError && <Banner tone="danger">{refusal(archive.error)}</Banner>}
+        </Dialog>
       )}
       {editing && <PipelineDialog companyId={companyId} pipeline={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </div>
@@ -723,41 +741,50 @@ function Templates({ companyId }: { companyId: string }) {
   const { locale } = useLocaleSettings();
   const list = useQuery({ queryKey: [...KEY, 'templates', companyId], queryFn: ({ signal }) => flowApi.templates(companyId, signal) });
   const [creating, setCreating] = useState(false);
+  const [changing, setChanging] = useState<Template | null>(null);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
+  const mayChange = writable && can('hrm.scorecard_templates.manage', companyId);
   return (
     <div className="erp-stack">
-      {writable && can('hrm.scorecard_templates.manage', companyId) && <div><Button variant="primary" onPress={() => setCreating(true)}>{t('flow.tp.new')}</Button></div>}
+      {mayChange && <div><Button variant="primary" onPress={() => setCreating(true)}>{t('flow.tp.new')}</Button></div>}
       {list.data.items.length === 0 ? <EmptyState title={t('flow.tp.empty')} /> : (
         <ul className="erp-board-cards">
           {list.data.items.map((x: Template) => (
-            <li key={x.id} className="erp-board-card"><strong>{nameOf(x.name, locale)}</strong> ({x.code}) · {x.scaleMin}–{x.scaleMax}<div>{x.competencies.map((c) => `${nameOf(c.label, locale)} ×${c.weight}`).join(' · ')}</div></li>
+            <li key={x.id} className="erp-board-card"><strong>{nameOf(x.name, locale)}</strong> ({x.code}) · {x.scaleMin}–{x.scaleMax}<div>{x.competencies.map((c) => `${nameOf(c.label, locale)} ×${c.weight}`).join(' · ')}</div>
+              {mayChange && <Button variant="quiet" aria-label={t('flow.tp.changeNamed', { name: nameOf(x.name, locale) })} onPress={() => setChanging(x)}>{t('flow.edit')}</Button>}</li>
           ))}
         </ul>
       )}
       {creating && <TemplateDialog companyId={companyId} onClose={() => setCreating(false)} />}
+      {changing && <TemplateDialog companyId={companyId} template={changing} onClose={() => setChanging(null)} />}
     </div>
   );
 }
 
-function TemplateDialog({ companyId, onClose }: { companyId: string; onClose: () => void }) {
+function TemplateDialog({ companyId, template, onClose }: { companyId: string; template?: Template; onClose: () => void }) {
   const { t } = useText();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [min, setMin] = useState('1');
-  const [max, setMax] = useState('5');
-  const [rows, setRows] = useState<{ code: string; label: string; weight: string }[]>([{ code: '', label: '', weight: '1' }]);
+  const [code, setCode] = useState(template?.code ?? '');
+  const [name, setName] = useState(template?.name.en ?? '');
+  const [min, setMin] = useState(String(template?.scaleMin ?? 1));
+  const [max, setMax] = useState(String(template?.scaleMax ?? 5));
+  const [rows, setRows] = useState<{ code: string; label: string; weight: string }[]>(template ? template.competencies.map((c) => ({ code: c.code, label: c.label.en ?? '', weight: String(c.weight) })) : [{ code: '', label: '', weight: '1' }]);
   const save = useMutation({
-    mutationFn: () => flowApi.createTemplate({ companyId, code, name: { en: name }, scaleMin: Number(min), scaleMax: Number(max), competencies: rows.map((r) => ({ code: r.code, weight: Number(r.weight), label: { en: r.label } })) }),
+    mutationFn: () => {
+      // What the dialog does not show (another language of a name or a label) is sent back as it was.
+      const competencies = rows.map((r) => ({ code: r.code, weight: Number(r.weight), label: { ...template?.competencies.find((c) => c.code === r.code)?.label, en: r.label } }));
+      const scale = { scaleMin: Number(min), scaleMax: Number(max) };
+      return template ? flowApi.updateTemplate(template.id, { name: { ...template.name, en: name }, ...scale, competencies, rowVersion: template.rowVersion }) : flowApi.createTemplate({ companyId, code, name: { en: name }, ...scale, competencies });
+    },
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: [...KEY, 'templates', companyId] }); onClose(); },
   });
   const patch = (i: number, p: Partial<(typeof rows)[number]>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...p } : r)));
   return (
-    <Dialog title={t('flow.tp.new')} isOpen onOpenChange={(o) => { if (!o) onClose(); }} drawer actions={() => <Button variant="primary" isPending={save.isPending} isDisabled={!code.trim() || !name.trim() || rows.some((r) => !r.code.trim() || !r.label.trim())} onPress={() => save.mutate()}>{t('flow.save')}</Button>}>
+    <Dialog title={template ? t('flow.tp.change') : t('flow.tp.new')} isOpen onOpenChange={(o) => { if (!o) onClose(); }} drawer actions={() => <Button variant="primary" isPending={save.isPending} isDisabled={!code.trim() || !name.trim() || rows.some((r) => !r.code.trim() || !r.label.trim())} onPress={() => save.mutate()}>{t('flow.save')}</Button>}>
       <div className="erp-stack">
-        <TextField label={t('flow.pl.code')} isRequired value={code} onChange={setCode} maxLength={40} />
+        {!template && <TextField label={t('flow.pl.code')} isRequired value={code} onChange={setCode} maxLength={40} />}
         <TextField label={t('flow.pl.name')} isRequired value={name} onChange={setName} maxLength={100} />
         <TextField label={t('flow.tp.min')} inputMode="numeric" value={min} onChange={setMin} />
         <TextField label={t('flow.tp.max')} inputMode="numeric" value={max} onChange={setMax} />

@@ -213,5 +213,11 @@
   "flow.my.saveDraft": "مسودہ محفوظ کریں",
   "flow.my.saved": "مسودہ محفوظ ہو گیا۔",
   "flow.my.submit": "جمع کریں",
-  "flow.my.submitted": "جمع ہو گیا۔ وزنی نتیجہ: {overall}"
+  "flow.my.submitted": "جمع ہو گیا۔ وزنی نتیجہ: {overall}",
+  "flow.pl.editNamed": "{name} میں ترمیم کریں",
+  "flow.pl.archive": "محفوظ کریں",
+  "flow.pl.archiveNamed": "{name} کو محفوظ کریں",
+  "flow.pl.archiveHelp": "یہ مراحل اس فہرست سے ہٹ جائیں گے اور پیش نہیں ہوں گے۔ انہیں یہاں سے واپس نہیں لایا جا سکتا۔",
+  "flow.tp.change": "اسکور کارڈ سانچہ تبدیل کریں",
+  "flow.tp.changeNamed": "{name} میں ترمیم کریں"
 }
