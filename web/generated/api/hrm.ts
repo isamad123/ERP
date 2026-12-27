@@ -511,6 +511,7 @@ export interface BulkUpdateItem
     rollbackEventId: string | null;
     replacedValue: string | null;
     replacedAt: string | null;
+    possibleFrom: string | null;
     status: 'planned' | 'unchanged' | 'blocked' | 'applied' | 'failed' | 'rolled_back' | 'changed_since' | 'rollback_failed';
     createdAt: string;
     createdBy: string;
@@ -540,7 +541,7 @@ export interface BulkUpdate
 {
     id: string;
     companyId: string;
-    fieldCode: 'org_unit_id' | 'branch_id' | 'location_id' | 'position_id' | 'grade_id' | 'title' | 'manager_employment_id' | 'work_schedule' | 'fte';
+    fieldCode: 'org_unit_id' | 'branch_id' | 'location_id' | 'position_id' | 'grade_id' | 'title' | 'manager_employment_id' | 'work_schedule' | 'fte' | 'pay_group_id';
     newValue: string;
     clearValue: boolean;
     kind: 'promotion' | 'demotion' | 'transfer' | 'grade_change';

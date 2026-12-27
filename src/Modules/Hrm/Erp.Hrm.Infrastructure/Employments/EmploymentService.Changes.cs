@@ -3,9 +3,11 @@ using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Hrm.Infrastructure.Positions;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
@@ -161,7 +163,7 @@ internal sealed partial class EmploymentService
             errors.Add("employment.serviceStartDate", TransferStartCorrection);
         }
 
-        var delta = r.Assignment is { } input ? AssignmentDelta(input, errors, hire: false) : [];
+        var delta = r.Assignment is { } input ? AssignmentDelta(input, errors, hire: false, batch: kind is not null && batchApproval.Covering(kind, employment.Id, r.CorrectsEventId) is not null) : [];
         if (kind == "acting" && !delta.ContainsKey(AssignmentKeys.IsActing))
         {
             delta[AssignmentKeys.IsActing] = true;
@@ -314,6 +316,12 @@ internal sealed partial class EmploymentService
         if (await OpenRunProblemAsync(stored, planned, ct).ConfigureAwait(false) is { } openRun)
         {
             return openRun;
+        }
+
+        // Not on days another pay group's run already covers: the new group's run of those days could not be calculated for anybody (R-2632).
+        if (await PaidMonths.FirstPossibleAsync(db, employment.Id, stored, planned, ct).ConfigureAwait(false) is { } possibleFrom)
+        {
+            return Field("assignment.payGroupId", PayGroupMoveRules.PaidElsewhere) with { Extensions = new Dictionary<string, object?> { [PayGroupMoveRules.PossibleFrom] = possibleFrom } };
         }
 
         // A cost split that only follows the unit is nobody's change of the split: whoever may move the person need not hold the right to edit it. Whether it follows is part of the split: naming one, also the

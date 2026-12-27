@@ -142,7 +142,7 @@ internal sealed class PayRunRig
         return id;
     }
 
-    public async Task<Guid> HireAsync(DateOnly joining, Guid? location = null)
+    public async Task<Guid> HireAsync(DateOnly joining, Guid? location = null, Guid? group = null)
     {
         var person = (Guid)(await _h.RowAsync("hrm.persons", Guid.Empty, null, Ct))["id"]!;
         var answer = await _h.PostAsync(Hr, "/api/hrm/employments", new
@@ -151,7 +151,7 @@ internal sealed class PayRunRig
             companyId = Company,
             employeeType = "permanent",
             joiningDate = Iso(joining),
-            assignment = new { orgUnitId = Place.OrgUnit, branchId = Place.Branch, title = "Officer", payGroupId = Group, locationId = location },
+            assignment = new { orgUnitId = Place.OrgUnit, branchId = Place.Branch, title = "Officer", payGroupId = group ?? Group, locationId = location },
         }, Ct);
         Assert.True(answer.Status == HttpStatusCode.Created, answer.Body);
         return answer.Json.GetProperty("id").GetGuid();
@@ -163,9 +163,9 @@ internal sealed class PayRunRig
         Assert.True(done.Status == HttpStatusCode.Created, done.Body);
     }
 
-    public async Task<Guid> RunAsync(Guid? periodId = null)
+    public async Task<Guid> RunAsync(Guid? periodId = null, Guid? group = null)
     {
-        var created = await _h.PostAsync(Manager, Runs, new { payGroupId = Group, payPeriodId = periodId ?? Period.Id }, Ct);
+        var created = await _h.PostAsync(Manager, Runs, new { payGroupId = group ?? Group, payPeriodId = periodId ?? Period.Id }, Ct);
         Assert.True(created.Status == HttpStatusCode.Created, created.Body);
         return created.Json.GetProperty("id").GetGuid();
     }

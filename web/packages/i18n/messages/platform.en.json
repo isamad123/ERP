@@ -1,5 +1,4 @@
 {
-  "_comment": "Vendor platform console (slice S1.17a): sign-in, activation, platform users and the platform audit. Lazy catalogue of the console page (platform.html), never in the customer shell.",
   "pc.product": "ERP platform console",
   "pc.nav.label": "Platform console",
   "pc.nav.section": "Platform",

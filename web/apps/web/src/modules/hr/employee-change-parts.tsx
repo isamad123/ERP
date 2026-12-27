@@ -3,10 +3,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { grades as gradeApi } from '@erp/generated/api/hrm';
 import { Banner, SelectField, TextField, type Option } from '@erp/ui';
-import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
+import { useLocaleSettings, useText } from '@erp/i18n';
 import type { ApiProblem } from '../../api/client';
 import type { ChangeAssignment, ImpactReport } from '../../api/employees';
 import { EmployeePicker, nameOf, PayGroupField, useCompanyOptions } from './employee-pickers';
+import { useDay } from './employees-common';
 import { PositionPicker } from './position-picker';
 import './employee-changes-messages';
 
@@ -39,8 +40,10 @@ export function fieldError(problem: ApiProblem | null, name: string, server: (ke
 
 export function ProblemBanner({ problem }: { problem: ApiProblem | null }) {
   const { t, server } = useText();
+  const day = useDay();
   if (!problem) return null;
-  if (Object.keys(problem.fieldErrors).length > 0) return <Banner tone="danger" title={t('chg.error.fields')}>{null}</Banner>;
+  const from = problem.extensions['possibleFrom']; // the first day another pay group can pay (R-2632)
+  if (Object.keys(problem.fieldErrors).length > 0) return <Banner tone="danger" title={t('chg.error.fields')}>{typeof from === 'string' ? t('chg.possibleFrom', { day: day(from) }) : null}</Banner>;
   return <Banner tone="danger" title={problem.status === 0 ? t('emp.error.network') : server(problem.key) ?? t('emp.error.generic')}>{null}</Banner>;
 }
 
@@ -75,9 +78,7 @@ export function AssignmentFields({ companyId, draft, onChange, problem, asOf, on
 /** What a backdated date disturbs, as the modules answered (GHR-04): the periods to be recalculated (a locked one becomes an adjustment in the next open payroll), the notes and the open items of a transfer. */
 export function ImpactPanel({ impact }: { impact: ImpactReport }) {
   const { t, server } = useText();
-  const { locale, timeZone, numbers } = useLocaleSettings();
-  const lang = locale === 'ur' ? 'ur' : 'en';
-  const day = (d: string) => formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers);
+  const day = useDay();
   const notes = impact.answers.flatMap((a) => a.notes.map((n) => ({ module: a.module, note: n })));
   return (
     <section className="erp-stack" aria-label={t('chg.impact.title')}>
