@@ -12,8 +12,8 @@ internal sealed record Trip(string Name, DateOnly AskedOn, DateOnly First, DateO
 /// </summary>
 internal sealed record CardLine(decimal Amount, bool CompanyPays, DateOnly StatementOn, DateOnly? UndoneOn = null);
 
-/// <summary>What a person brings along from the first company: since when the service counts, the leave of each type with its last day, the installments still to come, and the loan's type.</summary>
-internal sealed record Brought(DateOnly ServiceFrom, IReadOnlyList<(string Type, decimal Days, DateOnly? Expires)> Leave, IReadOnlyList<Installment> Installments);
+/// <summary>What a person brings along from the first company: since when the service counts, the leave of each type with its last day, the installments still to come, and the balance of the provident fund (S1.83f).</summary>
+internal sealed record Brought(DateOnly ServiceFrom, IReadOnlyList<(string Type, decimal Days, DateOnly? Expires)> Leave, IReadOnlyList<Installment> Installments, decimal Fund);
 
 /// <summary>The stories of the second part (slice S1.83c, R-2370 to R-2377): trips and cards, pay in another currency, and the move to the second company. Pure data, all numbers TEST ONLY.</summary>
 internal sealed partial class YearScript
@@ -63,8 +63,9 @@ internal sealed partial class YearScript
                 new Claim(Day(2032, 5, 11), 2_640m, true) { Card = new CardLine(2_640m, true, Day(2032, 6, 14)) }, // paid with May's salary on 6 June: the statement changes nothing
             ],
         };
-        yield return new Story(Mover, "Moves to the second company on 1 March with service, leave and an open loan", Day(2028, 6, 1), [Since(Day(2028, 6, 1), 68_000m)])
+        yield return new Story(Mover, "Moves to the second company on 1 March with service, leave, the provident fund and an open loan", Day(2028, 6, 1), [Since(Day(2028, 6, 1), 68_000m)])
         {
+            Contributes = true,
             Loan = new Borrowing("flat", 36_000m, 12, Day(2031, 11, 18), Day(2031, 12, 1)),
             Leaves = new Leaving(Day(2032, 2, 20), MoveOn.AddDays(-1)) { ToSecondCompany = true },
         };
@@ -82,10 +83,11 @@ internal sealed partial class YearScript
         return new YearScript(first.Seed, first.Months.Count,
         [
             new Story("COLLEAGUE", "In the second company all year, same pay", Day(2030, 4, 1), [Since(Day(2030, 4, 1), 47_000m)]) { Contributes = true },
-            new Story(Mover, "Comes from the first company on 1 March with service, leave and the rest of a loan", on, [Since(on, 72_500m)])
+            new Story(Mover, "Comes from the first company on 1 March with service, leave, the provident fund and the rest of a loan", on, [Since(on, 72_500m)])
             {
                 Before = new EarlierEmployer(income, tax),
-                From = new Brought(mover.Joined, book.LeaveTaken(Mover), [.. book.StillToCome(Mover)]),
+                From = new Brought(mover.Joined, book.LeaveTaken(Mover), [.. book.StillToCome(Mover)], book.FundTaken(Mover)),
+                Contributes = mover.Contributes,
                 Loan = mover.Loan is null ? null : new Borrowing("brought", book.StillToCome(Mover).Sum(i => i.Principal), book.StillToCome(Mover).Count, on, on),
             },
         ])

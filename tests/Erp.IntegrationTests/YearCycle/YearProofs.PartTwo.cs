@@ -94,6 +94,9 @@ internal static partial class YearProofs
         new("11", "a card purchase booked with another amount", "the company", August, "tie-out, card purchases the company pays", y => Booked(y, "hrm.expense_claim.company_paid", Offsets.Card, August)),
         new("11", "a loan that leaves the first company with another amount than its ledger says", "the company", March, "tie-out, loan moved to the second company", y => Booked(y, "hrm.loan.transfer", Offsets.LoanOut, March)),
         new("11", "a loan that arrives with another amount than its ledger says", "the company" + MonthCheck.Second, March, "tie-out, loan that came from the first company", y => Booked(y, "hrm.loan.transfer", Offsets.LoanIn, March)),
+        new("6", "a fund balance that arrives a rupee short in the second company", "TRANSFER" + MonthCheck.Second, March, "fund account", y => FundMoved(y, "transfer_in")),
+        new("11", "a fund balance that leaves with another amount than the journal says", "the company", March, "tie-out, fund moved to the second company", y => FundMoved(y, "transfer_out")),
+        new("11", "a fund balance that arrives with another amount than its ledger says", "the company" + MonthCheck.Second, March, "tie-out, fund that came from the first company", y => Booked(y, "hrm.provident_fund.transfer", Offsets.FundIn, March)),
         new("11", "a tax certificate that shows less tax than the payslips", "the company", June, "tie-out, tax certificates of the year: tax",
             y => [("update hrm.statutory_returns set figures = jsonb_set(figures, '{taxDeducted}', '\"1.0000\"') where employment_id = $1 and tax_year = 2031", [Id(y, "RAISE")])]),
     ];
@@ -103,6 +106,9 @@ internal static partial class YearProofs
 
     private static IEnumerable<(string, object[])> Moved(YearCompany y, string kind) =>
         [("update hrm.loan_transactions t set amount = t.amount - 1 from hrm.loans l where l.id = t.loan_id and l.employment_id = $1 and t.kind = $2", [Id(y, "TRANSFER"), kind])];
+
+    private static IEnumerable<(string, object[])> FundMoved(YearCompany y, string kind) =>
+        [("update hrm.provident_fund_ledger l set amount = l.amount - 1 from hrm.provident_fund_accounts a where a.id = l.account_id and a.employment_id = $1 and l.kind = $2", [Id(y, "TRANSFER"), kind])];
 
     private static IEnumerable<(string, object[])> Booked(YearCompany y, string source, string key, DateOnly month) => [(OneMore, [key, source, month, YearScript.MonthEnd(month), y.Company])];
 

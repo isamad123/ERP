@@ -61,6 +61,8 @@ internal static class YearTieOut
             new("loans paid out", [(Ledger, Taken(advance: false)), (Journal, Entry("hrm.loan.disbursed", "disbursement"))]),
             new("loan moved to the second company", [(Ledger, -f.LoanEntries.Where(e => In(e.On) && e.Kind == Offsets.LoanOut).Sum(e => e.Amount)), (Journal, Entry("hrm.loan.transfer", Offsets.LoanOut))]),
             new("loan that came from the first company", [(Ledger, f.LoanEntries.Where(e => In(e.On) && e.Kind == Offsets.LoanIn).Sum(e => e.Amount)), (Journal, Entry("hrm.loan.transfer", Offsets.LoanIn))]),
+            new("fund moved to the second company", [(Ledger, -f.Fund.Where(e => In(e.On) && e.Kind == "transfer_out").Sum(e => e.Amount)), (Journal, Entry("hrm.provident_fund.transfer", Offsets.FundOut))]),
+            new("fund that came from the first company", [(Ledger, f.Fund.Where(e => In(e.On) && e.Kind == "transfer_in").Sum(e => e.Amount)), (Journal, Entry("hrm.provident_fund.transfer", Offsets.FundIn))]),
             new("set aside for gratuity", [(Ledger, f.Accruals.Where(a => a.Kind == "gratuity" && a.Month == month).Sum(a => a.Movement)), (Journal, Entry("hrm.liability_accrual", "gratuity"))]),
             new("set aside for leave", [(Ledger, f.Accruals.Where(a => a.Kind == "leave_encashment" && a.Month == month).Sum(a => a.Movement)), (Journal, Entry("hrm.liability_accrual", "leave_encashment"))]),
             new("claims approved", [(Ledger, f.PartTwo.Claims.Where(k => k.Month == month).Sum(k => k.Approved)), (Journal, facts.Where(x => x.Source == "hrm.expense_claim.approved").Sum(x => x.Amount))]),

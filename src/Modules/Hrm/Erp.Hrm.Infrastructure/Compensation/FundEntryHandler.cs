@@ -14,10 +14,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Compensation;
 
-/// <summary>The profit shares of a scheme's accounts on a date (pure rule over the balances); shared by the request (narrowed by the asker's data scope) and the approval (every account).</summary>
+/// <summary>An account that had money on the day of an allocation and is closed now, so it gets no profit (R-2650): who, and on what balance.</summary>
+internal sealed record FundLeftOut(Guid AccountId, Guid EmploymentId, string EmployeeNo, string Name, string? NameLocal, decimal Balance, string CurrencyCode);
+
+/// <summary>
+/// The profit shares of a scheme's accounts on a date (pure rule over the balances); shared by the request (narrowed by the asker's data scope) and the approval (every account). An account closed since, because its
+/// person moved to another company or was paid out, takes no entry any more: it is left out and named, and never stops the profit of the others (R-2650).
+/// </summary>
 internal static class FundProfit
 {
-    public static async Task<((IReadOnlyList<FundProfitShare> Shares, string? Problem) Result, int Accounts)> SharesAsync(
+    public static async Task<((IReadOnlyList<FundProfitShare> Shares, string? Problem) Result, int Accounts, IReadOnlyList<FundLeftOut> LeftOut)> SharesAsync(
         HrmDbContext db, Guid company, string scheme, decimal rate, DateOnly date, Func<IQueryable<ProvidentFundAccount>, Task<IQueryable<ProvidentFundAccount>>>? narrow, CancellationToken ct)
     {
         var query = db.Set<ProvidentFundAccount>().AsNoTracking().Where(a => a.CompanyId == company && a.SchemeCode == scheme && a.OpenedOn <= date && (a.ClosedOn == null || a.ClosedOn >= date));
@@ -30,7 +36,15 @@ internal static class FundProfit
         var ids = accounts.Select(a => a.Id).ToList();
         var sums = await db.Set<ProvidentFundLedger>().AsNoTracking().Where(t => ids.Contains(t.AccountId) && t.EntryDate <= date).GroupBy(t => t.AccountId)
             .Select(g => new { Id = g.Key, Sum = g.Sum(t => t.Amount) }).ToDictionaryAsync(x => x.Id, x => x.Sum, ct).ConfigureAwait(false);
-        return (FundRules.Allocate(rate, accounts.Select(a => new FundBalanceView(a.Id, a.EmploymentId, sums.GetValueOrDefault(a.Id)))), accounts.Count);
+        var open = accounts.Where(a => a.Status == "active").ToList();
+        var closed = accounts.Where(a => a.Status != "active" && sums.GetValueOrDefault(a.Id) > 0m).ToDictionary(a => a.EmploymentId);
+        var people = closed.Count == 0 ? [] : await (from e in db.Set<Employment>().AsNoTracking()
+                                                     join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
+                                                     where closed.Keys.Contains(e.Id)
+                                                     orderby e.EmployeeNo
+                                                     select new { e.Id, e.EmployeeNo, Person = p }).ToListAsync(ct).ConfigureAwait(false);
+        return (FundRules.Allocate(rate, open.Select(a => new FundBalanceView(a.Id, a.EmploymentId, sums.GetValueOrDefault(a.Id)))), open.Count,
+            [.. people.Select(p => new FundLeftOut(closed[p.Id].Id, p.Id, p.EmployeeNo, People.PersonService.DisplayName(p.Person), p.Person.NameLocal, sums[closed[p.Id].Id], closed[p.Id].CurrencyCode.Trim()))]);
     }
 }
 
@@ -167,7 +181,7 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
             return hidden;
         }
 
-        var ((shares, problem), _) = await FundProfit.SharesAsync(db, plan.CompanyId, plan.Scheme, plan.Rate.Value, plan.Date, null, ct).ConfigureAwait(false);
+        var ((shares, problem), _, _) = await FundProfit.SharesAsync(db, plan.CompanyId, plan.Scheme, plan.Rate.Value, plan.Date, null, ct).ConfigureAwait(false);
         if (problem is not null)
         {
             return new HeldChangeProblem(problem);
@@ -237,6 +251,15 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
         };
         if (plan.Scheme is not null) { details.Add(new("hrm.fund.entry.detail.scheme", "text", Text: plan.Scheme)); }
         if (plan.Rate is { } rate) { details.Add(new("hrm.fund.entry.detail.rate", "text", Text: rate.ToString("0.####", CultureInfo.InvariantCulture) + "%")); }
+        if (plan is { Mode: "profit", Scheme: { } scheme, Rate: { } percent })
+        {
+            var (_, _, leftOut) = await FundProfit.SharesAsync(db, plan.CompanyId, scheme, percent, plan.Date, null, cancellationToken).ConfigureAwait(false);
+            if (leftOut.Count > 0)
+            {
+                details.Add(new("hrm.fund.entry.detail.left_out", "items", Items: [.. leftOut.Select(x => $"{x.EmployeeNo} {x.Name}: {x.Balance.ToString("0.####", CultureInfo.InvariantCulture)} {x.CurrencyCode}")]));
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(plan.Reason)) { details.Add(new("hrm.fund.entry.detail.reason", "text", Text: plan.Reason)); }
         return new HeldChangeDescription(subject, details);
     }

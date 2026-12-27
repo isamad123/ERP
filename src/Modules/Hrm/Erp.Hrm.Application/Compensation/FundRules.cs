@@ -27,6 +27,8 @@ public static class FundRules
     public const string KindProfit = "profit";
     public const string KindWithdrawal = "withdrawal";
     public const string KindAdjustment = "adjustment";
+    public const string KindTransferOut = "transfer_out";
+    public const string KindTransferIn = "transfer_in";
 
     public const string RateInvalid = "errors.hrm.fund.rate_invalid";
     public const string AmountInvalid = "errors.hrm.fund.amount_invalid";
@@ -34,13 +36,13 @@ public static class FundRules
     public const string NotActive = "errors.hrm.fund.account_not_active";
 
     /// <summary>The kinds an account can hold, in the order a statement lists them.</summary>
-    public static IReadOnlyList<string> Kinds { get; } = [KindEmployee, KindEmployer, KindProfit, "loan", "loan_repayment", KindWithdrawal, "payout", KindAdjustment, "transfer_out", "transfer_in"];
+    public static IReadOnlyList<string> Kinds { get; } = [KindEmployee, KindEmployer, KindProfit, "loan", "loan_repayment", KindWithdrawal, "payout", KindAdjustment, KindTransferOut, KindTransferIn];
 
     /// <summary>The sign a kind's amount must have: 1 adds, -1 takes away, 0 either (an adjustment).</summary>
     public static int SignOf(string kind) => kind switch
     {
-        KindEmployee or KindEmployer or KindProfit or "transfer_in" or "loan_repayment" => 1,
-        KindWithdrawal or "payout" or "transfer_out" or "loan" => -1,
+        KindEmployee or KindEmployer or KindProfit or KindTransferIn or "loan_repayment" => 1,
+        KindWithdrawal or "payout" or KindTransferOut or "loan" => -1,
         _ => 0,
     };
 
