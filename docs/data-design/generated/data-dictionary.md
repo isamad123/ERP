@@ -11806,7 +11806,6 @@ Indexes:
 - `ix_timesheet_entries_company_id_work_date` CREATE INDEX ix_timesheet_entries_company_id_work_date ON hrm.timesheet_entries USING btree (company_id, work_date)
 - `ix_timesheet_entries_employment_id_work_date` CREATE INDEX ix_timesheet_entries_employment_id_work_date ON hrm.timesheet_entries USING btree (employment_id, work_date)
 - `ix_timesheet_entries_project_id_work_date` CREATE INDEX ix_timesheet_entries_project_id_work_date ON hrm.timesheet_entries USING btree (project_id, work_date)
-- `ix_timesheet_entries_task_id` CREATE INDEX ix_timesheet_entries_task_id ON hrm.timesheet_entries USING btree (task_id)
 
 Triggers:
 
@@ -11841,7 +11840,6 @@ Indexes:
 - `ix_timesheet_project_members_company_id` CREATE INDEX ix_timesheet_project_members_company_id ON hrm.timesheet_project_members USING btree (company_id)
 - `ix_timesheet_project_members_company_id_employment_id` CREATE INDEX ix_timesheet_project_members_company_id_employment_id ON hrm.timesheet_project_members USING btree (company_id, employment_id)
 - `ix_timesheet_project_members_company_id_project_id` CREATE INDEX ix_timesheet_project_members_company_id_project_id ON hrm.timesheet_project_members USING btree (company_id, project_id)
-- `ix_timesheet_project_members_employment_id` CREATE INDEX ix_timesheet_project_members_employment_id ON hrm.timesheet_project_members USING btree (employment_id)
 
 ### hrm.timesheet_project_tasks
 
@@ -11972,8 +11970,6 @@ Indexes:
 - `ix_timesheets_company_id_previous_id` CREATE INDEX ix_timesheets_company_id_previous_id ON hrm.timesheets USING btree (company_id, previous_id)
 - `ix_timesheets_company_id_week_start_status` CREATE INDEX ix_timesheets_company_id_week_start_status ON hrm.timesheets USING btree (company_id, week_start, status)
 - `ix_timesheets_company_id_workflow_instance_id` CREATE INDEX ix_timesheets_company_id_workflow_instance_id ON hrm.timesheets USING btree (company_id, workflow_instance_id)
-- `ix_timesheets_previous_id` CREATE INDEX ix_timesheets_previous_id ON hrm.timesheets USING btree (previous_id)
-- `ix_timesheets_workflow_instance_id` CREATE INDEX ix_timesheets_workflow_instance_id ON hrm.timesheets USING btree (workflow_instance_id)
 
 Triggers:
 
