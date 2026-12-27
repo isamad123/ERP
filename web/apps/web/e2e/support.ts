@@ -75,6 +75,9 @@ export const server = {
   locationSeed: () => call<{ company: string; employeeNo: string; site: string }>('POST', '/location/seed', {}),
   /** S1.72e: every named person becomes an employee of the customer's company; the opener (who may set up case types) makes a disciplinary kind and a complaint the public report page offers. */
   casesSeed: (opener: string, usernames: string[]) => call<{ numbers: Record<string, string>; discipline: string; complaint: string }>('POST', '/cases/seed', { opener, usernames }),
+  /** S1.89b: the named person as a current employee, and a leaver (400 days ago) with a contact row; `contacts` counts the rows a person still has. */
+  privacySeed: (username: string) => call<{ name: string; number: string; leaver: string; leaverId: string }>('POST', '/privacy/seed', { username }),
+  contacts: async (person: string) => (await call<{ count: number }>('GET', `/privacy/contacts?person=${person}`)).count,
   payrollSeed: (foreign = false, kind?: 'early_salary') => call<{ company: string; group: string; period: string; run: string }>('POST', `/payroll/seed?foreign=${foreign}${kind ? `&kind=${kind}` : ''}`, {}),
   /** S1.86: a monthly pay group with this month's open period and one employee in it, without a salary; `worker` runs what the screens queued (the host runs no worker). */
   salarySeed: () => call<{ employment: string; name: string; group: string; start: string; today: string }>('POST', '/salary/seed', {}),

@@ -29,7 +29,7 @@ An HR and payroll system for companies in Pakistan, in English and Urdu, on the 
 
 What a customer will notice first (the full list is `release-1-missing.md`):
 - **Somebody hired, or put into a pay group, after a month was locked is not paid for that month by itself** (R-2421). Payroll names the person and the month in every run, and HR pays it with a one-time input. Paying it automatically waits for the payroll and tax professional (S1.88).
-- No web screens yet for company assets and privacy requests (being built, S1.89), nor for the security overview and alerts. A report schedule can be seen on a page but not made there.
+- No web screens yet for booking desks or lockers and for uniforms and consumables, nor for the security overview and alerts. A report schedule can be seen on a page but not made there.
 - No page shows payroll and finance each month whether the totals agree (payslips, bank file, journal, loans, tax). The product owner left it out of Release 1 for now (R-2641); the payroll reports, the bank file and the journal file hold the figures to compare.
 - No iPhone app, no Arabic, no SMS, no direct link to banks or tax offices.
 - **Left for a later release by the product owner** (R-2305): asking to swap a shift, street addresses for positions, an assistant in the phone app and written summaries by it, a check that the phone app is the genuine one, sign-in through the company's identity provider, WhatsApp.
@@ -41,7 +41,7 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-27
-The missing web pages for company assets and privacy requests (S1.89); project timesheets (S1.90); the last parts on access rules and shown amounts (S1.93, S1.94); the load test on the final code. The outside security test has not been ordered yet.
+Project timesheets (S1.90); the last parts on access rules and shown amounts (S1.93, S1.94); the load test on the final code. The outside security test has not been ordered yet.
 
 ## Changes to what the shipped roles see (S1.84a)
 Files attached to a record now follow the same field rules as the record. Four roles that hide or mask personal details no longer open such files, and a few copies of the same details are closed too.

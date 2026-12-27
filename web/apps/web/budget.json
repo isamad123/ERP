@@ -152,6 +152,20 @@
       "measuredKb": 209.5,
       "allowanceKb": 270
     },
+    "company-assets": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(assets)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 12.3,
+      "allowanceKb": 14
+    },
+    "privacy-tools": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(privacy)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 15.6,
+      "allowanceKb": 17
+    },
     "module-registry": {
       "match": [
         "^apps/web/src/modules/(all|declare|home-widgets|hrm|kernel|menu-icons|zoned-time)\\.ts$",

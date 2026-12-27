@@ -104,9 +104,9 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         {
         }
 
-        const string Told = "select count(*) from ntf.in_app_items where user_id = $1 and event_code = 'hrm.asset.return_requested' and link = '/people/employees/' || $2::text";
-        Assert.Equal(1L, await _h.ScalarAsync<long>(Told, Ct, org.Approver, employment));
-        Assert.Equal(0L, await _h.ScalarAsync<long>(Told, Ct, user, employment));
+        const string Told = "select count(*) from ntf.in_app_items where user_id = $1 and event_code = 'hrm.asset.return_requested' and link = '/assets/' || $2::text"; // S1.89b, R-2711: the asset's own page
+        Assert.Equal(1L, await _h.ScalarAsync<long>(Told, Ct, org.Approver, asset));
+        Assert.Equal(0L, await _h.ScalarAsync<long>(Told, Ct, user, asset));
     }
 
     [Trait("Requirement", "FR-HRM-AST-02")]
@@ -145,6 +145,94 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1L, await CountAsync("select count(*) from hrm.asset_returns where asset_issue_id = $1", issue));
         var history = await _h.GetAsync(hr, $"{Base}/{asset}", Ct);
         Assert.Equal(1, history.Json.GetProperty("history").GetArrayLength());
+        Assert.Equal("scratched", history.Json.GetProperty("history")[0].GetProperty("returnNote").GetString()); // S1.89b
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-01")]
+    [Fact]
+    public async Task S189b_FR_HRM_AST_01_the_register_says_who_has_each_asset_and_finds_those_that_wait_for_somebody()
+    {
+        var (org, hr, employment, user, type) = await RigAsync();
+        async Task<Guid> OutAsync(string tag, DateOnly? due = null)
+        {
+            var id = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag, condition = "good" });
+            return await MadeAsync(hr, $"/{id}/issue", new { employmentId = employment, expectedReturnOn = due });
+        }
+
+        async Task<string> FoundAsync(string waiting)
+        {
+            var page = await _h.GetAsync(hr, $"{Base}?companyId={org.Company}&waiting={waiting}", Ct);
+            Assert.Equal(HttpStatusCode.OK, page.Status);
+            Assert.Equal(page.Json.GetProperty("assets").GetArrayLength(), page.Json.GetProperty("total").GetInt32());
+            return string.Join(',', page.Json.GetProperty("assets").EnumerateArray().Select(a => a.GetProperty("tag").GetString()));
+        }
+
+        await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "W-1-STOCK", condition = "good" });
+        await OutAsync("W-2-NEW");
+        var confirmed = await OutAsync("W-3-ASKED");
+        var late = await OutAsync("W-4-LATE", DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime).AddDays(5));
+        foreach (var issue in new[] { confirmed, late })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/{issue}/acknowledge", new { }, Ct)).Status);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/{confirmed}/return-request", new { }, Ct)).Status);
+        await _h.ExecAsync("update hrm.asset_issues set issued_on = issued_on - 20, expected_return_on = issued_on - 10 where id = $1", Ct, late);
+
+        Assert.Equal("W-2-NEW", await FoundAsync("unconfirmed"));
+        Assert.Equal("W-3-ASKED", await FoundAsync("return_asked"));
+        Assert.Equal("W-4-LATE", await FoundAsync("overdue"));
+        Assert.Equal("", await FoundAsync("nonsense"));
+
+        // Who has it: the employee number and dates of the open issue, no name; what is in stock has nobody.
+        var all = await _h.GetAsync(hr, $"{Base}?companyId={org.Company}", Ct);
+        Assert.Equal(4, all.Json.GetProperty("total").GetInt32());
+        var holders = all.Json.GetProperty("holders").EnumerateArray().ToList();
+        Assert.Equal(3, holders.Count);
+        var number = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, employment);
+        Assert.All(holders, h => Assert.Equal(number, h.GetProperty("employeeNo").GetString()));
+        Assert.All(holders, h => Assert.False(h.TryGetProperty("name", out _)));
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, $"{Base}?companyId={org.Company}&waiting=overdue", Ct)).Status); // the holder never reads the register
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-01")]
+    [Fact]
+    public async Task S189b_R2602_FR_KRN_IAM_12_who_has_an_asset_what_waits_and_the_note_of_a_return_are_not_shown_to_somebody_whose_right_is_for_another_company()
+    {
+        var (org, hr, employment, user, type) = await RigAsync();
+        var back = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "E-1-BACK", condition = "good" });
+        var first = await MadeAsync(hr, $"/{back}/issue", new { employmentId = employment });
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/issues/{first}/return", new { condition = "fair", note = "TEST scratched lid" }, Ct)).Status);
+        var outside = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "E-2-OUT", condition = "good" });
+        var second = await MadeAsync(hr, $"/{outside}/issue", new { employmentId = employment }); // waits for all three: not confirmed, asked back, late
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(user, $"{Base}/my/{second}/return-request", new { }, Ct)).Status);
+        await _h.ExecAsync("update hrm.asset_issues set issued_on = issued_on - 20, expected_return_on = issued_on - 10 where id = $1", Ct, second);
+        var number = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, employment);
+
+        // Every right of the register, for a company of their own only; there it works.
+        var elsewhere = await _h.UserAsync(Ct);
+        var theirs = await _h.CompanyAsync(Ct);
+        await _h.GiveAsync(elsewhere, theirs, Ct, "hrm.assets.manage", "hrm.assets.issue", "hrm.assets.read_value");
+        var kind = await MadeAsync(elsewhere, "/types", new { companyId = theirs, code = "laptop", name = new { en = "Laptop", ur = "Laptop" }, kind = "asset", requiresAck = true });
+        await MadeAsync(elsewhere, "", new { companyId = theirs, assetTypeId = kind, tag = "THEIRS-1", condition = "good" });
+        Assert.Equal(1, (await _h.GetAsync(elsewhere, $"{Base}?companyId={theirs}", Ct)).Json.GetProperty("total").GetInt32());
+
+        foreach (var query in new[] { "", "&waiting=unconfirmed", "&waiting=return_asked", "&waiting=overdue" })
+        {
+            var own = await _h.GetAsync(hr, $"{Base}?companyId={org.Company}{query}", Ct);
+            Assert.Equal("E-2-OUT", own.Json.GetProperty("assets").EnumerateArray().Last().GetProperty("tag").GetString()); // the company's own HR sees it
+            Assert.Single(own.Json.GetProperty("holders").EnumerateArray());
+
+            var answer = await _h.GetAsync(elsewhere, $"{Base}?companyId={org.Company}{query}", Ct);
+            Assert.Equal(0, answer.Json.GetProperty("total").GetInt32());
+            Assert.False(answer.Json.TryGetProperty("holders", out var holders) && holders.GetArrayLength() > 0, answer.Body);
+            foreach (var secret in new[] { number, employment.ToString(), "E-2-OUT", "E-1-BACK" }) Assert.DoesNotContain(secret, answer.Body, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Contains("TEST scratched lid", (await _h.GetAsync(hr, $"{Base}/{back}", Ct)).Body, StringComparison.Ordinal);
+        var one = await _h.GetAsync(elsewhere, $"{Base}/{back}", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, one.Status);
+        Assert.DoesNotContain("scratched", one.Body, StringComparison.Ordinal);
     }
 
     private static List<string> AmountLikeValues(System.Text.Json.JsonElement element)

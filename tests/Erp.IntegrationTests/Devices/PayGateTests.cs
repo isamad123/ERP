@@ -67,6 +67,10 @@ public sealed class PayGateTests
             "/api/hrm/leave-requests/{id:guid}/coverage", "/api/hrm/leave-requests/{id:guid}/details", "/api/hrm/me/leave/requests",
             "/api/hrm/me/leave/summary", "/api/hrm/my/leave-balances",
         ],
+        ["The person's own requests for a copy of their data: number, dates, state and two file ids. The files hold pay and ask the gate where they are opened (PrivacyCopyOwner, S1.89b)."] =
+        [
+            "/api/hrm/me/data-export",
+        ],
         ["The person's record: names, contacts, job, documents by title. The bank accounts are masked here (the reveal asks its own gate), the payslip password is only \"set or not\"."] =
         [
             "/api/hrm/directory", "/api/hrm/document-types", "/api/hrm/documents",

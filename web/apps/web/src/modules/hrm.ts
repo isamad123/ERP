@@ -89,6 +89,14 @@ registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', 
 const AnnouncementsScreen = lazy(() => import('./hrm/announcements'));
 const PollsScreen = lazy(() => import('./hrm/polls'));
 const SurveysScreen = lazy(() => import('./hrm/surveys'));
+// S1.89b (FR-HRM-AST-01, -06; FR-ADM-SEC-06, FR-HRM-PRV-04, FR-HRM-EMP-19): the asset register, one's own company things, the privacy requests with their approval card, and the copy of one's own data.
+const AssetsScreen = lazy(() => import('./hrm/assets'));
+const MyAssetsScreen = lazy(() => import('./hrm/assets-mine'));
+const PrivacyScreen = lazy(() => import('./hrm/privacy'));
+const MyDataScreen = lazy(() => import('./hrm/privacy-mine'));
+const PrivacyApprovalCard = lazy(() => import('./hrm/privacy-approval-card'));
+registerApprovalCard('hrm.privacy_request', PrivacyApprovalCard);
+registerApprovalCard('hrm.erasure_approval', PrivacyApprovalCard);
 const DirectoryScreen = lazy(() => import('./hrm/directory'));
 const HelpdeskScreen = lazy(() => import('./hrm/helpdesk'));
 const HelpdeskQueueScreen = lazy(() => import('./hrm/helpdesk-queue'));
@@ -421,6 +429,10 @@ export const hrmComponents: ScreenComponents = {
   surveys: SurveysScreen,
   'survey-page': SurveysScreen,
   directory: DirectoryScreen,
+  assets: AssetsScreen,
+  'my-assets': MyAssetsScreen,
+  privacy: PrivacyScreen,
+  'my-data': MyDataScreen,
   helpdesk: HelpdeskScreen,
   'helpdesk-queue': HelpdeskQueueScreen,
   'helpdesk-ticket': HelpdeskTicketScreen,
