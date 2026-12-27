@@ -78,7 +78,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 ## F. Outside security tester
 | # | What | When | Done when | Behind it |
 | --- | --- | --- | --- | --- |
-| F1 | Penetration test, from the brief the product owner holds, of the web, the phone app, the public pages (careers, anonymous reports, ID card check) and the installed servers, by an independent firm. The brief must name that the servers can open the whole key store (R-590). | R | Report received; every high and medium finding fixed or ruled on | 1.0: 8; R-203, R-590, MSEC-16, ROA-04 |
+| F1 | Penetration test, from the brief the product owner holds, of the web, the phone app, the public pages (careers, anonymous reports, ID card check) and the installed servers, by an independent firm. The brief must name R-590. | R | Report received; every high and medium finding fixed or ruled on | 1.0: 8; R-203, R-590, MSEC-16, ROA-04 |
 
 ## G. Hosting and operations
 | # | What | When | Done when | Behind it |
