@@ -284,6 +284,29 @@ describe('S1.99 FR-KRN-DOC-01 the versions of a file', () => {
     expect(wrote().map((c) => (c.body as { rowVersion: number }).rowVersion).at(-1)).toBe(5);
   });
 
+  it('a hand-in whose answer was lost is told as not known, and the page behind reads again', async () => {
+    let status = 'rejected';
+    serve((_, url) => {
+      if (url.includes('document-types')) return json({ items: [] });
+      if (url.includes('/api/doc/attachments')) return json([v(3), v(2)]);
+      return json({ items: [paper({ status })], total: 1 });
+    });
+    const plain = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (!url.endsWith('/submit')) return plain(url, init);
+      status = 'submitted'; // it was done; only the answer is gone
+      return Promise.reject(new TypeError('cut'));
+    }));
+    show(<MyDocumentsScreen />, shell(['hrm.employee_documents.read', 'hrm.employee_documents.update']));
+    await userEvent.click(await screen.findByRole('button', { name: /Hand in a new file/ }));
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Hand in' }) as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hand in' }));
+    expect(await within(dialog).findByText(/not known whether the paper was handed in/)).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Hand in a new file/ })).toBeNull());
+  });
+
   it('of a paper that was handed in, the versions are only read; a refusal is said in words', async () => {
     serve((_, url) => (url.includes('/versions') ? json([v(2), v(1)]) : url.includes('document-types') ? json({ items: [] }) : url.includes('/content') ? problem('errors.http.403', 403) : json({ items: [paper({ status: 'submitted' })], total: 1 })));
     show(<MyDocumentsScreen />, shell(['hrm.employee_documents.read', 'hrm.employee_documents.update']));

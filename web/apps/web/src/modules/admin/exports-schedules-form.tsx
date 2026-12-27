@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, Dialog, RadioGroupField, SelectField, Skeleton, TextField, useToast, type Option } from '@erp/ui';
 import { useLabel } from '@erp/engine';
-import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { useLocaleSettings, useText, webMessages, type MessageKey } from '@erp/i18n';
 import { ApiProblem, CANCELLED, unclear } from '../../api/client';
 import { fileExchangesApi, type ExportSourceColumn } from '../../api/connectors-files';
 import { schedulesApi, type ReportSchedule, type ScheduleWrite } from '../../api/exports-admin';
@@ -29,6 +29,8 @@ const KEEPING = ['id', 'row_version', 'created_by', 'updated_by', 'is_deleted', 
 /** Where the headings of the standard reports stand; a report of another kind has no headings to offer and is left out. */
 const HEADINGS: [string, string][] = [['hrm.rpt_hr_', 'hrRep.col.'], ['hrm.rpt_att_', 'arep.col.'], ['hrm.rpt_leave_', 'lrep.col.'], ['hrm.rpt_rec_', 'rrp.col.'], ['hrm.rpt_tfa_', 'tf.reports.col.'], ['hrm.rpt_mob_', 'mobRep.col.']];
 const headingOf = (source: string) => HEADINGS.find(([prefix]) => source.startsWith(prefix))?.[1];
+/** Asked before the text is: a text that does not exist would end the page. */
+const hasText = (key: string): key is MessageKey => Object.hasOwn(webMessages('en'), key);
 
 export default function ScheduleForm({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t } = useText();
@@ -46,6 +48,11 @@ export default function ScheduleForm({ id, onClose }: { id: string | null; onClo
 
 /** What a person can change here; a run of the schedule changes its version and none of this. */
 const written = (s: ReportSchedule) => JSON.stringify([s.name, s.source, s.format, s.companyId, s.definition, s.recipients.map((r) => r.userId).sort(), s.frequency, s.runTime, s.timeZone, s.weekday, s.monthDay]);
+/** Whether what stands there is what this form sent: after a lost answer it was done then, and is not sent again. */
+const isWhatWasSent = (s: ReportSchedule, b: ScheduleWrite) => [
+  [s.name, b.name], [s.source, b.source], [s.format, b.format], [s.companyId, b.companyId], [s.frequency, b.frequency], [s.runTime, b.runTime], [s.timeZone, b.timeZone], [s.weekday ?? null, b.weekday], [s.monthDay ?? null, b.monthDay],
+  [s.definition?.columns?.join(), b.columns.join()], [s.recipients.map((x) => x.userId).sort().join(), [...b.recipients].sort().join()],
+].every(([stands, wanted]) => stands === wanted);
 
 function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose: () => void }) {
   const { t, server } = useText();
@@ -66,6 +73,7 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
   });
   const [people, setPeople] = useState<Option[]>(() => (schedule?.recipients ?? []).map((r) => ({ id: r.userId, label: r.name ?? t('sched.form.unknownPerson') })));
   const [failure, setFailure] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState(false); // the last answer was lost
   const [busy, setBusy] = useState(false);
   const set = (change: Partial<typeof v>) => setV((old) => ({ ...old, ...change }));
   const mayRun = can('itg.exports.run');
@@ -84,16 +92,18 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
   });
   const options = offer.map((o) => (offer.some((x) => x.id !== o.id && x.label === o.label) ? { ...o, label: `${o.label} ${o.id}` } : o)).sort((a, b) => a.report - b.report || a.label.localeCompare(b.label, locale));
   const limited = sources.data?.find((s) => s.code === v.source)?.limitedToCompany ?? false;
-  const offered = (columns.data ?? []).filter((c) => !KEEPING.includes(c.key));
+  // A standard report also answers what it links its rows with (the number of a company or of an employment): that has no heading, on its own page neither.
+  const family = headingOf(v.source);
+  const offered = (columns.data ?? []).filter((c) => !KEEPING.includes(c.key) && (!family || !!c.names || hasText(family + c.field)));
   const free = offered.filter((c) => c.fieldClass === null);
   const held = offered.filter((c) => c.fieldClass !== null);
   const others = columns.data ? v.columns.filter((c) => !free.some((o) => o.field === c)) : []; // in the schedule, and not offered to this person: named, so it can be taken out, never dropped in silence
   const heading = (c: ExportSourceColumn): string => {
     if (c.names) return nameOf(c.names, locale);
-    const family = headingOf(v.source);
-    const key = family ? family + c.field : `fields.${v.source}.${c.key}`;
-    const text = family ? t(key as MessageKey) : label(key);
-    return text === key ? c.field : text;
+    const own = family ? family + c.field : '';
+    if (hasText(own)) return t(own);
+    const key = `fields.${v.source}.${c.key}`;
+    return label(key) === key ? c.field : label(key);
   };
   const dated = entries.find((e) => e.exportType === v.source)?.filters.some((f) => ['from', 'to', 'asOf', 'days'].includes(f)) ?? false;
   const kept = schedule !== null && (Object.keys(saved?.query ?? {}).some((k) => k.toLowerCase() !== 'companyid') || !!saved?.search || !!saved?.sort);
@@ -114,19 +124,24 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
     if (need) return;
     setBusy(true);
     try {
-      if (base === null) await schedulesApi.create(body(null));
-      else {
+      if (base === null) {
+        const wanted = body(null);
+        const made = unsure && (await schedulesApi.list()).some((x) => isWhatWasSent(x, wanted));
+        if (!made) await schedulesApi.create(wanted);
+      } else {
         try { await schedulesApi.change(base.id, body(base.rowVersion)); } catch (e) {
           if (!(e instanceof ApiProblem) || e.status !== 409 || e.key !== 'errors.data.concurrency_conflict') throw e;
           const now = await schedulesApi.one(base.id);
           setBase(now);
-          if (written(now) !== written(base)) { setFailure(t('sched.form.changed', { name: now.name })); return; }
-          await schedulesApi.change(now.id, body(now.rowVersion)); // only a run of the schedule in between
+          const mine = unsure && isWhatWasSent(now, body(null));
+          if (!mine && written(now) !== written(base)) { setFailure(t('sched.form.changed', { name: now.name })); return; }
+          if (!mine) await schedulesApi.change(now.id, body(now.rowVersion)); // only a run of the schedule in between
         }
       }
       toast.success(t('sched.form.saved'));
       onClose();
     } catch (e) {
+      if (!(e instanceof ApiProblem && e.key === CANCELLED)) setUnsure((was) => was || unclear(e));
       setFailure(e instanceof ApiProblem && e.key === CANCELLED ? t(CANCELLED) : unclear(e) ? t('sched.form.unsure') : problemText(e));
     } finally {
       setBusy(false);

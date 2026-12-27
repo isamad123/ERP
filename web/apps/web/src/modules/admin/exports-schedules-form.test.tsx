@@ -118,6 +118,76 @@ describe('S1.99 FR-ADM-OPS-10 a scheduled report is made on a page', () => {
     expect(screen.queryByText('The schedule is saved.')).toBeNull();
   });
 
+  it('offers a report by its headings, although the report also answers columns that have none', async () => {
+    serve();
+    const usual = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      const column = (field: string, key: string) => ({ field, key, fieldClass: null, access: 'visible', names: null });
+      if (url.includes('hrm.rpt_leave_balances') && url.includes('/columns')) return Promise.resolve(json([column('companyId', 'company_id'), column('employmentId', 'employment_id'), column('employeeNo', 'employee_no')]));
+      if (url.endsWith('/exports/sources')) return Promise.resolve(json([{ code: 'hrm.rpt_leave_balances', alwaysHeld: false, limitedToCompany: true, area: 'hrm' }]));
+      if (url.includes('/report-catalogue')) return Promise.resolve(json({ entries: [{ code: 'leave.balances', kind: 'report', exportType: 'hrm.rpt_leave_balances', nameKey: 'reports.leave.balances', filters: ['companyId'] }] }));
+      return usual(url, init);
+    }));
+    open([...MAY, 'hrm.reports.hr.read']);
+    await userEvent.click(await screen.findByRole('button', { name: 'New schedule' }));
+    await userEvent.click(await within(await screen.findByRole('dialog', {}, { timeout: 5000 })).findByRole('button', { name: /Report or list/ }));
+    await userEvent.click(await screen.findByRole('option'));
+    await screen.findByRole('checkbox', { name: 'Employee number' });
+    expect(within(dialog()).queryByRole('checkbox', { name: /companyId|employmentId/ })).toBeNull();
+  });
+
+  it('after a lost answer a second press finds what was made instead of making it twice', async () => {
+    let rows: ReportSchedule[] = [];
+    serve();
+    const usual = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET' && url.endsWith('/scheduled-reports')) return Promise.resolve(json(rows));
+      if (init?.method === 'POST') {
+        const b = JSON.parse(String(init.body)) as Record<string, unknown>;
+        sent.push({ method: 'POST', url, body: b });
+        rows = [schedule({ id: 's9', name: 'Twice', source: 'org.branches', format: 'xlsx', runTime: '07:05', monthDay: 1, definition: { columns: ['code'] } })];
+        return Promise.reject(new TypeError('cut'));
+      }
+      return usual(url, init);
+    }));
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'New schedule' }));
+    await screen.findByRole('dialog', {}, { timeout: 5000 });
+    await userEvent.type(within(dialog()).getByRole('textbox', { name: /^Name/ }), 'Twice');
+    await userEvent.click(await within(dialog()).findByRole('button', { name: /Report or list/ }));
+    await userEvent.click(await screen.findByRole('option'));
+    await userEvent.click(await within(dialog()).findByRole('checkbox', { name: 'Branch code' }));
+    await userEvent.type(within(dialog()).getByRole('combobox', { name: /Add a person/ }), 'Ali');
+    await userEvent.click(await screen.findByRole('option', { name: /Ali Raza/ }));
+    await userEvent.type(within(dialog()).getByRole('textbox', { name: /^Time/ }), '07:05');
+    await userEvent.click(save());
+    expect(await within(dialog()).findByText(/not known whether the schedule was saved/)).toBeTruthy();
+    await userEvent.click(save());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent).toHaveLength(1);
+  });
+
+  it('after a lost answer to a change that was made, a second press is not told that somebody else changed it', async () => {
+    let now = schedule();
+    let first = true;
+    serve(() => now, () => {
+      if (!first) return new Response(JSON.stringify({ title: 'errors.data.concurrency_conflict', status: 409 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } });
+      first = false;
+      now = schedule({ name: 'Mine', rowVersion: 5, definition: { ...schedule().definition, columns: ['secret', 'code'] } }); // as it was sent
+      return Promise.reject(new TypeError('cut'));
+    });
+    open();
+    await change();
+    const name = within(dialog()).getByRole('textbox', { name: /^Name/ });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Mine');
+    await userEvent.click(save());
+    await within(dialog()).findByText(/not known whether the schedule was saved/);
+    await userEvent.click(save());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent).toHaveLength(2);
+  });
+
   it('offers only the companies the right covers', async () => {
     serve();
     const all = shell(MAY);

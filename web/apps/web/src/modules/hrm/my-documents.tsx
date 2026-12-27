@@ -7,7 +7,7 @@ import { parseDate, type CalendarDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, type Status } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, CANCELLED, unclear } from '../../api/client';
 import { VAULT_ACCEPT, vaultApi, vaultFilesApi, type DocumentTypeRow, type VaultEntry } from '../../api/vault';
 import { useShell } from '../../shell/context';
 import { typeName, useRefusal, VAULT_KEY } from './documents-forms';
@@ -121,7 +121,7 @@ function HandInDialog({ entry, onOpenChange }: { entry: VaultEntry; onOpenChange
   const newest = sent ?? files.data?.[0]?.id ?? entry.fileId;
   const waiting = sent === null && files.data?.[0] && files.data[0].id !== entry.fileId ? files.data[0] : null;
   const [uploaded, setUploaded] = useState(false);
-  const [problem, setProblem] = useState<ApiProblem | null>(null);
+  const [problem, setProblem] = useState<unknown>(null);
   const send = useMutation({
     mutationFn: async () => {
       if (!uploaded && file) {
@@ -132,10 +132,12 @@ function HandInDialog({ entry, onOpenChange }: { entry: VaultEntry; onOpenChange
       return vaultApi.submit(entry.id, { rowVersion: entry.rowVersion, ...(issue ? { issueDate: issue.toString() } : {}), ...(expiry ? { expiryDate: expiry.toString() } : {}) });
     },
     onSuccess: async () => { toast.success(t('docs.my.sent')); await queryClient.invalidateQueries({ queryKey: VAULT_KEY }); onOpenChange(false); },
-    onError: (e) => { setProblem(e instanceof ApiProblem ? e : null); setSent(null); void files.refetch(); void queryClient.invalidateQueries({ queryKey: MINE }); }, // the file may have arrived although the answer did not, or the paper changed: what was typed stays
+    onError: (e) => { setProblem(e); setSent(null); void files.refetch(); void queryClient.invalidateQueries({ queryKey: MINE }); }, // the file may have arrived although the answer did not, or the paper changed: what was typed stays
   });
-  const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
-  const general = problem && !Object.keys(problem.fieldErrors).length ? refusal(problem) : null;
+  const fields = problem instanceof ApiProblem ? problem.fieldErrors : {};
+  const field = (name: string) => { const e = fields[name]?.[0]; return e ? server(e) ?? e : null; };
+  const shown = Object.keys(fields).length > 0 && Object.keys(fields).every((name) => ['file', 'issueDate', 'expiryDate'].includes(name)); // said at the field itself
+  const general = !problem || shown ? null : problem instanceof ApiProblem && problem.key === CANCELLED ? t(CANCELLED) : unclear(problem) ? t('docs.my.unsure') : refusal(problem);
   return (
     <Dialog title={entry.fileId ? t('docs.my.replace') : t('docs.my.handIn')} isOpen onOpenChange={(open) => { if (open || !send.isPending) onOpenChange(open); }}
       actions={(close) => (<>

@@ -58,6 +58,27 @@ test.describe('administration', () => {
     noProblems(page);
   });
 
+  test('FR-ADM-OPS-10 every standard report a person may export can be chosen, and each of its columns has a name', async ({ browser }) => {
+    const hr = await person(browser, { permissions: ['itg.report_schedules.manage', 'itg.exports.run'], baselineRole: 'hr_admin', displayName: `Hina Reports ${mark}` });
+    const page = hr.page;
+    await page.goto('/admin/scheduled-reports');
+    await page.getByRole('button', { name: 'New schedule' }).click();
+    const picker = dialog(page).getByRole('button', { name: /Report or list/ });
+    await picker.click();
+    const reports = (await page.getByRole('option').allTextContents()).filter((name) => name.startsWith('Report: '));
+    expect(reports.length).toBeGreaterThan(10);
+    await page.keyboard.press('Escape');
+    for (const name of reports) {
+      await picker.click();
+      await page.getByRole('option', { name, exact: true }).click();
+      const all = dialog(page).getByRole('group', { name: 'Columns' }).getByRole('checkbox');
+      await expect(all.first(), name).toBeVisible();
+      for (const column of await dialog(page).getByRole('group', { name: 'Columns' }).locator('label').allTextContents()) expect(column, name).not.toMatch(/^[a-z]+([A-Z]\w*)*$/);
+    }
+    noProblems(page);
+    await hr.context.close();
+  });
+
   test('FR-ADM-USR-03 an administrator sees for whom a request waits and cancels it with a reason', async ({ browser }) => {
     const asker = await person(browser, { permissions: [], displayName: `Rida Asker ${mark}` });
     const approver = await person(browser, { permissions: [], displayName: `Anwar Approver ${mark}` });
