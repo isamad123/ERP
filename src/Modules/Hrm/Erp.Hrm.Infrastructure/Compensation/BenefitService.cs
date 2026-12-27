@@ -627,8 +627,8 @@ internal sealed class BenefitService(
                 ["covered"] = r.CoveredRelationIds.Select(rid => relations.TryGetValue(rid, out var rel) ? (object)new { id = rid, rel.Relation, rel.Name } : new { id = rid, Relation = (string?)null, Name = (string?)null }).ToList(),
                 ["rowVersion"] = r.RowVersion,
             };
-            if (access[i].Of("employee_premium") != FieldAccessLevel.Hidden) { row["employeePremium"] = r.EmployeePremium; shown++; }
-            if (access[i].Of("employer_premium") != FieldAccessLevel.Hidden) { row["employerPremium"] = r.EmployerPremium; shown++; }
+            if (access[i].Shows("employee_premium")) { row["employeePremium"] = r.EmployeePremium; shown++; }
+            if (access[i].Shows("employer_premium")) { row["employerPremium"] = r.EmployerPremium; shown++; }
             list.Add(row);
         }
 
@@ -673,8 +673,8 @@ internal sealed class BenefitService(
                 ["patient"] = c.PatientRelationId is { } pid && relations.TryGetValue(pid, out var rel) ? rel.Name : null, ["status"] = c.Status, ["rowVersion"] = c.RowVersion,
             };
             if (files is null || (e is not null && files.OfCovered(e).Of("file_ids") >= FieldAccessLevel.ReadOnly)) { row["fileIds"] = c.FileIds; } // that a medical paper exists is itself told only to who may open it (review S1.84 M2)
-            if (access[i].Of("amount_claimed") != FieldAccessLevel.Hidden) { row["amountClaimed"] = c.AmountClaimed; shown++; }
-            if (access[i].Of("amount_approved") != FieldAccessLevel.Hidden) { row["amountApproved"] = c.AmountApproved; shown++; }
+            if (access[i].Shows("amount_claimed")) { row["amountClaimed"] = c.AmountClaimed; shown++; }
+            if (access[i].Shows("amount_approved")) { row["amountApproved"] = c.AmountApproved; shown++; }
             list.Add(row);
         }
 

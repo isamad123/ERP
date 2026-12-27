@@ -74,4 +74,30 @@ describe.each(['en', 'ur'] as const)('the workspaces in %s', (language) => {
     expect(await screen.findByText(t('ws.needs_connection'))).toBeTruthy();
     expect(screen.getByLabelText(t('ws.retry'))).toBeTruthy();
   });
+
+  it('R-2684, R-2693: a request names the amount that waits for the password, asks for it there and shows the amount after; what nobody sees there is said in words', async () => {
+    const step = { taskId: 't1', status: 'pending', title: { en: 'Loan L-1', ur: 'قرض L-1' }, documentType: 'hrm.loan_application', requesterName: 'Amna', actions: ['approve'], reasonRequired: [], leftOut: [] };
+    const label = { en: 'Amount', ur: 'رقم' };
+    const waits = { ...step, fields: [], phoneCheck: { error: 'errors.iam.step_up.required', fields: [label] } };
+    const open = { ...step, fields: [{ label, text: '31236' }], phoneCheck: null, leftOut: [{ en: 'Total net pay', ur: 'کل خالص تنخواہ' }] };
+    const taskDetail = jest.fn().mockResolvedValueOnce(server(waits)).mockResolvedValue(server(open));
+    const prove = jest.fn(async () => ({ kind: 'ok' }));
+    const controller = any({
+      flags: jest.fn(async () => server(flagsOn)), teamToday: jest.fn(async () => server(day)), delegations: jest.fn(), taskDetail, prove,
+      inboxSummary: jest.fn(async () => server({ total: 1, overdue: 0, escalated: 0, delegated: 0, bulkEnabled: false, documentTypes: [], ages: [] })),
+      inbox: jest.fn(async () => server([{ taskId: 't1', title: step.title, requesterName: 'Amna', actingForName: null, dueAt: null, overdue: false, escalationLevel: 0, bulkApproval: false }])),
+    });
+    await wrap(language, <ManagerWorkspace controller={controller} timeZone={() => 'Asia/Karachi'} />);
+    await fireEvent.press(await screen.findByLabelText(t('ws.manager.tab.approvals')));
+    await fireEvent.press(await screen.findByLabelText(t('ws.inbox.open')));
+    expect(await screen.findByText(t('ws.inbox.waits_for_check', { fields: label[language] }))).toBeTruthy();
+    expect(rendered()).not.toContain('31236');
+    await fireEvent.changeText(screen.getByLabelText(t('ws.proof.password')), 'x-test-only');
+    await fireEvent.press(screen.getByLabelText(t('ws.proof.confirm')));
+    expect(await screen.findByText(t('ws.inbox.field', { label: label[language], value: '31236' }))).toBeTruthy();
+    expect(prove).toHaveBeenCalledWith({ password: 'x-test-only' });
+    expect(screen.queryByLabelText(t('ws.proof.password'))).toBeNull();
+    expect(screen.getByText(t('ws.inbox.left_out', { fields: open.leftOut[0]?.[language] ?? '' }))).toBeTruthy();
+    expect(rendered()).not.toMatch(/"ws\.[a-z_.0-9]+"/);
+  });
 });

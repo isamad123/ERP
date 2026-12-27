@@ -429,6 +429,7 @@ public sealed class GeneratorTests
     [Theory]
     [InlineData("  holds_pay: true\n", "  holds_pay: yes please\n", "holds_pay must be true, or be left out")]
     [InlineData("pay all the same.\n  holds_pay: true\n", "pay all the same.\n  holds_pay: true\n  field_class: {total_net: salary}\n", "holds_pay is for a table without a salary-class field")]
+    [InlineData("  holds_pay: true\n  api_actions: [read]\n", "  holds_pay: true\n  api_actions: [read]\n  holds_pay: true\n", "duplicate key")] // R-2685: two branches gave it, and the later one would win in silence
     public void R2683_Validator_stops_on_a_holds_pay_that_says_nothing_or_the_same_twice(string from, string to, string message)
     {
         var root = CopyDesign();

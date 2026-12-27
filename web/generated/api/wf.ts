@@ -49,7 +49,6 @@ export interface WorkflowHistory
     event: string;
     actorId: string | null;
     actingForUserId: string | null;
-    details: unknown;
     createdAt: string;
     createdBy: string;
 }
@@ -81,7 +80,6 @@ export interface WorkflowInstance
     requesterUserId: string;
     startedAt: string;
     completedAt: string | null;
-    context: unknown;
     subjectUserIds: string[];
     status: 'running' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'returned';
     createdAt: string;

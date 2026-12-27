@@ -45,7 +45,8 @@ public sealed partial class WorkflowEngine(
     IEnumerable<IWorkflowOutcomeHandler> handlers,
     Access.SodRuntime? sod = null,
     IFieldAccess? fieldAccess = null,
-    ISensitiveAccessLog? accessLog = null)
+    ISensitiveAccessLog? accessLog = null,
+    IServiceProvider? services = null)
     : IWorkflowService, IWorkflowInbox, IWorkflowMonitor, IWorkflowQueries, IWorkflowSimulator
 {
     public const string TaskNotFound = "errors.workflow.task_not_found";

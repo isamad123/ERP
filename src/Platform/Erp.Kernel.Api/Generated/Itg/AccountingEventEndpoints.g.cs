@@ -11,7 +11,7 @@ using global::Erp.Kernel.Api.Identity;
 
 namespace Erp.Kernel.Api.Generated.Itg;
 
-/// <summary>API view of itg.accounting_events. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of itg.accounting_events. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: lines, total_debit, total_credit (CR-213).</summary>
 public sealed class AccountingEventResponse
 {
     public global::System.Guid Id { get; init; }
@@ -22,9 +22,6 @@ public sealed class AccountingEventResponse
     public int PostingVersion { get; init; }
     public global::System.DateOnly EventDate { get; init; }
     public string CurrencyCode { get; init; } = null!;
-    public global::System.Text.Json.JsonElement Lines { get; init; }
-    public decimal TotalDebit { get; init; }
-    public decimal TotalCredit { get; init; }
     public global::System.Guid? SupersedesEventId { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -83,9 +80,6 @@ internal static class AccountingEventEndpoints
         PostingVersion = row.PostingVersion,
         EventDate = row.EventDate,
         CurrencyCode = row.CurrencyCode,
-        Lines = row.Lines.RootElement.Clone(),
-        TotalDebit = row.TotalDebit,
-        TotalCredit = row.TotalCredit,
         SupersedesEventId = row.SupersedesEventId,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

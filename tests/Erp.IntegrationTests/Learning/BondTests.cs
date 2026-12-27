@@ -189,6 +189,15 @@ public sealed class BondTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Hr, $"{Bonds}/{Guid.NewGuid()}/recovery", Ct)).Status);
         var amountIsOff = await _h.ScalarAsync<long>("select count(*) from hrm.training_bonds where id = $1 and bond_amount = 3000", Ct, bond);
         Assert.Equal(1, amountIsOff);
+
+        // S1.93 (R-2840): a masked amount is not shown.
+        var masked = await _h.UserAsync(Ct);
+        await _h.AssignAsync(masked, await _h.RoleAsync(Ct, ["hrm.training_bonds.read", "hrm.training_bonds.manage", "hrm.employments.read"], [("*", "all")], [("*", "class:salary", "masked")]), null, r.Today.AddDays(-1), null, Ct);
+        var bonds = await _h.GetAsync(masked, $"{Bonds}?employmentId={e}", Ct);
+        Assert.True(bonds.Status == HttpStatusCode.OK, bonds.Body);
+        Assert.Contains(bond.ToString(), bonds.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("3000", bonds.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("3000", (await _h.GetAsync(masked, $"{Bonds}/{bond}/recovery", Ct)).Body, StringComparison.Ordinal);
     }
 
     [Fact]

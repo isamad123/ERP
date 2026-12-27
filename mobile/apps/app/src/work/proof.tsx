@@ -1,5 +1,5 @@
 // The fresh proof a phone gives before the person's pay opens (step-up, S1.61a; FR-HRM-MOB-81, MSEC-09): one form for the pay, benefits and tax screens and, since S1.76b (R-2318), for a letter
-// that states the salary. The password goes to the server once and is kept nowhere; the words come from the catalogue of the screen that asks.
+// that states the salary; since S1.74d (R-2684) for the amounts of an approval request. The password goes to the server once and is kept nowhere; the words come from the catalogue of the screen that asks.
 import { useState } from 'react';
 import { ApiError, OfflineError } from '@erp/mobile-api-client';
 import type { ApiClient } from '@erp/mobile-api-client';
@@ -21,7 +21,7 @@ export async function prove(api: ApiClient | null, proof: { password?: string; c
   }
 }
 
-export function ProofForm({ words, send, onProved, reason }: { words: 'py' | 'bn'; send: (proof: { password: string }) => Promise<ProofOutcome>; onProved: () => void; reason: (code: string) => string }) {
+export function ProofForm({ words, send, onProved, reason }: { words: 'py' | 'bn' | 'ws'; send: (proof: { password: string }) => Promise<ProofOutcome>; onProved: () => void; reason: (code: string) => string }) {
   const { t, themeName } = useLook();
   const c = colours(themeName);
   const [password, setPassword] = useState('');

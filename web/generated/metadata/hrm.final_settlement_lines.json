@@ -172,7 +172,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.final_settlement_lines.basis"
+      "labelKey": "fields.hrm.final_settlement_lines.basis",
+      "fieldClass": "salary"
     },
     {
       "column": "source",

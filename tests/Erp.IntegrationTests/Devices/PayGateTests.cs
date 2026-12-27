@@ -39,7 +39,7 @@ public sealed partial class PayGateTests
             "/api/sync/entities", "/api/sync/receipts", "/api/sync/uploads/{id:guid}",
             "/api/sync/{entity}",
         ],
-        ["Requests and tasks: titles, states and the few fields a type declares in workflow.json. An approver must see a loan's requested principal to decide. The totals of a pay run are left out when fewer than two people stand behind them (R-2690); the approver reads them on the run's page, which asks."] =
+        ["Requests and tasks: titles, states and the few fields a type declares in workflow.json. An amount of pay in a request is left out and named until the phone has passed the check (R-2684); the request itself stays open, so it can be decided. The totals of a pay run are left out for everybody when fewer than two people stand behind them (R-2690); the approver reads them on the run's page, which asks."] =
         [
             "/api/wf/inbox", "/api/wf/inbox/counts", "/api/wf/inbox/summary",
             "/api/wf/instances", "/api/wf/instances/{id:guid}", "/api/wf/my-requests",

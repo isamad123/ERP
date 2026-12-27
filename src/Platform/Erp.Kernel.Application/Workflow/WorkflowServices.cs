@@ -291,6 +291,7 @@ public sealed record WorkflowFieldValue(string Name, string Type, IReadOnlyDicti
 /// on this task now (<c>approve</c>, <c>reject</c>, <c>return</c>, <c>ask</c>, <c>reassign</c>, <c>claim</c>, <c>release</c>);
 /// the server still checks every decision. <see cref="ReasonRequired"/> lists the actions that need a reason;
 /// <see cref="LeftOut"/> the labels of the fields the request keeps from everybody because they would tell one person's pay (R-2690, R-2693): the document's own page has them.
+/// <see cref="PhoneCheck"/> is set on a phone that has not passed the check of pay: the amounts it does not get although its owner may see them (S1.74d, R-2684).
 /// </summary>
 public sealed record WorkflowTaskContext(
     string Module,
@@ -302,7 +303,11 @@ public sealed record WorkflowTaskContext(
     IReadOnlyList<WorkflowFieldValue> Fields,
     IReadOnlyList<string> Actions,
     IReadOnlyList<string> ReasonRequired,
-    IReadOnlyList<IReadOnlyDictionary<string, string>> LeftOut);
+    IReadOnlyList<IReadOnlyDictionary<string, string>> LeftOut,
+    WorkflowPhoneCheck? PhoneCheck = null);
+
+/// <summary>What a phone must pass before it gets the amounts named in <see cref="Fields"/> (their labels in each language): the function asked and the refusal it would get, as the pages of pay answer them.</summary>
+public sealed record WorkflowPhoneCheck(string Function, string Error, IReadOnlyList<IReadOnlyDictionary<string, string>> Fields);
 
 public sealed record WorkflowTaskDetail(WorkflowTaskView Task, WorkflowInstanceView Request, IReadOnlyList<WorkflowHistoryView> History, WorkflowTaskContext? Context = null);
 

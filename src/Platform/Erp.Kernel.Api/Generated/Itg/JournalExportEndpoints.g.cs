@@ -11,7 +11,7 @@ using global::Erp.Kernel.Api.Identity;
 
 namespace Erp.Kernel.Api.Generated.Itg;
 
-/// <summary>API view of itg.journal_exports. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of itg.journal_exports. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: total_debit (CR-213).</summary>
 public sealed class JournalExportResponse
 {
     public global::System.Guid Id { get; init; }
@@ -23,7 +23,6 @@ public sealed class JournalExportResponse
     public global::System.Guid FileId { get; init; }
     public string? Checksum { get; init; }
     public int? LineCount { get; init; }
-    public decimal? TotalDebit { get; init; }
     public string? CurrencyCode { get; init; }
     public string? EventSetKey { get; init; }
     public string Status { get; init; } = null!;
@@ -87,7 +86,6 @@ internal static class JournalExportEndpoints
         FileId = row.FileId,
         Checksum = row.Checksum,
         LineCount = row.LineCount,
-        TotalDebit = row.TotalDebit,
         CurrencyCode = row.CurrencyCode,
         EventSetKey = row.EventSetKey,
         Status = row.Status,

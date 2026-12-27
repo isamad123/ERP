@@ -316,6 +316,8 @@ public sealed partial class PrivacyTests
         ["hrm.attendance_events.distance_band"] = "none, low, medium or high: whoever reads the punch sees the band, the metres need the location evidence (R-2284)",
         ["hrm.expense_claim_lines.receipt_hash"] = "a check sum that finds the same receipt twice (EXP-03)",
         ["hrm.pay_run_employees.snapshot_hash"] = "a check sum of the pay snapshot, no amount",
+        ["hrm.privacy_requests.plan"] = "read without what an older plan says about a confidential category (S1.93, R-2844: PrivacyPlanText); the copy reads the row itself",
+        ["hrm.privacy_requests.outcome"] = "as hrm.privacy_requests.plan",
         ["itg.connectors.credentials_ref"] = "the name of an entry of the secret store, never its value",
         ["itg.webhook_endpoints.secret_ref"] = "the name of an entry of the secret store, never its value",
         ["itg.webhook_endpoints.secret_version"] = "a number",

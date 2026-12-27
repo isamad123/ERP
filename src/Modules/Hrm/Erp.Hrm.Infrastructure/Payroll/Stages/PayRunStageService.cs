@@ -1228,6 +1228,13 @@ internal sealed class PayRunStageService(
             return PeopleResult.Conflict(NotReviewed, new Dictionary<string, object?> { ["status"] = run.Status });
         }
 
+        // The totals of the reviewed run follow the rule of the run's own page (S1.93, R-2841).
+        var amounts = await PayRunAmounts.TotalsAsync(fields, db, run, cancellationToken).ConfigureAwait(false);
+        if (amounts)
+        {
+            await accessLog.RecordAsync("hrm.pay_runs", run.Id, ["total_gross", "total_net", "total_employer"], "view", 1, cancellationToken).ConfigureAwait(false);
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: new Dictionary<string, object?>
         {
             ["runId"] = run.Id,
@@ -1237,7 +1244,7 @@ internal sealed class PayRunStageService(
             ["reviewedBy"] = entry["by"]?.GetValue<string>(),
             ["dualApproval"] = entry["dualApproval"]?.GetValue<bool>(),
             ["documentHash"] = entry["documentHash"]?.GetValue<string>(),
-            ["document"] = JsonSerializer.Deserialize<JsonElement>(entry["document"]?.ToJsonString() ?? "null"),
+            ["document"] = JsonSerializer.Deserialize<JsonElement>((amounts ? entry["document"] : PayRunAmounts.WithoutAmounts(entry["document"]))?.ToJsonString() ?? "null"),
         });
     }
 
