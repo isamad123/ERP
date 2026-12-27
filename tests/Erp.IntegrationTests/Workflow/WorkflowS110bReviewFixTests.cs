@@ -69,6 +69,13 @@ public sealed class WorkflowS110bReviewFixTests(TenancyFixture fx) : IAsyncLifet
         // Active again within the delegation's dates: the delegation applies again.
         Assert.Equal(HttpStatusCode.NoContent, (await _w.PostAsync(admin, $"/api/iam/users/{sara}/status", new { status = "active", reason = "rehired" }, Ct)).Status);
         Assert.Contains(task, await _w.InboxAsync(ali, Ct));
+
+        // The same once the last day of the delegator's account is over, before any job disabled it (S1.94b, R-3110); a later day lets it apply again.
+        await _w.H.ExecAsync("update iam.users set access_valid_to = $2 where id = $1", Ct, sara, _w.KarachiToday().AddDays(-1));
+        Assert.DoesNotContain(task, await _w.InboxAsync(ali, Ct));
+        Assert.Equal(HttpStatusCode.NotFound, (await _w.PostAsync(ali, $"/api/wf/tasks/{task}/approve", new { }, Ct)).Status);
+        await _w.H.ExecAsync("update iam.users set access_valid_to = $2 where id = $1", Ct, sara, _w.KarachiToday());
+        Assert.Contains(task, await _w.InboxAsync(ali, Ct));
         Assert.Equal(HttpStatusCode.OK, (await _w.PostAsync(ali, $"/api/wf/tasks/{task}/approve", new { }, Ct)).Status);
         Assert.Equal("approved", await _w.StatusAsync(instance, Ct));
     }

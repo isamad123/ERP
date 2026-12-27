@@ -280,17 +280,22 @@ public sealed class FileExchangeReviewTests(TenancyFixture fx) : FileExchangeTes
     // ------------------------------------------------------------------ M3
 
     [Theory]
-    [InlineData(false, "errors.file_exchange.owner_forbidden")]
-    [InlineData(true, "errors.file_exchange.owner_inactive")]
-    public async Task FR_KRN_INT_06_M3_an_owner_who_can_no_longer_act_is_a_failure_of_the_exchange_and_the_people_who_can_are_told(bool left, string error)
+    [InlineData("right", "errors.file_exchange.owner_forbidden")]
+    [InlineData("left", "errors.file_exchange.owner_inactive")]
+    [InlineData("ended", "errors.file_exchange.owner_inactive")] // the last day of the account is over, before any job disabled it (S1.94b, R-3110)
+    public async Task FR_KRN_INT_06_M3_an_owner_who_can_no_longer_act_is_a_failure_of_the_exchange_and_the_people_who_can_are_told(string how, string error)
     {
         var owner = await ImporterAsync();
         var colleague = await PersonAsync(null, "itg.file_exchanges.manage");
         var elsewhere = await PersonAsync(Company, "itg.file_exchanges.manage"); // one company only: could not open it
-        var folder = Folder("owner" + left);
+        var folder = Folder("owner" + how);
         await PutAsync(folder, "o.csv", ImportRig.UsersCsv("frm", 1));
-        var exchange = await CreateAsync(await InboundAsync(autoCommit: true, folder: "owner" + left), owner);
-        if (left)
+        var exchange = await CreateAsync(await InboundAsync(autoCommit: true, folder: "owner" + how), owner);
+        if (how == "ended")
+        {
+            await Rig.ExecAsync("update iam.users set access_valid_to = ($2::timestamptz at time zone 'Asia/Karachi')::date - 1, updated_at = now(), row_version = row_version + 1 where id = $1", Ct, owner, Rig.Docs.Clock.UtcNow);
+        }
+        else if (how == "left")
         {
             await Rig.ExecAsync("update iam.users set status = 'disabled', updated_at = now(), row_version = row_version + 1 where id = $1", Ct, owner);
         }
