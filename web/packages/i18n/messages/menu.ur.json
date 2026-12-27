@@ -9,6 +9,10 @@
   "nav.translations": "تراجم",
   "nav.jobs": "پس منظر کے کام",
   "nav.audit": "آڈٹ لاگ",
+  "nav.security": "سکیورٹی کا جائزہ",
+  "nav.securityAlerts": "سکیورٹی کے انتباہات",
+  "nav.accessCheck": "کون کیا کر سکتا ہے",
+  "nav.sensitiveFields": "حساس خانے",
   "nav.exports": "برآمدات",
   "nav.apiClients": "API کلائنٹس",
   "nav.supportAccess": "وینڈر سپورٹ رسائی",
@@ -196,5 +200,9 @@
   "nav.myAssets": "میرے پاس کمپنی کی چیزیں",
   "nav.myData": "میرے کوائف",
   "nav.privacy": "رازداری کی درخواستیں",
-  "nav.fieldDuty": "فیلڈ ڈیوٹی"
+  "nav.fieldDuty": "فیلڈ ڈیوٹی",
+  "nav.sentRequests": "منظوری کے لیے بھیجی گئیں",
+  "nav.account": "میرا اکاؤنٹ",
+  "nav.notificationChoices": "اطلاعات کی ترتیبات",
+  "nav.internalJobs": "اندرونی ملازمتیں"
 }

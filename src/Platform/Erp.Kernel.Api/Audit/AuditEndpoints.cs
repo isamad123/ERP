@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Application.Audit;
 using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Identity;
@@ -50,8 +51,8 @@ public static class AuditEndpoints
 
         Tag(aud.MapGet("/access-log", (
                 [FromQuery] Guid? userId, [FromQuery] string? entityType, [FromQuery] Guid? entityId, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to,
-                [FromQuery] string? cursor, [FromQuery] int? limit, IAuditQueryService s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, AuditPermissions.ViewAccessLog, async () =>
+                [FromQuery] string? cursor, [FromQuery] int? limit, IAuditQueryService s, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.ViewAccessLog, async () =>
                 Results.Ok(await s.AccessLogAsync(new AccessLogQuery(userId, entityType, entityId, from, to, cursor, limit ?? AuditLimits.DefaultPage), ct).ConfigureAwait(false)), ct)),
             "query", "aud.access_log", AuditPermissions.ViewAccessLog);
 
@@ -86,18 +87,18 @@ public static class AuditEndpoints
             }, ct)).WithMetadata(new AllowedWhenLockedMetadata(), new DeviceGateMetadata(PayFunction)).AddEndpointFilter((context, next) => ChangesOfPayAsync(context, next, AuditPermissions.Export)), // the export the specification allows when locked (slice S1.09 ruling Q5)
             "query", "aud.change_log", AuditPermissions.Export);
 
-        Tag(aud.MapPost("/verify", (VerifyRequest body, IAuditVerifier v, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, AuditPermissions.Verify, async () =>
+        Tag(aud.MapPost("/verify", (VerifyRequest body, IAuditVerifier v, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.Verify, async () =>
                 body.From is null || body.To is null ? Invalid("errors.audit.range_invalid")
                     : Results.Ok(await v.VerifyAsync(body.From.Value, body.To.Value, ct).ConfigureAwait(false)), ct)),
             "verify", "aud.change_log", AuditPermissions.Verify);
 
         // S1.74a (FR-KRN-AUD-05, R-1268): the archived months and a repeatable verification of one archive file.
-        Tag(aud.MapGet("/archives", (IAuditArchives a, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, AuditPermissions.Verify, async () => Results.Ok(await a.ListAsync(ct).ConfigureAwait(false)), ct)),
+        Tag(aud.MapGet("/archives", (IAuditArchives a, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.Verify, async () => Results.Ok(await a.ListAsync(ct).ConfigureAwait(false)), ct)),
             "query", "aud.archives", AuditPermissions.Verify);
-        Tag(aud.MapPost("/archives/{id:guid}/verify", (Guid id, IAuditArchives a, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, AuditPermissions.Verify, async () =>
+        Tag(aud.MapPost("/archives/{id:guid}/verify", (Guid id, IAuditArchives a, ICallerAccess p, CancellationToken ct) =>
+            RunForAllCompaniesAsync(p, AuditPermissions.Verify, async () =>
             {
                 try
                 {
@@ -115,9 +116,16 @@ public static class AuditEndpoints
     private static IResult? ValidChange(string? action, string? source) =>
         (action is not null && !Actions.Contains(action)) || (source is not null && !Sources.Contains(source)) ? Invalid("errors.audit.filter_invalid") : null;
 
-    private static async Task<IResult> RunAsync(IPermissionChecker permissions, string permission, Func<Task<IResult>> action, CancellationToken cancellationToken)
+    private static async Task<IResult> RunAsync(IPermissionChecker permissions, string permission, Func<Task<IResult>> action, CancellationToken cancellationToken) =>
+        await AnswerAsync(await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false), action).ConfigureAwait(false);
+
+    /// <summary>What belongs to the whole customer (the access log, the seals of the history and its archives): the right is asked for all companies (S1.98).</summary>
+    private static async Task<IResult> RunForAllCompaniesAsync(ICallerAccess caller, string permission, Func<Task<IResult>> action, CancellationToken cancellationToken) =>
+        await AnswerAsync(await caller.CoversCompanyAsync(permission, null, cancellationToken).ConfigureAwait(false), action).ConfigureAwait(false);
+
+    private static async Task<IResult> AnswerAsync(bool allowed, Func<Task<IResult>> action)
     {
-        if (!await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false))
+        if (!allowed)
         {
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden");
         }
@@ -151,7 +159,7 @@ public static class AuditEndpoints
         if (http.Request.RouteValues["entityType"]?.ToString() is { } type
             && await permissions.HasPermissionAsync(AuditPermissions.ViewHistory, http.RequestAborted).ConfigureAwait(false)
             && await permissions.HasPermissionAsync(type + ".read", http.RequestAborted).ConfigureAwait(false)
-            && HoldsPay(http, type) && await RefusalAsync(http).ConfigureAwait(false) is { } refused)
+            && HoldsPay(http, type) && await PayGate.RefusalAsync(http).ConfigureAwait(false) is { } refused)
         {
             return refused;
         }
@@ -165,7 +173,7 @@ public static class AuditEndpoints
         var http = context.HttpContext;
         var type = http.Request.Query["entityType"].ToString();
         if (await http.RequestServices.GetRequiredService<IPermissionChecker>().HasPermissionAsync(permission, http.RequestAborted).ConfigureAwait(false)
-            && (type.Length == 0 || HoldsPay(http, type)) && await RefusalAsync(http).ConfigureAwait(false) is { } refused)
+            && (type.Length == 0 || HoldsPay(http, type)) && await PayGate.RefusalAsync(http).ConfigureAwait(false) is { } refused)
         {
             return refused;
         }
@@ -174,11 +182,7 @@ public static class AuditEndpoints
     }
 
     private static bool HoldsPay(HttpContext http, string type) =>
-        http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { } resource && resource.Fields.Fields.Any(f => f.FieldClass == "salary");
-
-    private static async Task<IResult?> RefusalAsync(HttpContext http) =>
-        await http.RequestServices.GetRequiredService<IDeviceSessionGate>().CheckAsync(PayFunction, http.RequestAborted).ConfigureAwait(false) is { Allowed: false } refused
-            ? Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: refused.ErrorKey, extensions: new Dictionary<string, object?> { ["function"] = PayFunction }) : null;
+        http.RequestServices.GetRequiredService<ResourceCatalog>().Find(type) is { HoldsPay: true };
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AuditEndpointMetadata(kind, resource, permission));

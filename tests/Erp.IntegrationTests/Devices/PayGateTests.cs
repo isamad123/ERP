@@ -1,6 +1,4 @@
-using System.Reflection;
 using System.Text.Json;
-using Erp.BuildingBlocks.Application.Security;
 using Erp.IntegrationTests.Tenancy.Isolation;
 using Erp.Kernel.Contracts.Documents;
 
@@ -8,10 +6,10 @@ namespace Erp.IntegrationTests.Devices;
 
 /// <summary>
 /// The phone gate of a person's own pay, judged by what the endpoints answer and not by their names (review S1.76b M4, R-2318; FR-HRM-MSEC-09, MOB-81): a generated endpoint of a table
-/// with a salary-class field asks the gate, and every other read or write the shipped employee role reaches either asks it or stands on the reviewed lists below with the reason why it shows no pay.
+/// with a salary-class field, or marked <c>holds_pay</c> (R-2683), asks the gate, and every other read or write the shipped employee role reaches either asks it or stands on the reviewed lists below with the reason why it shows no pay.
 /// A browser passes the gate untouched (<c>DeviceTests</c>).
 /// </summary>
-public sealed class PayGateTests
+public sealed partial class PayGateTests
 {
     /// <summary>
     /// The hand-written reads the employee role reaches without the gate, by the reason why they show no pay of the person. <b>A new entry is a security decision</b>: read what the
@@ -41,7 +39,7 @@ public sealed class PayGateTests
             "/api/sync/entities", "/api/sync/receipts", "/api/sync/uploads/{id:guid}",
             "/api/sync/{entity}",
         ],
-        ["Requests and tasks: titles, states and the few fields a type declares in workflow.json. An approver must see a loan's requested principal to decide; no pay, tax or net of the person themselves."] =
+        ["Requests and tasks: titles, states and the few fields a type declares in workflow.json. An amount of pay in a request is left out and named until the phone has passed the check (R-2684); the request itself stays open, so it can be decided. The totals of a pay run are left out for everybody when fewer than two people stand behind them (R-2690); the approver reads them on the run's page, which asks."] =
         [
             "/api/wf/inbox", "/api/wf/inbox/counts", "/api/wf/inbox/summary",
             "/api/wf/instances", "/api/wf/instances/{id:guid}", "/api/wf/my-requests",
@@ -206,7 +204,7 @@ public sealed class PayGateTests
         [
             "POST /api/hrm/comp/benefit-claims", "POST /api/hrm/letters/requests", "POST /api/hrm/letters/{id:guid}/acknowledge",
             "POST /api/hrm/loan-change-requests", "POST /api/hrm/me/settlement/{id:guid}/acknowledge", "POST /api/hrm/me/tax-declarations/{taxYear:int}/submit",
-            "PUT /api/hrm/me/tax-declarations/{taxYear:int}", "PUT /api/hrm/my/payslip-password",
+            "PUT /api/hrm/my/payslip-password",
         ],
         ["Read line by line: what the person has just typed about a bill or a trip comes back, with what is approved of it; costs of the person's work, not pay."] =
         [
@@ -216,8 +214,8 @@ public sealed class PayGateTests
         ],
     };
 
-    /// <summary>Writes that answer the document itself, or the largest amount of a loan (a multiple of the salary).</summary>
-    private static readonly string[] PayInAnAnswer = ["POST /api/doc/templates/generate", "POST /api/hrm/loans", "POST /api/hrm/loans/preview"];
+    /// <summary>Writes that answer the document itself, the largest amount of a loan (a multiple of the salary) or a tax declaration with its verified amounts (R-2680).</summary>
+    private static readonly string[] PayInAnAnswer = ["PUT /api/hrm/me/tax-declarations/{taxYear:int}", "POST /api/doc/templates/generate", "POST /api/hrm/loans", "POST /api/hrm/loans/preview"];
 
     private static readonly HashSet<string> NoPay = [.. ShowsNoPay.Values.SelectMany(p => p).Select(p => "GET " + p)];
 
@@ -242,6 +240,7 @@ public sealed class PayGateTests
         var salary = SalaryTables();
         Assert.True(salary.Count >= 30, $"only {salary.Count} tables with a salary-class field were found");
         Assert.Contains("hrm.pay_results", salary);
+        Assert.Superset(new HashSet<string> { "hrm.pay_runs", "itg.accounting_events", "itg.journal_exports", "hrm.company_contributions" }, salary); // R-2683, R-2691: a total may be about one person
         var generated = EndpointInventory.All.Where(e => e.Generated && e.Resource is not null && salary.Contains(e.Resource)).ToList();
         Assert.True(generated.Count >= 40, $"only {generated.Count} generated endpoints of such tables were found");
         Assert.Empty(generated.Where(e => e.DeviceGate is null).Select(e => e.Key));
@@ -289,11 +288,41 @@ public sealed class PayGateTests
         Assert.Empty(FilesWithoutGate.Except(open, StringComparer.Ordinal));
     }
 
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_MOB_81_R2680_every_hand_written_HR_address_asks_the_gate_or_was_judged_to_show_nobodys_pay()
+    {
+        var hand = EndpointInventory.All.Where(e => !e.Generated && !e.Anonymous && e.Pattern.StartsWith("/api/hrm/", StringComparison.Ordinal)).ToList();
+        Assert.True(hand.Count > 900, $"only {hand.Count} hand-written HR addresses were found");
+        var others = OtherRolesSeeNoPay.Values.SelectMany(p => p).ToList();
+        Assert.Equal(others.Count, others.Distinct(StringComparer.Ordinal).Count());
+        var judged = others.Concat(NoPay).Concat(AnswersNoPay.Values.SelectMany(p => p)).ToHashSet(StringComparer.Ordinal);
+        var open = hand.Where(e => e.DeviceGate is null).Select(e => e.Key).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.True(open.TrueForAll(judged.Contains), "These addresses neither ask the phone gate nor were judged: ask it (RequireDeviceGate) or say on the list why their answer, a refusal included, shows nobody's pay."
+            + Environment.NewLine + string.Join(Environment.NewLine, open.Where(k => !judged.Contains(k))));
+        Assert.Empty(others.Except(open, StringComparer.Ordinal)); // nothing on the list that is gone or asks the gate by now
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_MOB_81_R2692_every_hand_written_address_of_the_kernel_asks_the_gate_or_was_judged_to_show_nobodys_pay()
+    {
+        var hand = EndpointInventory.All.Where(e => !e.Generated && !e.Anonymous && !e.Pattern.StartsWith("/api/hrm/", StringComparison.Ordinal) && !e.Pattern.StartsWith("/api/platform/", StringComparison.Ordinal)).ToList();
+        Assert.True(hand.Count > 380, $"only {hand.Count} hand-written addresses of the kernel were found");
+        var judgedHere = KernelShowsNoPay.Values.SelectMany(p => p).ToList();
+        Assert.Equal(judgedHere.Count, judgedHere.Distinct(StringComparer.Ordinal).Count());
+        var judged = judgedHere.Concat(NoPay).Concat(AnswersNoPay.Values.SelectMany(p => p)).ToHashSet(StringComparer.Ordinal);
+        var open = hand.Where(e => e.DeviceGate is null).Select(e => e.Key).Distinct().Order(StringComparer.Ordinal).ToList();
+        Assert.True(open.TrueForAll(judged.Contains), "These addresses neither ask the phone gate nor were judged: ask it (RequirePayGate) or say on the list why their answer, a refusal included, shows nobody's pay."
+            + Environment.NewLine + string.Join(Environment.NewLine, open.Where(k => !judged.Contains(k))));
+        Assert.Empty(judgedHere.Except(open, StringComparer.Ordinal)); // nothing on the list that is gone or asks the gate by now
+    }
+
     /// <summary>The ways out of the kernel that may carry pay as a file or as before and after values (R-2626). The service asks only when the list, the import type or the table holds such data (<c>DeviceTests</c>).</summary>
     private static readonly string[] WaysOut =
     [
         "GET /api/aud/changes", "GET /api/aud/export", "GET /api/aud/history/{entityType}/{id:guid}", "GET /api/itg/exports/{id:guid}/download", "GET /api/itg/file-exchanges/{id:guid}/runs/{runId:guid}/file",
-        "GET /api/itg/imports/batches/{id:guid}/errors.csv", "GET /api/itg/portable-exports/{id:guid}/parts/{part:int}", "POST /api/itg/exports/",
+        "GET /api/iam/maker-checker-requests/pending", "GET /api/itg/imports/batches/{id:guid}/errors.csv", "GET /api/itg/portable-exports/{id:guid}/parts/{part:int}", "POST /api/itg/exports/",
     ];
 
     /// <summary>Files of the same kernel areas that hold no record of a person.</summary>
@@ -321,11 +350,9 @@ public sealed class PayGateTests
         return star < 0 ? pattern == permission : permission.StartsWith(pattern[..star], StringComparison.Ordinal) && permission.EndsWith(pattern[(star + 1)..], StringComparison.Ordinal);
     }
 
-    /// <summary>The tables of the data design with a salary-class field, read from the generated field catalogues.</summary>
-    private static HashSet<string> SalaryTables() => [.. AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name is "Erp.Hrm.Application" or "Erp.Kernel.Application")
-        .SelectMany(a => a.GetTypes())
-        .Select(t => t.GetProperty("Fields", BindingFlags.Public | BindingFlags.Static)).Where(p => p?.PropertyType == typeof(FieldCatalog))
-        .Select(p => (FieldCatalog)p!.GetValue(null)!).Where(c => c.DesignFields.Any(f => f.FieldClass == "salary")).Select(c => c.Resource)];
+    /// <summary>The tables whose answers are about pay: those with a salary-class field, and those the design marks (<c>holds_pay</c>, R-2683), read from the generated catalogues.</summary>
+    private static HashSet<string> SalaryTables() =>
+        [.. Hrm.Infrastructure.Generated.HrmResourceCatalog.All.Concat(Kernel.Infrastructure.Generated.KernelResourceCatalog.All).Where(r => r.HoldsPay).Select(r => r.Resource)];
 
     private static List<string> EmployeePermissions()
     {

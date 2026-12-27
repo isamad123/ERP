@@ -13,7 +13,7 @@ public static partial class DesignLoader
 
     private static readonly string[] KnownKeys =
         ["table", "purpose", "traits", "status", "columns", "unique", "indexes", "eff_key", "key", "checks", "notes", "partition", "reqs",
-         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "api_withheld", "audit_withheld", "scope", "field_class", "field_class_no_subject", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "indexes_added_in",
+         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "api_withheld", "audit_withheld", "scope", "field_class", "field_class_no_subject", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "holds_pay", "indexes_added_in",
          "numbering", "optional_added_in", "enum_added_in", "enum_restated_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in"];
 
     /// <summary>Keys of a design file's <c>defaults</c> entry (slice S1.09b): values every table of the file takes unless it overrides them.</summary>
@@ -549,6 +549,14 @@ public static partial class DesignLoader
         }
 
         table.AuditReason = reason;
+        if (map.GetValueOrDefault("holds_pay") is { } pay)
+        {
+            // Only "true" is a statement: anything else would leave the table open by a slip of the pen.
+            table.PayWithoutClass = pay is true || (pay is string word && bool.TryParse(word, out var holds) && holds)
+                ? true
+                : throw new DesignException(table.FullName, "holds_pay must be true, or be left out");
+        }
+
         if (map.GetValueOrDefault("never_deleted") is { } never)
         {
             table.NeverDeleted = never is true || (never is string text && bool.TryParse(text, out var parsed) && parsed);

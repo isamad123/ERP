@@ -159,6 +159,21 @@ public sealed partial class SupportGrantTests(TenancyFixture fx)
         var groups = await rig.Console.GetAsync(rig.Host, "/api/hrm/pay-groups", token, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, groups.Status);
 
+        // Review S1.98 M1 (R-3020): what the vendor's person looked at stands in the auditor's list under their name, as support, never as the system.
+        var people = await rig.Console.GetAsync(rig.Host, "/api/hrm/persons", token, Ct);
+        Assert.True(people.Status == HttpStatusCode.OK, people.Body);
+        var auditor = await rig.Customer.UserAsync(Ct, null, "auditor");
+        var looks = await rig.Console.GetAsync(rig.Host, $"/api/aud/access-log?userId={grant}", rig.Customer.Token(auditor), Ct);
+        Assert.True(looks.Status == HttpStatusCode.OK, looks.Body);
+        var look = looks.Json.GetProperty("items").EnumerateArray().First();
+        Assert.Equal("support", look.GetProperty("actorKind").GetString());
+        await using (var owner = await rig.Customer.OwnerAsync(ct: Ct))
+        {
+            await using var name = new NpgsqlCommand("select platform_user_name from iam.support_grant_mirrors where grant_ref = $1", owner);
+            name.Parameters.Add(new NpgsqlParameter { Value = grant });
+            Assert.Equal((string?)await name.ExecuteScalarAsync(Ct), look.GetProperty("actorName").GetString());
+        }
+
         // Review H2 (R-762): approval routes keep copies of amounts and people's values, so their records are not on the reviewed list; definitions are.
         Assert.Equal(HttpStatusCode.Forbidden, (await rig.Console.GetAsync(rig.Host, "/api/wf/workflow-instances", token, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await rig.Console.GetAsync(rig.Host, "/api/wf/workflow-history", token, Ct)).Status);

@@ -403,6 +403,8 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
             }
 
             var pay = await ExportAsync("hrm.pay_groups");
+            var runs = await ExportAsync("hrm.pay_runs");
+            var events = await ExportAsync("itg.accounting_events");
             var plain = await ExportAsync("org.branches");
             var copy = Guid.CreateVersion7();
             await ExecAsync("""
@@ -447,6 +449,10 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
             [
                 $"/api/itg/exports/{pay}/download", $"/api/itg/portable-exports/{copy}/parts/1", $"/api/itg/imports/batches/{inputs}/errors.csv", $"/api/itg/imports/batches/{people}/errors.csv",
                 await KeptAsync(pay, null), await KeptAsync(null, inputs), "/api/aud/changes", "/api/aud/changes?entityType=hrm.pay_groups", "/api/aud/export",
+                // R-2683: the totals of a run have no field class and are asked for all the same.
+                $"/api/itg/exports/{runs}/download", "/api/aud/changes?entityType=hrm.pay_runs", $"/api/aud/history/hrm.pay_runs/{Guid.NewGuid()}", "/api/hrm/pay-runs/", $"/api/hrm/pay-runs/{Guid.NewGuid()}",
+                // R-2691: a journal event may be one person's loan.
+                "/api/itg/accounting-events/", $"/api/itg/accounting-events/{Guid.NewGuid()}", "/api/itg/journal-exports/", $"/api/itg/exports/{events}/download", $"/api/hrm/journals/waiting?companyId={company}",
             ];
             string[] free = [$"/api/itg/exports/{plain}/download", $"/api/itg/imports/batches/{holidays}/errors.csv", await KeptAsync(plain, null), await KeptAsync(null, holidays), "/api/aud/changes?entityType=org.branches", $"/api/itg/exports/{pay}"];
             object Start(string source) => new { source, format = "csv", companyId = company, columns = new[] { new { field = "code", label = "Code" } } };
@@ -485,6 +491,54 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         {
             await restore();
         }
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public async Task FR_HRM_MSEC_09_MOB_81_R2680_every_page_of_pay_is_closed_to_a_phone_that_has_not_passed_the_check_and_to_no_browser()
+    {
+        var (_, name) = await PersonAsync();
+        var phone = (await MobileSignInAsync(name, NewInstall())).Text("accessToken")!; // trusted as shipped, the password not proven again
+        var browser = (await h.SignInAsync(C, name, IdentityHarness.Password, Ct)).Text("accessToken")!;
+        var pages = Tenancy.Isolation.EndpointInventory.All.Where(e => !e.Generated && e.DeviceGate is not null && e.Pattern.StartsWith("/api/hrm/", StringComparison.Ordinal)).ToList();
+        Assert.True(pages.Count > 130, $"only {pages.Count} such addresses were found");
+        var wrong = new List<string>();
+        foreach (var page in pages)
+        {
+            var path = System.Text.RegularExpressions.Regex.Replace(page.Pattern, @"\{(\w+)(:\w+)?\}", m => m.Groups[2].Value switch { ":guid" => Guid.NewGuid().ToString(), ":int" => "2026", _ => "x" });
+            // A write needs a body it can read to reach the check; the letter's own pages ask only for a letter that states the salary, and there is none here.
+            var answer = await PageAsync(page.Method, path, phone);
+            if (!(answer.Status == HttpStatusCode.Forbidden && answer.Body.Contains("errors.iam.step_up.required", StringComparison.Ordinal)) && !page.Pattern.StartsWith("/api/hrm/letters/", StringComparison.Ordinal))
+            {
+                wrong.Add($"phone {page.Key}: {(int)answer.Status} {answer.Body[..Math.Min(120, answer.Body.Length)]}");
+            }
+
+            if (page.Method == "GET" && (await PageAsync(page.Method, path, browser)).Body.Contains("errors.iam.", StringComparison.Ordinal))
+            {
+                wrong.Add("browser " + page.Key);
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
+
+        // What the phone app itself opens in the workspaces stays open, the executive figures included (S1.69d).
+        foreach (var path in new[] { "/api/hrm/me/functions", "/api/hrm/team/today", "/api/hrm/workspaces/hr", "/api/hrm/workspaces/hr/workforce", "/api/hrm/executive/dashboard", "/api/hrm/executive/definitions", "/api/hrm/executive/map", "/api/wf/inbox/summary" })
+        {
+            Assert.DoesNotContain("errors.iam.", (await PageAsync("GET", path, phone)).Body, StringComparison.Ordinal);
+        }
+    }
+
+    private async Task<Answer> PageAsync(string method, string path, string token)
+    {
+        using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(C), token);
+        using var request = new HttpRequestMessage(new HttpMethod(method), new Uri(path, UriKind.Relative));
+        if (method != "GET")
+        {
+            request.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+        }
+
+        using var response = await client.SendAsync(request, Ct);
+        return new Answer(response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
     }
 
     [Fact]

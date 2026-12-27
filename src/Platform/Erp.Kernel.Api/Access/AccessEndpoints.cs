@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Api.Metadata;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Contracts.Metadata;
@@ -123,10 +124,11 @@ public static class AccessEndpoints
         // Slice S1.12d (Build item 22): pending requests in plain words for the inbox; approvers see those of others they may
         // decide, everyone with access to the requests sees their own (FR-KRN-IAM-14).
         // Holders of a module's approval permission (S1.20a held changes, e.g. hrm.persons.merge) see the list too.
+        // R-2680: a waiting change may show what a person earned elsewhere, so a phone is asked as for pay.
         Tag(decisions.MapGet("/pending", async (IMakerCheckerService s, IPermissionChecker p, HeldChangePermissions held, IServiceProvider request, CancellationToken ct) =>
             await MaySeeChangesAsync(p, held, request, ct).ConfigureAwait(false)
                 ? Results.Ok(await s.PendingAsync(ct).ConfigureAwait(false))
-                : ForbiddenResult()), "catalog", requests, AccessControlPermissions.ApproveChanges);
+                : ForbiddenResult()).RequirePayGate(), "catalog", requests, AccessControlPermissions.ApproveChanges);
 
         // Data scopes are created here only; the generated create and update are closed (review S1.06 finding 2, CR-025).
         Wide(app.MapPost("/api/iam/data-scopes", (CreateScopeRequest body, IRoleService s, CancellationToken ct) =>

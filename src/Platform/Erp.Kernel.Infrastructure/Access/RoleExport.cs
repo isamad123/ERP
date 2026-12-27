@@ -13,7 +13,7 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// (<c>{"type": "role", "key", "source", "verify", "value"}</c>), read with the very code the pack handler uses, so a pack built from these files installs the same
 /// roles elsewhere. Needs <c>iam.roles.read</c>. Shipped module roles are left out unless named (every installation has them already).
 /// </summary>
-public sealed class RoleExportService(ITenantConnectionProvider tenant, ITenantContext context, IClock clock, IPermissionChecker permissions) : IRoleExport
+public sealed class RoleExportService(ITenantConnectionProvider tenant, ITenantContext context, IClock clock, IPermissionChecker permissions, ResourceCatalog resources) : IRoleExport
 {
     public async Task<IReadOnlyList<JsonObject>?> ExportAsync(IReadOnlyList<string>? codes, CancellationToken cancellationToken)
     {
@@ -32,7 +32,9 @@ public sealed class RoleExportService(ITenantConnectionProvider tenant, ITenantC
         foreach (var role in roles)
         {
             var (perms, scopes, fields) = await RoleHandler.RulesAsync(c, null, role.Id, cancellationToken).ConfigureAwait(false);
-            var value = new JsonObject { ["name"] = JsonNode.Parse(role.Name), ["permissions"] = perms, ["scopes"] = scopes, ["fields"] = fields };
+            // R-2681: a rule for a field that is gone is of no use elsewhere. (A pack's own comparison still sees it, so an installed role does not look changed.)
+            var kept = new JsonArray([.. fields.OfType<JsonObject>().Where(f => FieldRuleKeys.Exists(resources, (string)f["resource"]!, (string)f["field"]!)).Select(f => f.DeepClone())]);
+            var value = new JsonObject { ["name"] = JsonNode.Parse(role.Name), ["permissions"] = perms, ["scopes"] = scopes, ["fields"] = kept };
             if (role.Description is not null && JsonNode.Parse(role.Description) is JsonObject d && d["en"] is not null)
             {
                 value["description"] = d;

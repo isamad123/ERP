@@ -226,9 +226,10 @@ public sealed partial class WorkflowEngine
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
         var instances = await work.InstancesAsync(
-            "select id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids, started_at, completed_at, context::text, status, row_version "
-            + "from wf.workflow_instances where requester_user_id = $1 and status = any($2) order by started_at desc, id desc limit $3",
-            cancellationToken, work.Actor, statuses, limit).ConfigureAwait(false);
+            "select id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids, started_at, completed_at, context::text, status, row_version, route_values::text "
+            + "from wf.workflow_instances i where requester_user_id = $1 and status = any($2) and (not $4 or exists (select 1 from wf.workflow_tasks t "
+            + "where t.instance_id = i.id and t.status = 'pending' and t.info_requested_at is not null)) order by started_at desc, id desc limit $3",
+            cancellationToken, work.Actor, statuses, limit, query.OpenQuestion).ConfigureAwait(false);
 
         var result = new List<MyRequestView>();
         foreach (var instance in instances)
@@ -281,17 +282,20 @@ public sealed partial class WorkflowEngine
         }
 
         // The page of a task: the amounts of pay are shown while the task is to be decided, and afterwards only to whoever may read them (S1.93, R-2841).
-        var withheld = await WithheldAmountsAsync(work, request, mine: task.Status == "pending" && instance.Status == "running", cancellationToken).ConfigureAwait(false);
-        var history = (await HistoryAsync(work, instance.Id, cancellationToken).ConfigureAwait(false)).Select(h => withheld.Count == 0 ? h : h with { Details = WithoutValues(h.Details, withheld) }).ToList();
+        var entries = await HistoryAsync(work, instance.Id, cancellationToken).ConfigureAwait(false);
+        var amounts = await WithheldAmountsAsync(work, request, entries, mine: task.Status == "pending" && instance.Status == "running", cancellationToken).ConfigureAwait(false);
+        var history = entries.Select(h => amounts.Withheld.Count == 0 ? h : h with { Details = WithoutValues(h.Details, amounts.Withheld) }).ToList();
         Guid[] people = capacity.ActingFor is { } delegator ? [instance.RequesterUserId, delegator] : [instance.RequesterUserId];
         var names = await UserNamesAsync(work, people, cancellationToken).ConfigureAwait(false);
         var step = request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey);
+        var routeOnly = instance.RouteOnlyValues();
         var context = new WorkflowTaskContext(request.Type.Module, request.Type.Name, names.GetValueOrDefault(instance.RequesterUserId),
             capacity.ActingFor is { } actingFor ? names.GetValueOrDefault(actingFor) : null, task.AssigneeUserId is null && task.AssigneeRoleId is not null,
-            request.Type.BulkApproval && step?.BulkApproval == true, await FieldValuesAsync(work, request, withheld, cancellationToken).ConfigureAwait(false),
-            await ActionsAsync(work, request, task, capacity, cancellationToken).ConfigureAwait(false), ReasonActions);
+            request.Type.BulkApproval && step?.BulkApproval == true, await FieldValuesAsync(work, request, amounts.Withheld, cancellationToken).ConfigureAwait(false),
+            await ActionsAsync(work, request, task, capacity, cancellationToken).ConfigureAwait(false), ReasonActions,
+            [.. request.Type.Fields.Where(f => routeOnly.ContainsKey(f.Name)).Select(f => f.Label)], amounts.Check);
         var view = InstanceView(request);
-        return new WorkflowTaskDetail(TaskView(request, task), withheld.Count == 0 ? view : view with { Values = Without(view.Values, withheld) }, history, context);
+        return new WorkflowTaskDetail(TaskView(request, task), amounts.Withheld.Count == 0 ? view : view with { Values = Without(view.Values, amounts.Withheld) }, history, context);
     }
 
     /// <summary>The actions that need a reason (reject, return and reassign refuse an empty one: <c>errors.workflow.reason_required</c>).</summary>
@@ -340,7 +344,7 @@ public sealed partial class WorkflowEngine
     private static async Task<IReadOnlyList<WorkflowFieldValue>> FieldValuesAsync(WorkflowWork work, Request request, HashSet<string> withheld, CancellationToken ct)
     {
         var result = new List<WorkflowFieldValue>();
-        foreach (var field in request.Type.Fields.Where(f => !withheld.Contains(f.Name)))
+        foreach (var field in request.Type.Fields.Where(f => !withheld.Contains(f.Name))) // left out, not shown as empty: the task names it in LeftOut or PhoneCheck
         {
             JsonElement? value = request.Values.TryGetValue(field.Name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v.Clone() : null;
             string? person = null;
@@ -349,6 +353,8 @@ public sealed partial class WorkflowEngine
             {
                 switch (field.Type)
                 {
+                    case Contracts.Workflow.WorkflowFieldTypes.Text:
+                        continue; // the id of a record, which a route or the link uses: it tells the reader nothing (R-2696)
                     case "user":
                         person = (await UserNamesAsync(work, [id], ct).ConfigureAwait(false)).GetValueOrDefault(id);
                         break;

@@ -17,13 +17,14 @@ namespace Erp.Kernel.Infrastructure.Settings;
 /// <see cref="FieldClassOverlay.MayGive"/> allows it (no class yet, or personal raised to restricted), so a class from the data design is never removed or lowered
 /// and no field is opened to a role that could not see it before. Giving a class tightens and applies at once (the settings snapshot carries it to every host);
 /// ending one loosens and is held for a second person (kind <see cref="EndKind"/>). Rows are never changed or deleted (database rule <c>ck_field_classifications_fixed</c>).
+/// A class counts for the whole customer: every right is asked for all companies (S1.98).
 /// </summary>
 public sealed class FieldClassificationService(
     ITenantConnectionProvider tenant,
     ITenantContext context,
     IClock clock,
     ICurrentActor actor,
-    IPermissionChecker permissions,
+    ICallerAccess caller,
     ResourceCatalog resources,
     IHeldChanges held,
     SettingsCache cache) : IFieldClassifications
@@ -35,7 +36,7 @@ public sealed class FieldClassificationService(
 
     public async Task<IReadOnlyList<FieldClassificationView>?> ListAsync(CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.ClassificationsRead, cancellationToken).ConfigureAwait(false))
+        if (!await caller.CoversCompanyAsync(SecurityAdminPermissions.ClassificationsRead, null, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -53,7 +54,7 @@ public sealed class FieldClassificationService(
     public async Task<AccessResult> AddAsync(FieldClassificationRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.ClassificationsManage, cancellationToken).ConfigureAwait(false))
+        if (!await caller.CoversCompanyAsync(SecurityAdminPermissions.ClassificationsManage, null, cancellationToken).ConfigureAwait(false))
         {
             return AccessResult.Forbidden("errors.access.forbidden");
         }
@@ -117,7 +118,7 @@ public sealed class FieldClassificationService(
 
     public async Task<AccessResult> EndAsync(Guid id, string? reason, CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(SecurityAdminPermissions.ClassificationsManage, cancellationToken).ConfigureAwait(false))
+        if (!await caller.CoversCompanyAsync(SecurityAdminPermissions.ClassificationsManage, null, cancellationToken).ConfigureAwait(false))
         {
             return AccessResult.Forbidden("errors.access.forbidden");
         }
