@@ -5,6 +5,7 @@ import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { COMPANY, json, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import { AddPoolMember, Availability, ChangeRequisition } from './recruitment-changes';
+import { SetupTab } from './recruitment-flow';
 import type { Requisition } from '../../api/recruitment';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -43,5 +44,33 @@ describe('FR-HRM-REC-06 interviewers\' availability', () => {
     expect(await screen.findByText('Sana Iqbal')).toBeTruthy();
     expect(screen.getByText(/On leave/)).toBeTruthy();
     expect(sent[0]?.url).toContain('employments=e1');
+  });
+});
+
+describe('FR-HRM-REC-05 archiving a pipeline', () => {
+  it('asks first and sends the version read', async () => {
+    serve((method) => (method === 'POST' ? json({ archived: true }) : json({ items: [{ id: 'pl1', companyId: COMPANY, code: 'std', name: { en: 'Standard' }, employmentType: null, isDefault: true, autoRejectEnabled: false, blindScoring: false, rowVersion: 4, stages: [] }] })));
+    show(<SetupTab companyId={COMPANY} />, shell(['hrm.pipelines.read', 'hrm.pipelines.manage']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Archive Standard' }));
+    expect(sent.some((c) => c.method === 'POST')).toBe(false);
+    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await vi.waitFor(() => expect(sent.find((c) => c.method === 'POST')?.body).toEqual({ rowVersion: 4 }));
+    expect(sent.find((c) => c.method === 'POST')?.url).toContain('/pipelines/pl1/archive');
+  });
+});
+
+describe('FR-HRM-REC-07 changing a scorecard template', () => {
+  it('keeps the other language and sends the change with the version read', async () => {
+    const template = { id: 'tp1', companyId: COMPANY, code: 'std', name: { en: 'Interview', ur: 'انٹرویو' }, competencies: [{ code: 'comm', weight: 2, label: { en: 'Communication', ur: 'ابلاغ' } }], scaleMin: 1, scaleMax: 5, rowVersion: 7 };
+    serve((method) => (method === 'PUT' ? json(template) : json({ items: [template] })));
+    show(<SetupTab companyId={COMPANY} />, shell(['hrm.scorecard_templates.read', 'hrm.scorecard_templates.manage']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Interview' }));
+    const name = screen.getAllByRole('textbox', { name: /^Name/ })[0]!;
+    await userEvent.clear(name);
+    await userEvent.type(name, 'First interview');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(sent.find((c) => c.method === 'PUT')?.body).toEqual({
+      name: { en: 'First interview', ur: 'انٹرویو' }, scaleMin: 1, scaleMax: 5, competencies: [{ code: 'comm', weight: 2, label: { en: 'Communication', ur: 'ابلاغ' } }], rowVersion: 7,
+    }));
   });
 });

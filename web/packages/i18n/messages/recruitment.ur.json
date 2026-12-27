@@ -209,5 +209,6 @@
   "rec.chg.kind.duty": "سرکاری ڈیوٹی پر",
   "rec.chg.kind.weekly_off": "ہفتہ وار چھٹی",
   "rec.chg.kind.holiday": "تعطیل",
-  "rec.chg.kind.interview": "ایک اور انٹرویو"
+  "rec.chg.kind.interview": "ایک اور انٹرویو",
+  "car.err.number": "عدد اس طرح لکھیں: 1250000، 1,250,000 یا 1.5۔ اعشاریہ کے لیے کوما استعمال نہیں ہو سکتا۔"
 }

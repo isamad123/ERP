@@ -30,6 +30,7 @@ test.beforeAll(async ({ browser }) => {
   opener = await person(browser, { permissions: ['hrm.cases.create', 'hrm.case_types.manage', 'hrm.employments.read', 'hrm.persons.read', 'org.companies.read'], displayName: 'Omar Opener' });
   seed = await server.casesSeed(opener.username, [hr.username, agent.username]);
   site = await server.locationSeed();
+  await server.orgStructure(`hp${mark}`);
 });
 test.afterAll(async () => {
   for (const p of [hr, agent, opener]) await p.context.close();
@@ -154,4 +155,63 @@ test('FR-HRM-ONB-10 a new hire gets a buddy', async () => {
   await page.getByRole('tab', { name: 'Leave at transfer' }).click();
   await expect(page.getByText('This person has not moved to another company.')).toBeVisible();
   noProblems(page);
+});
+
+test('FR-HRM-REC-01 REC-05 REC-07 a draft request and a scorecard template are changed, a pipeline is archived', async () => {
+  const page = hr.page;
+  await page.goto('/recruitment');
+  await page.getByRole('button', { name: 'New hiring request' }).click();
+  await dialog(page).getByRole('button', { name: /Unit/ }).click();
+  await page.getByRole('option', { name: 'Unit DEPT' }).first().click();
+  await field(page, 'Job title').fill(`Driver ${mark}`);
+  await dialog(page).getByRole('button', { name: 'Save' }).click();
+  await dialog(page).getByRole('button', { name: 'Change the request' }).click();
+  await page.getByRole('dialog', { name: 'Change the request' }).getByRole('textbox', { name: /^Job title/ }).fill(`Senior driver ${mark}`);
+  await accessible(page, 'change a hiring request');
+  await page.getByRole('dialog', { name: 'Change the request' }).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog').getByText(`Senior driver ${mark}`)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Pipeline set-up' }).click();
+  await page.getByRole('button', { name: 'New pipeline' }).click();
+  await dialog(page).getByRole('textbox', { name: /^Code/ }).first().fill(`p-${mark}`);
+  await dialog(page).getByRole('textbox', { name: /^Name \(English\)/ }).first().fill(`Path ${mark}`);
+  await dialog(page).getByRole('textbox', { name: /^Name \(English\)/ }).nth(1).fill('Screening');
+  await dialog(page).getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: `Archive Path ${mark}` }).click();
+  await accessible(page, 'archive a pipeline');
+  await dialog(page).getByRole('button', { name: 'Archive' }).click();
+  await expect(page.getByRole('button', { name: `Archive Path ${mark}` })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Scorecard templates' }).click();
+  await page.getByRole('button', { name: 'New template' }).click();
+  await dialog(page).getByRole('textbox', { name: /^Code/ }).first().fill(`s-${mark}`);
+  await dialog(page).getByRole('textbox', { name: /^Name \(English\)/ }).fill(`Card ${mark}`);
+  await dialog(page).getByRole('textbox', { name: /^Code/ }).nth(1).fill('talk');
+  await dialog(page).getByRole('textbox', { name: /^Name\s*\*?$/ }).fill('Talking');
+  await dialog(page).getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: `Edit Card ${mark}` }).click();
+  await dialog(page).getByRole('textbox', { name: /^Name \(English\)/ }).fill(`Card two ${mark}`);
+  await dialog(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: `Edit Card two ${mark}` })).toBeVisible();
+  noProblems(page);
+});
+
+test('FR-HRM-POS-02 an exception beyond the budget is recorded and waits for approval', async () => {
+  const page = hr.page;
+  await page.goto('/hr/strength-report');
+  await page.getByRole('button', { name: 'Record an exception' }).click();
+  await pickPerson(page, /Employee/, seed.numbers[agent.username]!);
+  await select(page, /Unit/, 'Unit DEPT');
+  const date = dialog(page).getByRole('group', { name: /^Placement starts/ }).getByRole('spinbutton');
+  await date.nth(0).pressSequentially('01');
+  await date.nth(1).pressSequentially('01');
+  await date.nth(2).pressSequentially('2033');
+  await dialog(page).getByRole('textbox', { name: /^Reason/ }).fill('Cover for a project');
+  await accessible(page, 'record an exception');
+  await dialog(page).getByRole('button', { name: 'Send for approval' }).click();
+  await expect(page.getByRole('cell', { name: 'Cover for a project' })).toBeVisible();
+  await expect(page.getByText('Waiting for approval')).toBeVisible();
+  await accessible(page, 'exceptions beside the strength report');
 });
