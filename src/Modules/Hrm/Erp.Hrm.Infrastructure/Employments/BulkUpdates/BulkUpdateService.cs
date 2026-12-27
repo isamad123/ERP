@@ -179,7 +179,7 @@ internal sealed class BulkUpdateService(
         }
 
         var items = new List<BulkUpdateItem>(found.Count);
-        var paidElsewhere = field.Code == BulkUpdateRules.PayGroupCode && !clear ? await PaidElsewhereAsync(found, date, kind, Guid.Parse(value!), cancellationToken).ConfigureAwait(false) : [];
+        var paidElsewhere = field.Code == BulkUpdateRules.PayGroupCode && !clear ? await BulkPaidDays.PaidElsewhereAsync(db, found.ToDictionary(f => f.Employment.Id, _ => Guid.Parse(value!)), date, kind, clock.UtcNow, cancellationToken).ConfigureAwait(false) : [];
         foreach (var (employment, assignment) in found)
         {
             var oldValue = assignment is null ? null : BulkUpdateRules.ValueOf(field, assignment);
@@ -503,6 +503,12 @@ internal sealed class BulkUpdateService(
                 ["kind"] = JsonSerializer.SerializeToElement(row.Kind),
                 ["people"] = JsonSerializer.SerializeToElement(row.AppliedCount.ToString(CultureInfo.InvariantCulture)),
             };
+            // Said before anybody approves: on a day payroll of the group they are in now covers, nobody could go back to another one, and the approved day is fixed (R-2635).
+            if (await BulkPaidDays.BackPossibleFromAsync(db, row, effective, today, clock.UtcNow, cancellationToken).ConfigureAwait(false) is { } possibleFrom)
+            {
+                return PeopleResult.Conflict(PayGroupMoveRules.PaidElsewhere, new Dictionary<string, object?> { [PayGroupMoveRules.PossibleFrom] = possibleFrom });
+            }
+
             var subjects = await SubjectsAsync(row, BulkUpdateRules.Applied, cancellationToken).ConfigureAwait(false);
             var started = await workflow.StartAsync(new WorkflowStartRequest(BulkUpdateRules.RollbackDocumentType, row.Id, row.CompanyId, subjects, values), db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
             PersonMerger.Touch(db, row, row.RowVersion, clock.UtcNow, actor.UserId);
@@ -537,6 +543,11 @@ internal sealed class BulkUpdateService(
         if (batch.RollbackReasonCode is not { } reasonCode || batch.RollbackEffectiveDate is not { } effective || (batch.RollbackInstanceId ?? batch.WorkflowInstanceId) is not { } approval)
         {
             return PeopleResult.Conflict(BulkUpdateRules.NotApplied);
+        }
+
+        if (request.EffectiveDate is { } asked && asked != effective)
+        {
+            return PeopleResult.Conflict(BulkUpdateRules.RollbackDayFixed, new Dictionary<string, object?> { ["effectiveDate"] = effective }); // never ignored without a word (R-2635)
         }
 
         var held = await BatchLock.TakeAsync(db, BulkUpdateRules.DocumentType, batch.Id, cancellationToken).ConfigureAwait(false);
@@ -693,35 +704,6 @@ internal sealed class BulkUpdateService(
         return result;
     }
 
-    /// <summary>
-    /// The people the new pay group cannot pay from the date, with the first day it can (R-2632): the rule every single change has, asked before anybody approves. The days a later event keeps for another group are
-    /// not the batch's.
-    /// </summary>
-    private async Task<Dictionary<Guid, DateOnly>> PaidElsewhereAsync(List<(Employment Employment, AssignmentValues? Assignment)> found, DateOnly date, string kind, Guid group, CancellationToken ct)
-    {
-        var paid = (await PaidMonths.ReadAsync(db, [.. found.Select(f => f.Employment.Id)], date, ct).ConfigureAwait(false)).Where(p => p.Group != group).ToLookup(p => p.EmploymentId);
-        var people = paid.Select(p => p.Key).ToList();
-        if (people.Count == 0)
-        {
-            return [];
-        }
-
-        var stored = (await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => people.Contains(a.EmploymentId)).ToListAsync(ct).ConfigureAwait(false)).ToLookup(a => a.EmploymentId);
-        var events = (await db.Set<EmploymentEvent>().AsNoTracking().Where(e => people.Contains(e.EmploymentId)).OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync(ct).ConfigureAwait(false)).ToLookup(e => e.EmploymentId);
-        var result = new Dictionary<Guid, DateOnly>();
-        foreach (var person in people)
-        {
-            var change = new TimelineEvent(Guid.CreateVersion7(clock.UtcNow), kind, date, "approved", null, new System.Text.Json.Nodes.JsonObject { [AssignmentKeys.PayGroup] = group.ToString("D") });
-            var planned = EmploymentTimeline.Plan([.. events[person].Select(EmploymentApplier.ToTimeline), change], out _);
-            if (PayGroupMoveRules.FirstPossible(PaidMonths.Spans([.. stored[person]]), PaidMonths.Spans(planned), [.. paid[person]]) is { } day)
-            {
-                result[person] = day;
-            }
-        }
-
-        return result;
-    }
-
     private async Task<AssignmentValues?> AssignmentOnAsync(Guid employmentId, DateOnly date, CancellationToken ct)
     {
         var row = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.EmploymentId == employmentId && a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date))
@@ -846,6 +828,62 @@ internal sealed class BulkUpdateService(
     };
 }
 
+/// <summary>The days payroll already covers, for many people at once (R-2632): the rule every single change has, asked before anybody approves.</summary>
+internal static class BulkPaidDays
+{
+    /// <summary>The people whose new pay group cannot pay them from the date, with the first day it can. The days a later event keeps for another group are not the batch's.</summary>
+    public static async Task<Dictionary<Guid, DateOnly>> PaidElsewhereAsync(HrmDbContext db, IReadOnlyDictionary<Guid, Guid> groups, DateOnly date, string kind, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        var paid = (await PaidMonths.ReadAsync(db, [.. groups.Keys], date, ct).ConfigureAwait(false)).Where(p => p.Group != groups[p.EmploymentId]).ToLookup(p => p.EmploymentId);
+        var people = paid.Select(p => p.Key).ToList();
+        if (people.Count == 0)
+        {
+            return [];
+        }
+
+        var stored = (await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => people.Contains(a.EmploymentId)).ToListAsync(ct).ConfigureAwait(false)).ToLookup(a => a.EmploymentId);
+        var events = (await db.Set<EmploymentEvent>().AsNoTracking().Where(e => people.Contains(e.EmploymentId)).OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync(ct).ConfigureAwait(false)).ToLookup(e => e.EmploymentId);
+        var result = new Dictionary<Guid, DateOnly>();
+        foreach (var person in people)
+        {
+            var change = new TimelineEvent(Guid.CreateVersion7(now), kind, date, "approved", null, new System.Text.Json.Nodes.JsonObject { [AssignmentKeys.PayGroup] = groups[person].ToString("D") });
+            var planned = EmploymentTimeline.Plan([.. events[person].Select(EmploymentApplier.ToTimeline), change], out _);
+            if (PayGroupMoveRules.FirstPossible(PaidMonths.Spans([.. stored[person]]), PaidMonths.Spans(planned), [.. paid[person]]) is { } day)
+            {
+                result[person] = day;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The first day on which everybody a way back would change can go back to the pay group they had, or null when the day asked for is possible (R-2635). Whoever had none can always go back, and whoever was
+    /// changed again since is left alone, so neither counts.
+    /// </summary>
+    public static async Task<DateOnly?> BackPossibleFromAsync(HrmDbContext db, BulkUpdate batch, DateOnly effective, DateOnly today, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        if (batch.FieldCode != BulkUpdateRules.PayGroupCode)
+        {
+            return null;
+        }
+
+        var items = await db.Set<BulkUpdateItem>().AsNoTracking().Where(i => i.BulkUpdateId == batch.Id && i.Status == BulkUpdateRules.Applied)
+            .Select(i => new { i.EmploymentId, i.NewValue, i.ReplacedAt, i.ReplacedValue, i.OldValue }).ToListAsync(ct).ConfigureAwait(false);
+        var back = items.Select(i => (i.EmploymentId, i.NewValue, Before: BulkUpdateRules.RestoreValue(i.ReplacedAt, i.ReplacedValue, i.OldValue))).Where(i => Guid.TryParse(i.Before, out _)).ToList();
+        var ids = back.Select(i => i.EmploymentId).ToList();
+        DateOnly[] days = [effective, effective > today ? effective : today];
+        var rows = (await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => ids.Contains(a.EmploymentId)).Select(a => new { a.EmploymentId, a.ValidFrom, a.ValidTo, a.PayGroupId }).ToListAsync(ct).ConfigureAwait(false))
+            .ToLookup(a => a.EmploymentId);
+        var groups = back.Where(i => days.All(day => BulkUpdateRules.Same(rows[i.EmploymentId].FirstOrDefault(a => a.ValidFrom <= day && (a.ValidTo is null || a.ValidTo > day))?.PayGroupId?.ToString("D"), i.NewValue)))
+            .ToDictionary(i => i.EmploymentId, i => Guid.Parse(i.Before!));
+        var refused = await PaidElsewhereAsync(db, groups, effective, batch.Kind, now, ct).ConfigureAwait(false);
+        return refused.Count == 0 ? null : refused.Values.Max();
+    }
+}
+
 /// <summary>
 /// The end of an approval of a bulk update's rollback (document type <c>hrm.bulk_update_rollback</c>; review S1.73a M2, R-1351), on the deciding transaction: approved lets the
 /// rollback run; rejected, returned or cancelled leaves the batch applied as it was (a rollback may be asked for again).
@@ -866,6 +904,16 @@ internal sealed class BulkUpdateRollbackHandler(IServiceProvider services, ICloc
         if (row.Status != BulkUpdateRules.StatusRollbackPending || row.RollbackInstanceId != outcome.InstanceId)
         {
             throw new WorkflowException("errors.hrm.bulk.not_pending");
+        }
+
+        // Payroll may have covered the day since it was asked for: asked again on the deciding day (R-2635, as R-2632 for one person).
+        if (outcome.Outcome == WorkflowOutcomes.Approved && row.RollbackEffectiveDate is { } effective)
+        {
+            var today = await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<EmploymentApplier>(services, db).TodayAsync(row.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            if (await BulkPaidDays.BackPossibleFromAsync(db, row, effective, today, clock.UtcNow, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                throw new WorkflowException(PayGroupMoveRules.PaidElsewhere);
+            }
         }
 
         PersonMerger.Touch(db, row, row.RowVersion, clock.UtcNow, actor.UserId);

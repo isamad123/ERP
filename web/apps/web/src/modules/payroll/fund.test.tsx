@@ -176,6 +176,23 @@ describe('FR-HRM-CMP-04 the profit allocation', () => {
   });
 });
 
+describe('GHR-06 the profit allocation without a right to amounts (S1.92, R-2656)', () => {
+  it('names who is left out, shows no figure and says that they are hidden', async () => {
+    serveFund({}, (m, u) => (m === 'POST' && u.endsWith('/pf/allocations')
+      ? json({ companyId: COMPANY, schemeCode: 'test_pf', ratePercent: 2.5, date: '2027-03-31', accounts: 1, shares: [{ accountId: 'ac1', employmentId: 'e1', balance: null, amount: null }], total: null, leftOut: [{ accountId: 'ac7', employeeNo: 'E-007', name: 'Bilal Raza', balance: null, currencyCode: 'PKR' }] })
+      : undefined));
+    show(<FundScreen />, shell(HR));
+    await userEvent.click(await screen.findByRole('button', { name: 'Profit allocation' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /Scheme/ }), 'test_pf');
+    await userEvent.type(screen.getByRole('textbox', { name: /Rate/ }), '2.5');
+    const parts = within(screen.getByRole('group', { name: /Date/ })).getAllByRole('spinbutton');
+    for (const [i, value] of ['03', '31', '2027'].entries()) await userEvent.type(parts[i] as HTMLElement, value);
+    await userEvent.click(screen.getByRole('button', { name: 'Show the shares' }));
+    expect((await screen.findByText(/E-007 · Bilal Raza/)).closest('li')?.textContent).toBe('E-007 · Bilal Raza: Hidden');
+    expect(screen.getByText(/Total to allocate/).textContent).toBe('Total to allocate: Hidden · Accounts: 1');
+  });
+});
+
 describe('FR-HRM-CMP-07 the liabilities', () => {
   it('lists the accrued movement by period and kind and names the kind with no rule', async () => {
     serveFund();
