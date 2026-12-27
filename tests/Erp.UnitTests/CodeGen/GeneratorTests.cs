@@ -422,7 +422,7 @@ public sealed class GeneratorTests
 
         // The kernel has a gate of its own (R-2691).
         Assert.Contains(".RequirePayGate()", files["src/Platform/Erp.Kernel.Api/Generated/Itg/AccountingEventEndpoints.g.cs"], StringComparison.Ordinal);
-        Assert.Equal(["hrm.company_contributions", "hrm.pay_runs", "itg.accounting_events", "itg.journal_exports"],
+        Assert.Equal(["hrm.company_contribution_shares", "hrm.company_contributions", "hrm.pay_runs", "itg.accounting_events", "itg.journal_exports"],
             Generator.LoadModel(Root).DesignTables.Where(t => t.PayWithoutClass).Select(t => t.FullName).Order(StringComparer.Ordinal));
     }
 

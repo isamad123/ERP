@@ -205,6 +205,10 @@ public sealed partial class PayGateTests
             "POST /api/hrm/performance/participants/{id:guid}/exclude", "POST /api/hrm/performance/participants/{id:guid}/include",
             "POST /api/hrm/performance/participants/{id:guid}/signoff-request",
         ],
+        ["Project timesheets: hours, projects, clients and who may book on them; the tables have no room for money (D-43, R-2730, held by TimesheetTests)."] =
+        [
+            "GET /api/hrm/timesheet-projects/{id:guid}/members", "PUT /api/hrm/timesheet-projects/{id:guid}/members", "GET /api/hrm/timesheet-reports/{code}",
+        ],
         ["Field tasks: titles, places, times, evidence and states."] =
         [
             "GET /api/hrm/task-map", "GET /api/hrm/task-reports/{code}", "GET /api/hrm/task-setup/export", "POST /api/hrm/task-setup/import", "GET /api/hrm/task-templates",

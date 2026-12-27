@@ -289,7 +289,8 @@ public sealed record WorkflowFieldValue(string Name, string Type, IReadOnlyDicti
 /// What the inbox screen shows beside a task (slice S1.12d Build items 20 and 21; FR-XM-32): the document type, the
 /// requester and the person acted for by name, the declared fields, and the actions the engine would accept from the caller
 /// on this task now (<c>approve</c>, <c>reject</c>, <c>return</c>, <c>ask</c>, <c>reassign</c>, <c>claim</c>, <c>release</c>);
-/// the server still checks every decision. <see cref="ReasonRequired"/> lists the actions that need a reason.
+/// the server still checks every decision. <see cref="ReasonRequired"/> lists the actions that need a reason;
+/// <see cref="LeftOut"/> the labels of the fields the request keeps from everybody because they would tell one person's pay (R-2690, R-2693): the document's own page has them.
 /// </summary>
 public sealed record WorkflowTaskContext(
     string Module,
@@ -300,7 +301,8 @@ public sealed record WorkflowTaskContext(
     bool BulkApproval,
     IReadOnlyList<WorkflowFieldValue> Fields,
     IReadOnlyList<string> Actions,
-    IReadOnlyList<string> ReasonRequired);
+    IReadOnlyList<string> ReasonRequired,
+    IReadOnlyList<IReadOnlyDictionary<string, string>> LeftOut);
 
 public sealed record WorkflowTaskDetail(WorkflowTaskView Task, WorkflowInstanceView Request, IReadOnlyList<WorkflowHistoryView> History, WorkflowTaskContext? Context = null);
 

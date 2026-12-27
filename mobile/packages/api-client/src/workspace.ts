@@ -369,6 +369,8 @@ export interface InboxTaskDetail {
   documentType: string;
   requesterName: string | null;
   fields: { label: Record<string, string>; text: string }[];
+  /** What the request keeps back because it would tell one person's pay (R-2693): said in words, never as an empty field. */
+  leftOut: Record<string, string>[];
   actions: ('approve' | 'reject' | 'return')[];
   reasonRequired: ('approve' | 'reject' | 'return')[];
 }
@@ -388,7 +390,7 @@ export async function fetchInboxTaskDetail(api: ApiClient, taskId: string): Prom
   };
   return {
     taskId: str(task.id) ?? taskId, status: str(task.status) ?? '', title: names(request.title), documentType: str(request.documentType) ?? '', requesterName: str(context.requesterName),
-    fields: list(context.fields).map((f) => ({ label: names(f.label), text: text(f) })).filter((f) => f.text !== ''), actions: decisions(context.actions), reasonRequired: decisions(context.reasonRequired),
+    fields: list(context.fields).map((f) => ({ label: names(f.label), text: text(f) })).filter((f) => f.text !== ''), leftOut: list(context.leftOut).map(names), actions: decisions(context.actions), reasonRequired: decisions(context.reasonRequired),
   };
 }
 

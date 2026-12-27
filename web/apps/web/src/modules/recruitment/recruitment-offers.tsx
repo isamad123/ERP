@@ -10,6 +10,7 @@ import { ApiProblem } from '../../api/client';
 import { offersApi, type HireOut, type Offer, type OfferRow, type OfferStatus, type OfferWrite } from '../../api/recruitment-offers';
 import { recruitmentApi } from '../../api/recruitment';
 import { useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import './recruitment-messages';
 import './recruitment-offers-messages';
 
@@ -46,7 +47,7 @@ export function OffersTab({ companyId }: { companyId: string }) {
   const { can, writable } = useShell();
   const day = useDay();
   const list = useQuery({ queryKey: [...KEY, 'list', companyId], queryFn: ({ signal }) => offersApi.list(null, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('offer'));
   const [making, setMaking] = useState(false);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;

@@ -249,7 +249,7 @@ internal sealed class DocumentExpiryReminderJob(IClock clock) : IJobHandler
             ["days_left"] = expiry.DayNumber - today.DayNumber,
             ["employee_user_id"] = employee,
             ["manager_user_id"] = manager,
-            ["link"] = kind == "document" ? $"/me/documents?paper={subject}" : $"/hrm/employments/{employment.Id}",
+            ["link"] = kind == "document" ? $"/me/documents?paper={subject}" : $"/people/employees/{employment.Id}",
         };
         var aggregate = kind == "document" ? "hrm.employee_document" : "hrm.person_identifier";
         if (employee is not null || manager is not null)

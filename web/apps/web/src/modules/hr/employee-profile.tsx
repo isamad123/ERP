@@ -16,6 +16,7 @@ import { orgUnits as unitApi } from '@erp/generated/api/org';
 import { ApiProblem } from '../../api/client';
 import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import BankPanel from './employee-bank';
 import { personalSection, personSections, registrationSection, SectionPanel } from './employee-sections';
 import GratuityTab from '../payroll/gratuity-tab';
@@ -51,7 +52,7 @@ export default function ProfileScreen() {
 function Profile({ employmentId, personId, companyId }: { employmentId: string; personId: string; companyId: string }) {
   const { t } = useText();
   const { can } = useShell();
-  const [tab, setTab] = useState('personal');
+  const [tab, setTab] = useState(() => linked('tab') ?? 'personal');
   const [asOf, setAsOf] = useState('');
   const today = useToday();
   const sections = useMemo(() => personSections(personId), [personId]);

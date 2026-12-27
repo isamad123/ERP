@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type CalendarDate } from '@internationalized/date';
 import { AlarmClock, ArrowUpCircle, MessageCircleQuestion, UserRound } from 'lucide-react';
 import { DataGrid, type GridColumn } from '@erp/engine';
-import { Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, useToast } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, useToast } from '@erp/ui';
 import { formatDate, formatDateTime, formatDecimal, formatInteger, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { nameOf, workflow, type BulkResult, type FieldValue, type HistoryEntry, type InboxFilters, type InboxItem, type TaskAction, type TaskDetail } from '../../api/workflow';
@@ -288,6 +288,7 @@ function TaskPanel({ taskId, onDone }: { taskId: string; onDone: () => void }) {
             <FieldRow key={f.name} field={f} />
           ))}
         </dl>
+        {!!context.leftOut?.length && <Banner tone="info">{t('inbox.leftOut', { fields: context.leftOut.map((l) => nameOf(l, locale)).join(locale === 'ur' ? '، ' : ', ') })}</Banner>}
         <Link href={request.link}>{t('approvals.detail.openDocument')}</Link>
       </section>
       <DocumentCard task={data} />

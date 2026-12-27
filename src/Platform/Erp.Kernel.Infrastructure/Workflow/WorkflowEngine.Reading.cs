@@ -284,10 +284,12 @@ public sealed partial class WorkflowEngine
         Guid[] people = capacity.ActingFor is { } delegator ? [instance.RequesterUserId, delegator] : [instance.RequesterUserId];
         var names = await UserNamesAsync(work, people, cancellationToken).ConfigureAwait(false);
         var step = request.Route.Steps.FirstOrDefault(s => s.Key == task.StepKey);
+        var routeOnly = instance.RouteOnlyValues();
         var context = new WorkflowTaskContext(request.Type.Module, request.Type.Name, names.GetValueOrDefault(instance.RequesterUserId),
             capacity.ActingFor is { } actingFor ? names.GetValueOrDefault(actingFor) : null, task.AssigneeUserId is null && task.AssigneeRoleId is not null,
             request.Type.BulkApproval && step?.BulkApproval == true, await FieldValuesAsync(work, request, cancellationToken).ConfigureAwait(false),
-            await ActionsAsync(work, request, task, capacity, cancellationToken).ConfigureAwait(false), ReasonActions);
+            await ActionsAsync(work, request, task, capacity, cancellationToken).ConfigureAwait(false), ReasonActions,
+            [.. request.Type.Fields.Where(f => routeOnly.ContainsKey(f.Name)).Select(f => f.Label)]);
         return new WorkflowTaskDetail(TaskView(request, task), InstanceView(request), history, context);
     }
 
@@ -342,7 +344,7 @@ public sealed partial class WorkflowEngine
         {
             if (routeOnly.ContainsKey(field.Name))
             {
-                continue; // left out, not shown as empty: the document's page has it (R-2690)
+                continue; // left out, not shown as empty: the task names it in LeftOut and the document's page has it (R-2690, R-2693)
             }
 
             JsonElement? value = request.Values.TryGetValue(field.Name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v.Clone() : null;

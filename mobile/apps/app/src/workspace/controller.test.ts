@@ -47,10 +47,18 @@ describe('approvals (WSP-06, -07, FR-XM-32)', () => {
     const detail = await r.controller.taskDetail('t1');
     if (detail.kind !== 'server') throw new Error('not read');
     expect(detail.value.fields).toEqual([{ label: { en: 'Days' }, text: '2' }]);
+    expect(detail.value.leftOut).toEqual([]);
     expect(await r.controller.decide(detail.value, 'reject', '  ')).toEqual({ kind: 'refused', code: 'errors.workflow.reason_required' });
     expect(r.sent.filter((s) => s.method === 'POST')).toHaveLength(0);
     expect((await r.controller.decide(detail.value, 'reject', 'No cover')).kind).toBe('done');
     expect(r.sent.at(-1)?.body).toEqual({ comment: 'No cover' });
+  });
+
+  it('what a request keeps back is named, never shown as an empty field (R-2693)', async () => {
+    const r = rig({ 'GET /api/wf/tasks/t1': () => json(200, { ...task, context: { ...task.context, leftOut: [{ en: 'Total net pay', ur: 'کل خالص تنخواہ' }] } }) });
+    const detail = await r.controller.taskDetail('t1');
+    if (detail.kind !== 'server') throw new Error('not read');
+    expect(detail.value.leftOut).toEqual([{ en: 'Total net pay', ur: 'کل خالص تنخواہ' }]);
   });
 
   it('the server refusing one’s own request is shown as its code (FR-XM-32); a second tap while one runs does nothing', async () => {

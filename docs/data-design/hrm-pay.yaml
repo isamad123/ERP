@@ -1615,6 +1615,8 @@
     - [amount, money, req]
   unique: [[contribution_id, region_code]]
   scope: {company: company_id}
+  # S1.74d (R-2695): follows the fund it belongs to.
+  holds_pay: true
   api_actions: [read]
   reqs: [PAY-20, PAY-21]
 

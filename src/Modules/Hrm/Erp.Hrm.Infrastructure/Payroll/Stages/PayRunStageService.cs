@@ -1393,7 +1393,7 @@ internal sealed class PayRunStageService(
             ["pay_period_id"] = run.PayPeriodId,
             ["period_no"] = periodNo,
             ["employee_count"] = run.EmployeeCount,
-            ["link"] = "/pay/runs/" + run.Id.ToString("D"),
+            ["link"] = "/payroll/runs/" + run.Id.ToString("D"),
         };
         foreach (var (key, value) in extra)
         {

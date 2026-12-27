@@ -222,6 +222,7 @@ function TaskCard({ controller, id, onBack, onDone }: { controller: WorkspaceCon
           <Card title={pickName(detail.title, language)}>
             {detail.requesterName ? <Body muted>{t('ws.inbox.requester', { name: detail.requesterName })}</Body> : null}
             {detail.fields.map((f, n) => <Body key={n}>{t('ws.inbox.field', { label: pickName(f.label, language), value: f.text })}</Body>)}
+            {detail.leftOut.length > 0 ? <Body>{t('ws.inbox.left_out', { fields: detail.leftOut.map((l) => pickName(l, language)).join(language === 'ur' ? '، ' : ', ') })}</Body> : null}
             <TextInput accessibilityLabel={t('ws.inbox.comment')} placeholder={t('ws.inbox.comment')} value={comment} onChangeText={setComment} multiline style={styles.input} />
             {problem ? <Body>{problem}</Body> : null}
             <View style={styles.row}>

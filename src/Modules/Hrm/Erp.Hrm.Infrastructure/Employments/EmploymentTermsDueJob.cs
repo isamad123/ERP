@@ -208,7 +208,7 @@ internal sealed class EmploymentTermsDueJob(IClock clock) : IJobHandler
             ["employee_no"] = employment.EmployeeNo,
             ["end_date"] = endText,
             ["manager_user_id"] = managerUser,
-            ["link"] = $"/hrm/employments/{employmentId}",
+            ["link"] = $"/people/employees/{employmentId}",
         };
         applier.RaiseFor(type, aggregate, id, now, actor, payload);
         return true;

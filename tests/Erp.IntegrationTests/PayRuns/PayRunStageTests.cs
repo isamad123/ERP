@@ -285,6 +285,12 @@ public sealed partial class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(53_321m, net);
 
         var instance = review.Json.GetProperty("instanceId").GetGuid();
+
+        // R-2693: the task says in words what it keeps back, and its link opens the run's own page, which has the amount.
+        var task = await _h.GetAsync(approver, $"/api/wf/tasks/{await PendingTaskAsync(run, approver)}", Ct);
+        Assert.Contains("Total net pay", task.Json.GetProperty("context").GetProperty("leftOut").EnumerateArray().Select(l => l.GetProperty("en").GetString()));
+        Assert.All(task.Json.GetProperty("context").GetProperty("leftOut").EnumerateArray(), l => Assert.False(string.IsNullOrWhiteSpace(l.GetProperty("ur").GetString())));
+        Assert.Equal($"/payroll/runs/{run}", task.Json.GetProperty("request").GetProperty("link").GetString());
         foreach (var (user, path) in new[] { (approver, $"/api/wf/tasks/{await PendingTaskAsync(run, approver)}"), (await _h.UserAsync(Ct, null, "tenant_admin"), $"/api/wf/instances/{instance}") })
         {
             var answer = await _h.GetAsync(user, path, Ct);
@@ -307,6 +313,7 @@ public sealed partial class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(pair.Rig.Manager, $"{Runs}/{second}/review", new { }, Ct)).Status);
         var shown = await _h.GetAsync(approver, $"/api/wf/tasks/{await PendingTaskAsync(second, approver)}", Ct);
         Assert.Equal(108_000m, shown.Json.GetProperty("context").GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("name").GetString() == "total_net").GetProperty("value").GetDecimal());
+        Assert.DoesNotContain("Total net pay", shown.Json.GetProperty("context").GetProperty("leftOut").EnumerateArray().Select(l => l.GetProperty("en").GetString()));
     }
 
     [Fact]
