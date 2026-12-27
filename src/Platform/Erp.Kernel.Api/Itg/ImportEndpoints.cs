@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Itg;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -83,7 +84,7 @@ public static class ImportEndpoints
             {
                 var file = await s.ErrorFileAsync(id, ct).ConfigureAwait(false);
                 return Results.File(file.Content, file.ContentType, file.FileName);
-            })), "record_action", Batches, ImportPermissions.Manage);
+            })).WithMetadata(new DeviceGateMetadata(MobileCodes.PayFunction)), "record_action", Batches, ImportPermissions.Manage); // R-2626: the import type names what a phone is asked
         return app;
     }
 

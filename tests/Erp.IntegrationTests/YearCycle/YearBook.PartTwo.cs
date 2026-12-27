@@ -15,6 +15,8 @@ internal static class Offsets
     public const string Card = "company_card";
     public const string LoanOut = "transfer_out";
     public const string LoanIn = "transfer_in";
+    public const string FundOut = "provident_fund_transfer_out";
+    public const string FundIn = "provident_fund_transfer_in";
 }
 
 /// <summary>The book's pages of the second part (slice S1.83c): trips, company card, and what a person takes to the second company. The same rule as for the rest: nothing of the product.</summary>
@@ -105,10 +107,10 @@ internal sealed partial class YearBook
         .. _script.People.SelectMany(s => s.Claims.Where(c => MonthOf(c.MadeOn) == month).Select(c => new ClaimFigures(s.Key, month, c.Amount, ByCompany(c), AdvanceUsedBy(s, c), StillPays(s, c)))),
     ];
 
-    /// <summary>The movements of a kind of their own in a month's journal, by their word; the rest of a loan leaves one company and enters the other on the day of the move.</summary>
+    /// <summary>The movements of a kind of their own in a month's journal, by their word; the rest of a loan and the fund's balance leave one company and enter the other on the day of the move.</summary>
     public IReadOnlyList<Offset> OffsetsOf(DateOnly month) =>
     [
-        .. _script.People.SelectMany(s => AdvancesOf(s.Key).Concat(CardOf(s.Key)).Concat(LoanMoveOf(s))).Where(m => MonthOf(m.On) == month),
+        .. _script.People.SelectMany(s => AdvancesOf(s.Key).Concat(CardOf(s.Key)).Concat(LoanMoveOf(s)).Concat(FundMoveOf(s))).Where(m => MonthOf(m.On) == month),
     ];
 
     private IEnumerable<Offset> LoanMoveOf(Story s)
@@ -120,6 +122,21 @@ internal sealed partial class YearBook
         else if (s.Leaves is { ToSecondCompany: true } moves && s.Loan is not null)
         {
             yield return new Offset(s.Key, moves.LastDay.AddDays(1), Offsets.LoanOut, StillToCome(s.Key).Sum(i => i.Principal));
+        }
+    }
+
+    /// <summary>Everything a person has in the fund of the first company on the last day goes along (S1.83f); the first company keeps nothing of it.</summary>
+    public decimal FundTaken(string person) => -_fund.Where(e => e.Person == person && e.Kind == "transfer_out").Sum(e => e.Amount);
+
+    private IEnumerable<Offset> FundMoveOf(Story s)
+    {
+        if (s.From is { Fund: > 0m } brought)
+        {
+            yield return new Offset(s.Key, s.Joined, Offsets.FundIn, brought.Fund);
+        }
+        else if (s.Leaves is { ToSecondCompany: true } moves && FundTaken(s.Key) > 0m)
+        {
+            yield return new Offset(s.Key, moves.LastDay.AddDays(1), Offsets.FundOut, FundTaken(s.Key));
         }
     }
 

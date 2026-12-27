@@ -717,10 +717,15 @@ internal sealed partial class YearBook
 
     // ------------------------------------------------------------------ the fund
 
-    /// <summary>Both shares of each month, a withdrawal, and the year's profit on the balance of 30 June.</summary>
+    /// <summary>What was brought from the first company, both shares of each month, a withdrawal, all of it leaving with a person who moves, and the year's profit on the balance of 30 June.</summary>
     private IEnumerable<FundEntry> FundOf(Story s)
     {
         var entries = new List<FundEntry>();
+        if (s.From is { Fund: > 0m } brought)
+        {
+            entries.Add(new FundEntry(s.Key, MonthOf(s.Joined), "transfer_in", brought.Fund));
+        }
+
         foreach (var slip in _slips.Where(x => x.Person == s.Key && !x.Reversed))
         {
             entries.Add(new FundEntry(s.Key, slip.Month, "employee_contribution", slip.Of(Parts.FundEmployee)));
@@ -730,6 +735,11 @@ internal sealed partial class YearBook
         if (s.Withdraws is { } w && w.On <= YearScript.PayrollOn(_script.Months[^1]))
         {
             entries.Add(new FundEntry(s.Key, MonthOf(w.On), "withdrawal", -w.Amount));
+        }
+
+        if (s.Leaves is { ToSecondCompany: true } moves)
+        {
+            entries.Add(new FundEntry(s.Key, MonthOf(moves.LastDay.AddDays(1)), "transfer_out", -entries.Sum(e => e.Amount)));
         }
 
         var yearEnd = new DateOnly(2032, 6, 1);

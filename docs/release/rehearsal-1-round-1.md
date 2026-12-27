@@ -87,7 +87,7 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 | R-2408 | The command that copies the change log's seals for every customer finds nobody (the nightly job is not affected) | Fixed after the merge |
 | R-2409, R-2500 to R-2502 | Small points of the re-check: a connection lost during the way back, two ways back within a second, an apostrophe in a setting, the settings folder in two documents | Fixed after the merge |
 | R-2393 | The backup scripts could not work and were not in the package | Fixed |
-| R-2397 | Requirements that are not built and that nobody ruled out | List for the product owner |
+| R-2397 | Requirements that are not built and that nobody ruled out | **Ruled on 2026-12-27 (R-2305):** two are built now, seven are later |
 | R-2400 | The Pakistan pack's rules start on the day of installation | Known (R-962); way round in the checklist |
 | R-2401 | The release's own date and notes in the program are old | For the final round |
 | R-2395 | The package carried internal papers | Fixed |
@@ -96,8 +96,8 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 | R-2399 | The pinned previous client is too old to prove much | Replaced after the tag |
 
 ## 5. The scope
-State after #454 and the ruling R-2641, which left the monthly tie-out page (FR-KRN-QAS-02) out: 868 requirements are Release 1. 695 are built and an automated test checks at least part of each; 1 is built without a test; 129 are partly built;
-18 wait for data or a check from outside; 1 is in an open pull request; 19 are not built; 5 can only be done by a person. The list was made by a search, not by trying every function: a gap that nobody wrote down can be missing from it.
+State on 2026-12-27, after #455 and two rulings of the product owner: the monthly tie-out page (FR-KRN-QAS-02) is out (R-2641), and so are seven of the nine requirements nobody had ruled on (R-2305). 861 requirements are Release 1. 695 are built and an automated test checks at least part of each; 1 is built without a test; 130 are partly built;
+18 wait for data or a check from outside; 12 are not built, two of them being built now (project timesheets, home page per role); 5 can only be done by a person. The list was made by a search, not by trying every function: a gap that nobody wrote down can be missing from it.
 Lists: `release-1-missing.md` (plain words), `release-1-requirements.csv` (each with its proof).
 
 ## 6. What this round did not do

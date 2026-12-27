@@ -547,6 +547,25 @@
    }
   },
   {
+   "code": "hrm.provident_fund.transfer_waiting",
+   "source": "hrm.provident_fund.transfer_waiting",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "scheme", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["payroll_officer", "payroll_manager"]},
+   "texts": {
+    "en": {"title": "A provident fund stays behind after a move to another company", "body": "Employee {employee_no} moved to another company of the group. The account of the fund {scheme} stays open here until somebody decides; the provident fund page shows the reason."},
+    "ur": {"title": "دوسری کمپنی میں منتقلی کے بعد ایک پراویڈنٹ فنڈ پیچھے رہ گیا", "body": "ملازم {employee_no} گروپ کی دوسری کمپنی میں منتقل ہو گیا ہے۔ فنڈ {scheme} کا کھاتا یہاں کھلا رہے گا جب تک کوئی فیصلہ نہ کرے؛ پراویڈنٹ فنڈ کا صفحہ وجہ دکھاتا ہے۔"}
+   }
+  },
+  {
    "code": "hrm.pay.retro_incomplete",
    "source": "hrm.pay.retro_incomplete",
    "group": "system",

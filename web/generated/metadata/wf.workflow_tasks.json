@@ -148,16 +148,6 @@
       "labelKey": "fields.wf.workflow_tasks.acted_at"
     },
     {
-      "column": "comment",
-      "field": "comment",
-      "kind": "Text",
-      "required": false,
-      "readOnly": false,
-      "system": false,
-      "filter": false,
-      "labelKey": "fields.wf.workflow_tasks.comment"
-    },
-    {
       "column": "info_requested_at",
       "field": "infoRequestedAt",
       "kind": "Timestamp",

@@ -153,6 +153,16 @@
       "labelKey": "fields.hrm.bulk_update_items.replaced_at"
     },
     {
+      "column": "possible_from",
+      "field": "possibleFrom",
+      "kind": "Date",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.bulk_update_items.possible_from"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

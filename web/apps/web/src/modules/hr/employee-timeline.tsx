@@ -4,7 +4,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Banner, Button, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip } from '@erp/ui';
-import { formatDate, formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type TimelineEvent } from '../../api/employees';
 import { dayIn } from '../../shell/licence';
@@ -12,7 +12,7 @@ import { systemClock } from '../../session/clock';
 import { useShell } from '../../shell/context';
 import { kindsOf, plainValue, REFERENCE_FIELDS, timelineRows, type ChangedField } from './employee-timeline-model';
 import { nameOf, useCompanyOptions, usePayGroups } from './employee-pickers';
-import { useRefusal } from './employees-common';
+import { useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
 import './employees.css';
 
@@ -46,7 +46,7 @@ export default function TimelineTab({ employmentId, companyId }: { employmentId:
   const allRows = useMemo(() => new Map(timelineRows(all.data?.items ?? [], today).map((r) => [r.event.id, r])), [all.data, today]);
   const kindName = (code: string) => nameOf(catalogue.data?.kinds.find((k) => k.code === code)?.name, lang, code);
   const reasonName = (k: string, code: string) => nameOf(catalogue.data?.kinds.find((x) => x.code === k)?.reasons.find((r) => r.code === code)?.name, lang, code);
-  const day = (d: string) => formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers);
+  const day = useDay();
   const value = (f: ChangedField, v: unknown): string => {
     if (v === null || v === undefined || v === '') return t('chg.timeline.none');
     const ref = REFERENCE_FIELDS[f.field];

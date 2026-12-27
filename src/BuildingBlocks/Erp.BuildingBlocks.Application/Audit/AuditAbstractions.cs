@@ -6,6 +6,7 @@ namespace Erp.BuildingBlocks.Application.Audit;
 /// <see cref="EmploymentColumn"/> locate its company and data subject; <see cref="FieldClasses"/> maps column to
 /// <c>salary</c>, <c>personal</c> or <c>restricted</c>. <see cref="NeverDeleted"/> marks a table whose rows the database never lets anyone delete (design key
 /// <c>never_deleted</c>, slice S1.40a): the audit coverage test then asserts the create and update entries and that the delete is refused.
+/// <see cref="Withheld"/> names the columns only a view of their own may show (design key <c>api_withheld</c>, R-2625): the log keeps them, its pages and exports never show the value.
 /// </summary>
 public sealed record AuditedTable(
     Type EntityType,
@@ -17,7 +18,8 @@ public sealed record AuditedTable(
     string? PersonColumn,
     string? EmploymentColumn,
     IReadOnlyDictionary<string, string>? FieldClasses,
-    bool NeverDeleted = false)
+    bool NeverDeleted = false,
+    IReadOnlyList<string>? Withheld = null)
 {
     public string? ClassOf(string column) => FieldClasses is { } classes && classes.TryGetValue(column, out var c) ? c : null;
 }

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Erp.ArchitectureTests.Rules;
 using Erp.CodeGen.Design;
+using Erp.Kernel.Application.Itg;
 using Erp.Kernel.Contracts.Privacy;
 
 namespace Erp.ArchitectureTests;
@@ -287,6 +288,33 @@ public sealed partial class PrivacyTests
 
         Assert.True(copies.Count >= 15, $"{copies.Count} json columns read from the masking profiles");
         Assert.Equal(UnclassedJson.Keys.Order(StringComparer.Ordinal), copies.Where(c => !classed.Contains(c)).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// What the copy of all data keeps in, a second person's approval included, stands in no generated list in plain sight either (R-2625): the column is withheld (<c>api_withheld</c>), or it has a class, so only a
+    /// role that shows it does. The rest is listed with why it may be seen.
+    /// </summary>
+    private static readonly Dictionary<string, string> KeptInAndShown = new(StringComparer.Ordinal)
+    {
+        ["cfg.pack_items.applied_hash"] = "a check sum of a pack's own setting, no value",
+        ["doc.generated_documents.signature"] = "who signed the document, when and with which provider; the signed file itself is read with the document",
+        ["hrm.attendance_devices.credentials_ref"] = "the name of an entry of the secret store, never its value",
+        ["hrm.attendance_events.distance_band"] = "none, low, medium or high: whoever reads the punch sees the band, the metres need the location evidence (R-2284)",
+        ["hrm.expense_claim_lines.receipt_hash"] = "a check sum that finds the same receipt twice (EXP-03)",
+        ["hrm.pay_run_employees.snapshot_hash"] = "a check sum of the pay snapshot, no amount",
+        ["itg.connectors.credentials_ref"] = "the name of an entry of the secret store, never its value",
+        ["itg.webhook_endpoints.secret_ref"] = "the name of an entry of the secret store, never its value",
+        ["itg.webhook_endpoints.secret_version"] = "a number",
+    };
+
+    [Fact]
+    public void GHR_06_R2625_a_column_the_copy_of_all_data_keeps_in_is_withheld_or_classed_in_every_generated_list()
+    {
+        var shown = Design.Value.DesignTables.Where(t => CodeGen.Emit.CSharpEmitter.HasApi(Design.Value, t) && PortableExportRules.Schemas.Contains(t.Schema))
+            .SelectMany(t => CodeGen.Emit.CSharpEmitter.ResponseColumns(t).Where(c => c.FieldClass is null && PortableExportRules.ColumnOmitted(t.FullName, c.Name) is not null).Select(c => $"{t.FullName}.{c.Name}"));
+        var difference = shown.ToHashSet(StringComparer.Ordinal);
+        difference.SymmetricExceptWith(KeptInAndShown.Keys);
+        Assert.True(difference.Count == 0, "Withhold it, give it a class, or list it here with the reason (or take it off the list): " + string.Join(", ", difference.Order(StringComparer.Ordinal)));
     }
 
     /// <summary>

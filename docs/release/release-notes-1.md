@@ -29,19 +29,20 @@ An HR and payroll system for companies in Pakistan, in English and Urdu, on the 
 
 What a customer will notice first (the full list is `release-1-missing.md`):
 - **Somebody hired, or put into a pay group, after a month was locked is not paid for that month by itself** (R-2421). Payroll names the person and the month in every run, and HR pays it with a one-time input. Paying it automatically waits for the payroll and tax professional (S1.88).
-- No web screens yet for overtime claims, waiving a lateness deduction, one's own attendance days, company assets, privacy requests, the security overview and alerts. A report schedule can be seen on a page but not made there.
+- No web screens yet for overtime claims, waiving a lateness deduction, one's own attendance days, company assets and privacy requests (being built, S1.89), nor for the security overview and alerts. A report schedule can be seen on a page but not made there.
 - No page shows payroll and finance each month whether the totals agree (payslips, bank file, journal, loans, tax). The product owner left it out of Release 1 for now (R-2641); the payroll reports, the bank file and the journal file hold the figures to compare.
-- No iPhone app, no Arabic, no SMS or WhatsApp, no sign-in through the company's own identity provider, no direct link to banks or tax offices.
+- No iPhone app, no Arabic, no SMS, no direct link to banks or tax offices.
+- **Left for a later release by the product owner** (R-2305): asking to swap a shift, street addresses for positions, an assistant in the phone app and written summaries by it, a check that the phone app is the genuine one, sign-in through the company's identity provider, WhatsApp.
 - Pay in another currency cannot be calculated when it counts for tax or contributions (the person is stopped, never guessed).
 - Wrong sign-ins are limited per account and per network address (60 a minute, R-1801). While somebody behind an address goes on failing on purpose, a **new** phone or browser there has to wait; one the person has used before gets in (R-2321).
-- For a customer with several companies: somebody who sees all companies in one role and may act for one company in another role can still act on records of the other companies, for example check their pay run (R-2296). Approvals are closed already (R-2288); the rest follows as S1.84c. With one company, or the same roles for every company, this does not happen.
+- **Several companies: give a person the same roles for every company they work for**, until S1.84c is in (R-2296). Roles that differ from company to company are not kept apart everywhere yet; approvals are (R-2288). With one company there is nothing to do.
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
 - The phone app checks the server's certificate as Android does, against the authorities Android trusts. It cannot be tied to one certificate ("pinning"); the product owner accepted this for Release 1 (R-2313).
 - **An old part inside the phone app** (R-1804): one library the app brings in is no longer maintained. Its published warnings are about functions the app does not use, and there is no newer version to take yet. The other old parts are raised.
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
-## Still being built on 2026-12-26
-One pay group for many employees at once (S1.87b, #455); the provident fund that goes along on a move to another company of the group (S1.83f, #457); two further parts on access rules (S1.84c and one beside it); the load test on the final code. The outside security test has not been ordered yet.
+## Still being built on 2026-12-27
+The missing web pages for attendance days, overtime claims, lateness waivers, company assets and privacy requests (S1.89); project timesheets (S1.90); a home page set up per role (S1.91); the last part on access rules (S1.84c, #459); the load test on the final code. The outside security test has not been ordered yet.
 
 ## Changes to what the shipped roles see (S1.84a)
 Files attached to a record now follow the same field rules as the record. Four roles that hide or mask personal details no longer open such files, and a few copies of the same details are closed too.

@@ -17,7 +17,7 @@ namespace Erp.IntegrationTests.PayRuns;
 /// back to calculated) and FR-HRM-PAY-10 (every stage in the stage log). The company's date is the harness clock's in Asia/Karachi; thresholds are test values.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private static readonly string[] TaxKinds = ["ntn"]; // the company's list (the product names no tax identifier, R-245)
@@ -618,10 +618,10 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>An employee of the group with the basic salary, a bank account (its IBAN shared when given) and an NTN unless told otherwise.</summary>
-    private async Task<Guid> EmployeeAsync(Stage s, decimal basic, bool bank = true, string? iban = null, bool taxId = true, DateOnly? joining = null)
+    private async Task<Guid> EmployeeAsync(Stage s, decimal basic, bool bank = true, string? iban = null, bool taxId = true, DateOnly? joining = null, Guid? group = null)
     {
         var start = joining ?? s.Rig.Period.Start.AddDays(-400);
-        var employment = await s.Rig.HireAsync(start);
+        var employment = await s.Rig.HireAsync(start, group: group);
         await s.Rig.PayAsync(employment, s.Structure, joining ?? s.Rig.Period.Start.AddDays(-120), (s.Basic.Id, basic));
         if (bank)
         {
@@ -671,9 +671,9 @@ public sealed class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
         return run;
     }
 
-    private static async Task<Guid> CalculatedAsync(Stage s, Guid? period = null)
+    private static async Task<Guid> CalculatedAsync(Stage s, Guid? period = null, Guid? group = null)
     {
-        var run = await s.Rig.RunAsync(period);
+        var run = await s.Rig.RunAsync(period, group);
         await s.Rig.AskAsync(run);
         await s.Rig.RunJobsAsync();
         Assert.Equal("calculated", (await s.Rig.SummaryAsync(run)).GetProperty("status").GetString());

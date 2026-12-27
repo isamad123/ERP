@@ -22,7 +22,7 @@ internal sealed partial class YearScript
         "Weekly pay, and employees who move between pay groups of one company or change the currency their pay is agreed in (R-2185, tested on its own).",
         "A move to another company in the middle of a month, a move entered late, and a person who works in both companies at once: the simulated move is on the first of a month and entered before it (R-2372).",
         "The payroll professional's answers on pay in another currency: it counts for no tax and no contribution here, because the product leaves such a person's payslip incomplete otherwise (R-2066).",
-        "What becomes of the provident fund of somebody who moves to another company: the person who moves pays into no fund. The data design lets the balance go along, but the product has no step for it (question to the coordinator, R-2443).",
+        "A provident fund that cannot go along on a move (the service starts anew, the new company has no such fund or keeps it in another currency): it waits for HR, and has tests of its own (S1.83f, R-2562).",
         "Leave in the tie-out tables: they compare money. Leave is compared day by day with the independent book (check 4); the tie-out page of the product is to show the leave movement too (FR-KRN-QAS-02).",
         "Much happening in the second company: it has the person who moved and one colleague with the same pay all year, so no raise, leave request, reopened payroll, claim or final settlement there.",
         "Leave paid out at the year's end to somebody paid in another currency: that person's leave is arranged so that nothing would be paid out, because there is no rule for it.",

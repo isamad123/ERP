@@ -24,7 +24,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | # | What | When | Done when | Behind it |
 | --- | --- | --- | --- | --- |
 | A1 | **The salary screens are built** (S1.86, S1.87, decided on 2026-12-26): pay components, salary structures, an employee's salary and pay group, one-time payments. Somebody other than the build team tries them once on the final package. | R | Line J11 has passed | R-2396, R-2427, R-2428 |
-| A2 | **Decide on what is not built.** `release-1-missing.md`, "Not built": shift swaps, time sheets, WhatsApp, home page set-up per role, single sign-on, reverse address lookup and others have no decision that leaves them out. | R | Each line is either built or ruled out | R-2397 |
+| A2 | **Decide on what is not built.** You ruled on nine on 2026-12-27: project timesheets and the home page per role are built, the other seven are later. **Left:** confirm that what you ruled out before the releases became one stays out (iPhone app, claims and loan requests from the phone, automatic accounts in other systems, unions, learning platforms, skills matching, government hiring and reports): `release-1-missing.md`, "Not built". | R | Each line is either built or ruled out | R-2305, R-2397 |
 | A3 | Order the outside security test (part F). The test brief is ready and with you, not in the repository; you fill in its section 6 (dates, addresses, contacts) and give it to the firm directly. | R | A firm is chosen and has a date | 1.0: 8; R-203 |
 | A4 | Sign the security reviews (`docs/security/`). | R | Name and date in the review | S1.53b |
 | A5 | Confirm three money rules marked "confirm at release": who pays the company card's bill (R-2051), whose card it was (R-2130), and how money paid early is taken back later (R-2096 to R-2098). | R | A ruling per rule | R-2051, R-2130, R-2096 to R-2098 |
@@ -80,7 +80,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 ## F. Outside security tester
 | # | What | When | Done when | Behind it |
 | --- | --- | --- | --- | --- |
-| F1 | Penetration test, from the brief the product owner holds, of the web, the phone app, the public pages (careers, anonymous reports, ID card check) and the installed servers, by an independent firm. The brief must name that the servers can open the whole key store (R-590). | R | Report received; every high and medium finding fixed or ruled on | 1.0: 8; R-203, R-590, MSEC-16, ROA-04 |
+| F1 | Penetration test, from the brief the product owner holds, of the web, the phone app, the public pages (careers, anonymous reports, ID card check) and the installed servers, by an independent firm. The brief must name R-590. | R | Report received; every high and medium finding fixed or ruled on | 1.0: 8; R-203, R-590, MSEC-16, ROA-04 |
 
 ## G. Hosting and operations
 | # | What | When | Done when | Behind it |

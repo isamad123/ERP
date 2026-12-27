@@ -169,7 +169,9 @@ internal static class LeaveTransfers
             return false;
         }
 
+        // What goes in a further part has a source of its own, a lot too: the same lot may have something left again when HR takes a used day back (R-2555).
         var sourceId = earlier.Count == 0 ? item.SourceId : FurtherSourceIdOf(item.SourceId, earlier.Count);
+        Guid LotSource(Guid lot) => SourceIdOf(separation.Id, item.LeaveTypeId, lot) is var first && earlier.Count == 0 ? first : FurtherSourceIdOf(first, earlier.Count);
 
         var lines = await LeaveBalances.LinesAsync(db, from.Id, item.LeaveTypeId, item.LeaveYear, ct).ConfigureAwait(false);
         var projection = LeaveLots.Project(UpTo(lines, lastDay, [.. earlier]), lastDay);
@@ -196,12 +198,12 @@ internal static class LeaveTransfers
                 {
                     // usable only up to the last day: it lapses there and does not move
                     await InsertAsync(db, from.CompanyId, from.Id, item.LeaveTypeId, item.LeaveYear, lastDay, ending.Kind == "comp_off_earned" ? "comp_off_expired" : "lapse", -ending.Remaining, null, Source,
-                        SourceIdOf(separation.Id, item.LeaveTypeId, ending.LotId), marker, now, actor, ct).ConfigureAwait(false);
+                        LotSource(ending.LotId), marker, now, actor, ct).ConfigureAwait(false);
                 }
 
                 foreach (var lot in lots)
                 {
-                    var lotSource = SourceIdOf(separation.Id, item.LeaveTypeId, lot.LotId);
+                    var lotSource = LotSource(lot.LotId);
                     await InsertAsync(db, from.CompanyId, from.Id, item.LeaveTypeId, item.LeaveYear, lastDay, "transfer_out", -lot.Remaining, null, Source, lotSource, marker, now, actor, ct).ConfigureAwait(false);
                     await InsertAsync(db, to.CompanyId, to.Id, into, year.Year, separation.EffectiveDate, "transfer_in", lot.Remaining, lot.ExpiresOn, Source, lotSource, marker, now, actor, ct).ConfigureAwait(false);
                 }

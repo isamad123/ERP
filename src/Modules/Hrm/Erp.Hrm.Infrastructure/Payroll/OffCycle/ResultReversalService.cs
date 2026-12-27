@@ -177,6 +177,11 @@ internal sealed class ResultReversalService(
             return run.Status is "paid" or "closed" ? Paid : RunNotFinal;
         }
 
+        if (await Compensation.ProvidentFundPosting.WentAlongAsync(db, run.Id, result.EmploymentId, ct).ConfigureAwait(false))
+        {
+            return Compensation.FundRefusedException.Moved; // S1.83f (R-2651): its contributions are in another company's fund now
+        }
+
         var recovered = await (from l in db.Set<PayResultLine>().AsNoTracking()
                                join i in db.Set<LoanInstallment>().AsNoTracking() on (Guid?)l.Id equals i.PayResultLineId
                                where l.ResultId == result.Id && i.Status == "deducted"
@@ -310,6 +315,10 @@ internal sealed class ResultReversalService(
         catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { ConstraintName: "ck_provident_fund_ledger_balance" })
         {
             return new HeldChangeProblem("errors.hrm.fund.reversal_withdrawn");
+        }
+        catch (Compensation.FundRefusedException refusedByFund)
+        {
+            return new HeldChangeProblem(refusedByFund.ErrorKey);
         }
 
         // S1.83b (R-2143): differences already worked out for the period compare with a result that no longer stands: they are taken back, for the correction run pays the month whole.

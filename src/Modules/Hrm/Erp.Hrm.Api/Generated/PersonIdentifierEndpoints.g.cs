@@ -97,6 +97,8 @@ internal static class PersonIdentifierEndpoints
 
         public bool IsTable => true;
 
+        public bool HoldsPay => false;
+
         public global::System.Collections.Generic.IReadOnlyCollection<string> NeverReturned => ["value", "valueHmac"];
 
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
