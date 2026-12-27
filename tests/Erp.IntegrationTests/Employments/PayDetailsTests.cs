@@ -580,6 +580,17 @@ public sealed class PayDetailsTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("hrm.bank_account.mode.bank_transfer", details.Single(d => d.GetProperty("label").GetString() == "hrm.bank_account.detail.payment_mode").GetProperty("text").GetString());
         Assert.Equal("****" + Number[^4..], details.Single(d => d.GetProperty("label").GetString() == "changes.detail.accountNumber").GetProperty("text").GetString());
 
+        // S1.92 (R-2656): the account's title is personal: shown and logged as the approver's field rules say.
+        string? Title(JsonElement card) => card.GetProperty("details").EnumerateArray().Where(d => d.GetProperty("label").GetString() == "changes.detail.accountTitle").Select(d => d.GetProperty("text").GetString()).SingleOrDefault();
+        Task<long> Logged(Guid user) => _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.employee_bank_accounts' and entity_id = $2 and actor_user_id = $1 and 'account_title' = any(fields)", Ct, user, second);
+        Assert.Equal(("Ayesha Khan", true), (Title(seen), await Logged(checker) > 0));
+        foreach (var (level, text) in new[] { ("masked", "****Khan"), ("hidden", null) })
+        {
+            var narrow = await _h.UserAsync(Ct);
+            await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, ["hrm.employee_bank_accounts.read", "hrm.employee_bank_accounts.update", "hrm.employee_bank_accounts.approve", "iam.maker_checker_requests.read"], [("*", "all")], [("*", "class:personal", level)]), null, _h.Today.AddDays(-1), null, Ct);
+            Assert.Equal((text, 0L), (Title((await _h.GetAsync(narrow, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == request)), await Logged(narrow)));
+        }
+
         // Approved: the case is decided as different people by the approver, not the maker.
         Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(checker, request)).Status);
         Assert.Equal(checker, await _h.ScalarAsync<Guid>("select decided_by from hrm.person_duplicate_cases where person_id = $1 and other_person_id = $2 and match_kind = 'bank_account' and status = 'distinct'", Ct, secondPerson, firstPerson));

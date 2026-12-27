@@ -707,6 +707,21 @@ public sealed partial class EarlySalaryTests
         var moved = await MoveOutAsync(paid, month.End.AddDays(1), "carry");
         Assert.True(moved.Status == HttpStatusCode.Created, moved.Body);
 
+        // S1.92 (R-2353): the month is reopened after the move and comes out 10,000 lower: no later run holds the person, so the run says so before it is locked. Nobody else is named.
+        var reopen = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"{Runs}/{regular}/reopen", new { reason = "A deduction was forgotten" }, Ct);
+        Assert.True(reopen.Status == HttpStatusCode.Accepted, reopen.Body);
+        await ApproveAsync(await _h.UserAsync(Ct, null, "payroll_manager"), reopen);
+        await rig.AskAsync(regular, "recalculate", new { freshSnapshot = true, acceptOpenItems = true });
+        await rig.RunJobsAsync();
+        Assert.DoesNotContain("early_after_move", await FlagsAsync(rig, regular, paid)); // the same month again takes all of it off
+        await _h.ExecAsync("update hrm.compensation_lines set amount = 50000 where assignment_id in (select id from hrm.compensation_assignments where employment_id = $1)", Ct, paid);
+        await rig.AskAsync(regular, "recalculate", new { freshSnapshot = true, acceptOpenItems = true });
+        await rig.RunJobsAsync();
+        Assert.Contains("early_after_move", await FlagsAsync(rig, regular, paid));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_run_employees where pay_run_id = $1 and 'early_after_move' = any(validation_flags)", Ct, regular));
+        await LockAsync(rig, regular);
+        Assert.Equal(10_000m, await BalanceAsync(early));
+
         async Task RefusedMoveAsync(Guid employment, DateOnly day, string loans)
         {
             var refused = await MoveOutAsync(employment, day, loans);

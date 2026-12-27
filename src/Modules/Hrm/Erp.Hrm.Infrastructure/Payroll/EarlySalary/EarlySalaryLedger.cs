@@ -131,6 +131,34 @@ internal static class EarlySalaryLedger
             .Where(e => employmentIds.Contains(e.EmploymentId) && e.Kind == EmploymentApplier.SeparationKind && e.ReasonCode == TransferApplier.SeparationReason && (e.Status == "approved" || e.Status == "effective"))
             .Select(e => e.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false)];
 
+    /// <summary>
+    /// The people named whose move to another company is recorded and of whom the run, before its lock, leaves a part of an early payment open (S1.92, R-2353): a month reopened after the move that came out
+    /// lower. No later run holds them, so payroll is told before it locks.
+    /// </summary>
+    public static async Task<List<Guid>> LeftAfterMoveAsync(HrmDbContext db, PayRun run, IReadOnlyCollection<Guid> employmentIds, CancellationToken ct)
+    {
+        var moving = (await MovingAsync(db, employmentIds, ct).ConfigureAwait(false)).ToList();
+        if (moving.Count == 0)
+        {
+            return [];
+        }
+
+        var open = await (from r in db.Set<EarlySalaryRelease>().AsNoTracking()
+                          join t in db.Set<EarlySalaryTransaction>().AsNoTracking() on r.Id equals t.ReleaseId
+                          where moving.Contains(r.EmploymentId) && r.Status == EarlySalaryCodes.Released
+                          group t by r.EmploymentId into g
+                          select new { g.Key, Balance = g.Sum(t => t.Amount) }).Where(x => x.Balance > 0m).ToDictionaryAsync(x => x.Key, x => x.Balance, ct).ConfigureAwait(false);
+        if (open.Count == 0)
+        {
+            return [];
+        }
+
+        var lines = await LinesByRunsAsync(db, [run.Id], ct).ConfigureAwait(false);
+        var results = await db.Set<PayResult>().AsNoTracking().Where(r => r.PayRunId == run.Id && open.Keys.Contains(r.EmploymentId)).Select(r => new { r.Id, r.EmploymentId }).ToListAsync(ct).ConfigureAwait(false);
+        var taken = results.GroupBy(r => r.EmploymentId).ToDictionary(g => g.Key, g => g.Sum(r => lines.GetValueOrDefault(r.Id)?.Sum(l => l.Amount) ?? 0m));
+        return [.. open.Where(x => x.Value > taken.GetValueOrDefault(x.Key)).Select(x => x.Key)];
+    }
+
     public static async Task<decimal> BalanceAsync(HrmDbContext db, Guid releaseId, CancellationToken ct) =>
         await db.Set<EarlySalaryTransaction>().AsNoTracking().Where(t => t.ReleaseId == releaseId).SumAsync(t => (decimal?)t.Amount, ct).ConfigureAwait(false) ?? 0m;
 

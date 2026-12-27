@@ -152,8 +152,7 @@ internal sealed class LoanReceiptHandler(IServiceProvider services, IDataScopeFi
         }
 
         // The approver decides on an amount, so they must be able to read it (GHR-06).
-        var access = (await (await fields.PlanAsync(LoanAccess.Fields, LoanAccess.Scope, "read", source, ct).ConfigureAwait(false)).ResolveAsync([loan], source, ct).ConfigureAwait(false))[0];
-        if (access.Of("principal") < FieldAccessLevel.ReadOnly)
+        if (!await SeesAmountAsync(loan, source, ct).ConfigureAwait(false))
         {
             return new HeldChangeProblem("errors.hrm.loan.approver_cannot_see_amounts", Forbidden: true);
         }
@@ -206,22 +205,28 @@ internal sealed class LoanReceiptHandler(IServiceProvider services, IDataScopeFi
                          join e in db.Set<Employment>().AsNoTracking() on l.EmploymentId equals e.Id
                          join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                          where l.Id == plan.LoanId
-                         select new { l.LoanNo, l.CurrencyCode, l.Principal, e.EmployeeNo, Person = p }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+                         select new { Loan = l, e.EmployeeNo, Person = p }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var subject = who is null ? null : new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["en"] = $"{who.EmployeeNo} {Erp.Hrm.Infrastructure.People.PersonService.DisplayName(who.Person)}",
             ["ur"] = $"{who.EmployeeNo} {who.Person.NameLocal ?? Erp.Hrm.Infrastructure.People.PersonService.DisplayName(who.Person)}",
         };
+        var amount = who is not null && await SeesAmountAsync(who.Loan, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false); // S1.92, R-2656
         var details = new List<HeldChangeDetail>
         {
-            new("hrm.loan.receipt.detail.loan", "text", Text: who?.LoanNo ?? "?"),
-            new("hrm.loan.receipt.detail.amount", "text", Text: plan.Amount.ToString("0.####", CultureInfo.InvariantCulture) + " " + who?.CurrencyCode),
+            new("hrm.loan.receipt.detail.loan", "text", Text: who?.Loan.LoanNo ?? "?"),
+            amount ? new("hrm.loan.receipt.detail.amount", "text", Text: plan.Amount.ToString("0.####", CultureInfo.InvariantCulture) + " " + who!.Loan.CurrencyCode)
+                : new("hrm.loan.receipt.detail.amount", "key", Text: PayHeldChanges.AmountHidden),
             new("hrm.loan.receipt.detail.kind", "key", Text: plan.Full ? "hrm.loan.receipt.full" : "hrm.loan.receipt.extra"),
             new("hrm.loan.receipt.detail.date", "date", Date: plan.Date),
             new("hrm.loan.receipt.detail.reference", "text", Text: plan.Reference),
         };
-        return new HeldChangeDescription(subject, details);
+        return new HeldChangeDescription(subject, details, Shown: amount ? [new HeldChangeShown(LoanAccess.Scope.Resource, plan.LoanId, ["principal"])] : null);
     }
+
+    /// <summary>Whether the signed-in person may read the amounts of this very loan (GHR-06).</summary>
+    private async Task<bool> SeesAmountAsync(Loan loan, DbContextScopeSource source, CancellationToken ct) =>
+        await fields.LevelAsync(LoanAccess.Fields, LoanAccess.Scope, loan, "principal", source, ct).ConfigureAwait(false) >= FieldAccessLevel.ReadOnly;
 
     private async Task<LoanReceiptPlan?> ReadAsync(HeldChange change, CancellationToken ct) =>
         PayHeldChanges.Open<LoanReceiptPlan>(await keys.GetAsync(ct).ConfigureAwait(false), change.Payload);

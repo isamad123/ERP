@@ -81,6 +81,7 @@
   "errors.hrm.pay.compensation_mandatory_missing": "A mandatory component of the structure has no line.",
   "errors.hrm.pay.compensation_reason": "Choose a reason from the list of reasons for a salary revision.",
   "errors.hrm.pay.compensation_own": "Nobody approves a change of their own pay.",
+  "hrm.pay.change.detail.amount_hidden": "Not shown: you may not see salary amounts",
   "hrm.pay.change.detail.assign_rule": "Assign rule",
   "hrm.pay.change.detail.components": "Components (in order of evaluation)",
   "hrm.pay.change.detail.structure": "Salary structure",
