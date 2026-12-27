@@ -19,10 +19,9 @@ const BUILT = ['attendance', 'leave', 'tasks', 'payslips', 'requests', 'requests
 const answers: Record<string, unknown> = {
   '/api/hrm/me/attendance/month': { month: '2026-12', today: '2026-12-26', days: [{ date: '2026-12-26', result: 'late', firstIn: '2026-12-26T04:20:00Z', shift: { name: { en: 'Morning', ur: 'صبح' }, start: '09:00:00', end: '17:00:00' } }], exceptions: [{ id: 'x', status: 'open' }, { id: 'y', status: 'closed' }] },
   '/api/wf/inbox/summary': { total: 2 },
-  '/api/wf/my-requests': [
-    { status: 'returned', title: { en: 'Leave request', ur: 'واپس شدہ' }, link: '/time/leave/requests/r1', questions: [] },
-    { status: 'running', title: { en: 'Advance' }, link: '/x', questions: [{ question: 'Why?' }] },
-  ],
+  '/api/wf/my-requests?status=returned': [{ title: { en: 'Leave request', ur: 'واپس شدہ' }, link: '/time/leave/requests/r1' }],
+  // A server before S1.95 ignores the filter and answers every open request: only those with a question are counted.
+  '/api/wf/my-requests?openQuestion=true': [{ id: 'q', title: { en: 'Advance' }, questions: [{ question: 'Why?' }] }, { id: 'n', title: { en: 'Loan' }, questions: [] }],
   '/api/hrm/my/tasks?limit=200': { items: [{ id: 't2', title: 'Later', status: 'assigned', dueDate: '2026-12-30' }, { id: 't1', title: 'Soon', status: 'in_progress', dueDate: '2026-12-27', overdue: true }, { id: 't3', title: 'Sent', status: 'submitted' }] },
   '/api/hrm/me/leave/summary': { today: '2026-12-26', balances: [{ name: { en: 'Annual', ur: 'سالانہ' }, unit: 'day', balance: 12 }], holidays: { holidays: [{ holiday: { date: '2026-01-01', name: { en: 'Past' } } }, { holiday: { date: '2026-12-31', name: { en: 'Year end', ur: 'سال کا آخر' } } }] } },
   '/api/hrm/me/leave/requests?status=submitted&limit=1': { total: 1 },
@@ -52,6 +51,13 @@ async function show(language: Language, themeName: ThemeName = 'light', r = rig(
 const press = async (label: string) => { await act(async () => { await fireEvent.press(screen.getByRole('button', { name: label })); }); };
 
 describe('the phone home (S1.79e, R-2203)', () => {
+  it('S1.71d: returned requests and waiting questions are each asked for with their own filter, and both are counted', async () => {
+    const r = rig();
+    const [waiting] = await refreshWidgets(r.store, r.widgets.filter((w) => w.code === 'waiting'), r.context, [], true);
+    expect(r.asked.filter((p) => p.startsWith('/api/wf/my-requests'))).toEqual(['/api/wf/my-requests?status=returned', '/api/wf/my-requests?openQuestion=true']);
+    expect(waiting?.data).toMatchObject({ returned: 1, asked: 1 });
+  });
+
   for (const language of ['en', 'ur'] as const) {
     const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate(language, key, values);
     it(`FR-HRM-MOB-30, MUX-03: ${language}: greeting, today's attendance and shift, what waits, leave balance; each opens the existing screen`, async () => {

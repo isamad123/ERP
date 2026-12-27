@@ -1,7 +1,7 @@
 // The home widget host (S1.65c item 13; FR-HRM-MOB-30 to -33, SSP-06, SSP-11). A widget declares its permission, feature and offline behaviour; the home shows what is in the
 // encrypted cache at once and refreshes in the background with a freshness line (MOB-33). Widget content that belongs to a function is registered by the slice that owns it
 // (S1.68, S1.70, S1.71): this file holds the host and the widgets of the home (S1.65c, S1.79e, R-2203). They read existing endpoints only; no widget shows an amount of pay.
-import { fetchInboxSummary, fetchLeaveHistory, fetchLeaveSummary, fetchMonth, fetchMyTasks, offers, taskIsOpen } from '@erp/mobile-api-client';
+import { fetchAskedRequests, fetchInboxSummary, fetchLeaveHistory, fetchLeaveSummary, fetchMonth, fetchMyTasks, offers, taskIsOpen } from '@erp/mobile-api-client';
 import type { ApiClient, Clock, KeyValueStore, PolicyView, SyncStatus } from '@erp/mobile-api-client';
 import type { MessageKey } from '@erp/mobile-i18n';
 
@@ -224,14 +224,15 @@ export const waitingWidget: MobileWidget = {
   applies: (may) => may(APPROVE) || may(MINE) || may(TASKS, 'hrm.tasks', 'tasks'),
   async load({ api, may }) {
     const approvals = may(APPROVE) ? (await fetchInboxSummary(api)).total : 0;
-    const mine = may(MINE) ? list((await api.json('GET', '/api/wf/my-requests')).body) as { status?: string; title?: Record<string, string>; link?: string; questions?: unknown[] }[] : [];
-    const returned = mine.filter((r) => r.status === 'returned');
+    // Two narrow reads: each list ends at the newest 200, so one unfiltered read would lose an older returned request (S1.71d).
+    const returned = may(MINE) ? list((await api.json('GET', '/api/wf/my-requests?status=returned')).body) as { title?: Record<string, string>; link?: string }[] : [];
+    const asked = may(MINE) ? (await fetchAskedRequests(api)).length : 0;
     const tasks = may(TASKS, 'hrm.tasks', 'tasks') ? (await fetchMyTasks(api)).items.filter((x) => taskIsOpen(x.status)) : [];
     const next = [...tasks].sort((a, b) => (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9')).slice(0, 3);
     return {
       approvals,
       returned: returned.length,
-      asked: mine.filter((r) => (r.questions?.length ?? 0) > 0).length,
+      asked,
       requests: returned.slice(0, 3).map((r) => ({ title: r.title ?? {}, link: r.link ?? '' })),
       tasks: tasks.length,
       overdue: tasks.filter((x) => x.overdue).length,
