@@ -124,13 +124,16 @@ Employee and so on) to somebody else and the other approves it in Approvals. Adm
 employee may be given `employee` by the other one, and sees their own records with it.
 Without the vendor: while they are the only administrator, they can switch **Approval of sensitive role changes** (`iam.maker_checker.sensitive_roles`) off, give the
 Tenant Admin role, and **switch it on again at once**: until then every other sensitive role change applies without a second person. Check that it is on before go-live.
+**For all companies (S1.94).** Both administrators need the role for all companies: only they change and approve what the companies share. While the customer has one company, the role for that company counts as well; before a
+second company is added somebody must have it for all, else the company is refused. `migrate` prints `REVIEW administrators` for a customer with several companies and nobody for all: use `tenant admin-grant`.
+A change nobody else could approve is refused when it is asked for, with this way out in the message.
 Every `employee` role needs the second administrator too, one request each, and a request expires after 7 days (`iam.maker_checker.expiry_days`): plan a large roll-out.
 
 Customer codes are 2 to 30 lower-case letters or digits, starting with a letter (they become host, database and login names).
 
 ## Tenant admin recovery and override (S1.06-r1, CR-024)
 Inside a customer, the Tenant Admin role always keeps Manage Roles and Assign Roles, cannot be archived, and the last
-active tenant admin cannot lose it. When a customer is locked out anyway (or an administrator account is compromised),
+active tenant admin of all companies cannot lose it. When a customer is locked out anyway (or an administrator account is compromised),
 a **platform Super Admin** (platform user with role `platform_admin`, named with `--as` and their authenticator's `--otp`) can act.
 A reason is mandatory. Every run is recorded in `cp.platform_audit` and as an `iam.platform_admin_*` event in the
 customer's database.

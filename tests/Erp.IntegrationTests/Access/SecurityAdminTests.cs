@@ -153,7 +153,11 @@ public sealed class SecurityAdminTests(TenancyFixture fx) : IAsyncLifetime
         await using var owner = await _h.OwnerAsync(code, Ct);
         Assert.True(await AccessHarness.ScalarAsync<bool>(owner, "select requires_approval from cfg.settings where key = $1", Ct, KernelSettingKeys.ItgExportWatermark));
         Assert.Equal("true", await AccessHarness.ScalarAsync<string>(owner, "select default_value::text from cfg.settings where key = $1", Ct, KernelSettingKeys.ItgExportWatermark));
-        var change = await _h.PutAsync(admin, $"/api/cfg/settings/{KernelSettingKeys.ItgExportWatermark}", new { layer = "tenant", value = false, reason = "test" }, Ct, code);
+        Task<Identity.Answer> OffAsync() => _h.PutAsync(admin, $"/api/cfg/settings/{KernelSettingKeys.ItgExportWatermark}", new { layer = "tenant", value = false, reason = "test" }, Ct, code);
+        var alone = await OffAsync();
+        Assert.Equal((HttpStatusCode.BadRequest, "errors.maker_checker.nobody_else"), (alone.Status, alone.Text("title"))); // S1.94, R-2980: nobody could decide it yet
+        await _h.UserAsync(Ct, code, "tenant_admin");
+        var change = await OffAsync();
         Assert.Equal(HttpStatusCode.Accepted, change.Status);
         Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from cfg.setting_values where setting_key = $1", Ct, KernelSettingKeys.ItgExportWatermark));
     }

@@ -70,6 +70,9 @@ internal static partial class RightsOfHolders
         ["GET /api/iam/user-groups/{id:guid}/uses"] = NoCompany,
         ["GET /api/iam/user-overview"] = NoCompany,
         ["GET /api/iam/users/{id:guid}/access"] = NoCompany,
+        ["POST /api/iam/users/{id:guid}/force-password-change"] = Account,
+        ["POST /api/iam/users/{id:guid}/revoke-sessions"] = Account,
+        ["GET /api/iam/users/{id:guid}/sessions"] = Account,
         ["POST /api/iam/users/{id:guid}/sessions/{sessionId:guid}/revoke"] = Account,
         ["POST /api/iam/users/{id:guid}/trusted-devices/{deviceId:guid}/remove"] = Account,
         ["GET /api/itg/connector-catalogue/"] = NoCompany,
@@ -179,7 +182,7 @@ internal static partial class RightsOfHolders
 
     private const string NoCompany = "read only: belongs to the whole customer and to no company, so the permission decides (S1.06, ruling A); a change of it needs the right for all companies (S1.94, R-2860)";
     private const string ChangesNothing = "checks or shows and changes nothing";
-    private const string Account = "a person's account belongs to no company; the shipped Company Admin looks after accounts (S1.06, R-2862)";
+    private const string Account = "a person's account belongs to no company; the shipped Company Admin looks after accounts (S1.06, R-2862); what gives an account away or shuts it out is asked for every company its roles reach (R-2982)";
     private const string AllCompanies = "what the suite reads here counts for all companies, so everybody who holds the right sees it; a record of one company is asked for it (KernelRightsElsewhereTests)";
     private const string Own = "the person's own";
     private const string OwnFiles = "the files the person made; those of others by the right for the company (S1.16a, S1.16b)";
