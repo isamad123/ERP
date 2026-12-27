@@ -162,6 +162,6 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
         var probe = new CompensationLine { CompanyId = plan.CompanyId, AssignmentId = Guid.Empty, ComponentId = Guid.Empty };
         var filled = await fields.PlanAsync(CompensationLineAccess.Fields, CompensationLineAccess.Scope, "read", source, ct).ConfigureAwait(false);
         var access = (await filled.ResolveAsync([probe], source, ct).ConfigureAwait(false))[0];
-        return access.Of("amount") != FieldAccessLevel.Hidden && access.Of("percent") != FieldAccessLevel.Hidden;
+        return access.Of("amount") >= FieldAccessLevel.ReadOnly && access.Of("percent") >= FieldAccessLevel.ReadOnly;
     }
 }

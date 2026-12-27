@@ -84,6 +84,9 @@ public sealed class FieldAccessMap
 
     public bool CanEdit(string key) => Of(key) == FieldAccessLevel.Editable;
 
+    /// <summary>Whether the value itself may be shown: see <see cref="FieldAccessLevels.Shows"/>.</summary>
+    public bool Shows(string key) => Of(key).Shows();
+
     /// <summary>The most open access of several maps, field by field (ruling Q4); no map: every field hidden.</summary>
     public static FieldAccessMap Merge(IReadOnlyCollection<FieldAccessMap> maps)
     {
@@ -98,6 +101,16 @@ public sealed class FieldAccessMap
         ArgumentNullException.ThrowIfNull(other);
         return _levels.Keys.Union(other._levels.Keys, StringComparer.Ordinal).All(k => Of(k) == other.Of(k));
     }
+}
+
+/// <summary>Reading a level (S1.93, R-2840).</summary>
+public static class FieldAccessLevels
+{
+    /// <summary>
+    /// Whether the value itself may be shown. A masked value may not: a reader that shows a whole amount or nothing asks this, never "not hidden", which showed a masked amount in full. A reader that knows how
+    /// to mask handles each level itself and stands on the reviewed list of the test <c>FieldLevelTests</c>.
+    /// </summary>
+    public static bool Shows(this FieldAccessLevel level) => level >= FieldAccessLevel.ReadOnly;
 }
 
 /// <summary>

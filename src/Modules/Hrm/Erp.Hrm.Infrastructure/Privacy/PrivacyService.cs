@@ -192,7 +192,7 @@ internal sealed class PrivacyService(
         else
         {
             var states = await planner.StatesAsync(subject, ct).ConfigureAwait(false);
-            plan = PlanJson(subject, null, states.Where(s => s.Records > 0).ToList());
+            plan = PlanJson(subject, null, states.Where(s => s.Records > 0 && !s.Category.Confidential).ToList());
             if (language is "ur" or "en")
             {
                 plan["language"] = language;
@@ -439,7 +439,9 @@ internal sealed class PrivacyService(
             one["holdings"] = new JsonArray([.. holdings.Select(h => (JsonNode)new JsonObject { ["category"] = h.Category.Code, ["records"] = h.Records })]);
         }
 
-        return new JsonObject { ["subjects"] = new JsonArray(one) };
+        var plan = new JsonObject { ["subjects"] = new JsonArray(one) };
+        PrivacyPlanText.Neutral(plan);
+        return plan;
     }
 
     internal static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

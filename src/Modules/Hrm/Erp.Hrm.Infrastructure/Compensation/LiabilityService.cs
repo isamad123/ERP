@@ -243,8 +243,8 @@ internal sealed class LiabilityService(
                 ["id"] = r.Id, ["employmentId"] = r.EmploymentId, ["employeeNo"] = who?.EmployeeNo, ["name"] = who is null ? null : PersonService.DisplayName(who.Person), ["payPeriodId"] = r.PayPeriodId,
                 ["kind"] = r.Kind, ["seq"] = r.Seq, ["currencyCode"] = r.CurrencyCode, ["reversesAccrualId"] = r.ReversesAccrualId, ["live"] = r.ReversesAccrualId == null && !reversed.Contains(r.Id), ["createdAt"] = r.CreatedAt,
             };
-            if (access[i].Of("balance") != FieldAccessLevel.Hidden) { row["balance"] = r.Balance; shown++; }
-            if (access[i].Of("movement") != FieldAccessLevel.Hidden) { row["movement"] = r.Movement; shown++; }
+            if (access[i].Shows("balance")) { row["balance"] = r.Balance; shown++; }
+            if (access[i].Shows("movement")) { row["movement"] = r.Movement; shown++; }
             list.Add(row);
         }
 
@@ -273,7 +273,7 @@ internal sealed class LiabilityService(
         if (payPeriodId is { } p) { query = query.Where(a => a.PayPeriodId == p); }
         var plan = await fields.PlanAsync(LiabilityAccrualAccess.Fields, LiabilityAccrualAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var level = (await plan.ResolveAsync([new LiabilityAccrual { CompanyId = companyId, CurrencyCode = string.Empty }], Source, cancellationToken).ConfigureAwait(false))[0];
-        var money = level.Of("balance") != FieldAccessLevel.Hidden && level.Of("movement") != FieldAccessLevel.Hidden;
+        var money = level.Shows("balance") && level.Shows("movement");
         var groups = await query.GroupBy(a => new { a.PayPeriodId, a.Kind, a.CurrencyCode }).Select(g => new { g.Key.PayPeriodId, g.Key.Kind, g.Key.CurrencyCode, Movement = g.Sum(a => a.Movement), Rows = g.Count(), People = g.Select(a => a.EmploymentId).Distinct().Count() })
             .OrderBy(g => g.PayPeriodId).ThenBy(g => g.Kind).ToListAsync(cancellationToken).ConfigureAwait(false);
         var periodIds = groups.Select(g => g.PayPeriodId).Distinct().ToList();

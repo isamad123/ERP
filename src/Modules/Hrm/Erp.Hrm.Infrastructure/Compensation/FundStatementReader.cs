@@ -81,7 +81,7 @@ internal sealed class FundStatementReader(
                          where e.Id == account.EmploymentId
                          select new { e.EmployeeNo, Person = p }).FirstAsync(ct).ConfigureAwait(false);
         var level = await fields.LevelAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundAccountAccess.Scope, account, "amount", source, ct).ConfigureAwait(false); // by the person's account (S1.84b, R-2297)
-        var visible = level != FieldAccessLevel.Hidden;
+        var visible = level >= FieldAccessLevel.ReadOnly;
         FundStatement? statement = null;
         if (visible)
         {

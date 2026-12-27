@@ -1238,6 +1238,9 @@
   # S1.84a (R-2281, R-2283, R-614): the values repeat what the request asks for (an address, a reason in a person's words).
   field_class: {context: personal}
   field_class_no_subject: [context]
+  # S1.93 (CR-219, R-2842): the values also hold amounts of pay, each with a rule of its own; only the request's own page applies it, so no generated list, record or export answers them.
+  api_withheld: [context]
+  field_view: [context]
   reqs: [KRN-WFL-01, KRN-WFL-10]
 
 - table: wf.workflow_tasks
@@ -1290,6 +1293,9 @@
   api_actions: [read]
   # S1.84a (R-2281, R-2283): the entries "started" and "resubmitted" repeat the request's values.
   field_class: {details: personal}
+  # S1.93 (CR-219, R-2842): as wf.workflow_instances.context.
+  api_withheld: [details]
+  field_view: [details]
   reqs: [KRN-WFL-05, KRN-WFL-07]
 
 - table: aud.change_log

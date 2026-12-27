@@ -3785,7 +3785,6 @@ export interface PayRun
     totalNet: number | null;
     totalEmployer: number | null;
     employeeCount: number | null;
-    stageLog: unknown;
     reopenedReason: string | null;
     workflowInstanceId: string | null;
     status: 'created' | 'inputs_imported' | 'calculated' | 'validated' | 'in_review' | 'approved' | 'locked' | 'paid' | 'posted' | 'closed' | 'cancelled';

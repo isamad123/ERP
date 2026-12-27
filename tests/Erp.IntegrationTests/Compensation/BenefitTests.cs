@@ -261,6 +261,12 @@ public sealed class BenefitTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("employeePremium", hr.Body, StringComparison.Ordinal);
         Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.benefit_enrollments'", Ct) > 0, "the view of premiums is access-logged");
 
+        // S1.93 (R-2840): a masked premium is not shown.
+        var masked = await _h.GetAsync(await _h.MaskedAsync(rig.Hr, Ct), $"{Enrollments}?companyId={rig.Company}", Ct);
+        Assert.True(masked.Status == HttpStatusCode.OK, masked.Body);
+        Assert.Equal(2, masked.Json.GetProperty("enrollments").GetArrayLength());
+        Assert.DoesNotContain("employeePremium", masked.Body, StringComparison.Ordinal);
+
         // The employee sees their own enrolment and nobody else's.
         var own = await _h.GetAsync(employee, "/api/hrm/my/benefits", Ct);
         Assert.Equal(HttpStatusCode.OK, own.Status);
@@ -428,6 +434,7 @@ public sealed class BenefitTests(TenancyFixture fx) : IAsyncLifetime
 
         // Without the salary field class the report is refused, not shown with blanks; the view is access-logged.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(rig.Plain, url, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.MaskedAsync(rig.Officer, Ct), url, Ct)).Status); // S1.93 (R-2840)
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(rig.Hr, url, Ct)).Status); // HR has the permission but no pay permission
         Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.compensation_lines'", Ct) > 0);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(rig.Officer, $"/api/hrm/comp/allowance-report?companyId={Guid.CreateVersion7()}", Ct)).Status);

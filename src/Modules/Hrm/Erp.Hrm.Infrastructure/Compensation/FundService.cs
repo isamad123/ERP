@@ -445,7 +445,7 @@ internal sealed class FundService(
                             select new { e.Id, e.EmployeeNo, Person = p }).ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
         // A balance is judged by the person's account: the ledger itself has only a company (S1.84b, R-2297).
         var maps = await (await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundAccountAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
-        var money = rows.Where((_, i) => maps[i].Of("amount") != FieldAccessLevel.Hidden).Select(r => r.Id).ToHashSet();
+        var money = rows.Where((_, i) => maps[i].Of("amount") >= FieldAccessLevel.ReadOnly).Select(r => r.Id).ToHashSet();
         var moved = (await FundTransfers.Waiting(db).AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => a.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var list = new List<Dictionary<string, object?>>();
         foreach (var r in rows)

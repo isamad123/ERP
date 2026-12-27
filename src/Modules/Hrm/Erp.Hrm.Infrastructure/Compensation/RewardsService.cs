@@ -67,7 +67,7 @@ internal sealed class RewardsStatementReader(
 
         var plan = await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", source, ct).ConfigureAwait(false);
         var access = (await plan.ResolveAsync([new PayResult { CompanyId = employment.CompanyId, EmploymentId = employment.Id }], source, ct).ConfigureAwait(false))[0];
-        if (access.Of("gross") == FieldAccessLevel.Hidden || access.Of("net") == FieldAccessLevel.Hidden)
+        if (!access.Shows("gross") || !access.Shows("net"))
         {
             return (null, PeopleResult.Forbidden(NoSalaryAccess));
         }
@@ -83,7 +83,7 @@ internal sealed class RewardsStatementReader(
             }
 
             var one = (await (await fields.PlanAsync(catalog, target, "read", source, ct).ConfigureAwait(false)).ResolveAsync([probe], source, ct).ConfigureAwait(false))[0];
-            return one.Of(field) != FieldAccessLevel.Hidden;
+            return one.Shows(field);
         }
 
         var fundVisible = await permissions.HasPermissionAsync(FundPermissions.AccountsRead, ct).ConfigureAwait(false)
