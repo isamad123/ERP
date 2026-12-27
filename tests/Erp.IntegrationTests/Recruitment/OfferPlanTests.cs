@@ -1,5 +1,6 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
+using Erp.IntegrationTests.Access;
 using static Erp.IntegrationTests.Recruitment.OfferSupport;
 
 namespace Erp.IntegrationTests.Recruitment;
@@ -10,6 +11,31 @@ namespace Erp.IntegrationTests.Recruitment;
 /// </summary>
 public sealed partial class OfferTests
 {
+    [Fact]
+    public async Task R2600_FR_HRM_REC_04_FR_KRN_IAM_12_amounts_of_an_offer_and_the_candidate_of_an_application_need_the_right_for_this_company()
+    {
+        var c = await DraftedAsync(_h, fx);
+        var user = await _h.UserAsync(Ct);
+        await _h.GiveAsync(user, null, Ct, "hrm.offers.read", "hrm.applications.read");
+        var before = await _h.GetAsync(user, $"{Staff}/offers/{c.Offer}", Ct);
+        Assert.True(before.Status == HttpStatusCode.OK, before.Body);
+        Assert.False(before.Json.GetProperty("amountsShown").GetBoolean());
+        var plain = await _h.GetAsync(user, $"{Staff}/applications/{c.Application}", Ct);
+        Assert.False(plain.Json.TryGetProperty("candidate", out _));
+
+        await _h.GiveElsewhereAsync(user, "hr_admin", Ct);
+        Assert.Equal(before.Body, (await _h.GetAsync(user, $"{Staff}/offers/{c.Offer}", Ct)).Body);
+        Assert.Equal(plain.Body, (await _h.GetAsync(user, $"{Staff}/applications/{c.Application}", Ct)).Body);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, $"{Staff}/candidates/{c.Candidate}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(user, $"{Staff}/candidates/{c.Candidate}/erase", new { reason = "asked" }, Ct)).Status);
+        Assert.Equal(0, await _h.ScalarAsync<long>("select count(*) from hrm.candidates where id = $1 and anonymised_at is not null", Ct, c.Candidate));
+
+        await _h.GiveAsync(user, c.Rig.Company, Ct, "hrm.offers.read_amounts", "hrm.candidates.read");
+        Assert.True((await _h.GetAsync(user, $"{Staff}/offers/{c.Offer}", Ct)).Json.GetProperty("amountsShown").GetBoolean());
+        Assert.True((await _h.GetAsync(user, $"{Staff}/applications/{c.Application}", Ct)).Json.TryGetProperty("candidate", out _));
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user, $"{Staff}/candidates/{c.Candidate}", Ct)).Status);
+    }
+
     [Fact]
     public async Task FR_HRM_REC_04_R_611_the_offers_list_and_the_hire_prefill_follow_the_candidate_field_plan_of_the_application()
     {

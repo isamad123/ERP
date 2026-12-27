@@ -60,6 +60,27 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R2600_FR_HRM_DOC_08_FR_KRN_IAM_12_a_right_over_letters_or_salaries_of_another_company_opens_no_letter_here()
+    {
+        var r = await SetUpAsync();
+        var id = (await DraftAsync(r, "confirmation")).GetProperty("id").GetGuid();
+        var reader = await _h.UserAsync(Ct);
+        await _h.GiveAsync(reader, null, Ct, "hrm.employee_letters.read", "hrm.employments.read");
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(reader, $"{Letters}/{id}", Ct)).Status); // a draft is for HR
+        await _h.GiveElsewhereAsync(reader, "hr_admin", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(reader, $"{Letters}/{id}", Ct)).Status);
+        Assert.DoesNotContain(id.ToString(), (await _h.GetAsync(reader, $"{Letters}?employmentId={r.Employment}", Ct)).Body, StringComparison.Ordinal);
+
+        // A letter that names a salary needs the salary right for this person.
+        await _h.ExecAsync("update hrm.employee_letters set contains_salary = true where id = $1", Ct, id);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct)).Status);
+        await _h.GiveElsewhereAsync(r.Hr, "payroll_manager", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct)).Status);
+        await _h.AssignAsync(r.Hr, await _h.RoleIdAsync("payroll_manager", Ct), r.Org.Company, _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct)).Status);
+    }
+
+    [Fact]
     public async Task FR_KRN_DOC_07_S174c_review_M1_a_document_of_a_letter_not_yet_issued_says_draft()
     {
         var r = await SetUpAsync();

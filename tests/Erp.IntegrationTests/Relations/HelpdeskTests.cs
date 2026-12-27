@@ -67,6 +67,33 @@ public sealed class HelpdeskTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "FR-HRM-ERL-05")]
     [Fact]
+    public async Task R2602_FR_KRN_IAM_12_the_HR_administrator_of_another_company_works_no_ticket_here()
+    {
+        var d = await DeskAsync();
+        var id = await RaiseAsync(d);
+        var article = await CreatedAsync(d.HrAdmin, "/kb", new { companyId = d.Org.Company, code = "k" + Guid.NewGuid().ToString("N")[..8], language = "en", title = "Payslips", body = "<p>How to read one</p>" });
+        var other = await _h.UserAsync(Ct);
+        await _h.AssignAsync(other, await _h.RoleIdAsync("hr_admin", Ct), await _h.CompanyAsync(Ct), _h.Today.AddDays(-1), null, Ct);
+        foreach (var (path, body) in new (string, object)[]
+        {
+            ("/queues", new { companyId = d.Org.Company, code = "x1", name = new { en = "X", ur = "X" } }), ($"/queues/{d.Queue}/members/{d.OtherAgent}", new { }), ($"/categories/{d.Category}/retire", new { }),
+            ($"/tickets/{id}/assign", new { }), ($"/tickets/{id}/messages", new { body = "hello" }), ($"/tickets/{id}/status", new { status = "resolved" }), ($"/kb/{article}/publish", new { }), ($"/kb/{article}/retire", new { }),
+        })
+        {
+            var answer = await _h.PostAsync(other, Base + path, body, Ct);
+            Assert.True(answer.Status == HttpStatusCode.NotFound, $"{path}: {answer.Status} {answer.Body}");
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(other, $"{Base}/tickets/{id}", Ct)).Status);
+        Assert.DoesNotContain(id.ToString("D"), (await _h.GetAsync(other, $"{Base}/queue-tickets", Ct)).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(d.Queue.ToString("D"), (await _h.GetAsync(other, $"{Base}/queues", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(other, $"{Base}/report?companyId={d.Org.Company}", Ct)).Status);
+        Assert.Contains(id.ToString("D"), (await _h.GetAsync(d.HrAdmin, $"{Base}/queue-tickets", Ct)).Body, StringComparison.Ordinal); // the company's own HR sees it
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(d.HrAdmin, $"{Base}/kb/{article}/publish", new { }, Ct)).Status);
+    }
+
+    [Trait("Requirement", "FR-HRM-ERL-05")]
+    [Fact]
     public async Task FR_HRM_ERL_05_a_request_goes_to_its_queue_and_its_messages_are_sealed()
     {
         var d = await DeskAsync();

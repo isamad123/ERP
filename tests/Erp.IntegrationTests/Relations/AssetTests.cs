@@ -61,6 +61,33 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, Base, new { companyId = org.Company, assetTypeId = type, tag = "X" }, Ct)).Status);
     }
 
+    [Trait("Requirement", "FR-HRM-AST-01")]
+    [Fact]
+    public async Task R2602_FR_KRN_IAM_12_the_HR_administrator_of_another_company_keeps_no_assets_here()
+    {
+        var (org, hr, employment, _, type) = await RigAsync();
+        var asset = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "LT-100", condition = "good" });
+        var issue = await MadeAsync(hr, $"/{asset}/issue", new { employmentId = employment });
+        var stock = await MadeAsync(hr, "", new { companyId = org.Company, assetTypeId = type, tag = "LT-101", condition = "good" });
+        var other = await _h.UserAsync(Ct);
+        await _h.AssignAsync(other, await _h.RoleIdAsync("hr_admin", Ct), await _h.CompanyAsync(Ct), _h.Today.AddDays(-1), null, Ct);
+        foreach (var (path, body) in new (string, object)[]
+        {
+            ("/types", new { companyId = org.Company, code = "x1", name = new { en = "X", ur = "X" }, kind = "asset" }), ($"/types/{type}/retire", new { }), ("", new { companyId = org.Company, assetTypeId = type, tag = "LT-102" }),
+            ($"/{stock}/retire", new { }), ($"/{stock}/issue", new { employmentId = employment }), ($"/issues/{issue}/return", new { condition = "good" }), ($"/issues/{issue}/lost", new { }),
+        })
+        {
+            var answer = await _h.PostAsync(other, Base + path, body, Ct);
+            Assert.True(answer.Status == HttpStatusCode.NotFound, $"{path}: {answer.Status} {answer.Body}");
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PutAsync(other, $"{Base}/{stock}", new { condition = "poor" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(other, $"{Base}/{asset}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(other, $"{Base}/employments/{employment}", Ct)).Status);
+        Assert.Equal(0, (await _h.GetAsync(other, $"{Base}?companyId={org.Company}", Ct)).Json.GetProperty("total").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Base}/issues/{issue}/return", new { condition = "good" }, Ct)).Status); // the company's own HR does it
+    }
+
     [Trait("Requirement", "FR-HRM-AST-06")]
     [Fact]
     public async Task S171c_review_L5_a_return_request_is_heard_by_HR_when_the_person_who_issued_the_item_is_gone_and_never_by_the_asker()
