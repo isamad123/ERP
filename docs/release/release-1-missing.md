@@ -8,10 +8,10 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 633 |
+| Built, and an automated test names it | 636 |
 | Built, and checked by a test that does not name it (looked up by hand) | 49 |
 | Built, but no test checks it | 1 |
-| Partly built: something it asks for is missing or untested | 136 |
+| Partly built: something it asks for is missing or untested | 133 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 7 |
 | Not built | 20 |
@@ -31,15 +31,12 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 7. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
 8. The mobile security review is done; the outside penetration test is not, and known security items are accepted. (NFR-05; outside security tester)
 9. For a customer with several companies: a right held for one company can still act on, and in places read, a record of another company that a second role of the same person shows. (FR-KRN-IAM-12; build session S1.84c)
-10. There is no screen to claim overtime or ask for it in advance. (FR-HRM-ATT-12; build session)
-11. There is no screen for an approver to waive a lateness deduction. (FR-HRM-ATT-13; build session)
-12. The web has no screen that shows a day's attendance result and why. (FR-HRM-ATT-10; build session)
-13. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
-14. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
-15. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
-16. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
-17. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
-18. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
+10. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
+11. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
+12. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
+13. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
+14. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
+15. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
 
 ## Not built (20)
 
@@ -78,7 +75,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-TRL-01 (must) | The server rules are built and tested; the phone that actually records is in open PR #419. | build session | PR #419 |
 | FR-HRM-TRL-04 (must) | The web screens are built and tested; recording by the phone's visible service is in open PR #419. | build session | PR #419 |
 
-## Partly built (136)
+## Partly built (133)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -112,9 +109,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-AST-02 (must) | Unreturned company assets are in clearance, but HR has no web screen to record them in the asset register. | build session | R-1561; no web screen found in web/apps/web/src for /api/hrm/assets |
 | FR-HRM-AST-05 (must) | The asset import template and link repair have no screen. | build session | R-1563; R-1564 |
 | FR-HRM-ATT-01 (must) | Attendance cannot be captured with a selfie photo. | build session | CR-088 Q2; R-884; AttendanceCaptureService.cs |
-| FR-HRM-ATT-10 (must) | The web has no screen that shows a day's attendance result and why. | build session | code check: web/apps/web/src/modules/hrm.ts has no component for menu id attendance; no web call to attendance-days |
-| FR-HRM-ATT-12 (must) | There is no screen to claim overtime or ask for it in advance. | build session | R-316; no web screen found in web/apps/web/src for overtime claim and requests |
-| FR-HRM-ATT-13 (must) | There is no screen for an approver to waive a lateness deduction. | build session | R-316; no web screen found in web/apps/web/src for penalty waiver |
 | FR-HRM-ATT-24 (must) | A site has no list of its own authorised administrators; who may manage sites is decided by role. | build session | R-797 |
 | FR-HRM-ATT-31 (must) | The map editor cannot search for an address because no address service is connected. | product owner | R-802 |
 | FR-HRM-ATT-41 (must) | The general "which policy applies and why" view is tested with other policy types, never with the location policy and its mode. | build session | R-800 |
