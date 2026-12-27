@@ -70,6 +70,13 @@ describe('S1.91 home page set-up', () => {
     expect([...links.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/approvals']);
   });
 
+  it('FR-HRM-SSP-11: with the waiting tiles hidden it does not say that nothing is waiting', async () => {
+    serve({ role: { id: 'r1', code: 'r', name: { en: 'R' } }, links: [], tiles: [{ id: 'approvals', shown: false }, { id: 'unread', shown: false }], welcome: { en: 'Hi', ur: 'سلام' } });
+    show();
+    expect(await screen.findByText('Hi')).toBeTruthy();
+    expect(screen.queryByText('Nothing is waiting for you.')).toBeNull();
+  });
+
   it('FR-HRM-SSP-06: a tile the set-up does not name follows the named ones', () => {
     const items = [{ id: 'a' }, { id: 'b' }, { id: 'new' }];
     expect(arrange(items, [{ id: 'b', shown: true }, { id: 'a', shown: true }]).map((x) => x.id)).toEqual(['b', 'a', 'new']);

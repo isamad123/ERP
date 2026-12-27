@@ -23,14 +23,14 @@ public static class HomeEndpoints
         Tag(g.MapGet("/", (IHomeLayoutService s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, HomeLayoutPermissions.Read, async () => Results.Ok(await s.SetupAsync(ct).ConfigureAwait(false)), ct)),
             "catalog", table, HomeLayoutPermissions.Read);
-        Tag(g.MapPut("/order", (HomeOrderWrite body, IHomeLayoutService s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, HomeLayoutPermissions.Update, async () => Answer(await s.ReorderAsync(body, ct).ConfigureAwait(false)), ct)),
+        Tag(g.MapPut("/order", (HomeOrderWrite body, IHomeLayoutService s, ICallerAccess caller, IPermissionChecker p, CancellationToken ct) =>
+            ChangeAsync(caller, p, async () => Answer(await s.ReorderAsync(body, ct).ConfigureAwait(false)), ct)),
             "create", table, HomeLayoutPermissions.Update);
-        Tag(g.MapPut("/{id:guid}", (Guid id, HomeLayoutWrite body, IHomeLayoutService s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, HomeLayoutPermissions.Update, async () => Answer(await s.SaveAsync(id, body, ct).ConfigureAwait(false)), ct)),
+        Tag(g.MapPut("/{id:guid}", (Guid id, HomeLayoutWrite body, IHomeLayoutService s, ICallerAccess caller, IPermissionChecker p, CancellationToken ct) =>
+            ChangeAsync(caller, p, async () => Answer(await s.SaveAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", table, HomeLayoutPermissions.Update);
-        Tag(g.MapDelete("/{id:guid}", (Guid id, [FromQuery] long? rowVersion, IHomeLayoutService s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, HomeLayoutPermissions.Update, async () => rowVersion is { } version
+        Tag(g.MapDelete("/{id:guid}", (Guid id, [FromQuery] long? rowVersion, IHomeLayoutService s, ICallerAccess caller, IPermissionChecker p, CancellationToken ct) =>
+            ChangeAsync(caller, p, async () => rowVersion is { } version
                 ? Answer(await s.DeleteAsync(id, version, ct).ConfigureAwait(false))
                 : Results.ValidationProblem(new Dictionary<string, string[]> { ["rowVersion"] = ["errors.data.row_version_required"] }, title: "errors.data.row_version_required"), ct)),
             "record_action", table, HomeLayoutPermissions.Update);
@@ -46,6 +46,13 @@ public static class HomeEndpoints
         await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false)
             ? await action().ConfigureAwait(false)
             : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden");
+
+    // A set-up reaches the people of every company, so a change asks for the right for all companies (R-2830).
+    private static Task<IResult> ChangeAsync(ICallerAccess caller, IPermissionChecker permissions, Func<Task<IResult>> action, CancellationToken cancellationToken) =>
+        RunAsync(permissions, HomeLayoutPermissions.Update, async () =>
+            await caller.CoversCompanyAsync(HomeLayoutPermissions.Update, null, cancellationToken).ConfigureAwait(false)
+                ? await action().ConfigureAwait(false)
+                : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"), cancellationToken);
 
     private static IResult Answer(HomeOutcome outcome) => outcome switch
     {

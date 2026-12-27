@@ -27,7 +27,7 @@ public static class HomeLayoutLimits
 }
 
 /// <summary>A web tile or phone card of the home page: its id and whether it shows. Those a set-up does not name follow the named ones.</summary>
-public sealed record HomeTile(string Id, bool Shown);
+public sealed record HomeTile(string Id, bool Shown = true);
 
 /// <summary>Plain text in both languages; never HTML.</summary>
 public sealed record HomeWelcome(string En, string Ur);
@@ -41,8 +41,11 @@ public sealed record HomeLayoutWrite(
     string? Language,
     long? RowVersion);
 
-/// <summary>Role ids in the wanted order; set-ups that are not listed follow in their present order.</summary>
-public sealed record HomeOrderWrite(IReadOnlyList<Guid>? RoleIds);
+/// <summary>A role in the wanted order, with the version of its set-up that the page showed.</summary>
+public sealed record HomeOrderEntry(Guid RoleId, long RowVersion);
+
+/// <summary>The wanted order; set-ups that are not listed follow in their present order.</summary>
+public sealed record HomeOrderWrite(IReadOnlyList<HomeOrderEntry>? Roles);
 
 public sealed record HomeLayoutItem(
     Guid RoleId,
@@ -57,7 +60,8 @@ public sealed record HomeLayoutItem(
 public sealed record HomeRole(Guid Id, string Code, IReadOnlyDictionary<string, string> Name);
 
 /// <summary>The administrator's page: the set-ups in the order of the roles, and every active role.</summary>
-public sealed record HomeSetupView(IReadOnlyList<HomeLayoutItem> Layouts, IReadOnlyList<HomeRole> Roles);
+/// <remarks><c>MayChange</c>: a set-up reaches the people of every company, so only the right for all companies changes one.</remarks>
+public sealed record HomeSetupView(IReadOnlyList<HomeLayoutItem> Layouts, IReadOnlyList<HomeRole> Roles, bool MayChange);
 
 /// <summary>The set-up that applies to the signed-in person. It only arranges: a tile or link shows only when the person may use it.</summary>
 public sealed record MyHomeLayout(

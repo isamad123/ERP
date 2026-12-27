@@ -11,13 +11,13 @@ const layout = (roleId: string, position: number) => ({ roleId, position, tiles:
 
 interface Sent { method: string; url: string; body: unknown }
 
-function serve(sent: Sent[], layouts = [layout('r1', 1), layout('r2', 2)], status = 200) {
+function serve(sent: Sent[], layouts = [layout('r1', 1), layout('r2', 2)], status = 200, mayChange = true) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url;
     const method = init?.method ?? 'GET';
     if (path === '/api/kernel/menu') return json({ screens: [{ id: 'approvals', path: '/approvals/*', labelKey: 'nav.approvals', icon: 'ClipboardCheck', group: 'approvals' }] });
     if (method !== 'GET') sent.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : null });
-    return status === 200 ? json({ layouts, roles }) : json({ title: 'errors.access.forbidden' }, status);
+    return status === 200 ? json({ layouts, roles, mayChange }) : json({ title: 'errors.access.forbidden' }, status);
   }));
 }
 
@@ -34,7 +34,7 @@ describe('S1.91 home page set-up screen', () => {
     serve(sent);
     open();
     await userEvent.click(await screen.findByRole('button', { name: 'Move Manager up' }));
-    await waitFor(() => expect(sent[0]).toEqual({ method: 'PUT', url: '/api/cfg/home-setup/order', body: { roleIds: ['r2', 'r1'] } }));
+    await waitFor(() => expect(sent[0]).toEqual({ method: 'PUT', url: '/api/cfg/home-setup/order', body: { roles: [{ roleId: 'r2', rowVersion: 1 }, { roleId: 'r1', rowVersion: 1 }] } }));
     await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!);
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(sent[1]?.url).toBe('/api/cfg/home-setup/r1?rowVersion=1'));
@@ -67,6 +67,13 @@ describe('S1.91 home page set-up screen', () => {
     serve([], [], 403);
     open();
     expect(await screen.findByText('You are not allowed to see the home page set-up.')).toBeTruthy();
+  });
+
+  it('FR-HRM-SSP-06: without the right for all companies it says why nothing can be changed', async () => {
+    serve([], undefined, 200, false);
+    open();
+    expect(await screen.findByText(/all companies/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
   });
 
   it('FR-HRM-SSP-06: keeps a saved tile the web does not know and adds new ones at the end', () => {

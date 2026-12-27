@@ -75,7 +75,7 @@ export function HomePage() {
       {!pending && !failed && (
         <ul className="erp-tiles">
           {shown.map((x) => x.node)}
-          {shown.length === 0 && <li className="erp-tile erp-muted">{t('home.nothing')}</li>}
+          {tiles.length === 0 && <li className="erp-tile erp-muted">{t('home.nothing')}</li>}
         </ul>
       )}
     </div>

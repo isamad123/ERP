@@ -47,7 +47,8 @@ export default function HomeSetupScreen() {
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<HomeLayoutItem | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
-  const mayChange = writable && can('cfg.home_layouts.update');
+  const holds = writable && can('cfg.home_layouts.update');
+  const mayChange = holds && setup.data?.mayChange === true;
   const problem = setup.error instanceof ApiProblem ? setup.error : null;
 
   const done = (next: HomeSetup, message: MessageKey | null) => {
@@ -77,13 +78,14 @@ export default function HomeSetupScreen() {
       {data && (
         <div className="erp-stack">
           <p className="erp-muted">{t('home.setup.page.rule')}</p>
+          {holds && !data.mayChange && <p>{t('home.setup.page.allCompanies')}</p>}
           {layouts.length === 0 && <EmptyState title={t('home.setup.page.none')}>{t('home.setup.page.none.body')}</EmptyState>}
           {layouts.length > 0 && (
             <ol className="erp-stack">
               {layouts.map((layout, i) => {
                 const role = byId.get(layout.roleId);
                 const name = role ? roleName(role, locale) : layout.roleId;
-                const move = (by: -1 | 1) => { void homeApi.order(moved(layouts, i, by).map((l) => l.roleId)).then((s) => done(s, null)).catch(failed); };
+                const move = (by: -1 | 1) => { void homeApi.order(moved(layouts, i, by).map(({ roleId, rowVersion }) => ({ roleId, rowVersion }))).then((s) => done(s, null)).catch(failed); };
                 return (
                   <li key={layout.roleId} className="erp-row erp-wrap">
                     <bdi>{name}</bdi>
@@ -131,6 +133,9 @@ export function mergedTiles(saved: readonly HomeTile[], known: readonly string[]
 function Editor({ role, existing, onClose, onSaved }: { role: HomeRole; existing: HomeLayoutItem | undefined; onClose: () => void; onSaved: (s: HomeSetup) => void }) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
+  const { me } = useShell();
+  const client = useQueryClient();
+  const languages = (['en', 'ur'] as const).filter((l) => (me.languages?.enabled ?? ['en', 'ur']).includes(l));
   const screens = useServedScreens(true);
   const known = knownTiles();
   const [tiles, setTiles] = useState(() => mergedTiles(existing?.tiles ?? [], known));
@@ -138,7 +143,7 @@ function Editor({ role, existing, onClose, onSaved }: { role: HomeRole; existing
   const [links, setLinks] = useState<string[]>(() => [...(existing?.links ?? [])]);
   const [welcomeEn, setWelcomeEn] = useState(existing?.welcome?.en ?? '');
   const [welcomeUr, setWelcomeUr] = useState(existing?.welcome?.ur ?? '');
-  const [language, setLanguage] = useState(existing?.language ?? 'none');
+  const [language, setLanguage] = useState(() => languages.find((l) => l === existing?.language) ?? 'none');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -159,6 +164,8 @@ function Editor({ role, existing, onClose, onSaved }: { role: HomeRole; existing
     try {
       onSaved(await homeApi.save(role.id, body));
     } catch (problem) {
+      // Somebody else changed it: read the current version, keep what was typed, so the next save works (R-2833).
+      if (problem instanceof ApiProblem && problem.status === 409) await client.refetchQueries({ queryKey: setupKey });
       setError(problem instanceof ApiProblem ? t(problem.key as MessageKey) : t('home.setup.page.loadError'));
     } finally {
       setBusy(false);
@@ -177,7 +184,7 @@ function Editor({ role, existing, onClose, onSaved }: { role: HomeRole; existing
       <TextAreaField label={t('home.setup.welcome.en')} help={t('home.setup.welcome.help')} maxLength={500} value={welcomeEn} onChange={setWelcomeEn} />
       <TextAreaField label={t('home.setup.welcome.ur')} maxLength={500} value={welcomeUr} onChange={setWelcomeUr} />
       <SelectField label={t('home.setup.language')} help={t('home.setup.language.help')} value={language} onChange={setLanguage}
-        options={[{ id: 'none', label: t('home.setup.language.none') }, { id: 'en', label: t('users.language.en') }, { id: 'ur', label: t('users.language.ur') }]} />
+        options={[{ id: 'none', label: t('home.setup.language.none') }, ...languages.map((l) => ({ id: l, label: t(`users.language.${l}`) }))]} />
       <Ordered legend={t('home.setup.tiles')} help={t('home.setup.tiles.help')} ids={tiles.map((x) => x.id)} name={(id) => text(`home.tile.${id}`)}
         onMove={(i, by) => setTiles((l) => moved(l, i, by))}
         render={(id, label) => (known.includes(id)

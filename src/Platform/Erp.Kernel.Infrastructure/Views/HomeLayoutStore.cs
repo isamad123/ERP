@@ -1,10 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Audit;
+using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Views;
 using Erp.Kernel.Infrastructure.Access;
 using Erp.Kernel.Infrastructure.Audit;
 using Erp.Kernel.Infrastructure.Identity;
+using Erp.Kernel.Infrastructure.Settings;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -69,12 +71,24 @@ internal static class HomeLayoutStore
             return;
         }
 
+        // R-2831: a language the customer switched off since the set-up was saved is not written.
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var enabled = await SettingsStore.ResolveAsync(c, tx, [KernelSettingKeys.LocLanguagesEnabled], null, null, today, cancellationToken).ConfigureAwait(false);
+        if (!Languages(enabled[KernelSettingKeys.LocLanguagesEnabled].Value).Contains(language))
+        {
+            return;
+        }
+
         await IdentityDb.ExecuteAsync(c, tx, "update iam.users set language = $2, updated_at = $3, updated_by = $1, row_version = row_version + 1 where id = $1",
             cancellationToken, userId, language, now).ConfigureAwait(false);
         await AuditDb.AppendChangesAsync(c, tx, [new ChangeEntry(Guid.CreateVersion7(now), now, userId, ActorKinds.User, "iam.users", userId, null, "update",
             [new JsonObject { ["field"] = "language", ["before"] = before, ["after"] = language }], null, AuditAmbient.Current?.CorrelationId,
             AuditAmbient.Current?.IpAddress, AuditAmbient.Source, userId)], cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>The languages the customer has switched on (<c>loc.languages.enabled</c>).</summary>
+    public static IReadOnlyList<string> Languages(JsonElement enabled) =>
+        enabled.ValueKind == JsonValueKind.Array ? [.. enabled.EnumerateArray().Select(x => x.GetString() ?? "en")] : ["en", "ur"];
 
     private static T Parse<T>(string json) => JsonSerializer.Deserialize<T>(json, Options)!;
 }

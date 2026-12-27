@@ -18,7 +18,7 @@ export interface HomeLayoutItem {
   rowVersion: number;
 }
 
-export interface HomeSetup { layouts: HomeLayoutItem[]; roles: HomeRole[] }
+export interface HomeSetup { layouts: HomeLayoutItem[]; roles: HomeRole[]; mayChange: boolean }
 
 export interface HomeLayoutWrite {
   tiles: HomeTile[];
@@ -33,6 +33,6 @@ export const homeApi = {
   mine: () => requestJson<{ layout: MyHomeLayout | null }>('GET', '/api/kernel/home'),
   setup: () => requestJson<HomeSetup>('GET', '/api/cfg/home-setup'),
   save: (roleId: string, body: HomeLayoutWrite) => requestJson<HomeSetup>('PUT', `/api/cfg/home-setup/${roleId}`, { body }),
-  order: (roleIds: string[]) => requestJson<HomeSetup>('PUT', '/api/cfg/home-setup/order', { body: { roleIds } }),
+  order: (roles: { roleId: string; rowVersion: number }[]) => requestJson<HomeSetup>('PUT', '/api/cfg/home-setup/order', { body: { roles } }),
   remove: (roleId: string, rowVersion: number) => requestJson<HomeSetup>('DELETE', `/api/cfg/home-setup/${roleId}?rowVersion=${rowVersion}`),
 };

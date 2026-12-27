@@ -102,9 +102,11 @@ public sealed class HomeLayoutTests(TenancyFixture fx) : IAsyncLifetime
         async Task<string?> WelcomeAsync() => (await _h.GetAsync(holder, Mine, Ct)).Json.GetProperty("layout").GetProperty("welcome").GetProperty("en").GetString();
 
         Assert.Equal("First", await WelcomeAsync()); // a new set-up joins the end of the order
-        var ordered = await _h.PutAsync(admin, $"{Setup}/order", new { roleIds = new[] { second, first } }, Ct);
+        var order = new { roles = new[] { new { roleId = second, rowVersion = 1 }, new { roleId = first, rowVersion = 1 } } };
+        var ordered = await _h.PutAsync(admin, $"{Setup}/order", order, Ct);
         Assert.True(ordered.Status == HttpStatusCode.OK, ordered.Body);
         Assert.Equal("Second", await WelcomeAsync());
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(admin, $"{Setup}/order", order, Ct)).Status); // the versions of before the move
 
         // A role the person no longer holds counts no more.
         await _h.ExecAsync("update iam.user_roles set valid_to = $3 where user_id = $1 and role_id = $2", Ct, holder, second, _h.Today);
@@ -120,7 +122,7 @@ public sealed class HomeLayoutTests(TenancyFixture fx) : IAsyncLifetime
         var plain = await HolderAsync(role);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(plain, Setup, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(plain, $"{Setup}/{role}", Body(), Ct)).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(plain, $"{Setup}/order", new { roleIds = new[] { role } }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(plain, $"{Setup}/order", new { roles = new[] { new { roleId = role, rowVersion = 1 } } }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.DeleteAsync(plain, $"{Setup}/{role}?rowVersion=1", Ct)).Status);
 
         async Task RefusedAsync(object body, string field)
@@ -137,6 +139,27 @@ public sealed class HomeLayoutTests(TenancyFixture fx) : IAsyncLifetime
         await RefusedAsync(Body(language: "de"), "language");
         await RefusedAsync(new { cards = new[] { new { id = "pending_sync", shown = false } } }, "cards"); // unsent work is always seen
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PutAsync(admin, $"{Setup}/{Guid.NewGuid()}", Body(), Ct)).Status);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-SSP-06")]
+    public async Task S191_FR_HRM_SSP_06_a_change_asks_for_the_right_for_all_companies()
+    {
+        var admin = await AdminAsync();
+        var role = await RoleAsync();
+        await SaveAsync(admin, role, Body());
+        var right = await _h.RoleAsync(Ct, ["iam.self.manage", "cfg.home_layouts.read", "cfg.home_layouts.update"]);
+        var one = await _h.UserAsync(Ct);
+        await _h.AssignAsync(one, right, await _h.DefaultCompanyAsync(Ct), _h.Today.AddDays(-1), null, Ct);
+
+        var setup = await _h.GetAsync(one, Setup, Ct);
+        Assert.Equal(HttpStatusCode.OK, setup.Status);
+        Assert.False(setup.Json.GetProperty("mayChange").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(one, $"{Setup}/{role}", Body(rowVersion: 1), Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(one, $"{Setup}/order", new { roles = new[] { new { roleId = role, rowVersion = 1 } } }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.DeleteAsync(one, $"{Setup}/{role}?rowVersion=1", Ct)).Status);
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select row_version from cfg.home_layouts where role_id = $1", Ct, role));
+        Assert.True((await _h.GetAsync(admin, Setup, Ct)).Json.GetProperty("mayChange").GetBoolean());
     }
 
     [Fact]

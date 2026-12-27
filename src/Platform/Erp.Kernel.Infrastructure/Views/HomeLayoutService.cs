@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Identity;
+using Erp.Kernel.Contracts.Generated;
+using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Views;
 using Erp.Kernel.Domain.Generated.Cfg;
 using Erp.Kernel.Infrastructure.Generated;
@@ -17,7 +19,7 @@ namespace Erp.Kernel.Infrastructure.Views;
 /// so the change log records them (S1.07).
 /// </summary>
 public sealed partial class HomeLayoutService(
-    KernelDbContext db, ITenantConnectionProvider database, ICurrentActor actor, MenuCatalog menu, IClock clock) : IHomeLayoutService
+    KernelDbContext db, ITenantConnectionProvider database, ICurrentActor actor, MenuCatalog menu, IClock clock, ICallerAccess caller, ISettings settings) : IHomeLayoutService
 {
     private const int Ok = 200;
     private const int BadRequest = 400;
@@ -36,7 +38,8 @@ public sealed partial class HomeLayoutService(
             layouts.Where(h => active.Contains(h.RoleId))
                 .OrderBy(h => h.Position).ThenBy(h => roles.First(r => r.Id == h.RoleId).Code, StringComparer.Ordinal)
                 .Select(Item).ToList(),
-            roles.Select(r => new HomeRole(r.Id, r.Code, SavedViewService.Names(r.NameI18n))).ToList());
+            roles.Select(r => new HomeRole(r.Id, r.Code, SavedViewService.Names(r.NameI18n))).ToList(),
+            await caller.CoversCompanyAsync(HomeLayoutPermissions.Update, null, cancellationToken).ConfigureAwait(false));
     }
 
     public async Task<HomeOutcome> SaveAsync(Guid roleId, HomeLayoutWrite write, CancellationToken cancellationToken)
@@ -50,6 +53,11 @@ public sealed partial class HomeLayoutService(
         if (Check(write) is { } invalid)
         {
             return invalid;
+        }
+
+        if (write.Language is { } language && !HomeLayoutStore.Languages((await settings.GetAsync(KernelSettingKeys.LocLanguagesEnabled, new SettingContext(null, actor.UserId), cancellationToken).ConfigureAwait(false)).Value).Contains(language))
+        {
+            return Fail(BadRequest, "errors.home.invalid_language", "language");
         }
 
         var now = clock.UtcNow;
@@ -92,18 +100,24 @@ public sealed partial class HomeLayoutService(
     public async Task<HomeOutcome> ReorderAsync(HomeOrderWrite write, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(write);
-        if (write.RoleIds is not { Count: > 0 } wanted || wanted.Distinct().Count() != wanted.Count)
+        if (write.Roles is not { Count: > 0 } wanted || wanted.Any(x => x is null) || wanted.Select(x => x.RoleId).Distinct().Count() != wanted.Count)
         {
-            return Fail(BadRequest, "errors.home.invalid_order", "roleIds");
+            return Fail(BadRequest, "errors.home.invalid_order", "roles");
         }
 
         var rows = await db.Set<HomeLayout>().OrderBy(h => h.Position).ThenBy(h => h.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-        if (wanted.Any(id => rows.All(h => h.RoleId != id)))
+        if (wanted.Any(x => rows.All(h => h.RoleId != x.RoleId)))
         {
             return Fail(NotFound, "errors.data.not_found");
         }
 
-        var ordered = wanted.Select(id => rows.First(h => h.RoleId == id)).Concat(rows.Where(h => !wanted.Contains(h.RoleId))).ToList();
+        var listed = wanted.Select(x => (Row: rows.First(h => h.RoleId == x.RoleId), x.RowVersion)).ToList();
+        if (listed.Any(x => x.Row.RowVersion != x.RowVersion))
+        {
+            return Fail(Conflict, "errors.data.concurrency_conflict");
+        }
+
+        var ordered = listed.Select(x => x.Row).Concat(rows.Where(h => listed.All(x => x.Row.Id != h.Id))).ToList();
         var now = clock.UtcNow;
         for (var i = 0; i < ordered.Count; i++)
         {

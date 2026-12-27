@@ -221,7 +221,7 @@ public sealed class AccessProbe(IsolationFixture fx, WebApplication app)
             // S1.19c: the customer's own wording of a shipped text, its reset and a one-row sheet (multipart; see SendAsync).
             // S1.91: A's role has a set-up (row version 1); on B's host its id must be unknown.
             "PUT /api/cfg/home-setup/{id:guid}" => (path, Json(new { links = ProbeLinks, rowVersion = 1 })),
-            "PUT /api/cfg/home-setup/order" => (path, Json(new { roleIds = new[] { m.RoleId } })),
+            "PUT /api/cfg/home-setup/order" => (path, Json(new { roles = new[] { new { roleId = m.RoleId, rowVersion = 1 } } })),
             "DELETE /api/cfg/home-setup/{id:guid}" => (path + "?rowVersion=1", null),
             "PUT /api/cfg/texts" => (path, Json(new { catalogue = "web", key = "test.plain", texts = new { en = "Probe start" } })),
             "POST /api/cfg/texts/reset" => (path, Json(new { catalogue = "web", key = "test.plain" })),
