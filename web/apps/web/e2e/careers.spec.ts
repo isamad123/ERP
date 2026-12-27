@@ -21,7 +21,7 @@ test('FR-HRM-REC-03 the careers page stays closed until set up, then opens witho
   const page = await openPage(context);
   try {
     await page.goto('/careers');
-    await expect(page.getByRole('heading', { name: 'Careers', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Careers', level: 1, exact: true })).toBeVisible();
     await expect(page.getByText('The careers page is not available at the moment.')).toBeVisible();
 
     for (const [key, value] of CAREERS) await server.setting(key, value);

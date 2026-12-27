@@ -83,8 +83,7 @@ public sealed class PrivacyUnitTests
         var plan = Plan(States(), periods, Left(24));
         Assert.Equal(PrivacyRules.Allowed, plan["contact"].Outcome);
         Assert.Equal(PrivacyRules.KeptRecordsRunning, plan["identity"].Reason);
-        Assert.Equal("payroll", plan["identity"].Until);
-        Assert.Equal(Today.AddMonths(-24).AddMonths(120), plan["identity"].RetainUntil);
+        Assert.Equal((null, null), (plan["identity"].Until, plan["identity"].RetainUntil)); // S1.93 (R-2844): whichever records wait, neither they nor a day are named
         Assert.Equal(PrivacyRules.KeptRecordsRunning, plan["account"].Reason); // the kernel's account follows the identity
         Assert.Equal(PrivacyRules.Kept, plan["talent"].Outcome); // talent does not hold the identity back
 

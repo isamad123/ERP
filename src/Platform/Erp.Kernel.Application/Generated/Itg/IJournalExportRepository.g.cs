@@ -44,7 +44,6 @@ public static class JournalExportAccess
         new("file_id", "FileId", null),
         new("checksum", "Checksum", null),
         new("line_count", "LineCount", null),
-        new("total_debit", "TotalDebit", null),
         new("currency_code", "CurrencyCode", null),
         new("event_set_key", "EventSetKey", null),
         new("status", "Status", null),

@@ -25,7 +25,7 @@ public static class WorkflowManifest
             file.Module ?? string.Empty,
             t.EntitlementKey ?? string.Empty,
             t.Name ?? new Dictionary<string, string>(),
-            [.. (t.Fields ?? []).Select(f => new WorkflowField(f.Name ?? string.Empty, f.Type ?? string.Empty, f.Label ?? new Dictionary<string, string>(), f.Choices ?? [], f.Class))],
+            [.. (t.Fields ?? []).Select(f => new WorkflowField(f.Name ?? string.Empty, f.Type ?? string.Empty, f.Label ?? new Dictionary<string, string>(), f.Choices ?? [], f.Class, f.Entered))],
             t.CompanyField ?? string.Empty,
             t.SubjectFields ?? [],
             t.Title ?? new Dictionary<string, string>(),
@@ -107,6 +107,8 @@ public static class WorkflowManifest
         public List<string>? Choices { get; init; }
 
         public string? Class { get; init; }
+
+        public bool Entered { get; init; }
     }
 }
 
@@ -122,6 +124,9 @@ public sealed class WorkflowManifestSource(string json) : IWorkflowDocumentTypeS
 /// </summary>
 public sealed partial class WorkflowCatalog
 {
+    /// <summary>The class of an amount of pay in a request (S1.93, R-2841).</summary>
+    public const string SalaryClass = "salary";
+
     private readonly Dictionary<string, WorkflowDocumentType> _types = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyDictionary<string, RouteField>> _fields = new(StringComparer.Ordinal);
 
@@ -222,9 +227,14 @@ public sealed partial class WorkflowCatalog
                 problems.Add($"field '{field.Name}': choices are required for a choice field and only for it");
             }
 
-            if (field.FieldClass is not (null or "personal" or "restricted"))
+            if (field.FieldClass is not (null or "personal" or "restricted" or SalaryClass))
             {
-                problems.Add($"field '{field.Name}' has unknown class '{field.FieldClass}' (personal or restricted)");
+                problems.Add($"field '{field.Name}' has unknown class '{field.FieldClass}' (personal, restricted or salary)");
+            }
+
+            if (field.Entered && field.FieldClass != SalaryClass)
+            {
+                problems.Add($"field '{field.Name}': entered goes with class salary only");
             }
 
             Bilingual(field.Label, $"field '{field.Name}' label", problems);

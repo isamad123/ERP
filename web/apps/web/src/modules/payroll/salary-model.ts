@@ -16,6 +16,12 @@ export function decimalText(typed: string): string | null {
   return /^(\d{1,3}(,\d{3})*|\d{1,2}(,\d{2})*),\d{3}(\.\d{1,4})?$/.test(text) && /^\d{1,15}(\.|$)/.test(plain) ? plain : null;
 }
 
+/** The whole number typed (digits only, any keyboard), or null: "1.5", "1,000", "1e3" or a word is never turned into another number. */
+export function wholeNumber(typed: string, least = 1): number | null {
+  const text = western(typed).trim();
+  return /^\d{1,9}$/.test(text) && Number(text) >= least ? Number(text) : null;
+}
+
 /** Whether a day is complete: while a year is being typed the field gives the years 2, 20 and 202 first (review M5). */
 export const isDay = (iso: string) => iso >= '1900-01-01' && iso < '2200-01-01';
 

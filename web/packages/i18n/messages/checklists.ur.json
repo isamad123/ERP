@@ -148,5 +148,16 @@
   "ck.action.check_in": "اپنے مینیجر یا ساتھی کے ساتھ ملاقات",
   "ck.tpl.form.action": "شخص کیا کرے",
   "ck.tpl.form.actionNone": "کچھ خاص نہیں",
-  "ck.tpl.form.actionRef": "فارم، کاغذ کی قسم یا پالیسی کا کوڈ"
+  "ck.tpl.form.actionRef": "فارم، کاغذ کی قسم یا پالیسی کا کوڈ",
+  "ck.buddy.title": "اس شخص کا ساتھی رہنما",
+  "ck.buddy.none": "ابھی کوئی ساتھی رہنما مقرر نہیں۔",
+  "ck.buddy.denied": "آپ اس شخص کا ساتھی رہنما نہیں دیکھ سکتے۔",
+  "ck.buddy.since": "{date} سے",
+  "ck.buddy.until": "{date} تک",
+  "ck.buddy.person": "ساتھی رہنما",
+  "ck.buddy.assign": "ساتھی رہنما مقرر کریں",
+  "ck.buddy.assigned": "ساتھی رہنما مقرر ہو گیا۔",
+  "ck.buddy.reason": "ختم کرنے کی وجہ (اختیاری)",
+  "ck.buddy.end": "یہ رہنمائی ختم کریں",
+  "ck.buddy.ended": "رہنمائی ختم ہو گئی۔"
 }

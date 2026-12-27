@@ -9,7 +9,6 @@
     "payPeriodId",
     "kind",
     "currencyCode",
-    "stageLog",
     "status"
   ],
   "properties": {
@@ -76,9 +75,6 @@
       "minimum": -2147483648,
       "maximum": 2147483647,
       "nullable": true
-    },
-    "stageLog": {
-      "readOnly": true
     },
     "reopenedReason": {
       "type": "string",

@@ -41,7 +41,7 @@ public static class FinalSettlementLineAccess
         new("kind", "Kind", null),
         new("component_id", "ComponentId", null),
         new("amount", "Amount", "salary"),
-        new("basis", "Basis", null),
+        new("basis", "Basis", "salary"),
         new("source", "Source", null),
         new("line_status", "LineStatus", null),
         new("reason_key", "ReasonKey", null),

@@ -533,25 +533,28 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
             "hrm.salary_structures.read", "hrm.salary_structure_components.read", "aud.history.view",
         ];
         (string, object)[] scopes = [("*", "all")];
-        var plain = await _h.UserAsync(Ct);
-        await _h.AssignAsync(plain, await _h.RoleAsync(Ct, read, scopes, [("*", "class:salary", "hidden")]), null, Today.AddDays(-1), null, Ct);
-        var api = await _h.GetAsync(plain, $"{Employments}/{employment}/compensation", Ct);
-        Assert.True(api.Status == HttpStatusCode.OK, api.Body);
-        Assert.DoesNotContain("123456", api.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"amount\"", api.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("grossAmount", api.Body, StringComparison.Ordinal);
-        Assert.Contains(s.Basic.ToString(), api.Body, StringComparison.Ordinal); // the shape is there, the amounts are not
-        var list = await _h.GetAsync(plain, "/api/hrm/compensation-lines", Ct);
-        Assert.DoesNotContain("123456", list.Body, StringComparison.Ordinal);
-        var assignments = await _h.GetAsync(plain, "/api/hrm/compensation-assignments", Ct);
-        Assert.DoesNotContain("123456", assignments.Body, StringComparison.Ordinal);
-        var export = await _h.GetAsync(plain, "/api/hrm/compensation-lines?format=csv", Ct);
-        Assert.DoesNotContain("123456", export.Body, StringComparison.Ordinal);
-        var structure = await _h.GetAsync(plain, $"{Structures}/{s.Structure}/detail", Ct);
-        Assert.Equal(HttpStatusCode.OK, structure.Status);
-        Assert.DoesNotContain("defaultPercent", structure.Body, StringComparison.Ordinal);
-        var history = await _h.GetAsync(plain, $"/api/aud/history/hrm.compensation_assignments/{assignment}", Ct);
-        Assert.DoesNotContain("123456", history.Body, StringComparison.Ordinal);
+        foreach (var level in new[] { "hidden", "masked" }) // S1.93 (R-2840): a masked amount is not shown either
+        {
+            var plain = await _h.UserAsync(Ct);
+            await _h.AssignAsync(plain, await _h.RoleAsync(Ct, read, scopes, [("*", "class:salary", level)]), null, Today.AddDays(-1), null, Ct);
+            var api = await _h.GetAsync(plain, $"{Employments}/{employment}/compensation", Ct);
+            Assert.True(api.Status == HttpStatusCode.OK, api.Body);
+            Assert.DoesNotContain("123456", api.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"amount\"", api.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("grossAmount", api.Body, StringComparison.Ordinal);
+            Assert.Contains(s.Basic.ToString(), api.Body, StringComparison.Ordinal); // the shape is there, the amounts are not
+            var list = await _h.GetAsync(plain, "/api/hrm/compensation-lines", Ct);
+            Assert.DoesNotContain("123456", list.Body, StringComparison.Ordinal);
+            var assignments = await _h.GetAsync(plain, "/api/hrm/compensation-assignments", Ct);
+            Assert.DoesNotContain("123456", assignments.Body, StringComparison.Ordinal);
+            var export = await _h.GetAsync(plain, "/api/hrm/compensation-lines?format=csv", Ct);
+            Assert.DoesNotContain("123456", export.Body, StringComparison.Ordinal);
+            var structure = await _h.GetAsync(plain, $"{Structures}/{s.Structure}/detail", Ct);
+            Assert.Equal(HttpStatusCode.OK, structure.Status);
+            Assert.DoesNotContain("defaultPercent", structure.Body, StringComparison.Ordinal);
+            var history = await _h.GetAsync(plain, $"/api/aud/history/hrm.compensation_assignments/{assignment}", Ct);
+            Assert.DoesNotContain("123456", history.Body, StringComparison.Ordinal);
+        }
 
         // With the field class the same user sees them.
         var rich = await _h.UserAsync(Ct);

@@ -56,7 +56,7 @@ internal sealed class StructureChangeHandler(IServiceProvider services, IDataSco
         if (plan.Lines is not null)
         {
             var map = await fields.ForAsync(SalaryStructureComponentAccess.Fields, "read", plan.CompanyId, ct).ConfigureAwait(false);
-            if (map.Of("default_amount") == FieldAccessLevel.Hidden || map.Of("default_percent") == FieldAccessLevel.Hidden)
+            if (!map.Shows("default_amount") || !map.Shows("default_percent"))
             {
                 return new HeldChangeProblem(PayHeldChanges.ApproverCannotSee, Forbidden: true);
             }

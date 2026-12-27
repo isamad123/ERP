@@ -106,7 +106,7 @@ function Ask({ found, who }: { found: Preview; who: string }) {
               <h3 id="prv-what">{t('prv.erasure.which')}</h3>
               {choices.map((i) => (
                 <CheckboxField key={i.category} label={f.category(i.category)} isSelected={chosen.includes(i.category)}
-                  help={[t(i.action === 'anonymise' ? 'prv.fate.anonymise' : 'prv.fate.erase'), t('prv.records', { count: i.records }), ...(i.category === 'identity' && together.length > 0 ? [t('prv.erasure.together', { data: together.map(f.category).join('; ') })] : [])].join(' · ')}
+                  help={[t(i.action === 'anonymise' ? 'prv.fate.anonymise' : 'prv.fate.erase'), t('prv.records', { count: i.records ?? 0 }), ...(i.category === 'identity' && together.length > 0 ? [t('prv.erasure.together', { data: together.map(f.category).join('; ') })] : [])].join(' · ')}
                   onChange={(on) => { setSure(false); setChosen(on ? [...chosen, i.category] : chosen.filter((c) => c !== i.category)); }} />))}
             </div>
             <Banner tone="warning" title={t('prv.erasure.final')}>{t('prv.erasure.night')}</Banner>

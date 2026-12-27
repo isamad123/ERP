@@ -340,8 +340,8 @@ internal sealed partial class SalaryStructureService(
                           orderby r.ValidFrom, r.EvaluationOrder
                           select new { Row = r, c.Code, c.Kind }).ToListAsync(ct).ConfigureAwait(false);
         var map = await fields.ForAsync(SalaryStructureComponentAccess.Fields, "read", s.CompanyId, ct).ConfigureAwait(false);
-        var showAmount = map.Of("default_amount") != FieldAccessLevel.Hidden;
-        var showPercent = map.Of("default_percent") != FieldAccessLevel.Hidden;
+        var showAmount = map.Shows("default_amount");
+        var showPercent = map.Shows("default_percent");
         object Shape(SalaryStructureComponent r, string code, string kind)
         {
             var view = new Dictionary<string, object?>(StringComparer.Ordinal)

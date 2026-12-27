@@ -119,7 +119,7 @@ internal sealed class StrengthData(HrmDbContext db, IDataScopeFilter scope, IFie
         {
             var p = persons[i];
             var access = maps[i];
-            var showPhoto = access.Of("photo_file_id") != FieldAccessLevel.Hidden;
+            var showPhoto = access.Shows("photo_file_id");
             cards[p.Id] = new PersonCard(People.PersonNames.Display(p, access, shown), People.PersonNames.Part(access, "name_local", p.NameLocal, shown), showPhoto ? p.PhotoFileId : null);
         }
 

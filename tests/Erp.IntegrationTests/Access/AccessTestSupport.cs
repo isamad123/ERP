@@ -220,6 +220,20 @@ public sealed class AccessHarness
     }
 #pragma warning restore CA1068
 
+    /// <summary>
+    /// Somebody who may do what <paramref name="like"/> may, for every record, and whose role shows the salary class as masked (S1.93, R-2840): a masked amount is not shown, so every answer to them is as to
+    /// somebody it is hidden from.
+    /// </summary>
+    public async Task<Guid> MaskedAsync(Guid like, CancellationToken ct)
+    {
+        var codes = await ScalarAsync<string[]>("""
+            select array_agg(distinct p.code) from iam.user_roles ur join iam.role_permissions rp on rp.role_id = ur.role_id join iam.permissions p on p.id = rp.permission_id where ur.user_id = $1
+            """, ct, like);
+        var user = await UserAsync(ct);
+        await AssignAsync(user, await RoleAsync(ct, codes, [("*", "all")], [("*", "class:salary", "masked")]), null, Today.AddDays(-1), null, ct);
+        return user;
+    }
+
     /// <summary>A data scope of a kind with parameters (definition JSON), as the scope designer (S1.13) will store it.</summary>
     public async Task<Guid> ScopeAsync(string kind, object definition, CancellationToken ct)
     {
