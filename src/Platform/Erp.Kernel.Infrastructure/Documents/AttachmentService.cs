@@ -335,32 +335,40 @@ public sealed class AttachmentService(
 
         var now = clock.UtcNow;
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var newReason = hold ? HoldReasons.Typed(reason!) : null;
-        var chain = (await FileRows.ChainAsync(c, tx, fileId, cancellationToken).ConfigureAwait(false)).ToArray();
+        var typed = hold ? HoldReasons.Typed(reason!) : null;
+        if (typed is { Length: 0 })
+        {
+            throw new DocumentException(DocumentErrors.Invalid);
+        }
 
-        // A hold the product set protects a decided record: a person neither replaces nor releases it (S1.97, R-3094). Every row is locked, so none is set between this look and the change.
-        var reasons = await Notifications.NotificationConsumer.ReadAsync(c, tx, "select legal_hold, legal_hold_reason from doc.files where id = any($1) order by id for update",
-            r => r.GetBoolean(0) && !r.IsDBNull(1) ? r.GetString(1) : null, cancellationToken, chain).ConfigureAwait(false);
-        if (reasons.Any(HoldReasons.IsOfProduct))
+        // The person's hold and the product's stand side by side: neither replaces nor releases the other (S1.97, R-3094). Every version is locked, so none changes between this look and the change.
+        var versions = await Notifications.NotificationConsumer.ReadAsync(c, tx, "select id, legal_hold, legal_hold_reason from doc.files where id = any($1) order by id for update",
+            r => (Id: r.GetGuid(0), Held: r.GetBoolean(1), Reason: r.IsDBNull(2) ? null : r.GetString(2)), cancellationToken,
+            (await FileRows.ChainAsync(c, tx, fileId, cancellationToken).ConfigureAwait(false)).ToArray()).ConfigureAwait(false);
+        var parts = versions.Where(v => v.Held).Select(v => HoldReasons.Parts(v.Reason)).ToList();
+        if (!hold && parts.Exists(p => p.Product is not null) && parts.TrueForAll(p => p.Person is null))
         {
             throw new DocumentException(DocumentErrors.HeldByProduct, 409);
         }
 
         // Each version's change-log entry carries its own earlier hold and reason, and only what changed (S1.11c1 review finding 10, CR-051).
-        var before = await Notifications.NotificationConsumer.ReadAsync(c, tx, """
-            select id, legal_hold, legal_hold_reason from doc.files where id = any($1) and (legal_hold <> $2 or legal_hold_reason is distinct from $3) order by id for update
-            """, r => (Id: r.GetGuid(0), Held: r.GetBoolean(1), Reason: r.IsDBNull(2) ? null : r.GetString(2)), cancellationToken,
-            chain, hold, newReason).ConfigureAwait(false);
-        await IdentityDb.ExecuteAsync(c, tx, """
-            update doc.files set legal_hold = $2, legal_hold_reason = $3, updated_at = $4, updated_by = $5, row_version = row_version + 1 where id = any($1)
-            """, cancellationToken, before.Select(b => b.Id).ToArray(), hold, newReason, now, actor.UserId).ConfigureAwait(false);
-        foreach (var (id, held, oldReason) in before)
+        foreach (var (id, held, oldReason) in versions)
         {
+            var newReason = HoldReasons.Join(typed, held ? HoldReasons.Parts(oldReason).Product : null);
+            var stays = newReason is not null;
+            if (held == stays && string.Equals(oldReason, newReason, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            await IdentityDb.ExecuteAsync(c, tx, """
+                update doc.files set legal_hold = $2, legal_hold_reason = $3, updated_at = $4, updated_by = $5, row_version = row_version + 1 where id = $1
+                """, cancellationToken, id, stays, newReason, now, actor.UserId).ConfigureAwait(false);
             var row = (await FileRows.FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false))!;
             var changes = new List<(string, object?, object?)>();
-            if (held != hold)
+            if (held != stays)
             {
-                changes.Add(("legal_hold", held, hold));
+                changes.Add(("legal_hold", held, stays));
             }
 
             if (!string.Equals(oldReason, newReason, StringComparison.Ordinal))
@@ -370,7 +378,7 @@ public sealed class AttachmentService(
 
             await Log(c, tx, row, "update", changes, now, cancellationToken).ConfigureAwait(false);
             await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, hold ? DocumentEvents.LegalHoldSet : DocumentEvents.LegalHoldReleased, actor.UserId.ToString(), id.ToString(), Severities.Info,
-                new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = row.LegalHoldReason }, actor.UserId), cancellationToken).ConfigureAwait(false);
+                new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = typed }, actor.UserId), cancellationToken).ConfigureAwait(false);
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -416,7 +424,7 @@ public sealed class AttachmentService(
         {
             if (await caller.CoversCompanyAsync(DocumentPermissions.LegalHold, files.Key, cancellationToken).ConfigureAwait(false))
             {
-                items.AddRange(files.Select(f => new LegalHoldItem(f.Id, f.OwnerType, f.OwnerId, f.FileName, f.DocumentType, f.LegalHoldReason!)));
+                items.AddRange(files.Select(f => new LegalHoldItem(f.Id, f.OwnerType, f.OwnerId, f.FileName, f.DocumentType, HoldReasons.Shown(f.LegalHoldReason)!)));
             }
         }
 
@@ -449,9 +457,10 @@ public sealed class AttachmentService(
         // position() instead of a pattern: what was typed is text, never a pattern.
         var found = await Notifications.NotificationConsumer.ReadAsync(c, null, $"""
             select {FileRows.Columns} from doc.files f
-            where f.company_id = any($1) and position(lower($2) in lower(f.file_name)) > 0 and f.status <> 'deleted' and f.storage_key <> $3 and not f.legal_hold and f.owner_type <> all($4) and {FileRows.IsHead}
+            where f.company_id = any($1) and position(lower($2) in lower(f.file_name)) > 0 and f.status <> 'deleted' and f.storage_key <> $3 and f.owner_type <> all($4) and {FileRows.IsHead}
+              and (not f.legal_hold or f.legal_hold_reason = any($6) or f.legal_hold_reason ~ $7)
             order by f.created_at desc, f.id limit $5
-            """, FileRows.Read, cancellationToken, companies.ToArray(), text, FileStatuses.PurgedKey, _confidential.ToArray(), HoldableLookedAt + 1).ConfigureAwait(false);
+            """, FileRows.Read, cancellationToken, companies.ToArray(), text, FileStatuses.PurgedKey, _confidential.ToArray(), HoldableLookedAt + 1, HoldReasons.Fixed, HoldReasons.ModuleForm).ConfigureAwait(false);
         var items = new List<HoldableFile>();
         foreach (var file in found.Take(HoldableLookedAt))
         {

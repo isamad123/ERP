@@ -189,9 +189,9 @@ public interface IRecordFiles
     /// <summary>
     /// Puts every version of each named file on legal hold with the reason given, on the caller's transaction (slice S1.36b, review finding 3, CR-109 S1.36b
     /// detail n): for a module whose decided record relies on a file, so the file can no longer be deleted (a newer version may still be added; it inherits the hold
-    /// and the older version the record names stays). Versions already held keep their own reason. Each change is in the change log and the security events like
+    /// and the older version the record names stays). A hold a person set stays beside it, each with its own reason and released by itself (S1.97); a version the product holds already keeps that reason. Each change is in the change log and the security events like
     /// a hold set by hand, with the acting user. The reason starts with the owner type and <c>:</c> or <c>/</c> (<c>hrm.cases:…</c>, <c>hrm.tasks/…</c>): that tells it from a hold a person
-    /// set, so the list of holds leaves it out and nobody replaces or releases it by hand (S1.97, R-2947, R-3094); the module releases its own (<see cref="ReleaseHoldAsync"/>). No access check: the caller has its own.
+    /// set, so the list of holds leaves it out and nobody releases it by hand (S1.97, R-2947, R-3094); the module releases its own (<see cref="ReleaseHoldAsync"/>). No access check: the caller has its own.
     /// </summary>
     Task HoldAsync(IReadOnlyCollection<Guid> fileIds, string reason, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
 

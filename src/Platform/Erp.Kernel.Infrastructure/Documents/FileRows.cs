@@ -35,7 +35,7 @@ public sealed record FileRow(
     int? ExpiryRemindedDays = null)
 {
     public AttachmentInfo ToInfo() => new(Id, OwnerType, OwnerId, FileName, ContentType, SizeBytes, Checksum, VersionNo, PreviousFileId, Status, DocumentType, ExpiresOn, IsSensitive,
-        LegalHold, LegalHoldReason, ScannedAt is not null, CreatedAt, CreatedBy);
+        LegalHold, HoldReasons.Shown(LegalHoldReason), ScannedAt is not null, CreatedAt, CreatedBy);
 }
 
 /// <summary>The SQL of the file mechanism: every value is a parameter (spec 03, parameterized SQL only).</summary>

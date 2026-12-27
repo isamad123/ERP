@@ -133,15 +133,26 @@ public sealed class KernelRightsElsewhereTests(TenancyFixture fx) : IAsyncLifeti
         Assert.DoesNotContain(file.ToString(), list, StringComparison.Ordinal);
         Assert.Contains(byHand.ToString(), list, StringComparison.Ordinal);
 
-        // R-3094: nobody replaces or releases it by hand; a hold a person set is replaced and released as before.
-        foreach (var body in new object[] { new { hold = true, reason = "mine now" }, new { hold = false } })
+        // R-3094, FR-HRM-TFA-63: nobody releases it by hand; a person's hold stands beside it, is listed with the person's words only, and leaves the product's behind when it is released.
+        var url = $"/api/doc/attachments/{file}/legal-hold";
+        async Task RefusedAsync()
         {
-            var refused = await _h.PutAsync(_here, $"/api/doc/attachments/{file}/legal-hold", body, Ct);
+            var refused = await _h.PutAsync(_here, url, new { hold = false }, Ct);
             Assert.True(refused.Status == HttpStatusCode.Conflict && refused.Body.Contains("errors.document.held_by_product", StringComparison.Ordinal), $"{refused.Status} {refused.Body}");
-            Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, $"/api/doc/attachments/{byHand}/legal-hold", body, Ct)).Status);
+            Assert.Equal(reason, await _h.ScalarAsync<string>("select legal_hold_reason from doc.files where id = $1 and legal_hold", Ct, file));
         }
 
-        Assert.Equal(reason, await _h.ScalarAsync<string>("select legal_hold_reason from doc.files where id = $1 and legal_hold", Ct, file));
+        await RefusedAsync();
+        foreach (var words in new[] { "A dispute", "Another \u241E dispute" })
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, url, new { hold = true, reason = words }, Ct)).Status);
+        }
+
+        var both = (await _h.GetAsync(_here, "/api/doc/attachments/legal-holds", Ct)).Json.EnumerateArray().Single(x => x.GetProperty("fileId").GetGuid() == file);
+        Assert.Equal("Another   dispute", both.GetProperty("reason").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, url, new { hold = false }, Ct)).Status);
+        await RefusedAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, $"/api/doc/attachments/{byHand}/legal-hold", new { hold = false }, Ct)).Status);
     }
 
     [Theory]
