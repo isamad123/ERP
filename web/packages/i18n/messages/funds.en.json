@@ -40,6 +40,7 @@
  "fund.currency": "Currency",
  "fund.source": "Where the figure comes from",
  "fund.proof": "Attach proof",
+ "fund.proofs": "Proof files",
  "fund.proofNo": "File {n}",
  "fund.proofRemove": "Take out {file}",
  "fund.proofRemove.short": "Take out",

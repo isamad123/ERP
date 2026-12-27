@@ -40,6 +40,7 @@
  "fund.currency": "کرنسی",
  "fund.source": "یہ عدد کہاں سے آیا",
  "fund.proof": "ثبوت منسلک کریں",
+ "fund.proofs": "ثبوت کی فائلیں",
  "fund.proofNo": "فائل {n}",
  "fund.proofRemove": "{file} نکالیں",
  "fund.proofRemove.short": "نکالیں",

@@ -114,13 +114,20 @@ function BaseDialog({ companyId, year, onClose }: { companyId: string; year?: Fu
   const now = at(year);
   const [was] = useState(now);
   const [v, setV] = useState(now);
-  const [files, setFiles] = useState<{ id: string; name?: string }[]>((year?.fileIds ?? []).map((id) => ({ id })));
+  // The proof files as they stand now, less what was taken out here and with what was added here: a file somebody else added meanwhile stays (R-3096).
+  const [wasFiles] = useState<readonly string[]>(year?.fileIds ?? []);
+  const [added, setAdded] = useState<{ id: string; name: string }[]>([]);
+  const [taken, setTaken] = useState<readonly string[]>([]);
+  const nowFiles = year?.fileIds ?? [];
+  const mine = (ids: readonly string[]): { id: string; name?: string }[] => [...ids.filter((id) => !taken.includes(id) && !added.some((a) => a.id === id)).map((id) => ({ id })), ...added];
+  const files = mine(nowFiles);
   const [uploading, setUploading] = useState(false);
   const [notUploaded, setNotUploaded] = useState<string | null>(null);
   const reread = () => queryClient.invalidateQueries({ queryKey: KEY });
   const change = useChange(words, reread);
   // The names of the proof files already there; without the right to read them they are told apart by their number.
   const kept = useQuery({ queryKey: [...KEY, 'proof', year?.id], enabled: year !== undefined, gcTime: 0, retry: false, queryFn: () => proofFilesApi.list(PROOF_OWNER.companyFund, companyId) });
+  const names = (list: { id: string; name?: string }[]) => list.map(nameOf).join(', ');
   const nameOf = (f: { id: string; name?: string }, i: number) => f.name ?? kept.data?.find((x) => x.id === f.id)?.fileName ?? t('fund.proofNo', { n: i + 1 });
   const set = (part: Partial<typeof v>) => setV((x) => ({ ...x, ...part }));
   const typed = { ...v, fund: v.fund.trim(), kind: v.kind.trim(), amount: decimalText(v.amount) ?? v.amount.trim(), currency: v.currency.trim().toUpperCase(), source: v.source.trim() };
@@ -136,7 +143,7 @@ function BaseDialog({ companyId, year, onClose }: { companyId: string; year?: Fu
     for (const file of Array.from(list ?? [])) {
       try {
         const { id } = await proofFilesApi.upload(PROOF_OWNER.companyFund, companyId, file);
-        setFiles((now) => [...now, { id, name: file.name }]);
+        setAdded((now) => [...now, { id, name: file.name }]);
       } catch (e) { setNotUploaded(unclear(e) ? t('fund.proofFailed', { file: file.name }) : words(e)); }
     }
     setUploading(false);
@@ -154,7 +161,8 @@ function BaseDialog({ companyId, year, onClose }: { companyId: string; year?: Fu
       )}>
       {year && <p className="erp-muted">{t('fund.edit.help')}</p>}
       {year && <Meanwhile values={[[t('fund.fundCode'), was.fund, typed.fund, now.fund], [t('fund.start'), shown.day(was.start), shown.day(v.start), shown.day(now.start)], [t('fund.end'), shown.day(was.end), shown.day(v.end), shown.day(now.end)],
-        [t('fund.baseKind'), was.kind, typed.kind, now.kind], [t('fund.baseAmount'), ...([was.amount, typed.amount, now.amount].map((x) => shown.money(x, now.currency)) as [string, string, string])], [t('fund.currency'), was.currency, typed.currency, now.currency], [t('fund.source'), was.source, typed.source, now.source]]} />}
+        [t('fund.baseKind'), was.kind, typed.kind, now.kind], [t('fund.baseAmount'), ...([was.amount, typed.amount, now.amount].map((x) => shown.money(x, now.currency)) as [string, string, string])], [t('fund.currency'), was.currency, typed.currency, now.currency], [t('fund.source'), was.source, typed.source, now.source],
+        [t('fund.proofs'), names(wasFiles.map((id) => ({ id }))), names(mine(wasFiles)), names(nowFiles.map((id) => ({ id })))]]} />}
       <TextField label={t('fund.fundCode')} value={v.fund} onChange={(fund) => set({ fund })} isRequired />
       <DateField label={t('fund.start')} isRequired value={day(v.start)} onChange={(d) => set({ start: iso(d) })} />
       <DateField label={t('fund.end')} isRequired value={day(v.end)} onChange={(d) => set({ end: iso(d) })} />
@@ -167,7 +175,7 @@ function BaseDialog({ companyId, year, onClose }: { companyId: string; year?: Fu
         <span className="erp-muted">{t('fund.proofCount', { count: files.length })}</span>
         <input ref={input} type="file" multiple accept={PROOF_ACCEPT} hidden aria-hidden="true" tabIndex={-1} data-testid="fund-proof-input" onChange={(e) => { void upload(e.target.files); }} />
       </div>
-      {files.length > 0 && <ul>{files.map((f, i) => <li key={f.id} className="erp-row"><bdi>{nameOf(f, i)}</bdi><Button variant="secondary" aria-label={t('fund.proofRemove', { file: nameOf(f, i) })} onPress={() => setFiles((now) => now.filter((x) => x.id !== f.id))}>{t('fund.proofRemove.short')}</Button></li>)}</ul>}
+      {files.length > 0 && <ul>{files.map((f, i) => <li key={f.id} className="erp-row"><bdi>{nameOf(f, i)}</bdi><Button variant="secondary" aria-label={t('fund.proofRemove', { file: nameOf(f, i) })} onPress={() => { setAdded((now) => now.filter((x) => x.id !== f.id)); setTaken((now) => [...now, f.id]); }}>{t('fund.proofRemove.short')}</Button></li>)}</ul>}
       {notUploaded && <Banner tone="danger">{notUploaded}</Banner>}
       {change.problem && <Banner tone="danger">{change.problem}</Banner>}
     </Dialog>

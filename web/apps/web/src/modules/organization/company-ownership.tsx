@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Button, EmptyState, PageHeader, SelectField, StatusChip, TextField } from '@erp/ui';
-import { formatDecimal, isolate, useLocaleSettings, useText } from '@erp/i18n';
+import { formatDecimal, isolate, useLocaleSettings, useText, type NumberPreferences } from '@erp/i18n';
 import { companyApi, type Ownership } from '../../api/company';
 import { companyName, useShell } from '../../shell/context';
 import { useFormats } from '../admin/ops-parts';
@@ -13,6 +13,7 @@ import { Day, isDay, Loaded, SaveDialog, Table } from './company-parts';
 
 const KEY = ['org', 'ownership'];
 const PERCENT = /^\d{1,3}(\.\d{1,4})?$/;
+const share = (value: string, numbers: NumberPreferences) => isolate(`${formatDecimal(value.includes('.') ? value.replace(/\.?0+$/, '') : value, numbers)}%`);
 
 function useCompanyName() {
   const { me } = useShell();
@@ -48,7 +49,7 @@ export default function OwnershipScreen() {
             return (
               <tr key={o.id}>
                 <th scope="row"><bdi>{nameOf(o.parentCompanyId)}</bdi></th><td><bdi>{nameOf(o.subsidiaryCompanyId)}</bdi></td>
-                <td>{isolate(`${formatDecimal(o.ownershipPercent.includes('.') ? o.ownershipPercent.replace(/\.?0+$/, '') : o.ownershipPercent, numbers)}%`)}</td><td>{f.day(o.validFrom)}</td><td>{o.validTo ? f.day(o.validTo) : ''}</td>
+                <td>{share(o.ownershipPercent, numbers)}</td><td>{f.day(o.validFrom)}</td><td>{o.validTo ? f.day(o.validTo) : ''}</td>
                 <td><StatusChip status={state === 'now' ? 'active' : state === 'coming' ? 'draft' : 'inactive'} label={t(`co.own.state.${state}`)} /></td>
                 <td>{manage(o.parentCompanyId) && manage(o.subsidiaryCompanyId) && <Button variant="secondary" aria-label={t('co.own.change.aria', { owner: nameOf(o.parentCompanyId), owned: nameOf(o.subsidiaryCompanyId) })} onPress={() => setOpen(o.id)}>{t('co.change')}</Button>}</td>
               </tr>
@@ -64,6 +65,8 @@ export default function OwnershipScreen() {
 /** A new link, or the correction of one: the percentage and the end (the companies and the first day stay). An end that is set can be moved, not taken away. */
 function LinkDialog({ link, companies, onClose }: { link: Ownership | null; companies: { id: string; label: string; detail: string }[]; onClose: () => void }) {
   const { t } = useText();
+  const { numbers } = useLocaleSettings();
+  const f = useFormats();
   const nameOf = useCompanyName();
   const [was] = useState({ percent: link?.ownershipPercent ?? '', until: link?.validTo ?? '' });
   const [owner, setOwner] = useState<string | null>(null);
@@ -74,12 +77,15 @@ function LinkDialog({ link, companies, onClose }: { link: Ownership | null; comp
   const [tried, setTried] = useState(false);
   const good = PERCENT.test(percent.trim());
   const emptied = was.until !== '' && until === '';
+  // In the reader's own form (R-3098).
+  const shareOf = (value: string) => (PERCENT.test(value.trim()) ? share(value.trim(), numbers) : value);
+  const dayOf = (iso: string | null) => (iso && isDay(iso) ? f.day(iso) : '');
   return (
     <SaveDialog title={link ? t('co.own.change.aria', { owner: nameOf(link.parentCompanyId), owned: nameOf(link.subsidiaryCompanyId) }) : t('co.own.new')} action={t('co.save')} done={t('co.saved')} reload={[KEY]} onClose={onClose}
       ready={() => { setTried(true); return good && isDay(from) && (until === '' ? !emptied : isDay(until)) && (link !== null || (owner !== null && owned !== null)); }}
       send={() => (link ? companyApi.changeOwnership(link.id, { ownershipPercent: keepOr(was.percent, percent.trim(), link.ownershipPercent), validTo: keepOr(was.until, until, link.validTo ?? '') || null, rowVersion: link.rowVersion })
         : companyApi.addOwnership({ parentCompanyId: owner ?? '', subsidiaryCompanyId: owned ?? '', ownershipPercent: percent.trim(), validFrom: from, validTo: until || null }))}>
-      {link && <Meanwhile values={[[t('co.own.percent'), was.percent, percent.trim(), link.ownershipPercent], [t('co.own.until'), was.until, until, link.validTo ?? '']]} />}
+      {link && <Meanwhile values={[[t('co.own.percent'), shareOf(was.percent), shareOf(percent), shareOf(link.ownershipPercent)], [t('co.own.until'), dayOf(was.until), dayOf(until), dayOf(link.validTo)]]} />}
       {!link && <>
         <SelectField label={t('co.own.owner')} isRequired options={companies} value={owner} onChange={setOwner} error={tried && owner === null ? t('co.need') : null} />
         <SelectField label={t('co.own.owned')} isRequired options={companies} value={owned} onChange={setOwned} error={tried && owned === null ? t('co.need') : null} />

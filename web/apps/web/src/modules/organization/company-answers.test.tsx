@@ -156,7 +156,8 @@ describe('R-3092 ownership', () => {
     await retype(/Share owned/, '60');
     await save();
     expect(await dialog().findByText(/Somebody else changed this meanwhile/)).toBeTruthy();
-    expect(dialog().getByText(/55/)).toBeTruthy();
+    expect(dialog().getByText(/55%/)).toBeTruthy(); // in the reader's own form (R-3098)
+    expect(dialog().getByText('1 January 2050')).toBeTruthy();
     expect(box(/Share owned/).value).toBe('60');
     await vi.waitFor(() => expect(dialog().getByRole('button', { name: 'Save' }).getAttribute('data-pending')).toBeNull());
     await save();
@@ -226,6 +227,21 @@ describe('R-3081 R-3083 R-3089 keeping of files', () => {
     await userEvent.type(box(/Reason/), 'Dispute');
     await save('Put under legal hold');
     await vi.waitFor(() => expect(writes()[0]).toMatchObject({ url: '/api/doc/attachments/f9/legal-hold', body: { hold: true, reason: 'Dispute' } }));
+  });
+});
+
+describe('R-3097 looking for a file', () => {
+  it('says that a longer text helps when none of the files looked at may be read, and nothing of the kind when there simply is none', async () => {
+    for (const more of [true, false]) {
+      serve((_m, u) => (u.includes('/holdable') ? json({ files: [], more }) : json([])));
+      show(<FilesScreen />, shell(['doc.files.legal_hold']));
+      await userEvent.click(await screen.findByRole('tab', { name: 'Find a file' }));
+      await userEvent.type(screen.getByRole('textbox', { name: /Part of the file name/ }), 'contract');
+      await press('Search');
+      expect(await screen.findByText(/No such file is found/)).toBeTruthy();
+      expect(screen.queryByText(/Type more of the name/) !== null).toBe(more);
+      cleanup();
+    }
   });
 });
 
@@ -329,6 +345,28 @@ describe('company funds', () => {
     await vi.waitFor(() => expect(dialog().getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', false));
     await save('Save draft');
     await vi.waitFor(() => expect(writes().at(-1)?.body).toMatchObject({ baseAmount: '3000000', rowVersion: 5 }));
+  });
+
+  it('R-3096 a proof file somebody else added stays, one they took out goes, and what was taken out or added here is kept', async () => {
+    let year = YEAR({ fileIds: ['file1', 'file2', 'file3'] });
+    serve((m, u, b) => {
+      if (m === 'PUT') { if (b?.rowVersion === 4) { year = YEAR({ fileIds: ['file1', 'file3', 'theirs'], rowVersion: 5 }); return problem('errors.data.concurrency_conflict', 409); } return json({ id: 'f1' }); }
+      if (m === 'POST') return json({ id: 'mine' }, 201);
+      if (u.includes('/attachments')) return json(['file1', 'file2', 'file3', 'theirs'].map((id) => ({ id, fileName: `${id}.pdf` })));
+      return u.includes('/company-funds/f1') ? json({ row: year, shares: [], steps: [], canApprove: true }) : u.includes('/company-funds') ? json({ items: [year], next: null }) : json({ items: [] });
+    });
+    show(<CompanyFundsScreen />, shell(FUND));
+    await press('Open test_fund');
+    await press('Correct the base');
+    await userEvent.click(await dialog().findByRole('button', { name: 'Take out file1.pdf' }));
+    await userEvent.upload(screen.getByTestId('fund-proof-input'), new File(['x'], 'mine.pdf', { type: 'application/pdf' }));
+    await dialog().findByRole('button', { name: 'Take out mine.pdf' });
+    await save('Save draft');
+    expect(await dialog().findByText(/Somebody else changed this meanwhile/)).toBeTruthy();
+    expect(dialog().getByText('file1.pdf, file3.pdf, theirs.pdf')).toBeTruthy();
+    await vi.waitFor(() => expect(dialog().getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', false));
+    await save('Save draft');
+    await vi.waitFor(() => expect(writes().filter((c) => c.method === 'PUT').map((c) => c.body?.fileIds)).toEqual([['file2', 'file3', 'mine'], ['file3', 'theirs', 'mine']]));
   });
 
   it('R-3080 R-3095 a refused amount is said, and a wrong proof file can be taken out', async () => {

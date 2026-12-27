@@ -193,6 +193,40 @@ public sealed class AttachmentTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R3094_FR_KRN_DOC_04_a_persons_hold_and_the_products_stand_on_one_file_and_a_new_version_takes_over_both()
+    {
+        const string Product = "hrm.tasks/0197a000-0000-7000-8000-000000000001/submission/1";
+        var (user, _) = await OwnerOfRecordAsync();
+        var admin = await _rig.UserAsync(Ct, "tenant_admin");
+        var record = _rig.Records.Add(_rig.Company, [user, admin], [user]);
+        var name = "evidence-" + Guid.NewGuid().ToString("N")[..8] + ".pdf";
+        var v1 = IdOf(await _rig.UploadAsync(user, record, name, DocumentRig.PdfBytes("1"), Ct));
+        var v2 = IdOf(await _rig.UploadAsync(user, record, name, DocumentRig.PdfBytes("2"), Ct, replaces: v1));
+        await _rig.ExecAsync("update doc.files set legal_hold = true, legal_hold_reason = $2, updated_at = updated_at + interval '1 minute' where id = $1", Ct, v1, Product); // the product holds the version its record names
+        async Task<string> ReasonAsync(Guid id) => await _rig.ScalarAsync<string>("select coalesce(legal_hold_reason, 'free') from doc.files where id = $1", Ct, id);
+        async Task<HttpStatusCode> HoldAsync(Guid id, string body) => (await _rig.PutJsonAsync(admin, $"/api/doc/attachments/{id}/legal-hold", body, Ct)).Status;
+
+        // Found by its name although the product holds it, held by the person, and listed with the person's words.
+        Assert.Contains(v2.ToString(), (await _rig.GetAsync(admin, "/api/doc/attachments/holdable?name=" + name, Ct)).Text, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NoContent, await HoldAsync(v2, """{"hold":true,"reason":"Dispute"}"""));
+        Assert.DoesNotContain(v2.ToString(), (await _rig.GetAsync(admin, "/api/doc/attachments/holdable?name=" + name, Ct)).Text, StringComparison.Ordinal);
+        var listed = (await _rig.GetAsync(admin, "/api/doc/attachments/legal-holds", Ct)).Json.EnumerateArray().Single(x => x.GetProperty("fileId").GetGuid() == v2);
+        Assert.Equal("Dispute", listed.GetProperty("reason").GetString());
+
+        // The two stood on different versions; the new version carries both, shows the person's words, and cannot be deleted.
+        var third = await _rig.UploadAsync(user, record, name, DocumentRig.PdfBytes("3"), Ct, replaces: v2);
+        Assert.Equal("Dispute", third.Json.GetProperty("legalHoldReason").GetString());
+        var v3 = IdOf(third);
+        Assert.Equal($"Dispute \u241E {Product}", await ReasonAsync(v3));
+
+        // Released by the person, the product's stands with its own reason; nobody deletes the file or releases that hold by hand.
+        Assert.Equal(HttpStatusCode.NoContent, await HoldAsync(v3, """{"hold":false}"""));
+        Assert.Equal([Product, "free", Product], [await ReasonAsync(v1), await ReasonAsync(v2), await ReasonAsync(v3)]);
+        Assert.Equal(HttpStatusCode.Conflict, (await _rig.DeleteAsync(user, $"/api/doc/attachments/{v3}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, await HoldAsync(v3, """{"hold":false}"""));
+    }
+
+    [Fact]
     public async Task R3089_FR_KRN_DOC_04_any_file_whose_record_the_person_may_read_is_found_by_name_and_held()
     {
         var (user, _) = await OwnerOfRecordAsync();

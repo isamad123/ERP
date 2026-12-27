@@ -115,19 +115,19 @@ function Find() {
         <TextField label={t('co.file.find.name')} help={t('co.file.find.name.help')} value={text} onChange={setText} maxLength={100} />
         <Button type="submit" variant="primary" isDisabled={!long}>{t('co.file.find.search')}</Button>
       </form>
-      {asked !== '' && <Loaded query={query}>{({ files, more }) => (files.length === 0 ? <EmptyState title={t('co.file.find.none')} /> : (
+      {asked !== '' && <Loaded query={query}>{({ files, more }) => (
         <>
           {more && <Banner tone="info">{t('co.file.find.more')}</Banner>}
-          <Table label={t('co.file.tab.find')} heads={[t('co.file.name'), t('co.file.type'), t('co.file.owner'), t('co.actions')]}>
+          {files.length === 0 ? <EmptyState title={t('co.file.find.none')} /> : <Table label={t('co.file.tab.find')} heads={[t('co.file.name'), t('co.file.type'), t('co.file.owner'), t('co.actions')]}>
             {files.map((x) => (
               <tr key={x.fileId}>
                 <th scope="row"><bdi>{x.fileName}</bdi></th><td>{x.documentType && <bdi className="erp-code">{x.documentType}</bdi>}</td><td>{owner(x.ownerType)}</td>
                 <td><div className="erp-row erp-wrap"><OpenFile file={x} /><Button variant="secondary" aria-label={t('co.file.hold.aria', { file: x.fileName })} onPress={() => setHolding(x)}>{t('co.file.hold')}</Button></div></td>
               </tr>
             ))}
-          </Table>
+          </Table>}
         </>
-      ))}</Loaded>}
+      )}</Loaded>}
       {holding && <HoldDialog file={holding} onClose={() => setHolding(null)} />}
     </div>
   );
