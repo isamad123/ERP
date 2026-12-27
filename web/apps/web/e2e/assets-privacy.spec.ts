@@ -112,7 +112,7 @@ test('FR-HRM-AST-01 AST-06 an asset from the register to an employee, confirmed,
   await select(page, /Condition when it came back/, 'Fair');
   await field(page, 'Note').fill('Scratched lid');
   await dialog(page).getByRole('button', { name: 'Take back' }).click();
-  await expect(page.getByText('In stock')).toBeVisible();
+  await expect(page.getByText('In stock', { exact: true })).toBeVisible();
   await expect(page.getByText('Scratched lid')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Give to an employee' })).toBeVisible();
 
