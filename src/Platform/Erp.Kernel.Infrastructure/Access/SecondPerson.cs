@@ -14,8 +14,9 @@ internal static class SecondPerson
     public const string Missing = "errors.maker_checker.nobody_else";
 
     /// <summary>The active people, other than the requester and <paramref name="gaining"/>, whose roles give every one of the permissions for all companies today (the reach of <see cref="AccessSnapshot.Covers"/>).</summary>
-    public static async Task<IReadOnlyList<Guid>> OthersAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid requester, IReadOnlyCollection<string> permissions, IReadOnlyCollection<Guid> gaining, DateOnly today, CancellationToken ct)
+    public static async Task<IReadOnlyList<Guid>> OthersAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid requester, IReadOnlyCollection<string> permissions, IReadOnlyCollection<Guid> gaining, DateTimeOffset now, CancellationToken ct)
     {
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
         await using var command = IdentityDb.Command(c, tx, $"""
             with held as (
                 select ur.user_id, ur.role_id from iam.user_roles ur
@@ -31,10 +32,10 @@ internal static class SecondPerson
             join iam.roles r on r.id = h.role_id and r.is_active and not r.is_deleted
             join iam.role_permissions rp on rp.role_id = r.id
             join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = any($2)
-            where u.status = 'active' and (u.access_valid_to is null or u.access_valid_to >= $4) and not u.is_system and not u.is_deleted and u.id <> $1 and u.id <> all($3)
+            where u.status = 'active' and {AccountEnd.OpenSql("u", "$5")} and not u.is_system and not u.is_deleted and u.id <> $1 and u.id <> all($3)
             group by u.id having count(distinct p.code) = cardinality($2)
             order by u.id
-            """, requester, permissions.Distinct(StringComparer.Ordinal).ToArray(), gaining.ToArray(), today);
+            """, requester, permissions.Distinct(StringComparer.Ordinal).ToArray(), gaining.ToArray(), today, now);
         return await AccessDb.IdsAsync(command, ct).ConfigureAwait(false);
     }
 
@@ -77,8 +78,9 @@ internal interface ICustomerWideHeldChange
 
 /// <summary>
 /// Which companies the roles of an account reach (review S1.94, R-2982): whoever changes its e-mail address, status, password or second step takes the account over, so they need the right for every
-/// one of them. Roles that start later count, because the account will hold them. Only a role with a sensitive permission counts (R-2984), as for a privileged account; what every employee
-/// has (a sensitive permission of the shipped role <c>employee</c>, for one's own records or as that role gives it) makes nobody one, so whoever looks after accounts keeps ordinary people.
+/// one of them. Roles that start later count, because the account will hold them. A role counts when it gives anything that the shipped roles for
+/// ordinary people (<c>employee</c>, <c>business_user</c>, <c>approver</c>) do not give, or gives it for more than one's own records where they do not (R-2984 as amended by R-2989), so whoever looks
+/// after accounts keeps ordinary people.
 /// </summary>
 /// <param name="All">A role for all companies.</param>
 /// <param name="Companies">The companies named otherwise.</param>
@@ -105,10 +107,10 @@ internal sealed record AccountReach(bool All, IReadOnlyList<Guid> Companies)
             ) a join iam.roles r on r.id = a.role_id and r.is_active and not r.is_deleted
             where exists (
                 select 1 from iam.role_permissions rp
-                join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.is_sensitive
+                join iam.permissions p on p.id = rp.permission_id and p.retired_at is null
                 where rp.role_id = r.id and not exists (
                     select 1 from iam.roles e join iam.role_permissions ep on ep.role_id = e.id and ep.permission_id = p.id
-                    where lower(e.code) = 'employee' and e.source = 'module' and not e.is_deleted and {ScopeOf("r")} in ('own', {ScopeOf("e")})))
+                    where lower(e.code) in ('employee', 'business_user', 'approver') and e.source = 'module' and not e.is_deleted and {ScopeOf("r")} in ('own', {ScopeOf("e")})))
             """, user, today);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var all = false;

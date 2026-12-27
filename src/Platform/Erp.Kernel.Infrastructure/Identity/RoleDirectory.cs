@@ -11,11 +11,11 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
 {
     private const string CodeSql = "select code from iam.roles where id = $1 and is_active and not is_deleted";
 
-    private const string HoldersSql = """
+    private static readonly string HoldersSql = $"""
         select distinct ur.user_id from iam.user_roles ur
         join iam.roles r on r.id = ur.role_id
         join iam.users u on u.id = ur.user_id
-        where ur.role_id = $1 and r.is_active and not r.is_deleted and u.status = 'active' and not u.is_deleted and not u.is_system
+        where ur.role_id = $1 and r.is_active and not r.is_deleted and u.status = 'active' and not u.is_deleted and not u.is_system and {AccountEnd.OpenSql("u", "$3")}
           and ur.valid_from <= $3 and (ur.valid_to is null or ur.valid_to > $3) and (ur.company_id is null or ur.company_id = $2)
         order by ur.user_id
         """;

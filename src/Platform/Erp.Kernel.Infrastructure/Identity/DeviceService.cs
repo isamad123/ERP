@@ -377,8 +377,7 @@ public sealed class DeviceRequestChecker(ITenantConnectionProvider database, ISe
         if (last is { } day)
         {
             // S1.94b: the account's last day is over, on the customer's date.
-            var zone = (await settings.GetAsync(KernelSettingKeys.OrgTimeZone, SettingContext.Customer, cancellationToken).ConfigureAwait(false)).Value;
-            if (day < Domain.Entitlements.LicenceStates.Today(now, Domain.Entitlements.LicenceStates.Zone(zone.ValueKind == JsonValueKind.String ? zone.GetString() : null)))
+            if (day < await AccountRequestChecker.TodayAsync(settings, now, cancellationToken).ConfigureAwait(false))
             {
                 return new DeviceRequestCheck(DeviceRequestOutcome.SessionEnded);
             }
@@ -513,6 +512,7 @@ public static class DeviceRegistration
         services.TryAddScoped<IDeviceService, DeviceService>();
         services.TryAddScoped<IMobilePolicyService, MobilePolicyService>();
         services.TryAddScoped<IDeviceRequestChecker, DeviceRequestChecker>();
+        services.TryAddScoped<IAccountRequestChecker, AccountRequestChecker>(); // S1.94b
         services.TryAddScoped<IDeviceSessionGate, DeviceSessionGate>();
         services.TryAddScoped<ICurrentDevice, CurrentDevice>();
         services.TryAddScoped<ISignInLimitLog, SignInLimitLog>();

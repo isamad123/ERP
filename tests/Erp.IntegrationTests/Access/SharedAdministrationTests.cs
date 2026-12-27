@@ -322,8 +322,7 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
         var later = await PersonAsync("business_user", _first);
         await _h.AssignAsync(later, await _h.RoleIdAsync("hr_admin", Ct, _code), other, _h.Today.AddDays(10), null, Ct, _code);
         Assert.All(await TryAsync(ofOne, later), a => Is(HttpStatusCode.Forbidden, NotCovered, a));
-        // R-2984: what everybody has, given for all companies (the usual choice on the page) or for another one, is no reach either: the shipped roles for ordinary people hold nothing sensitive beyond
-        // what every employee has.
+        // R-2984: what everybody has, given for all companies (the usual choice on the page) or for another one, is no reach either: three shipped roles are for ordinary people.
         var employee = await PersonAsync("employee", null);
         await GiveAsync(employee, "business_user", null);
         await GiveAsync(employee, "approver", other);
@@ -334,6 +333,9 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
             Assert.All(new[] { answers[0], answers[1], answers[4], answers[5] }, a => Assert.True((int)a.Status is >= 200 and < 300, a.Body));
         }
 
+        // R-2989: a role counts for what it gives, marked sensitive or not: the shipped executive sees the whole customer and holds nothing marked so.
+        Assert.All(await TryAsync(ofOne, await PersonAsync("executive", null)), a => Is(HttpStatusCode.Forbidden, NotCovered, a));
+
         // A shipped Company Admin looks after ordinary people of the whole customer, as before. In a role of the customer's own the same rights count when they reach further than the shipped role gives them.
         var companyAdmin = await PersonAsync("company_admin", _first);
         var ordinary = await PersonAsync("employee", null);
@@ -342,7 +344,8 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
         Is(HttpStatusCode.NoContent, null, await _h.PostAsync(companyAdmin, $"/api/iam/users/{ordinary}/unlock", new { reason = "checked" }, Ct, _code));
         Is(HttpStatusCode.Forbidden, NotCovered, await RenameAsync(companyAdmin, await PersonAsync("tenant_admin", null)));
         await using var owner = await _h.OwnerAsync(_code, Ct);
-        foreach (var (permission, scope, refused) in new[] { ("hrm.benefit_claims.create", "own", false), ("hrm.benefit_claims.create", "all", true), ("iam.roles.manage", "own", true) })
+        foreach (var (permission, scope, refused) in new[] { ("hrm.benefit_claims.create", "own", false), ("hrm.benefit_claims.create", "all", true), ("iam.roles.manage", "own", true),
+            ("hrm.persons.read", "own", false), ("hrm.persons.read", "all", true), ("hrm.persons.update", "own", true) })
         {
             var role = await _h.RoleAsync(Ct, [permission], code: _code);
             await AccessHarness.ExecAsync(owner, "delete from iam.role_data_scopes where role_id = $1", Ct, role);
@@ -379,7 +382,7 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
     [Fact]
     public async Task S194b_R3111_FR_ADM_USR_03_the_last_day_follows_the_account_rule_and_never_ends_the_last_administrator()
     {
-        const string past = "errors.user.access_date_past", own = "errors.user.own_access_date", ended = "errors.user.access_ended";
+        const string own = "errors.user.own_access_date", ended = "errors.user.access_ended";
         var other = await SecondCompanyAsync();
         var (all, second) = (await AdminAsync(), await AdminAsync());
         var ofOne = await PersonAsync("tenant_admin", _first);
@@ -396,10 +399,14 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
             }, Ct, _code);
         }
 
-        // Who may: as for the name to sign in with. Today is a last day, yesterday is not one.
+        // Who may: as for the name to sign in with. A day in the past ends the account at once; a later one opens it again.
         var (ordinary, far) = (await PersonAsync("employee", null), await PersonAsync("hr_admin", other));
         Is(HttpStatusCode.OK, null, await UntilAsync(ofOne, ordinary, today));
-        Is(HttpStatusCode.BadRequest, past, await UntilAsync(ofOne, ordinary, today.AddDays(-1)));
+        Is(HttpStatusCode.OK, null, await UntilAsync(ofOne, ordinary, today.AddDays(-1)));
+        async Task<bool> EndedAsync() => (await _h.GetAsync(all, $"/api/iam/users/{ordinary}/access", Ct, _code)).Json.GetProperty("accessEnded").GetBoolean();
+        Assert.Equal((HttpStatusCode.Unauthorized, true), ((await _h.GetAsync(ordinary, "/api/kernel/me", Ct, _code)).Status, await EndedAsync()));
+        Is(HttpStatusCode.OK, null, await UntilAsync(ofOne, ordinary, today));
+        Assert.Equal((HttpStatusCode.OK, false), ((await _h.GetAsync(ordinary, "/api/kernel/me", Ct, _code)).Status, await EndedAsync()));
         Is(HttpStatusCode.Forbidden, NotCovered, await UntilAsync(ofOne, far, today.AddDays(5)));
         Is(HttpStatusCode.OK, null, await UntilAsync(all, far, today.AddDays(5)));
         Is(HttpStatusCode.Forbidden, NotCovered, await UntilAsync(ofOne, far, null));

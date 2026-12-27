@@ -1003,7 +1003,7 @@ public sealed partial class WorkflowEngine(
     /// </summary>
     internal static string DelegationCovers(string from, string to, string now, string documentType, string company) => $"""
         exists (select 1 from iam.delegations dl
-                join iam.users du on du.id = dl.from_user_id and du.status = 'active' and not du.is_deleted
+                join iam.users du on du.id = dl.from_user_id and du.status = 'active' and not du.is_deleted and {AccountEnd.OpenSql("du", now)}
                 where dl.from_user_id = {from} and dl.to_user_id = {to} and dl.status = 'active'
                   and dl.valid_from <= {now} and dl.valid_to > {now}
                   and (jsonb_array_length(coalesce(dl.scope -> 'document_types', '[]'::jsonb)) = 0 or (dl.scope -> 'document_types') ? {documentType})

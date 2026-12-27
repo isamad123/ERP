@@ -10,8 +10,10 @@ export const CLASH_RULE = 'ck_users_username_email_clash';
 
 const CHIP: Record<UserStatus, Status> = { invited: 'pending', active: 'active', locked: 'blocked', disabled: 'inactive', archived: 'draft' };
 
-export function UserStatusChip({ status }: { status: UserStatus }) {
+/** The status; an account whose last day is over says so, because it no longer signs in before the daily run has disabled it (S1.94b). */
+export function UserStatusChip({ status, ended = false }: { status: UserStatus; ended?: boolean }) {
   const { t } = useText();
+  if (ended && status !== 'disabled' && status !== 'archived') return <StatusChip status="inactive" label={t('users.status.ended')} />;
   return <StatusChip status={CHIP[status]} label={t(`users.status.${status}`)} />;
 }
 

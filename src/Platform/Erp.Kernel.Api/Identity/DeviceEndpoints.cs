@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.Identity;
 using Erp.Kernel.Contracts.Identity;
@@ -128,7 +129,7 @@ public static class DeviceEndpoints
 /// <summary>
 /// The per-request check of device-bound sessions (slice S1.61a rules: revoked or blocked phones are refused on every request, not only at sign-in). A token
 /// that names a phone (claim <c>did</c>) passes only while its session is live and its own, the phone is neither revoked (401 with the wipe answer) nor
-/// blocked (403), its app is not below the lowest version (426) and the customer still holds the mobile licence (403). Browser tokens pass untouched.
+/// blocked (403), its app is not below the lowest version (426) and the customer still holds the mobile licence (403). A browser's token passes while the last day of the account is not over (S1.94b).
 /// </summary>
 public static class DeviceSessionPipeline
 {
@@ -141,6 +142,15 @@ public static class DeviceSessionPipeline
             var claim = context.User.FindFirstValue(MobileCodes.DeviceClaim);
             if (claim is null || context.User.Identity?.IsAuthenticated != true)
             {
+                // S1.94b: a browser's session of a person whose last day is over gets the answer of an ended session.
+                if (context.User.Identity?.IsAuthenticated == true && Guid.TryParse(context.User.FindFirstValue("sub"), out var person)
+                    && context.RequestServices.GetService(typeof(ITenantContext)) is ITenantContext { IsResolved: true }
+                    && await ((IAccountRequestChecker)context.RequestServices.GetService(typeof(IAccountRequestChecker))!).HasEndedAsync(person, context.RequestAborted).ConfigureAwait(false))
+                {
+                    await Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: DeviceRefusals.SessionEnded).ExecuteAsync(context).ConfigureAwait(false);
+                    return;
+                }
+
                 await next(context).ConfigureAwait(false);
                 return;
             }

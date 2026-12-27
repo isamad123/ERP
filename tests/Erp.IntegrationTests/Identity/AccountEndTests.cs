@@ -45,10 +45,11 @@ public sealed class AccountEndTests(TenancyFixture fx) : IAsyncLifetime
     public async Task S194b_R3110_FR_ADM_USR_03_after_the_last_day_an_account_is_refused_everywhere_and_the_daily_job_disables_it()
     {
         var (id, name, first) = await h.ActiveUserAsync(_code, Ct);
-        var (staysId, stays, _) = await h.ActiveUserAsync(_code, Ct);
+        var (staysId, stays, other) = await h.ActiveUserAsync(_code, Ct);
         var (mfaId, mfa, tokens) = await h.ActiveUserAsync(_code, Ct);
         var (secret, _) = await h.EnrolAsync(_code, tokens.Text("accessToken")!, Ct);
-        Assert.NotNull(first.Text("accessToken"));
+        async Task<Answer> AskAsync(Answer session) => await h.GetAsync(_code, "/api/kernel/me", session.Text("accessToken"), Ct);
+        Assert.Equal(HttpStatusCode.OK, (await AskAsync(first)).Status);
         var day = ToTheEndOfTheDay();
         var midnight = h.Clock.UtcNow.AddMinutes(2);
         var (guest, _, link) = await h.InviteAsync(_code, Ct);
@@ -69,7 +70,25 @@ public sealed class AccountEndTests(TenancyFixture fx) : IAsyncLifetime
         var challenge = (await h.SignInAsync(_code, mfa, IdentityHarness.Password, Ct)).Text("challengeToken")!;
 
         // The next day: every step is refused with the ordinary answer, before any job ran; somebody without a date goes on.
+        await using var owner = await h.OwnerAsync(_code, Ct);
+        async Task<bool> OpenAsync() => await Access.AccessHarness.ScalarAsync<bool>(owner, "select " + AccountEnd.OpenSql("u", "$2") + " from iam.users u where u.id = $1", Ct, id, h.Clock.UtcNow);
+        Assert.True(await OpenAsync());
         h.Clock.Advance(TimeSpan.FromMinutes(3));
+
+        // What runs or is decided for a person asks the same in SQL: the customer's date, in the customer's own time zone when it has set one.
+        Assert.False(await OpenAsync());
+        var undo = await h.SetSettingAsync(_code, "org.time_zone", "\"UTC\"", null, Ct);
+        Assert.True(await OpenAsync());
+        await undo();
+
+        // A running session is refused at its next request with the answer of an ended session; a date moved to the past does the same at once, a later one opens the account again.
+        var running = await AskAsync(first);
+        Assert.Equal((HttpStatusCode.Unauthorized, "errors.iam.session.ended"), (running.Status, running.Text("title")));
+        Assert.Equal(HttpStatusCode.OK, (await AskAsync(other)).Status);
+        await LastDayAsync(staysId, day.AddDays(-3));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await AskAsync(other)).Status);
+        await LastDayAsync(staysId, day.AddDays(3));
+        Assert.Equal(HttpStatusCode.OK, (await AskAsync(other)).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.RefreshAsync(_code, forever.Text("refreshToken")!, Ct)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(_code, renewed.Text("refreshToken")!, Ct)).Status);
         var refused = await h.SignInAsync(_code, name, IdentityHarness.Password, Ct);

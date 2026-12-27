@@ -672,7 +672,7 @@ internal static class FileExchangeStore
     /// somebody else. What the person may import or export is asked by those services themselves, as them.
     /// </summary>
     public static async Task<string?> OwnerProblemAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid owner, DateTimeOffset now, CancellationToken ct) =>
-        !await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.users where id = $1 and status = 'active' and not is_deleted and not is_system)", ct, owner).ConfigureAwait(false) ? FileExchangeException.OwnerInactive
+        !await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.users u where id = $1 and status = 'active' and not is_deleted and not is_system and " + AccountEnd.OpenSql("u", "$2") + ")", ct, owner, now).ConfigureAwait(false) ? FileExchangeException.OwnerInactive
         : !(await AccessSnapshot.LoadAsync(c, tx, owner, DateOnly.FromDateTime(now.UtcDateTime), ct).ConfigureAwait(false)).Granting(FileExchangePermissions.Manage).Any(g => g.Assignment.CompanyId is null) ? FileExchangeException.OwnerForbidden
         : null;
 

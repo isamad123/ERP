@@ -26,7 +26,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
         var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
         var search = string.IsNullOrWhiteSpace(query.Search) ? null : "%" + EscapeLike(query.Search.Trim()) + "%";
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
-        await using var command = IdentityDb.Command(c, null, """
+        await using var command = IdentityDb.Command(c, null, $"""
             with active_roles as (
                 select ur.user_id, ur.role_id, ur.company_id
                 from iam.user_roles ur
@@ -38,8 +38,9 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
                    coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'code', r.code, 'name', r.name_i18n) order by r.code)
                              from (select distinct role_id from active_roles a where a.user_id = u.id) x
                              join iam.roles r on r.id = x.role_id), '[]'::jsonb) as roles,
-                   coalesce((select array_agg(distinct a.company_id) filter (where a.company_id is not null) from active_roles a where a.user_id = u.id), '{}') as companies,
-                   exists (select 1 from active_roles a where a.user_id = u.id and a.company_id is null) as all_companies
+                   coalesce((select array_agg(distinct a.company_id) filter (where a.company_id is not null) from active_roles a where a.user_id = u.id), array[]::uuid[]) as companies,
+                   exists (select 1 from active_roles a where a.user_id = u.id and a.company_id is null) as all_companies,
+                   not {AccountEnd.OpenSql("u", "$9")} as access_ended
             from iam.users u
             where not u.is_deleted and not u.is_system
               and ($2::text is null or meta.search_fold(u.username) ilike meta.search_fold($2) or meta.search_fold(u.email) ilike meta.search_fold($2) or meta.search_fold(u.display_name) ilike meta.search_fold($2))
@@ -51,7 +52,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
               and ($7::text is null or lower(u.username) > $7)
             order by lower(u.username)
             limit $8
-            """, today, search, query.Status, query.RoleId, query.CompanyId, query.HasMfa, string.IsNullOrEmpty(query.Cursor) ? null : query.Cursor.ToLowerInvariant(), limit + 1);
+            """, today, search, query.Status, query.RoleId, query.CompanyId, query.HasMfa, string.IsNullOrEmpty(query.Cursor) ? null : query.Cursor.ToLowerInvariant(), limit + 1, clock.UtcNow);
         var items = new List<UserOverviewItem>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -70,7 +71,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
                     reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4),
                     reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5), reader.IsDBNull(6) ? null : reader.GetGuid(6),
                     reader.IsDBNull(7) ? null : DateOnly.FromDateTime(reader.GetDateTime(7)), reader.GetBoolean(8), roles,
-                    reader.GetFieldValue<Guid[]>(10), reader.GetBoolean(11)));
+                    reader.GetFieldValue<Guid[]>(10), reader.GetBoolean(11)) { AccessEnded = reader.GetBoolean(12) });
             }
         }
 
@@ -202,7 +203,8 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
             }
         }
 
-        return new UserAccessView(userId, roles, groups, scopes, delegations, factors, devices);
+        var ended = await IdentityDb.ScalarAsync<bool>(c, null, "select not " + AccountEnd.OpenSql("u", "$2") + " from iam.users u where u.id = $1", cancellationToken, userId, now).ConfigureAwait(false);
+        return new UserAccessView(userId, roles, groups, scopes, delegations, factors, devices) { AccessEnded = ended };
     }
 
     public async Task<IReadOnlyList<PersonLookupItem>> PeopleAsync(string? search, CancellationToken cancellationToken)

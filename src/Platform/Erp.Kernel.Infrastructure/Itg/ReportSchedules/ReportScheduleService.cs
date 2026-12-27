@@ -216,7 +216,7 @@ public sealed class ReportScheduleService(
 
         var recipients = (r.Recipients ?? []).Where(x => x != Guid.Empty).Distinct().Order().ToArray();
         if (recipients.Length is < 1 or > ReportScheduleRules.MaxRecipients
-            || await IdentityDb.ScalarAsync<long>(c, null, "select count(*) from iam.users where id = any($1) and status = 'active' and not is_deleted and not is_system", ct, recipients).ConfigureAwait(false) != recipients.Length)
+            || await IdentityDb.ScalarAsync<long>(c, null, "select count(*) from iam.users u where id = any($1) and status = 'active' and not is_deleted and not is_system and " + AccountEnd.OpenSql("u", "$2"), ct, recipients, clock.UtcNow).ConfigureAwait(false) != recipients.Length)
         {
             throw new ReportScheduleException(400, ReportScheduleException.Recipients);
         }

@@ -59,7 +59,7 @@ export function UserList() {
     { id: 'displayName', header: t('users.col.name'), width: 200, cell: (r) => <bdi>{r.displayName}</bdi> },
     { id: 'username', header: t('users.col.username'), width: 160, cell: (r) => <bdi className="erp-code">{r.username}</bdi> },
     { id: 'email', header: t('users.col.email'), width: 240, cell: (r) => <bdi>{r.email}</bdi> },
-    { id: 'status', header: t('users.col.status'), width: 130, cell: (r) => <UserStatusChip status={r.status} /> },
+    { id: 'status', header: t('users.col.status'), width: 130, cell: (r) => <UserStatusChip status={r.status} ended={r.accessEnded} /> },
     { id: 'roles', header: t('users.col.roles'), width: 240, cell: (r) => r.roles.length === 0 ? <span className="erp-muted">{t('users.none')}</span> : <bdi>{r.roles.map((x) => nameOf(x.name, locale) || x.code).join(', ')}</bdi> },
     { id: 'companies', header: t('users.col.companies'), width: 200, cell: (r) => r.allCompanies ? t('users.allCompanies') : r.companyIds.length === 0 ? <span className="erp-muted">{t('users.none')}</span> : <bdi>{r.companyIds.map((c) => companyNames.get(c) ?? c).join(', ')}</bdi> },
     { id: 'lastLoginAt', header: t('users.col.lastSignIn'), width: 180, cell: (r) => r.lastLoginAt ? formatDateTime(r.lastLoginAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) : <span className="erp-muted">{t('users.never')}</span> },

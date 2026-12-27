@@ -29,6 +29,7 @@ export interface UserRow {
   lastLoginAt: string | null;
   defaultCompanyId: string | null;
   accessValidTo: string | null;
+  accessEnded?: boolean;
   hasMfa: boolean;
   roles: RoleChip[];
   companyIds: string[];
@@ -101,6 +102,8 @@ export interface DeviceLine { id: string; label: string | null; createdAt: strin
 
 export interface UserAccess {
   userId: string;
+  /** The last day of the account is over (S1.94b). */
+  accessEnded?: boolean;
   roles: RoleLine[];
   groups: GroupLine[];
   scopes: ScopeLine[];

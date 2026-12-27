@@ -153,10 +153,9 @@ internal sealed class HeldChangeService(IClock clock, ICurrentActor actor, IEnum
         var now = clock.UtcNow;
         var by = actor.UserId;
         var id = Guid.CreateVersion7(now);
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
         if (handler is ICustomerWideHeldChange wide
             && await wide.NeededForAllCompaniesAsync(new HeldChange(id, request.Kind, by, request.Payload, request.Reason), tx, cancellationToken).ConfigureAwait(false) is { } needed
-            && (await SecondPerson.OthersAsync(c, tx, by, needed, [], today, cancellationToken).ConfigureAwait(false)).Count == 0)
+            && (await SecondPerson.OthersAsync(c, tx, by, needed, [], now, cancellationToken).ConfigureAwait(false)).Count == 0)
         {
             throw new NobodyElseDecidesException(SecondPerson.Missing); // nothing is stored: the caller's transaction ends without a commit (R-2980)
         }

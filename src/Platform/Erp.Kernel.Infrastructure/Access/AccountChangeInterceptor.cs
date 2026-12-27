@@ -15,8 +15,8 @@ namespace Erp.Kernel.Infrastructure.Access;
 
 /// <summary>
 /// What gives an account away or ends it, asked on every EF save, which is how the generated user API and the import write it; nothing is written when refused. The name a person signs in with
-/// (S1.94, R-2988) and the last day of the account (S1.94b, R-3111) are changed only by whoever covers every company the account reaches (<see cref="AccountReach"/>). A last day is today or
-/// later, nobody postpones or removes their own, and the last tenant administrator who stays gets none. Other fields of the record stay with the permission.
+/// (S1.94, R-2988) and the last day of the account (S1.94b, R-3111) are changed only by whoever covers every company the account reaches (<see cref="AccountReach"/>). Nobody
+/// postpones or removes their own last day, and the last tenant administrator who stays gets none. Other fields of the record stay with the permission.
 /// </summary>
 /// <remarks>Registered after the audit interceptor, which has opened the save's transaction for this audited table.</remarks>
 public sealed class AccountChangeInterceptor : SaveChangesInterceptor
@@ -42,23 +42,31 @@ public sealed class AccountChangeInterceptor : SaveChangesInterceptor
         var tx = context.Database.CurrentTransaction?.GetDbTransaction() as NpgsqlTransaction ?? throw new InvalidOperationException("A user is saved in the transaction of the change log.");
         var caller = services.GetRequiredService<ICallerAccess>();
         var me = services.GetRequiredService<ICurrentActor>().UserId;
-        var now = services.GetRequiredService<IClock>().UtcNow;
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var today = DateOnly.FromDateTime(services.GetRequiredService<IClock>().UtcNow.UtcDateTime);
         foreach (var entry in changed)
         {
-            var id = entry.Entity.Id;
-            if (entry.State == EntityState.Modified)
+            var reach = await AccountReach.OfAsync(tx.Connection!, tx, entry.Entity.Id, today, cancellationToken).ConfigureAwait(false);
+            if (!await reach.CoveredByAsync(caller, Update, cancellationToken).ConfigureAwait(false))
             {
-                var reach = await AccountReach.OfAsync(tx.Connection!, tx, id, today, cancellationToken).ConfigureAwait(false);
-                if (!await reach.CoveredByAsync(caller, Update, cancellationToken).ConfigureAwait(false))
-                {
-                    throw new AccessDeniedException(AccountReach.NotCovered);
-                }
+                throw new AccessDeniedException(AccountReach.NotCovered);
             }
 
-            if (Redated(entry) && await DateProblemAsync(tx, entry, me, now, today, cancellationToken).ConfigureAwait(false) is { } problem)
+            if (!Redated(entry))
             {
-                throw problem == AccountEnd.OwnDate ? new AccessDeniedException(problem) : new DataValidationException(problem, null);
+                continue;
+            }
+
+            var before = entry.OriginalValues.GetValue<DateOnly?>(nameof(User.AccessValidTo));
+            if (entry.Entity.AccessValidTo is { } end && (before is null || end < before))
+            {
+                if (await TenantAdminGuard.EndsLastAsync(tx.Connection!, tx, entry.Entity.Id, today, cancellationToken).ConfigureAwait(false))
+                {
+                    throw new DataValidationException(TenantAdminGuard.LastAdmin, null);
+                }
+            }
+            else if (entry.Entity.Id == me)
+            {
+                throw new AccessDeniedException(AccountEnd.OwnDate);
             }
         }
 
@@ -77,28 +85,5 @@ public sealed class AccountChangeInterceptor : SaveChangesInterceptor
         entry.State == EntityState.Modified && !string.Equals(entry.OriginalValues.GetValue<string>(nameof(User.Username)), entry.Entity.Username, StringComparison.Ordinal);
 
     private static bool Redated(EntityEntry<User> entry) =>
-        entry.State == EntityState.Added ? entry.Entity.AccessValidTo is not null
-            : entry.State == EntityState.Modified && entry.OriginalValues.GetValue<DateOnly?>(nameof(User.AccessValidTo)) != entry.Entity.AccessValidTo;
-
-    private static async Task<string?> DateProblemAsync(NpgsqlTransaction tx, EntityEntry<User> entry, Guid me, DateTimeOffset now, DateOnly today, CancellationToken ct)
-    {
-        var last = entry.Entity.AccessValidTo;
-        if (last < await AccountEnd.TodayAsync(tx.Connection!, tx, now, ct).ConfigureAwait(false))
-        {
-            return AccountEnd.PastDate; // ending an account at once is the change of its status, which is a right of its own
-        }
-
-        if (entry.State == EntityState.Added)
-        {
-            return null;
-        }
-
-        var before = entry.OriginalValues.GetValue<DateOnly?>(nameof(User.AccessValidTo));
-        if (last is { } end && (before is null || end < before))
-        {
-            return await TenantAdminGuard.EndsLastAsync(tx.Connection!, tx, entry.Entity.Id, today, ct).ConfigureAwait(false) ? TenantAdminGuard.LastAdmin : null;
-        }
-
-        return entry.Entity.Id == me ? AccountEnd.OwnDate : null;
-    }
+        entry.State == EntityState.Modified && entry.OriginalValues.GetValue<DateOnly?>(nameof(User.AccessValidTo)) != entry.Entity.AccessValidTo;
 }

@@ -143,7 +143,7 @@ public sealed class ReportScheduleRunJob : IJobHandler
             return;
         }
 
-        var userActive = await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from iam.users where id = $1 and status = 'active' and not is_system)", cancellationToken, row.User).ConfigureAwait(false);
+        var userActive = await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from iam.users u where id = $1 and status = 'active' and not is_system and " + AccountEnd.OpenSql("u", "$2") + ")", cancellationToken, row.User, now).ConfigureAwait(false);
         if (row.ScheduleStatus != "active" || !row.Recipients.Contains(row.User) || !userActive)
         {
             error = userActive ? "errors.report_schedule.not_active" : "errors.report_schedule.recipient_inactive";
