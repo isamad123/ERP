@@ -41,7 +41,6 @@
 - table: hrm.cases
   purpose: "A confidential case: grievance, complaint, incident or (part b) disciplinary or sensitive matter, with its parties, stage, owner, decision and the head of its note chain (ERL-01 to -03, BR-14)"
   traits: [std, co]
-  added_in: S1.72a
   never_deleted: true
   status: [open, decision_pending, decided, closed, withdrawn]
   columns:
@@ -122,7 +121,6 @@
 - table: hrm.case_notes
   purpose: "The tamper-evident record of a case: notes, the decision proposal, decisions and addenda, each sealed and chained to the one before by its hash (ERL-01, FR-XM-05)"
   traits: [app, co]
-  added_in: S1.72a
   columns:
     - [case_id, uuid, req, fk hrm.cases]
     - [seq, int, req, "1, then one more per note of the case"]

@@ -19,7 +19,9 @@ export interface Preview {
 }
 export interface PlannedSubject { personId: string; personNo: string; items?: PlanItem[]; holdings?: { category: string; records: number | null }[] }
 export interface Erased { category: string; deleted: number; anonymised: number }
-export interface Outcome { subjects?: { personId: string; done?: Erased[]; refused?: PlanItem[] }[]; files?: string[]; tables?: number; rows?: number }
+/** What a request that is not finished did for one person: `running` was announced and not reported back, `interrupted` was cut off in an earlier run. */
+export interface ErasureEntry { done: Erased[]; interrupted: string[]; running: string[] }
+export interface Outcome { subjects?: { personId: string; done?: Erased[]; interrupted?: string[]; refused?: PlanItem[] }[]; progress?: Record<string, ErasureEntry>; files?: string[]; tables?: number; rows?: number }
 export interface PrivacyRequest {
   id: string; companyId: string; requestNo: string; kind: RequestKind; personId: string | null; employmentId: string | null; receivedOn: string; reason: string; categories: string[]; plan: { subjects?: PlannedSubject[] } | null;
   outcome: Outcome | null; workflowInstanceId: string | null; documentId: string | null; expiresOn: string | null; completedAt: string | null; status: RequestStatus; createdAt: string; createdBy: string;

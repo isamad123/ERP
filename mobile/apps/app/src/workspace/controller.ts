@@ -11,6 +11,8 @@ import type {
 } from '@erp/mobile-api-client';
 import { STEP_UP, Guarded, refusalCode } from '../work/base';
 import type { Acted, Loaded } from '../work/base';
+import { prove } from '../work/proof';
+import type { ProofOutcome } from '../work/proof';
 
 export interface WorkspaceDeps {
   api: () => ApiClient | null;
@@ -54,6 +56,11 @@ export class WorkspaceController extends Guarded {
 
   taskDetail(taskId: string): Promise<Loaded<InboxTaskDetail>> {
     return this.read((api) => fetchInboxTaskDetail(api, taskId));
+  }
+
+  /** Sends the proof once to the step-up endpoint, so the amounts of a request come with the next read (S1.74d, R-2684); it is never kept. */
+  prove(proof: { password?: string; code?: string }): Promise<ProofOutcome> {
+    return prove(this.apiOf(), proof);
   }
 
   /** A decision on one task. A reject or return without a reason is stopped here and again by the server; the server alone refuses one's own request (FR-XM-32). Online only. */

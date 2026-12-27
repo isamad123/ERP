@@ -1,13 +1,14 @@
 // The notification centre page (slice S1.12b Build item 13; FR-HRM-NTF-09, FR-HRM-NTF-07; S1.12 ruling Q16): the person's
 // notifications with search, a group filter, unread only, paging, read and unread, mark all read, and links that open
-// their screen after the screen's own permission check. Preferences and quiet hours come with self-service (S1.26).
+// their screen after the screen's own permission check. Preferences and quiet hours are on My account (S1.95).
 import { useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, SwitchField, TextField } from '@erp/ui';
+import { Button, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, SwitchField, TextField } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../api/client';
 import { notifications, type NotificationItem } from '../api/kernel';
 import { NotificationRow, useOpenNotification } from '../shell/TopBar';
+import { useShell } from '../shell/context';
 import { usePageTitle } from './errors';
 
 const PAGE = 20;
@@ -17,6 +18,7 @@ const GROUPS = ['approvals', 'my_requests', 'documents', 'system'] as const;
 export default function NotificationsPage() {
   const { t } = useText();
   const { numbers } = useLocaleSettings();
+  const { can } = useShell();
   usePageTitle(t('ntf.title'));
   const client = useQueryClient();
   const open = useOpenNotification();
@@ -45,7 +47,12 @@ export default function NotificationsPage() {
   return (
     <div className="erp-page">
       <PageHeader title={t('ntf.title')}
-        actions={data && data.unread > 0 ? <Button variant="secondary" onPress={() => { void notifications.readAll().then(refresh); }}>{t('ntf.readAll')}</Button> : undefined} />
+        actions={(
+          <>
+            {can('ntf.preferences.read') && <Link href="/account/notifications">{t('nav.notificationChoices')}</Link>}
+            {data && data.unread > 0 && <Button variant="secondary" onPress={() => { void notifications.readAll().then(refresh); }}>{t('ntf.readAll')}</Button>}
+          </>
+        )} />
       <form className="erp-filters" role="search" aria-label={t('ntf.filters')} onSubmit={submit}>
         <TextField type="search" label={t('ntf.search')} value={draft} onChange={setDraft} />
         <Button type="submit" variant="secondary">{t('ntf.searchButton')}</Button>

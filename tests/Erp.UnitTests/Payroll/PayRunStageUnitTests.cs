@@ -109,6 +109,19 @@ public sealed class PayRunStageUnitTests
         Assert.False(PayVarianceRules.DualRequired(500m, null, null, 20m)); // no comparison run: no variance
     }
 
+    [Theory]
+    [InlineData(1, null, 0, "total_net")]
+    [InlineData(0, null, 0, "total_net")]
+    [InlineData(1, 40, 0, "total_net,variance_percent")]
+    [InlineData(1, 1, 1, "total_net,previous_total_net,already_paid,variance_percent")]
+    [InlineData(2, 1, 0, "previous_total_net,variance_percent")]
+    [InlineData(40, 41, 1, "already_paid,variance_percent")]
+    [InlineData(40, null, 1, "already_paid")]
+    [InlineData(2, 2, 2, "")]
+    [InlineData(2, null, 0, "")]
+    public void FR_HRM_PAY_13_FR_HRM_MSEC_09_R2690_a_total_behind_which_fewer_than_two_people_stand_is_left_out(int paid, int? previouslyPaid, int paidEarly, string left) =>
+        Assert.Equal(left, string.Join(',', PayVarianceRules.LeftOut(paid, previouslyPaid, paidEarly)));
+
     // ------------------------------------------------------------------ two people (PAY-13, FR-XM-32)
 
     [Fact]

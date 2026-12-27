@@ -14,7 +14,7 @@ public sealed partial class WorkflowEngine
         foreach (var action in request.Route.Actions ?? [])
         {
             if (action.When != when || action.Step != stepKey
-                || (action.Condition is not null && !ConditionEvaluator.Evaluate(action.Condition, request.Values, request.Fields)))
+                || (action.Condition is not null && !ConditionEvaluator.Evaluate(action.Condition, request.Tested(), request.Fields)))
             {
                 continue;
             }

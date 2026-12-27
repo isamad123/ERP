@@ -136,7 +136,7 @@ public sealed partial class AccessAdministrationService(
                         }
                     }
 
-                    foreach (var (resource, field, level) in copiedRules)
+                    foreach (var (resource, field, level) in copiedRules.Where(r => FieldRuleKeys.Exists(resources, r.Resource, r.Field))) // R-2681: not a rule for a field that is gone
                     {
                         await IdentityDb.ExecuteAsync(c, tx, """
                             insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by)
@@ -439,10 +439,36 @@ public sealed partial class AccessAdministrationService(
 
         if (await NeedsSecondPersonAsync(c, tx, change, ct).ConfigureAwait(false))
         {
-            return await SubmitAsync(c, tx, change, now, by, ct).ConfigureAwait(false);
+            return await NobodyMayGrantAsync(c, tx, change, by, now, ct).ConfigureAwait(false)
+                ? AccessResult.Invalid(SecondPerson.Missing)
+                : await SubmitAsync(c, tx, change, now, by, ct).ConfigureAwait(false);
         }
 
         return await ApplyAsync(c, tx, change, now, by, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether the people who may decide for all companies all lack what a change of the whole customer gives: an approver needs it like the requester (ruling Q6), so nobody could decide it (R-2980).
+    /// </summary>
+    private async Task<bool> NobodyMayGrantAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid by, DateTimeOffset now, CancellationToken ct)
+    {
+        var gives = change.Kind is AccessChange.Assign or AccessChange.AssignGroup or AccessChange.AddMember;
+        if ((!gives && change.Kind is not (AccessChange.SetPermissions or AccessChange.SetDataScopes or AccessChange.SetFieldPolicies))
+            || await SecondPerson.NeededAsync(c, tx, change, Today(now), ct).ConfigureAwait(false) is not { } needed)
+        {
+            return false;
+        }
+
+        foreach (var other in await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), Today(now), ct).ConfigureAwait(false))
+        {
+            var snapshot = await AccessSnapshot.LoadAsync(c, tx, other, Today(now), ct).ConfigureAwait(false);
+            if (gives ? await MayGiveRolesAsync(c, tx, change, other, snapshot, ct).ConfigureAwait(false) : await MayChangeRoleAsync(c, tx, change, snapshot, ct).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Checks the parts of a change that do not depend on who makes it (codes, resources, fields, dates).</summary>
@@ -530,29 +556,19 @@ public sealed partial class AccessAdministrationService(
                         return AccessResult.Invalid(AccessInvalid);
                     }
 
-                    var isClass = field.Field.StartsWith(RoleRules.ClassPrefix, StringComparison.Ordinal)
-                        && Array.IndexOf(["salary", "personal", "restricted"], field.Field[RoleRules.ClassPrefix.Length..]) >= 0;
-                    if (field.Resource == RoleRules.AnyResource)
+                    if (FieldRuleKeys.Exists(resources, field.Resource, field.Field))
                     {
-                        if (!isClass)
-                        {
-                            return AccessResult.Invalid(UnknownField);
-                        }
-
                         continue;
                     }
 
-                    if (resources.Find(field.Resource) is not { } resource)
+                    // R-2681: a rule the role still has for a field that is gone may be taken away, never set.
+                    if (field.Access is null && await IdentityDb.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.field_policies where role_id = $1 and resource_type = $2 and field_key = $3)", ct,
+                            change.RoleId!.Value, field.Resource, field.Field).ConfigureAwait(false))
                     {
-                        return AccessResult.Invalid(UnknownResource);
+                        continue;
                     }
 
-                    var known = isClass || resource.Fields.Find(field.Field) is not null
-                        || (field.Field.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal) && field.Field.Length > FieldAccessMap.CustomPrefix.Length && resource.Fields.Find("custom") is not null);
-                    if (!known)
-                    {
-                        return AccessResult.Invalid(UnknownField);
-                    }
+                    return AccessResult.Invalid(field.Resource != RoleRules.AnyResource && resources.Find(field.Resource) is null ? UnknownResource : UnknownField);
                 }
 
                 return null;
@@ -691,9 +707,7 @@ public sealed partial class AccessAdministrationService(
             await IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock($1)", ct, SodStore.GateLock).ConfigureAwait(false);
         }
 
-        IReadOnlyList<(Guid Role, Guid? Company)> given = change.Kind == AccessChange.AddMember
-            ? [.. (await SodStore.GroupRolesAsync(c, tx, change.GroupId!.Value, Today(clock.UtcNow), ct).ConfigureAwait(false)).Select(r => (r.RoleId, r.CompanyId)).Distinct()]
-            : [(change.RoleId!.Value, change.CompanyId)];
+        var given = await GivenRolesAsync(c, tx, change, ct).ConfigureAwait(false);
         var asker = requester != actor.UserId && await GainsAsync(c, tx, change, requester, ct).ConfigureAwait(false)
             ? await AccessSnapshot.LoadAsync(c, tx, requester, Today(clock.UtcNow), ct).ConfigureAwait(false)
             : null;
@@ -712,7 +726,7 @@ public sealed partial class AccessAdministrationService(
                 continue;
             }
 
-            if (!await AdministratorMayGiveAsync(c, tx, change, role, company, ct).ConfigureAwait(false))
+            if (!await AdministratorMayGiveAsync(c, tx, change, role, company, actor.UserId, ct).ConfigureAwait(false))
             {
                 // Refused either way; somebody who holds the permissions but gives roles for another company only is told that (ruling A).
                 var otherCompany = change.Kind != AccessChange.AddMember
@@ -725,6 +739,28 @@ public sealed partial class AccessAdministrationService(
         }
 
         return (null, unheld);
+    }
+
+    /// <summary>The roles a change gives, each with its company: the one named, or those of the group joined.</summary>
+    private async Task<IReadOnlyList<(Guid Role, Guid? Company)>> GivenRolesAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, CancellationToken ct) =>
+        change.Kind == AccessChange.AddMember
+            ? [.. (await SodStore.GroupRolesAsync(c, tx, change.GroupId!.Value, Today(clock.UtcNow), ct).ConfigureAwait(false)).Select(r => (r.RoleId, r.CompanyId)).Distinct()]
+            : [(change.RoleId!.Value, change.CompanyId)];
+
+    /// <summary>Whether another person could give these roles, by the two rules of <see cref="CheckGivenRolesAsync"/>.</summary>
+    private async Task<bool> MayGiveRolesAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid person, AccessSnapshot snapshot, CancellationToken ct)
+    {
+        foreach (var (role, company) in await GivenRolesAsync(c, tx, change, ct).ConfigureAwait(false))
+        {
+            var gives = await GivesAsync(c, tx, role, ct).ConfigureAwait(false);
+            if (!await CoversAsync(snapshot, await AccessDb.RolePermissionsAsync(c, tx, role, ct).ConfigureAwait(false), gives, company, ct).ConfigureAwait(false)
+                && !await AdministratorMayGiveAsync(c, tx, change, role, company, person, ct).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -740,15 +776,14 @@ public sealed partial class AccessAdministrationService(
     /// A sensitive role given this way always waits for a second person (<see cref="NeedsSecondPersonAsync"/>). Permissions, data scopes and
     /// field rules of a role are outside the exception.
     /// </summary>
-    private async Task<bool> AdministratorMayGiveAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid role, Guid? company, CancellationToken ct)
+    private async Task<bool> AdministratorMayGiveAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid role, Guid? company, Guid me, CancellationToken ct)
     {
-        var me = actor.UserId;
         if (await GainsAsync(c, tx, change, me, ct).ConfigureAwait(false))
         {
             return false;
         }
 
-        return await IdentityDb.ScalarAsync<bool>(c, tx, """
+        return await IdentityDb.ScalarAsync<bool>(c, tx, $"""
             select exists (select 1 from iam.roles where id = $1 and source = 'module' and is_active and not is_deleted)
                and exists (
                 select 1 from (
@@ -761,7 +796,7 @@ public sealed partial class AccessAdministrationService(
                     where gr.valid_from <= $4 and (gr.valid_to is null or gr.valid_to > $4)
                 ) mine
                 join iam.roles r on r.id = mine.role_id and lower(r.code) = lower($5) and r.is_active and not r.is_deleted
-                where mine.company_id is null or mine.company_id = $3::uuid)
+                where mine.company_id is null or mine.company_id = coalesce($3::uuid, {AccessDb.SoleCompanySql}))
             """, ct, role, me, company, Today(clock.UtcNow), ProtectedRoles.TenantAdmin).ConfigureAwait(false);
     }
 
@@ -890,9 +925,9 @@ public sealed partial class AccessAdministrationService(
                     yield return (resource, field.Key);
                 }
             }
-            else
+            else if (FieldRuleKeys.Exists(resources, resource.Resource, change.Field))
             {
-                yield return (resource, change.Field);
+                yield return (resource, change.Field); // a rule for a field that is gone affects nothing (R-2681)
             }
         }
     }

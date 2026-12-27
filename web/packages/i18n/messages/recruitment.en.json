@@ -192,6 +192,8 @@
   "rec.cand.empty": "No candidates.",
   "rec.cand.applications": "Applications",
   "rec.cand.last": "Last applied",
+  "rec.cand.erase": "Erase",
+  "rec.cand.erase.for": "Erase the data of {name}",
   "rec.cand.id": "Identity document",
   "rec.cand.reveal": "Show the number",
   "rec.cand.noId": "No number given",

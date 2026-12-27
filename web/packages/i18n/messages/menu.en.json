@@ -9,6 +9,10 @@
   "nav.translations": "Translations",
   "nav.jobs": "Background jobs",
   "nav.audit": "Audit log",
+  "nav.security": "Security overview",
+  "nav.securityAlerts": "Security alerts",
+  "nav.accessCheck": "Who can do what",
+  "nav.sensitiveFields": "Sensitive fields",
   "nav.exports": "Exports",
   "nav.apiClients": "API clients",
   "nav.supportAccess": "Vendor support access",
@@ -196,5 +200,9 @@
   "nav.myAssets": "Company things I have",
   "nav.myData": "My data",
   "nav.privacy": "Privacy requests",
-  "nav.fieldDuty": "Field duty"
+  "nav.fieldDuty": "Field duty",
+  "nav.sentRequests": "Sent for approval",
+  "nav.account": "My account",
+  "nav.notificationChoices": "Notification settings",
+  "nav.internalJobs": "Internal jobs"
 }

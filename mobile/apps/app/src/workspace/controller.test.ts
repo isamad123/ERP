@@ -47,10 +47,31 @@ describe('approvals (WSP-06, -07, FR-XM-32)', () => {
     const detail = await r.controller.taskDetail('t1');
     if (detail.kind !== 'server') throw new Error('not read');
     expect(detail.value.fields).toEqual([{ label: { en: 'Days' }, text: '2' }]);
+    expect(detail.value.leftOut).toEqual([]);
+    expect(detail.value.phoneCheck).toBeNull();
     expect(await r.controller.decide(detail.value, 'reject', '  ')).toEqual({ kind: 'refused', code: 'errors.workflow.reason_required' });
     expect(r.sent.filter((s) => s.method === 'POST')).toHaveLength(0);
     expect((await r.controller.decide(detail.value, 'reject', 'No cover')).kind).toBe('done');
     expect(r.sent.at(-1)?.body).toEqual({ comment: 'No cover' });
+  });
+
+  it('what a request keeps back is named, never shown as an empty field (R-2693)', async () => {
+    const r = rig({ 'GET /api/wf/tasks/t1': () => json(200, { ...task, context: { ...task.context, leftOut: [{ en: 'Total net pay', ur: 'کل خالص تنخواہ' }] } }) });
+    const detail = await r.controller.taskDetail('t1');
+    if (detail.kind !== 'server') throw new Error('not read');
+    expect(detail.value.leftOut).toEqual([{ en: 'Total net pay', ur: 'کل خالص تنخواہ' }]);
+  });
+
+  it('an amount that waits for the check of pay is named with the code, and the password goes to the step-up once (R-2684)', async () => {
+    const r = rig({
+      'GET /api/wf/tasks/t1': () => json(200, { ...task, context: { ...task.context, phoneCheck: { function: 'hrm.payslip.view', error: 'errors.iam.step_up.required', fields: [{ en: 'Amount', ur: 'رقم' }] } } }),
+      'POST /api/iam/step-up': () => json(200, {}),
+    });
+    const detail = await r.controller.taskDetail('t1');
+    if (detail.kind !== 'server') throw new Error('not read');
+    expect(detail.value.phoneCheck).toEqual({ error: 'errors.iam.step_up.required', fields: [{ en: 'Amount', ur: 'رقم' }] });
+    expect(await r.controller.prove({ password: 'x-test-only' })).toEqual({ kind: 'ok' });
+    expect(r.sent.filter((s) => s.method === 'POST')).toHaveLength(1);
   });
 
   it('the server refusing one’s own request is shown as its code (FR-XM-32); a second tap while one runs does nothing', async () => {

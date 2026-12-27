@@ -138,7 +138,10 @@ public sealed class ApprovalRoutesCheck(KernelDbContext db, WorkflowCatalog cata
     }
 }
 
-/// <summary>At least two people hold the Tenant Administrator role, so nobody is locked out by one lost account.</summary>
+/// <summary>
+/// At least two people hold the Tenant Administrator role for all companies, directly or through a group, so nobody is locked out by one lost account and each can approve what the other asks
+/// (review S1.94, R-2980). While the customer has one company, the role for it counts (R-2981).
+/// </summary>
 public sealed class OtherAdministratorCheck(KernelDbContext db, IClock clock) : IReadinessCheck
 {
     public string Name => "kernel.other_administrator";
@@ -146,11 +149,19 @@ public sealed class OtherAdministratorCheck(KernelDbContext db, IClock clock) : 
     public async Task<ReadinessResult> CheckAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
-        var administrators = await (from ur in db.Set<UserRole>().AsNoTracking()
-                                    join r in db.Set<Role>().AsNoTracking() on ur.RoleId equals r.Id
-                                    join u in db.Set<User>().AsNoTracking() on ur.UserId equals u.Id
-                                    where r.BaselineCode == "tenant_admin" && !r.IsDeleted && r.IsActive && !u.IsDeleted && (u.Status == "active" || u.Status == "invited")
-                                        && ur.ValidFrom <= today && (ur.ValidTo == null || ur.ValidTo >= today)
+        var companies = await db.Set<Company>().AsNoTracking().Where(c => !c.IsDeleted).Select(c => c.Id).Take(2).ToListAsync(cancellationToken).ConfigureAwait(false);
+        Guid? sole = companies.Count == 1 ? companies[0] : null;
+        var own = db.Set<UserRole>().AsNoTracking().Where(a => a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)).Select(a => new { a.UserId, a.RoleId, a.CompanyId });
+        var grouped = from gr in db.Set<UserGroupRole>().AsNoTracking()
+                      join g in db.Set<UserGroup>().AsNoTracking() on gr.GroupId equals g.Id
+                      join m in db.Set<UserGroupMember>().AsNoTracking() on gr.GroupId equals m.GroupId
+                      where gr.ValidFrom <= today && (gr.ValidTo == null || gr.ValidTo > today) && !g.IsDeleted && g.IsActive
+                      select new { m.UserId, gr.RoleId, gr.CompanyId };
+        var administrators = await (from a in own.Concat(grouped)
+                                    join r in db.Set<Role>().AsNoTracking() on a.RoleId equals r.Id
+                                    join u in db.Set<User>().AsNoTracking() on a.UserId equals u.Id
+                                    where r.BaselineCode == "tenant_admin" && !r.IsDeleted && r.IsActive && !u.IsDeleted && !u.IsSystem && (u.Status == "active" || u.Status == "invited")
+                                        && (a.CompanyId == null || a.CompanyId == sole)
                                     select u.Id).Distinct().CountAsync(cancellationToken).ConfigureAwait(false);
         return administrators >= 2 ? ReadinessResult.Ok : ReadinessResult.Open("setup.messages.other_administrator_missing");
     }

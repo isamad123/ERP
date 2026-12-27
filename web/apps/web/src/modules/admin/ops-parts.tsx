@@ -11,13 +11,13 @@ import './ops-messages';
 import './users.css';
 
 /** Loading, permission-denied and error states of one query (spec 13 STA-01 to STA-06); `children` gets the data. */
-export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
+export function Loaded<T>({ query, denied, children }: { query: UseQueryResult<T>; denied?: string; children: (data: T) => ReactNode }) {
   const { t } = useText();
   if (query.isPending) return <Skeleton lines={4} />;
   if (query.isError) {
     const problem = query.error instanceof ApiProblem ? query.error : null;
     return (
-      <ErrorPanel message={problem?.status === 403 ? t('ops.denied') : t('ops.loadError')} reference={problem?.reference ?? null}
+      <ErrorPanel message={problem?.status === 403 ? denied ?? t('ops.denied') : t('ops.loadError')} reference={problem?.reference ?? null}
         action={problem?.status === 403 ? undefined : <Button variant="primary" onPress={() => { void query.refetch(); }}>{t('common.retry')}</Button>} />
     );
   }

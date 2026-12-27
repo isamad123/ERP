@@ -271,6 +271,52 @@ public sealed partial class PayRunStageTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public async Task FR_HRM_PAY_13_FR_HRM_MSEC_09_R2690_the_request_for_a_run_of_one_person_leaves_the_total_out_and_the_run_page_has_it()
+    {
+        var s = await StageAsync();
+        await EmployeeAsync(s, 54_321m);
+        var run = await CalculatedAsync(s);
+        Assert.True((await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());
+        var approver = await _h.UserAsync(Ct, null, "payroll_approver");
+        var review = await _h.PostAsync(s.Rig.Manager, $"{Runs}/{run}/review", new { }, Ct);
+        Assert.True(review.Status == HttpStatusCode.Accepted, review.Body);
+        var net = await _h.ScalarAsync<decimal>("select total_net from hrm.pay_runs where id = $1", Ct, run);
+        Assert.Equal(53_321m, net);
+
+        var instance = review.Json.GetProperty("instanceId").GetGuid();
+
+        // R-2693: the task says in words what it keeps back, and its link opens the run's own page, which has the amount.
+        var task = await _h.GetAsync(approver, $"/api/wf/tasks/{await PendingTaskAsync(run, approver)}", Ct);
+        Assert.Contains("Total net pay", task.Json.GetProperty("context").GetProperty("leftOut").EnumerateArray().Select(l => l.GetProperty("en").GetString()));
+        Assert.All(task.Json.GetProperty("context").GetProperty("leftOut").EnumerateArray(), l => Assert.False(string.IsNullOrWhiteSpace(l.GetProperty("ur").GetString())));
+        Assert.Equal($"/payroll/runs/{run}", task.Json.GetProperty("request").GetProperty("link").GetString());
+        foreach (var (user, path) in new[] { (approver, $"/api/wf/tasks/{await PendingTaskAsync(run, approver)}"), (await _h.UserAsync(Ct, null, "tenant_admin"), $"/api/wf/instances/{instance}") })
+        {
+            var answer = await _h.GetAsync(user, path, Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, $"{path}: {answer.Body}");
+            Assert.Contains("employee_count", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"total_net\"", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("53321", answer.Body, StringComparison.Ordinal);
+        }
+
+        Assert.True(await _h.ScalarAsync<bool>("select (route_values ->> 'total_net')::numeric = $2 and not context -> 'values' ? 'total_net' from wf.workflow_instances where id = $1", Ct, instance, net));
+        Assert.Contains("53321", (await _h.GetAsync(approver, $"{Runs}/{run}", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/wf/tasks/{await PendingTaskAsync(run, approver)}/approve", new { comment = "agreed" }, Ct)).Status);
+
+        // Two people: the total is a group's, and the request shows it as before.
+        var pair = await StageAsync();
+        await EmployeeAsync(pair, 50_000m);
+        await EmployeeAsync(pair, 60_000m);
+        var second = await CalculatedAsync(pair);
+        Assert.True((await _h.PostAsync(pair.Rig.Manager, $"{Runs}/{second}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(pair.Rig.Manager, $"{Runs}/{second}/review", new { }, Ct)).Status);
+        var shown = await _h.GetAsync(approver, $"/api/wf/tasks/{await PendingTaskAsync(second, approver)}", Ct);
+        Assert.Equal(108_000m, shown.Json.GetProperty("context").GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("name").GetString() == "total_net").GetProperty("value").GetDecimal());
+        Assert.DoesNotContain("Total net pay", shown.Json.GetProperty("context").GetProperty("leftOut").EnumerateArray().Select(l => l.GetProperty("en").GetString()));
+    }
+
+    [Fact]
     public async Task FR_HRM_PAY_13_FR_XM_32_above_the_threshold_two_different_people_approve_and_one_person_cannot_approve_both_steps()
     {
         var s = await StageAsync();

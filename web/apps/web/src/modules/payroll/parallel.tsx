@@ -9,6 +9,7 @@ import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { parallelApi, type ParallelRun } from '../../api/parallel';
 import { companyName, useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import { ImportRun } from './parallel-import';
 import { Differences, ReportPanel } from './parallel-diffs';
 import { Mappings } from './parallel-maps';
@@ -25,7 +26,7 @@ export default function ParallelScreen() {
   useDocumentTitle(t('par.title'));
   const readable = useMemo(() => me.companies.filter((c) => can('hrm.parallel_runs.read', c.id)), [me.companies, can]);
   const [picked, setPicked] = useState<string | null>(null);
-  const [runId, setRunId] = useState<string | null>(null);
+  const [runId, setRunId] = useState(() => linked('run'));
   const [tab, setTab] = useState('comparisons');
   const companyId = picked ?? readable.find((c) => c.id === activeCompany?.id)?.id ?? readable.find((c) => c.id === me.defaultCompanyId)?.id ?? readable[0]?.id ?? null;
   const runs = useQuery({ queryKey: [...KEY, 'runs', companyId], enabled: companyId !== null, queryFn: ({ signal }) => parallelApi.runs(companyId ?? '', signal) });

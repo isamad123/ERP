@@ -51,6 +51,8 @@
   "audit.tabs": "آڈٹ",
   "audit.tab.changes": "تبدیلیاں",
   "audit.tab.events": "سکیورٹی واقعات",
+  "audit.tab.looks": "کس نے دیکھا",
+  "audit.tab.complete": "کیا یہ مکمل ہے؟",
   "audit.filters": "آڈٹ کے فلٹر",
   "audit.user": "شخص",
   "audit.table": "ٹیبل",

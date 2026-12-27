@@ -7,6 +7,7 @@ import { useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { posTools, type Row } from '../../api/postools';
 import { useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import './positions-tools-messages';
 import JobDialog from './positions-job';
 
@@ -77,7 +78,7 @@ function Restructures() {
   const [name, setName] = useState('');
   const [date, setDate] = useState(today());
   const [reasonCode, setReasonCode] = useState('business_need');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('restructure'));
   const [kind, setKind] = useState('merge');
   const [from, setFrom] = useState('');
   const [into, setInto] = useState('');
@@ -162,10 +163,11 @@ function Bulk() {
 
 export default function PositionToolsScreen() {
   const { t } = useText();
+  const [tab, setTab] = useState(() => (linked('restructure') ? 'restructures' : 'jobs'));
   return (
     <div className="erp-page">
       <PageHeader title={t('ptl.title')} />
-      <Tabs label={t('ptl.tabs')} tabs={[
+      <Tabs label={t('ptl.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={[
         { id: 'jobs', title: t('ptl.tab.jobs'), content: <Jobs /> },
         { id: 'restructures', title: t('ptl.tab.restructures'), content: <Restructures /> },
         { id: 'bulk', title: t('ptl.tab.bulk'), content: <Bulk /> },

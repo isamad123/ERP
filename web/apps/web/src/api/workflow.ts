@@ -123,6 +123,8 @@ export interface TaskDetail {
     fields: FieldValue[];
     actions: TaskAction[];
     reasonRequired: TaskAction[];
+    /** The labels of what the request keeps back because it would tell one person's pay (R-2693): the document's own page has it. */
+    leftOut?: Names[];
   };
 }
 

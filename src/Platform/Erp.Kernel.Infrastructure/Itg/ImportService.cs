@@ -38,6 +38,7 @@ public sealed class ImportService(
     ImportCatalog catalog,
     ImportFiles files,
     ICallerAccess access,
+    ResourceCatalog resources,
     IServiceProvider services,
     Contracts.Identity.IDeviceSessionGate? deviceGate = null) : IImportService
 {
@@ -674,6 +675,12 @@ public sealed class ImportService(
         if (!await MayImportAsync(type, company, ct).ConfigureAwait(false))
         {
             throw new ImportException("errors.import.type_forbidden", 403);
+        }
+
+        // Rows that belong to no company, such as holidays, change something of the whole customer (S1.94, R-2860).
+        if (resources.Find(type.Table) is { IsScoped: false } && !await access.CoversCompanyAsync(type.Permission, null, ct).ConfigureAwait(false))
+        {
+            throw new ImportException(AccessDeniedException.AllCompanies, 403);
         }
     }
 
