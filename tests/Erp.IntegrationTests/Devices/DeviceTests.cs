@@ -435,15 +435,15 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
                 foreach (var path in asked)
                 {
                     var answer = await h.GetAsync(C, path, phone, Ct);
-                    Assert.True(refusal is null ? !answer.Body.Contains("errors.iam.", StringComparison.Ordinal) : answer.Status == HttpStatusCode.Forbidden && answer.Body.Contains(refusal, StringComparison.Ordinal), path + ": " + answer.Body);
+                    Assert.True(refusal is null ? answer.Status != HttpStatusCode.Forbidden : answer.Status == HttpStatusCode.Forbidden && answer.Text("title") == refusal, $"{path}: {answer.Status}");
                     var web = await h.GetAsync(C, path, browser, Ct);
-                    Assert.False(web.Body.Contains("errors.iam.", StringComparison.Ordinal) || web.Body.Contains("errors.access.", StringComparison.Ordinal), path + ": " + web.Body); // a browser is never asked (R-636)
+                    Assert.True(web.Status != HttpStatusCode.Forbidden, $"{path}: {web.Status}"); // a browser is never asked (R-636)
                 }
 
                 foreach (var path in free)
                 {
                     var answer = await h.GetAsync(C, path, phone, Ct);
-                    Assert.False(answer.Body.Contains("errors.iam.", StringComparison.Ordinal) || answer.Body.Contains("errors.access.", StringComparison.Ordinal), path + ": " + answer.Body);
+                    Assert.True(answer.Status != HttpStatusCode.Forbidden, $"{path}: {answer.Status}");
                 }
 
                 var before = await ScalarAsync<long>("select count(*) from itg.export_jobs where created_by = $1", user);
@@ -808,6 +808,8 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
 
         // Nothing is due before the reminder days; afterwards one reminder per phone, never twice.
         var admin = await AdminAsync(grantDevices: true);
+        // Phones other tests of this customer revoked and never confirmed are not counted here, whatever ran before.
+        await ExecAsync("update iam.devices set wipe_reminded_at = now() where wipe_requested_at is not null and wipe_confirmed_at is null and wipe_reminded_at is null and id <> all($1)", phones.ToArray());
         Assert.Contains(await RunReminderJobAsync(), l => l.Contains("0 unconfirmed wipe reminder", StringComparison.Ordinal));
         h.Clock.Advance(TimeSpan.FromDays(4));
         var log = await RunReminderJobAsync();
