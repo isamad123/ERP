@@ -215,7 +215,7 @@ internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor
             && await scope.AllowsAsync(claim, Erp.Hrm.Application.Generated.ExpenseClaimAccess.Scope, "create", source, cancellationToken).ConfigureAwait(false);
         var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == claim.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var party = employee == actor.UserId || claim.CreatedBy == actor.UserId;
-        var approver = !party && await ExpenseApprovers.IsApproverAsync(claim, actor.UserId, permissions, scope, approvals, source, cancellationToken).ConfigureAwait(false);
+        var approver = !party && await ExpenseApprovers.IsApproverAsync(claim, actor.UserId, scope, approvals, source, cancellationToken).ConfigureAwait(false);
         var sensitive = party || approver || maker
             || (reader && await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.ExpenseClaims, Erp.Hrm.Application.Generated.ExpenseClaimAccess.Scope, "read", claim, cancellationToken).ConfigureAwait(false));
         return new AttachmentOwnerAccess(claim.CompanyId, party || reader || approver, (party || maker) && claim.Status == "draft", sensitive);
@@ -229,7 +229,7 @@ internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor
 /// </summary>
 internal static class ExpenseApprovers
 {
-    public static async Task<bool> IsApproverAsync(ExpenseClaim claim, Guid userId, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IScopeQuerySource source, CancellationToken ct)
+    public static async Task<bool> IsApproverAsync(ExpenseClaim claim, Guid userId, IDataScopeFilter scope, IWorkflowQueries approvals, IScopeQuerySource source, CancellationToken ct)
     {
         if (claim.Status != "submitted")
         {
@@ -241,7 +241,6 @@ internal static class ExpenseApprovers
             return true;
         }
 
-        return await permissions.HasPermissionAsync(ExpensePermissions.Decide, ct).ConfigureAwait(false)
-            && await scope.AllowsAsync(claim, Erp.Hrm.Application.Generated.ExpenseClaimAccess.Scope, "read", source, ct).ConfigureAwait(false);
+        return await scope.AllowsActionAsync(claim, Erp.Hrm.Application.Generated.ExpenseClaimAccess.Scope, ExpensePermissions.Decide, source, ct).ConfigureAwait(false);
     }
 }

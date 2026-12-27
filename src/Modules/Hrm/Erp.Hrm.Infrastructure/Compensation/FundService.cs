@@ -271,7 +271,7 @@ internal sealed class FundService(
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 await FundLedger.LockAsync(db, accountId, cancellationToken).ConfigureAwait(false);
                 var account = await db.Set<ProvidentFundAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken).ConfigureAwait(false);
-                if (account is null || !await scope.AllowsAsync(account, ProvidentFundAccountAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+                if (account is null || !await scope.AllowsActionAsync(account, ProvidentFundAccountAccess.Scope, FundPermissions.LedgerCreate, Source, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.NotFound;
                     return;

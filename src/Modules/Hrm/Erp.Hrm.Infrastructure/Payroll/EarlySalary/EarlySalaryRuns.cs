@@ -223,7 +223,7 @@ internal sealed class EarlySalaryService(HrmDbContext db, IPermissionChecker per
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
-        if (run is null || run.Kind != PayRunKinds.EarlySalary || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (run is null || run.Kind != PayRunKinds.EarlySalary || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayRunPermissions.ResultsRead, Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

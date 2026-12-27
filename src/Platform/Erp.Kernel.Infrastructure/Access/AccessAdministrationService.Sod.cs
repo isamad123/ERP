@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Infrastructure.Identity;
@@ -461,17 +462,19 @@ public sealed partial class AccessAdministrationService : ISodService
         }
 
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        var companies = await ApiClientService.ReadAsync(c, null, "select distinct company_id from iam.sod_findings where company_id is not null", r => (Guid?)r.GetGuid(0), cancellationToken).ConfigureAwait(false);
+        var covered = await CoveredAsync(caller, SodPermissions.Read, companies, cancellationToken).ConfigureAwait(false);
         return await ApiClientService.ReadAsync(c, null, """
             select f.id, f.created_at, f.rule_id, r.code, r.name_i18n::text, f.user_id, u.display_name, f.kind, f.outcome, f.left_code, f.right_code, f.company_id, f.action,
                    f.object_type, f.object_id, f.note, f.created_by, b.display_name
             from iam.sod_findings f join iam.sod_rules r on r.id = f.rule_id
             left join iam.users u on u.id = f.user_id left join iam.users b on b.id = f.created_by
-            where ($1::uuid is null or f.user_id = $1) and ($2::uuid is null or f.id < $2)
+            where ($1::uuid is null or f.user_id = $1) and ($2::uuid is null or f.id < $2) and (f.company_id is null or f.company_id = any($4))
             order by f.id desc limit $3
             """, x => new SodFindingView(x.GetGuid(0), x.GetFieldValue<DateTimeOffset>(1), x.GetGuid(2), x.GetString(3), SodStore.Names(x.GetString(4)), x.GetGuid(5),
                 x.IsDBNull(6) ? null : x.GetString(6), x.GetString(7), x.GetString(8), x.GetString(9), x.GetString(10), x.IsDBNull(11) ? null : x.GetGuid(11),
                 x.IsDBNull(12) ? null : x.GetString(12), x.IsDBNull(13) ? null : x.GetString(13), x.IsDBNull(14) ? null : x.GetGuid(14), x.IsDBNull(15) ? null : x.GetString(15),
-                x.GetGuid(16), x.IsDBNull(17) ? null : x.GetString(17)), cancellationToken, userId, before, Math.Clamp(limit, 1, 500)).ConfigureAwait(false);
+                x.GetGuid(16), x.IsDBNull(17) ? null : x.GetString(17)), cancellationToken, userId, before, Math.Clamp(limit, 1, 500), covered.ToArray()).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<SodConflictLine>?> ConflictsAsync(CancellationToken cancellationToken)
@@ -482,7 +485,28 @@ public sealed partial class AccessAdministrationService : ISodService
         }
 
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
-        return await ConflictReportAsync(c, null, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
+        return await InCoveredAsync(caller, SodPermissions.Read, await ConflictReportAsync(c, null, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The conflicts in the companies the right covers, and those that count in every company (R-2673).</summary>
+    internal static async Task<List<SodConflictLine>> InCoveredAsync(ICallerAccess caller, string permission, List<SodConflictLine> lines, CancellationToken ct)
+    {
+        var covered = await CoveredAsync(caller, permission, lines.Select(l => l.CompanyId), ct).ConfigureAwait(false);
+        return [.. lines.Where(l => l.CompanyId is not { } company || covered.Contains(company))];
+    }
+
+    private static async Task<HashSet<Guid>> CoveredAsync(ICallerAccess caller, string permission, IEnumerable<Guid?> companies, CancellationToken ct)
+    {
+        var covered = new HashSet<Guid>();
+        foreach (var company in companies.OfType<Guid>().Distinct())
+        {
+            if (await caller.CoversCompanyAsync(permission, company, ct).ConfigureAwait(false))
+            {
+                covered.Add(company);
+            }
+        }
+
+        return covered;
     }
 
     /// <summary>
@@ -590,7 +614,7 @@ public sealed partial class AccessAdministrationService : ISodService
                 return AccessResult.Invalid(ReasonRequired);
             }
 
-            var line = (await ConflictReportAsync(c, tx, Today(now), cancellationToken).ConfigureAwait(false)).FirstOrDefault(l => l.RuleId == ruleId && l.UserId == userId);
+            var line = (await InCoveredAsync(caller, SodPermissions.Manage, await ConflictReportAsync(c, tx, Today(now), cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false)).FirstOrDefault(l => l.RuleId == ruleId && l.UserId == userId);
             if (line is null)
             {
                 return AccessResult.Invalid(SodCodes.ErrorNoConflict);

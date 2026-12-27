@@ -161,7 +161,7 @@ internal sealed class PayJournalService(HrmDbContext db, ICurrentActor actor, IP
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
-        return run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false) ? (null, PeopleResult.NotFound) : (run, null);
+        return run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, permission, Source, ct).ConfigureAwait(false) ? (null, PeopleResult.NotFound) : (run, null);
     }
 
     private async Task<PeopleResult?> RefuseAsync(string permission, Guid companyId, CancellationToken ct)
@@ -172,7 +172,7 @@ internal sealed class PayJournalService(HrmDbContext db, ICurrentActor actor, IP
         }
 
         return companyId == Guid.Empty ? PeopleResult.Invalid(JournalCodesHrm.CompanyRequired)
-            : await scope.AllowsAsync(new PayRun { CompanyId = companyId }, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false) ? null : PeopleResult.NotFound;
+            : await scope.AllowsActionAsync(new PayRun { CompanyId = companyId }, PayRunAccess.Scope, permission, Source, ct).ConfigureAwait(false) ? null : PeopleResult.NotFound;
     }
 
     private static async Task<PeopleResult> GuardAsync(Func<Task<PeopleResult>> action)

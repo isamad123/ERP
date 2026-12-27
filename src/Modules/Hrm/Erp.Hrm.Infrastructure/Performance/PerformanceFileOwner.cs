@@ -32,7 +32,8 @@ internal sealed class PerformanceFileOwner(HrmDbContext db, ICurrentActor actor,
             && await scope.AllowsAsync(goal, GoalAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false)
             && (own || await RecordFileRules.ShownAsync(fields, RecordFileRules.Goals, GoalAccess.Scope, "read", goal, cancellationToken).ConfigureAwait(false));
         var writer = await permissions.HasPermissionAsync(PerformancePermissions.RecordProgress, cancellationToken).ConfigureAwait(false)
-            && await scope.AllowsAsync(goal, GoalAccess.Scope, "manage", source, cancellationToken).ConfigureAwait(false);
+            && await scope.AllowsAsync(goal, GoalAccess.Scope, "manage", source, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsAsync(goal, GoalAccess.Scope.AskedBy(PerformancePermissions.RecordProgress), "record", source, cancellationToken).ConfigureAwait(false);
         return new AttachmentOwnerAccess(goal.CompanyId, reader || writer || own, writer, reader || writer);
     }
 }

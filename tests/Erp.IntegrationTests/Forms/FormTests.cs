@@ -123,6 +123,20 @@ public sealed class FormTests(TenancyFixture fx) : IAsyncLifetime
         a.Json.TryGetProperty("errors", out var e) && e.TryGetProperty(field, out var f) ? f.ToString() : a.Body;
 
     [Fact]
+    public async Task R2600_GHR_06_FR_KRN_IAM_12_HR_of_another_company_reads_a_response_as_the_manager_they_are_here()
+    {
+        var rig = await RigAsync();
+        var form = await PublishedAsync(rig);
+        var (response, _) = await StartAsync(rig.ManagerUser, form, rig.Employee, null);
+        var before = await _h.GetAsync(rig.ManagerUser, $"{Responses}/{response}/detail", Ct);
+        Assert.True(before.Status == HttpStatusCode.OK, before.Body);
+        Assert.DoesNotContain("hr_ok", before.Body, StringComparison.Ordinal);
+        await _h.GiveElsewhereAsync(rig.ManagerUser, "hr_admin", Ct);
+        Assert.Equal(before.Body, (await _h.GetAsync(rig.ManagerUser, $"{Responses}/{response}/detail", Ct)).Body);
+        Assert.Contains("hr_ok", (await _h.GetAsync(rig.Hr, $"{Responses}/{response}/detail", Ct)).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FR_HRM_PRF_03_a_published_version_never_changes_and_an_edit_makes_version_2_while_old_responses_keep_version_1()
     {
         var rig = await RigAsync();

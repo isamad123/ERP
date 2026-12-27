@@ -49,6 +49,7 @@ Owner: the coordinator keeps this file current; the product owner reads it. Basi
 | Items moved back from "later" releases: expense travel requests, card statements, loan changes and low-interest loan facts, multi-currency payroll and transfers, rate sources, connector screens | S1.74d, S1.75d, R-1650 reversed by R-1990 | building |
 | Files and copies of personal details follow the field rules | S1.84a, R-2280 to R-2286 | in CI |
 | Nobody opens hidden or masked fields for themselves | S1.84b, R-2290 to R-2293 | in CI |
+| A right counts for the companies and people of the role that gives it, in every action and on every page | S1.84c, R-2600 to R-2604 | in CI |
 | Known limits kept for follow-up | R-1798, R-1873, R-1981, R-2286 | recorded in the register |
 
 ## Rules that bind Release 1 (for the specification and for clients)

@@ -87,7 +87,7 @@ public sealed class SettingsProbe(IsolationFixture fx, WebApplication app)
             failures.Add($"{endpoint}: customer A's database changed during the cross-customer calls: {string.Join(", ", changed)}");
         }
 
-        var own = await SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct);
+        var own = await RightsOfHolders.ServedAsync(endpoint, failures, () => SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct), r => (r.Status, r.Body));
         if ((int)own.Status is < 200 or >= 300)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");

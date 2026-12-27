@@ -54,4 +54,22 @@ public sealed class ImportRoleTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(done.Status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden, $"{step}: {done.Status} {done.Text}");
         }
     }
+
+    [Fact]
+    public async Task R2672_FR_KRN_IAM_12_a_file_belongs_to_a_company_and_only_who_may_import_there_checks_or_commits_it()
+    {
+        var (companyB, codeB, companyA, _) = await _rig.UnitSetupAsync(Ct);
+        var importer = await _rig.UnitImporterAsync(companyB, Ct); // may import for company B only; the first company is another one
+        var file = Encoding.UTF8.GetBytes("company,code,name_en,name_ur,unit_type,hierarchy,parent,valid_from\r\n" + codeB + ",R2672,People,,DEPT,REPORTING,,2026-01-01\r\n");
+        var loaded = await _rig.UploadAsync(await _rig.TemplateAsync("org_units", Ct), "units.csv", file, Ct, importer);
+        Assert.True(loaded.Status == HttpStatusCode.Created, loaded.Text);
+        var id = loaded.Json.GetProperty("id").GetGuid();
+        Assert.Equal(companyB, await _rig.ScalarAsync<Guid>("select company_id from itg.import_batches where id = $1", Ct, id)); // the company the right covers, not simply the first one
+
+        await _rig.ExecAsync("update iam.user_roles set company_id = $2 where user_id = $1", Ct, importer, companyA); // the right covers the other company now
+        var refused = await _rig.PostJsonAsync($"/api/itg/imports/batches/{id}/validate", new { }, Ct, importer);
+        Assert.True(refused.Status == HttpStatusCode.Forbidden, $"{refused.Status} {refused.Text}");
+        await _rig.ExecAsync("update iam.user_roles set company_id = $2 where user_id = $1", Ct, importer, companyB);
+        Assert.Equal(HttpStatusCode.Accepted, (await _rig.PostJsonAsync($"/api/itg/imports/batches/{id}/validate", new { }, Ct, importer)).Status);
+    }
 }

@@ -128,6 +128,19 @@ internal sealed record AccessChange
 
     public static AccessChange FromJson(string json) => JsonSerializer.Deserialize<AccessChange>(json, Json) ?? throw new InvalidDataException("empty change");
 
+    /// <summary>The change, or null when the text was not written by these services.</summary>
+    public static AccessChange? TryFromJson(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<AccessChange>(json, Json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Subject of the maker-checker request: the role, or the assignment, group or user it changes.</summary>
     public (string Type, Guid Id) Subject() => Kind switch
     {

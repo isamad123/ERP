@@ -119,7 +119,7 @@ internal sealed partial class ParallelRunService(
         }
 
         var payRun = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.PayRunId, cancellationToken).ConfigureAwait(false);
-        if (payRun is null || !await scope.AllowsAsync(payRun, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (payRun is null || !await scope.AllowsActionAsync(payRun, PayRunAccess.Scope, ParallelPermissions.Manage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["payRunId"] = [PayRunUnknown] });
         }

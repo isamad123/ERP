@@ -30,6 +30,7 @@ public sealed class AuditQueryService(
     IDataScopeFilter scopes,
     IFieldAccess fields,
     IPermissionChecker permissions,
+    ICallerAccess caller,
     IFieldEncryptorProvider encryptors,
     ITenantConnectionProvider tenant,
     IAuditContext audit,
@@ -114,6 +115,18 @@ public sealed class AuditQueryService(
             .Where(e => e.EntityType == entityType && e.EntityId == entityId)
             .OrderByDescending(e => e.OccurredAt).Take(AuditLimits.ExportRows)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var company in rows.Select(r => r.CompanyId).OfType<Guid>().Distinct().ToList())
+        {
+            if (!await caller.CoversCompanyAsync(AuditPermissions.ViewHistory, company, cancellationToken).ConfigureAwait(false))
+            {
+                rows = [.. rows.Where(r => r.CompanyId != company)]; // the right to read histories, for the company of the change
+                if (rows.Count == 0)
+                {
+                    return null;
+                }
+            }
+        }
+
         var (items, shown) = await PresentAsync(rows, recordAccess, cancellationToken).ConfigureAwait(false);
         await LogShownAsync(entityType, entityId, shown, "view", items.Count, cancellationToken).ConfigureAwait(false);
         return items;

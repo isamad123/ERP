@@ -61,7 +61,7 @@ internal sealed class CandidateExportReader(HrmDbContext db, IDataScopeFilter sc
             }
         }
 
-        var scoped = await scope.ApplyAsync(rows, ApplicationAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
+        var scoped = await scope.ApplyActionAsync(rows, ApplicationAccess.Scope, RecruitmentPermissions.CandidatesRead, source, cancellationToken).ConfigureAwait(false);
         var offset = int.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out var o) ? o : 0;
         var take = Math.Clamp(limit, 1, 500);
         var page = await (from a in scoped

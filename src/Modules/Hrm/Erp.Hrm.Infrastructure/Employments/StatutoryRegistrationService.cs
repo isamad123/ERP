@@ -65,7 +65,7 @@ internal sealed class StatutoryRegistrationService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, EmploymentPermissions.RegistrationsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -139,7 +139,7 @@ internal sealed class StatutoryRegistrationService(
         }
 
         var row = await db.Set<EmploymentStatutoryRegistration>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == registrationId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, EmploymentStatutoryRegistrationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, EmploymentStatutoryRegistrationAccess.Scope, EmploymentPermissions.RegistrationsReveal, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

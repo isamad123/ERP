@@ -126,8 +126,13 @@ public sealed class NotificationAdminService(
         await RequireAsync(NotificationPermissions.SubscriptionsRead, cancellationToken).ConfigureAwait(false);
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         var views = new List<SubscriptionView>();
-        foreach (var row in await NotificationConsumer.ReadAsync(c, null, "select id from ntf.subscriptions order by created_at, id", r => r.GetGuid(0), cancellationToken).ConfigureAwait(false))
+        foreach (var (row, company) in await NotificationConsumer.ReadAsync(c, null, "select id, company_id from ntf.subscriptions order by created_at, id", r => (r.GetGuid(0), r.IsDBNull(1) ? (Guid?)null : r.GetGuid(1)), cancellationToken).ConfigureAwait(false))
         {
+            if (company is not null && !await access.CoversCompanyAsync(NotificationPermissions.SubscriptionsRead, company, cancellationToken).ConfigureAwait(false))
+            {
+                continue; // a rule for all companies is shown to everybody who reads rules, one company's rule only there (R-2673)
+            }
+
             views.Add(await SubscriptionAsync(c, row, cancellationToken).ConfigureAwait(false) ?? throw new NotificationException(NotificationErrors.NotFound, 404));
         }
 

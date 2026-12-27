@@ -202,7 +202,7 @@ internal sealed class LoanChangeService(
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 await LoanLedger.LockAsync(db, loanId, cancellationToken).ConfigureAwait(false);
                 var loan = await db.Set<Loan>().FirstOrDefaultAsync(l => l.Id == loanId, cancellationToken).ConfigureAwait(false);
-                if (loan is null || !await scope.AllowsAsync(loan, LoanAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+                if (loan is null || !await scope.AllowsActionAsync(loan, LoanAccess.Scope, LoanPermissions.InstallmentsAdjust, Source, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.NotFound;
                     return;
