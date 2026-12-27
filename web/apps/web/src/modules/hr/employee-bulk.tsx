@@ -7,6 +7,7 @@ import { bulkUpdateItems, bulkUpdates, type BulkUpdate } from '@erp/generated/ap
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast, type Status } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { ApiProblem } from '../../api/client';
 import { employeesApi, viaGenerated } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import { IsoDateField, personName, useCompanyOptions, usePayGroups } from './employee-pickers';
@@ -207,7 +208,10 @@ function BulkPage() {
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setProblem(null);
-    try { await work(); toast.success(t('chg.saved')); } catch (e) { setProblem(refusal(e)); } finally {
+    try { await work(); toast.success(t('chg.saved')); } catch (e) {
+      const from = e instanceof ApiProblem && e.extensions['possibleFrom']; // R-2635
+      setProblem(refusal(e) + (typeof from === 'string' ? ` ${t('chg.possibleFrom', { day: shown.day(from) })}` : ''));
+    } finally {
       setBusy(false); setLeft(null); setAsking(false);
       await client.invalidateQueries({ queryKey: KEY });
     }

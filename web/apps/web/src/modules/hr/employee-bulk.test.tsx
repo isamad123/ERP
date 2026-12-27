@@ -119,6 +119,15 @@ describe('S1.87b FR-HRM-EMP-12 FR-HRM-PAY-01 one pay group for many employees', 
     expect(posts()[0]!.body).toEqual({ reasonCode: 'business_need' });
   });
 
+  it('R-2635 a way back from a day payroll covers is refused with the first possible day', async () => {
+    bulkServer({ batch: batch({ status: 'applied', plannedCount: 0, appliedCount: 2 }) }, (method, url) => (method === 'POST' && url.endsWith('/rollback')
+      ? json({ title: 'errors.hrm.pay.group_paid_elsewhere', status: 409, possibleFrom: '2027-02-01' }, 409) : null));
+    open(MAKER, '/bulk/b1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Change back' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Send for approval' }));
+    expect(await screen.findByText(/already covers days.*First possible day: 1 Feb(ruary)? 2027/)).toBeTruthy();
+  });
+
   it('R-2630 R-2631 R-2632 shows the value a change replaced, the first possible day, and who could not be changed back yet, with the button for another try', async () => {
     const state = { batch: batch({ status: 'rolling_back', plannedCount: 0, appliedCount: 60 }) };
     const items = [
