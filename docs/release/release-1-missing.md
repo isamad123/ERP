@@ -8,10 +8,10 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 630 |
+| Built, and an automated test names it | 631 |
 | Built, and checked by a test that does not name it (looked up by hand) | 48 |
 | Built, but no test checks it | 1 |
-| Partly built: something it asks for is missing or untested | 140 |
+| Partly built: something it asks for is missing or untested | 139 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 8 |
 | Not built | 19 |
@@ -31,16 +31,15 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 7. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
 8. No outside penetration test or mobile security review has been done, and known security items are accepted. (NFR-05; outside security tester)
 9. Sign-in attempts are not limited per network address by the product; the web server in front must do it. (FR-HRM-MSEC-08; hosting)
-10. For a customer with several companies: a right held for one company can still act on, and in places read, a record of another company that a second role of the same person shows. (FR-KRN-IAM-12; build session S1.84c)
-11. There is no screen to claim overtime or ask for it in advance. (FR-HRM-ATT-12; build session)
-12. There is no screen for an approver to waive a lateness deduction. (FR-HRM-ATT-13; build session)
-13. The web has no screen that shows a day's attendance result and why. (FR-HRM-ATT-10; build session)
-14. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
-15. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
-16. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
-17. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
-18. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
-19. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
+10. There is no screen to claim overtime or ask for it in advance. (FR-HRM-ATT-12; build session)
+11. There is no screen for an approver to waive a lateness deduction. (FR-HRM-ATT-13; build session)
+12. The web has no screen that shows a day's attendance result and why. (FR-HRM-ATT-10; build session)
+13. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; product owner (build it, or rule it out))
+14. A company cannot set home page widgets, quick links, welcome text or language default per role (only one company-wide default language exists). (FR-HRM-SSP-06; product owner (build it, or rule it out))
+15. Privacy tools (find, export, erase a person) have no screen. (FR-ADM-SEC-06; product owner)
+16. Issuing and returning assets has no web screen for HR. (FR-HRM-AST-01; build session)
+17. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
+18. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
 
 ## Not built (19)
 
@@ -79,7 +78,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-TRL-04 (must) | The web screens are built and tested; recording by the phone's visible service is in open PR #419. | build session | PR #419 |
 | FR-KRN-QAS-02 (should) | The monthly tie-out report is in an open pull request. | build session | PR #424; CR-202 |
 
-## Partly built (140)
+## Partly built (139)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -185,7 +184,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-DOC-05 (must) | Documents cannot be produced as Word files. | build session | docs/slices/S1.11-jobs-notifications-documents.md Q19 |
 | FR-KRN-ENT-08 (must) | A new licence file cannot be uploaded from a screen. | build session | docs/slices/S1.74d-moved-kernel-items.md d3; admin/licence.tsx |
 | FR-KRN-IAM-02 (must) | SMS codes and hardware security keys are not available as a second sign-in step. | product owner | CR-009 |
-| FR-KRN-IAM-12 (must) | For a customer with several companies: a right held for one company can still act on, and in places read, a record of another company that a second role of the same person shows. | build session S1.84c | R-2296 |
 | FR-KRN-IAM-15 (must) | Separation of duties is checked when roles are given and on approvals, not on other actions. | build session | R-847 |
 | FR-KRN-INT-03 (must) | Imports accept CSV and Excel only, not XML or JSON files. | build session | CR-072; docs/slices/S1.16-import-export-and-operations.md |
 | FR-KRN-INT-05 (must) | No connectors exist for banks, tax portals, e-invoicing or SMS. | product owner | R-2077; R-1650 |

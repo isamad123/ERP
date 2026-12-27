@@ -33,7 +33,6 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - No iPhone app, no Arabic, no SMS or WhatsApp, no sign-in through the company's own identity provider, no direct link to banks or tax offices.
 - Pay in another currency cannot be calculated when it counts for tax or contributions (the person is stopped, never guessed).
 - The program limits wrong passwords per account, not per network address; the web server in front must do that.
-- For a customer with several companies: somebody who sees all companies in one role and may act for one company in another role can still act on records of the other companies, for example check their pay run (R-2296). Approvals are closed already (R-2288); the rest follows as S1.84c. With one company, or the same roles for every company, this does not happen.
 - At 50,000 people some screens are slower than two seconds, and a large payroll slows a neighbour customer on the same machine.
 - The phone app checks the server's certificate as Android does, against the authorities Android trusts. It cannot be tied to one certificate ("pinning"); the product owner accepted this for Release 1 (R-2313).
 - **Old parts inside the phone app** (R-1804): four ready-made pieces the app is built with (`commons-io`, `gson`, `guava`, and the OpenSSL inside the encrypted store on the phone) are versions with published security warnings. Newer versions of the first three are in #420. For the fourth there is no newer version to take yet; its warnings are about functions the store does not use.
@@ -41,7 +40,7 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-26
-**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); the monthly tie-out report (#424); rights that count only in the company they were given for (S1.84c); the security review and test brief (#420); the load test on the final code.
+**The salary pages (S1.86, #426)**; the screens of early salary release (the server part is in); the remaining administration screens: keys, licence file, scheduled reports, full data export (#432), file exchange; recording a trail on the phone (#419); the monthly tie-out report (#424); the security review and test brief (#420); the load test on the final code.
 
 ## Changes to what the shipped roles see (S1.84a)
 Files attached to a record now follow the same field rules as the record. Four roles that hide or mask personal details no longer open such files, and a few copies of the same details are closed too.
@@ -66,6 +65,14 @@ A role given for one company reads only that company's versions, lines, approval
 **Approvals:** a right to approve held for one company approves nothing in another. Give approvers their role for every company they decide for.
 **Papers:** receipts, medical and leave papers and proofs of corrections always count as sensitive, also those uploaded before; each opening is in the access log. To let auditors see receipts, add to their role the field rule `hrm.expense_claims` `class:personal` "read only".
 **Pay:** a line manager no longer opens the total rewards statement of a team member, and a payroll right for one company shows no pay of another.
+
+## Rights and companies (S1.84c)
+A right counts for the companies and people its role was given for, in every action and on every page. With one company, or the same roles for every company, nothing changes. Otherwise look at these before the upgrade:
+- Who works for several companies needs the role in each of them, or for all companies. This now holds for company assets, resources and bookings, the helpdesk, the knowledge base and the set-up checklist too: with a role for one company they show that company only. One's own assets, bookings and tickets, and articles for everybody, stay as they were.
+- Who holds different roles in different companies uses each role where it was given, also when another role shows them more: payroll, payments, loans, settlements, letters, recruitment, planning and employee records.
+- A candidate who applied to several companies is erased by somebody who holds the right in all of them.
+- "Team" pages show the people of the role that gives the team right.
+- Reports and dashboards show the rows a person may read, as before.
 
 ## For operators
 - **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.
