@@ -378,6 +378,27 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S1100_R_3161_FR_ADM_DAT_09_what_was_done_to_the_requesters_own_loan_is_not_in_their_copy()
+    {
+        await GiveAsync("hr_admin", "payroll_manager");
+        const string Std = "id, company_id, created_at, created_by, updated_at, updated_by";
+        foreach (var (user, marker) in new[] { (_rig.Admin, "MARK-OWN-LOAN"), (Guid.NewGuid(), "MARK-OTHER-LOAN") })
+        {
+            var (employment, loan) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+            await SeedAsync($"insert into hrm.employments ({Std}, person_id, employee_no, employee_type, joining_date, service_start_date, status, user_ref) values ($1, $2, now(), $3, now(), $3, gen_random_uuid(), $4, 'permanent', '2026-01-01', '2026-01-01', 'active', $5)",
+                employment, _rig.Docs.Company, BaselineSeed.SystemUserId, "L" + Guid.NewGuid().ToString("N")[..8], user);
+            await SeedAsync($"insert into hrm.loans ({Std}, loan_no, employment_id, loan_type_id, principal, currency_code, installments, start_period_id, status) values ($1, $2, now(), $3, now(), $3, $4, $5, gen_random_uuid(), 100, 'PKR', 1, gen_random_uuid(), 'active')",
+                loan, _rig.Docs.Company, BaselineSeed.SystemUserId, "LN" + Guid.NewGuid().ToString("N")[..8], employment);
+            await SeedAsync("insert into hrm.loan_adjustments (id, company_id, loan_id, installment_id, action, reason, created_at, created_by) values (gen_random_uuid(), $1, $2, gen_random_uuid(), 'hold', $3, now(), $4)",
+                _rig.Docs.Company, loan, marker, BaselineSeed.SystemUserId);
+        }
+
+        var all = (await ExportAsync()).All;
+        Assert.Contains("MARK-OTHER-LOAN", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-OWN-LOAN", all, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FR_ADM_DAT_09_custom_records_restricted_to_roles_or_deleted_are_not_in_the_export()
     {
         const string Std = "id, created_at, created_by, updated_at, updated_by";

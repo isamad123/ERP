@@ -34,12 +34,17 @@ export default function CandidateDialog({ id, onClose }: { id: string; onClose: 
   // Each reading is written to the access log: read once, and forgotten when the page is closed.
   const row = useQuery({ queryKey: ['hrm', 'recruitment', 'candidate', id], queryFn: ({ signal }) => recruitmentApi.candidate(id, signal), gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   const c = row.data;
+  // A 4xx is a refusal also without a text of its own (R-3145), told in words that fit reading.
+  const told = (e: unknown) => {
+    if (!(e instanceof ApiProblem)) return t('rec.err.other');
+    return server(e.key) ?? (e.status === 0 ? t('error.network') : e.status < 500 ? t('rec.cand.refused', { code: e.key }) : t('rec.err.other'));
+  };
   const at = (value: string | null) => (value ? formatDateTime(value, lang, timeZone, numbers) : null);
   const lines = consentLines(c?.consents ?? []);
   return (
     <Dialog title={t('rec.cand.dialog')} isOpen onOpenChange={(open) => { if (!open) onClose(); }} drawer>
       {row.isPending && <Skeleton />}
-      {row.isError && !c && <ErrorPanel message={row.error instanceof ApiProblem ? server(row.error.key) ?? t(row.error.status === 0 ? 'error.network' : 'rec.err.other') : t('rec.err.other')}
+      {row.isError && !c && <ErrorPanel message={told(row.error)}
         reference={row.error instanceof ApiProblem ? row.error.reference : null} action={<Button onPress={() => { void row.refetch(); }}>{t('common.retry')}</Button>} />}
       {c && (
         <>

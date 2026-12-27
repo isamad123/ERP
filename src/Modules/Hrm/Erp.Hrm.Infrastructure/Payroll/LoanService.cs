@@ -9,6 +9,7 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
@@ -520,12 +521,13 @@ internal sealed class LoanService(
 
     /// <summary>
     /// What the rows of <c>/api/hrm/loan-adjustments</c> name by id (S1.100, R-3144): the employee number of who held, released or moved an installment, and the days of the pay periods. Only for
-    /// whoever may read those rows for this loan's company; everybody else, the borrower included, gets no word of them.
+    /// whoever may read those rows for this loan's company; everybody else gets no word of them, and the borrower never, whatever their roles (R-3161).
     /// </summary>
     private async Task<object?> AdjustmentNamesAsync(Loan loan, CancellationToken ct)
     {
         if (!await permissions.HasPermissionAsync(AdjustmentsRead, ct).ConfigureAwait(false)
-            || !await scope.AllowsAsync(new LoanAdjustment { CompanyId = loan.CompanyId, LoanId = loan.Id }, LoanAdjustmentAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            || !await scope.AllowsAsync(new LoanAdjustment { CompanyId = loan.CompanyId, LoanId = loan.Id }, LoanAdjustmentAccess.Scope, "read", Source, ct).ConfigureAwait(false)
+            || await OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == loan.EmploymentId, ct).ConfigureAwait(false))
         {
             return null;
         }

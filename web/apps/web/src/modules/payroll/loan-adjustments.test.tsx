@@ -47,4 +47,14 @@ describe('FR-HRM-LON-04 what was done to an installment', () => {
     await userEvent.click(again);
     expect(await screen.findByText('Dispute with the employee')).toBeTruthy();
   });
+
+  it('R-3167 R-3168 names a refusal without a text, and says when a reason is not shown to this person', async () => {
+    serve(() => problem('errors.hrm.loan.brand_new_rule', 403));
+    show(<LoanAdjustments d={LOAN} />, shell([]));
+    expect(await screen.findByText(/The server refused this \(errors\.hrm\.loan\.brand_new_rule\)/)).toBeTruthy();
+    cleanup();
+    serve(() => json({ items: [{ ...HELD, reason: undefined }], next: null }));
+    show(<LoanAdjustments d={LOAN} />, shell([]));
+    expect(await screen.findByText('Not shown to you')).toBeTruthy();
+  });
 });

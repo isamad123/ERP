@@ -493,4 +493,63 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         var renamed = await PutAsync(o.Planner, new { name = "Second week", periodStart = "2026-05-11", periodEnd = "2026-05-17", rowVersion = version });
         Assert.True(renamed.Status == HttpStatusCode.OK, renamed.Body);
     }
+
+    [Fact]
+    public async Task S1100_R_3166_FR_HRM_ATT_07_dates_changed_while_a_day_is_added_wait_for_each_other_and_leave_no_day_outside()
+    {
+        var o = await OrgAsync();
+        var shift = await ShiftAsync(o);
+        for (var round = 0; round < 3; round++)
+        {
+            var roster = await RosterAsync(o, "2026-06-01", "2026-06-07", o.Place.OrgUnit, "Race " + round);
+            var person = await HireAsync(o);
+            Task<Identity.Answer> shorter, added;
+            await using (var c = await _h.OwnerAsync(ct: Ct))
+            await using (var held = await c.BeginTransactionAsync(Ct))
+            {
+                await using (var take = new Npgsql.NpgsqlCommand("select 1 from hrm.rosters where id = $1 for update", c, held) { Parameters = { new() { Value = roster.Id } } })
+                {
+                    await take.ExecuteNonQueryAsync(Ct);
+                }
+
+                shorter = _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}", new { periodEnd = "2026-06-04", rowVersion = roster.Version }, Ct);
+                added = _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", new { changes = new[] { new { employmentId = person, workDate = "2026-06-06", dayType = "working", shiftId = shift.Id } } }, Ct);
+                for (var i = 0; i < 400 && await CountAsync("select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%hrm.rosters%for update%'") < 2; i++)
+                {
+                    await Task.Delay(25, Ct);
+                }
+
+                Assert.False(shorter.IsCompleted || added.IsCompleted); // both wait for the row of the roster
+                await held.RollbackAsync(Ct);
+            }
+
+            var done = await Task.WhenAll(shorter, added);
+            Assert.Single(done, a => a.Status == HttpStatusCode.OK); // whoever came second was told why not
+            Assert.Equal(0L, await CountAsync("select count(*) from hrm.roster_lines l join hrm.rosters r on r.id = l.roster_id where r.id = $1 and (l.work_date < r.period_start or l.work_date > r.period_end)", roster.Id));
+        }
+    }
+
+    [Fact]
+    public async Task S1100_R_3166_FR_HRM_ATT_07_a_day_outside_the_roster_stops_publishing_and_can_be_taken_away()
+    {
+        var o = await OrgAsync();
+        var shift = await ShiftAsync(o);
+        var person = await HireAsync(o);
+        var roster = await RosterAsync(o, "2026-06-01", "2026-06-07", o.Place.OrgUnit, "June");
+        await ChangeAsync(o, roster.Id, (person, "2026-06-02", "working", shift.Id, null), (person, "2026-06-06", "working", shift.Id, null));
+        await _h.ExecAsync("update hrm.rosters set period_end = '2026-06-04' where id = $1", Ct, roster.Id); // as a race left it before the lock
+
+        Assert.Equal(["outside_period"], Codes(await ChecksAsync(o, roster.Id)));
+        var version = await _h.ScalarAsync<long>("select row_version from hrm.rosters where id = $1", Ct, roster.Id);
+        var refused = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = version }, Ct);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.roster.checks_failed"), (refused.Status, refused.Json.GetProperty("title").GetString()));
+
+        // Nothing but taking it away is possible there.
+        var changed = await _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", new { changes = new[] { new { employmentId = person, workDate = "2026-06-06", dayType = "weekly_off" } } }, Ct);
+        Assert.Contains("errors.hrm.roster.outside_period", changed.Body, StringComparison.Ordinal);
+        var away = await _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", new { changes = new[] { new { employmentId = person, workDate = "2026-06-06", remove = true } } }, Ct);
+        Assert.True(away.Status == HttpStatusCode.OK, away.Body);
+        Assert.Empty(Codes(await ChecksAsync(o, roster.Id)));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = version }, Ct)).Status);
+    }
 }

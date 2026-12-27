@@ -25,6 +25,7 @@ export const rosterApi = {
   assign: (id: string, body: RosterAssign) => requestJson<{ people: number; created: number; kept: number }>('POST', `/api/hrm/rosters/${id}/assign`, { body }),
   copyForward: (id: string, body: { name?: string; periodStart?: string }) => requestJson<{ id: string }>('POST', `/api/hrm/rosters/${id}/copy-forward`, { body }),
   changeDays: (id: string, body: { changes: DayChange[]; reason?: string }) => requestJson<{ changed: number }>('PUT', `/api/hrm/rosters/${id}/days`, { body }),
+  removeDay: (id: string, employmentId: string, workDate: string) => requestJson<unknown>('PUT', `/api/hrm/rosters/${id}/days`, { body: { changes: [{ employmentId, workDate, remove: true }] } }),
   checks: (id: string, signal?: AbortSignal) => requestJson<RosterChecks>('GET', `/api/hrm/rosters/${id}/checks`, { signal }),
   publish: (id: string, rowVersion: number) => requestJson<{ status: string; people: number }>('POST', `/api/hrm/rosters/${id}/publish`, { body: { rowVersion } }),
 };

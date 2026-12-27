@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, NumberField, SelectField, TextAreaField, useToast } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, CANCELLED } from '../../api/client';
 import { loansApi, type LoanDetail, type LoanInstallmentView } from '../../api/loans';
 import { payApi } from '../../api/pay';
 import './loans-messages';
@@ -62,37 +62,78 @@ export function ChangeRequestDialog({ d, onClose }: { d: LoanDetail; onClose: ()
 
 export type AdjustAction = 'hold' | 'release' | 'move';
 
-/** HR holds, releases or moves one installment, always with a reason. */
+/** No answer, or one that does not say what happened. A 4xx is always a refusal: nothing was changed. */
+const isLost = (e: unknown, known: boolean) => !(e instanceof ApiProblem) || (e.key !== CANCELLED && (e.status === 0 || (e.status >= 500 && !(e.status === 503 && known))));
+
+/** HR holds, releases or moves one installment, always with a reason. After an answer that never came the loan is read again before anything can be sent a second time (R-2810, R-3169). */
 export function AdjustDialog({ d, installment, action, onClose }: { d: LoanDetail; installment: LoanInstallmentView; action: AdjustAction; onClose: () => void }) {
-  const { t } = useText();
+  const { t, server } = useText();
   const { numbers, locale, timeZone } = useLocaleSettings();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const refusal = useRefusal();
+  const [before] = useState(installment); // the page behind may read the loan anew meanwhile
+  const [busy, setBusy] = useState(false);
+  const [doubt, setDoubt] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
   const [reason, setReason] = useState('');
   const [periodId, setPeriodId] = useState<string | null>(null);
   const lang = locale === 'ur' ? 'ur' : 'en';
   const periods = useQuery({ queryKey: ['hrm', 'pay', 'calendar', 'loan-move'], queryFn: () => payApi.calendar(null, null), enabled: action === 'move' });
-  const own = periods.data?.items.find((p) => p.id === installment.payPeriodId);
+  const own = periods.data?.items.find((p) => p.id === before.payPeriodId);
   const options = (periods.data?.items ?? [])
     .filter((p) => own !== undefined && p.payGroupId === own.payGroupId && p.id !== own.id && (p.status === 'future' || p.status === 'open'))
     .map((p) => ({ id: p.id, label: `${formatDate(`${p.startDate}T12:00:00Z`, lang, timeZone, numbers)} – ${formatDate(`${p.endDate}T12:00:00Z`, lang, timeZone, numbers)}` }));
-  const send = useMutation({
-    mutationFn: () => loansApi.adjust(d.id, installment.id, { action, reason: reason.trim(), ...(action === 'move' && periodId ? { payPeriodId: periodId } : {}) }),
-    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['hrm', 'loans'] }); toast.success(t(`loan.adjust.done.${action}` as MessageKey)); onClose(); },
-  });
-  const field = useFieldError(send.error);
+  const done = () => { toast.success(t(`loan.adjust.done.${action}` as MessageKey)); onClose(); };
+
+  /** Was it done? Only a reading of the loan says so; the page behind shows what was read. */
+  const settle = async () => {
+    try {
+      const now = await loansApi.detail(d.id);
+      queryClient.setQueryData(['hrm', 'loans', d.id], now);
+      void queryClient.invalidateQueries({ queryKey: ['hrm', 'loans', d.id, 'adjustments'] });
+      const it = now.schedule.find((s) => s.id === before.id);
+      setDoubt(false);
+      if (action === 'move' ? it?.payPeriodId === periodId : it?.status === (action === 'hold' ? 'held' : 'scheduled')) { done(); return; }
+      setSaid(t(it?.status === before.status && it.payPeriodId === before.payPeriodId ? 'loan.adjust.notDone' : 'loan.adjust.other'));
+    } catch {
+      setDoubt(true);
+      setSaid(t('loan.adjust.unknown'));
+    }
+  };
+
+  const send = async () => {
+    setBusy(true);
+    setSaid(null);
+    setFailed(null);
+    if (doubt) await settle();
+    else {
+      try {
+        await loansApi.adjust(d.id, before.id, { action, reason: reason.trim(), ...(action === 'move' && periodId ? { payPeriodId: periodId } : {}) });
+        void queryClient.invalidateQueries({ queryKey: ['hrm', 'loans'] });
+        done();
+        return;
+      } catch (e) {
+        const problem = e instanceof ApiProblem ? e : null;
+        const own = problem ? server(problem.key) : null;
+        if (isLost(e, !!own)) await settle();
+        else if (problem) { setFailed(problem); setSaid(own ?? (problem.key === CANCELLED ? t(CANCELLED) : t('loan.error.refused', { code: problem.key }))); }
+      }
+    }
+    setBusy(false);
+  };
+  const field = useFieldError(failed);
   return (
-    <Dialog title={t(`loan.adjust.title.${action}` as MessageKey, { seq: String(installment.seq) })} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+    <Dialog title={t(`loan.adjust.title.${action}` as MessageKey, { seq: String(before.seq) })} isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }}
       actions={(close) => <>
-        <Button variant="quiet" onPress={close}>{t('loan.dialog.close')}</Button>
-        <Button variant="primary" isPending={send.isPending} isDisabled={reason.trim() === '' || (action === 'move' && periodId === null)} onPress={() => send.mutate()}>{t(`loan.adjust.confirm.${action}` as MessageKey)}</Button>
+        <Button variant="quiet" isDisabled={busy} onPress={close}>{t('loan.dialog.close')}</Button>
+        <Button variant="primary" isPending={busy} isDisabled={reason.trim() === '' || (action === 'move' && periodId === null)} onPress={() => { void send(); }}>{t(doubt ? 'loan.adjust.read' : `loan.adjust.confirm.${action}` as MessageKey)}</Button>
       </>}>
       <p className="erp-muted">{t(`loan.adjust.help.${action}` as MessageKey)}</p>
-      {action === 'move' && <SelectField label={t('loan.adjust.period')} isRequired options={options} value={periodId} onChange={setPeriodId} error={field('payPeriodId')}
+      {action === 'move' && <SelectField label={t('loan.adjust.period')} isRequired isDisabled={busy || doubt} options={options} value={periodId} onChange={setPeriodId} error={field('payPeriodId')}
         {...(periods.isSuccess && options.length === 0 ? { help: t('loan.adjust.period.none') } : {})} />}
-      <TextAreaField label={t('loan.adjust.reason')} isRequired maxLength={500} value={reason} onChange={setReason} error={field('reason')} />
-      {send.isError && <Banner tone="danger">{refusal(send.error)}</Banner>}
+      <TextAreaField label={t('loan.adjust.reason')} isRequired isDisabled={busy || doubt} maxLength={500} value={reason} onChange={setReason} error={field('reason')} />
+      {said && <Banner tone="danger">{said}</Banner>}
     </Dialog>
   );
 }

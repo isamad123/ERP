@@ -118,9 +118,30 @@ internal sealed partial class RosterService(
         return await SaveAsync(row, created: true, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<PeopleResult> UpdateAsync(Guid rosterId, RosterRequest request, CancellationToken cancellationToken)
+    public Task<PeopleResult> UpdateAsync(Guid rosterId, RosterRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return LockedAsync(rosterId, () => UpdateLockedAsync(rosterId, request, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// One change of a roster at a time (S1.100, R-3166): its row is locked before it is read, so days are looked for, dates compared and the status asked with nobody adding, moving or publishing in between.
+    /// </summary>
+    private async Task<PeopleResult> LockedAsync(Guid rosterId, Func<Task<PeopleResult>> change, CancellationToken ct)
+    {
+        await using var tx = await HrmTransactions.BeginAsync(db, ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.rosters where id = {rosterId} for update", ct).ConfigureAwait(false);
+        var result = await change().ConfigureAwait(false);
+        if (result.Outcome == PeopleOutcome.Done)
+        {
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
+
+        return result; // anything else is undone with the transaction
+    }
+
+    private async Task<PeopleResult> UpdateLockedAsync(Guid rosterId, RosterRequest request, CancellationToken cancellationToken)
+    {
         if (!await permissions.HasPermissionAsync(ShiftPermissions.RostersUpdate, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();

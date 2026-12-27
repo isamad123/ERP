@@ -37,6 +37,7 @@
   "me.field.postalCode": "Postal code",
   "me.identifiers.help": "Only the last digits are shown here. HR can show the full number when it is needed, and every view is recorded.",
   "me.bank.title": "Accounts your pay goes to",
+  "me.bank.refused": "The server refused this ({code}).",
   "me.bank.empty": "No account is recorded for you today.",
   "me.bank.mode.bank_transfer": "Bank transfer",
   "me.bank.mode.cheque": "Cheque",

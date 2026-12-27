@@ -53,6 +53,7 @@
   "errors.hrm.shift_pattern.period_too_long": "Ask for at most one year at a time.",
   "hrm.roster.check.double_assignment": "Two shifts on the same day",
   "hrm.roster.check.outside_employment": "A day outside the employee's employment dates",
+  "hrm.roster.check.outside_period": "A day outside the dates of the roster",
   "hrm.roster.check.rest_day_work": "Working on a weekly off day without a reason",
   "hrm.roster.check.short_rest": "Less rest between shifts than the policy asks for",
   "hrm.shift.effective.reason.holiday": "A holiday in the employee's calendar ({kind})",

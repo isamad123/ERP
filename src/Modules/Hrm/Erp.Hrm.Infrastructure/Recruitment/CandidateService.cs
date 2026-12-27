@@ -102,8 +102,11 @@ internal sealed class CandidateService(
         var postingIds = applications.Select(a => a.PostingId).ToList();
         var titles = await db.Set<JobPosting>().AsNoTracking().Where(p => postingIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, cancellationToken).ConfigureAwait(false);
         // Rows merged with this one count as the same person (R-936): their consents and withdrawals are told too, as the candidate's own copy does (S1.100, R-3143).
+        // A consent given with an application follows that application's scope; a withdrawal is always told, because it ends every earlier consent of its kind (R-3160).
         var group = await retention.GroupAsync(id, cancellationToken).ConfigureAwait(false);
-        var consents = await db.Set<CandidateConsent>().AsNoTracking().Where(c => group.Contains(c.CandidateId)).OrderBy(c => c.GivenAt).ThenBy(c => c.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var seen = applications.Select(a => (Guid?)a.Id).ToList();
+        var consents = await db.Set<CandidateConsent>().AsNoTracking()
+            .Where(c => group.Contains(c.CandidateId) && (c.ApplicationId == null || c.Action == RecruitmentCodes.WithdrawnAction || seen.Contains(c.ApplicationId))).OrderBy(c => c.GivenAt).ThenBy(c => c.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         shaped["applicationsInView"] = new JsonArray([.. applications.Select(a => (JsonNode)new JsonObject
         {
             ["id"] = a.Id, ["postingId"] = a.PostingId, ["postingTitle"] = titles.GetValueOrDefault(a.PostingId), ["status"] = a.Status, ["submittedAt"] = a.SubmittedAt, ["reviewNeeded"] = a.ReviewNeeded && a.ReviewedAt == null,

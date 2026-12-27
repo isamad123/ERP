@@ -50,4 +50,11 @@ describe('FR-HRM-REC-12 BR-12 the consents of a candidate', () => {
     show(<CandidateDialog id="c1" onClose={() => undefined} />, shell(['hrm.candidates.read']));
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
   });
+
+  it('R-3167 a refusal without a text of its own is told in words that fit reading', async () => {
+    serve(() => problem('errors.hrm.candidate.brand_new_rule', 403));
+    show(<CandidateDialog id="c1" onClose={() => undefined} />, shell(['hrm.candidates.read']));
+    expect(await screen.findByText('The server refused to show this candidate (errors.hrm.candidate.brand_new_rule).')).toBeTruthy();
+    expect(screen.queryByText(/change was refused/)).toBeNull();
+  });
 });

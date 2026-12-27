@@ -250,4 +250,99 @@ public sealed class ChecksAndToolsTests(TenancyFixture fx) : IAsyncLifetime
 
         return stream.ToArray();
     }
+
+    private static Task ConsentAsync(Npgsql.NpgsqlConnection c, Guid candidate, string kind, string action, Guid? application, int seconds, string note = "") =>
+        CareersSupport.ExecAsync(c, """
+            insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, application_id, given_at, channel, note, created_at, created_by)
+            values (gen_random_uuid(), $1, $2, $3, 'v1', $4, $7, 'recruiter', nullif($5, ''), now(), $6)
+            """, Ct, candidate, kind, action, (object?)application ?? DBNull.Value, note, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId, new DateTimeOffset(2026, 1, 1, 0, 0, seconds, TimeSpan.Zero));
+
+    private async Task<Guid> OfCompanyAsync(Guid company, string role)
+    {
+        var user = await _h.UserAsync(Ct);
+        await _h.AssignAsync(user, await _h.RoleIdAsync(role, Ct), company, _h.Today.AddDays(-1), null, Ct);
+        return user;
+    }
+
+    [Fact]
+    public async Task S1100_R_3160_BR_12_FR_HRM_REC_12_a_consent_given_with_an_application_is_told_where_that_application_may_be_read()
+    {
+        var (here, there) = (await PartBRig.CreateAsync(_h), await PartBRig.CreateAsync(_h));
+        var (first, candidate, _) = await here.ApplyAsync();
+        var (second, _, _) = await there.ApplyAsync(candidate: candidate);
+        await using var c = await _h.OwnerAsync(ct: Ct);
+        await ConsentAsync(c, candidate, "process_application", "given", first, 1);
+        await ConsentAsync(c, candidate, "process_application", "given", second, 2);
+        await ConsentAsync(c, candidate, "talent_pool", "given", null, 3);
+        await ConsentAsync(c, candidate, "reference_check", "given", second, 4, "THE-NOTE-OF-THE-OTHER");
+
+        async Task<string[]> ToldAsync(Guid user)
+        {
+            var page = await _h.GetAsync(user, $"{R}/candidates/{candidate}", Ct);
+            Assert.True(page.Status == HttpStatusCode.OK, page.Body);
+            return [.. page.Json.GetProperty("consents").EnumerateArray().Select(x => x.GetProperty("kind").GetString() + " " + x.GetProperty("action").GetString() + " " + x.GetProperty("givenAt").GetDateTimeOffset().Second)];
+        }
+
+        var one = await OfCompanyAsync(here.Company, "hr_admin");
+        Assert.Equal(["process_application given 1", "talent_pool given 3"], await ToldAsync(one));
+        Assert.Equal(["process_application given 2", "talent_pool given 3", "reference_check given 4"], await ToldAsync(await OfCompanyAsync(there.Company, "hr_admin")));
+        Assert.Equal(4, (await ToldAsync(here.Admin)).Length);
+
+        // The decision about reference checks is the person's and counts; what the other company noted about it is not told.
+        var checks = await _h.GetAsync(one, $"{R}/applications/{first}/reference-checks", Ct);
+        Assert.True(checks.Status == HttpStatusCode.OK, checks.Body);
+        Assert.Equal("given", checks.Json.GetProperty("consent").GetProperty("action").GetString());
+        Assert.DoesNotContain("THE-NOTE-OF-THE-OTHER", checks.Body, StringComparison.Ordinal);
+        Assert.Contains("THE-NOTE-OF-THE-OTHER", (await _h.GetAsync(there.Admin, $"{R}/applications/{second}/reference-checks", Ct)).Body, StringComparison.Ordinal);
+
+        // A withdrawal ends every earlier consent of its kind, so it is told wherever it was recorded.
+        await ConsentAsync(c, candidate, "talent_pool", "withdrawn", second, 5);
+        Assert.Equal(["process_application given 1", "talent_pool given 3", "talent_pool withdrawn 5"], await ToldAsync(one));
+    }
+
+    [Fact]
+    public async Task S1100_R_3162_BR_12_FR_HRM_REC_09_the_latest_decision_of_all_rows_of_a_merged_person_counts_here_and_in_the_database()
+    {
+        var rig = await PartBRig.CreateAsync(_h);
+        var (application, kept, _) = await rig.ApplyAsync();
+        var (_, merged, _) = await rig.ApplyAsync();
+        var (_, stranger, _) = await rig.ApplyAsync();
+        await using var c = await _h.OwnerAsync(ct: Ct);
+        await _h.ExecAsync("update hrm.candidates set merged_into_id = $2 where id = $1", Ct, merged, kept);
+        var contact = new { name = "Mr Referee", relationship = "Former manager", email = "referee@example.test", phone = "+92 300 7654321" };
+        Task<Identity.Answer> AskAsync(object body) => _h.PostAsync(rig.Recruiter, $"{R}/applications/{application}/reference-checks", body, Ct);
+        async Task<string?> SqlAsync(Guid consentOf)
+        {
+            try
+            {
+                await AccessHarness.ExecAsync(c, """
+                    insert into hrm.reference_checks (id, application_id, candidate_id, kind, consent_id, status, requested_at, created_at, created_by, updated_at, updated_by, row_version)
+                    select gen_random_uuid(), $1, $2, 'reference', (select id from hrm.candidate_consents where candidate_id = $3 and kind = 'reference_check' and action = 'given' order by given_at desc limit 1), 'requested', now(), now(), $4, now(), $4, 1
+                    """, Ct, application, kept, consentOf, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+                return null;
+            }
+            catch (Npgsql.PostgresException e)
+            {
+                return e.ConstraintName;
+            }
+        }
+
+        // Given before the merge by the row that was merged: it is the person's.
+        await ConsentAsync(c, merged, "reference_check", "given", null, 1);
+        await ConsentAsync(c, stranger, "reference_check", "given", null, 9);
+        Assert.Equal("ck_reference_checks_rules", await SqlAsync(stranger)); // somebody else's never counts
+        var made = await AskAsync(new { kind = "reference", contact });
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        Assert.Null(await SqlAsync(merged));
+
+        // The kept row agreed later, and the merged one had withdrawn after that: the latest word is no.
+        await ConsentAsync(c, kept, "reference_check", "given", null, 2);
+        var named = await _h.ScalarAsync<Guid>("select id from hrm.candidate_consents where candidate_id = $1 and action = 'given'", Ct, kept);
+        await ConsentAsync(c, merged, "reference_check", "withdrawn", null, 3);
+        var refused = await AskAsync(new { kind = "background", contact });
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.check.consent_missing"), (refused.Status, refused.Json.GetProperty("title").GetString()));
+        Assert.Equal(HttpStatusCode.Conflict, (await AskAsync(new { kind = "background", contact, consentId = named })).Status); // naming the older consent does not help
+        Assert.Equal("ck_reference_checks_rules", await SqlAsync(kept));
+        Assert.Equal("withdrawn", (await _h.GetAsync(rig.Recruiter, $"{R}/applications/{application}/reference-checks", Ct)).Json.GetProperty("consent").GetProperty("action").GetString());
+    }
 }

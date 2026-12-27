@@ -110,4 +110,10 @@ describe('FR-HRM-SSP-01 FR-HRM-EMP-06 my own bank accounts', () => {
     render(ui(['hrm.persons.read']));
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
   });
+
+  it('R-3167 a refusal without a text of its own is told as one, with its key', async () => {
+    open(() => problem('errors.hrm.bank_account.brand_new_rule', 403));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show the full number' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The server refused this (errors.hrm.bank_account.brand_new_rule).');
+  });
 });

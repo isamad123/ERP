@@ -17,14 +17,16 @@ const LINE = { id: 'l1', companyId: COMPANY, rosterId: 'r1', employmentId: 'e1',
 let stored: Roster;
 let days: unknown[];
 let readable: boolean;
+let unitsFail = false;
+let found: unknown[] = [];
 function page(put: (body: Record<string, unknown>) => Response, permissions = ['hrm.rosters.read', 'hrm.rosters.update'], writable = true) {
   readable = true;
   serve((method, url, body) => {
     if (method === 'PUT') return put(body as Record<string, unknown>);
     if (/\/api\/hrm\/rosters\/r1$/.test(url)) { if (!readable) throw new TypeError('offline'); return json(stored); }
     if (url.includes('/roster-lines')) return json({ items: days, next: null });
-    if (url.includes('/org-units')) return json(UNITS);
-    if (url.includes('/checks')) return json({ messages: [] });
+    if (url.includes('/org-units')) return unitsFail ? problem('errors.data.unexpected', 500) : json(UNITS);
+    if (url.includes('/checks')) return json({ messages: found });
     return json({ items: [], next: null });
   });
   show(<Routes><Route path="/time/rosters/*" element={<RostersScreen />} /></Routes>, shell(permissions, writable), '/time/rosters/r1');
@@ -43,7 +45,7 @@ async function name(dialog: HTMLElement, text: string) {
 }
 const press = (dialog: HTMLElement, label = 'Save') => userEvent.click(within(dialog).getByRole('button', { name: label }));
 
-afterEach(() => { cleanup(); setWriteConfirmation(null); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); unitsFail = false; found = []; setWriteConfirmation(null); vi.unstubAllGlobals(); });
 
 describe('FR-HRM-ATT-07 changing a draft roster', () => {
   it('sends only what changed with the version read, and closes', async () => {
@@ -115,7 +117,7 @@ describe('FR-HRM-ATT-07 what the server answers', () => {
     let dialog = await open(() => problem('errors.data.validation', 400, { orgUnitId: ['errors.hrm.roster.has_days'] }));
     await name(dialog, 'Kept');
     await press(dialog);
-    expect(await within(dialog).findByText(/this roster already has days/)).toBeTruthy();
+    expect((await within(dialog).findAllByText(/this roster already has days/)).length).toBeGreaterThan(0);
     expect((within(dialog).getByRole('textbox', { name: /Name/ }) as HTMLInputElement).value).toBe('Kept');
     cleanup();
     dialog = await open(() => problem('errors.hrm.roster.brand_new_rule', 400));
@@ -173,10 +175,11 @@ describe('FR-HRM-ATT-07 what the server answers', () => {
 
   it('published meanwhile: says so and saves no more', async () => {
     stored = ROSTER; days = [];
-    const dialog = await open(() => { stored = { ...ROSTER, status: 'published', rowVersion: 4 }; return problem('errors.hrm.roster.not_draft', 409); });
+    const dialog = await open(() => { stored = { ...ROSTER, status: 'published', rowVersion: 4 }; return problem('errors.data.concurrency_conflict', 409); }); // publishing raises the version, and the server looks at the version first (R-3163)
     await name(dialog, 'April');
     await press(dialog);
     expect(await within(dialog).findByText(/This roster is published/)).toBeTruthy();
+    expect(within(dialog).queryByText(/Someone else changed|Somebody else changed/)).toBeNull();
     expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -203,5 +206,69 @@ describe('FR-HRM-ATT-07 what the server answers', () => {
     answer(json({ rowVersion: 4 }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(puts()).toHaveLength(1);
+  });
+
+  it('R-3164 a lost answer counts as saved when what was sent is there, whatever a colleague changed since, and the page shows the new roster', async () => {
+    stored = ROSTER; days = [];
+    const dialog = await open((body) => { stored = { ...ROSTER, name: String(body.name), periodEnd: '2026-03-07', rowVersion: 5 }; return lost(); });
+    await name(dialog, 'April');
+    await press(dialog);
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('The roster is changed.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'April' })).toBeTruthy();
+    expect(puts()).toHaveLength(1);
+  });
+
+  it('R-3164 nothing left to send after a reading of its own: the page behind is read again and the person hears it is saved', async () => {
+    stored = ROSTER; days = [];
+    const dialog = await open(() => { stored = { ...ROSTER, name: 'Theirs', rowVersion: 4 }; return problem('errors.data.concurrency_conflict', 409); });
+    await name(dialog, 'April');
+    await press(dialog);
+    expect(await within(dialog).findByText(/Somebody else changed this roster meanwhile/)).toBeTruthy();
+    await name(dialog, 'Theirs');
+    await press(dialog);
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('The roster is changed.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Theirs' })).toBeTruthy();
+    expect(puts()).toHaveLength(1);
+  });
+
+  it('R-3165 days that arrive while it is open lock unit and dates, and the new name can still be saved', async () => {
+    stored = ROSTER; days = [];
+    const dialog = await open((body) => {
+      if (body.wholeCompany) { days = [LINE]; return problem('errors.data.validation', 400, { orgUnitId: ['errors.hrm.roster.has_days'] }); }
+      return json({ rowVersion: 4 });
+    });
+    await name(dialog, 'April');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Unit/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /The whole company/ }));
+    await press(dialog);
+    expect((await within(dialog).findAllByText(/this roster already has days/)).length).toBeGreaterThan(0);
+    const unit = within(dialog).getByRole('button', { name: /Unit/ }) as HTMLButtonElement;
+    expect(unit.disabled).toBe(true);
+    expect(unit.textContent).toContain('Operations');
+    await press(dialog);
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(puts()).toEqual([{ name: 'April', wholeCompany: true, rowVersion: 3 }, { name: 'April', rowVersion: 3 }]);
+  });
+
+  it('R-3168 says when the units could not be loaded, and loads them on a press', async () => {
+    stored = ROSTER; days = []; unitsFail = true;
+    const dialog = await open();
+    expect(await within(dialog).findByText(/the list is not complete/)).toBeTruthy();
+    unitsFail = false;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    await vi.waitFor(() => expect(within(dialog).queryByText(/the list is not complete/)).toBeNull());
+    expect(within(dialog).getByRole('button', { name: /Unit/ }).textContent).toContain('Operations');
+  });
+
+  it('R-3166 a day outside the roster is named and can be taken away', async () => {
+    stored = ROSTER; days = [LINE];
+    found = [{ code: 'outside_period', severity: 'error', employmentId: 'e1', date: '2026-03-12', detail: null }];
+    page(() => { found = []; return json({ removed: 1 }); });
+    expect(await screen.findByText(/A day outside the dates of the roster/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Take this day away' }));
+    await vi.waitFor(() => expect(screen.queryByText(/A day outside the dates of the roster/)).toBeNull());
+    expect(puts()).toEqual([{ changes: [{ employmentId: 'e1', workDate: '2026-03-12', remove: true }] }]);
   });
 });

@@ -174,7 +174,7 @@ function RosterGrid() {
             <h2 id="ros-checks" className="erp-h2">{t('ros.checks.title')}</h2>
             <Button variant="quiet" onPress={() => { void checks.refetch(); }}>{t('ros.action.checks')}</Button>
           </div>
-          <Checks result={checks.data} people={people.data ?? []} pending={checks.isPending} />
+          <Checks result={checks.data} people={people.data ?? []} pending={checks.isPending} remove={editable && r.status === 'draft' ? { id, refresh } : null} />
         </section>
       </div>
       {dialog === 'change' && <ChangeDialog roster={r} hasDays={(lines.data?.length ?? 0) > 0} refresh={refresh} onClose={() => setDialog(null)} />}
@@ -253,20 +253,26 @@ function Grid({ roster, lines, people, shifts, holidays, editable, onOpen }: {
   );
 }
 
-function Checks({ result, people, pending }: { result: { messages: { code: string; severity: string; employmentId: string | null; date: string | null; detail: string | null }[] } | undefined; people: { id: string; employeeNo: string }[]; pending: boolean }) {
+function Checks({ result, people, pending, remove }: { result: { messages: { code: string; severity: string; employmentId: string | null; date: string | null; detail: string | null }[] } | undefined; people: { id: string; employeeNo: string }[]; pending: boolean; remove: { id: string; refresh: () => Promise<void> } | null }) {
   const { t, server } = useText();
+  // A day outside the roster stands in no cell of the grid, so it is taken away here (R-3166).
+  const away = useMutation({ mutationFn: (m: { roster: string; employmentId: string; date: string }) => rosterApi.removeDay(m.roster, m.employmentId, m.date), onSettled: () => remove?.refresh() });
   if (pending) return <Skeleton />;
   const messages = result?.messages ?? [];
   if (messages.length === 0) return <p>{t('ros.checks.none')}</p>;
   const no = (id: string | null) => people.find((p) => p.id === id)?.employeeNo ?? '';
+  const outside = (m: { code: string; employmentId: string | null; date: string | null }) => (remove && m.code === 'outside_period' && m.employmentId && m.date ? { roster: remove.id, employmentId: m.employmentId, date: m.date } : null);
+  const takeAway = (day: ReturnType<typeof outside>) => day && <Button variant="quiet" isPending={away.isPending} onPress={() => away.mutate(day)}>{t('ros.check.remove')}</Button>;
   return (
     <ul className="erp-list">
       {messages.map((m, i) => (
         <li key={`${m.code}-${m.employmentId}-${m.date}-${i}`}>
           <span className={m.severity === 'error' ? 'erp-ros-check-error' : undefined}>{t(m.severity === 'error' ? 'ros.checks.error' : 'ros.checks.warning')}: </span>
           {t(`ros.check.${m.code}` as MessageKey)} <bdi>{no(m.employmentId)} {m.date ?? ''}</bdi>{m.detail ? <> <bdi>{server(m.detail) ?? m.detail}</bdi></> : null}
+          {takeAway(outside(m))}
         </li>
       ))}
+      {away.isError && <li><Banner tone="danger">{away.error instanceof ApiProblem ? server(away.error.key) ?? t('ros.change.refused', { code: away.error.key }) : t('ros.change.unknown')}</Banner></li>}
     </ul>
   );
 }

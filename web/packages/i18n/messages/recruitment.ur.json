@@ -198,6 +198,7 @@
   "rec.cand.reveal": "نمبر دکھائیں",
   "rec.cand.noId": "کوئی نمبر نہیں دیا گیا",
   "rec.cand.dialog": "امیدوار",
+  "rec.cand.refused": "سرور نے یہ امیدوار دکھانے کی اجازت نہیں دی ({code})۔",
   "rec.cand.openOne": "{name} کھولیں",
   "rec.cons.title": "رضامندیاں",
   "rec.cons.none": "کوئی رضامندی درج نہیں۔",

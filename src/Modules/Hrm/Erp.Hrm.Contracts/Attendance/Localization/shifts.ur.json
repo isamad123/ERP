@@ -53,6 +53,7 @@
   "errors.hrm.shift_pattern.period_too_long": "ایک وقت میں زیادہ سے زیادہ ایک سال مانگیں۔",
   "hrm.roster.check.double_assignment": "ایک ہی دن میں دو شفٹیں",
   "hrm.roster.check.outside_employment": "ملازم کی ملازمت کی تاریخوں سے باہر کا دن",
+  "hrm.roster.check.outside_period": "روسٹر کی تاریخوں سے باہر کا دن",
   "hrm.roster.check.rest_day_work": "ہفتہ وار تعطیل کے دن بغیر وجہ کے کام",
   "hrm.roster.check.short_rest": "شفٹوں کے درمیان پالیسی سے کم آرام",
   "hrm.shift.effective.reason.holiday": "ملازم کے کیلنڈر میں تعطیل ({kind})",

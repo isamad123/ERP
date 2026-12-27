@@ -198,6 +198,7 @@
   "rec.cand.reveal": "Show the number",
   "rec.cand.noId": "No number given",
   "rec.cand.dialog": "Candidate",
+  "rec.cand.refused": "The server refused to show this candidate ({code}).",
   "rec.cand.openOne": "Open {name}",
   "rec.cons.title": "Consents",
   "rec.cons.none": "No consent is recorded.",

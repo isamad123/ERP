@@ -27,7 +27,7 @@ export function LoanAdjustments({ d }: { d: LoanDetail }) {
       {list.isPending && <Skeleton lines={2} />}
       {list.isError && (
         <Banner tone="warning" action={<div><Button isPending={list.isFetching} onPress={() => { void list.refetch(); }}>{t('common.retry')}</Button></div>}>
-          {list.error instanceof ApiProblem && list.error.status !== 0 ? server(list.error.key) ?? t('loan.error.generic') : t('loan.error.network')}
+          {list.error instanceof ApiProblem && list.error.status !== 0 ? server(list.error.key) ?? (list.error.status < 500 ? t('loan.error.refused', { code: list.error.key }) : t('loan.error.generic')) : t('loan.error.network')}
         </Banner>
       )}
       {rows && (rows.length === 0 ? <p className="erp-muted" role="status">{t('loan.adjusted.none')}</p> : (
@@ -41,7 +41,7 @@ export function LoanAdjustments({ d }: { d: LoanDetail }) {
               <tr key={r.id}>
                 <td>{formatDateTime(r.createdAt, lang, timeZone, numbers)}</td><td>{seq(r.installmentId)}</td>
                 <td>{t(`loan.adjusted.${r.action}` as MessageKey, { from: period(r.fromPeriodId), to: period(r.toPeriodId) })}</td>
-                <td><bdi>{r.reason ?? ''}</bdi></td><td><bdi>{who(r.createdBy)}</bdi></td>
+                <td>{r.reason == null ? <span className="erp-muted">{t('loan.adjusted.hidden')}</span> : <bdi>{r.reason}</bdi>}</td><td><bdi>{who(r.createdBy)}</bdi></td>
               </tr>
             ))}</tbody>
           </table>

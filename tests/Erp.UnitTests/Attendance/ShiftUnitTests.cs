@@ -128,7 +128,7 @@ public sealed partial class ShiftUnitTests
     };
 
     private static IReadOnlyList<RosterCheckMessage> Run(IReadOnlyCollection<RosterDay> days, IReadOnlyCollection<OtherRosterDay>? others = null, int? minimumRest = null, EmploymentSpan? span = null, Func<Guid, DateOnly, bool>? rest = null) =>
-        RosterChecks.Run(days, others ?? [], Shifts, (_, _) => minimumRest,
+        RosterChecks.Run(new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31), days, others ?? [], Shifts, (_, _) => minimumRest,
             new Dictionary<Guid, EmploymentSpan> { [Ali] = span ?? new EmploymentSpan(new DateOnly(2020, 1, 1), null) }, rest ?? ((_, _) => false));
 
     [Fact]
@@ -168,6 +168,13 @@ public sealed partial class ShiftUnitTests
     }
 
     [Fact]
+    public void S1100_R_3166_FR_HRM_ATT_07_a_day_outside_the_dates_of_the_roster_is_an_error_whatever_kind_of_day_it_is()
+    {
+        var found = Run([new RosterDay(Ali, new DateOnly(2026, 2, 28), "working", Day, null), new RosterDay(Ali, new DateOnly(2026, 3, 31), "working", Day, null), new RosterDay(Ali, new DateOnly(2026, 4, 1), "weekly_off", null, null)]);
+        Assert.Equal([(RosterChecks.OutsidePeriod, RosterChecks.Error, new DateOnly(2026, 2, 28)), (RosterChecks.OutsidePeriod, RosterChecks.Error, new DateOnly(2026, 4, 1))], found.Select(m => (m.Code, m.Severity, m.Date)));
+    }
+
+    [Fact]
     public void FR_HRM_ATT_06_the_shift_and_roster_permissions_and_every_text_exist_in_both_languages()
     {
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/permissions.json")));
@@ -186,7 +193,7 @@ public sealed partial class ShiftUnitTests
         var used = sources.SelectMany(f => ShiftKey().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
         Assert.NotEmpty(used);
         Assert.All(used, k => Assert.True(en.ContainsKey(k), k));
-        Assert.All(new[] { RosterChecks.DoubleAssignment, RosterChecks.ShortRest, RosterChecks.OutsideEmployment, RosterChecks.RestDayWork }, c => Assert.True(en.ContainsKey("hrm.roster.check." + c), c));
+        Assert.All(new[] { RosterChecks.DoubleAssignment, RosterChecks.ShortRest, RosterChecks.OutsideEmployment, RosterChecks.OutsidePeriod, RosterChecks.RestDayWork }, c => Assert.True(en.ContainsKey("hrm.roster.check." + c), c));
     }
 
     [GeneratedRegex("\"(errors\\.hrm\\.(?:shift|shift_pattern|roster)\\.[a-z_]+)\"")]
