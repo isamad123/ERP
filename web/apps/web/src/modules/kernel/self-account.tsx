@@ -78,7 +78,7 @@ function Password() {
     }
   };
   return (
-    <section className="erp-card erp-stack" aria-labelledby="self-password">
+    <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-password">
       <h2 id="self-password">{t('self.pw.title')}</h2>
       <p className="erp-muted">{t('self.pw.help')}</p>
       {failed && <Banner tone="danger">{failed}</Banner>}
@@ -122,7 +122,7 @@ function Places() {
   return (
     <div className="erp-stack">
       {error && <Banner tone="danger">{error}</Banner>}
-      <section className="erp-card erp-stack" aria-labelledby="self-sessions">
+      <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-sessions">
         <h2 id="self-sessions">{t('self.places.sessions')}</h2>
         <p className="erp-muted">{t('self.places.sessions.help')}</p>
         <Loaded query={sessions}>
@@ -143,7 +143,7 @@ function Places() {
           )}
         </Loaded>
       </section>
-      <section className="erp-card erp-stack" aria-labelledby="self-browsers">
+      <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-browsers">
         <h2 id="self-browsers">{t('self.places.browsers')}</h2>
         <p className="erp-muted">{t('self.places.browsers.help')}</p>
         <Loaded query={browsers}>
@@ -185,7 +185,7 @@ function SignIns() {
   });
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
   return (
-    <section className="erp-card erp-stack" aria-labelledby="self-sign-ins">
+    <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-sign-ins">
       <h2 id="self-sign-ins">{t('self.acc.tab.signIns')}</h2>
       <p className="erp-muted">{t('self.signIns.help')}</p>
       <Loaded query={list}>

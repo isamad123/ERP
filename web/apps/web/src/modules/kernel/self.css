@@ -29,6 +29,10 @@
   overflow-wrap: anywhere;
 }
 
+.erp-self-card {
+  padding: var(--space-4);
+}
+
 .erp-self-form {
   max-inline-size: 28rem;
 }

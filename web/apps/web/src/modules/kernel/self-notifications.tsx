@@ -50,7 +50,7 @@ function Choices({ saved }: { saved: Preferences }) {
     }
   };
   return (
-    <section className="erp-card erp-stack" aria-labelledby="self-notifications">
+    <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-notifications">
       <h2 id="self-notifications">{t('self.acc.tab.notifications')}</h2>
       <p className="erp-muted">{t('self.ntf.help')}</p>
       {mail.map((p) => (

@@ -29,7 +29,7 @@ export default function SecondSteps() {
     void client.invalidateQueries({ queryKey: meKey });
   };
   return (
-    <section className="erp-card erp-stack" aria-labelledby="self-steps">
+    <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-steps">
       <h2 id="self-steps">{t('self.mfa.title')}</h2>
       <p className="erp-muted">{t('self.mfa.help')}</p>
       <Loaded query={steps}>

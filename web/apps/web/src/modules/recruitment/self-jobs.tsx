@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, RadioGroupField, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
-import { formatDateTime, formatInteger, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDate, formatDateTime, formatInteger, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { internalJobs, type JobAnswer, type JobDetail, type JobQuestion, type JobRow, type OwnApplication } from '../../api/self';
 import { nameOf } from '../../api/workflow';
@@ -63,13 +63,13 @@ function Overview() {
 
 function Facts({ job }: { job: JobRow }) {
   const { t } = useText();
-  const { locale } = useLocaleSettings();
+  const { locale, timeZone, numbers } = useLocaleSettings();
   const when = useWhen();
   const parts = [nameOf(job.department, locale), nameOf(job.location, locale), job.employmentType ?? ''].filter(Boolean).map((p) => isolate(p));
   return (
     <>
       {parts.length > 0 && <span className="erp-muted">{parts.join(' · ')}</span>}
-      <span className="erp-muted">{job.closesAt ? t('ij.closes', { date: when(job.closesAt) }) : job.publishedAt ? t('ij.published', { date: when(job.publishedAt) }) : ''}</span>
+      <span className="erp-muted">{job.closesAt ? t('ij.closes', { date: when(job.closesAt) }) : job.publishedAt ? t('ij.published', { date: formatDate(job.publishedAt, locale === 'ur' ? 'ur' : 'en', timeZone, numbers) }) : ''}</span>
     </>
   );
 }
@@ -150,6 +150,7 @@ function Apply({ job, notice }: { job: JobDetail; notice: string }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const settle = (id: string) => setErrors((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id))); // answered now: the message goes
   const given = (q: JobQuestion) => { const v = answers[q.id]; return typeof v === 'string' ? v.trim() : v; };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -181,12 +182,12 @@ function Apply({ job, notice }: { job: JobDetail; notice: string }) {
     }
   };
   return (
-    <section className="erp-card erp-stack" aria-labelledby="ij-apply">
+    <section className="erp-card erp-self-card erp-stack" aria-labelledby="ij-apply">
       <h2 id="ij-apply">{t('ij.apply')}</h2>
       <p className="erp-muted">{t('ij.apply.help')}</p>
       <form className="erp-stack" onSubmit={(e) => { void submit(e); }} noValidate>
-        {job.questions.map((q) => <Question key={q.id} q={q} value={answers[q.id]} error={errors[q.id] ?? null} onChange={(v) => setAnswers((s) => ({ ...s, [q.id]: v }))} />)}
-        <CheckboxField label={t('ij.consent', { version: isolate(notice) })} isSelected={consent} onChange={setConsent} />
+        {job.questions.map((q) => <Question key={q.id} q={q} value={answers[q.id]} error={errors[q.id] ?? null} onChange={(v) => { setAnswers((s) => ({ ...s, [q.id]: v })); settle(q.id); }} />)}
+        <CheckboxField label={t('ij.consent', { version: isolate(notice) })} isSelected={consent} onChange={(v) => { setConsent(v); settle('consent'); }} />
         {errors.consent && <p className="erp-field-error" role="alert">{errors.consent}</p>}
         {failed && <Banner tone="danger">{failed}</Banner>}
         <div><Button type="submit" variant="primary" isPending={pending}>{t('ij.send')}</Button></div>

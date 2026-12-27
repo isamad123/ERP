@@ -161,7 +161,7 @@ function Answer({ request, history, onAnswered }: { request: SentRequest; histor
     }
   };
   return (
-    <section className="erp-card erp-stack" aria-labelledby="self-questions">
+    <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-questions">
       <h2 id="self-questions">{t('self.sent.questions', { count })}</h2>
       {request.questions.map((q) => {
         const name = q.askedBy ? names.get(q.askedBy) : undefined;
@@ -172,7 +172,7 @@ function Answer({ request, history, onAnswered }: { request: SentRequest; histor
           </figure>
         );
       })}
-      <TextAreaField label={t('self.sent.answer')} help={t(count > 1 ? 'self.sent.answer.many' : 'self.sent.answer.one')} value={text} onChange={setText} isRequired error={error} maxLength={2000} isDisabled={!writable} />
+      <TextAreaField label={t('self.sent.answer')} help={t(count > 1 ? 'self.sent.answer.many' : 'self.sent.answer.one')} value={text} onChange={(v) => { setText(v); setError(null); }} isRequired error={error} maxLength={2000} isDisabled={!writable} />
       <div><Button variant="primary" isPending={pending} isDisabled={!writable} onPress={() => { void send(); }}>{t('self.sent.answer.send')}</Button></div>
     </section>
   );

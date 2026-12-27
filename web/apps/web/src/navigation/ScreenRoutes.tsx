@@ -14,6 +14,7 @@ export const MOVED: readonly (readonly [string, string])[] = [
   ['/hrm/rosters/:id', '/time/rosters/:id'],
   ['/pay/loans/:id?', '/payroll/loans/:id?'],
   ['/pay/runs/:id', '/payroll/runs/:id'],
+  ['/payroll/parallel/:id', '/payroll/parallel'],
   ['/comp/increments/:id', '/payroll/increments'],
   ['/people/learning/bonds', '/learning/compliance'],
   ['/recruitment/:list/:id', '/recruitment'],

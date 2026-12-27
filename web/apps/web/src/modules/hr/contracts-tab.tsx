@@ -40,6 +40,8 @@ export default function ContractsTab({ employmentId, companyId }: { employmentId
   if (list.isPending) return <Skeleton />;
   if (list.isError) return <ErrorPanel title={t('emp.error.load')} message={refusal(list.error)} />;
   const rows = list.data.items as ContractRow[];
+  const mayRenew = (c: ContractRow) => may && !!c.endDate && ['active', 'expired'].includes(c.status);
+  const renewable = rows.some(mayRenew);
   const terms = rows.some((c) => (pairsOf(c.terms)?.length ?? 0) > 0);
   return (
     <div className="erp-stack">
@@ -49,14 +51,14 @@ export default function ContractsTab({ employmentId, companyId }: { employmentId
           <table className="erp-table erp-emp-table" aria-label={t('emp.tab.contracts')}>
             <thead><tr>
               <th scope="col">{t('emp.field.contractNo')}</th><th scope="col">{t('emp.field.startDate')}</th><th scope="col">{t('emp.field.endDate')}</th>{terms && <th scope="col">{t('con.terms')}</th>}<th scope="col">{t('emp.col.status')}</th>
-              {may && <td />}
+              {renewable && <th scope="col"><span className="erp-visually-hidden">{t('con.renew')}</span></th>}
             </tr></thead>
             <tbody>{rows.map((c) => (
               <tr key={c.id}>
                 <th scope="row"><bdi>{c.contractNo}</bdi></th><td>{date(c.startDate)}</td><td>{c.endDate === null ? t('con.openEnd') : date(c.endDate)}</td>
                 {terms && <td>{(pairsOf(c.terms) ?? []).map(([name, text]) => <div key={name}><bdi>{name}</bdi>: <bdi>{text}</bdi></div>)}</td>}
                 <td>{t(`emp.contract.${c.status}` as MessageKey)}</td>
-                {may && <td>{c.endDate && ['active', 'expired'].includes(c.status) && <Button variant="quiet" aria-label={t('con.renewOne', { no: isolate(c.contractNo) })} isDisabled={!writable} onPress={() => setForm({ renews: c })}>{t('con.renew')}</Button>}</td>}
+                {renewable && <td>{mayRenew(c) && <Button variant="quiet" aria-label={t('con.renewOne', { no: isolate(c.contractNo) })} isDisabled={!writable} onPress={() => setForm({ renews: c })}>{t('con.renew')}</Button>}</td>}
               </tr>
             ))}</tbody>
           </table>
