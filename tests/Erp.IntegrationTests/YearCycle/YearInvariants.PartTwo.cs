@@ -8,7 +8,7 @@ internal sealed partial class YearInvariants
 
     private bool Asks(string id) => Asks(script, id);
 
-    private static readonly string[] JournalWords = [Offsets.AdvancePaid, Offsets.AdvanceUsed, Offsets.AdvanceReturned, Offsets.Card, Offsets.LoanOut, Offsets.LoanIn];
+    private static readonly string[] JournalWords = [Offsets.AdvancePaid, Offsets.AdvanceUsed, Offsets.AdvanceReturned, Offsets.Card, Offsets.LoanOut, Offsets.LoanIn, Offsets.FundOut, Offsets.FundIn];
 
     /// <summary>10: the advances' ledger entry by entry, what every claim still paid, each card purchase's fate, and the journal's own entries for them.</summary>
     private void TripsAndCards(MonthCheck c, YearFacts f)

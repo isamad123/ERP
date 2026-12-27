@@ -536,6 +536,22 @@
       "schedule_editable": true
     },
     {
+      "code": "hrm.fund_transfer_daily",
+      "name": {"en": "Provident fund of people who moved to another company", "ur": "دوسری کمپنی میں جانے والوں کا پراویڈنٹ فنڈ"},
+      "description": {"en": "Moves the provident fund balance of people who went to another company of the group once their last payroll here is paid: the old account closes and the new one opens with the balance. An account that stays behind keeps its reason, and HR is told once when somebody has to decide.", "ur": "گروپ کی دوسری کمپنی میں جانے والوں کا پراویڈنٹ فنڈ بیلنس یہاں کی آخری تنخواہ ادا ہونے پر منتقل کرتا ہے: پرانا کھاتا بند ہوتا ہے اور نیا کھاتا اسی بیلنس سے کھلتا ہے۔ پیچھے رہ جانے والا کھاتا اپنی وجہ دکھاتا ہے، اور جب کسی کو فیصلہ کرنا ہو تو ایچ آر کو ایک بار بتایا جاتا ہے۔"},
+      "schedule": {"daily": {"at": "05:30"}},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 900,
+      "priority": 50,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.payroll",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
+    },
+    {
       "code": "hrm.taxpayer_class_daily",
       "name": {"en": "Income tax: taxpayer class at the start of the tax year", "ur": "انکم ٹیکس: ٹیکس سال کے آغاز پر ٹیکس دہندہ زمرہ"},
       "description": {"en": "Records the taxpayer class of every current employee whose tax rule tests it and who has no class for the current tax year yet, with the inputs of the test (expected salary, declared other income, threshold).", "ur": "ہر موجودہ ملازم کا ٹیکس دہندہ زمرہ درج کرتا ہے جس کا ٹیکس اصول اسے جانچتا ہے اور جس کا موجودہ ٹیکس سال کا زمرہ ابھی درج نہیں، جانچ کی معلومات (متوقع تنخواہ، اعلان کردہ دیگر آمدنی، حد) کے ساتھ۔"},
