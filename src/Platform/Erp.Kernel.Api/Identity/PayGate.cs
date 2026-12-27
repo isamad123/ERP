@@ -1,3 +1,5 @@
+using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Contracts.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -15,7 +17,14 @@ public static class PayGate
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         return endpoint.WithMetadata(new DeviceGateMetadata(MobileCodes.PayFunction)).AddEndpointFilter(async (context, next) =>
-            await RefusalAsync(context.HttpContext).ConfigureAwait(false) ?? await next(context).ConfigureAwait(false));
+        {
+            // A generated address asks exactly the permission of its metadata, so a caller without it goes on to the ordinary refusal, whatever the phone's state (S1.76b, R-3102; as HR's DeviceGate).
+            var http = context.HttpContext;
+            var refused = http.GetEndpoint()?.Metadata.GetMetadata<GeneratedEndpointMetadata>() is { } generated
+                && !await http.RequestServices.GetRequiredService<IPermissionChecker>().HasPermissionAsync(generated.Permission, http.RequestAborted).ConfigureAwait(false)
+                ? null : await RefusalAsync(http).ConfigureAwait(false);
+            return refused ?? await next(context).ConfigureAwait(false);
+        });
     }
 
     /// <summary>The refusal of a phone that has not passed the check, or null.</summary>

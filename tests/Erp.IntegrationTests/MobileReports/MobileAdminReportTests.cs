@@ -20,7 +20,7 @@ public sealed class MobileAdminReportTests(TenancyFixture fx) : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _h = await AccessHarness.ForAsync(fx);
+        _h = await AccessHarness.ForTenantAsync(fx, "mr"); // the reports count what a whole customer has, so no other test may add phones to it (S1.74d)
         _h.Clock.Reset();
     }
 
