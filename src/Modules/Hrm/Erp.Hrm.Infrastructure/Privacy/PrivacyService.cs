@@ -12,6 +12,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Numbering;
 using Erp.Kernel.Contracts.Privacy;
@@ -45,7 +46,8 @@ internal sealed class PrivacyService(
     ISettings settings,
     PrivacyPlanner planner,
     PrivacyExporter exporter,
-    IPersonalFiles files) : IPrivacyService
+    IPersonalFiles files,
+    IAuditEvents audit) : IPrivacyService
 {
     public const string NumberType = "hrm.privacy_request_no";
     public const string KindInvalid = "errors.hrm.privacy.kind_invalid";
@@ -337,7 +339,7 @@ internal sealed class PrivacyService(
         {
             var body = row.Kind == PrivacyRules.KindAccess
                 ? await ExportAsync(row, ct).ConfigureAwait(false)
-                : await new PrivacyCompletion(db, clock, planner, applier).ApplyAsync(row.Id, actor.UserId, ct).ConfigureAwait(false);
+                : await new PrivacyCompletion(db, clock, planner, applier, audit).ApplyAsync(row.Id, actor.UserId, ct).ConfigureAwait(false);
             return body is PeopleResult refused ? refused : body is null ? PeopleResult.Conflict(PrivacyRules.NotApproved) : new PeopleResult(PeopleOutcome.Done, Body: body);
         }
         catch (AttachmentUploadException ex)

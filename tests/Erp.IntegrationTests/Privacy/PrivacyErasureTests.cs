@@ -80,9 +80,9 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
 
         // Halfway: the contact is gone, the request still waits and says what was done and what was under way.
         Assert.Equal(("approved", 0L), (await _h.ScalarAsync<string>("select status from hrm.privacy_requests where id = $1", Ct, request), await _h.ScalarAsync<long>("select count(*) from hrm.person_contacts where person_id = $1", Ct, person)));
-        var halfway = JsonDocument.Parse(await _h.ScalarAsync<string>("select outcome::text from hrm.privacy_requests where id = $1", Ct, request)).RootElement.GetProperty("progress")[0];
+        var halfway = JsonDocument.Parse(await _h.ScalarAsync<string>("select outcome::text from hrm.privacy_requests where id = $1", Ct, request)).RootElement.GetProperty("progress").GetProperty(person.ToString());
         Assert.Equal(("contact", 1), (halfway.GetProperty("done")[0].GetProperty("category").GetString(), halfway.GetProperty("done")[0].GetProperty("deleted").GetInt32()));
-        Assert.Equal("family", halfway.GetProperty("running").GetString());
+        Assert.Equal(["family"], halfway.GetProperty("running").EnumerateArray().Select(c => c.GetString()));
 
         // Completed later: the record of the whole names both, and that the second step was interrupted once.
         var done = await _h.PostAsync(r.Hr, $"{Requests}/{request}/complete", new { }, Ct);
@@ -138,4 +138,67 @@ public sealed class PrivacyErasureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, kinds.Status);
         Assert.All(kinds.Json.EnumerateArray(), c => Assert.Equal(JsonValueKind.Null, c.GetProperty("retentionMonths").ValueKind));
     }
+
+    [Fact]
+    public async Task S193_R_2858_FR_HRM_PRV_04_a_run_over_several_people_writes_one_entry_of_the_change_log_for_each_person_and_a_lost_one_loses_no_step()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        var people = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            var (employment, _) = await r.HireAsync(r.LastMonth.AddYears(-2), 40_000m);
+            var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, employment);
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(r.Hr, $"/api/hrm/persons/{person}/contacts", new { kind = "mobile", value = "0300-555000" + i, isPrimary = true }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(r.Hr, $"/api/hrm/persons/{person}/relations", new { relation = "child", fullName = "TEST Child", dateOfBirth = "2015-02-02", isDependent = true }, Ct)).Status);
+            await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $1 where id = $2", Ct, r.Today.AddDays(-400), employment);
+            people.Add(person);
+        }
+
+        foreach (var category in new[] { "contact", "family" })
+        {
+            await r.SettingAsync("hrm.privacy.retention." + category, 6);
+        }
+
+        // An earlier run of another request was lost before a step reported back, and its person is found no more (R-2888).
+        var (lost, gone) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await _h.ExecAsync("""
+            insert into hrm.privacy_requests (id, company_id, request_no, kind, received_on, reason, categories, plan, outcome, status, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, 'PRV-TEST-' || substr($1::text, 25), 'retention', current_date, 'TEST lost run', '{}',
+                jsonb_build_object('subjects', jsonb_build_array(jsonb_build_object('personId', $3, 'personNo', 'TEST', 'items', '[{"category":"contact","outcome":"allowed"}]'::jsonb))),
+                jsonb_build_object('progress', jsonb_build_object($3::text, '{"done":[],"interrupted":[],"running":["contact","family"]}'::jsonb)), 'approved', now(), $4, now(), $4, 1)
+            """, Ct, lost, r.Company, gone, Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId);
+
+        await r.SettingAsync("hrm.privacy.retention.mode", "automatic");
+        await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            var queued = await jobs.QueueAsync("hrm.retention_purge", ct: Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(extra: s => Documents.DocumentTestServices.Register(s, _h.FilesRoot)), Ct);
+            var status = await jobs.StatusAsync(queued, Ct);
+            Assert.True(status == "succeeded", string.Join(" | ", await jobs.LogsAsync(queued, Ct)));
+        }
+
+        var unfound = JsonDocument.Parse(await _h.ScalarAsync<string>("select outcome::text from hrm.privacy_requests where id = $1 and status = 'completed'", Ct, lost)).RootElement.GetProperty("subjects")[0];
+        Assert.Equal(["contact", "family"], unfound.GetProperty("interrupted").EnumerateArray().Select(c => c.GetString()));
+
+        var run = await _h.ScalarAsync<Guid>("select id from hrm.privacy_requests where company_id = $1 and kind = 'retention' and id <> $2 and status = 'completed'", Ct, r.Company, lost);
+        var whole = JsonDocument.Parse(await _h.ScalarAsync<string>("select outcome::text from hrm.privacy_requests where id = $1", Ct, run)).RootElement;
+        Assert.False(whole.TryGetProperty("progress", out _));
+        Assert.Equal(people.Order(), whole.GetProperty("subjects").EnumerateArray().Select(s => s.GetProperty("personId").GetGuid()).Order());
+        Assert.All(whole.GetProperty("subjects").EnumerateArray(), s => Assert.Equal(["contact", "family"], s.GetProperty("done").EnumerateArray().Select(d => d.GetProperty("category").GetString()).Order()));
+
+        // The change log: the request made, one result for each person with nobody else in it, the request completed. Eight steps add nothing of their own.
+        Assert.Equal(1L, await LoggedAsync(run, "create"));
+        Assert.Equal(4L, await LoggedAsync(run, "update"));
+        Assert.Equal(1L, await LoggedAsync(run, "status"));
+        foreach (var person in people)
+        {
+            Assert.Equal(1L, await _h.ScalarAsync<long>("""
+                select count(*) from aud.change_log where entity_type = 'hrm.privacy_requests' and entity_id = $1 and action = 'update'
+                  and changes::text like '%' || $2 || '%' and (select count(*) from regexp_matches(changes::text, '"personId"', 'g')) = 1
+                """, Ct, run, person.ToString()));
+        }
+    }
+
+    private Task<long> LoggedAsync(Guid request, string action) =>
+        _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.privacy_requests' and entity_id = $1 and action = $2", Ct, request, action);
 }
