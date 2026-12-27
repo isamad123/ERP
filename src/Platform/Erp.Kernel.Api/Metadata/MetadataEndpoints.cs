@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Metadata;
 using Microsoft.AspNetCore.Builder;
@@ -45,7 +46,7 @@ public static class MetadataEndpoints
         Tag(g.MapPut("/{code}", (string code, CustomObjectWrite body, ICustomObjectService s, CancellationToken ct) => AnswerAsync(async () => Results.Ok(await s.ChangeAsync(code, body, ct).ConfigureAwait(false)))),
             "record_action", objects, CustomObjectPermissions.Manage);
 
-        var r = app.MapGroup("/api/custom/{code}").WithTags(records);
+        var r = app.MapGroup("/api/custom/{code}").WithTags(records).AskWherePayIsClassed(records); // R-2698
         Tag(r.MapGet("/", (string code, Guid companyId, int? offset, int? limit, ICustomObjectService s, CancellationToken ct) =>
             AnswerAsync(async () => Results.Ok(await s.RecordsAsync(code, companyId, offset ?? 0, limit ?? 50, ct).ConfigureAwait(false)))),
             "record_action", records, CustomObjectPermissions.RecordsRead);
