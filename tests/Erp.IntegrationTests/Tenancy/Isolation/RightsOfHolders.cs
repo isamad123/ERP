@@ -71,6 +71,7 @@ internal static partial class RightsOfHolders
         ["GET /api/iam/user-overview"] = NoCompany,
         ["GET /api/iam/users/{id:guid}/access"] = NoCompany,
         ["POST /api/iam/users/{id:guid}/force-password-change"] = Account,
+        ["POST /api/iam/users/{id:guid}/unlock"] = Account, // R-2984
         ["POST /api/iam/users/{id:guid}/revoke-sessions"] = Account,
         ["GET /api/iam/users/{id:guid}/sessions"] = Account,
         ["POST /api/iam/users/{id:guid}/sessions/{sessionId:guid}/revoke"] = Account,

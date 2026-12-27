@@ -47,7 +47,7 @@ public sealed class PlatformAdminRecoveryTests(TenancyFixture fx)
         var role = await AccessHarness.ScalarAsync<Guid>(owner, "select id from iam.roles where code = 'tenant_admin'", Ct);
         await AccessHarness.ExecAsync(owner, "delete from iam.role_permissions rp using iam.permissions p where rp.permission_id = p.id and rp.role_id = $1 and p.code = 'iam.roles.manage'", Ct, role);
         await AccessHarness.ExecAsync(owner, "update iam.roles set is_deleted = true, deleted_at = now() where id = $1", Ct, role);
-        Assert.Equal(["tenant_admin lacks iam.roles.manage", "tenant_admin lacks iam.roles.assign"], await AccessSetup.ProtectedRoleProblemsAsync(owner, null, Ct));
+        Assert.Equal(["tenant_admin lacks iam.roles.manage", "tenant_admin lacks iam.roles.assign", "tenant_admin lacks iam.maker_checker.approve", "tenant_admin lacks cfg.setting_values.update"], await AccessSetup.ProtectedRoleProblemsAsync(owner, null, Ct));
 
         // 1. Repair.
         var repaired = await Recovery.RepairRoleAsync(superAdmin, code, "customer locked out after a database edit", Ct);

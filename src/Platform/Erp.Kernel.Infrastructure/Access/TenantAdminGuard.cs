@@ -63,7 +63,7 @@ internal static class TenantAdminGuard
 
 /// <summary>
 /// A second company ends the rule that a role for the only company covers the whole customer (R-2981), so it is refused while nobody is a tenant administrator of all companies: otherwise nobody
-/// could change what the companies share.
+/// could change what the companies share. An archived company counts (R-2986): the rule ended when it was added.
 /// </summary>
 internal static class SecondCompanyRule
 {
@@ -79,7 +79,7 @@ internal static class SecondCompanyRule
             return null;
         }
 
-        var others = await IdentityDb.ScalarAsync<long>(c, tx, "select count(*) from org.companies where not is_deleted and id <> all($1)", ct, (object)adding.ToArray()).ConfigureAwait(false);
+        var others = await IdentityDb.ScalarAsync<long>(c, tx, "select count(*) from org.companies where id <> all($1)", ct, (object)adding.ToArray()).ConfigureAwait(false);
         return others <= 1 && others + adding.Count >= 2 ? NoAdministrator : null;
     }
 

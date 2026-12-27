@@ -242,6 +242,14 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
         Is(HttpStatusCode.Forbidden, AllCompanies, await DocumentTypeAsync());
         Assert.False(await OfferedAsync());
         Is(HttpStatusCode.Forbidden, null, await AddCompanyAsync(one));
+
+        // R-2986: archiving all companies but one does not give the role back what it had before; the archived one counts.
+        await using var owner = await _h.OwnerAsync(_code, Ct);
+        await AccessHarness.ExecAsync(owner, "update org.companies set is_deleted = true, deleted_at = now(), deleted_by = created_by where id <> $1", Ct, _first);
+        Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from org.companies where not is_deleted", Ct));
+        Is(HttpStatusCode.Forbidden, AllCompanies, await OptionListAsync());
+        Is(HttpStatusCode.Forbidden, AllCompanies, await DocumentTypeAsync());
+        Assert.False(await OfferedAsync());
     }
 
     [Fact]
@@ -281,27 +289,68 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
                 await _h.PostAsync(by, path + "password-reset-link", new { reason = "forgot" }, Ct, _code),
                 await _h.PostAsync(by, path + "invitation", new { }, Ct, _code),
                 await _h.PostAsync(by, path + "status", new { status = "locked", reason = "check" }, Ct, _code),
-                await _h.PostAsync(by, path + "unlock", new { reason = "checked" }, Ct, _code),
+                await RenameAsync(by, user),
             ];
+        }
+
+        // Every field of the record as it is, but the name to sign in with (R-2988).
+        async Task<Answer> RenameAsync(Guid by, Guid user, bool rename = true)
+        {
+            var now = (await _h.GetAsync(all, $"/api/iam/users/{user}", Ct, _code)).Json;
+            string? Of(string name) => now.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            return await _h.PutAsync(by, $"/api/iam/users/{user}", new
+            {
+                username = rename ? "n" + Guid.NewGuid().ToString("N")[..12] : Of("username"), email = Of("email"), displayName = rename ? Of("displayName") : "Other Name", defaultCompanyId = Of("defaultCompanyId"),
+                language = Of("language"), timeZone = Of("timeZone"), employeeRef = Of("employeeRef"), accessValidTo = Of("accessValidTo"), rowVersion = now.GetProperty("rowVersion").GetInt64(),
+            }, Ct, _code);
         }
 
         foreach (var reach in new Guid?[] { null, other })
         {
-            var wide = await PersonAsync("business_user", reach);
-            await GiveAsync(wide, "approver", _first); // also in the administrator's own company
+            var wide = await PersonAsync("hr_admin", reach);
+            await GiveAsync(wide, "hr_admin", _first); // also in the administrator's own company
             Assert.All(await TryAsync(ofOne, wide), a => Is(HttpStatusCode.Forbidden, NotCovered, a));
+            Is(HttpStatusCode.OK, null, await RenameAsync(ofOne, wide, rename: false)); // the rest of the record stays with the permission
             Assert.All(await TryAsync(all, wide), a => Assert.NotEqual(HttpStatusCode.Forbidden, a.Status));
+
+            // Unlocking gives nobody the account (R-2984).
+            await StatusAsync(all, wide, "locked");
+            Is(HttpStatusCode.NoContent, null, await _h.PostAsync(ofOne, $"/api/iam/users/{wide}/unlock", new { reason = "checked" }, Ct, _code));
         }
 
         // A role that starts later counts, and so does one through a group; an account of the administrator's own company, or without a role, is theirs as before.
         var later = await PersonAsync("business_user", _first);
         await _h.AssignAsync(later, await _h.RoleIdAsync("hr_admin", Ct, _code), other, _h.Today.AddDays(10), null, Ct, _code);
         Assert.All(await TryAsync(ofOne, later), a => Is(HttpStatusCode.Forbidden, NotCovered, a));
-        foreach (var near in new[] { await PersonAsync("business_user", _first), await _h.UserAsync(Ct, _code) })
+        // R-2984: what everybody has, given for all companies (the usual choice on the page) or for another one, is no reach either: the shipped roles for ordinary people hold nothing sensitive beyond
+        // what every employee has.
+        var employee = await PersonAsync("employee", null);
+        await GiveAsync(employee, "business_user", null);
+        await GiveAsync(employee, "approver", other);
+        foreach (var near in new[] { await PersonAsync("hr_admin", _first), await _h.UserAsync(Ct, _code), employee })
         {
             var answers = await TryAsync(ofOne, near);
             Assert.All(answers, a => Assert.NotEqual(HttpStatusCode.Forbidden, a.Status));
             Assert.All(new[] { answers[0], answers[1], answers[4], answers[5] }, a => Assert.True((int)a.Status is >= 200 and < 300, a.Body));
+        }
+
+        // A shipped Company Admin looks after ordinary people of the whole customer, as before. In a role of the customer's own the same rights count when they reach further than the shipped role gives them.
+        var companyAdmin = await PersonAsync("company_admin", _first);
+        var ordinary = await PersonAsync("employee", null);
+        Is(HttpStatusCode.OK, null, await RenameAsync(companyAdmin, ordinary));
+        await StatusAsync(all, ordinary, "locked");
+        Is(HttpStatusCode.NoContent, null, await _h.PostAsync(companyAdmin, $"/api/iam/users/{ordinary}/unlock", new { reason = "checked" }, Ct, _code));
+        Is(HttpStatusCode.Forbidden, NotCovered, await RenameAsync(companyAdmin, await PersonAsync("tenant_admin", null)));
+        await using var owner = await _h.OwnerAsync(_code, Ct);
+        foreach (var (permission, scope, refused) in new[] { ("hrm.benefit_claims.create", "own", false), ("hrm.benefit_claims.create", "all", true), ("iam.roles.manage", "own", true) })
+        {
+            var role = await _h.RoleAsync(Ct, [permission], code: _code);
+            await AccessHarness.ExecAsync(owner, "delete from iam.role_data_scopes where role_id = $1", Ct, role);
+            await AccessHarness.ExecAsync(owner, "insert into iam.role_data_scopes (role_id, resource_type, data_scope_id) select $1, '*', id from iam.data_scopes where code = $2", Ct, role, scope);
+            var person = await _h.UserAsync(Ct, _code);
+            await _h.AssignAsync(person, role, null, _h.Today.AddDays(-1), null, Ct, _code);
+            var answer = await StatusAsync(ofOne, person);
+            Is(refused ? HttpStatusCode.Forbidden : HttpStatusCode.OK, refused ? NotCovered : null, answer);
         }
     }
 

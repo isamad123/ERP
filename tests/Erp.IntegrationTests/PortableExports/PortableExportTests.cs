@@ -257,6 +257,11 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_ADM_DAT_09_an_approver_for_one_company_only_is_refused_and_an_ended_licence_still_lets_the_export_finish()
     {
+        // With one company a role for it covers the whole customer (S1.94, R-2981): this customer has two.
+        await _rig.ExecAsync("""
+            insert into org.companies (id, code, name_i18n, legal_name, country_code, base_currency_code, default_language, cost_center_model, status, created_at, created_by, updated_at, updated_by)
+            values ($1, 'PESECOND', '{"en":"Second"}', 'Second', 'PK', 'PKR', 'en', 'none', 'active', now(), $2, now(), $2)
+            """, Ct, Guid.CreateVersion7(), BaselineSeed.SystemUserId);
         var (request, checker) = await AskAsync();
         var narrow = await PersonAsync("itg.portable_exports.manage");
         await _rig.ExecAsync("update iam.user_roles set company_id = $2 where user_id = $1", Ct, narrow, _rig.Docs.Company);

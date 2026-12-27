@@ -77,7 +77,8 @@ internal interface ICustomerWideHeldChange
 
 /// <summary>
 /// Which companies the roles of an account reach (review S1.94, R-2982): whoever changes its e-mail address, status, password or second step takes the account over, so they need the right for every
-/// one of them. Roles that start later count, because the account will hold them.
+/// one of them. Roles that start later count, because the account will hold them. Only a role with a sensitive permission counts (R-2984), as for a privileged account; what every employee
+/// has (a sensitive permission of the shipped role <c>employee</c>, for one's own records or as that role gives it) makes nobody one, so whoever looks after accounts keeps ordinary people.
 /// </summary>
 /// <param name="All">A role for all companies.</param>
 /// <param name="Companies">The companies named otherwise.</param>
@@ -85,9 +86,15 @@ internal sealed record AccountReach(bool All, IReadOnlyList<Guid> Companies)
 {
     public const string NotCovered = "errors.user.reach_not_covered";
 
+    /// <summary>The kind of scope a role (its alias) gives the resource of permission <c>p</c>: its own rule, else its rule for every resource (<see cref="RoleRules.ScopeFor"/>).</summary>
+    private static string ScopeOf(string role) => $"""
+        (select s.kind from iam.role_data_scopes rs join iam.data_scopes s on s.id = rs.data_scope_id and s.is_active
+         where rs.role_id = {role}.id and rs.resource_type in (regexp_replace(p.code, '[.][^.]+$', ''), '*') order by rs.resource_type = '*' limit 1)
+        """;
+
     public static async Task<AccountReach> OfAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid user, DateOnly today, CancellationToken ct)
     {
-        await using var command = IdentityDb.Command(c, tx, """
+        await using var command = IdentityDb.Command(c, tx, $"""
             select distinct a.company_id from (
                 select ur.role_id, ur.company_id from iam.user_roles ur where ur.user_id = $1 and (ur.valid_to is null or ur.valid_to > $2)
                 union all
@@ -96,6 +103,12 @@ internal sealed record AccountReach(bool All, IReadOnlyList<Guid> Companies)
                 join iam.user_group_members m on m.group_id = gr.group_id and m.user_id = $1
                 where gr.valid_to is null or gr.valid_to > $2
             ) a join iam.roles r on r.id = a.role_id and r.is_active and not r.is_deleted
+            where exists (
+                select 1 from iam.role_permissions rp
+                join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.is_sensitive
+                where rp.role_id = r.id and not exists (
+                    select 1 from iam.roles e join iam.role_permissions ep on ep.role_id = e.id and ep.permission_id = p.id
+                    where lower(e.code) = 'employee' and e.source = 'module' and not e.is_deleted and {ScopeOf("r")} in ('own', {ScopeOf("e")})))
             """, user, today);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var all = false;
@@ -115,7 +128,7 @@ internal sealed record AccountReach(bool All, IReadOnlyList<Guid> Companies)
         return new AccountReach(all, companies);
     }
 
-    /// <summary>Whether the caller's right covers everything the account reaches; an account without a role needs the permission only.</summary>
+    /// <summary>Whether the caller's right covers everything the account reaches; an account without such a role needs the permission only.</summary>
     public async Task<bool> CoveredByAsync(Erp.BuildingBlocks.Application.Security.ICallerAccess caller, string permission, CancellationToken ct)
     {
         if (All && !await caller.CoversCompanyAsync(permission, null, ct).ConfigureAwait(false))

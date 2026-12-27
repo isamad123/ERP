@@ -290,12 +290,12 @@ public sealed class IdentityProbe(IsolationFixture fx, WebApplication app)
                 var served = endpoint.Pattern.EndsWith("/confirm", StringComparison.Ordinal) ? reply.Status == HttpStatusCode.BadRequest : (int)reply.Status is >= 200 and < 300 || (endpoint.Pattern == "/api/iam/me/recovery-codes" && reply.Status == HttpStatusCode.BadRequest);
                 return served ? null : $"A was not served on its own host ({(int)reply.Status}). {Short(reply.Body)}";
             default:
-                // S1.94 (R-2982): the account has a role for all companies, so whoever holds the right for other companies only is refused first.
+                // S1.94 (R-2982): the account has a role with a sensitive permission for all companies, so whoever holds the right for other companies only is refused first.
                 await using (var admin = await fx.OpenAdminAsync(fx.CodeA, ct))
                 {
                     await ExecAsync(admin, """
                         insert into iam.user_roles (id, user_id, role_id, reason, valid_from, created_at, created_by, updated_at, updated_by)
-                        select $1, $2, id, 'probe', current_date - 1, now(), $3, now(), $3 from iam.roles where code = 'business_user' and not is_deleted
+                        select $1, $2, id, 'probe', current_date - 1, now(), $3, now(), $3 from iam.roles where code = 'company_admin' and not is_deleted
                         """, ct, Guid.CreateVersion7(), a.UserId, BaselineSeed.SystemUserId);
                 }
 

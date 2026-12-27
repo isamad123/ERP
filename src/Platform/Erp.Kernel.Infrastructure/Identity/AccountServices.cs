@@ -275,7 +275,7 @@ public sealed class AccountService(
 /// <summary>
 /// Administrator actions on users (FR-ADM-USR-03, FR-ADM-USR-05; rulings P2 to P4). Each action raises a domain event
 /// with the acting administrator (ruling Q4). System users and other customers' users are never found.
-/// What gives somebody the account or shuts them out of it (status, unlocking, the second step) needs the right for every company the account's roles reach (S1.94, R-2982).
+/// What gives somebody the account or shuts them out of it (status, the second step) needs the right for every company the account's roles reach (S1.94, R-2982); unlocking gives nobody the account and stays with the permission (R-2984).
 /// </summary>
 public sealed class UserAdministrationService(ITenantConnectionProvider database, IClock clock, ICurrentActor actor, ILimitGuard limits, ICallerAccess caller) : IUserAdministrationService
 {
@@ -285,7 +285,7 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
     public const string TransitionNotAllowed = "errors.user.transition_not_allowed";
 
     public Task<AdminResult> UnlockAsync(Guid userId, string? reason, CancellationToken cancellationToken) =>
-        CoveredAsync(userId, Contracts.Identity.IdentityPermissions.Unlock, async (c, tx, account, by, now) =>
+        RunAsync(userId, async (c, tx, account, by, now) =>
         {
             if (account.Status != UserStatuses.Locked)
             {
