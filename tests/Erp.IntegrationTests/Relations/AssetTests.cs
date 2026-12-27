@@ -292,7 +292,7 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
             await using var hold = await gate.BeginTransactionAsync(Ct);
             await AccessHarness.ExecAsync(gate, $"select 1 from {table} where id = $1 for update", Ct, row);
             both = [call(), call()];
-            for (var i = 0; await CountAsync("select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") < 2; i++)
+            for (var i = 0; await CountAsync("select count(distinct pid) from pg_locks where not granted") < 2; i++)
             {
                 Assert.True(i < 300, "the two calls did not both reach the row");
                 await Task.Delay(50, Ct);

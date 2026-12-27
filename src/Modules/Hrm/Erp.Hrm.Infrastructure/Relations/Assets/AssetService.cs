@@ -9,6 +9,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Relations.Assets;
 
@@ -222,9 +223,9 @@ internal sealed partial class AssetService(
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return true;
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || e.InnerException is PostgresException { ConstraintName: "uq_asset_returns_asset_issue_id" })
         {
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); // an asset is taken back once: the database refuses the second return
             return false;
         }
     }
