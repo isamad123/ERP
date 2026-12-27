@@ -33,6 +33,10 @@ const LocationNoticesScreen = lazy(() => import('./hrm/location-notices'));
 const ShiftsScreen = lazy(() => import('./hrm/shifts'));
 const RostersScreen = lazy(() => import('./hrm/rosters'));
 const OptionalHolidaysScreen = lazy(() => import('./hrm/optional-holidays'));
+// S1.89a (FR-HRM-ATT-10, -12, -13): a person's days with why, overtime and late or early deductions.
+const AttendanceDaysScreen = lazy(() => import('./hrm/attendance-days'));
+const OvertimeScreen = lazy(() => import('./hrm/attendance-overtime'));
+const PenaltiesScreen = lazy(() => import('./hrm/attendance-penalties'));
 // S1.30a: attendance requests (corrections and duty) and the exception queue, loaded with their routes.
 const RequestsScreen = lazy(() => import('./hrm/requests'));
 const ExceptionsScreen = lazy(() => import('./hrm/exceptions'));
@@ -85,6 +89,14 @@ registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', 
 const AnnouncementsScreen = lazy(() => import('./hrm/announcements'));
 const PollsScreen = lazy(() => import('./hrm/polls'));
 const SurveysScreen = lazy(() => import('./hrm/surveys'));
+// S1.89b (FR-HRM-AST-01, -06; FR-ADM-SEC-06, FR-HRM-PRV-04, FR-HRM-EMP-19): the asset register, one's own company things, the privacy requests with their approval card, and the copy of one's own data.
+const AssetsScreen = lazy(() => import('./hrm/assets'));
+const MyAssetsScreen = lazy(() => import('./hrm/assets-mine'));
+const PrivacyScreen = lazy(() => import('./hrm/privacy'));
+const MyDataScreen = lazy(() => import('./hrm/privacy-mine'));
+const PrivacyApprovalCard = lazy(() => import('./hrm/privacy-approval-card'));
+registerApprovalCard('hrm.privacy_request', PrivacyApprovalCard);
+registerApprovalCard('hrm.erasure_approval', PrivacyApprovalCard);
 const DirectoryScreen = lazy(() => import('./hrm/directory'));
 const HelpdeskScreen = lazy(() => import('./hrm/helpdesk'));
 const HelpdeskQueueScreen = lazy(() => import('./hrm/helpdesk-queue'));
@@ -160,6 +172,9 @@ registerApprovalCard('hrm.expense_claim', ExpenseApprovalCard);
 const TripsScreen = lazy(() => import('./hrm/trips'));
 const CardStatementsScreen = lazy(() => import('./hrm/card-statements'));
 registerApprovalCard('hrm.travel_request', lazy(() => import('./hrm/trip-approval-card')));
+// S1.90: project timesheets (my week, sent weeks, reports, projects) and the week in the approvals inbox.
+const TimesheetsScreen = lazy(() => import('./hrm/timesheets'));
+registerApprovalCard('hrm.timesheet', lazy(() => import('./hrm/timesheets-approval-card')));
 // S1.73e: calibration with the 9-box grid, feedback, one-on-ones, improvement plans, headcount plans and succession, loaded with their routes.
 const CalibrationScreen = lazy(() => import('./hrm/calibration'));
 const FeedbackScreen = lazy(() => import('./hrm/feedback'));
@@ -286,6 +301,9 @@ export const hrmComponents: ScreenComponents = {
   'position-chart': PositionChartScreen,
   // S1.30a (FR-HRM-ATT-11, ATT-14; slice S1.30 Build item 4): the more specific routes win over the attendance placeholder above, which S1.30b replaces.
   'attendance-exceptions': ExceptionsScreen,
+  attendance: AttendanceDaysScreen,
+  'attendance-overtime': OvertimeScreen,
+  'attendance-penalties': PenaltiesScreen,
   // S1.30b (FR-HRM-ATT-18, ATT-19, SSP-02, RPT-05): live attendance, reports and the team view.
   'attendance-dashboard': DashboardScreen,
   'attendance-team': TeamScreen,
@@ -309,6 +327,7 @@ export const hrmComponents: ScreenComponents = {
   shifts: ShiftsScreen,
   rosters: RostersScreen,
   'optional-holidays': OptionalHolidaysScreen,
+  timesheets: TimesheetsScreen,
   leave: LeaveScreen,
   'leave-team': LeaveTeamScreen,
   // S1.33b (FR-HRM-LVE-01, -03, -10, -11, -14): HR's leave screens; each needs the permission to read what it shows.
@@ -414,6 +433,10 @@ export const hrmComponents: ScreenComponents = {
   surveys: SurveysScreen,
   'survey-page': SurveysScreen,
   directory: DirectoryScreen,
+  assets: AssetsScreen,
+  'my-assets': MyAssetsScreen,
+  privacy: PrivacyScreen,
+  'my-data': MyDataScreen,
   helpdesk: HelpdeskScreen,
   'helpdesk-queue': HelpdeskQueueScreen,
   'helpdesk-ticket': HelpdeskTicketScreen,

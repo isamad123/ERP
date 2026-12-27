@@ -33,7 +33,7 @@ internal sealed class PaymentRunQueries(
             return PeopleResult.Forbidden();
         }
 
-        var (group, period) = await GroupAsync(payGroupId, payPeriodId, cancellationToken).ConfigureAwait(false);
+        var (group, period) = await GroupAsync(payGroupId, payPeriodId, OffCyclePermissions.ExpensePaymentCreate, cancellationToken).ConfigureAwait(false);
         if (group is null || period is null)
         {
             return Empty; // a list: a pay group or period the caller cannot see has nothing waiting
@@ -41,7 +41,7 @@ internal sealed class PaymentRunQueries(
 
         var waiting = await OffCycleRunCreator.WaitingClaimsAsync(db, group, period, cancellationToken).ConfigureAwait(false);
         var ids = waiting.Select(w => w.ClaimId).ToList();
-        var visible = await scope.ApplyAsync(db.Set<ExpenseClaim>().AsNoTracking().Where(c => ids.Contains(c.Id)), ExpenseClaimAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var visible = await scope.ApplyActionAsync(db.Set<ExpenseClaim>().AsNoTracking().Where(c => ids.Contains(c.Id)), ExpenseClaimAccess.Scope, OffCyclePermissions.ExpensePaymentCreate, Source, cancellationToken).ConfigureAwait(false);
         var claims = await visible.ToListAsync(cancellationToken).ConfigureAwait(false);
         var plan = await fields.PlanAsync(ExpenseClaimAccess.Fields, ExpenseClaimAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var access = await plan.ResolveAsync(claims, Source, cancellationToken).ConfigureAwait(false);
@@ -82,7 +82,7 @@ internal sealed class PaymentRunQueries(
             return PeopleResult.Forbidden();
         }
 
-        var (group, period) = await GroupAsync(payGroupId, payPeriodId, cancellationToken).ConfigureAwait(false);
+        var (group, period) = await GroupAsync(payGroupId, payPeriodId, OffCyclePermissions.HoldManage, cancellationToken).ConfigureAwait(false);
         if (group is null || (payPeriodId is not null && period is null))
         {
             return Empty;
@@ -90,7 +90,7 @@ internal sealed class PaymentRunQueries(
 
         var waiting = await OffCycleRunCreator.WaitingHoldsAsync(db, group.Id, period?.StartDate, cancellationToken).ConfigureAwait(false);
         var holdIds = waiting.Select(w => w.HoldId).ToList();
-        var visibleIds = (await (await scope.ApplyAsync(db.Set<SalaryHold>().AsNoTracking().Where(h => holdIds.Contains(h.Id)), SalaryHoldAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        var visibleIds = (await (await scope.ApplyActionAsync(db.Set<SalaryHold>().AsNoTracking().Where(h => holdIds.Contains(h.Id)), SalaryHoldAccess.Scope, OffCyclePermissions.HoldManage, Source, cancellationToken).ConfigureAwait(false))
             .Select(h => h.Id).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
         var rows = waiting.Where(w => visibleIds.Contains(w.HoldId)).ToList();
         var resultIds = rows.Select(r => r.ResultId).ToList();
@@ -124,24 +124,24 @@ internal sealed class PaymentRunQueries(
         return new PeopleResult(PeopleOutcome.Done, Body: new { items, hidden = waiting.Count - rows.Count });
     }
 
-    /// <summary>The ids among <paramref name="ids"/> of claims the caller's read scope covers (review S1.62 finding 4: a run pays only what its maker may see).</summary>
+    /// <summary>The ids among <paramref name="ids"/> of claims the caller may read and pay (review S1.62 finding 4: a run pays only what its maker may see; S1.84c, R-2600).</summary>
     internal static async Task<HashSet<Guid>> VisibleClaimsAsync(HrmDbContext db, IDataScopeFilter scope, IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
         var list = ids.ToList();
-        var q = await scope.ApplyAsync(db.Set<ExpenseClaim>().AsNoTracking().Where(c => list.Contains(c.Id)), ExpenseClaimAccess.Scope, "read", new DbContextScopeSource(db), ct).ConfigureAwait(false);
+        var q = await scope.ApplyActionAsync(db.Set<ExpenseClaim>().AsNoTracking().Where(c => list.Contains(c.Id)), ExpenseClaimAccess.Scope, OffCyclePermissions.ExpensePaymentCreate, new DbContextScopeSource(db), ct).ConfigureAwait(false);
         return [.. await q.Select(c => c.Id).ToListAsync(ct).ConfigureAwait(false)];
     }
 
-    /// <summary>The ids among <paramref name="ids"/> of holds the caller's read scope covers (review S1.62 finding 4).</summary>
+    /// <summary>The ids among <paramref name="ids"/> of holds the caller may read and release (review S1.62 finding 4; S1.84c, R-2600).</summary>
     internal static async Task<HashSet<Guid>> VisibleHoldsAsync(HrmDbContext db, IDataScopeFilter scope, IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
         var list = ids.ToList();
-        var q = await scope.ApplyAsync(db.Set<SalaryHold>().AsNoTracking().Where(h => list.Contains(h.Id)), SalaryHoldAccess.Scope, "read", new DbContextScopeSource(db), ct).ConfigureAwait(false);
+        var q = await scope.ApplyActionAsync(db.Set<SalaryHold>().AsNoTracking().Where(h => list.Contains(h.Id)), SalaryHoldAccess.Scope, OffCyclePermissions.HoldManage, new DbContextScopeSource(db), ct).ConfigureAwait(false);
         return [.. await q.Select(h => h.Id).ToListAsync(ct).ConfigureAwait(false)];
     }
 
-    /// <summary>The pay group (and period of it) when the caller's scope on pay runs reaches the group's company.</summary>
-    private async Task<(PayGroup? Group, PayPeriod? Period)> GroupAsync(Guid payGroupId, Guid? payPeriodId, CancellationToken ct)
+    /// <summary>The pay group (and period of it) when the caller may read its runs and holds the right in its company.</summary>
+    private async Task<(PayGroup? Group, PayPeriod? Period)> GroupAsync(Guid payGroupId, Guid? payPeriodId, string permission, CancellationToken ct)
     {
         var group = await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == payGroupId && !g.IsDeleted, ct).ConfigureAwait(false);
         if (group is null)
@@ -150,7 +150,7 @@ internal sealed class PaymentRunQueries(
         }
 
         var probe = new PayRun { CompanyId = group.CompanyId, RunNo = string.Empty, Kind = PayRunKinds.Regular, CurrencyCode = group.CurrencyCode, Status = "created", StageLog = System.Text.Json.JsonDocument.Parse("[]") };
-        if (!await scope.AllowsAsync(probe, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (!await scope.AllowsActionAsync(probe, PayRunAccess.Scope, permission, Source, ct).ConfigureAwait(false))
         {
             return (null, null);
         }

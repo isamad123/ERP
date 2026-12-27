@@ -61,7 +61,7 @@ internal sealed partial class TeamDayService(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPage);
         var user = actor.UserId;
-        var team = (await scope.ApplyAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        var team = (await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking(), EmploymentAccess.Scope, SelfServicePermissions.TeamRead, Source, cancellationToken).ConfigureAwait(false))
             .Where(e => Current.Contains(e.Status) && (e.UserRef == null || e.UserRef != user));
         var people = await classifier.ClassifyAsync(team, cancellationToken).ConfigureAwait(false);
         int N(string s) => people.Count(p => p.Status == s);
@@ -90,8 +90,10 @@ internal sealed partial class TeamDayService(
         var ordered = matching.Where(m => byId.ContainsKey(m.EmploymentId)).OrderBy(m => m.Status, StringComparer.Ordinal).ThenBy(m => byId[m.EmploymentId].EmployeeNo, StringComparer.Ordinal).ThenBy(m => m.EmploymentId).ToList();
         var pageRows = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
-        var names = await permissions.HasPermissionAsync("hrm.persons.read", cancellationToken).ConfigureAwait(false);
         var shown = pageRows.Select(r => byId[r.EmploymentId]).ToList();
+        var shownPeople = shown.Select(r => r.PersonId).Distinct().ToList();
+        var named = (await (await TeamPeople.NamedAsync(db, scope, permissions, cancellationToken).ConfigureAwait(false)).Where(p => shownPeople.Contains(p.Id)).Select(p => p.Id)
+            .ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
         var contacts = await ContactsAsync([.. shown.Select(r => r.PersonId).Distinct()], cancellationToken).ConfigureAwait(false);
         var everyone = people.Select(p => p.EmploymentId).ToList();
         var probation = await db.Set<ProbationRecord>().AsNoTracking().Where(p => everyone.Contains(p.EmploymentId) && (p.Status == "in_progress" || p.Status == "extended"))
@@ -131,7 +133,7 @@ internal sealed partial class TeamDayService(
                 {
                     employmentId = p.EmploymentId,
                     employeeNo = r.EmployeeNo,
-                    name = names ? string.Join(' ', new[] { r.FirstName, r.LastName }.Where(s => !string.IsNullOrEmpty(s))) : null,
+                    name = named.Contains(r.PersonId) ? string.Join(' ', new[] { r.FirstName, r.LastName }.Where(s => !string.IsNullOrEmpty(s))) : null,
                     status = p.Status,
                     shiftStart = p.ShiftStart,
                     firstPunch = p.FirstPunch,

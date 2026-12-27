@@ -84,6 +84,11 @@ public sealed partial class AccessAdministrationService
                 change = null; // a request not written by these services: listed, never approvable
             }
 
+            if (!own && change is not null && !await MayDecideForAsync(change, allCompanies: true, cancellationToken).ConfigureAwait(false))
+            {
+                continue; // a change of a company the caller does not approve for is not offered, like a module's change outside the data scope (review S1.20a finding 2)
+            }
+
             var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
             string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.By, row.Id, cancellationToken).ConfigureAwait(false);
             (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem, change?.WorkflowVersionId));

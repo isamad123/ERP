@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Learning;
 using Erp.Hrm.Application.People;
@@ -66,7 +67,7 @@ internal sealed partial class LearningService
         }
 
         var session = await db.Set<CourseSession>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId, cancellationToken).ConfigureAwait(false);
-        if (session is null || !await scope.AllowsAsync(session, CourseSessionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (session is null || !await scope.AllowsActionAsync(session, CourseSessionAccess.Scope, LearningPermissions.Request, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -139,7 +140,7 @@ internal sealed partial class LearningService
         }
 
         var peek = await db.Set<CourseSession>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId, cancellationToken).ConfigureAwait(false);
-        if (peek is null || !await scope.AllowsAsync(peek, CourseSessionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (peek is null || !await scope.AllowsActionAsync(peek, CourseSessionAccess.Scope, LearningPermissions.Request, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

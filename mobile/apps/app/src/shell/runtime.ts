@@ -263,7 +263,7 @@ export class ShellRuntime {
     (permission === '' || this.current.permissions.has(permission)) && (feature === undefined || offers(this.policy, feature)) && (screen === undefined || this.screens.has(screen));
 
   private visible(): MobileWidget[] {
-    return visibleWidgets(this.widgetRegistry, this.policy, this.current.permissions, widgetOrderOf(this.rawPolicy), this.may);
+    return visibleWidgets(this.widgetRegistry, this.policy, this.current.permissions, widgetOrderOf(this.rawPolicy), this.may, widgetOrderOf(this.rawPolicy, 'hiddenWidgets'));
   }
 
   private async showCachedHome(): Promise<void> {

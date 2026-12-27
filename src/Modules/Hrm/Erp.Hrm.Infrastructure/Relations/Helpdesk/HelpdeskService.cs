@@ -24,6 +24,7 @@ internal sealed partial class HelpdeskService(
     IClock clock,
     ICurrentActor actor,
     IPermissionChecker permissions,
+    ICallerAccess caller,
     INumberAllocator numbers,
     IFieldEncryptorProvider keys,
     EmploymentApplier applier,
@@ -70,10 +71,44 @@ internal sealed partial class HelpdeskService(
     private async Task<Employment?> OwnEmploymentAsync(CancellationToken ct) =>
         await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && Current.Contains(e.Status)).OrderBy(e => e.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
 
-    /// <summary>The company the caller works in: the one asked for when the caller manages the helpdesk, else their own employment's.</summary>
+    private static readonly string[] Staff = [HelpdeskPermissions.Manage, HelpdeskPermissions.Agent];
+
+    /// <summary>Whether the caller manages the helpdesk of this company: a right given for another company does not count here (S1.84c, R-2600).</summary>
+    private Task<bool> IsManagerOfAsync(Guid company, CancellationToken ct) => MayInAsync(company, ct, HelpdeskPermissions.Manage);
+
+    /// <summary>Whether one of the rights is held for this company.</summary>
+    private async Task<bool> MayInAsync(Guid company, CancellationToken ct, params string[] rights)
+    {
+        foreach (var right in rights)
+        {
+            if (await caller.CoversCompanyAsync(right, company, ct).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Those of the companies one of the rights is held for.</summary>
+    private async Task<List<Guid>> CompaniesAsync(IEnumerable<Guid> companies, CancellationToken ct, params string[] rights)
+    {
+        var held = new List<Guid>();
+        foreach (var company in companies.Distinct())
+        {
+            if (await MayInAsync(company, ct, rights).ConfigureAwait(false))
+            {
+                held.Add(company);
+            }
+        }
+
+        return held;
+    }
+
+    /// <summary>The company the caller works in: the one asked for when the caller manages its helpdesk, else their own employment's.</summary>
     private async Task<Guid?> CompanyAsync(Guid? asked, CancellationToken ct)
     {
-        if (asked is { } company && await IsManagerAsync(ct).ConfigureAwait(false))
+        if (asked is { } company && await IsManagerOfAsync(company, ct).ConfigureAwait(false))
         {
             return company;
         }
@@ -84,12 +119,18 @@ internal sealed partial class HelpdeskService(
     /// <summary>Whether the caller works the ticket's queue: a manager, or an agent who is a member of it.</summary>
     private async Task<bool> IsAgentOfAsync(Guid queueId, CancellationToken ct)
     {
-        if (await IsManagerAsync(ct).ConfigureAwait(false))
+        var company = await db.Set<HelpdeskQueue>().AsNoTracking().Where(q => q.Id == queueId).Select(q => (Guid?)q.CompanyId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (company is not { } c)
+        {
+            return false;
+        }
+
+        if (await IsManagerOfAsync(c, ct).ConfigureAwait(false))
         {
             return true;
         }
 
-        return await permissions.HasPermissionAsync(HelpdeskPermissions.Agent, ct).ConfigureAwait(false)
+        return await MayInAsync(c, ct, HelpdeskPermissions.Agent).ConfigureAwait(false)
             && await db.Set<HelpdeskQueueMember>().AsNoTracking().AnyAsync(m => m.QueueId == queueId && m.UserId == actor.UserId && m.RemovedAt == null, ct).ConfigureAwait(false);
     }
 
@@ -122,6 +163,8 @@ internal sealed partial class HelpdeskService(
         }
 
         var rows = await db.Set<HelpdeskQueue>().AsNoTracking().Where(q => companyId == null || q.CompanyId == companyId).OrderBy(q => q.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var managed = await CompaniesAsync(rows.Select(q => q.CompanyId), cancellationToken, HelpdeskPermissions.Manage).ConfigureAwait(false);
+        rows = [.. rows.Where(q => managed.Contains(q.CompanyId))];
         var members = await db.Set<HelpdeskQueueMember>().AsNoTracking().Where(m => m.RemovedAt == null).Select(m => new { m.QueueId, m.UserId }).ToListAsync(cancellationToken).ConfigureAwait(false);
         return Done(rows.Select(q => new
         {
@@ -143,7 +186,7 @@ internal sealed partial class HelpdeskService(
             return PeopleResult.Invalid(CodeInvalid);
         }
 
-        if (!await CaseTypeService.CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
+        if (!await IsManagerOfAsync(company, cancellationToken).ConfigureAwait(false) || !await CaseTypeService.CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound; // a company this customer does not have: the same answer as for anything else it does not show
         }
@@ -177,7 +220,7 @@ internal sealed partial class HelpdeskService(
         }
 
         var queue = await db.Set<HelpdeskQueue>().AsNoTracking().FirstOrDefaultAsync(q => q.Id == queueId, cancellationToken).ConfigureAwait(false);
-        if (queue is null)
+        if (queue is null || !await IsManagerOfAsync(queue.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -212,7 +255,7 @@ internal sealed partial class HelpdeskService(
         }
 
         var row = await db.Set<HelpdeskQueueMember>().FirstOrDefaultAsync(m => m.QueueId == queueId && m.UserId == userId && m.RemovedAt == null, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await IsManagerOfAsync(row.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -227,12 +270,13 @@ internal sealed partial class HelpdeskService(
     public async Task<PeopleResult> CategoriesAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var company = await CompanyAsync(companyId, cancellationToken).ConfigureAwait(false);
-        if (company is null)
+        if (company is not { } of
+            || (of != (await OwnEmploymentAsync(cancellationToken).ConfigureAwait(false))?.CompanyId && !await MayInAsync(of, cancellationToken, [.. Staff, HelpdeskPermissions.ReadOwn]).ConfigureAwait(false)))
         {
             return PeopleResult.NotFound;
         }
 
-        var manager = await IsManagerAsync(cancellationToken).ConfigureAwait(false);
+        var manager = await IsManagerOfAsync(of, cancellationToken).ConfigureAwait(false);
         var rows = await db.Set<HelpdeskCategory>().AsNoTracking().Where(c => c.CompanyId == company && (manager || c.Status == "active")).OrderBy(c => c.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
         return Done(rows.Select(c => new
         {
@@ -298,6 +342,11 @@ internal sealed partial class HelpdeskService(
             return PeopleResult.Invalid(CodeInvalid);
         }
 
+        if (!await IsManagerOfAsync(company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
         if (await CheckCategoryAsync(write, company, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             return refusal;
@@ -330,7 +379,7 @@ internal sealed partial class HelpdeskService(
         }
 
         var row = await db.Set<HelpdeskCategory>().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await IsManagerOfAsync(row.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -360,7 +409,7 @@ internal sealed partial class HelpdeskService(
         }
 
         var row = await db.Set<HelpdeskCategory>().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await IsManagerOfAsync(row.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -380,6 +429,8 @@ internal sealed partial class HelpdeskService(
         }
 
         var rows = await db.Set<HelpdeskCanned>().AsNoTracking().Where(c => c.Status == "active" && (categoryId == null || c.CategoryId == null || c.CategoryId == categoryId)).OrderBy(c => c.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var held = await CompaniesAsync(rows.Select(c => c.CompanyId), cancellationToken, Staff).ConfigureAwait(false);
+        rows = [.. rows.Where(c => held.Contains(c.CompanyId))];
         return Done(rows.Select(c => new { c.Id, c.Code, Title = Names(c.TitleI18n), Body = Names(c.BodyI18n), c.CategoryId }).ToList());
     }
 
@@ -396,7 +447,7 @@ internal sealed partial class HelpdeskService(
             return PeopleResult.Invalid(CodeInvalid);
         }
 
-        if (!await CaseTypeService.CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
+        if (!await IsManagerOfAsync(company, cancellationToken).ConfigureAwait(false) || !await CaseTypeService.CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -435,7 +486,7 @@ internal sealed partial class HelpdeskService(
         }
 
         var row = await db.Set<HelpdeskCanned>().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await IsManagerOfAsync(row.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

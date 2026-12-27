@@ -142,7 +142,7 @@ internal sealed class RestructureService(
         }
 
         var row = await db.Set<Domain.Generated.Restructure>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, RestructureAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, RestructureAccess.Scope, PositionPermissions.RestructuresCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -228,7 +228,7 @@ internal sealed class RestructureService(
         }
 
         var row = await db.Set<Domain.Generated.Restructure>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, RestructureAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, RestructureAccess.Scope, PositionPermissions.PositionsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -247,7 +247,7 @@ internal sealed class RestructureService(
         }
 
         var row = await db.Set<Domain.Generated.Restructure>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, RestructureAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, RestructureAccess.Scope, PositionPermissions.RestructuresCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -306,7 +306,7 @@ internal sealed class RestructureService(
         }
 
         var row = await db.Set<Domain.Generated.Restructure>().FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, RestructureAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, RestructureAccess.Scope, PositionPermissions.RestructuresCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -332,7 +332,7 @@ internal sealed class RestructureService(
         }
 
         var row = await db.Set<Domain.Generated.Restructure>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, RestructureAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, RestructureAccess.Scope, PositionPermissions.RestructuresPublish, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

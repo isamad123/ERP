@@ -150,7 +150,7 @@ internal sealed class ContributionService(
         var size = Math.Clamp(pageSize ?? DefaultPageSize, 1, MaxPageSize);
         var number = Math.Max(1, page ?? 1);
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayRunPermissions.ResultsRead, Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -272,7 +272,7 @@ internal sealed class ContributionService(
             .Where(d => d.Scheme is not null).OrderBy(d => d.Code, StringComparer.Ordinal).ToList();
 
         // Current employments of the company under the caller's data scope.
-        var employments = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && CurrentStatuses.Contains(e.Status)), RegistrationScope, "read", Source, ct).ConfigureAwait(false);
+        var employments = await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && CurrentStatuses.Contains(e.Status)), RegistrationScope, EmploymentPermissions.RegistrationsRead, Source, ct).ConfigureAwait(false);
         if (employmentId is { } only)
         {
             employments = employments.Where(e => e.Id == only);

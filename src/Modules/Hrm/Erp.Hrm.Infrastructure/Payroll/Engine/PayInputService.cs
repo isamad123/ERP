@@ -102,7 +102,7 @@ internal sealed class PayInputService(
             }
 
             var probe = new PayInput { CompanyId = employment.CompanyId, EmploymentId = employment.Id, CurrencyCode = string.Empty, SourceType = string.Empty, Status = "pending" };
-            if (!await scope.AllowsAsync(probe, PayInputAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (!await scope.AllowsActionAsync(probe, PayInputAccess.Scope, PayRunPermissions.InputsCreate, Source, cancellationToken).ConfigureAwait(false))
             {
                 Fail("employmentId", "errors.data.not_found");
                 continue;
@@ -259,7 +259,7 @@ internal sealed class PayInputService(
         // Held for update, so a cancel and a calculation that uses the input never pass each other (review S1.35a finding 5).
         await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var row = (await db.Set<PayInput>().FromSqlInterpolated($"select * from hrm.pay_inputs where id = {inputId} for update").ToListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
-        if (row is null || !await scope.AllowsAsync(row, PayInputAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, PayInputAccess.Scope, PayRunPermissions.InputsCancel, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

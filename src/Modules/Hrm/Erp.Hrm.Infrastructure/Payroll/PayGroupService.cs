@@ -155,7 +155,7 @@ internal sealed partial class PayGroupService(
         }
 
         var row = await db.Set<PayGroup>().FirstOrDefaultAsync(g => g.Id == groupId && !g.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, PayGroupAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, PayGroupAccess.Scope, PayPermissions.GroupsUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

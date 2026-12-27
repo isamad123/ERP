@@ -65,6 +65,22 @@ public sealed class TaskInsightTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty(TaskNos(outside)); // another unit's manager finds nothing of this team's work (R-992)
     }
 
+    [Trait("Requirement", "FR-HRM-TFA-57")]
+    [Fact]
+    public async Task R2600_FR_HRM_TFA_57_FR_KRN_IAM_12_a_report_names_people_only_where_the_right_to_see_individuals_was_given()
+    {
+        var r = await TaskRig.CreateAsync(_h);
+        await r.AssignedAsync(await r.TypeAsync(), r.Employee);
+        var user = await _h.UserAsync(Ct);
+        await _h.GiveAsync(user, null, Ct, "hrm.tasks.reports.read", "hrm.tasks.read", "hrm.employments.read");
+        await _h.GiveAsync(user, await _h.CompanyAsync(Ct), Ct, "hrm.tasks.analytics_individual", "hrm.tasks.read");
+        var path = $"/api/hrm/task-reports/assignment-completion?companyId={r.Org.Company}";
+        Assert.Equal(0, (await _h.GetAsync(user, path + "&groupBy=employee", Ct)).Json.GetProperty("total").GetInt32());
+        Assert.NotEqual(0, (await _h.GetAsync(user, path, Ct)).Json.GetProperty("total").GetInt32()); // the figures of the department stay
+        await _h.GiveAsync(user, r.Org.Company, Ct, "hrm.tasks.analytics_individual", "hrm.tasks.read");
+        Assert.Equal(1, (await _h.GetAsync(user, path + "&groupBy=employee", Ct)).Json.GetProperty("total").GetInt32());
+    }
+
     [Trait("Requirement", "FR-HRM-TFA-68")]
     [Fact]
     public async Task FR_HRM_TFA_68_the_employee_sees_who_sees_what_of_their_task_and_nobody_else_is_told_it_exists()

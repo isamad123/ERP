@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Contracts.SelfService;
 using System.Text.Json;
 using Erp.Hrm.Application.Generated;
@@ -250,7 +251,7 @@ internal sealed partial class MeService
             return PeopleResult.Forbidden();
         }
 
-        var query = await scope.ApplyAsync(db.Set<ServiceRequest>().AsNoTracking(), ServiceRequestAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var query = await scope.ApplyActionAsync(db.Set<ServiceRequest>().AsNoTracking(), ServiceRequestAccess.Scope, SelfServicePermissions.ServiceHandle, Source, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrEmpty(status))
         {
             query = query.Where(s => s.Status == status);
@@ -288,7 +289,7 @@ internal sealed partial class MeService
             return PeopleResult.Forbidden();
         }
 
-        var query = await scope.ApplyAsync(db.Set<ServiceRequest>(), ServiceRequestAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var query = await scope.ApplyActionAsync(db.Set<ServiceRequest>(), ServiceRequestAccess.Scope, SelfServicePermissions.ServiceHandle, Source, cancellationToken).ConfigureAwait(false);
         var row = await query.FirstOrDefaultAsync(s => s.Id == id, cancellationToken).ConfigureAwait(false);
         if (row is null || LetterIdOf(row) is not null)
         {

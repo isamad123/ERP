@@ -40,7 +40,7 @@ internal sealed class ServiceRequestSource(WorkspaceReader r) : IWorkspaceSource
             return WorkspaceEmpty.For(Code);
         }
 
-        var rows = await (await r.InScopeAsync(ServiceRequestAccess.Scope, ct).ConfigureAwait(false))
+        var rows = await (await r.InScopeAsync(ServiceRequestAccess.Scope, SelfServicePermissions.ServiceHandle, ct).ConfigureAwait(false))
             .Where(s => s.Status == "submitted" || s.Status == "in_progress").OrderBy(s => s.CreatedAt).Take(200).ToListAsync(ct).ConfigureAwait(false);
         rows = rows.Where(s => !(s.Details.RootElement.TryGetProperty("letterId", out var l) && l.ValueKind == JsonValueKind.String)).ToList();
         var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
@@ -365,7 +365,7 @@ internal sealed class TrainingSource(WorkspaceReader r) : IWorkspaceSource
 }
 
 /// <summary>
-/// Helpdesk tickets waiting for HR, by deadline (slice S1.72c instalment 2, FR-HRM-WSP-17): a manager sees every open ticket of the company, an agent those of the queues they work.
+/// Helpdesk tickets waiting for HR, by deadline (slice S1.72c instalment 2, FR-HRM-WSP-17): a manager sees every open ticket of the companies they manage, an agent those of the queues they work.
 /// Only the number, the kind of request and the dates are read, never the subject or a message (R-1453).
 /// </summary>
 internal sealed class HelpdeskSource(WorkspaceReader r) : IWorkspaceSource
@@ -376,19 +376,19 @@ internal sealed class HelpdeskSource(WorkspaceReader r) : IWorkspaceSource
 
     public async Task<WorkspaceSourceResult> ReadAsync(WorkspaceQuery query, CancellationToken ct)
     {
-        var manager = await r.HasAsync(Erp.Hrm.Contracts.Relations.HelpdeskPermissions.Manage, ct).ConfigureAwait(false);
-        if (!manager && !await r.HasAsync(Erp.Hrm.Contracts.Relations.HelpdeskPermissions.Agent, ct).ConfigureAwait(false))
+        // Company by company, as the helpdesk itself (R-2602, R-2670).
+        var open = r.Db.Set<HelpdeskTicket>().AsNoTracking().Where(t => t.Status == "open");
+        var companies = await open.Select(t => t.CompanyId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var managed = await r.CoveredAsync(companies, Erp.Hrm.Contracts.Relations.HelpdeskPermissions.Manage, ct).ConfigureAwait(false);
+        var worked = await r.CoveredAsync(companies, Erp.Hrm.Contracts.Relations.HelpdeskPermissions.Agent, ct).ConfigureAwait(false);
+        if (managed.Count == 0 && worked.Count == 0)
         {
             return WorkspaceEmpty.For(Code);
         }
 
         var user = r.Actor.UserId;
-        var q = r.Db.Set<Erp.Hrm.Domain.Generated.HelpdeskTicket>().AsNoTracking().Where(t => t.Status == "open");
-        if (!manager)
-        {
-            q = q.Where(t => r.Db.Set<Erp.Hrm.Domain.Generated.HelpdeskQueueMember>().Any(m => m.QueueId == t.QueueId && m.UserId == user && m.RemovedAt == null));
-        }
-
+        var q = open.Where(t => managed.Contains(t.CompanyId)
+            || (worked.Contains(t.CompanyId) && r.Db.Set<HelpdeskQueueMember>().Any(m => m.QueueId == t.QueueId && m.UserId == user && m.RemovedAt == null)));
         var total = await q.CountAsync(ct).ConfigureAwait(false);
         var rows = await q.OrderBy(t => t.ResolutionDueAt).ThenBy(t => t.Id).Take(query.Take).ToListAsync(ct).ConfigureAwait(false);
         var who = await r.WhoAsync(rows.Select(x => x.RequesterEmploymentId).ToList(), ct).ConfigureAwait(false);

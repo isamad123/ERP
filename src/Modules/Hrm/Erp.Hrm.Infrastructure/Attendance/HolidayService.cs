@@ -83,7 +83,7 @@ internal sealed class HolidayService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["year"] = [YearInvalid] });
         }
 
-        var employment = await FindAsync(employmentId, cancellationToken).ConfigureAwait(false);
+        var employment = await FindAsync(employmentId, HolidayPermissions.HolidaysRead, cancellationToken).ConfigureAwait(false);
         if (employment is null)
         {
             return PeopleResult.NotFound;
@@ -117,7 +117,7 @@ internal sealed class HolidayService(
             return PeopleResult.Fields(errors);
         }
 
-        var employment = await FindAsync(employmentId, cancellationToken).ConfigureAwait(false);
+        var employment = await FindAsync(employmentId, HolidayPermissions.OptionalHolidaysChoose, cancellationToken).ConfigureAwait(false);
         if (employment is null)
         {
             return PeopleResult.NotFound;
@@ -201,10 +201,10 @@ internal sealed class HolidayService(
         return new PeopleResult(PeopleOutcome.Done, Body: await BodyAsync(employment, year, cancellationToken).ConfigureAwait(false));
     }
 
-    private async Task<Employment?> FindAsync(Guid employmentId, CancellationToken cancellationToken)
+    private async Task<Employment?> FindAsync(Guid employmentId, string permission, CancellationToken cancellationToken)
     {
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        return employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false) ? null : employment;
+        return employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, permission, Source, cancellationToken).ConfigureAwait(false) ? null : employment;
     }
 
     /// <summary>The calendar of the employment: its location's (the assignment in force today, else on the joining day) or the company's.</summary>

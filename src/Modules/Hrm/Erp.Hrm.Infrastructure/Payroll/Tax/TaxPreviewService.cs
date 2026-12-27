@@ -81,7 +81,7 @@ internal sealed partial class TaxPreviewService(
             return PeopleResult.Fields(errors);
         }
 
-        var run = await (await scope.ApplyAsync(db.Set<PayRun>().AsNoTracking().Where(r => r.Id == input.RunId), PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        var run = await (await scope.ApplyActionAsync(db.Set<PayRun>().AsNoTracking().Where(r => r.Id == input.RunId), PayRunAccess.Scope, TaxPermissions.Preview, Source, ct).ConfigureAwait(false))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (run is null)
         {
@@ -203,7 +203,7 @@ internal sealed partial class TaxPreviewService(
             return PeopleResult.Forbidden();
         }
 
-        var result = await (await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.Id == resultId), PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        var result = await (await scope.ApplyActionAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.Id == resultId), PayResultAccess.Scope, PayRunPermissions.TraceRead, Source, ct).ConfigureAwait(false))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (result is null)
         {

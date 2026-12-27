@@ -91,7 +91,7 @@ internal sealed class LoanTypeService(
         }
 
         var row = await db.Set<LoanType>().FirstOrDefaultAsync(t => t.Id == typeId && !t.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, LoanTypeAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, LoanTypeAccess.Scope, LoanPermissions.TypesUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

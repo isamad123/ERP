@@ -256,7 +256,7 @@ internal sealed class PipelineService(
         }
 
         var posting = await db.Set<JobPosting>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == query.PostingId, cancellationToken).ConfigureAwait(false);
-        if (posting is null || !await scope.AllowsAsync(posting, JobPostingAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (posting is null || !await scope.AllowsActionAsync(posting, JobPostingAccess.Scope, RecruitmentPermissions.ApplicationsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -281,8 +281,11 @@ internal sealed class PipelineService(
 
         var size = Math.Clamp(query.PageSize, 1, 100);
         var pageNo = Math.Max(1, query.Page);
-        var canScores = await permissions.HasPermissionAsync(RecruitmentPermissions.ScorecardsReadAll, cancellationToken).ConfigureAwait(false);
-        var canNames = await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false);
+        // Scores and names each with their own right for this posting (S1.84c, R-2600).
+        var canScores = await permissions.HasPermissionAsync(RecruitmentPermissions.ScorecardsReadAll, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsActionAsync(posting, JobPostingAccess.Scope, RecruitmentPermissions.ScorecardsReadAll, Source, cancellationToken).ConfigureAwait(false);
+        var canNames = await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsActionAsync(posting, JobPostingAccess.Scope, RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false);
         var activeIds = active.Select(s => s.Id).ToList();
         var columns = new JsonArray();
         var shownNames = new List<JsonObject>();

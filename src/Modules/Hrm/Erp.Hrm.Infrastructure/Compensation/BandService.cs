@@ -50,7 +50,7 @@ internal sealed class BandService(
 
         var day = asOf ?? await applier.TodayAsync(companyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var probe = new SalaryBand { CompanyId = companyId, CurrencyCode = string.Empty };
-        if (!await scope.AllowsAsync(probe, SalaryBandAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsActionAsync(probe, SalaryBandAccess.Scope, CompensationPermissions.BandsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -188,7 +188,7 @@ internal sealed class BandService(
         }
 
         var probe = new SalaryBand { CompanyId = companyId, CurrencyCode = string.Empty };
-        if (!await scope.AllowsAsync(probe, SalaryBandAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsActionAsync(probe, SalaryBandAccess.Scope, CompensationPermissions.BandsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

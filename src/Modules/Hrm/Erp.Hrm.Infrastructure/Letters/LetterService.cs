@@ -156,7 +156,7 @@ internal sealed class LetterService(
             return typeFailure!;
         }
 
-        if (type.ContainsSalary && !await access.HasSalaryRightAsync(cancellationToken).ConfigureAwait(false))
+        if (type.ContainsSalary && !await access.HasSalaryRightAsync(employment, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(); // FR-HRM-DOC-08
         }
@@ -190,7 +190,7 @@ internal sealed class LetterService(
             return PeopleResult.Conflict(LetterErrors.EventHasNoLetter);
         }
 
-        if (type.ContainsSalary && !await access.HasSalaryRightAsync(cancellationToken).ConfigureAwait(false))
+        if (type.ContainsSalary && !await access.HasSalaryRightAsync(employment, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
@@ -217,7 +217,7 @@ internal sealed class LetterService(
             return typeFailure!;
         }
 
-        if (type.ContainsSalary && !await access.HasSalaryRightAsync(cancellationToken).ConfigureAwait(false))
+        if (type.ContainsSalary && !await access.HasSalaryRightAsync(employment, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
@@ -471,13 +471,13 @@ internal sealed class LetterService(
             return PeopleResult.Conflict(row.Status == LetterStatuses.Draft ? LetterErrors.NeedsApproval : LetterErrors.WrongStatus);
         }
 
-        if (row.ContainsSalary && !await access.HasSalaryRightAsync(ct).ConfigureAwait(false))
+        var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, ct).ConfigureAwait(false);
+        if (row.ContainsSalary && !await access.HasSalaryRightAsync(employment, ct).ConfigureAwait(false))
         {
             db.ChangeTracker.Clear();
             return PeopleResult.Forbidden();
         }
 
-        var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, ct).ConfigureAwait(false);
         var letterId = row.Id;
         var templateId = row.TemplateId;
 

@@ -21,6 +21,7 @@
   "uses.approval_route": "{count, plural, one {# منظوری کا راستہ} other {# منظوری کے راستے}}",
   "uses.notification_rule": "{count, plural, one {# اطلاع کا اصول} other {# اطلاعات کے اصول}}",
   "uses.custom_object": "{count, plural, one {# حسب ضرورت جدول} other {# حسب ضرورت جداول}}",
+  "uses.home_setup": "{count, plural, one {# صفحۂ اول کی ترتیب} other {# صفحۂ اول کی ترتیبات}}",
   "uses.list_view": "{count, plural, one {# مشترکہ فہرست منظر} other {# مشترکہ فہرست مناظر}}",
   "uses.setting": "{count, plural, one {# ترتیب} other {# ترتیبات}}",
   "uses.feature_flag": "{count, plural, one {# فیچر سوئچ} other {# فیچر سوئچ}}",

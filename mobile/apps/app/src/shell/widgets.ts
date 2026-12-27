@@ -45,11 +45,11 @@ export class WidgetRegistry {
 }
 
 /**
- * The widgets this person sees, in order: licensed, permitted, trusted where the function needs it. The tenant's per-role order is the policy answer's optional `widgetOrder`
- * (MOB-32); widgets it does not name follow in registration order. Without that key the registration order stands.
+ * The widgets this person sees, in order: licensed, permitted, trusted where the function needs it. The set-up of the person's role (S1.91) is the policy answer's optional
+ * `widgetOrder` and `hiddenWidgets` (SSP-11); widgets it does not name follow in registration order. Without those keys the registration order stands.
  */
-export function visibleWidgets(registry: WidgetRegistry, policy: PolicyView, permissions: ReadonlySet<string>, order: readonly string[] = [], may: WidgetContext['may'] = (p) => permissions.has(p)): MobileWidget[] {
-  const shown = registry.all().filter((w) => offers(policy, w.feature, w.trustedFunction) && (w.permission === null || permissions.has(w.permission))
+export function visibleWidgets(registry: WidgetRegistry, policy: PolicyView, permissions: ReadonlySet<string>, order: readonly string[] = [], may: WidgetContext['may'] = (p) => permissions.has(p), hidden: readonly string[] = []): MobileWidget[] {
+  const shown = registry.all().filter((w) => !hidden.includes(w.code) && offers(policy, w.feature, w.trustedFunction) && (w.permission === null || permissions.has(w.permission))
     && (w.screen === undefined || may('', undefined, w.screen)) && (w.applies === undefined || w.applies(may)));
   const rank = (code: string) => {
     const i = order.indexOf(code);
@@ -58,8 +58,8 @@ export function visibleWidgets(registry: WidgetRegistry, policy: PolicyView, per
   return shown.map((w, i) => ({ w, i })).sort((a, b) => rank(a.w.code) - rank(b.w.code) || a.i - b.i).map((x) => x.w);
 }
 
-export function widgetOrderOf(raw: unknown): string[] {
-  const order = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).widgetOrder : null;
+export function widgetOrderOf(raw: unknown, key = 'widgetOrder'): string[] {
+  const order = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>)[key] : null;
   return Array.isArray(order) ? order.filter((x): x is string => typeof x === 'string').slice(0, 50) : [];
 }
 

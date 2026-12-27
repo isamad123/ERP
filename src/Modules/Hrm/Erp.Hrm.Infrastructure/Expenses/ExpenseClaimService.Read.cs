@@ -36,7 +36,7 @@ internal sealed partial class ExpenseClaimService
     {
         var employee = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == claim.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var party = employee == actor.UserId || claim.CreatedBy == actor.UserId;
-        var approver = !party && await ExpenseApprovers.IsApproverAsync(claim, actor.UserId, permissions, scope, approvals, Source, ct).ConfigureAwait(false);
+        var approver = !party && await ExpenseApprovers.IsApproverAsync(claim, actor.UserId, scope, approvals, Source, ct).ConfigureAwait(false);
         var reader = await permissions.HasPermissionAsync(ExpensePermissions.Read, ct).ConfigureAwait(false)
             && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var open = party || approver;

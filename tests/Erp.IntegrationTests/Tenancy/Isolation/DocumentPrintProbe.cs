@@ -79,7 +79,7 @@ public sealed class DocumentPrintProbe(IsolationFixture fx, WebApplication app)
             failures.Add($"{endpoint}: a person was not refused on the agent route.");
         }
 
-        var own = await SendAsync(fx.HostA, authA, plan, hints: false, ct);
+        var own = await RightsOfHolders.ServedAsync(endpoint, failures, () => SendAsync(fx.HostA, authA, plan, hints: false, ct), r => (r.Status, r.Body));
         if (own.Status != plan.ForOwn)
         {
             failures.Add($"{endpoint}: positive control failed: A on its own host expected {(int)plan.ForOwn}, got {(int)own.Status}. {Short(own.Body)}");
@@ -146,6 +146,8 @@ public sealed class DocumentPrintProbe(IsolationFixture fx, WebApplication app)
             using var json = JsonDocument.Parse(text);
             (client, key) = (json.RootElement.GetProperty("id").GetGuid(), json.RootElement.GetProperty("apiKey").GetString()!);
         }
+
+        await ExecAsync(c, "update cfg.setting_values set value = 'true'::jsonb where setting_key = 'iam.maker_checker.sensitive_roles' and layer = 'tenant' and scope_id is null", ct); // the other probes' changes wait for a second person again
 
         var (template, version, file, document, printer, queued, taken) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         var company = await ScalarAsync(c, "select id from org.companies where not is_deleted order by created_at limit 1", ct);

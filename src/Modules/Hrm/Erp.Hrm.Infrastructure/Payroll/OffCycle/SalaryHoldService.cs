@@ -83,7 +83,7 @@ internal sealed class SalaryHoldService(
         }
 
         var probe = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (probe is null || !await scope.AllowsAsync(probe, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (probe is null || !await scope.AllowsActionAsync(probe, PayRunAccess.Scope, OffCyclePermissions.HoldManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -185,7 +185,7 @@ internal sealed class SalaryHoldService(
         }
 
         var hold = await db.Set<SalaryHold>().AsNoTracking().FirstOrDefaultAsync(h => h.Id == holdId, cancellationToken).ConfigureAwait(false);
-        if (hold is null || !await scope.AllowsAsync(hold, SalaryHoldAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (hold is null || !await scope.AllowsActionAsync(hold, SalaryHoldAccess.Scope, OffCyclePermissions.HoldManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
