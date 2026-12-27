@@ -53,6 +53,11 @@
       "format": "date-time",
       "nullable": true
     },
+    "possibleFrom": {
+      "type": "string",
+      "format": "date",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

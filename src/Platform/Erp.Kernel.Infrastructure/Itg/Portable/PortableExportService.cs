@@ -21,7 +21,7 @@ internal sealed record PortablePart(Guid FileId, string Name, long Size, string 
 
 /// <summary>The request, the list and the download of portable tenant exports (S1.74b2, FR-ADM-DAT-09, R-1518).</summary>
 public sealed class PortableExportService(ITenantConnectionProvider tenant, ICurrentActor actor, IClock clock, IPermissionChecker permissions, ICallerAccess access, IHeldChanges held, ExportFiles files, IJobRequests jobs, ISettings settings,
-    IEnumerable<PortableExportAreas> areas)
+    IEnumerable<PortableExportAreas> areas, Contracts.Identity.IDeviceSessionGate? deviceGate = null)
     : IPortableExportService
 {
     private const string Select = """
@@ -139,6 +139,12 @@ public sealed class PortableExportService(ITenantConnectionProvider tenant, ICur
         if (view.Status != "done" || part < 1 || part > view.Parts.Count)
         {
             throw new PortableExportException("errors.portable_export.not_ready", 409);
+        }
+
+        // Any part of a copy of all data may hold pay, so a phone is asked for every one (R-2626).
+        if (await PhoneGate.RefusalAsync(deviceGate, Contracts.Identity.MobileCodes.PayFunction, cancellationToken).ConfigureAwait(false) is { } refused)
+        {
+            throw new PortableExportException(refused, 403);
         }
 
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);

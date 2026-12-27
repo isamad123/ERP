@@ -50,6 +50,13 @@ public sealed class AccessHarness
     public static Task<AccessHarness> ForAsync(TenancyFixture fx) =>
         Instances.GetOrAdd(fx, f => new Lazy<Task<AccessHarness>>(() => StartAsync(f, "s"))).Value;
 
+    /// <summary>The same helpers over the customer and host of another rig (S1.74d review part d4 R1: people and requests in the customer whose data are copied).</summary>
+    public static AccessHarness Over(TenancyFixture fx, Documents.DocumentRig rig)
+    {
+        ArgumentNullException.ThrowIfNull(rig);
+        return new AccessHarness(fx, rig.App, rig.Clock, rig.Code);
+    }
+
     private static readonly ConcurrentDictionary<TenancyFixture, Lazy<Task<AccessHarness>>> LoadInstances = new();
 
     /// <summary>

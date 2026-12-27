@@ -14,6 +14,8 @@ export interface FileExchange extends Timing {
   status: 'active' | 'paused'; pausedReason: string | null; consecutiveFailures: number; nextRunAt: string; lastRunAt: string | null; rowVersion: number; content: ExchangeContent;
   /** The file holds the rows of every company the owner may see, whatever company the exchange is filed under. */
   allCompanies: boolean; templateName: Names | null;
+  /** Why the last run failed, while the exchange keeps failing. */
+  lastErrorKey: string | null;
 }
 export interface ExchangeWrite extends Timing {
   name: string; companyId: string; direction: 'inbound' | 'outbound'; transport: 'folder' | 'sftp'; connectorId: string | null; folder: string; content: ExchangeContent; rowVersion: number | null;

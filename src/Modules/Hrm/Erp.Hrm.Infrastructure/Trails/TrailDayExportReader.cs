@@ -29,6 +29,9 @@ internal sealed class TrailDayExportReader(IServiceProvider services) : IExportR
 
     public string ReadPermission => TrailPermissions.Read;
 
+    /// <summary>No pay in it (R-2626).</summary>
+    public bool HoldsPay => false;
+
     public string? Refusal(JsonElement query)
     {
         var day = Query(query);

@@ -138,6 +138,13 @@ public static class Validator
         {
             yield return $"{table}.{column.Name}: api_read_only on a required column needs a database default";
         }
+
+        // A withheld column is shown by nothing generated, so a class, a name mark or a filter on it would promise a rule that nobody applies (CR-213).
+        foreach (var column in table.Columns.Where(c => c.ApiWithheld && (c.FieldClass is not null || c.IsName || c.IsSensitive || c.InFieldCatalogue || c.Name is "id" or "status" or "company_id" or "is_active"
+            || table.ForeignKeys.Exists(f => f.Columns.Contains(c.Name)))))
+        {
+            yield return $"{table}.{column.Name}: api_withheld is for a plain column without a field class, a name mark, field_view or a foreign key";
+        }
     }
 
     /// <summary>

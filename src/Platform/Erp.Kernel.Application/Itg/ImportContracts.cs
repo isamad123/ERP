@@ -7,6 +7,8 @@ namespace Erp.Kernel.Application.Itg;
 /// columns of its template, how an existing record is found ("create or update"), the permission it needs and the writer
 /// that applies a row. <see cref="PostCommit"/> names a step done after a chunk is saved (<c>invite</c>: the invitation e-mail of a new user). A writer is the generated one of the table (the same code as manual entry) unless the type names its
 /// own <see cref="Writer"/> (<see cref="CommitReview"/>: messages of a check-run error after which the row is offered to the writer again in the commit, which keeps what the writer keeps for such a row, CR-123; org units: the unit and its place in the hierarchy; users: the invitation).
+/// <see cref="PhoneGate"/> is the function a phone is asked for before it gets the problem file, which repeats the rows (R-2626): pay, or an identity number in full. Every type of a manifest has to say it,
+/// with null when its rows hold neither.
 /// </summary>
 public sealed record ImportTypeDefinition(
     string Code,
@@ -24,7 +26,8 @@ public sealed record ImportTypeDefinition(
     IReadOnlyList<string>? UniqueColumns = null,
     IReadOnlyList<string>? Writes = null,
     IReadOnlyList<string>? RollbackDependents = null,
-    IReadOnlyList<string>? CommitReview = null)
+    IReadOnlyList<string>? CommitReview = null,
+    string? PhoneGate = null)
 {
     /// <summary>The tables a row of this type may write: the type's table and the tables its writer reports besides (org units: their links). A rollback deletes nothing outside this list (S1.16a review finding 1).</summary>
     public IReadOnlyList<string> WrittenTables => Writes is { Count: > 0 } ? Writes : [Table];

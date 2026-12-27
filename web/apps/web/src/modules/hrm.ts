@@ -108,6 +108,8 @@ const TaskSetupScreen = lazy(() => import('./hrm/task-setup'));
 const TaskMapScreen = lazy(() => import('./hrm/task-map'));
 const TaskReportsScreen = lazy(() => import('./hrm/task-reports'));
 registerHomeWidget({ id: 'my-field-tasks', permission: 'hrm.tasks.update', component: lazy(() => import('./hrm/tasks-widgets').then((m) => ({ default: m.MyTasksWidget }))) });
+registerApprovalCard('hrm.bulk_update', lazy(() => import('./hr/employee-bulk-card')));
+registerApprovalCard('hrm.bulk_update_rollback', lazy(() => import('./hr/employee-bulk-card')));
 registerApprovalCard('hrm.task_review', lazy(() => import('./hrm/task-approval-card')));
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));

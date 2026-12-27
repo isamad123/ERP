@@ -419,17 +419,25 @@ public sealed class FileExchangeTests(TenancyFixture fx) : FileExchangeTestBase(
     [Fact]
     public async Task FR_ADM_INT_05_R_2573_what_the_product_keeps_in_is_refused_at_save_and_at_the_next_run()
     {
-        var owner = await PersonAsync(null, "itg.file_exchanges.manage", "itg.exports.run", "org.branches.read", "ntf.outbound_messages.read", "wf.workflow_tasks.read", "itg.webhook_deliveries.read", "org.company_bank_accounts.read");
-        foreach (var (source, column) in new[] { ("ntf.outbound_messages", "status"), ("wf.workflow_tasks", "status"), ("itg.webhook_deliveries", "payload"), ("org.company_bank_accounts", "iban") })
+        var owner = await PersonAsync(null, "itg.file_exchanges.manage", "itg.exports.run", "org.branches.read", "ntf.outbound_messages.read", "wf.workflow_tasks.read", "itg.webhook_deliveries.read", "itg.webhook_endpoints.read", "org.company_bank_accounts.read");
+        foreach (var (source, column) in new[] { ("ntf.outbound_messages", "status"), ("wf.workflow_tasks", "status"), ("itg.webhook_endpoints", "secretRef"), ("org.company_bank_accounts", "iban") })
         {
             await ExpectAsync(HttpStatusCode.BadRequest, "errors.file_exchange.kept_in", Rig.PostJsonAsync(Base, Outbound(source: source, columns: [column]), Ct, owner));
         }
+
+        // A withheld column is no column of any list (R-2625).
+        await ExpectAsync(HttpStatusCode.BadRequest, "errors.export.column_unknown", Rig.PostJsonAsync(Base, Outbound(source: "itg.webhook_deliveries", columns: ["payload"]), Ct, owner));
 
         var exchange = await CreateAsync(Outbound(), owner);
         await Rig.ExecAsync("update itg.file_exchanges set source = 'ntf.outbound_messages', definition = jsonb_set(definition, '{columns}', '[\"status\"]') where id = $1", Ct, exchange);
         await RunAsync(exchange, by: owner);
         Assert.Equal(("failed", "errors.file_exchange.kept_in"), (Text((await RunsAsync(exchange, owner))[0], "status"), Text((await RunsAsync(exchange, owner))[0], "errorKey")));
         Assert.Empty(Directory.GetFiles(Path.Combine(Own, "out")));
+        var view = (await Rig.GetAsync($"{Base}/{exchange}", Ct, owner)).Json; // R-2576: the page says why, before the third failure pauses it
+        Assert.Equal(("active", "errors.file_exchange.kept_in"), (Text(view, "status"), Text(view, "lastErrorKey")));
+        await Rig.ExecAsync("update itg.file_exchanges set source = 'org.branches', definition = jsonb_set(definition, '{columns}', '[\"code\"]') where id = $1", Ct, exchange);
+        await RunAsync(exchange, by: owner);
+        Assert.Null(Text((await Rig.GetAsync($"{Base}/{exchange}", Ct, owner)).Json, "lastErrorKey"));
     }
 
     [Fact]
