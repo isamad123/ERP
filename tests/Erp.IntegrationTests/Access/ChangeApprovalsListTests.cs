@@ -1,6 +1,7 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
 using System.Text.Json;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Contracts.Settings;
 
@@ -108,6 +109,49 @@ public sealed class ChangeApprovalsListTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Null(await FindAsync(checker, "toDecide", request));
         Assert.Null(await FindAsync(maker, "mine", request));
         Assert.Equal("42", await _h.ScalarAsync<string>("select value::text from cfg.setting_values where setting_key = $1", Ct, key));
+    }
+
+    /// <summary>The shipped roles as a customer gives them: the right to decide changes for one company, the right to make them for another.</summary>
+    [Theory]
+    [InlineData("setting")]
+    [InlineData("bank account")]
+    public async Task R2674_FR_KRN_IAM_12_FR_KRN_IAM_14_a_change_is_decided_only_by_whom_the_approving_right_covers_its_company(string kind)
+    {
+        var maker = await _h.UserAsync(Ct, null, "tenant_admin");
+        var company = await _h.CompanyAsync(Ct);
+        async Task<Guid> PersonAsync(Guid approves)
+        {
+            var user = await _h.UserAsync(Ct);
+            await _h.AssignAsync(user, await _h.RoleIdAsync("tenant_admin", Ct), approves, _h.Today.AddDays(-1), null, Ct);
+            await _h.AssignAsync(user, await _h.RoleIdAsync("company_admin", Ct), company, _h.Today.AddDays(-1), null, Ct);
+            return user;
+        }
+
+        var (elsewhere, here) = (await PersonAsync(await _h.CompanyAsync(Ct)), await PersonAsync(company));
+        Answer held;
+        if (kind == "setting")
+        {
+            held = await _h.PutAsync(maker, $"/api/cfg/settings/{await HeldSettingAsync()}", new { layer = "company", scopeId = company, value = 42, reason = "month end" }, Ct);
+        }
+        else
+        {
+            await _h.ExecAsync("insert into ref.banks (id, code, name_i18n, country_code, created_at, created_by, updated_at, updated_by) values (gen_random_uuid(), 'R2674', '{\"en\":\"Test\"}', 'PK', now(), $1, now(), $1) on conflict do nothing", Ct, maker);
+            held = await _h.PostAsync(maker, $"/api/org/companies/{company}/bank-accounts", new { bankCode = "R2674", accountTitle = "Salary account", accountNumber = "0011223344556", currencyCode = "PKR", reason = "new bank" }, Ct);
+        }
+
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var request = held.Json.GetProperty("requestId").GetGuid();
+        Assert.Null(await FindAsync(elsewhere, "toDecide", request));
+        foreach (var decision in new[] { "approve", "reject" })
+        {
+            var refused = await _h.PostAsync(elsewhere, $"/api/iam/maker-checker-requests/{request}/{decision}", new { reason = "not mine" }, Ct);
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.access.company_not_covered"), (refused.Status, refused.Text("title")));
+        }
+
+        Assert.Equal("pending", await _h.ScalarAsync<string>("select status from iam.maker_checker_requests where id = $1", Ct, request));
+        Assert.True((await FindAsync(here, "toDecide", request))?.GetProperty("canApprove").GetBoolean());
+        var approved = await _h.PostAsync(here, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "ok" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
     }
 
     [Fact]

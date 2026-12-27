@@ -188,9 +188,14 @@ public sealed partial class AccessAdministrationService
     /// </summary>
     private async Task<AccessResult?> ApproverProblemAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid approver, CancellationToken ct)
     {
+        // First of all the right to decide itself, for the company of the change (R-2605): the list, the approval and the rejection follow this one rule.
+        if (!await MayDecideForAsync(change, allCompanies: false, ct).ConfigureAwait(false))
+        {
+            return AccessResult.Forbidden(CompanyNotCovered);
+        }
+
         if (change.Kind is AccessChange.Assign or AccessChange.AssignGroup or AccessChange.EndAssignment or AccessChange.EndGroupRole
-            && !(await caller.CoversCompanyAsync(AccessControlPermissions.ApproveChanges, change.CompanyId, ct).ConfigureAwait(false)
-                 && await caller.CoversCompanyAsync(AccessControlPermissions.AssignRoles, change.CompanyId, ct).ConfigureAwait(false)))
+            && !await caller.CoversCompanyAsync(AccessControlPermissions.AssignRoles, change.CompanyId, ct).ConfigureAwait(false))
         {
             return AccessResult.Forbidden(CompanyNotCovered);
         }
