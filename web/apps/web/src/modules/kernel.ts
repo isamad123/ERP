@@ -31,6 +31,11 @@ const FieldsScreen = lazy(() => import('./admin/fields'));
 const DelegationsScreen = lazy(() => import('./admin/delegations'));
 const ReportsScreen = lazy(() => import('./admin/reports'));
 const AuditScreen = lazy(() => import('./admin/audit'));
+// S1.98 (FR-ADM-SEC-01, -03, -05, FR-ADM-ROL-05): the security pages.
+const SecurityScreen = lazy(() => import('./admin/security'));
+const SecurityAlertsScreen = lazy(() => import('./admin/security-alerts'));
+const AccessCheckScreen = lazy(() => import('./admin/security-access'));
+const SensitiveFieldsScreen = lazy(() => import('./admin/security-fields'));
 // S1.15a: the settings centre, the feature flags and the sign-in page (login branding); numbering, routes and templates follow in S1.15c and d.
 const SettingsScreen = lazy(() => import('./admin/settings'));
 const FlagsScreen = lazy(() => import('./admin/flags'));
@@ -145,6 +150,10 @@ export const kernelComponents: ScreenComponents = {
   'system-health': HealthScreen,
   jobs: JobsScreen,
   audit: AuditScreen,
+  security: SecurityScreen,
+  'security-alerts': SecurityAlertsScreen,
+  'access-check': AccessCheckScreen,
+  'sensitive-fields': SensitiveFieldsScreen,
   exports: ExportsScreen,
   // S1.27c: the keys of connected systems, next to Exports in the Administration group.
   'api-clients': ApiClientsScreen,

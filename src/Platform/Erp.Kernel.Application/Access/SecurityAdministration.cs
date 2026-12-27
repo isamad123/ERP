@@ -2,7 +2,7 @@ using Erp.Kernel.Contracts.Access;
 
 namespace Erp.Kernel.Application.Access;
 
-/// <summary>One security alert rule as the rules page shows it (FR-ADM-SEC-03; slice S1.74a).</summary>
+/// <summary>One security alert rule as the rules page shows it (FR-ADM-SEC-03; slice S1.74a). <see cref="Reaches"/> (S1.98, R-3030): how many active people it tells today, by the job's own rule; null for an ended rule.</summary>
 public sealed record SecurityAlertRuleView(
     Guid Id,
     string Code,
@@ -15,7 +15,8 @@ public sealed record SecurityAlertRuleView(
     bool Active,
     DateTimeOffset? EndedAt,
     DateTimeOffset? CheckedUntil,
-    long RowVersion);
+    long RowVersion,
+    int? Reaches = null);
 
 /// <summary>A new rule, or the new values of a rule (its code and kind never change: end it and add another).</summary>
 public sealed record SecurityAlertRuleRequest(
@@ -243,16 +244,20 @@ public interface IKeyStatus
 /// <param name="Scope">The role's data scope on the resource (<c>all</c>, <c>own</c>, <c>direct_team</c>, <c>subtree</c>, <c>org_units</c>, <c>branches</c>, <c>companies</c>), or null: none, so the role reaches no record.</param>
 /// <param name="ReachesRecord">With a record: the role's scope (and the company of the assignment) reaches it; null without a record.</param>
 /// <param name="FieldLevel">With a field: the role's access to it (<c>hidden</c>, <c>masked</c>, <c>read_only</c>, <c>editable</c>).</param>
+/// <param name="ChangesField">With a field (S1.98, R-3021): whether the role can really change it: its rule leaves the field open, it holds the resource's right <c>update</c>, and it reaches the record; null when the
+/// resource has no such right and other functions change its records.</param>
 /// <param name="FieldRule">Which rule gave the field level: the field's own rule, the rule of its class (<c>class:personal</c>) or <c>default</c>.</param>
 public sealed record AccessExplainRole(
-    Guid RoleId, string RoleCode, string Source, Guid? CompanyId, DateOnly ValidFrom, DateOnly? ValidTo, bool HoldsPermission, string? Scope, bool? ReachesRecord, string? FieldLevel, string? FieldRule);
+    Guid RoleId, string RoleCode, string Source, Guid? CompanyId, DateOnly ValidFrom, DateOnly? ValidTo, bool HoldsPermission, string? Scope, bool? ReachesRecord, string? FieldLevel, string? FieldRule,
+    bool? ChangesField = null);
 
 /// <summary>
 /// The answer of the effective-access viewer (FR-ADM-ROL-05; slice S1.74a, R-1262): whether the user may do the action, on the record when one is named, the field's
-/// resulting level when one is named, its class (with an administrator's class, FR-ADM-SEC-05), and every role with its part in the answer.
+/// resulting level when one is named, its class (with an administrator's class, FR-ADM-SEC-05), and every role with its part in the answer. The roles of an account that is not
+/// active give nothing today, because the person cannot sign in: <c>AccountActive</c> says so (S1.98, R-3021).
 /// </summary>
 public sealed record AccessExplanation(Guid UserId, string Permission, string Resource, Guid? RecordId, bool Allowed, string? Field, string? FieldClass, string? FieldLevel,
-    IReadOnlyList<AccessExplainRole> Roles);
+    IReadOnlyList<AccessExplainRole> Roles, bool AccountActive = true, bool? ChangesField = null);
 
 public interface IAccessExplainer
 {

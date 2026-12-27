@@ -450,6 +450,16 @@ public sealed class AuditTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, maskedRead.Status);
         Assert.StartsWith("****", maskedRead.Json.GetProperty("gross").GetString(), StringComparison.Ordinal);
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1", Ct, maskedUser));
+
+        // S1.98 (R-2961): the auditor's list names the person who looked, and never a value.
+        var auditor = await _h.UserAsync(Ct, null, "auditor");
+        var looks = await SendAsync(HttpMethod.Get, auditor, $"/api/aud/access-log?entityType=hrm.pay_results&entityId={id}", null);
+        Assert.Equal(HttpStatusCode.OK, looks.Status);
+        var look = Assert.Single(looks.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal(await _h.ScalarAsync<string>("select display_name from iam.users where id = $1", Ct, payroll), look.GetProperty("actorName").GetString());
+        Assert.Equal("user", look.GetProperty("actorKind").GetString());
+        Assert.False(look.TryGetProperty("purpose", out _));
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Get, payroll, "/api/aud/access-log", null)).Status);
     }
 
     // ------------------------------------------------------------------ security events (build item 5)

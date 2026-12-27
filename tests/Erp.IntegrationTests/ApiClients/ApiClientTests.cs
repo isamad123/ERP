@@ -233,6 +233,23 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(exact.ApiKey, ip: "203.0.113.8")).Status);
     }
 
+    /// <summary>Review S1.98 M1 (R-3020): a look by a connected system stands in the auditor's list under the system's name, never as "System".</summary>
+    [Fact]
+    public async Task S198_FR_KRN_AUD_02_a_look_by_a_connected_system_is_told_as_one()
+    {
+        var made = await CreateAsync();
+        await using var owner = await _h.OwnerAsync(null, Ct);
+        await AccessHarness.ExecAsync(owner, """
+            insert into aud.access_log (id, occurred_at, actor_user_id, entity_type, fields, action, row_count, created_at, created_by)
+            values (gen_random_uuid(), now(), $1, 'hrm.persons', array['cnic'], 'view', 1, now(), $1)
+            """, Ct, made.Id);
+        var answer = await _h.GetAsync(await _h.UserAsync(Ct, null, "auditor"), $"/api/aud/access-log?userId={made.Id}", Ct);
+        Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+        var look = Assert.Single(answer.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal("api_client", look.GetProperty("actorKind").GetString());
+        Assert.Equal(await AccessHarness.ScalarAsync<string>(owner, "select name from iam.api_clients where id = $1", Ct, made.Id), look.GetProperty("actorName").GetString());
+    }
+
     [Fact]
     public async Task S127c_FR_ADM_SEC_02_a_key_of_one_customer_is_refused_on_another_customers_host()
     {
