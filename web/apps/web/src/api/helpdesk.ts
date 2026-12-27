@@ -18,7 +18,9 @@ export interface TicketRow {
 }
 export interface TicketMessage { id: string; kind: string; authorUserId: string | null; capturedAt: string; body: string; cannedCode: string | null }
 export interface TicketDetail { ticket: TicketRow; messages: TicketMessage[]; rating: { score: number; ratedAt: string } | null; links: string[]; kb: Array<{ code: string; title: string }> }
-export interface QueueRow { id: string; companyId: string; code: string; name: Record<string, string>; status: string; rowVersion: number }
+export interface QueueRow { id: string; companyId: string; code: string; name: Record<string, string>; status: string; rowVersion: number; members: string[] }
+export type CategoryChange = { name: Record<string, string>; queueId: string; responseHours: number; resolutionHours: number; hoursBasis: string };
+export type ArticleIn = { companyId?: string; code?: string; language: string; title: string; body: string; keywords?: string };
 export interface CategoryRow { id: string; companyId: string; code: string; name: Record<string, string>; queueId: string; responseHours: number; resolutionHours: number; hoursBasis: string; status: string; rowVersion: number }
 export interface CannedRow { id: string; code: string; title: Record<string, string>; body: Record<string, string>; categoryId: string | null; status: string }
 export interface ArticleRow { id: string; code: string; status: string; versionNo: number; titles: Record<string, string>; helpfulYes: number; helpfulNo: number }
@@ -45,6 +47,18 @@ export const helpdeskApi = {
   createCategory: (body: { companyId: string; code: string; name: Record<string, string>; queueId: string; responseHours: number; resolutionHours: number; hoursBasis: string }) =>
     requestJson<{ id: string }>('POST', `${BASE}/categories`, { body: { ...body, routing: [] } }),
   retireCategory: (id: string) => requestJson<unknown>('POST', `${BASE}/categories/${encodeURIComponent(id)}/retire`, { body: {} }),
+  addMember: (queueId: string, userId: string) => requestJson<unknown>('POST', `${BASE}/queues/${encodeURIComponent(queueId)}/members/${encodeURIComponent(userId)}`, { body: {} }),
+  removeMember: (queueId: string, userId: string) => requestJson<unknown>('DELETE', `${BASE}/queues/${encodeURIComponent(queueId)}/members/${encodeURIComponent(userId)}`),
+  updateCategory: (id: string, body: CategoryChange) => requestJson<unknown>('PUT', `${BASE}/categories/${encodeURIComponent(id)}`, { body }),
+  createCanned: (body: { companyId: string; code: string; title: Record<string, string>; body: Record<string, string>; categoryId: string | null }) => requestJson<unknown>('POST', `${BASE}/canned`, { body }),
+  retireCanned: (id: string) => requestJson<unknown>('POST', `${BASE}/canned/${encodeURIComponent(id)}/retire`, { body: {} }),
+  managedArticles: (companyId: string | undefined, signal?: AbortSignal) => requestJson<ArticleRow[]>('GET', `${BASE}/kb${query({ companyId, manage: 'true' })}`, { signal }),
+  createArticle: (body: ArticleIn) => requestJson<unknown>('POST', `${BASE}/kb`, { body }),
+  newVersion: (id: string, body: ArticleIn) => requestJson<unknown>('POST', `${BASE}/kb/${encodeURIComponent(id)}/versions`, { body }),
+  publishArticle: (id: string) => requestJson<unknown>('POST', `${BASE}/kb/${encodeURIComponent(id)}/publish`, { body: {} }),
+  retireArticle: (id: string) => requestJson<unknown>('POST', `${BASE}/kb/${encodeURIComponent(id)}/retire`, { body: {} }),
+  merge: (id: string, intoId: string) => requestJson<unknown>('POST', `${BASE}/tickets/${encodeURIComponent(id)}/merge`, { body: { intoId } }),
+  link: (id: string, linkedId: string) => requestJson<unknown>('POST', `${BASE}/tickets/${encodeURIComponent(id)}/links`, { body: { linkedId } }),
   report: (companyId: string | undefined, signal?: AbortSignal) => requestJson<Report>('GET', `${BASE}/report${query({ companyId })}`, { signal }),
   articles: (companyId: string | undefined, search: string | undefined, signal?: AbortSignal) => requestJson<ArticleRow[]>('GET', `${BASE}/kb${query({ companyId, search })}`, { signal }),
   article: (code: string, language: string | undefined, signal?: AbortSignal) => requestJson<Article>('GET', `${BASE}/kb/by-code/${encodeURIComponent(code)}${query({ language })}`, { signal }),
