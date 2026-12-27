@@ -9,6 +9,7 @@ import { formatDate, formatMoney, useLocaleSettings, useText, type MessageKey } 
 import { ApiProblem } from '../../api/client';
 import { PROOF_ACCEPT, PROOF_OWNER, proofFilesApi } from '../../api/attendance-requests';
 import { fundsApi, type FundDetail, type FundYear } from '../../api/funds';
+import { decimalText } from './salary-model';
 import { companyName, useShell } from '../../shell/context';
 import './funds-messages';
 import './runs.css';
@@ -27,12 +28,12 @@ export function useFundShown() {
 
 /** A refusal in the server's words when this screen has a text for its key, else the plain refusal. */
 export function useServerWords(prefix: 'fund' | 'tel') {
-  const { t } = useText();
+  const { t, server } = useText();
   return (e: unknown): string => {
     const key = e instanceof ApiProblem ? e.key : '';
     const text = key ? `${prefix}.err.${key}` : '';
     const known = text ? t(text as MessageKey) : '';
-    return known && known !== text ? known : t(`${prefix}.err.other` as MessageKey);
+    return known && known !== text ? known : (e instanceof ApiProblem ? server(Object.values(e.fieldErrors)[0]?.[0] ?? key) : null) ?? t(`${prefix}.err.other` as MessageKey);
   };
 }
 
@@ -71,7 +72,7 @@ function Years({ companyId }: { companyId: string }) {
   const years = useQuery({ queryKey: [...KEY, 'list', companyId], queryFn: ({ signal }) => fundsApi.list(companyId, signal) });
   return (
     <div className="erp-stack">
-      {writable && can('hrm.company_contributions.manage', companyId) && <div><NewBase companyId={companyId} /></div>}
+      {writable && can('hrm.company_contributions.manage', companyId) && <div><BaseDialog companyId={companyId} /></div>}
       {years.isPending ? <><Skeleton lines={4} /><span className="erp-visually-hidden" role="status">{t('fund.loading')}</span></>
         : years.isError ? <Failed error={years.error} retry={years.refetch} />
         : years.data.items.length === 0 ? <EmptyState title={t('fund.empty')} />
@@ -100,25 +101,29 @@ function Years({ companyId }: { companyId: string }) {
   );
 }
 
-function NewBase({ companyId }: { companyId: string }) {
+/** A year's base, or the correction of one while it is a draft (S1.97): the correction sends the whole entry as the form shows it, with the version read, and whoever corrects it is its new maker. */
+function BaseDialog({ companyId, year }: { companyId: string; year?: FundYear }) {
   const { t } = useText();
   const toast = useToast();
   const queryClient = useQueryClient();
   const words = useServerWords('fund');
   const input = useRef<HTMLInputElement>(null);
-  const [fund, setFund] = useState('');
-  const [start, setStart] = useState<CalendarDate | null>(null);
-  const [end, setEnd] = useState<CalendarDate | null>(null);
-  const [kind, setKind] = useState('');
-  const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState('');
-  const [source, setSource] = useState('');
-  const [files, setFiles] = useState<string[]>([]);
+  const [fund, setFund] = useState(year?.fundCode ?? '');
+  const [start, setStart] = useState<CalendarDate | null>(year ? parseDate(year.periodStart) : null);
+  const [end, setEnd] = useState<CalendarDate | null>(year ? parseDate(year.periodEnd) : null);
+  const [kind, setKind] = useState(year?.baseKind ?? '');
+  const [amount, setAmount] = useState(year?.baseAmount ?? '');
+  const [currency, setCurrency] = useState(year?.currencyCode ?? '');
+  const [source, setSource] = useState(year?.baseSource ?? '');
+  const [files, setFiles] = useState<string[]>(year?.fileIds ?? []);
   const [problem, setProblem] = useState<string | null>(null);
   const create = useMutation({
-    mutationFn: () => fundsApi.create({ companyId, fundCode: fund.trim(), periodStart: start?.toString() ?? '', periodEnd: end?.toString() ?? '', baseKind: kind.trim(), baseAmount: amount.trim(),
-      currencyCode: currency.trim().toUpperCase(), baseSource: source.trim(), fileIds: files }),
-    onSuccess: async () => { setProblem(null); toast.success(t('fund.created')); await queryClient.invalidateQueries({ queryKey: KEY }); },
+    mutationFn: () => {
+      const input = { companyId, fundCode: fund.trim(), periodStart: start?.toString() ?? '', periodEnd: end?.toString() ?? '', baseKind: kind.trim(), baseAmount: decimalText(amount) ?? amount.trim(),
+        currencyCode: currency.trim().toUpperCase(), baseSource: source.trim(), fileIds: files };
+      return year ? fundsApi.change(year.id, { ...input, rowVersion: year.rowVersion }) : fundsApi.create(input);
+    },
+    onSuccess: async () => { setProblem(null); toast.success(t(year ? 'fund.edit.done' : 'fund.created')); await queryClient.invalidateQueries({ queryKey: KEY }); },
     onError: (e) => setProblem(words(e)),
   });
   const upload = async (list: FileList | null) => {
@@ -129,7 +134,7 @@ function NewBase({ companyId }: { companyId: string }) {
     setFiles((now) => [...now, ...ids]);
   };
   return (
-    <Dialog title={t('fund.new')} trigger={<Button variant="primary">{t('fund.new')}</Button>}
+    <Dialog title={t(year ? 'fund.edit' : 'fund.new')} trigger={<Button variant={year ? 'secondary' : 'primary'}>{t(year ? 'fund.edit' : 'fund.new')}</Button>}
       actions={(close) => (
         <>
           <Button variant="secondary" onPress={close}>{t('fund.cancel')}</Button>
@@ -137,6 +142,7 @@ function NewBase({ companyId }: { companyId: string }) {
             onPress={() => create.mutate(undefined, { onSuccess: close })}>{t('fund.save')}</Button>
         </>
       )}>
+      {year && <p className="erp-muted">{t('fund.edit.help')}</p>}
       <TextField label={t('fund.fundCode')} value={fund} onChange={setFund} isRequired />
       <DateField label={t('fund.start')} isRequired value={start} onChange={(v) => setStart(v ? parseDate(v.toString()) : null)} />
       <DateField label={t('fund.end')} isRequired value={end} onChange={(v) => setEnd(v ? parseDate(v.toString()) : null)} />
@@ -181,6 +187,7 @@ function Detail({ id, companyId }: { id: string; companyId: string }) {
       <p>{t('fund.col.base')}: {shown.money(y.baseAmount, y.currencyCode)} ({y.baseKind}; {y.baseSource})</p>
       {y.liability !== null && <p>{t('fund.col.liability')}: {shown.money(y.liability, y.currencyCode)}</p>}
       <div className="erp-row">
+        {y.status === 'draft' && manage && <BaseDialog key={y.rowVersion} companyId={companyId} year={y} />}
         {y.status === 'draft' && approve && <Button variant="primary" isPending={act.isPending} onPress={() => act.mutate('approve')}>{t('fund.act.approve')}</Button>}
         {y.status === 'approved' && approve && <Button variant="secondary" isPending={act.isPending} onPress={() => act.mutate('recalculate')}>{t('fund.act.recalculate')}</Button>}
         {y.status === 'approved' && (approve || manage) && <Button variant="secondary" isPending={act.isPending} onPress={() => act.mutate('return')}>{t('fund.act.return')}</Button>}

@@ -26,6 +26,9 @@ public interface IAttachmentService
     Task SetLegalHoldAsync(Guid fileId, bool hold, string? reason, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<RetentionReviewItem>> RetentionReviewAsync(CancellationToken cancellationToken);
+
+    /// <summary>The files under a legal hold a person set by hand, of the companies the caller's legal-hold right covers (S1.97, R-2947). A hold a module set for its own record is never listed.</summary>
+    Task<IReadOnlyList<LegalHoldItem>> LegalHoldsAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>A refusal of the file mechanism with the HTTP status it is answered with.</summary>

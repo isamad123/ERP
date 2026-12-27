@@ -219,6 +219,31 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S197_FR_HRM_CMP_02_the_shipped_HR_administrator_is_offered_the_components_makes_a_cycle_and_corrects_it()
+    {
+        var rig = await RigAsync(secondPersonOnPay: false);
+        var list = await _h.GetAsync(rig.Hr, $"{Cycles}?companyId={rig.Company}", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(rig.Hr, $"/api/hrm/pay-components?companyId={rig.Company}", Ct)).Status); // HR may not read the set-up of pay
+        var basis = list.Json.GetProperty("basisComponents").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == rig.Basic);
+        Assert.Equal(2, basis.EnumerateObject().Count()); // the id and the code, nothing of its rules
+        var made = await _h.PostAsync(rig.Hr, Cycles, new { companyId = rig.Company, name = "First", effectiveDate = Iso(Today), basisComponentId = rig.Basic, budgetAmount = 100.5m, eligibilityRule = new { conditions = Array.Empty<object>() } }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var path = $"{Cycles}/{made.Json.GetProperty("id").GetGuid()}";
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(rig.Hr, path, new { name = "Second", effectiveDate = Iso(Today.AddDays(5)), budgetAmount = 200.1234m }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, path + "/move", new { action = "open" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(rig.Hr, path, new { name = "Third" }, Ct)).Status); // once open: the name and the budget only
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(rig.Hr, path, new { effectiveDate = Iso(Today) }, Ct)).Status);
+        var now = await _h.GetAsync(rig.Hr, path, Ct);
+        Assert.Equal("Third", now.Json.GetProperty("name").GetString());
+        Assert.Equal(Iso(Today.AddDays(5)), now.Json.GetProperty("effectiveDate").GetString());
+        Assert.Equal(200.1234m, now.Json.GetProperty("budget").GetProperty("amount").GetDecimal());
+
+        // The payroll manager reads and applies cycles but makes none: no choices for them.
+        Assert.Empty((await _h.GetAsync(rig.Approver, $"{Cycles}?companyId={rig.Company}", Ct)).Json.GetProperty("basisComponents").EnumerateArray());
+    }
+
+    [Fact]
     public async Task FR_HRM_CMP_02_a_cycle_with_budget_100_and_raises_of_110_shows_the_overrun_and_blocks_approval_beyond_it_unless_an_exception_is_recorded()
     {
         var rig = await RigAsync(secondPersonOnPay: false);

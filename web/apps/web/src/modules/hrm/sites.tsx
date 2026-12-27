@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { parseDate, type CalendarDate } from '@internationalized/date';
+import { parseAbsolute, parseDate, toCalendarDate, toTime, type CalendarDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
 import { MapView, type MapPoint, type MapShape, type MapTexts } from '@erp/ui/map';
@@ -17,6 +17,7 @@ import { useShell } from '../../shell/context';
 import { RuleEditor } from '../hr/policy-assignments';
 import { useTypes } from '../hr/policies-common';
 import { toInputs, type DraftCondition } from '../hr/policies-model';
+import { zonedToIso } from '../zoned-time';
 import './sites-messages';
 
 const KEY = ['hrm', 'sites'] as const;
@@ -183,6 +184,7 @@ function SitePage() {
           </div>
           {s.status === 'pending' && <Banner tone="info" title={t('site.pending')}>{null}</Banner>}
           {s.endReason && <p className="erp-small erp-muted">{t('site.endReason', { reason: s.endReason === 'expired' ? t('site.expired') : s.endReason })}</p>}
+          {s.note && <p dir="auto">{s.note}</p>}
           <Lifecycle detail={d} />
         </section>
         <Boundaries detail={d} />
@@ -192,13 +194,52 @@ function SitePage() {
   );
 }
 
+/** Kind, note and the last moment of a temporary site (S1.97, FR-HRM-ATT-23); the location and the dates have their own actions. */
+function ChangeSiteDialog({ site, onClose }: { site: SiteRow; onClose: () => void }) {
+  const { t } = useText();
+  const { timeZone } = useLocaleSettings();
+  const toast = useToast();
+  const refusal = useRefusal();
+  const client = useQueryClient();
+  const ends = site.expiresAt ? parseAbsolute(site.expiresAt, timeZone) : null;
+  const was = ends ? [toCalendarDate(ends).toString(), toTime(ends).toString().slice(0, 5)] : [];
+  const [kind, setKind] = useState(site.kind);
+  const [note, setNote] = useState(site.note ?? '');
+  const [day, setDay] = useState<CalendarDate | null>(ends ? toCalendarDate(ends) : null);
+  const [time, setTime] = useState(was[1] ?? '');
+  const [problem, setProblem] = useState<string | null>(null);
+  const moment = day && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? zonedToIso(day.toString(), time, timeZone) : null;
+  const moved = day?.toString() !== was[0] || time !== was[1];
+  const save = useMutation({
+    mutationFn: () => sitesApi.update(site.id, { kind, note: note.trim(), ...(site.temporary && moved ? { expiresAt: moment } : {}), rowVersion: site.rowVersion }),
+    onSuccess: async () => { toast.success(t('site.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
+    onError: (e) => setProblem(refusal(e)),
+  });
+  return (
+    <Dialog title={t('site.change.title')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+      actions={(close) => (<>
+        <Button variant="quiet" onPress={close}>{t('site.cancel')}</Button>
+        <Button variant="primary" isPending={save.isPending} isDisabled={site.temporary && moment === null} onPress={() => { setProblem(null); save.mutate(); }}>{t('site.save')}</Button>
+      </>)}>
+      {problem && <Banner tone="danger" title={problem}>{null}</Banner>}
+      <SelectField label={t('site.col.kind')} value={kind} onChange={setKind} options={SITE_KINDS.map((k) => ({ id: k, label: t(`site.kind.${k}` as MessageKey) }))} />
+      {site.temporary && (<>
+        <DateField label={t('site.expires.day')} isRequired value={day} onChange={(v) => setDay(v as CalendarDate | null)} />
+        <TextField label={t('site.expires.time')} help={t('site.expires.time.help')} value={time} onChange={setTime} />
+      </>)}
+      <TextAreaField label={t('site.note')} value={note} onChange={setNote} maxLength={2000} />
+    </Dialog>
+  );
+}
+
 function Lifecycle({ detail }: { detail: SiteDetail }) {
   const { t } = useText();
-  const { can, writable } = useShell();
+  const { can, writable, me } = useShell();
   const toast = useToast();
   const refusal = useRefusal();
   const client = useQueryClient();
   const s = detail.site;
+  const [changing, setChanging] = useState(false);
   const [dialog, setDialog] = useState<'activate' | 'deactivate' | 'archive' | null>(null);
   const [day, setDay] = useState<CalendarDate | null>(toDate(detail.today));
   const [reason, setReason] = useState('');
@@ -221,13 +262,17 @@ function Lifecycle({ detail }: { detail: SiteDetail }) {
     { key: 'deactivate', show: s.status === 'active' && manager },
     { key: 'archive', show: manager && (s.status === 'draft' || (s.status === 'inactive' && !!s.effectiveTo && s.effectiveTo <= detail.today)) },
   ];
+  // S1.97: what the server lets a person change: HR everything but a waiting or archived site, a supervisor the temporary one they made while it is a draft.
+  const mayChange = s.status !== 'pending' && s.status !== 'archived' && (manager || (own && s.status === 'draft' && s.createdBy === me.userId));
   return (
     <>
       <div className="erp-row erp-wrap">
+        {mayChange && <Button variant="secondary" isDisabled={!writable} onPress={() => setChanging(true)}>{t('site.change')}</Button>}
         {buttons.filter((b) => b.show).map((b) => (
           <Button key={b.key} variant={b.key === 'activate' ? 'primary' : 'secondary'} isDisabled={!writable} onPress={() => { setProblem(null); setReason(''); setDialog(b.key); }}>{t(`site.${b.key}` as MessageKey)}</Button>
         ))}
       </div>
+      {changing && <ChangeSiteDialog site={s} onClose={() => setChanging(false)} />}
       {dialog && (
         <Dialog title={t(`site.${dialog}.title` as MessageKey)} isOpen onOpenChange={(open) => { if (!open) setDialog(null); }}
           actions={(close) => (<>

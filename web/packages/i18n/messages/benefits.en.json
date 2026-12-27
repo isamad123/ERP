@@ -72,7 +72,6 @@
  "ben.enrol.end": "End",
  "ben.enrol.endDate": "Last day of cover is the day before",
  "ben.enrol.ended": "The enrolment was ended.",
- "ben.enrol.dependantsNote": "Dependants are taken from the employee's family records.",
  "ben.claims.table": "Claims",
  "ben.claims.empty": "No claims.",
  "ben.claims.filter": "Show",
@@ -128,5 +127,17 @@
  "ben.err.errors.hrm.benefit.relation_not_dependant": "Only the employee's own dependants from the family records can be covered.",
  "ben.err.errors.hrm.benefit.level_unknown": "Choose one of the coverage levels the plan lists.",
  "ben.err.errors.hrm.benefit.date_order": "The date is not valid for this enrolment.",
- "ben.err.other": "That could not be done. Check the details and try again."
+ "ben.err.other": "That could not be done. Check the details and try again.",
+ "ben.edit": "Change",
+ "ben.edit.of": "Change the enrolment of {who}",
+ "ben.edit.help": "The enrolment in force ends on the day you give and the changed one starts on it. What you leave as it is stays.",
+ "ben.edit.from": "The change applies from",
+ "ben.edit.save": "Save the change",
+ "ben.edit.done": "The enrolment was changed.",
+ "ben.edit.zero": "Enter 0 to take the premium away.",
+ "ben.edit.kept": "This cannot be emptied; enter the new value.",
+ "ben.edit.covered": "Who is covered besides the employee",
+ "ben.edit.noFamily": "No dependant is recorded in the employee's family records.",
+ "ben.edit.familyHidden": "You do not have access to the employee's family records, so nobody can be added here.",
+ "ben.edit.unnamed": "A dependant"
 }

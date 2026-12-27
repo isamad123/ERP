@@ -101,6 +101,9 @@ public sealed record AttachmentContent(string FileName, string ContentType, byte
 /// <summary>A file past its retention that an administrator reviews.</summary>
 public sealed record RetentionReviewItem(Guid FileId, string OwnerType, Guid OwnerId, string FileName, string DocumentType, DateOnly DueOn);
 
+/// <summary>A file somebody put under legal hold by hand, with the words given (S1.97, R-2947): what a person may release again.</summary>
+public sealed record LegalHoldItem(Guid FileId, string OwnerType, Guid OwnerId, string FileName, string? DocumentType, string Reason);
+
 /// <summary>
 /// What the signed-in person may do with the files of one record (ruling Q23): read it and its files, change them, and read
 /// files of a sensitive kind. The owner (a module, or the kernel for workflow tasks) decides, including data scopes.
@@ -180,7 +183,8 @@ public interface IRecordFiles
     /// Puts every version of each named file on legal hold with the reason given, on the caller's transaction (slice S1.36b, review finding 3, CR-109 S1.36b
     /// detail n): for a module whose decided record relies on a file, so the file can no longer be deleted (a newer version may still be added; it inherits the hold
     /// and the older version the record names stays). Versions already held keep their own reason. Each change is in the change log and the security events like
-    /// a hold set by hand, with the acting user. Releasing stays the legal-hold permission's (<c>/api/doc/attachments/{id}/legal-hold</c>). No access check: the caller has its own.
+    /// a hold set by hand, with the acting user. The reason starts with the owner type and <c>:</c> or <c>/</c> (<c>hrm.cases:…</c>, <c>hrm.tasks/…</c>): that is how the list of holds
+    /// set by hand leaves it out, so no file of a record its reader may not know of is named there (S1.97, R-2947). Releasing stays the legal-hold permission's (<c>/api/doc/attachments/{id}/legal-hold</c>). No access check: the caller has its own.
     /// </summary>
     Task HoldAsync(IReadOnlyCollection<Guid> fileIds, string reason, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
 

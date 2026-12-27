@@ -6,10 +6,13 @@ import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { benefitsApi, CLAIM_STATUSES, PLAN_KINDS, type Claim, type Enrollment, type Plan } from '../../api/benefits';
+import { benefitsApi, CLAIM_STATUSES, PLAN_KINDS, type Claim, type Dependant, type EnrolChange, type Enrollment, type Plan } from '../../api/benefits';
+import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import { EmploymentPicker } from '../hrm/performance-pickers';
 import { planName, useRefusal, useShown } from './benefits-common';
+import { decimalText, isDay } from './salary-model';
+import { ChangeDialog, DayField } from './salary-parts';
 import './runs.css';
 
 const KEY = ['hrm', 'benefits'];
@@ -139,10 +142,12 @@ function Enrollments({ companyId }: { companyId: string }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const shown = useShown();
+  const [open, setOpen] = useState<Enrollment | 'new' | null>(null);
   const list = useQuery({ queryKey: [...KEY, 'enrollments', companyId], queryFn: ({ signal }) => benefitsApi.enrollments(companyId, signal) });
   return (
     <div className="erp-stack">
-      {writable && can('hrm.benefit_enrollments.create', companyId) && <div><Enrol companyId={companyId} /></div>}
+      {writable && can('hrm.benefit_enrollments.create', companyId) && <div><Button variant="primary" onPress={() => setOpen('new')}>{t('ben.enrol.new')}</Button></div>}
+      {open && <EnrolDialog companyId={companyId} change={open === 'new' ? null : open} onClose={() => setOpen(null)} />}
       <Listed query={list} rows={list.data?.enrollments} empty={t('ben.enrol.empty')}>
         {(rows) => (
           <ScrollRegion label={t('ben.enrol.table')}>
@@ -154,7 +159,7 @@ function Enrollments({ companyId }: { companyId: string }) {
                   <th scope="col">{t('ben.col.dependants')}</th><th scope="col">{t('ben.col.premium')}</th><th scope="col">{t('ben.col.employer')}</th><th scope="col"><span className="erp-visually-hidden">{t('ben.col.actions')}</span></th>
                 </tr>
               </thead>
-              <tbody>{rows.map((e) => <EnrolRow key={`${e.id}-${e.rowVersion}`} e={e} companyId={companyId} money={shown.money} day={shown.day} lang={shown.lang} />)}</tbody>
+              <tbody>{rows.map((e) => <EnrolRow key={`${e.id}-${e.rowVersion}`} e={e} companyId={companyId} onChange={() => setOpen(e)} money={shown.money} day={shown.day} lang={shown.lang} />)}</tbody>
             </table>
           </ScrollRegion>
         )}
@@ -163,7 +168,7 @@ function Enrollments({ companyId }: { companyId: string }) {
   );
 }
 
-function EnrolRow({ e, companyId, money, day, lang }: { e: Enrollment; companyId: string; money: (v: number | null | undefined, c: string | null | undefined) => string; day: (v: string | null) => string; lang: string }) {
+function EnrolRow({ e, companyId, onChange, money, day, lang }: { e: Enrollment; companyId: string; onChange: () => void; money: (v: number | string | null | undefined, c: string | null | undefined) => string; day: (v: string | null) => string; lang: string }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const label = e.employeeNo ?? e.employmentId;
@@ -177,7 +182,12 @@ function EnrolRow({ e, companyId, money, day, lang }: { e: Enrollment; companyId
       <td>{e.covered.map((d) => d.name ?? d.relation ?? '').filter(Boolean).join(', ') || e.covered.length}</td>
       <td>{e.employeePremium === undefined ? t('ben.hidden') : money(e.employeePremium, e.currencyCode)}</td>
       <td>{e.employerPremium === undefined ? t('ben.hidden') : money(e.employerPremium, e.currencyCode)}</td>
-      <td>{writable && e.validTo === null && can('hrm.benefit_enrollments.update', companyId) && <EndDialog e={e} label={label} />}</td>
+      <td>
+        <div className="erp-row">
+          {writable && e.validTo === null && can('hrm.benefit_enrollments.create', companyId) && <Button variant="secondary" aria-label={t('ben.edit.of', { who: label })} onPress={onChange}>{t('ben.edit')}</Button>}
+          {writable && e.validTo === null && can('hrm.benefit_enrollments.update', companyId) && <EndDialog e={e} label={label} />}
+        </div>
+      </td>
     </tr>
   );
 }
@@ -208,45 +218,67 @@ function EndDialog({ e, label }: { e: Enrollment; label: string }) {
   );
 }
 
-function Enrol({ companyId }: { companyId: string }) {
+/** Who is covered: the employee's dependants in the family records, for whoever may read them; otherwise those covered now, who can still be left out. The server checks that each is a dependant. */
+function Covered({ employmentId, now, value, onChange }: { employmentId: string; now: Dependant[]; value: string[]; onChange: (ids: string[]) => void }) {
+  const { t } = useText();
+  const { can } = useShell();
+  const family = useQuery({
+    queryKey: [...KEY, 'family', employmentId], enabled: employmentId !== '' && can('hrm.person_relations.read'), gcTime: 0, retry: false,
+    queryFn: async () => (await employeesApi.relations((await employeesApi.employment(employmentId)).personId)).items.filter((r) => r.isDependent),
+  });
+  const people = new Map([...now.map((d) => [d.id, d.name ?? d.relation ?? t('ben.edit.unnamed')] as const), ...(family.data ?? []).map((r) => [r.id, r.fullName] as const)]);
+  if (employmentId === '') return null;
+  return (
+    <fieldset className="erp-fieldset"><legend className="erp-label">{t('ben.edit.covered')}</legend>
+      {people.size === 0 ? <p className="erp-muted">{t(family.isError || !can('hrm.person_relations.read') ? 'ben.edit.familyHidden' : 'ben.edit.noFamily')}</p>
+        : [...people].map(([id, name]) => <CheckboxField key={id} label={name} isSelected={value.includes(id)} onChange={(on) => onChange(on ? [...value, id] : value.filter((x) => x !== id))} />)}
+    </fieldset>
+  );
+}
+
+/**
+ * An enrolment, or a change of one from a day (S1.97, R-2945): the server ends the enrolment in force on that day and starts the changed one. Only what was changed is sent; a premium the person may not
+ * see is not offered and stays, and one that is set cannot be emptied (0 takes it away).
+ */
+function EnrolDialog({ companyId, change, onClose }: { companyId: string; change: Enrollment | null; onClose: () => void }) {
   const { t } = useText();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const refusal = useRefusal();
   const shown = useShown();
   const [employee, setEmployee] = useState<Option | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
-  const [from, setFrom] = useState<CalendarDate | null>(null);
-  const [level, setLevel] = useState('');
-  const [premium, setPremium] = useState('');
-  const [employer, setEmployer] = useState('');
-  const [policy, setPolicy] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
-  const plans = useQuery({ queryKey: [...KEY, 'plans', companyId], queryFn: ({ signal }) => benefitsApi.plans(companyId, signal) });
-  const number = (v: string) => (v.trim() === '' ? null : Number(v));
-  const enrol = useMutation({
-    mutationFn: () => benefitsApi.enrol({ planId: plan ?? '', employmentId: employee?.id ?? '', validFrom: from?.toString() ?? '', coverageLevel: level.trim() || null, employeePremium: number(premium), employerPremium: number(employer), policyNumber: policy.trim() || null }),
-    onSuccess: async () => { toast.success(t('ben.enrol.done')); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (e) => setProblem(refusal(e)),
-  });
+  const before = { level: change?.coverageLevel ?? '', premium: change?.employeePremium ?? '', employer: change?.employerPremium ?? '', policy: change?.policyNumber ?? '' };
+  const [v, setV] = useState({ ...before, from: '' });
+  const nowCovered = change?.coveredRelationIds ?? change?.covered.map((d) => d.id) ?? [];
+  const [covered, setCovered] = useState<string[]>(nowCovered);
+  const [tried, setTried] = useState(false);
+  const set = (part: Partial<typeof v>) => setV({ ...v, ...part });
+  const plans = useQuery({ queryKey: [...KEY, 'plans', companyId], queryFn: ({ signal }) => benefitsApi.plans(companyId, signal), enabled: !change });
+  const amounts = [['premium', 'ben.enrol.premium', change?.employeePremium], ['employer', 'ben.enrol.employer', change?.employerPremium]] as const;
+  const wrong = (k: 'premium' | 'employer') => (v[k].trim() !== '' && decimalText(v[k]) === null ? t('sal.need.number') : change && before[k] !== '' && v[k].trim() === '' ? t('ben.edit.zero') : null);
+  const cleared = (k: 'level' | 'policy') => change !== null && before[k] !== '' && v[k].trim() === '';
+  const sameCovered = covered.length === nowCovered.length && covered.every((id) => nowCovered.includes(id));
+  const amount = (k: 'premium' | 'employer') => { const typed = decimalText(v[k]); return typed !== null && typed !== before[k] ? typed : undefined; };
+  const changed = () => ({
+    validFrom: v.from, ...(v.level.trim() !== before.level ? { coverageLevel: v.level.trim() } : {}), ...(v.policy.trim() !== before.policy ? { policyNumber: v.policy.trim() } : {}),
+    ...(amount('premium') !== undefined ? { employeePremium: amount('premium') } : {}), ...(amount('employer') !== undefined ? { employerPremium: amount('employer') } : {}), ...(sameCovered ? {} : { coveredRelationIds: covered }),
+  }) as EnrolChange;
+  const who = change ? (change.employeeNo ?? change.employmentId) : '';
   return (
-    <Dialog title={t('ben.enrol.new')} trigger={<Button variant="primary">{t('ben.enrol.new')}</Button>}
-      actions={(close) => (
-        <>
-          <Button variant="secondary" onPress={close}>{t('ben.cancel')}</Button>
-          <Button variant="primary" isPending={enrol.isPending} isDisabled={!employee || !plan || !from} onPress={() => enrol.mutate(undefined, { onSuccess: close })}>{t('ben.enrol.save')}</Button>
-        </>
-      )}>
-      <EmploymentPicker companyId={companyId} label={t('ben.enrol.employee')} isRequired value={employee} onChange={setEmployee} />
-      <SelectField label={t('ben.enrol.plan')} options={(plans.data?.plans ?? []).filter((p) => p.isActive).map((p) => ({ id: p.id, label: planName(p.name, p.code, shown.lang), detail: p.code }))} value={plan} onChange={setPlan} />
-      <DateField label={t('ben.enrol.from')} isRequired value={from} onChange={(v) => setFrom(v ? parseDate(v.toString()) : null)} />
-      <TextField label={t('ben.enrol.level')} value={level} onChange={setLevel} />
-      <TextField label={t('ben.enrol.premium')} inputMode="numeric" value={premium} onChange={setPremium} />
-      <TextField label={t('ben.enrol.employer')} inputMode="numeric" value={employer} onChange={setEmployer} />
-      <TextField label={t('ben.enrol.policy')} value={policy} onChange={setPolicy} />
-      <p className="erp-muted">{t('ben.enrol.dependantsNote')}</p>
-      {problem && <Banner tone="danger">{problem}</Banner>}
-    </Dialog>
+    <ChangeDialog title={change ? t('ben.edit.of', { who }) : t('ben.enrol.new')} action={t(change ? 'ben.edit.save' : 'ben.enrol.save')} onClose={onClose} {...(change ? { help: t('ben.edit.help') } : {})}
+      ready={() => { setTried(true); return (change !== null || (employee !== null && plan !== null)) && isDay(v.from) && !wrong('premium') && !wrong('employer') && !cleared('level') && !cleared('policy'); }}
+      send={() => (change ? benefitsApi.change(change.id, changed()) : benefitsApi.enrol({
+        planId: plan ?? '', employmentId: employee?.id ?? '', validFrom: v.from, coverageLevel: v.level.trim() || null, employeePremium: decimalText(v.premium), employerPremium: decimalText(v.employer), policyNumber: v.policy.trim() || null, coveredRelationIds: covered,
+      }))}
+      onDone={async () => { toast.success(t(change ? 'ben.edit.done' : 'ben.enrol.done')); onClose(); await queryClient.invalidateQueries({ queryKey: KEY }); }}>
+      {!change && <EmploymentPicker companyId={companyId} label={t('ben.enrol.employee')} isRequired value={employee} onChange={(e) => { setEmployee(e); setCovered([]); }} />}
+      {!change && <SelectField label={t('ben.enrol.plan')} isRequired options={(plans.data?.plans ?? []).filter((p) => p.isActive).map((p) => ({ id: p.id, label: planName(p.name, p.code, shown.lang), detail: p.code }))} value={plan} onChange={setPlan} error={tried && plan === null ? t('sal.need.choice') : null} />}
+      <DayField label={t(change ? 'ben.edit.from' : 'ben.enrol.from')} value={v.from} onChange={(from) => set({ from })} error={tried && !isDay(v.from) ? t('sal.need.date') : null} />
+      <TextField label={t('ben.enrol.level')} value={v.level} onChange={(level) => set({ level })} error={cleared('level') ? t('ben.edit.kept') : null} />
+      {amounts.map(([k, label, now]) => (change === null || now !== undefined) && <TextField key={k} label={t(label)} autoComplete="off" maxLength={24} value={v[k]} onChange={(x) => set({ [k]: x })} error={wrong(k)} />)}
+      <TextField label={t('ben.enrol.policy')} value={v.policy} onChange={(policy) => set({ policy })} error={cleared('policy') ? t('ben.edit.kept') : null} />
+      <Covered employmentId={change?.employmentId ?? employee?.id ?? ''} now={change?.covered ?? []} value={covered} onChange={setCovered} />
+    </ChangeDialog>
   );
 }
 

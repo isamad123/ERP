@@ -150,5 +150,7 @@
   "site.kind.temporary_field": "عارضی فیلڈ مقام",
   "site.kind.other": "دیگر کام کی جگہ",
   "site.error.network": "سرور تک رسائی نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
-  "site.error.generic": "یہ کام نہیں ہوا۔ دوبارہ کوشش کریں۔"
+  "site.error.generic": "یہ کام نہیں ہوا۔ دوبارہ کوشش کریں۔",
+  "site.change": "تبدیل کریں",
+  "site.change.title": "یہ سائٹ تبدیل کریں"
 }

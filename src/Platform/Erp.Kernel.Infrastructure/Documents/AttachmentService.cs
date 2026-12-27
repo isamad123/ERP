@@ -379,6 +379,33 @@ public sealed class AttachmentService(
         return items;
     }
 
+    public async Task<IReadOnlyList<LegalHoldItem>> LegalHoldsAsync(CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(DocumentPermissions.LegalHold, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DocumentException(DocumentErrors.Forbidden, 403);
+        }
+
+        await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        // Only holds set by hand: a module's reason starts with its owner type, and such a file may belong to a record its reader must not know of (an employee-relations case).
+        var held = await Notifications.NotificationConsumer.ReadAsync(c, null, $"""
+            select {FileRows.Columns} from doc.files f
+            where f.legal_hold and f.storage_key <> $1 and {FileRows.IsHead} and f.legal_hold_reason is not null and f.legal_hold_reason <> $2 and f.legal_hold_reason !~ '^[a-z]+[.][a-z_]+[:/]'
+            order by f.updated_at desc, f.id
+            """, FileRows.Read, cancellationToken, FileStatuses.PurgedKey, DocumentDeliveryService.HoldReason).ConfigureAwait(false);
+        var items = new List<LegalHoldItem>();
+        foreach (var files in held.GroupBy(f => f.CompanyId))
+        {
+            if (await caller.CoversCompanyAsync(DocumentPermissions.LegalHold, files.Key, cancellationToken).ConfigureAwait(false))
+            {
+                items.AddRange(files.Select(f => new LegalHoldItem(f.Id, f.OwnerType, f.OwnerId, f.FileName, f.DocumentType, f.LegalHoldReason!)));
+            }
+        }
+
+        return items;
+    }
+
     /// <summary>The file when it exists, is not deleted and its record may be read by the caller (sensitive files need the sensitive right); otherwise null.</summary>
     private async Task<FileRow?> ReadableAsync(NpgsqlConnection c, Guid fileId, CancellationToken ct)
     {

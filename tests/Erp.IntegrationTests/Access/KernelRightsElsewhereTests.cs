@@ -108,6 +108,28 @@ public sealed class KernelRightsElsewhereTests(TenancyFixture fx) : IAsyncLifeti
         await ShownHereOnlyAsync("/api/doc/attachments/retention-review", file);
         Assert.Equal(HttpStatusCode.NotFound, (await _h.PutAsync(_there, $"/api/doc/attachments/{file}/legal-hold", new { hold = true, reason = "case" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, $"/api/doc/attachments/{file}/legal-hold", new { hold = true, reason = "case" }, Ct)).Status);
+
+        // S1.97 (R-2947): a file held by hand leaves the review and stands on the list of holds of its company, with the reason, until it is released.
+        await ShownHereOnlyAsync("/api/doc/attachments/legal-holds", file);
+        Assert.DoesNotContain(file.ToString(), (await _h.GetAsync(_here, "/api/doc/attachments/retention-review", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(_here, $"/api/doc/attachments/{file}/legal-hold", new { hold = false }, Ct)).Status);
+        Assert.DoesNotContain(file.ToString(), (await _h.GetAsync(_here, "/api/doc/attachments/legal-holds", Ct)).Body, StringComparison.Ordinal);
+        await ShownHereOnlyAsync("/api/doc/attachments/retention-review", file);
+    }
+
+    [Theory]
+    [InlineData("hrm.cases:0197a000-0000-7000-8000-000000000001")]
+    [InlineData("hrm.tax_declarations/0197a000-0000-7000-8000-000000000001/0197a000-0000-7000-8000-000000000002")]
+    [InlineData("hrm.tasks/0197a000-0000-7000-8000-000000000001/submission/1")]
+    [InlineData("Signed document")]
+    public async Task R2947_FR_KRN_DOC_04_a_hold_the_product_set_for_a_record_is_never_named_in_the_list_of_holds(string reason)
+    {
+        await GiveBothAsync("doc.files.legal_hold");
+        var file = await RowAsync("doc.files", _company, new() { ["document_type"] = null, ["status"] = "clean", ["legal_hold"] = true, ["legal_hold_reason"] = reason, ["retention_until"] = null, ["archived_at"] = null });
+        var byHand = await RowAsync("doc.files", _company, new() { ["document_type"] = null, ["status"] = "clean", ["legal_hold"] = true, ["legal_hold_reason"] = "The court asked for it", ["retention_until"] = null, ["archived_at"] = null });
+        var list = (await _h.GetAsync(_here, "/api/doc/attachments/legal-holds", Ct)).Body;
+        Assert.DoesNotContain(file.ToString(), list, StringComparison.Ordinal);
+        Assert.Contains(byHand.ToString(), list, StringComparison.Ordinal);
     }
 
     [Fact]

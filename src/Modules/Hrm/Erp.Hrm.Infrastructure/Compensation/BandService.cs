@@ -10,6 +10,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Hrm.Infrastructure.Policies;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -58,7 +59,10 @@ internal sealed class BandService(
         var bands = await db.Set<SalaryBand>().AsNoTracking()
             .Where(b => b.CompanyId == companyId && b.ValidFrom <= day && (b.ValidTo == null || b.ValidTo > day)).OrderBy(b => b.GradeId).ThenBy(b => b.CurrencyCode)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var grades = await db.Set<Grade>().AsNoTracking().Where(g => g.CompanyId == companyId && g.IsActive && !g.IsDeleted).OrderBy(g => g.Rank).ThenBy(g => g.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // S1.97 (R-2941): the answer names its grades, because whoever keeps the ranges (payroll) holds no right to the list of grades; a range of a grade no longer used keeps its name.
+        var allGrades = await db.Set<Grade>().AsNoTracking().Where(g => g.CompanyId == companyId).OrderBy(g => g.Rank).ThenBy(g => g.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var gradeOf = allGrades.ToDictionary(g => g.Id);
+        var grades = allGrades.Where(g => g.IsActive && !g.IsDeleted).ToList();
         var plan = await fields.PlanAsync(SalaryBandAccess.Fields, SalaryBandAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var access = await plan.ResolveAsync(bands, Source, cancellationToken).ConfigureAwait(false);
         var rows = new List<Dictionary<string, object?>>();
@@ -66,6 +70,7 @@ internal sealed class BandService(
         {
             var b = bands[i];
             var row = new Dictionary<string, object?>(StringComparer.Ordinal) { ["id"] = b.Id, ["gradeId"] = b.GradeId, ["currencyCode"] = b.CurrencyCode, ["validFrom"] = b.ValidFrom, ["validTo"] = b.ValidTo };
+            if (gradeOf.TryGetValue(b.GradeId, out var grade)) { row["gradeCode"] = grade.Code; row["gradeName"] = PolicyAttributeReader.Names(grade.NameI18n); }
             if (access[i].Of("minimum") != FieldAccessLevel.Hidden) { row["minimum"] = b.Minimum; }
             if (access[i].Of("midpoint") != FieldAccessLevel.Hidden) { row["midpoint"] = b.Midpoint; }
             if (access[i].Of("maximum") != FieldAccessLevel.Hidden) { row["maximum"] = b.Maximum; }
@@ -73,7 +78,7 @@ internal sealed class BandService(
         }
 
         var withBand = bands.Select(b => b.GradeId).ToHashSet();
-        var gradesWithoutBand = grades.Where(g => !withBand.Contains(g.Id)).Select(g => new { id = g.Id, code = g.Code }).ToList();
+        var gradesWithoutBand = grades.Where(g => !withBand.Contains(g.Id)).Select(g => new { id = g.Id, code = g.Code, name = PolicyAttributeReader.Names(g.NameI18n) }).ToList();
         if (rows.Count > 0)
         {
             await accessLog.RecordAsync("hrm.salary_bands", companyId, ["minimum", "midpoint", "maximum"], "view", rows.Count, cancellationToken).ConfigureAwait(false);

@@ -1,10 +1,10 @@
 // Critical roles and succession (slice S1.73e over S1.73d; FR-HRM-WFP-02): `/planning/succession`. Each critical role shows who holds it, the named successors with their readiness and the risk that it
 // falls vacant, with the reasons. Naming and withdrawing need the manage permission; the readiness codes are the customer's own list.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, Dialog, EmptyState, ScrollRegion, SelectField, StatusChip, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
+import { Banner, Button, Dialog, EmptyState, ScrollRegion, SelectField, StatusChip, SwitchField, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { criticalRoles } from '@erp/generated/api/hrm';
+import { criticalRoles, type CriticalRole } from '@erp/generated/api/hrm';
 import { talentApi, type CriticalRoleView } from '../../api/talent';
 import { optionListsApi } from '../../api/config';
 import { positionsApi } from '../../api/positions';
@@ -34,19 +34,26 @@ export default function SuccessionScreen() {
   const { can, writable } = useShell();
   const allowed = can('hrm.succession_candidates.read');
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const change = writable && can('hrm.critical_roles.update') && can('hrm.critical_roles.read');
+  // The overview leaves out roles no longer followed, so they are read apart: otherwise nobody could take one up again.
+  const off = useQuery({ queryKey: [...KEY, 'off'], enabled: allowed && change, queryFn: async () => (await criticalRoles.list({ isActive: false, limit: 200 })).items });
   const data = useQuery({ queryKey: KEY, queryFn: ({ signal }) => talentApi.succession(signal), enabled: allowed });
   const readiness = useReadiness();
   return (
     <Frame name="nav.succession" intro="tal.sc.description" allowed={allowed}
       actions={writable && can('hrm.critical_roles.create') ? <Button variant="primary" onPress={() => setAdding(true)}>{t('tal.sc.role.add')}</Button> : null}>
       <Loaded query={data}>{(answer) => (answer.items.length === 0 ? <EmptyState title={t('tal.sc.empty')}>{t('tal.sc.empty.body')}</EmptyState>
-        : <ul className="erp-tal-cards">{answer.items.map((r) => <Role key={r.id} role={r} readiness={readiness} />)}</ul>)}</Loaded>
+        : <ul className="erp-tal-cards">{answer.items.map((r) => <Role key={r.id} role={r} readiness={readiness} {...(change ? { onChange: () => setEditing(r.id) } : {})} />)}</ul>)}</Loaded>
+      {off.data && off.data.length > 0 && <section className="erp-stack" aria-labelledby="sc-off"><h2 id="sc-off" className="erp-h2">{t('tal.sc.off')}</h2>
+        <div className="erp-row erp-wrap">{off.data.map((r) => <Button key={r.id} aria-label={t('tal.sc.changeOf', { role: r.code })} onPress={() => setEditing(r.id)}><bdi>{r.code}</bdi></Button>)}</div></section>}
+      {editing && <EditRole key={editing} id={editing} onClose={() => setEditing(null)} />}
       {adding && <RoleDialog onClose={() => setAdding(false)} />}
     </Frame>
   );
 }
 
-function Role({ role, readiness }: { role: CriticalRoleView; readiness: { id: string; label: string }[] | null }) {
+function Role({ role, readiness, onChange }: { role: CriticalRoleView; readiness: { id: string; label: string }[] | null; onChange?: () => void }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const day = useDay();
@@ -87,7 +94,10 @@ function Role({ role, readiness }: { role: CriticalRoleView; readiness: { id: st
             </tbody>
           </table>
         </ScrollRegion>)}
-      {manage && <div><Button aria-label={t('tal.sc.nameFor', { role: title })} onPress={() => setNaming(true)}>{t('tal.sc.name')}</Button></div>}
+      {(manage || onChange) && <div className="erp-row erp-wrap">
+        {manage && <Button aria-label={t('tal.sc.nameFor', { role: title })} onPress={() => setNaming(true)}>{t('tal.sc.name')}</Button>}
+        {onChange && <Button aria-label={t('tal.sc.changeOf', { role: title })} onPress={onChange}>{t('tal.sc.change')}</Button>}
+      </div>}
       {naming && <NameDialog role={role} title={title} readiness={readiness} onClose={() => setNaming(false)} />}
     </li>
   );
@@ -127,7 +137,16 @@ function NameDialog({ role, title, readiness, onClose }: { role: CriticalRoleVie
   );
 }
 
-function RoleDialog({ onClose }: { onClose: () => void }) {
+/** Reads the role as it is stored (its names, reason and version), then opens the same form as for a new one. */
+function EditRole({ id, onClose }: { id: string; onClose: () => void }) {
+  const refusal = useRefusal();
+  const toast = useToast();
+  const role = useQuery({ queryKey: [...KEY, 'role', id], queryFn: () => criticalRoles.get(id), gcTime: 0, retry: false });
+  useEffect(() => { if (role.isError) { toast.error(refusal(role.error)); onClose(); } }, [role.isError]); // eslint-disable-line react-hooks/exhaustive-deps
+  return role.data ? <RoleDialog role={role.data} onClose={onClose} /> : null;
+}
+
+function RoleDialog({ role, onClose }: { role?: CriticalRole; onClose: () => void }) {
   const { t } = useText();
   const { me } = useShell();
   const { locale } = useLocaleSettings();
@@ -135,31 +154,37 @@ function RoleDialog({ onClose }: { onClose: () => void }) {
   const refusal = useRefusal();
   const client = useQueryClient();
   const lang = locale === 'ur' ? 'ur' : 'en';
-  const [companyId, setCompany] = useState(me.defaultCompanyId ?? me.companies[0]?.id ?? '');
-  const [position, setPosition] = useState('');
-  const [code, setCode] = useState('');
-  const [en, setEn] = useState('');
-  const [ur, setUr] = useState('');
-  const [why, setWhy] = useState('');
+  const [companyId, setCompany] = useState(role?.companyId ?? me.defaultCompanyId ?? me.companies[0]?.id ?? '');
+  const [position, setPosition] = useState(role?.positionId ?? '');
+  const [code, setCode] = useState(role?.code ?? '');
+  const [en, setEn] = useState(role?.nameI18n.en ?? '');
+  const [ur, setUr] = useState(role?.nameI18n.ur ?? '');
+  const [why, setWhy] = useState(role?.rationale ?? '');
+  const [followed, setFollowed] = useState(role?.isActive ?? true);
   const positions = useQuery({ queryKey: ['hrm', 'talent', 'positions', companyId], enabled: companyId !== '', retry: false, queryFn: async () => (await positionsApi.list(companyId, null)).items });
   const save = useMutation({
-    mutationFn: () => criticalRoles.create({ companyId, code: code.trim(), nameI18n: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, positionId: position, rationale: why.trim() || null, isActive: true }),
+    mutationFn: () => {
+      const body = { companyId, code: code.trim(), nameI18n: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, positionId: position, rationale: why.trim() || null, isActive: followed };
+      return role ? criticalRoles.update(role.id, { ...body, rowVersion: role.rowVersion }) : criticalRoles.create(body);
+    },
     onSuccess: async () => { toast.success(t('tal.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
   });
   return (
-    <Dialog title={t('tal.sc.role.add')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+    <Dialog title={role ? t('tal.sc.changeOf', { role: role.code }) : t('tal.sc.role.add')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => <>
         <Button variant="quiet" onPress={close}>{t('tal.cancel')}</Button>
         <Button variant="primary" isDisabled={!position || !code.trim() || !en.trim()} isPending={save.isPending} onPress={() => save.mutate()}>{t('tal.save')}</Button>
       </>}>
       <div className="erp-tal-form">
         {save.isError && <Banner tone="danger" title={refusal(save.error)}>{null}</Banner>}
-        {me.companies.length > 1 && <SelectField label={t('tal.company')} value={companyId} onChange={(v) => { setCompany(v); setPosition(''); }} options={me.companies.map((c) => ({ id: c.id, label: nameOf(c.name, lang, c.code) }))} />}
+        {!role && me.companies.length > 1 && <SelectField label={t('tal.company')} value={companyId} onChange={(v) => { setCompany(v); setPosition(''); }} options={me.companies.map((c) => ({ id: c.id, label: nameOf(c.name, lang, c.code) }))} />}
         <SelectField label={t('tal.hc.line.position')} isRequired value={position || null} onChange={setPosition} options={(positions.data ?? []).map((p) => ({ id: p.id, label: `${p.positionCode} ${p.title}` }))} />
         <TextField label={t('tal.sc.role.code')} isRequired value={code} onChange={setCode} isCode />
         <TextField label={t('tal.sc.role.nameEn')} isRequired value={en} onChange={setEn} />
         <TextField label={t('tal.sc.role.nameUr')} value={ur} onChange={setUr} />
         <TextAreaField label={t('tal.sc.role.why')} value={why} onChange={setWhy} maxLength={4000} />
+        {role && <SwitchField label={t('tal.sc.followed')} isSelected={followed} onChange={setFollowed} />}
+        {role && !followed && <p className="erp-muted">{t('tal.sc.followed.help')}</p>}
       </div>
     </Dialog>
   );

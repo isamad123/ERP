@@ -151,6 +151,17 @@ public sealed class BandTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(bands.Status == HttpStatusCode.OK, bands.Body);
         Assert.Contains(bands.Json.GetProperty("gradesWithoutBand").EnumerateArray(), g => g.GetProperty("id").GetGuid() == unbanded);
         Assert.DoesNotContain(bands.Json.GetProperty("gradesWithoutBand").EnumerateArray(), g => g.GetProperty("id").GetGuid() == graded);
+
+        // S1.97 (R-2941): the shipped payroll manager keeps the ranges and holds no right to the list of grades, so the answer names them.
+        var manager = await _h.UserAsync(Ct, null, "payroll_manager");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(manager, $"/api/hrm/grades?companyId={rig.Company}", Ct)).Status);
+        var named = await _h.GetAsync(manager, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct);
+        Assert.Equal("Grade", named.Json.GetProperty("bands").EnumerateArray().Single(b => b.GetProperty("gradeId").GetGuid() == graded).GetProperty("gradeName").GetProperty("en").GetString());
+        Assert.Equal("Grade", named.Json.GetProperty("gradesWithoutBand").EnumerateArray().Single(g => g.GetProperty("id").GetGuid() == unbanded).GetProperty("name").GetProperty("en").GetString());
+        var later = await _h.PostAsync(manager, "/api/hrm/comp/bands", new { companyId = rig.Company, gradeId = unbanded, currencyCode = "PKR", minimum = 1.5m, midpoint = 2.25m, maximum = 3.1234m, validFrom = Iso(Today.AddDays(30)) }, Ct);
+        Assert.True(later.Status == HttpStatusCode.Created, later.Body); // a range that starts later
+        var coming = await _h.GetAsync(manager, $"/api/hrm/salary-bands?companyId={rig.Company}", Ct);
+        Assert.Contains(coming.Json.GetProperty("items").EnumerateArray(), b => b.GetProperty("gradeId").GetGuid() == unbanded && b.GetProperty("maximum").GetDecimal() == 3.1234m);
     }
 
     [Fact]

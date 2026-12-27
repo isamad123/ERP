@@ -63,6 +63,8 @@ public static class DocumentEndpoints
             RunAsync(async () => Results.Ok(await s.ListAsync(q.OwnerType ?? string.Empty, q.OwnerId, ct).ConfigureAwait(false)))), "catalog", OwnerDecides);
         Tag(g.MapGet("/retention-review", (IAttachmentService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.RetentionReviewAsync(ct).ConfigureAwait(false)))), "catalog", DocumentPermissions.RetentionReview);
+        Tag(g.MapGet("/legal-holds", (IAttachmentService s, CancellationToken ct) =>
+            RunAsync(async () => Results.Ok(await s.LegalHoldsAsync(ct).ConfigureAwait(false)))), "catalog", DocumentPermissions.LegalHold); // S1.97 (R-2947)
         Tag(g.MapGet("/{id:guid}", (Guid id, IAttachmentService s, CancellationToken ct) =>
             RunAsync(async () => await s.GetAsync(id, ct).ConfigureAwait(false) is { } found ? Results.Ok(found) : throw new DocumentException(DocumentErrors.NotFound, 404))), "record_action", OwnerDecides);
         Tag(g.MapGet("/{id:guid}/versions", (Guid id, IAttachmentService s, CancellationToken ct) =>

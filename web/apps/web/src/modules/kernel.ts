@@ -45,6 +45,11 @@ const SchedulesScreen = lazy(() => import('./admin/exports-schedules'));
 const FileExchangesScreen = lazy(() => import('./admin/connectors-files')); // S1.74d4 (FR-ADM-INT-05)
 const PortableScreen = lazy(() => import('./admin/exports-portable'));
 const AdminHelpScreen = lazy(() => import('./admin/admin-help'));
+// S1.97 (FR-KRN-ORG-05, ORG-07, DOC-04): financial years, ownership of companies, banks and the keeping of files.
+const FinancialYearsScreen = lazy(() => import('./organization/company-years'));
+const OwnershipScreen = lazy(() => import('./organization/company-ownership'));
+const BanksScreen = lazy(() => import('./organization/company-banks'));
+const FilesKeptScreen = lazy(() => import('./admin/company-files'));
 const CurrenciesScreen = lazy(() => import('./admin/currencies'));
 // S1.15c: numbering schemes and the approval route editor.
 // S1.16a: the import centre and the template designer.
@@ -114,6 +119,10 @@ export const kernelComponents: ScreenComponents = {
   // S1.74d2 (FR-ADM-INT-03, FR-ADM-LOC-03).
   connectors: ConnectorsScreen,
   currencies: CurrenciesScreen,
+  'financial-years': FinancialYearsScreen,
+  ownership: OwnershipScreen,
+  banks: BanksScreen,
+  'files-kept': FilesKeptScreen,
   keys: KeysScreen,
   'scheduled-reports': SchedulesScreen,
   'portable-export': PortableScreen,

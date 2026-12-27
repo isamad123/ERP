@@ -122,5 +122,8 @@
  "tel.earlierYear": "Earlier tax year {n}",
  "tel.income": "Taxable income",
  "tel.tax": "Tax",
- "tel.addYear": "Add a year"
+ "tel.addYear": "Add a year",
+ "fund.edit": "Correct the base",
+ "fund.edit.help": "Only a draft can be corrected. Whoever corrects it becomes the person who entered it, so another person must approve it.",
+ "fund.edit.done": "The base was corrected."
 }

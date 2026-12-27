@@ -88,8 +88,22 @@ internal sealed class IncrementService(
             rows.Add(await CycleBodyAsync(c, withBudget: true, cancellationToken).ConfigureAwait(false));
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, cycles = rows });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, cycles = rows, basisComponents = await BasisChoicesAsync(companyId, cancellationToken).ConfigureAwait(false) });
     }
+
+    /// <summary>
+    /// The pay components a cycle may raise, by code (S1.97, R-2944): for whoever may make or change a cycle of the company, who must name one and (HR) holds no right to the list of pay components. No
+    /// amount and nothing of the component's rules; empty for everybody else.
+    /// </summary>
+    private async Task<List<BasisChoice>> BasisChoicesAsync(Guid companyId, CancellationToken ct)
+    {
+        var probe = new IncrementCycle { CompanyId = companyId, CurrencyCode = string.Empty };
+        return await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "create", Source, ct).ConfigureAwait(false) || await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "update", Source, ct).ConfigureAwait(false)
+            ? await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == companyId && c.IsActive && c.Kind == "earning").OrderBy(c => c.Code).Select(c => new BasisChoice(c.Id, c.Code)).ToListAsync(ct).ConfigureAwait(false)
+            : [];
+    }
+
+    private sealed record BasisChoice(Guid Id, string Code);
 
     public async Task<PeopleResult> GetCycleAsync(Guid cycleId, CancellationToken cancellationToken)
     {

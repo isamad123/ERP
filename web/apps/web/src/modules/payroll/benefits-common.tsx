@@ -8,19 +8,19 @@ export function useShown() {
   const lang = locale === 'ur' ? 'ur' : 'en';
   return {
     lang,
-    money: (value: number | null | undefined, currency: string | null | undefined) => (value === null || value === undefined ? '' : currency ? formatMoney(String(value), currency, lang, numbers) : String(value)),
+    money: (value: number | string | null | undefined, currency: string | null | undefined) => (value === null || value === undefined ? '' : currency ? formatMoney(String(value), currency, lang, numbers) : String(value)),
     day: (value: string | null) => (value ? formatDate(`${value.slice(0, 10)}T12:00:00Z`, lang, timeZone, numbers) : ''),
   };
 }
 
 /** A refusal in the server's words: its key when this screen has a text for it, else the plain refusal. */
 export function useRefusal() {
-  const { t } = useText();
+  const { t, server } = useText();
   return (e: unknown): string => {
     const key = e instanceof ApiProblem ? e.key : '';
     const text = key ? `ben.err.${key}` : '';
     const known = text ? t(text as MessageKey) : '';
-    return known && known !== text ? known : t('ben.err.other');
+    return known && known !== text ? known : (key ? server(key) : null) ?? t('ben.err.other');
   };
 }
 
