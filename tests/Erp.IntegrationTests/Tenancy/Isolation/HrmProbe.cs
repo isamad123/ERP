@@ -229,6 +229,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (TimesheetRoute(endpoint.Pattern))
+        {
+            // S1.90: timesheets switched on in both customers, A's project and a week of the token user's own employment in the state the route needs.
+            var made = await TimesheetSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (TaskRoute(endpoint.Pattern))
         {
             // S1.67a: A's task type, template and task in the status the action needs (assigned to the token user's own employment), A's field-duty assignment.
@@ -3553,6 +3561,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.81b: placeholder; TrailSetupAsync makes A's own material and replaces it.
             var key when TrailRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.90: placeholder; TimesheetSetupAsync makes A's own material and replaces it.
+            var key when TimesheetRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72a: placeholder; CaseSetupAsync makes A's own material and replaces it.
             var key when CaseRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72c: placeholder; HelpdeskSetupAsync makes A's own material and replaces it.
