@@ -53,7 +53,7 @@ public sealed partial class DependencyCoverageTests(TenancyFixture fx) : IAsyncL
         hrm.statutory_returns.template_code hrm.statutory_returns.figures hrm.survey_responses.answers hrm.survey_responses.segment hrm.task_activity.details hrm.task_submissions.answers hrm.task_submissions.file_ids
         hrm.tasks.location_policy hrm.tasks.evidence_rules hrm.tasks.depends_on hrm.trail_notices.who_sees iam.api_client_usage.latency_histogram iam.devices.risk_signals iam.maker_checker_requests.payload
         iam.sod_findings.detail itg.accounting_events.lines itg.export_jobs.filter itg.export_jobs.sensitive_classes itg.import_batches.mapping itg.portable_exports.manifest itg.portable_exports.parts
-        itg.upload_sessions.chunk_hashes itg.webhook_deliveries.payload job.runs.checkpoint job.runs.parameters ntf.outbound_messages.payload wf.workflow_history.details wf.workflow_instances.context
+        itg.upload_sessions.chunk_hashes itg.webhook_deliveries.payload job.runs.checkpoint job.runs.parameters ntf.outbound_messages.payload wf.workflow_history.details wf.workflow_instances.context wf.workflow_instances.route_values
         """;
 
     /// <summary>Set-up whose content names none of the six kinds: amounts, days, people, places, forms, stages, codes of its own or items of an option list.</summary>

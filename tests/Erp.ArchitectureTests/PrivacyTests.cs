@@ -267,6 +267,7 @@ public sealed partial class PrivacyTests
         ["hrm.learning_records.feedback"] = "the person's opinion of a course", ["hrm.session_enrollments.feedback"] = "the person's opinion of a course",
         ["hrm.restructure_steps.plan"] = "ids of units, positions and employments", ["hrm.bulk_updates.selection"] = "ids and employee numbers of the people chosen",
         ["job.runs.parameters"] = "ids, dates and settings of a job",
+        ["wf.workflow_instances.route_values"] = "totals the route tests; withheld from every generated read (api_withheld), so there is no field to hide (R-2690)",
     };
 
     private const string CustomFields = "a customer's own fields: each may have a rule or a class of its own (custom.<key>, FR-ADM-SEC-05)";
