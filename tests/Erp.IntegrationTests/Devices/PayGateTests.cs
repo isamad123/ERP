@@ -47,6 +47,10 @@ public sealed class PayGateTests
             "/api/wf/instances", "/api/wf/instances/{id:guid}", "/api/wf/my-requests",
             "/api/wf/tasks/{id:guid}",
         ],
+        ["Project timesheets (S1.90): minutes, projects and notes; the tables hold no rate and no amount (R-2730), and pay never reads them."] =
+        [
+            "/api/hrm/my/timesheets/{day}", "/api/hrm/timesheets", "/api/hrm/timesheets/{id:guid}",
+        ],
         ["Things and rooms: tag, condition, dates; the recovery value is null without hrm.assets.read_value, which only HR holds."] =
         [
             "/api/hrm/assets/consumables/{employmentId:guid}", "/api/hrm/assets/my", "/api/hrm/assets/my-bookings",
@@ -161,6 +165,10 @@ public sealed class PayGateTests
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver", "POST /api/hrm/attendance/punch", "POST /api/hrm/attendance/qr-punch",
             "POST /api/hrm/attendance/regularization-requests", "POST /api/hrm/trails/my/decision", "POST /api/hrm/trails/points",
             "PUT /api/hrm/employments/{id:guid}/optional-holidays",
+        ],
+        ["Project timesheets (S1.90): minutes, projects and notes; the tables hold no rate and no amount (R-2730), and pay never reads them."] =
+        [
+            "POST /api/hrm/my/timesheets/{day}/correction", "POST /api/hrm/my/timesheets/{day}/give-up", "PUT /api/hrm/my/timesheets/{day}",
         ],
         ["Leave: days and hours, the preview included; never their value."] =
         [

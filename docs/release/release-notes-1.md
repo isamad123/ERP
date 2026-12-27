@@ -41,7 +41,7 @@ What a customer will notice first (the full list is `release-1-missing.md`):
 - Phone: a wrong phone clock shifts the counted time (flagged); a photograph taken before a permission was lost stays on the phone; a firewall that answers "forbidden" in the server's place makes a waiting action final (R-1798, R-1981).
 
 ## Still being built on 2026-12-27
-Project timesheets (S1.90); the last parts on access rules and shown amounts (S1.93, S1.94); the load test on the final code. The outside security test has not been ordered yet.
+The pages for functions that have none yet (S1.95 to S1.98); the last parts on access rules and shown amounts (S1.93, S1.94); the load test on the final code. The outside security test has not been ordered yet.
 
 ## Changes to what the shipped roles see (S1.84a)
 Files attached to a record now follow the same field rules as the record. Four roles that hide or mask personal details no longer open such files, and a few copies of the same details are closed too.

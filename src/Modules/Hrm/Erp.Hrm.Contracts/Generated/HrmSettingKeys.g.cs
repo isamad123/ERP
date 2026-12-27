@@ -269,6 +269,15 @@ public static class HrmSettingKeys
     /// <summary>An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
     public const string HrmAttJourneyApprovalAbove = "hrm.att.journey_approval_above";
 
+    /// <summary>On: employees enter each week how many hours they worked on which project, and their line manager approves the week. Off: the page does not exist and nothing can be entered.</summary>
+    public const string HrmAttTimesheetsEnabled = "hrm.att.timesheets_enabled";
+
+    /// <summary>A day with more hours than this cannot be saved; 0 means not set (a day still has 24 hours at most).</summary>
+    public const string HrmAttTimesheetMaxDayHours = "hrm.att.timesheet_max_day_hours";
+
+    /// <summary>A week with more hours than this cannot be saved; 0 means not set (no limit).</summary>
+    public const string HrmAttTimesheetMaxWeekHours = "hrm.att.timesheet_max_week_hours";
+
     /// <summary>Outside services that handle location data for you (for example a map tile or address service), one per line: name, what they do, country.</summary>
     public const string HrmAttSubProcessors = "hrm.att.sub_processors";
 

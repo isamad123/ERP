@@ -9,12 +9,12 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | State | Requirements |
 | --- | --- |
 | Built, and an automated test names it | 653 |
-| Built, and checked by a test that does not name it (looked up by hand) | 53 |
+| Built, and checked by a test that does not name it (looked up by hand) | 54 |
 | Built, but no test checks it | 1 |
 | Partly built: something it asks for is missing or untested | 120 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 0 |
-| Not built | 11 |
+| Not built | 10 |
 | Only a person can fulfil it | 5 |
 | **All of Release 1** | **861** |
 
@@ -28,15 +28,13 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 4. No real bank payment file layout is loaded; only a neutral example ships. (FR-HRM-PAY-23; customer's bank)
 5. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
 6. The mobile security review is done; the outside penetration test is not, and known security items are accepted. (NFR-05; outside security tester)
-7. There are no timesheets for project, client or task time. (FR-HRM-ATT-22; build session S1.90)
-8. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
-9. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
+7. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
+8. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
 
-## Not built (11)
+## Not built (10)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-HRM-ATT-22 (must) | There are no timesheets for project, client or task time. | build session S1.90 | CR-216; R-2305 |
 | FR-HRM-MOB-03 (must) | There is no iPhone app, so nothing is consistent across Android and iOS. | ruled out so far; product owner may bring it back | R-622; docs/slices/release-1.1-build-plan.md (iOS needs its own ruling) |
 | FR-HRM-ROA-03 (must) | There is no iPhone release, so no parity check or list of platform differences. | ruled out so far; product owner may bring it back | R-622 (iOS out) |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing to build; the rule applies when an assistant is ever added. | nobody now | docs/slices/S1.67-field-tasks.md (TFA-60 met by exposing no task data to any AI) |

@@ -863,6 +863,36 @@ settings:
     name: {en: "Field journeys: people assigned without a second person", ur: "فیلڈ سفر: دوسرے فرد کی منظوری کے بغیر تفویض کیے جانے والے لوگ"}
     description: {en: "An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits", ur: "فیلڈ سفر کی جو تفویض اس سے زیادہ لوگوں پر لاگو ہو وہ دوسرے فرد کی منظوری کا انتظار کرتی ہے؛ 0 کا مطلب مقرر نہیں، اور تب ہر تفویض انتظار کرتی ہے"}
     help: {en: "Choose a small number: it is how many people one person alone may put on field journeys at a time. The people are counted on the first day of the assignment. Ending an assignment never waits.", ur: "چھوٹا عدد چنیں: یہ بتاتا ہے کہ ایک فرد اکیلا ایک وقت میں کتنے لوگوں کو فیلڈ سفر پر لگا سکتا ہے۔ لوگ تفویض کے پہلے دن گنے جاتے ہیں۔ تفویض ختم کرنا کبھی انتظار نہیں کرتا۔"}
+  # S1.90 (CR-216, R-2720, R-2727; FR-HRM-ATT-22): project timesheets are off until a company switches them on; the limits have no hidden number, 0 means not set. Urdu to be reviewed by a native
+  # speaker (R-062).
+  - key: hrm.att.timesheets_enabled
+    type: bool
+    default: false
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Project timesheets", ur: "پروجیکٹ کی ٹائم شیٹس"}
+    description: {en: "On: employees enter each week how many hours they worked on which project, and their line manager approves the week. Off: the page does not exist and nothing can be entered", ur: "آن: ملازمین ہر ہفتے درج کرتے ہیں کہ انہوں نے کس پروجیکٹ پر کتنے گھنٹے کام کیا، اور ان کا لائن مینیجر ہفتے کی منظوری دیتا ہے۔ آف: صفحہ موجود نہیں ہوتا اور کچھ درج نہیں کیا جا سکتا"}
+    help: {en: "For companies that work on projects or for clients. Switch it on, then enter the projects people may book on. Timesheets record time only: they change neither pay nor attendance. Switching off deletes nothing.", ur: "ان کمپنیوں کے لیے جو پروجیکٹس پر یا گاہکوں کے لیے کام کرتی ہیں۔ اسے آن کریں، پھر وہ پروجیکٹ درج کریں جن پر لوگ وقت لکھ سکتے ہیں۔ ٹائم شیٹس صرف وقت درج کرتی ہیں: ان سے نہ تنخواہ بدلتی ہے نہ حاضری۔ آف کرنے سے کچھ حذف نہیں ہوتا۔"}
+  - key: hrm.att.timesheet_max_day_hours
+    type: int
+    default: 0
+    validation: {min: 0, max: 24}
+    layers: [tenant, company]
+    area: hr.attendance
+    unit: hours
+    name: {en: "Timesheets: most hours a day", ur: "ٹائم شیٹس: ایک دن کے زیادہ سے زیادہ گھنٹے"}
+    description: {en: "A day with more hours than this cannot be saved; 0 means not set (a day still has 24 hours at most)", ur: "جس دن اس سے زیادہ گھنٹے ہوں اسے محفوظ نہیں کیا جا سکتا؛ 0 کا مطلب مقرر نہیں (پھر بھی ایک دن میں زیادہ سے زیادہ 24 گھنٹے ہوتے ہیں)"}
+    help: {en: "The sum of all projects of the day. Attendance is not compared.", ur: "دن کے تمام پروجیکٹس کا مجموعہ۔ حاضری سے موازنہ نہیں کیا جاتا۔"}
+  - key: hrm.att.timesheet_max_week_hours
+    type: int
+    default: 0
+    validation: {min: 0, max: 168}
+    layers: [tenant, company]
+    area: hr.attendance
+    unit: hours
+    name: {en: "Timesheets: most hours a week", ur: "ٹائم شیٹس: ایک ہفتے کے زیادہ سے زیادہ گھنٹے"}
+    description: {en: "A week with more hours than this cannot be saved; 0 means not set (no limit)", ur: "جس ہفتے میں اس سے زیادہ گھنٹے ہوں اسے محفوظ نہیں کیا جا سکتا؛ 0 کا مطلب مقرر نہیں (کوئی حد نہیں)"}
+    help: {en: "The sum of all projects of the week. Attendance is not compared.", ur: "ہفتے کے تمام پروجیکٹس کا مجموعہ۔ حاضری سے موازنہ نہیں کیا جاتا۔"}
   - key: hrm.att.sub_processors
     type: list
     default: []
