@@ -109,5 +109,20 @@
   "pos.picker.none": "No position",
   "pos.picker.full": "full",
   "pos.picker.loadError": "The positions could not be loaded.",
-  "pos.chart.more": "Showing {shown} of {total} boxes. Show more"
+  "pos.chart.more": "Showing {shown} of {total} boxes. Show more",
+  "pos.exc.title": "Exceptions beyond the budget",
+  "pos.exc.new": "Record an exception",
+  "pos.exc.empty": "No exception has been recorded.",
+  "pos.exc.person": "Employee",
+  "pos.exc.someone": "A person you may not see",
+  "pos.exc.date": "Placement starts",
+  "pos.exc.reason": "Reason",
+  "pos.exc.noGrade": "No grade",
+  "pos.exc.send": "Send for approval",
+  "pos.exc.sent": "The exception was sent for approval.",
+  "pos.exc.status.pending_approval": "Waiting for approval",
+  "pos.exc.status.approved": "Approved",
+  "pos.exc.status.rejected": "Rejected",
+  "pos.exc.status.cancelled": "Cancelled",
+  "pos.exc.status.used": "Used"
 }

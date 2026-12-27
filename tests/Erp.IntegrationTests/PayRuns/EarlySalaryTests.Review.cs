@@ -268,7 +268,9 @@ public sealed partial class EarlySalaryTests
         Assert.Contains("Early payment, provisional", text, StringComparison.Ordinal);
         Assert.Contains("40,000.00", text, StringComparison.Ordinal);
         Assert.DoesNotContain("50,000", text, StringComparison.Ordinal); // the projected gross and net
-        Assert.DoesNotContain("80", text.Replace(view.GetProperty("runNo").GetString()!, string.Empty, StringComparison.Ordinal), StringComparison.Ordinal); // nor the share, which gives the net away
+        // Nor the share, which gives the net away. The run's number and the names the test's own data makes up ("t" and six digits) are left out: they may hold any digits (R-2885).
+        var words = System.Text.RegularExpressions.Regex.Replace(text.Replace(view.GetProperty("runNo").GetString()!, string.Empty, StringComparison.Ordinal), @"\bt[0-9]{6}\b", string.Empty);
+        Assert.DoesNotContain("80", words, StringComparison.Ordinal);
         Assert.DoesNotContain("Projected", text, StringComparison.Ordinal);
 
         // Month end after three unpaid days: 2,000 x (days − 3) taken off, 6,000 carried; the shipped slip says both (review M4). Somebody never paid early sees no such lines.
