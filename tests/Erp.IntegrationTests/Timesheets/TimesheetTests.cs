@@ -463,7 +463,9 @@ public sealed class TimesheetTests(TenancyFixture fx) : IAsyncLifetime
         var clients = (await ReportAsync(r.Org.Approver, r, "hours", "&by=client&period=month")).GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(("CLIENT-A", JsonValueKind.Null), (clients[0].GetProperty("code").GetString(), clients[^1].GetProperty("id").ValueKind)); // the company's own work comes last, without a client
         Assert.Equal(200, (await ReportAsync(r.Org.Approver, r, "hours", "&by=person&noClient=true")).GetProperty("minutes").GetInt32());
-        Assert.Equal(460, (await ReportAsync(r.Org.Approver, r, "hours", $"&by=person&clientId={client}&period=week")).GetProperty("minutes").GetInt32());
+        var weekly = await ReportAsync(r.Org.Approver, r, "hours", $"&by=person&clientId={client}&period=week");
+        Assert.Equal(460, weekly.GetProperty("minutes").GetInt32());
+        Assert.All(weekly.GetProperty("items").EnumerateArray(), i => Assert.Equal((r.Day(0), r.Day(6)), (i.GetProperty("period").GetString(), i.GetProperty("periodEnd").GetString()))); // the screen opens the entries of exactly these days
 
         // The manager: the team only, in the report, the entries, the list and by id.
         var team = await ReportAsync(r.ManagerUser, r, "hours", "&by=person");
