@@ -40,6 +40,13 @@
       "measuredKb": 19.5,
       "allowanceKb": 21
     },
+    "timesheets": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(timesheets)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 21.5,
+      "allowanceKb": 23
+    },
     "leave": {
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(leave)(?=[-._A-Z]|$)"

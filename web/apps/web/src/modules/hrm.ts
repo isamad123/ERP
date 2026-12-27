@@ -160,6 +160,9 @@ registerApprovalCard('hrm.expense_claim', ExpenseApprovalCard);
 const TripsScreen = lazy(() => import('./hrm/trips'));
 const CardStatementsScreen = lazy(() => import('./hrm/card-statements'));
 registerApprovalCard('hrm.travel_request', lazy(() => import('./hrm/trip-approval-card')));
+// S1.90: project timesheets (my week, sent weeks, reports, projects) and the week in the approvals inbox.
+const TimesheetsScreen = lazy(() => import('./hrm/timesheets'));
+registerApprovalCard('hrm.timesheet', lazy(() => import('./hrm/timesheets-approval-card')));
 // S1.73e: calibration with the 9-box grid, feedback, one-on-ones, improvement plans, headcount plans and succession, loaded with their routes.
 const CalibrationScreen = lazy(() => import('./hrm/calibration'));
 const FeedbackScreen = lazy(() => import('./hrm/feedback'));
@@ -309,6 +312,7 @@ export const hrmComponents: ScreenComponents = {
   shifts: ShiftsScreen,
   rosters: RostersScreen,
   'optional-holidays': OptionalHolidaysScreen,
+  timesheets: TimesheetsScreen,
   leave: LeaveScreen,
   'leave-team': LeaveTeamScreen,
   // S1.33b (FR-HRM-LVE-01, -03, -10, -11, -14): HR's leave screens; each needs the permission to read what it shows.

@@ -9917,7 +9917,7 @@ functions:
     purpose: "Entries of sent and approved timesheets (FR-HRM-ATT-22): one row per entry with its week, project, client and task and whether it counts as approved or as the newest sent version; no draft, no superseded version."
     sql: |
       create or replace view hrm.rpt_att_timesheet_entries with (security_invoker = true) as
-      select n.id, n.company_id, n.timesheet_id, t.week_start, t.status = 'approved' as approved,
+      select n.id, n.company_id, n.timesheet_id, t.week_start, t.week_end, t.status = 'approved' as approved,
              t.status = 'submitted' or not exists (select 1 from hrm.timesheets w where w.company_id = t.company_id and w.previous_id = t.id and w.status = 'submitted') as latest,
              n.employment_id, e.employee_no, n.work_date, n.project_id, p.client_id, n.task_id, n.billable, n.minutes, n.note
       from hrm.timesheet_entries n

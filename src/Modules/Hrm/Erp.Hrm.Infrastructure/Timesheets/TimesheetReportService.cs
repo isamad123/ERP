@@ -22,6 +22,7 @@ internal sealed class TimesheetEntryRow
     [Column("company_id")] public Guid CompanyId { get; set; }
     [Column("timesheet_id")] public Guid TimesheetId { get; set; }
     [Column("week_start")] public DateOnly WeekStart { get; set; }
+    [Column("week_end")] public DateOnly WeekEnd { get; set; }
     [Column("approved")] public bool Approved { get; set; }
     [Column("latest")] public bool Latest { get; set; }
     [Column("employment_id")] public Guid EmploymentId { get; set; }
@@ -49,7 +50,7 @@ internal sealed class TimesheetReportService(HrmDbContext db, IPermissionChecker
         new Dictionary<ScopeDimension, Expression<Func<TimesheetEntryRow, Guid?>>> { [ScopeDimension.Company] = r => r.CompanyId, [ScopeDimension.Employment] = r => r.EmploymentId },
         new Dictionary<string, Expression<Func<TimesheetEntryRow, string?>>>());
 
-    private sealed record Line(Guid? Id, DateOnly? Period, long Minutes, long Billable);
+    private sealed record Line(Guid? Id, DateOnly? Period, DateOnly? PeriodEnd, long Minutes, long Billable);
 
     public async Task<PeopleResult> RunAsync(string code, TimesheetReportQuery query, CancellationToken cancellationToken)
     {
@@ -89,7 +90,7 @@ internal sealed class TimesheetReportService(HrmDbContext db, IPermissionChecker
             var names = await GroupNamesAsync(query.By!, page, "view", ct).ConfigureAwait(false);
             items = [.. page.Select(l => (object)new
             {
-                id = l.Id, code = names.GetValueOrDefault(l.Id ?? Guid.Empty).Code, name = names.GetValueOrDefault(l.Id ?? Guid.Empty).Name, period = l.Period, minutes = l.Minutes,
+                id = l.Id, code = names.GetValueOrDefault(l.Id ?? Guid.Empty).Code, name = names.GetValueOrDefault(l.Id ?? Guid.Empty).Name, period = l.Period, periodEnd = l.PeriodEnd, minutes = l.Minutes,
                 billableMinutes = l.Billable, billableShare = TimesheetRules.Share(l.Billable, l.Minutes),
             })];
         }
@@ -201,18 +202,18 @@ internal sealed class TimesheetReportService(HrmDbContext db, IPermissionChecker
     {
         var keyed = q.By switch
         {
-            "client" => rows.Select(r => new { Id = r.ClientId, r.WeekStart, r.WorkDate, r.Minutes, r.Billable }),
-            "person" => rows.Select(r => new { Id = (Guid?)r.EmploymentId, r.WeekStart, r.WorkDate, r.Minutes, r.Billable }),
-            _ => rows.Select(r => new { Id = (Guid?)r.ProjectId, r.WeekStart, r.WorkDate, r.Minutes, r.Billable }),
+            "client" => rows.Select(r => new { Id = r.ClientId, r.WeekStart, r.WeekEnd, r.WorkDate, r.Minutes, r.Billable }),
+            "person" => rows.Select(r => new { Id = (Guid?)r.EmploymentId, r.WeekStart, r.WeekEnd, r.WorkDate, r.Minutes, r.Billable }),
+            _ => rows.Select(r => new { Id = (Guid?)r.ProjectId, r.WeekStart, r.WeekEnd, r.WorkDate, r.Minutes, r.Billable }),
         };
         var lines = q.Period switch
         {
-            "week" => (await keyed.GroupBy(r => new { r.Id, r.WeekStart }).Select(g => new { g.Key, Minutes = g.Sum(r => (long)r.Minutes), Billable = g.Sum(r => r.Billable ? (long)r.Minutes : 0) })
-                .Take(MostGroups + 1).ToListAsync(ct).ConfigureAwait(false)).ConvertAll(g => new Line(g.Key.Id, g.Key.WeekStart, g.Minutes, g.Billable)),
+            "week" => (await keyed.GroupBy(r => new { r.Id, r.WeekStart, r.WeekEnd }).Select(g => new { g.Key, Minutes = g.Sum(r => (long)r.Minutes), Billable = g.Sum(r => r.Billable ? (long)r.Minutes : 0) })
+                .Take(MostGroups + 1).ToListAsync(ct).ConfigureAwait(false)).ConvertAll(g => new Line(g.Key.Id, g.Key.WeekStart, g.Key.WeekEnd, g.Minutes, g.Billable)),
             "month" => (await keyed.GroupBy(r => new { r.Id, r.WorkDate.Year, r.WorkDate.Month }).Select(g => new { g.Key, Minutes = g.Sum(r => (long)r.Minutes), Billable = g.Sum(r => r.Billable ? (long)r.Minutes : 0) })
-                .Take(MostGroups + 1).ToListAsync(ct).ConfigureAwait(false)).ConvertAll(g => new Line(g.Key.Id, new DateOnly(g.Key.Year, g.Key.Month, 1), g.Minutes, g.Billable)),
+                .Take(MostGroups + 1).ToListAsync(ct).ConfigureAwait(false)).ConvertAll(g => new Line(g.Key.Id, new DateOnly(g.Key.Year, g.Key.Month, 1), new DateOnly(g.Key.Year, g.Key.Month, DateTime.DaysInMonth(g.Key.Year, g.Key.Month)), g.Minutes, g.Billable)),
             _ => (await keyed.GroupBy(r => r.Id).Select(g => new { g.Key, Minutes = g.Sum(r => (long)r.Minutes), Billable = g.Sum(r => r.Billable ? (long)r.Minutes : 0) })
-                .Take(MostGroups + 1).ToListAsync(ct).ConfigureAwait(false)).ConvertAll(g => new Line(g.Key, null, g.Minutes, g.Billable)),
+                .Take(MostGroups + 1).ToListAsync(ct).ConfigureAwait(false)).ConvertAll(g => new Line(g.Key, null, null, g.Minutes, g.Billable)),
         };
         if (lines.Count > MostGroups)
         {
@@ -300,6 +301,8 @@ internal sealed class TimesheetReportExportReader(IServiceProvider services, str
     public string Code => "hrm.rpt_att_timesheet_" + reportCode;
 
     public string ReadPermission => TimesheetPermissions.ReportsRead;
+
+    public bool HoldsPay => false; // time only (D-43, R-2730)
 
     /// <summary>The filter knows <c>companyId</c> (R-2570).</summary>
     public bool LimitsToCompany => true;
