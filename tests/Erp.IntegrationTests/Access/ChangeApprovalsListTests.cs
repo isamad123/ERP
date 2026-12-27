@@ -86,11 +86,21 @@ public sealed class ChangeApprovalsListTests(TenancyFixture fx) : IAsyncLifetime
         Assert.False(mine.GetProperty("canApprove").GetBoolean());
         Assert.Equal("errors.maker_checker.own_request", mine.GetProperty("approveProblem").GetString());
 
-        // An approver whose right covers another company only: offered, but not approvable, and the endpoint agrees.
-        var narrowItem = await FindAsync(narrow, "toDecide", request) ?? throw new InvalidOperationException("not listed for the narrow approver");
-        Assert.False(narrowItem.GetProperty("canApprove").GetBoolean());
-        var refused = await _h.PostAsync(narrow, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "not mine" }, Ct);
-        Assert.Equal((HttpStatusCode.Forbidden, narrowItem.GetProperty("approveProblem").GetString()), (refused.Status, refused.Text("title")));
+        // An approver of this company who may change settings elsewhere only: offered, but not approvable, and the endpoint agrees.
+        var half = await _h.UserAsync(Ct);
+        await _h.AssignAsync(half, await _h.RoleAsync(Ct, ["iam.maker_checker.approve"]), target, _h.Today.AddDays(-1), null, Ct);
+        await _h.AssignAsync(half, await _h.RoleAsync(Ct, [SettingsPermissions.Update, SettingsPermissions.Read]), elsewhere, _h.Today.AddDays(-1), null, Ct);
+        var halfItem = await FindAsync(half, "toDecide", request) ?? throw new InvalidOperationException("not listed for the approver of the company");
+        Assert.False(halfItem.GetProperty("canApprove").GetBoolean());
+        var refused = await _h.PostAsync(half, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "not mine" }, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, halfItem.GetProperty("approveProblem").GetString()), (refused.Status, refused.Text("title")));
+
+        // An approver of another company only: since S1.84c (R-2605) not offered, and neither approved nor rejected.
+        Assert.Null(await FindAsync(narrow, "toDecide", request));
+        foreach (var decision in new[] { "approve", "reject" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(narrow, $"/api/iam/maker-checker-requests/{request}/{decision}", new { reason = "not mine" }, Ct)).Status);
+        }
 
         // Reading the list changed nothing; once approved it is no longer listed and the setting has the new value.
         Assert.Equal("pending", await _h.ScalarAsync<string>("select status from iam.maker_checker_requests where id = $1", Ct, request));

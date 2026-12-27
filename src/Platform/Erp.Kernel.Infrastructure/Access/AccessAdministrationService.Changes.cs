@@ -152,9 +152,9 @@ public sealed partial class AccessAdministrationService
                 return AccessResult.Forbidden(OwnRequest);
             }
 
-            if (AccessChange.TryFromJson(request.Payload) is { } change && await ApproverProblemAsync(c, tx, change, by, cancellationToken).ConfigureAwait(false) is { Error: CompanyNotCovered } elsewhere)
+            if (AccessChange.TryFromJson(request.Payload) is { } change && !await MayDecideForAsync(change, allCompanies: false, cancellationToken).ConfigureAwait(false))
             {
-                return elsewhere; // the right to decide counts for the company of the change
+                return AccessResult.Forbidden(CompanyNotCovered);
             }
 
             await IdentityDb.ExecuteAsync(c, tx, """
@@ -164,6 +164,22 @@ public sealed partial class AccessAdministrationService
             await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeRejected, "iam.maker_checker_request", requestId, by, now, new { action = request.ActionType, requested_by = request.RequestedBy, reason }, cancellationToken).ConfigureAwait(false);
             return AccessResult.Done(requestId);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Whether the right to decide changes counts for the company this change is about (R-2605). A change that is about no company is left to the permission
+    /// (S1.06, ruling A); one that counts for all companies needs the right for all of them to be decided, and is shown (<paramref name="allCompanies"/>) to every approver.
+    /// </summary>
+    private async Task<bool> MayDecideForAsync(AccessChange change, bool allCompanies, CancellationToken ct)
+    {
+        var (named, company) = change.Kind switch
+        {
+            AccessChange.Assign or AccessChange.AssignGroup or AccessChange.EndAssignment or AccessChange.EndGroupRole => (true, change.CompanyId),
+            AccessChange.ChangeSetting => (true, change.SettingLayer == "company" ? change.SettingScopeId : null),
+            AccessChange.SaveBankAccount or AccessChange.DeleteBankAccount => (change.BankAccount is not null, change.BankAccount?.CompanyId),
+            _ => (false, (Guid?)null),
+        };
+        return !named || (company is null && allCompanies) || await caller.CoversCompanyAsync(AccessControlPermissions.ApproveChanges, company, ct).ConfigureAwait(false);
     }
 
     /// <summary>
