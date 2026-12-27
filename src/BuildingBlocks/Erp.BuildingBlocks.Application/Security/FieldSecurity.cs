@@ -609,6 +609,10 @@ public sealed class FieldClassOverlay
     /// <summary>Whether a field the customer made itself on this resource has the class salary.</summary>
     public bool GivesPayToOwnField(string resource) => _classes.Count > 0 && CustomKeys(resource).Any(k => ClassOf(resource, k) == "salary");
 
+    /// <summary>The fields of a resource the administrators made pay, custom ones included. A field the product itself classes as salary is never among them: a class can only be given where there was none.</summary>
+    public IReadOnlyCollection<string> PayKeys(string resource) =>
+        _classes.Count == 0 ? [] : [.. _classes.Where(c => c.Key.Resource == resource && c.Value == "salary").Select(c => c.Key.Key)];
+
     /// <summary>The catalogue's fields with the administrators' classes in place where <see cref="MayGive"/> allows them.</summary>
     public IReadOnlyList<FieldInfo> Apply(FieldCatalog catalog)
     {
@@ -620,5 +624,42 @@ public sealed class FieldClassOverlay
 
         return _applied.GetOrAdd(catalog, c => [.. c.DesignFields.Select(f =>
             ClassOf(c.Resource, f.Key) is { } given && MayGive(f.FieldClass, given) && !f.IsCustom ? f with { FieldClass = given, DesignClass = f.FieldClass } : f)]);
+    }
+}
+
+/// <summary>
+/// The fields a customer's administrators made pay, while the request comes from a phone that has not passed the check of pay (R-3190; FR-HRM-MSEC-09, MOB-81, FR-ADM-SEC-05): hidden for the field rules, so
+/// every page that asks them leaves the value out, and not editable. Empty for a browser, a job, an API client and a phone after the check. The product's own salary fields are not among them: the addresses
+/// that show those ask the check themselves.
+/// </summary>
+public interface IPhoneFieldClosure
+{
+    /// <summary>Whether a field was closed in this request: a refusal to edit then asks the phone for the check instead of saying that the person may not.</summary>
+    bool Closed { get; }
+
+    /// <summary>
+    /// The request decides what another person asked for (an approval): the values come from what is stored, none from the phone, so saving them loses nothing the phone was not shown (R-2684: a request stays
+    /// open to a decision).
+    /// </summary>
+    bool Deciding { get; set; }
+
+    ValueTask<IReadOnlyCollection<string>> ClosedAsync(string resource, CancellationToken cancellationToken);
+}
+
+/// <summary>A phone that has not passed the check of pay would have changed or emptied a stored value it was not shown (R-3190): nothing is saved, and the phone is asked for the check.</summary>
+public sealed class HiddenPayChangedException : Exception
+{
+    public HiddenPayChangedException()
+    {
+    }
+
+    public HiddenPayChangedException(string message)
+        : base(message)
+    {
+    }
+
+    public HiddenPayChangedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
     }
 }

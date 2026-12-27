@@ -10,6 +10,8 @@ public static class AccessServices
 {
     public static IServiceCollection AddKernelAccess(this IServiceCollection services)
     {
+        services.AddScoped<IPhoneFieldClosure, PhoneFieldClosure>(); // R-3190
+        services.AddSingleton<HiddenPayInterceptor>();
         services.AddScoped<AccessEngine>();
         services.TryAddScoped<Jobs.JobRunContext>(); // S1.11a: unbound in requests; a job run binds its actor (R-009)
         services.AddScoped<IPermissionChecker>(sp => sp.GetRequiredService<AccessEngine>());

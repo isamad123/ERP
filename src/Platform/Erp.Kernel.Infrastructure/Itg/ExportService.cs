@@ -287,6 +287,7 @@ public sealed class ExportService(
 
         if (kept.Count == 0)
         {
+            await AskPhoneAsync(reader, companyId, [], cancellationToken).ConfigureAwait(false); // hidden only because this phone has not passed the check (R-3190)
             throw new ExportException("errors.export.no_columns", 400);
         }
 

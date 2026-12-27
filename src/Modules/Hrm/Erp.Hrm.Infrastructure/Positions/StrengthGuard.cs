@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Positions;
 using Erp.Hrm.Domain.Generated;
@@ -140,7 +141,13 @@ public static class StrengthGuard
             var filled = await FilledFteAsync(db, companyId, employmentId, ids, day, ct).ConfigureAwait(false);
             if (filled + Fte(row) > inForce.BudgetedFte)
             {
-                return Over(OverBudget, new() { ["position"] = chosen.PositionCode, ["date"] = day, ["budgetedFte"] = inForce.BudgetedFte, ["filledFte"] = filled });
+                var facts = new Dictionary<string, object?> { ["position"] = chosen.PositionCode, ["date"] = day };
+                if (!await db.HiddenOnPhoneAsync("hrm.positions", "budgeted_fte", ct).ConfigureAwait(false) && !await db.HiddenOnPhoneAsync("hrm.employment_assignments", "fte", ct).ConfigureAwait(false))
+                {
+                    (facts["budgetedFte"], facts["filledFte"]) = (inForce.BudgetedFte, filled); // R-3190: the refusal stands without them
+                }
+
+                return Over(OverBudget, facts);
             }
         }
 
