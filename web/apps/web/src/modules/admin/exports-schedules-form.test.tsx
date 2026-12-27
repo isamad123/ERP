@@ -118,6 +118,16 @@ describe('S1.99 FR-ADM-OPS-10 a scheduled report is made on a page', () => {
     expect(screen.queryByText('The schedule is saved.')).toBeNull();
   });
 
+  it('offers only the companies the right covers', async () => {
+    serve();
+    const all = shell(MAY);
+    const two = [...all.me.companies, { id: 'c2', code: 'C2', name: { en: 'Second company' } }, { id: 'c3', code: 'C3', name: { en: 'Third company' } }];
+    show('/', '/', <SchedulesScreen />, { ...all, me: { ...all.me, companies: two }, can: (code, company) => MAY.includes(code) && company !== 'c3' });
+    await userEvent.click(await screen.findByRole('button', { name: 'New schedule' }));
+    await userEvent.click(within(await screen.findByRole('dialog', {}, { timeout: 5000 })).getByRole('button', { name: /Company/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['First company', 'Second company']);
+  });
+
   it('without the right to export nothing can be sent, and a read-only customer has no button', async () => {
     serve();
     open(['itg.report_schedules.manage']);

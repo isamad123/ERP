@@ -52,6 +52,7 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
   const label = useLabel();
   const { locale, timeZone } = useLocaleSettings();
   const { me, can, activeCompany } = useShell();
+  const companies = me.companies.filter((c) => can('itg.report_schedules.manage', c.id)); // the right may cover some companies only
   const toast = useToast();
   const client = useQueryClient();
   const problemText = useProblemText();
@@ -59,7 +60,7 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
   const saved = schedule?.definition;
   const savedCompany = Object.entries(saved?.query ?? {}).some(([k, v]) => k.toLowerCase() === 'companyid' && v !== null && v !== '');
   const [v, setV] = useState({
-    name: schedule?.name ?? '', companyId: schedule?.companyId ?? activeCompany?.id ?? (me.companies.length === 1 ? me.companies[0]?.id : null) ?? '', source: schedule?.source ?? '', format: schedule?.format ?? 'xlsx',
+    name: schedule?.name ?? '', companyId: schedule?.companyId ?? companies.find((c) => c.id === activeCompany?.id)?.id ?? (companies.length === 1 ? companies[0]?.id : null) ?? '', source: schedule?.source ?? '', format: schedule?.format ?? 'xlsx',
     columns: saved?.columns ?? ([] as string[]), only: schedule === null || savedCompany, frequency: schedule?.frequency ?? ('monthly' as ReportSchedule['frequency']), runTime: schedule?.runTime ?? '', timeZone: schedule?.timeZone ?? timeZone,
     weekday: String(schedule?.weekday ?? 1), monthDay: String(schedule?.monthDay ?? 1),
   });
@@ -141,7 +142,7 @@ function Form({ schedule, onClose }: { schedule: ReportSchedule | null; onClose:
         <p>{t('sched.form.rights')}</p>
         {!mayRun && <Banner tone="warning">{t('sched.need.right')}</Banner>}
         <TextField label={t('sched.form.name')} isRequired maxLength={100} value={v.name} onChange={(name) => set({ name })} />
-        {me.companies.length > 1 && <SelectField label={t('sched.form.company')} isRequired value={v.companyId || null} onChange={(companyId) => set({ companyId })} options={me.companies.map((c) => ({ id: c.id, label: companyName(c, locale) }))} />}
+        {companies.length > 1 && <SelectField label={t('sched.form.company')} isRequired value={v.companyId || null} onChange={(companyId) => set({ companyId })} options={companies.map((c) => ({ id: c.id, label: companyName(c, locale) }))} />}
         {schedule ? <p>{t('sched.form.list')}: <strong><bdi>{reportName(v.source) ?? listName(v.source) ?? v.source}</bdi></strong></p>
           : sources.isLoading || reports.isLoading ? <Skeleton lines={2} />
             : sources.data && <SelectField label={t('sched.form.list')} help={t('sched.form.list.help')} isRequired value={v.source || null} onChange={(source) => set({ source, columns: [] })} options={options} />}

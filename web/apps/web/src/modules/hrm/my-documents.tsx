@@ -68,7 +68,7 @@ export default function MyDocumentsScreen() {
           </section>))}
       </div>
       {versions?.fileId && <VersionsOf entry={versions} lang={lang} onClose={() => setVersions(null)} />}
-      {handing && <HandInDialog entry={handing} onOpenChange={(open) => { if (!open) setHanding(null); }} />}
+      {handing && <HandInDialog entry={list.data?.items.find((e) => e.id === handing.id) ?? handing} onOpenChange={(open) => { if (!open) setHanding(null); }} />}
       {adding && types.data && <AddDialog types={types.data} onOpenChange={(open) => { if (!open) setAdding(false); }} onCreated={(e) => { setAdding(false); setHanding(e); }} />}
     </div>
   );
@@ -132,14 +132,14 @@ function HandInDialog({ entry, onOpenChange }: { entry: VaultEntry; onOpenChange
       return vaultApi.submit(entry.id, { rowVersion: entry.rowVersion, ...(issue ? { issueDate: issue.toString() } : {}), ...(expiry ? { expiryDate: expiry.toString() } : {}) });
     },
     onSuccess: async () => { toast.success(t('docs.my.sent')); await queryClient.invalidateQueries({ queryKey: VAULT_KEY }); onOpenChange(false); },
-    onError: (e) => { setProblem(e instanceof ApiProblem ? e : null); setSent(null); void files.refetch(); }, // the file may have arrived although the answer did not
+    onError: (e) => { setProblem(e instanceof ApiProblem ? e : null); setSent(null); void files.refetch(); void queryClient.invalidateQueries({ queryKey: MINE }); }, // the file may have arrived although the answer did not, or the paper changed: what was typed stays
   });
   const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
   const general = problem && !Object.keys(problem.fieldErrors).length ? refusal(problem) : null;
   return (
-    <Dialog title={entry.fileId ? t('docs.my.replace') : t('docs.my.handIn')} isOpen onOpenChange={onOpenChange}
+    <Dialog title={entry.fileId ? t('docs.my.replace') : t('docs.my.handIn')} isOpen onOpenChange={(open) => { if (open || !send.isPending) onOpenChange(open); }}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('docs.dialog.cancel')}</Button>
+        <Button variant="quiet" isDisabled={send.isPending} onPress={close}>{t('docs.dialog.cancel')}</Button>
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || files.isPending || (!file && !uploaded && !waiting)} onPress={() => send.mutate()}>{t('docs.my.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}

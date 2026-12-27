@@ -188,13 +188,14 @@ function CancelDialog({ entry, onOpenChange }: { entry: LetterEntry; onOpenChang
 
 function Types() {
   const { t } = useText();
-  const { writable } = useShell();
+  const { facts, writable } = useShell();
   const { locale } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const toast = useToast();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
+  const everywhere = !facts.permissions.get('hrm.letter_types.manage'); // a new type belongs to every company, so the right must cover them all (R-2860)
   const types = useQuery({ queryKey: ['hrm', 'letter-types'], queryFn: ({ signal }) => lettersApi.types(signal) });
   const change = useMutation({
     mutationFn: (v: { row: LetterTypeRow; needsApproval: boolean; selfService: boolean }) => lettersApi.changeType(v.row.code, { needsApproval: v.needsApproval, selfService: v.selfService && !v.needsApproval, rowVersion: v.row.rowVersion }),
@@ -204,7 +205,7 @@ function Types() {
   return (
     <div className="erp-stack">
       <p>{t('letters.types.help')}</p>
-      <div><Button variant="primary" isDisabled={!writable || !types.data} onPress={() => setAdding(true)}>{t('letters.type.add')}</Button></div>
+      {everywhere && <div><Button variant="primary" isDisabled={!writable || !types.data} onPress={() => setAdding(true)}>{t('letters.type.add')}</Button></div>}
       {types.isPending && <Skeleton />}
       {types.isError && <ErrorPanel title={t('letters.loadError')} message={refusal(types.error)} />}
       {types.data && (

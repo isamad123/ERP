@@ -12,11 +12,11 @@ import { KEY, useDay, useRefusal, useToday } from './attendance-own';
 
 const MOST = 62; // the server's own limit of one request
 
-export function WorkOutAgain({ employmentId, from, to }: { employmentId: string; from: string; to: string }) {
+export function WorkOutAgain({ employmentId, companyId, from, to }: { employmentId: string; companyId?: string | undefined; from: string; to: string }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const [open, setOpen] = useState(false);
-  if (!can('hrm.attendance_days.process')) return null;
+  if (!can('hrm.attendance_days.process', companyId ?? null)) return null;
   return (
     <>
       <div><Button isDisabled={!writable} onPress={() => setOpen(true)}>{t('atd.again.open')}</Button></div>

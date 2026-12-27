@@ -1,6 +1,6 @@
 // Shared parts of the pages about one person's attendance (slice S1.89a; FR-HRM-ATT-10, -12, -13): whose records, which month, why in words, and the
 // reason dialog. The server's permission and data scope decide every answer; the choice of a person here only chooses (R-2701).
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Button, ComboBoxField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, TextAreaField, type Option } from '@erp/ui';
@@ -39,12 +39,13 @@ export function useToday(): string {
 }
 
 /** The person the page speaks for: the signed-in person, or, for somebody who may see others, the person they pick. */
-export function usePerson(): { employmentId: string | undefined; ready: boolean; picker: ReactNode } {
+export function usePerson(): { employmentId: string | undefined; companyId: string | undefined; ready: boolean; picker: ReactNode } {
   const { t } = useText();
   const { can } = useShell();
   const all = can('hrm.attendance_days.process');
   const others = all || can('hrm.team.read');
   const [chosen, setChosen] = useState<Option | null>(null);
+  const companies = useRef(new Map<string, string>()); // of the people found, so that a right is asked for their company
   const mine = useQuery({ queryKey: [...KEY, 'employments'], queryFn: ({ signal }) => meApi.employments(signal), staleTime: 60_000, retry: false });
   const own = mine.data ?? [];
   const [ownId, setOwnId] = useState('');
@@ -52,7 +53,7 @@ export function usePerson(): { employmentId: string | undefined; ready: boolean;
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     const term = text.trim();
     if (term.length < 2) return [];
-    if (all) return (await employeesApi.list({ search: term, limit: 15 }, signal)).items.map((r) => ({ id: r.id, label: personName(r) || r.employeeNo, detail: r.employeeNo }));
+    if (all) return (await employeesApi.list({ search: term, limit: 15 }, signal)).items.map((r) => { companies.current.set(r.id, r.companyId); return { id: r.id, label: personName(r) || r.employeeNo, detail: r.employeeNo }; });
     return (await teamApi.members({ search: term, pageSize: 15 }, signal)).items.map((m) => ({ id: m.employmentId, label: m.name ?? m.employeeNo, detail: m.employeeNo }));
   }, [all]);
   const picker = (
@@ -61,7 +62,8 @@ export function usePerson(): { employmentId: string | undefined; ready: boolean;
       {!chosen && own.length > 1 && <SelectField label={t('atd.employment')} options={own.map((e) => ({ id: e.id, label: e.employeeNo }))} value={current ?? ''} onChange={setOwnId} />}
     </>
   );
-  return { employmentId: chosen?.id ?? current, ready: !mine.isPending, picker };
+  const companyId = chosen ? companies.current.get(chosen.id) : own.find((e) => e.id === current)?.companyId;
+  return { employmentId: chosen?.id ?? current, companyId, ready: !mine.isPending, picker };
 }
 
 /** The last twelve months, newest first. */

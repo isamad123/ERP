@@ -55,6 +55,15 @@ describe('S1.99 FR-HRM-DOC-04 a letter type is added on the page', () => {
     expect(wrote()[1]).toMatchObject({ method: 'POST', url: '/api/hrm/letter-types', body: { code: 'promotion', label: { en: 'Promotion letter' }, needsApproval: true, selfService: false, eventKinds: ['promotion'], isActive: true } });
   });
 
+  it('is not offered to somebody who holds the right for some companies only: a type belongs to all of them', async () => {
+    serve((_, url) => (url.includes('letter-types') ? json({ items: [TYPE] }) : json({ items: [], total: 0 })));
+    const rights = shell(['hrm.employee_letters.read', 'hrm.employee_letters.create', 'hrm.letter_types.manage']);
+    show(<LettersScreen />, { ...rights, facts: { ...rights.facts, permissions: new Map([...rights.facts.permissions, ['hrm.letter_types.manage', [COMPANY]]]) } });
+    await userEvent.click(await screen.findByRole('tab', { name: /[Tt]ypes/ }));
+    expect(await screen.findByText('Confirmation letter')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add a letter type' })).toBeNull();
+  });
+
   it('is not offered without the right to manage letter types', async () => {
     serve((_, url) => (url.includes('letter-types') ? json({ items: [TYPE] }) : json({ items: [], total: 0 })));
     show(<LettersScreen />, shell(['hrm.employee_letters.read', 'hrm.employee_letters.create']));
@@ -238,6 +247,41 @@ describe('S1.99 FR-KRN-DOC-01 the versions of a file', () => {
     expect(await screen.findByText(/On file and not handed in yet: scan-1\.pdf/)).toBeTruthy();
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Send|Hand in/ }));
     await waitFor(() => expect(wrote().map((c) => c.url)).toEqual(['/api/doc/attachments/f1/restore', '/api/hrm/documents/d1/submit'])); // nothing uploaded a second time
+  });
+
+  it('a paper somebody changed meanwhile is read again and what was typed stays; the dialog does not close while the paper is on its way', async () => {
+    let version = 4;
+    let answer: ((r: Response) => void) | null = null;
+    serve((_, url) => {
+      if (url.includes('document-types')) return json({ items: [] });
+      if (url.includes('/api/doc/attachments')) return json([v(3), v(2)]);
+      return json({ items: [paper({ rowVersion: version })], total: 1 });
+    });
+    const plain = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (!url.endsWith('/submit')) return plain(url, init);
+      sent.push({ method: 'POST', url, body: JSON.parse(String(init?.body)) });
+      return new Promise<Response>((resolve) => { answer = resolve; });
+    }));
+    show(<MyDocumentsScreen />, shell(['hrm.employee_documents.read', 'hrm.employee_documents.update']));
+    await userEvent.click(await screen.findByRole('button', { name: /Hand in a new file/ }));
+    const dialog = screen.getByRole('dialog');
+    const send = () => within(dialog).getByRole('button', { name: 'Hand in' }) as HTMLButtonElement;
+    await waitFor(() => expect(send().disabled).toBe(false));
+    await userEvent.type(within(dialog).getAllByRole('spinbutton')[0] as HTMLElement, '05');
+    await userEvent.click(send());
+    await waitFor(() => expect(answer).toBeTruthy());
+    expect((within(dialog).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    version = 5;
+    const first = answer as unknown as (r: Response) => void;
+    answer = null;
+    first(problem('errors.data.concurrency', 409));
+    await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(within(dialog).getAllByRole('spinbutton')[0]?.textContent).toContain('5');
+    await waitFor(async () => { if (!answer) await userEvent.click(send()); expect(answer).toBeTruthy(); });
+    expect(wrote().map((c) => (c.body as { rowVersion: number }).rowVersion).at(-1)).toBe(5);
   });
 
   it('of a paper that was handed in, the versions are only read; a refusal is said in words', async () => {

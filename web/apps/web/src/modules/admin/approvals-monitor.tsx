@@ -37,6 +37,7 @@ export default function ApprovalsMonitorScreen() {
   const refusal = useRefusal();
   useDocumentTitle(t('apm.title'));
   const allowed = can('wf.workflow_instances.read') && (can('wf.workflow_instances.cancel') || can('wf.workflow_tasks.reassign'));
+  const companies = me.companies.filter((c) => can('wf.workflow_instances.read', c.id) && (can('wf.workflow_instances.cancel', c.id) || can('wf.workflow_tasks.reassign', c.id)));
   const [state, setState] = useState<(typeof STATES)[number]>('open');
   const [attention, setAttention] = useState<(typeof ATTENTION)[number]>('all');
   const [company, setCompany] = useState(ANY);
@@ -58,7 +59,7 @@ export default function ApprovalsMonitorScreen() {
         <div className="erp-filters" role="search" aria-label={t('apm.filters')}>
           <SelectField label={t('apm.state')} value={state} onChange={(s) => { setState(s as typeof state); if (s !== 'open') setAttention('all'); }} options={STATES.map((s) => ({ id: s, label: t(`apm.state.${s}` as MessageKey) }))} />
           {state === 'open' && <SelectField label={t('apm.attention')} value={attention} onChange={(a) => setAttention(a as typeof attention)} options={ATTENTION.map((a) => ({ id: a, label: t(`apm.attention.${a}` as MessageKey) }))} />}
-          {me.companies.length > 1 && <SelectField label={t('apm.company')} value={company} onChange={setCompany} options={[{ id: ANY, label: t('apm.any') }, ...me.companies.map((c) => ({ id: c.id, label: companyName(c, locale) }))]} />}
+          {companies.length > 1 && <SelectField label={t('apm.company')} value={company} onChange={setCompany} options={[{ id: ANY, label: t('apm.any') }, ...companies.map((c) => ({ id: c.id, label: companyName(c, locale) }))]} />}
           {types.data && <SelectField label={t('apm.type')} value={type} onChange={setType} options={[{ id: ANY, label: t('apm.any') }, ...types.data.map((x) => ({ id: x.code, label: nameOf(x.name, locale) || x.code })).sort((a, b) => a.label.localeCompare(b.label, locale))]} />}
         </div>
         {list.isPending && <Skeleton lines={6} />}
