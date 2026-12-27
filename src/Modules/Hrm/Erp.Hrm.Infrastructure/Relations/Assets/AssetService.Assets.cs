@@ -22,7 +22,7 @@ internal sealed partial class AssetService
     private async Task<string?> OpenSerialAsync(Asset a, CancellationToken ct) =>
         a.Serial is null ? null : CaseSeal.Open(await keys.GetAsync(ct).ConfigureAwait(false), a.Serial, AssetNames.SerialPurpose);
 
-    public async Task<PeopleResult> AssetsAsync(Guid? companyId, string? status, Guid? typeId, string? search, int? limit, int? offset, CancellationToken cancellationToken)
+    public async Task<PeopleResult> AssetsAsync(Guid? companyId, string? status, Guid? typeId, string? search, string? waiting, int? limit, int? offset, CancellationToken cancellationToken)
     {
         if (!await StaffAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -50,6 +50,11 @@ internal sealed partial class AssetService
             q = q.Where(a => a.Tag == term || (a.Description != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(a.Description), global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(term))));
         }
 
+        if (waiting?.Trim() is { Length: > 0 } matter)
+        {
+            q = WaitingFor(q, matter, await TodayAsync(company, cancellationToken).ConfigureAwait(false)); // S1.89b
+        }
+
         var total = await q.CountAsync(cancellationToken).ConfigureAwait(false);
         var rows = await q.OrderBy(a => a.Tag).Skip(Math.Max(0, offset ?? 0)).Take(Math.Clamp(limit ?? 50, 1, 200)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var codes = await db.Set<AssetType>().AsNoTracking().Where(x => x.CompanyId == company).ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken).ConfigureAwait(false);
@@ -65,7 +70,7 @@ internal sealed partial class AssetService
             await accessLog.RecordAsync("hrm.assets", null, ["serial", "recovery_value"], "view", rows.Count, cancellationToken).ConfigureAwait(false);
         }
 
-        return Done(new { total, assets = shown });
+        return Done(new { total, assets = shown, holders = await HoldersAsync(rows, cancellationToken).ConfigureAwait(false) });
     }
 
     public async Task<PeopleResult> AssetAsync(Guid id, CancellationToken cancellationToken)
@@ -99,6 +104,7 @@ internal sealed partial class AssetService
             {
                 i.Id, i.EmploymentId, employeeNo = numbers.GetValueOrDefault(i.EmploymentId), i.IssuedOn, i.ExpectedReturnOn, i.ConditionOut, i.AcknowledgedAt, i.Status, i.ReturnRequestedAt, i.ReturnRequestNote,
                 returnedOn = returns.GetValueOrDefault(i.Id)?.ReturnedOn, conditionIn = returns.GetValueOrDefault(i.Id)?.ConditionIn,
+                returnNote = returns.GetValueOrDefault(i.Id)?.Note, // S1.89b: what was written at the return
             }),
         });
     }
@@ -311,7 +317,7 @@ internal sealed partial class AssetService
             return PeopleResult.Forbidden();
         }
 
-        var all = await AssetsAsync(companyId, null, null, null, 200, 0, cancellationToken).ConfigureAwait(false);
+        var all = await AssetsAsync(companyId, null, null, null, null, 200, 0, cancellationToken).ConfigureAwait(false);
         return all;
     }
 }

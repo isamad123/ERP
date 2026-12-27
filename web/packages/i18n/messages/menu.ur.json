@@ -187,5 +187,9 @@
   "nav.portableExport": "تمام ڈیٹا کی نقل",
   "nav.fileExchanges": "فائلوں کا تبادلہ",
   "nav.trails": "کام کے راستے",
-  "nav.myTrails": "میرا کام کا راستہ"
+  "nav.myTrails": "میرا کام کا راستہ",
+  "nav.companyAssets": "کمپنی کے اثاثے",
+  "nav.myAssets": "میرے پاس کمپنی کی چیزیں",
+  "nav.myData": "میرے کوائف",
+  "nav.privacy": "رازداری کی درخواستیں"
 }

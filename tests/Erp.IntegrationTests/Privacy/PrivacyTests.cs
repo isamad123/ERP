@@ -212,6 +212,41 @@ public sealed class PrivacyTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(mine.Status == HttpStatusCode.OK, mine.Body);
         Assert.Equal("erp.privacy_export.v1", JsonDocument.Parse(mine.Body).RootElement.GetProperty("format").GetString());
         Assert.NotEqual(HttpStatusCode.OK, (await _h.GetAsync(otherUser, $"/api/doc/attachments/{json}/content", Ct)).Status);
+
+        // S1.89b (R-2716): their page lists the request with both files, and nobody else's page does; HR's reading right opens no such list of a colleague.
+        var list = await _h.GetAsync(user, Own, Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        var row = Assert.Single(list.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal("completed", row.GetProperty("status").GetString());
+        Assert.Equal(json, row.GetProperty("files").EnumerateArray().Single(f => f.GetProperty("kind").GetString() == "data").GetProperty("id").GetGuid());
+        var summary = row.GetProperty("files").EnumerateArray().Single(f => f.GetProperty("kind").GetString() == "summary").GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(user, $"/api/doc/attachments/{summary}/content", Ct)).Status);
+        Assert.Equal(0, (await _h.GetAsync(otherUser, Own, Ct)).Json.GetProperty("items").GetArrayLength());
+        Assert.DoesNotContain(request.ToString(), (await _h.GetAsync(r.Hr, Own, Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(stranger, Own, Ct)).Status);
+        await _h.ExecAsync("update hrm.privacy_requests set status = 'expired' where id = $1", Ct, request);
+        Assert.Equal(0, (await _h.GetAsync(user, Own, Ct)).Json.GetProperty("items")[0].GetProperty("files").GetArrayLength()); // a copy that is gone is not offered
+    }
+
+    [Fact]
+    public async Task S189b_FR_ADM_SEC_06_the_preview_says_beforehand_what_a_request_or_its_completion_would_be_refused_for()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        var (e, _) = await r.HireAsync(r.LastMonth.AddYears(-1), 50_000m);
+        var person = await PersonOfAsync(e);
+        var before = await _h.PostAsync(r.Hr, "/api/hrm/privacy/preview", new { personId = person }, Ct);
+        Assert.True(before.Status == HttpStatusCode.OK, before.Body);
+        Assert.True(before.Json.GetProperty("hasUser").GetBoolean());
+        Assert.Equal(0, before.Json.GetProperty("waiting").GetArrayLength());
+        Assert.Equal(["account", "audit_values"], before.Json.GetProperty("withIdentity").EnumerateArray().Select(c => c.GetString()!).Order(StringComparer.Ordinal));
+
+        var request = await AskAsync(r, new { kind = "access", personId = person, reason = "TEST copy" });
+        await _h.ExecAsync("update hrm.employments set user_ref = null where id = $1", Ct, e);
+        var after = (await _h.PostAsync(r.Hr, "/api/hrm/privacy/preview", new { personId = person }, Ct)).Json;
+        Assert.False(after.GetProperty("hasUser").GetBoolean()); // completing the copy would answer errors.hrm.privacy.no_user
+        var waiting = Assert.Single(after.GetProperty("waiting").EnumerateArray());
+        Assert.Equal(request, waiting.GetProperty("id").GetGuid());
+        Assert.Equal("access", waiting.GetProperty("kind").GetString());
     }
 
     [Fact]

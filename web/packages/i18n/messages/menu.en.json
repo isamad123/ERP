@@ -187,5 +187,9 @@
   "nav.portableExport": "Copy of all data",
   "nav.fileExchanges": "File exchange",
   "nav.trails": "Work trails",
-  "nav.myTrails": "My work trail"
+  "nav.myTrails": "My work trail",
+  "nav.companyAssets": "Company assets",
+  "nav.myAssets": "Company things I have",
+  "nav.myData": "My data",
+  "nav.privacy": "Privacy requests"
 }
