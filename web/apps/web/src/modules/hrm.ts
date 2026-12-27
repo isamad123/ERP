@@ -33,6 +33,10 @@ const LocationNoticesScreen = lazy(() => import('./hrm/location-notices'));
 const ShiftsScreen = lazy(() => import('./hrm/shifts'));
 const RostersScreen = lazy(() => import('./hrm/rosters'));
 const OptionalHolidaysScreen = lazy(() => import('./hrm/optional-holidays'));
+// S1.89a (FR-HRM-ATT-10, -12, -13): a person's days with why, overtime and late or early deductions.
+const AttendanceDaysScreen = lazy(() => import('./hrm/attendance-days'));
+const OvertimeScreen = lazy(() => import('./hrm/attendance-overtime'));
+const PenaltiesScreen = lazy(() => import('./hrm/attendance-penalties'));
 // S1.30a: attendance requests (corrections and duty) and the exception queue, loaded with their routes.
 const RequestsScreen = lazy(() => import('./hrm/requests'));
 const ExceptionsScreen = lazy(() => import('./hrm/exceptions'));
@@ -286,6 +290,9 @@ export const hrmComponents: ScreenComponents = {
   'position-chart': PositionChartScreen,
   // S1.30a (FR-HRM-ATT-11, ATT-14; slice S1.30 Build item 4): the more specific routes win over the attendance placeholder above, which S1.30b replaces.
   'attendance-exceptions': ExceptionsScreen,
+  attendance: AttendanceDaysScreen,
+  'attendance-overtime': OvertimeScreen,
+  'attendance-penalties': PenaltiesScreen,
   // S1.30b (FR-HRM-ATT-18, ATT-19, SSP-02, RPT-05): live attendance, reports and the team view.
   'attendance-dashboard': DashboardScreen,
   'attendance-team': TeamScreen,
