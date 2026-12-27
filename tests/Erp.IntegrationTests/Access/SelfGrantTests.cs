@@ -166,6 +166,8 @@ public sealed class SelfGrantTests(TenancyFixture fx) : IAsyncLifetime
         Refused(await GiveAsync(admin, admin, await _h.RoleAsync(Ct, [Trails], Everybody)));
         var closed = await _h.RoleAsync(Ct, [Trails], Everybody, [("hrm.trails", "position", "hidden")]);
         Refused(await FieldAsync(admin, closed, "hrm.trails", "position", "read_only"));
+        // Somebody else who holds what the role gives, so there is a second person to wait for (S1.94, R-2980).
+        await _h.AssignAsync(await _h.UserAsync(Ct, null, "tenant_admin"), await _h.RoleAsync(Ct, [Trails], Everybody), null, _h.Today, null, Ct);
         Assert.Equal(HttpStatusCode.Accepted, (await GiveAsync(admin, admin, closed)).Status); // a sensitive permission: not refused, it waits for a second person
         var shown = await _h.GetAsync(admin, $"/api/iam/roles/{closed}/field-preview?resource=hrm.trails", Ct);
         Assert.True(shown.Status == HttpStatusCode.OK, shown.Body);
@@ -220,7 +222,9 @@ public sealed class SelfGrantTests(TenancyFixture fx) : IAsyncLifetime
 
         // An administrator who is also HR administrator and payroll manager copies every shipped role and gives files back to a changed one, as the release notes say.
         // Line manager too: only that role holds hrm.trails.read_team (R-1949), so nobody else ever copied it (CR-210).
-        var full = await _h.UserAsync(Ct, null, "tenant_admin", "hr_admin", "payroll_manager", "employee", "line_manager");
+        string[] everything = ["tenant_admin", "hr_admin", "payroll_manager", "employee", "line_manager"];
+        var full = await _h.UserAsync(Ct, null, everything);
+        await _h.UserAsync(Ct, null, everything); // the second person, who holds what the roles give (S1.94, R-2980)
         foreach (var code in new[] { "line_manager", "payroll_approver", "finance_approver", "payroll_officer", "hr_admin", "recruiter", "employee" })
         {
             var copy = await MakeAsync(full, await _h.RoleIdAsync(code, Ct));
