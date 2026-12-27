@@ -1,5 +1,5 @@
 // Shared parts of the pages about one person's attendance (slice S1.89a; FR-HRM-ATT-10, -12, -13): whose records, which month, why in words, and the
-// reason dialog. The server's permission and data scope decide every answer; the choice of a person here only chooses (R-2700).
+// reason dialog. The server's permission and data scope decide every answer; the choice of a person here only chooses (R-2701).
 import { useCallback, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
