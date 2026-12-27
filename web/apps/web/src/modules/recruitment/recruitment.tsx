@@ -12,6 +12,7 @@ import { applicationFile, recruitmentApi, type ApplicationRow, type Posting, typ
 import { companyName, useShell } from '../../shell/context';
 import { UnitPicker } from '../hrm/performance-pickers';
 import { EmployeePicker } from '../hr/employee-pickers';
+import { wholeNumber } from '../payroll/salary-model';
 import './recruitment-messages';
 import { ChangeRequisition } from './recruitment-changes';
 import './recruitment-flow-messages';
@@ -129,18 +130,18 @@ function NewRequisition({ companyId, onCreated }: { companyId: string; onCreated
   const [justification, setJustification] = useState('');
   const [manager, setManager] = useState<Option | null>(null);
   const create = useMutation({
-    mutationFn: () => recruitmentApi.createRequisition({ companyId, orgUnitId: unit, jobTitle: title, headcount: Number(headcount), justification: justification || null, ...(manager ? { hiringManagerEmploymentId: manager.id } as never : {}) }),
+    mutationFn: () => recruitmentApi.createRequisition({ companyId, orgUnitId: unit, jobTitle: title, headcount: wholeNumber(headcount) ?? 0, justification: justification || null, ...(manager ? { hiringManagerEmploymentId: manager.id } as never : {}) }),
     onSuccess: async (r) => { setOpen(false); await queryClient.invalidateQueries({ queryKey: [...KEY, 'requisitions'] }); onCreated(r.id); },
   });
   return (
     <>
     <Button variant="primary" onPress={() => setOpen(true)}>{t('rec.req.new')}</Button>
     <Dialog title={t('rec.req.new')} isOpen={isOpen} onOpenChange={setOpen}
-      actions={() => <Button variant="primary" isPending={create.isPending} isDisabled={!unit || !title.trim()} onPress={() => create.mutate()}>{t('rec.save')}</Button>}>
+      actions={() => <Button variant="primary" isPending={create.isPending} isDisabled={!unit || !title.trim() || wholeNumber(headcount) === null} onPress={() => create.mutate()}>{t('rec.save')}</Button>}>
       <div className="erp-stack">
         <UnitPicker companyId={companyId} label={t('rec.req.unit')} value={unit} onChange={setUnit} />
         <TextField label={t('rec.req.jobTitle')} isRequired value={title} onChange={setTitle} maxLength={200} />
-        <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} />
+        <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} error={wholeNumber(headcount) === null ? t('rec.err.whole') : null} />
         <EmployeePicker label={t('rec.req.manager')} mode="employment" value={manager} onChange={setManager} />
         <TextAreaField label={t('rec.req.justification')} value={justification} onChange={setJustification} maxLength={2000} />
         {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}

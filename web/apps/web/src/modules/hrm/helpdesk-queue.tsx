@@ -9,6 +9,7 @@ import { helpdeskApi, type CategoryRow } from '../../api/helpdesk';
 import { useShell } from '../../shell/context';
 import { HELPDESK_KEY, TicketChip, useHelpdeskFormat, useHelpdeskRefusal } from './helpdesk-parts';
 import { useCompanyChoice } from './live-parts';
+import { wholeNumber } from '../payroll/salary-model';
 import { QueueMembers, StandardReplies } from './helpdesk-setup';
 import Articles from './helpdesk-articles';
 
@@ -157,12 +158,13 @@ function CategoryDialog({ company, queues, category, onClose }: { company: strin
   const [basis, setBasis] = useState(category?.hoursBasis ?? 'calendar');
   const save = useMutation({
     mutationFn: () => {
-      const values = { name: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, queueId, responseHours: Number(response), resolutionHours: Number(resolution), hoursBasis: basis };
+      const values = { name: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, queueId, responseHours: wholeNumber(response) ?? 0, resolutionHours: wholeNumber(resolution) ?? 0, hoursBasis: basis };
       return category ? helpdeskApi.updateCategory(category.id, values) : helpdeskApi.createCategory({ companyId: company, code: code.trim(), ...values });
     },
     onSuccess: async () => { await client.invalidateQueries({ queryKey: HELPDESK_KEY }); onClose(); },
   });
-  const ready = code.trim() !== '' && en.trim() !== '' && queueId !== '' && Number(response) > 0 && Number(resolution) > 0;
+  const ready = code.trim() !== '' && en.trim() !== '' && queueId !== '' && wholeNumber(response) !== null && wholeNumber(resolution) !== null;
+  const hoursError = (v: string) => (v !== '' && wholeNumber(v) === null ? t('hd.err.whole') : null);
   return (
     <Dialog title={t(category ? 'hd.setup.changeCategory' : 'hd.setup.newCategory')} isOpen onOpenChange={(o) => { if (!o) onClose(); }}
       actions={(close) => (<><Button variant="quiet" onPress={close}>{t('hd.cancel')}</Button>
@@ -172,8 +174,8 @@ function CategoryDialog({ company, queues, category, onClose }: { company: strin
       <TextField label={t('hd.setup.nameEn')} isRequired value={en} onChange={setEn} maxLength={200} />
       <TextField label={t('hd.setup.nameUr')} value={ur} onChange={setUr} maxLength={200} />
       <SelectField label={t('hd.setup.queue')} isRequired options={queues.map((q) => ({ id: q.id, label: f.name(q.name) || q.code }))} value={queueId} onChange={setQueueId} />
-      <TextField label={t('hd.setup.response')} isRequired inputMode="numeric" value={response} onChange={setResponse} />
-      <TextField label={t('hd.setup.resolution')} isRequired inputMode="numeric" value={resolution} onChange={setResolution} />
+      <TextField label={t('hd.setup.response')} isRequired inputMode="numeric" value={response} onChange={setResponse} error={hoursError(response)} />
+      <TextField label={t('hd.setup.resolution')} isRequired inputMode="numeric" value={resolution} onChange={setResolution} error={hoursError(resolution)} />
       <SelectField label={t('hd.setup.basis')} options={[{ id: 'calendar', label: t('hd.basis.calendar') }, { id: 'working', label: t('hd.basis.working') }]} value={basis} onChange={setBasis} />
     </Dialog>
   );

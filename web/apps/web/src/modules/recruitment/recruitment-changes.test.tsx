@@ -25,6 +25,23 @@ describe('FR-HRM-REC-01 changing a draft hiring request', () => {
   });
 });
 
+describe('FR-HRM-REC-01 a headcount that is no whole number', () => {
+  it('shows the error at the field and sends nothing', async () => {
+    serve(() => json({ items: [] }));
+    show(<ChangeRequisition row={row} />, shell(['hrm.requisitions.manage']));
+    await userEvent.click(screen.getByRole('button', { name: 'Change the request' }));
+    const count = await screen.findByRole('textbox', { name: /People to hire/ });
+    for (const typed of ['two', '1.5', '1,0', '0']) {
+      await userEvent.clear(count);
+      await userEvent.type(count, typed);
+      expect(screen.getByText('Write a whole number of 1 or more, in digits only.')).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    }
+
+    expect(sent.some((c) => c.method === 'PUT')).toBe(false);
+  });
+});
+
 describe('FR-HRM-REC-12 adding a candidate to a pool', () => {
   it('searches the candidates and sends the chosen one', async () => {
     serve((method) => (method === 'POST' ? json({}, 201) : json({ total: 1, page: 1, pageSize: 100, items: [{ id: 'c9', firstName: 'Ali', lastName: 'Raza' }] })));

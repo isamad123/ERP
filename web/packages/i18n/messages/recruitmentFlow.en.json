@@ -219,5 +219,7 @@
   "flow.pl.archiveNamed": "Archive {name}",
   "flow.pl.archiveHelp": "The pipeline disappears from this list and is no longer offered. It cannot be brought back here.",
   "flow.tp.change": "Change scorecard template",
-  "flow.tp.changeNamed": "Edit {name}"
+  "flow.tp.changeNamed": "Edit {name}",
+  "flow.err.scale": "Write a whole number, in digits only.",
+  "flow.err.weight": "Write a number above 0, with a point for decimals (1.5)."
 }

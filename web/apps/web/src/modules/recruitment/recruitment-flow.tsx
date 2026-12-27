@@ -15,6 +15,7 @@ import './recruitment-flow-messages';
 
 const KEY = ['hrm', 'recruitment', 'flow'];
 
+import { decimalText, wholeNumber } from '../payroll/salary-model';
 import { Availability } from './recruitment-changes';
 
 function useRefusal() {
@@ -428,7 +429,7 @@ function AssessmentsPanel({ applicationId, onChanged }: { applicationId: string;
           <TextField label={t('flow.as.kind')} isRequired value={kind} onChange={setKind} maxLength={40} />
           <TextField label={t('flow.as.provider')} value={provider} onChange={setProvider} maxLength={100} />
           <TextField label={t('flow.as.score')} inputMode="numeric" value={score} onChange={setScore} />
-          <TextField label={t('flow.as.max')} inputMode="numeric" value={max} onChange={setMax} />
+          <TextField label={t('flow.as.max')} inputMode="numeric" value={max} onChange={setMax} error={wholeNumber(max) === null ? t('flow.err.scale') : null} />
           <TextAreaField label={t('flow.as.summary')} value={summary} onChange={setSummary} maxLength={2000} />
           <div><Button variant="primary" isPending={add.isPending} isDisabled={!kind.trim()} onPress={() => add.mutate()}>{t('flow.as.add')}</Button></div>
           {add.isError && <Banner tone="danger">{refusal(add.error)}</Banner>}
@@ -762,6 +763,9 @@ function Templates({ companyId }: { companyId: string }) {
   );
 }
 
+/** A weight is a positive plain number; "1,5" has two readings and is not one. */
+const isWeight = (typed: string) => Number(decimalText(typed) ?? 0) > 0;
+
 function TemplateDialog({ companyId, template, onClose }: { companyId: string; template?: Template; onClose: () => void }) {
   const { t } = useText();
   const refusal = useRefusal();
@@ -774,26 +778,26 @@ function TemplateDialog({ companyId, template, onClose }: { companyId: string; t
   const save = useMutation({
     mutationFn: () => {
       // What the dialog does not show (another language of a name or a label) is sent back as it was.
-      const competencies = rows.map((r) => ({ code: r.code, weight: Number(r.weight), label: { ...template?.competencies.find((c) => c.code === r.code)?.label, en: r.label } }));
-      const scale = { scaleMin: Number(min), scaleMax: Number(max) };
+      const competencies = rows.map((r) => ({ code: r.code, weight: Number(decimalText(r.weight)), label: { ...template?.competencies.find((c) => c.code === r.code)?.label, en: r.label } }));
+      const scale = { scaleMin: wholeNumber(min, 0) ?? 0, scaleMax: wholeNumber(max) ?? 0 };
       return template ? flowApi.updateTemplate(template.id, { name: { ...template.name, en: name }, ...scale, competencies, rowVersion: template.rowVersion }) : flowApi.createTemplate({ companyId, code, name: { en: name }, ...scale, competencies });
     },
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: [...KEY, 'templates', companyId] }); onClose(); },
   });
   const patch = (i: number, p: Partial<(typeof rows)[number]>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...p } : r)));
   return (
-    <Dialog title={template ? t('flow.tp.change') : t('flow.tp.new')} isOpen onOpenChange={(o) => { if (!o) onClose(); }} drawer actions={() => <Button variant="primary" isPending={save.isPending} isDisabled={!code.trim() || !name.trim() || rows.some((r) => !r.code.trim() || !r.label.trim())} onPress={() => save.mutate()}>{t('flow.save')}</Button>}>
+    <Dialog title={template ? t('flow.tp.change') : t('flow.tp.new')} isOpen onOpenChange={(o) => { if (!o) onClose(); }} drawer actions={() => <Button variant="primary" isPending={save.isPending} isDisabled={!code.trim() || !name.trim() || wholeNumber(min, 0) === null || wholeNumber(max) === null || rows.some((r) => !r.code.trim() || !r.label.trim() || !isWeight(r.weight))} onPress={() => save.mutate()}>{t('flow.save')}</Button>}>
       <div className="erp-stack">
         {!template && <TextField label={t('flow.pl.code')} isRequired value={code} onChange={setCode} maxLength={40} />}
         <TextField label={t('flow.pl.name')} isRequired value={name} onChange={setName} maxLength={100} />
-        <TextField label={t('flow.tp.min')} inputMode="numeric" value={min} onChange={setMin} />
+        <TextField label={t('flow.tp.min')} inputMode="numeric" value={min} onChange={setMin} error={wholeNumber(min, 0) === null ? t('flow.err.scale') : null} />
         <TextField label={t('flow.tp.max')} inputMode="numeric" value={max} onChange={setMax} />
         {rows.map((r, i) => (
           <fieldset key={i} className="erp-board-card">
             <legend>{t('flow.tp.competency', { n: i + 1 })}</legend>
             <TextField label={t('flow.pl.code')} isRequired value={r.code} onChange={(v) => patch(i, { code: v })} maxLength={40} />
             <TextField label={t('flow.tp.label')} isRequired value={r.label} onChange={(v) => patch(i, { label: v })} maxLength={100} />
-            <TextField label={t('flow.tp.weight')} inputMode="numeric" value={r.weight} onChange={(v) => patch(i, { weight: v })} />
+            <TextField label={t('flow.tp.weight')} inputMode="numeric" value={r.weight} onChange={(v) => patch(i, { weight: v })} error={isWeight(r.weight) ? null : t('flow.err.weight')} />
             {rows.length > 1 && <Button variant="quiet" onPress={() => setRows(rows.filter((_, n) => n !== i))}>{t('flow.remove')}</Button>}
           </fieldset>
         ))}

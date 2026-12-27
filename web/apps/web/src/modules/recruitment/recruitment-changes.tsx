@@ -10,6 +10,7 @@ import { recruitmentApi, type Requisition } from '../../api/recruitment';
 import { flowApi } from '../../api/recruitment-flow';
 import { offersApi } from '../../api/recruitment-offers';
 import { UnitPicker } from '../hrm/performance-pickers';
+import { wholeNumber } from '../payroll/salary-model';
 import './recruitment-messages';
 
 function useRefusal() {
@@ -27,19 +28,20 @@ export function ChangeRequisition({ row }: { row: Requisition }) {
   const [title, setTitle] = useState(row.jobTitle);
   const [headcount, setHeadcount] = useState(String(row.headcount));
   const [justification, setJustification] = useState(row.justification ?? '');
+  const count = wholeNumber(headcount);
   const save = useMutation({
-    mutationFn: () => recruitmentApi.updateRequisition(row.id, { orgUnitId: unit, jobTitle: title, headcount: Number(headcount), justification, rowVersion: row.rowVersion }),
+    mutationFn: () => recruitmentApi.updateRequisition(row.id, { orgUnitId: unit, jobTitle: title, headcount: count ?? 0, justification, rowVersion: row.rowVersion }),
     onSuccess: async () => { setOpen(false); toast.success(t('rec.saved')); await client.invalidateQueries({ queryKey: ['hrm', 'recruitment'] }); },
   });
   return (
     <>
       <Button variant="secondary" onPress={() => setOpen(true)}>{t('rec.chg.requisition')}</Button>
       <Dialog title={t('rec.chg.requisition')} isOpen={isOpen} onOpenChange={setOpen}
-        actions={() => <Button variant="primary" isPending={save.isPending} isDisabled={!unit || !title.trim()} onPress={() => save.mutate()}>{t('rec.save')}</Button>}>
+        actions={() => <Button variant="primary" isPending={save.isPending} isDisabled={!unit || !title.trim() || count === null} onPress={() => save.mutate()}>{t('rec.save')}</Button>}>
         <div className="erp-stack">
           <UnitPicker companyId={row.companyId} label={t('rec.req.unit')} value={unit} onChange={setUnit} />
           <TextField label={t('rec.req.jobTitle')} isRequired value={title} onChange={setTitle} maxLength={200} />
-          <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} />
+          <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} error={count === null ? t('rec.err.whole') : null} />
           <TextAreaField label={t('rec.req.justification')} value={justification} onChange={setJustification} maxLength={2000} />
           {save.isError && <Banner tone="danger">{refusal(save.error)}</Banner>}
         </div>

@@ -210,5 +210,6 @@
   "rec.chg.kind.weekly_off": "Weekly day off",
   "rec.chg.kind.holiday": "Holiday",
   "rec.chg.kind.interview": "Another interview",
-  "car.err.number": "Write a number such as 1250000, 1,250,000 or 1.5. A comma cannot be used for the decimal point."
+  "car.err.number": "Write a number such as 1250000, 1,250,000 or 1.5. A comma cannot be used for the decimal point.",
+  "rec.err.whole": "Write a whole number of 1 or more, in digits only."
 }

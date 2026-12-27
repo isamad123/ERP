@@ -156,5 +156,6 @@
   "hd.rel.link": "Link",
   "hd.rel.merge": "Merge this request into it",
   "hd.rel.linked": "The requests are linked.",
-  "hd.rel.merged": "The request was merged."
+  "hd.rel.merged": "The request was merged.",
+  "hd.err.whole": "Write a whole number of 1 or more, in digits only."
 }
