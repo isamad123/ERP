@@ -15,7 +15,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Hrm.Infrastructure.Compensation;
 
 /// <summary>An account that had money on the day of an allocation and is closed now, so it gets no profit (R-2650): who, and on what balance.</summary>
-internal sealed record FundLeftOut(Guid AccountId, Guid EmploymentId, string EmployeeNo, string Name, string? NameLocal, decimal Balance, string CurrencyCode);
+internal sealed record FundLeftOut(ProvidentFundAccount Account, string EmployeeNo, string Name, string? NameLocal, decimal Balance)
+{
+    public string CurrencyCode => Account.CurrencyCode.Trim();
+}
 
 /// <summary>
 /// The profit shares of a scheme's accounts on a date (pure rule over the balances); shared by the request (narrowed by the asker's data scope) and the approval (every account). An account closed since, because its
@@ -23,7 +26,7 @@ internal sealed record FundLeftOut(Guid AccountId, Guid EmploymentId, string Emp
 /// </summary>
 internal static class FundProfit
 {
-    public static async Task<((IReadOnlyList<FundProfitShare> Shares, string? Problem) Result, int Accounts, IReadOnlyList<FundLeftOut> LeftOut)> SharesAsync(
+    public static async Task<((IReadOnlyList<FundProfitShare> Shares, string? Problem) Result, IReadOnlyList<ProvidentFundAccount> Accounts, IReadOnlyList<FundLeftOut> LeftOut)> SharesAsync(
         HrmDbContext db, Guid company, string scheme, decimal rate, DateOnly date, Func<IQueryable<ProvidentFundAccount>, Task<IQueryable<ProvidentFundAccount>>>? narrow, CancellationToken ct)
     {
         var query = db.Set<ProvidentFundAccount>().AsNoTracking().Where(a => a.CompanyId == company && a.SchemeCode == scheme && a.OpenedOn <= date && (a.ClosedOn == null || a.ClosedOn >= date));
@@ -43,8 +46,34 @@ internal static class FundProfit
                                                      where closed.Keys.Contains(e.Id)
                                                      orderby e.EmployeeNo
                                                      select new { e.Id, e.EmployeeNo, Person = p }).ToListAsync(ct).ConfigureAwait(false);
-        return (FundRules.Allocate(rate, open.Select(a => new FundBalanceView(a.Id, a.EmploymentId, sums.GetValueOrDefault(a.Id)))), open.Count,
-            [.. people.Select(p => new FundLeftOut(closed[p.Id].Id, p.Id, p.EmployeeNo, People.PersonService.DisplayName(p.Person), p.Person.NameLocal, sums[closed[p.Id].Id], closed[p.Id].CurrencyCode.Trim()))]);
+        return (FundRules.Allocate(rate, open.Select(a => new FundBalanceView(a.Id, a.EmploymentId, sums.GetValueOrDefault(a.Id)))), open,
+            [.. people.Select(p => new FundLeftOut(closed[p.Id], p.EmployeeNo, People.PersonService.DisplayName(p.Person), p.Person.NameLocal, sums[closed[p.Id].Id]))]);
+    }
+}
+
+/// <summary>Whose fund amounts the signed-in person may read (S1.92, R-2656): judged by each person's account, because the ledger itself has only a company (S1.84b, R-2297).</summary>
+internal static class FundAmounts
+{
+    public static readonly string[] Fields = ["amount"];
+
+    public const string Resource = "hrm.provident_fund_ledger";
+
+    /// <summary>The ones of <paramref name="accounts"/> whose amounts may be shown.</summary>
+    public static async Task<HashSet<Guid>> ShownAsync(IFieldAccess fields, IReadOnlyList<ProvidentFundAccount> accounts, DbContextScopeSource source, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        ArgumentNullException.ThrowIfNull(accounts);
+        var plan = await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundAccountAccess.Scope, "read", source, ct).ConfigureAwait(false);
+        var maps = await plan.ResolveAsync(accounts, source, ct).ConfigureAwait(false);
+        return accounts.Where((_, i) => maps[i].Of("amount") >= FieldAccessLevel.ReadOnly).Select(a => a.Id).ToHashSet();
+    }
+
+    /// <summary>Whether a figure made of all the accounts may be shown: only when each of them may be, or the difference would give the hidden ones away. <paramref name="probe"/> answers when there is none.</summary>
+    public static async Task<bool> AllShownAsync(IFieldAccess fields, IReadOnlyList<ProvidentFundAccount> accounts, ProvidentFundAccount probe, DbContextScopeSource source, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        IReadOnlyList<ProvidentFundAccount> asked = accounts.Count == 0 ? [probe] : accounts;
+        return (await ShownAsync(fields, asked, source, ct).ConfigureAwait(false)).Count == asked.Select(a => a.Id).Distinct().Count();
     }
 }
 
@@ -110,13 +139,6 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
         }
     }
 
-    private async Task<HeldChangeProblem?> SeesAmountsAsync(HrmDbContext db, DbContextScopeSource source, Guid company, CancellationToken ct)
-    {
-        var access = (await (await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, "read", source, ct).ConfigureAwait(false))
-            .ResolveAsync([new ProvidentFundLedger { CompanyId = company }], source, ct).ConfigureAwait(false))[0];
-        return access.Of("amount") < FieldAccessLevel.ReadOnly ? new HeldChangeProblem(ApproverCannotSee, Forbidden: true) : null;
-    }
-
     private async Task<HeldChangeProblem?> EntryAsync(HrmDbContext db, DbContextScopeSource source, FundEntryPlan plan, HeldChange change, bool apply, DateTimeOffset now, Guid by, CancellationToken ct)
     {
         if (plan.AccountId is not { } accountId)
@@ -135,9 +157,9 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
             return new HeldChangeProblem("errors.data.not_found");
         }
 
-        if (await SeesAmountsAsync(db, source, account.CompanyId, ct).ConfigureAwait(false) is { } hidden)
+        if (!await FundAmounts.AllShownAsync(fields, [account], account, source, ct).ConfigureAwait(false))
         {
-            return hidden;
+            return new HeldChangeProblem(ApproverCannotSee, Forbidden: true);
         }
 
         if (await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == account.EmploymentId && e.UserRef == by, ct).ConfigureAwait(false))
@@ -176,12 +198,12 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
             return new HeldChangeProblem("errors.data.not_found");
         }
 
-        if (await SeesAmountsAsync(db, source, plan.CompanyId, ct).ConfigureAwait(false) is { } hidden)
+        var ((shares, problem), accounts, _) = await FundProfit.SharesAsync(db, plan.CompanyId, plan.Scheme, plan.Rate.Value, plan.Date, null, ct).ConfigureAwait(false);
+        if (!await FundAmounts.AllShownAsync(fields, accounts, probe, source, ct).ConfigureAwait(false))
         {
-            return hidden;
+            return new HeldChangeProblem(ApproverCannotSee, Forbidden: true); // the total is everybody's: whoever decides on it may see each of them (S1.92, R-2656)
         }
 
-        var ((shares, problem), _, _) = await FundProfit.SharesAsync(db, plan.CompanyId, plan.Scheme, plan.Rate.Value, plan.Date, null, ct).ConfigureAwait(false);
         if (problem is not null)
         {
             return new HeldChangeProblem(problem);
@@ -223,45 +245,56 @@ internal sealed class FundEntryHandler(IServiceProvider services, IDataScopeFilt
         }
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
+        var source = new DbContextScopeSource(db);
         Dictionary<string, string>? subject = null;
         string currency = string.Empty;
+        ProvidentFundAccount? of = null;
+        IReadOnlyList<ProvidentFundAccount> accounts = [];
+        IReadOnlyList<FundLeftOut> leftOut = [];
         if (plan.AccountId is { } id)
         {
             var who = await (from a in db.Set<ProvidentFundAccount>().AsNoTracking()
                              join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
                              join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                              where a.Id == id
-                             select new { a.SchemeCode, a.CurrencyCode, e.EmployeeNo, Person = p }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+                             select new { Account = a, e.EmployeeNo, Person = p }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
             if (who is not null)
             {
-                currency = who.CurrencyCode;
+                (of, accounts, currency) = (who.Account, [who.Account], who.Account.CurrencyCode);
                 subject = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["en"] = $"{who.EmployeeNo} {Erp.Hrm.Infrastructure.People.PersonService.DisplayName(who.Person)} ({who.SchemeCode})",
-                    ["ur"] = $"{who.EmployeeNo} {who.Person.NameLocal ?? Erp.Hrm.Infrastructure.People.PersonService.DisplayName(who.Person)} ({who.SchemeCode})",
+                    ["en"] = $"{who.EmployeeNo} {Erp.Hrm.Infrastructure.People.PersonService.DisplayName(who.Person)} ({who.Account.SchemeCode})",
+                    ["ur"] = $"{who.EmployeeNo} {who.Person.NameLocal ?? Erp.Hrm.Infrastructure.People.PersonService.DisplayName(who.Person)} ({who.Account.SchemeCode})",
                 };
             }
         }
+        else if (plan is { Mode: "profit", Scheme: { } scheme, Rate: { } percent })
+        {
+            (_, accounts, leftOut) = await FundProfit.SharesAsync(db, plan.CompanyId, scheme, percent, plan.Date, null, cancellationToken).ConfigureAwait(false);
+        }
 
+        // An amount only for whoever may see it, person by person; the total of a profit only for whoever may see everybody in it (S1.92, R-2656).
+        var probe = of ?? new ProvidentFundAccount { CompanyId = plan.CompanyId, EmploymentId = Guid.Empty, CurrencyCode = string.Empty };
+        var amount = await FundAmounts.AllShownAsync(fields, accounts, probe, source, cancellationToken).ConfigureAwait(false);
+        var balances = leftOut.Count == 0 ? [] : await FundAmounts.ShownAsync(fields, [.. leftOut.Select(x => x.Account)], source, cancellationToken).ConfigureAwait(false);
         var details = new List<HeldChangeDetail>
         {
             new("hrm.fund.entry.detail.kind", "key", Text: "hrm.fund.kind." + plan.Kind),
-            new("hrm.fund.entry.detail.amount", "text", Text: plan.Amount.ToString("0.####", CultureInfo.InvariantCulture) + " " + currency),
+            amount ? new("hrm.fund.entry.detail.amount", "text", Text: plan.Amount.ToString("0.####", CultureInfo.InvariantCulture) + " " + currency)
+                : new("hrm.fund.entry.detail.amount", "key", Text: PayHeldChanges.AmountHidden),
             new("hrm.fund.entry.detail.date", "date", Date: plan.Date),
         };
         if (plan.Scheme is not null) { details.Add(new("hrm.fund.entry.detail.scheme", "text", Text: plan.Scheme)); }
         if (plan.Rate is { } rate) { details.Add(new("hrm.fund.entry.detail.rate", "text", Text: rate.ToString("0.####", CultureInfo.InvariantCulture) + "%")); }
-        if (plan is { Mode: "profit", Scheme: { } scheme, Rate: { } percent })
+        if (leftOut.Count > 0)
         {
-            var (_, _, leftOut) = await FundProfit.SharesAsync(db, plan.CompanyId, scheme, percent, plan.Date, null, cancellationToken).ConfigureAwait(false);
-            if (leftOut.Count > 0)
-            {
-                details.Add(new("hrm.fund.entry.detail.left_out", "items", Items: [.. leftOut.Select(x => $"{x.EmployeeNo} {x.Name}: {x.Balance.ToString("0.####", CultureInfo.InvariantCulture)} {x.CurrencyCode}")]));
-            }
+            details.Add(new("hrm.fund.entry.detail.left_out", "items", Items:
+                [.. leftOut.Select(x => $"{x.EmployeeNo} {x.Name}" + (balances.Contains(x.Account.Id) ? $": {x.Balance.ToString("0.####", CultureInfo.InvariantCulture)} {x.CurrencyCode}" : string.Empty))]));
         }
 
         if (!string.IsNullOrWhiteSpace(plan.Reason)) { details.Add(new("hrm.fund.entry.detail.reason", "text", Text: plan.Reason)); }
-        return new HeldChangeDescription(subject, details);
+        var rows = (amount ? Math.Max(accounts.Count, 1) : 0) + balances.Count;
+        return new HeldChangeDescription(subject, details, Shown: rows == 0 ? null : [new HeldChangeShown(FundAmounts.Resource, plan.AccountId ?? plan.CompanyId, FundAmounts.Fields, rows)]);
     }
 
     private async Task<FundEntryPlan?> ReadAsync(HeldChange change, CancellationToken ct) =>

@@ -726,6 +726,38 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "GHR-06")]
+    [Trait("Requirement", "FR-KRN-AUD-02")]
+    public async Task S192_R_2656_GHR_06_FR_KRN_AUD_02_a_salary_waiting_for_approval_is_shown_person_by_person_and_the_view_is_logged()
+    {
+        var rig = await RigAsync(approval: true);
+        var from = Today.AddDays(-100);
+        var s = await BasicStructureAsync(rig, from);
+        var employment = await HireAsync(rig);
+        var held = await _h.PostAsync(rig.Admin, $"{Employments}/{employment}/compensation", new { structureId = s.Structure, validFrom = Iso(from), reasonCode = "initial_pay", lines = new object[] { new { componentId = s.Basic, amount = 71_234m } } }, Ct);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var request = held.Json.GetProperty("requestId").GetGuid();
+        Task<long> Logged(Guid user) => _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.compensation_assignments' and entity_id = $2 and actor_user_id = $1 and 'amount' = any(fields)", Ct, user, employment);
+        async Task<JsonElement> CardAsync(Guid user) => (await _h.GetAsync(user, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == request);
+
+        // Approves everybody's pay, but the right to amounts reaches their own salary only, or masks it: no figure, no approval, nothing to log.
+        foreach (var (salary, reach) in new[] { ("editable", "own"), ("masked", "all") })
+        {
+            var narrow = await _h.UserAsync(Ct);
+            await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, ["hrm.pay.change.approve", "hrm.compensation_assignments.read", "hrm.compensation_assignments.create", "hrm.employments.read", "iam.maker_checker_requests.read"], [("*", "all")]), null, Today.AddDays(-1), null, Ct);
+            await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, ["hrm.compensation_assignments.read", "hrm.compensation_lines.read"], [("*", reach)], [("*", "class:salary", salary)]), null, Today.AddDays(-1), null, Ct);
+            var card = await CardAsync(narrow);
+            Assert.DoesNotContain("71234", card.ToString(), StringComparison.Ordinal);
+            Assert.False(card.GetProperty("canApprove").GetBoolean());
+            Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(narrow, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "unseen" }, Ct)).Status);
+            Assert.Equal(0L, await Logged(narrow));
+        }
+
+        Assert.Contains("71234", (await CardAsync(rig.Second)).ToString(), StringComparison.Ordinal);
+        Assert.Equal(1L, await Logged(rig.Second));
+    }
+
+    [Fact]
     public async Task FR_HRM_PAY_04_a_change_to_an_existing_list_cannot_start_in_the_past_nor_drop_a_component_salaries_use_and_a_list_has_one_currency()
     {
         var rig = await RigAsync(approval: false);

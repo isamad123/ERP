@@ -241,6 +241,23 @@ public sealed class TrailSetupTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(r.Named(day, null, employment), r.Location.ManagerUser)).Status); // a line manager looks, never assigns
 
+        // S1.92 (R-2335): somebody named who has left is named by number, as far as the maker may read them; an id nobody has stays unnamed.
+        var left = (await r.Org.HireAsync()).Employment;
+        var leftNo = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, left);
+        await _h.ExecAsync("update hrm.employments set status = 'separated' where id = $1", Ct, left);
+        foreach (var path in new[] { string.Empty, "/preview" })
+        {
+            var refused = await Post(r.Named(day, null, employment, left), null, path);
+            Says(refused, HttpStatusCode.BadRequest, "errors.hrm.trail.employee_unknown");
+            Assert.Equal([leftNo], refused.Json.GetProperty("employees").EnumerateArray().Select(e => e.GetString()!));
+        }
+
+        Assert.Empty((await Post(r.Named(day, null, employment, Guid.NewGuid()))).Json.GetProperty("employees").EnumerateArray());
+        await _h.AssignAsync(r.Location.ManagerUser, await _h.RoleAsync(Ct, ["hrm.trails.assign"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        var unseen = await Post(r.Named(day, null, left), r.Location.ManagerUser);
+        Says(unseen, HttpStatusCode.BadRequest, "errors.hrm.trail.employee_unknown");
+        Assert.DoesNotContain(leftNo, unseen.Body, StringComparison.Ordinal);
+
         // Nobody assigns themselves: by name, by rule or by unit.
         var (hrEmployment, hrUser) = await r.Org.HireAsync("hr_admin");
         Says(await Post(r.Named(day, null, hrEmployment), hrUser), HttpStatusCode.Forbidden, "errors.hrm.trail.own");

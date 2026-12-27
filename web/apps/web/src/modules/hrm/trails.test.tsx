@@ -511,6 +511,24 @@ describe('Work trails: re-check findings', () => {
     expect(within(dialog).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
   });
 
+  it('S192_R_2335 says who of the named people has left when the server refuses an assignment', async () => {
+    serve((method, url) => {
+      if (url.includes('/trails/assignments/preview')) {
+        return json({ title: 'errors.data.invalid_request', status: 400, errors: { employmentIds: ['errors.hrm.trail.employee_unknown'] }, employees: ['E-0777'] }, 400);
+      }
+      if (url.includes('/trails/assignments') && method === 'GET') return json({ items: [assignment()], numbers: [{ employmentId: 'e1', employeeNo: 'E-101' }], earliest: '2027-03-11' });
+      return json({ items: [] });
+    });
+    const user = userEvent.setup();
+    show_('hrm.trails.assign');
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog');
+    const check = within(dialog).getByRole('button', { name: 'Check who this covers' });
+    await waitFor(() => expect(check.hasAttribute('disabled')).toBe(false));
+    await user.click(check);
+    expect(await within(dialog).findByText('E-0777')).toBeTruthy();
+  });
+
   it('CR_199_L5 does not break the route at the edge of a gap, as the server', () => {
     const point = (at: string) => ({ capturedAt: `2027-03-10T${at}:00Z`, latitude: 24.8, longitude: 67, accuracyM: 5, mock: false, deviceRisk: false });
     const gap = { from: '2027-03-10T10:00:00Z', to: '2027-03-10T10:30:00Z' };

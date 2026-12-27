@@ -177,5 +177,6 @@
   "errors.hrm.bulk.not_found": "The bulk update was not found.",
   "errors.hrm.bulk.not_pending": "The bulk update is not waiting for approval.",
   "errors.hrm.id_card.no_verify_address": "Set the customer's public https address (setting hrm.idcard.verify_base_url) before issuing ID cards: the card's QR code opens the check there.",
+  "errors.hrm.bulk.rollback_day_fixed": "The change back was approved for another day, and only that day counts. Leave the day out to go on.",
   "errors.hrm.bulk.rollback_waiting": "The rollback of this bulk update is waiting for approval."
 }
