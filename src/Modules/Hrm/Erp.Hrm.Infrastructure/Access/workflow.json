@@ -1624,7 +1624,7 @@
       "company_field": "company",
       "subject_fields": [],
       "title": {"en": "Bulk update of {field} for {people} people from {effective_date}", "ur": "{people} افراد کے لیے {field} کی اجتماعی تبدیلی، {effective_date} سے"},
-      "link": "/hr/employees/bulk/{document_id}",
+      "link": "/people/employees/bulk/{document_id}",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [
@@ -1645,7 +1645,7 @@
       "company_field": "company",
       "subject_fields": [],
       "title": {"en": "Rollback of the bulk update of {field} for {people} people from {effective_date}", "ur": "{people} افراد کے لیے {field} کی اجتماعی تبدیلی کی واپسی، {effective_date} سے"},
-      "link": "/hr/employees/bulk/{document_id}",
+      "link": "/people/employees/bulk/{document_id}",
       "bulk_approval": false,
       "requires_approval": true,
       "default_route": {"steps": [

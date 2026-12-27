@@ -9,14 +9,14 @@ public sealed class BulkUpdateRulesTests
     private static readonly Guid Branch = Guid.CreateVersion7();
     private static readonly DateOnly Day = new(2026, 3, 1);
 
-    private static AssignmentValues Values(string title = "Officer", Guid? grade = null, string? schedule = null, decimal fte = 1m) =>
-        new(Unit, Branch, null, null, grade, title, null, schedule, fte);
+    private static AssignmentValues Values(string title = "Officer", Guid? grade = null, string? schedule = null, decimal fte = 1m, Guid? payGroup = null) =>
+        new(Unit, Branch, null, null, grade, title, null, schedule, fte, payGroup);
 
     [Fact]
-    public void FR_HRM_EMP_12_only_assignment_and_job_fields_can_change_never_pay_statutory_or_personal_ones()
+    public void FR_HRM_EMP_12_only_assignment_and_job_fields_and_the_pay_group_can_change_never_an_amount_or_a_statutory_or_personal_field()
     {
-        Assert.Equal(["org_unit_id", "branch_id", "location_id", "position_id", "grade_id", "title", "manager_employment_id", "work_schedule", "fte"], BulkUpdateRules.Fields.Select(f => f.Code));
-        Assert.All(["payGroupId", "pay_group_id", "salary", "basicSalary", "costAllocation", "isActing", "dateOfBirth", "iban", "cnic", "employeeType", "status", "joiningDate"], name => Assert.Null(BulkUpdateRules.FieldOf(name)));
+        Assert.Equal(["org_unit_id", "branch_id", "location_id", "position_id", "grade_id", "title", "manager_employment_id", "work_schedule", "fte", "pay_group_id"], BulkUpdateRules.Fields.Select(f => f.Code));
+        Assert.All(["salary", "basicSalary", "costAllocation", "isActing", "dateOfBirth", "iban", "cnic", "employeeType", "status", "joiningDate"], name => Assert.Null(BulkUpdateRules.FieldOf(name)));
         Assert.Equal("grade_id", BulkUpdateRules.FieldOf("gradeId")!.Code);
         Assert.Equal("grade_id", BulkUpdateRules.FieldOf("grade_id")!.Code);
         Assert.Null(BulkUpdateRules.FieldOf(null));
@@ -106,5 +106,24 @@ public sealed class BulkUpdateRulesTests
 
         // An item applied before the replaced value was recorded falls back to the value seen at the draft.
         Assert.Equal("Officer", BulkUpdateRules.RestoreValue(null, null, "Officer"));
+    }
+
+    [Fact]
+    public void S187b_FR_HRM_EMP_12_FR_HRM_PAY_01_the_pay_group_is_set_never_emptied_by_a_request_and_a_rollback_puts_none_back()
+    {
+        var field = BulkUpdateRules.FieldOf("payGroupId")!;
+        var group = Guid.CreateVersion7();
+        Assert.False(field.Clearable);
+        Assert.Equal(group, BulkUpdateRules.Assignment(field, group.ToString("D"), clear: false).PayGroupId);
+        Assert.Equal(group.ToString("D"), BulkUpdateRules.ValueOf(field, Values(payGroup: group)));
+        Assert.Null(BulkUpdateRules.ValueOf(field, Values()));
+        Assert.Equal(["payGroupId"], BulkUpdateRules.Restore(field, null)!.Clear);
+        Assert.Equal(group, BulkUpdateRules.Restore(field, group.ToString("D"))!.PayGroupId);
+
+        var without = new BulkFilter { WithoutPayGroup = true };
+        Assert.False(BulkUpdateRules.IsEmpty(without));
+        Assert.True(BulkUpdateRules.IsEmpty(new BulkFilter { WithoutPayGroup = false }));
+        Assert.True(BulkUpdateRules.Matches(without, Values(), "permanent"));
+        Assert.False(BulkUpdateRules.Matches(without, Values(payGroup: group), "permanent"));
     }
 }

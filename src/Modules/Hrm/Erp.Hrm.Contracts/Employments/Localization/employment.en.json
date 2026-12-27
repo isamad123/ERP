@@ -171,6 +171,7 @@
   "errors.hrm.bulk.item_no_assignment": "The person has no job details on the effective date.",
   "errors.hrm.bulk.item_waiting_approval": "The change was recorded but waits for its own approval.",
   "errors.hrm.bulk.changed_since": "The field was changed again after this bulk update, so it was left alone.",
+  "errors.hrm.bulk.changed_since_draft": "The value was changed after this change was drafted, so it was left alone. Draft a new change if it is still wanted.",
   "errors.hrm.bulk.no_old_value": "There is no earlier value to go back to.",
   "errors.hrm.bulk.rollback_before_effective": "The rollback cannot start before the bulk update's effective date.",
   "errors.hrm.bulk.not_found": "The bulk update was not found.",
