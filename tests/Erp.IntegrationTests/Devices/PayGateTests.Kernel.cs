@@ -71,7 +71,8 @@ public sealed partial class PayGateTests
         ],
         ["Files by name, size, state and date, never what is in them."] =
         [
-            "DELETE /api/doc/attachments/{id:guid}", "GET /api/doc/attachments/", "GET /api/doc/attachments/retention-review", "GET /api/doc/attachments/{id:guid}",
+            "DELETE /api/doc/attachments/{id:guid}", "GET /api/doc/attachments/", "GET /api/doc/attachments/holdable", "GET /api/doc/attachments/legal-holds", "GET /api/doc/attachments/retention-review",
+            "GET /api/doc/attachments/{id:guid}",
             "GET /api/doc/attachments/{id:guid}/versions", "GET /api/doc/templates/generated", "POST /api/doc/attachments/", "POST /api/doc/attachments/{id:guid}/restore",
             "PUT /api/doc/attachments/{id:guid}/legal-hold",
         ],
