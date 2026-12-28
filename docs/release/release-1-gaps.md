@@ -7,12 +7,12 @@ Made on 2026-12-28 on the finished version (`main` 6d8228df, after S1.100 and S1
 | Group | Meaning | Lines |
 | --- | --- | --- |
 | **A** | Must have: a role cannot do its daily work, or pay, data or access is wrong. Built in Release 1 | **34** |
-| **B** | People would really have to work around it. Built in Release 1 | **145** |
-| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **197** |
+| **B** | People would really have to work around it. Built in Release 1 | **154** |
+| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **188** |
 | **D** | Somebody outside the program must act. On the go-live checklist | **44** |
 | | **Together** | **420** |
 
-A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (162) and name those you want in Release 1 after all;** 35 C lines you decided before.
+A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (153) and name those you want in Release 1 after all;** 35 C lines you decided before.
 
 For the build: the A and B lines are put into parts to build, with where to start, in `docs/slices/release-1-gaps-parts.md`; the column "Part" names the part.
 
@@ -92,7 +92,7 @@ A: 2 · B: 3 · C: 9 · D: 1
 
 ## People
 
-A: 4 · B: 18 · C: 15 · D: 1
+A: 4 · B: 20 · C: 13 · D: 1
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
@@ -118,6 +118,8 @@ A: 4 · B: 18 · C: 15 · D: 1
 | **B17** | Kinds of employee (permanent, contract, intern and four more) and the reasons for hiring, promotion, transfer and so on are fixed in the program; a customer cannot add its own. | HR | medium | **G3.** A customer with trainees or people from a contractor has no fitting kind and must use a wrong one. | FR-HRM-EMP-02, R-223 |
 | **B123** | Somebody who leaves cannot open the exit form on the web, only in the phone app. "Mark done" is refused, and the open task blocks the final settlement. | leaver, HR | small | **G30.** Without a phone the form cannot be filled in. | FR-HRM-ONB-05 |
 | **B124** | A probation review holds only the result and a comment; there is no form with questions and marks that manager and HR sign. | manager, HR | medium | **G30.** A review form can be filled in beside it, but it is not tied to the decision. | FR-HRM-ONB-12 |
+| **C198** (now B) | The reasons an employee can choose for leaving include Death, Absconding and Misconduct. | employee | small | **G27.** Decided by the product owner (R-3465). HR sees the reason and can correct it. | FR-HRM-ONB-03 |
+| **C199** (now B) | The lists of checklist tasks show the employee number without the name. | HR, manager, IT | small | **G27.** Decided by the product owner (R-3465). The number leads to the person. | FR-HRM-ONB-01 |
 | **C10** | No page to try out a change of company rules, or of a new country package, and see whom it touches. | HR | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-HRM-POL-07, R-2308 |
 | **C11** | Scanning the code on an ID card shows the bare answer of the program, not a page. | anybody who checks a card | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2308 |
 | **C12** | A customer cannot invent a new kind of policy. Rules for benefits and performance are set on the benefit plan and the review cycle instead of in the policy pages. | administrator | medium | **Proposed.** A kind of policy that no part of the program reads would do nothing. | FR-HRM-POL-01, R-952 |
@@ -131,8 +133,6 @@ A: 4 · B: 18 · C: 15 · D: 1
 | **C20** | Possible double records of a person are found only by the same name and birth date or the same number, and only when the hire is sent; another spelling (Mohammad, Muhammad) is not noticed. Formats of NTN, EOBI and social security numbers are not checked. | HR | small | **Proposed.** HR checks the list at the first import. | R-112, R-114, R-231, R-232, R-234, R-347 |
 | **C21** | An approved exception over the headcount is lost when the change it was for is then rejected, and somebody can be put into a post of another unit. | HR | small | **Proposed.** The exception is asked for again; the program never lets anybody over the headcount without one. | R-120, R-121, R-122 |
 | **C22** | An employee change that an approver sent back cannot be corrected and sent again; HR records a new one. | HR | small | **Proposed.** HR records a new change in a minute. | R-222 |
-| **C198** | The reasons an employee can choose for leaving include Death, Absconding and Misconduct. | employee | small | **Proposed.** HR sees the reason and can correct it. | FR-HRM-ONB-03 |
-| **C199** | The lists of checklist tasks show the employee number without the name. | HR, manager, IT | small | **Proposed.** The number leads to the person. | FR-HRM-ONB-01 |
 | **D2** | Some choices must be looked at with each customer: which details employees may change, weekly-off days and holidays before leave opens, that HR links people to their sign-ins, limits on loan deductions, which number is the tax number. | HR | - | **Customer's HR.** Checklist I16. | R-119, R-137, R-141, R-245, R-181, R-220 |
 
 ## Attendance
@@ -306,7 +306,7 @@ A: 7 · B: 30 · C: 16 · D: 14
 
 ## Loans and expenses
 
-A: 6 · B: 5 · C: 8 · D: 3
+A: 6 · B: 8 · C: 5 · D: 3
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
@@ -321,14 +321,14 @@ A: 6 · B: 5 · C: 8 · D: 3
 | **B134** | The same receipt is noticed only when amount and day are the same too. With another amount it passes without a warning. | approver, payroll | small | **G29.** | FR-HRM-EXP-03 |
 | **B135** | The lists of claims and trips show no name and none can be added, so a manager with ten people cannot tell whose claim it is. The list of loans shows an internal code instead of the kind of loan. | manager, payroll, HR | small | **G29.** Opening each one shows the name. | FR-HRM-EXP-03, FR-HRM-LON-02 |
 | **B136** | Payroll is not told that a loan, an advance or a claim waits to be paid, and the employee is not told that the money was paid. | payroll, employee | small | **G12.** Payroll looks at the lists; the employee looks at the claim. | FR-HRM-EXP-06, FR-HRM-LON-07 |
+| **C205** (now B) | Buttons that lead nowhere: HR sees "Ask for a change" on other people's loans, and a manager sees "Claim expenses" on other people's trips. | HR, manager | small | **G27.** Decided by the product owner (R-3465). The program refuses. | FR-HRM-LON-04, FR-HRM-EXP-04 |
+| **C206** (now B) | "Expense payments" shows the approved total, not what is still to be paid after a company card and an advance. | payroll | small | **G27.** Decided by the product owner (R-3465). The payment itself takes the right amount. | FR-HRM-EXP-05 |
+| **C207** (now B) | A manager's lists show "Hidden" for amounts that the claim itself shows while it waits for that manager. | manager | small | **G27.** Decided by the product owner (R-3465). Opening the claim shows the amount. | FR-HRM-EXP-03 |
 | **C57** | Receipts are not read by the program to fill in amounts, and a claim cannot be made on the phone. Claims with receipts are made on the web. | employee | large | **Proposed.** The product owner already ruled out claims from the phone; reading receipts belongs to it. | FR-HRM-EXP-02, R-1222, R-183 |
 | **C58** | A loan request that was sent back cannot be corrected and sent again; the employee withdraws it and asks anew. | employee | small | **Proposed.** The employee withdraws the request and asks again. | R-182 |
 | **C59** | A loan settled early takes nothing in the current month and everything in the next. | employee, payroll | small | **Proposed.** It works as designed; payroll and the employee see the plan beforehand. | R-2127, R-1531 |
 | **C60** | A wrong match of a company card payment that already finished a claim cannot be undone; a trip has one currency only. | finance, employee | small | **Proposed.** A wrong match is rare, and the claim can be made again. | R-2062 |
 | **C202** | A salary advance paid by a run on 1 February stands in the loan as paid on 28 February, the last day of the month. | payroll | small | **Proposed.** The amount and the month are right. | FR-HRM-LON-07 |
-| **C205** | Buttons that lead nowhere: HR sees "Ask for a change" on other people's loans, and a manager sees "Claim expenses" on other people's trips. | HR, manager | small | **Proposed.** The program refuses. | FR-HRM-LON-04, FR-HRM-EXP-04 |
-| **C206** | "Expense payments" shows the approved total, not what is still to be paid after a company card and an advance. | payroll | small | **Proposed.** The payment itself takes the right amount. | FR-HRM-EXP-05 |
-| **C207** | A manager's lists show "Hidden" for amounts that the claim itself shows while it waits for that manager. | manager | small | **Proposed.** Opening the claim shows the amount. | FR-HRM-EXP-03 |
 | **D19** | The figures needed for tax on low-interest loans can be read in a report, but no tax is worked out. | payroll | medium | **Payroll and tax professional.** Checklist B6. | FR-HRM-LON-06, R-2054, R-1650, R-182, R-2053 |
 | **D20** | A loan that moves with a person to another company loses its guarantor, and the pauses already used count again from zero. | payroll | small | **Product owner.** Checklist A18. |  |
 | **D44** | The real limits and interest of loans and expenses, the premiums and the rules of the provident fund (who may take money out, how profit is shared) are not in the program; every value of our tests is invented. | payroll | - | **Customer's payroll and the trustees of the fund.** Checklist I17. | FR-HRM-EXP-01, FR-HRM-CMP-04 |
@@ -401,13 +401,13 @@ A: 1 · B: 2 · C: 2
 
 ## Recruitment
 
-A: 4 · B: 12 · C: 8
+A: 4 · B: 16 · C: 4
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
 | **A24** | A recruiter finds nobody when choosing people: no interview can be planned, because the panel stays empty, and no hiring manager can be named. HR can do both. | recruiter | small | **G1.** HR must plan every interview. | FR-HRM-REC-06, FR-HRM-REC-01 |
 | **A25** | The answers candidates give to the questions of a job are shown as "—" to everybody, also the answer that sent the application to the review list. | recruiter, HR | small | **G1.** | FR-HRM-REC-02, FR-HRM-REC-04, FR-HRM-REC-05 |
-| **A26** | With the ready-made roles nobody can hire a candidate from an accepted offer that names pay: HR sees an empty list of salary structures without a word why and "Hire" stays grey; payroll sees the list but may not hire. | HR, payroll | medium | **G15.** HR hires on the ordinary page and payroll types the pay. The product owner decides who records the pay (R-3466). | FR-HRM-REC-11, FR-HRM-REC-10 |
+| **A26** | With the ready-made roles nobody can hire a candidate from an accepted offer that names pay: HR sees an empty list of salary structures without a word why and "Hire" stays grey; payroll sees the list but may not hire. | HR, payroll | medium | **G15.** HR hires on the ordinary page and payroll types the pay. Decided by the product owner (R-3466): HR hires and chooses the structure by its name; the pay of the offer goes to a payroll manager for approval. | FR-HRM-REC-11, FR-HRM-REC-10 |
 | **A27** | Nobody can make a job for the company's own people, on a page or on the server. "Internal jobs" is therefore always empty, on the web and on the phone. | recruiter, employee | small | **G15.** Behind it everything works: a job marked in the database could be applied for. | FR-HRM-REC-15, FR-HRM-MOB-110, FR-HRM-MOB-111 |
 | **B48** | A recruiter cannot choose a template for a job advert, a company cannot write its own template, and the advert page does not show the company's own extra fields. The text must be typed with web signs such as `<p>`. Job boards can only pick up a file with the open jobs; no board is connected directly. | recruiter, HR | small | **G15.** Templates and extra fields work on the server and only need the page; direct links to job boards can wait for 1.3. | FR-HRM-REC-02, R-703, R-1184, R-1189 |
 | **B49** | A company cannot put its own wording into an offer letter: every offer carries the short standard text, always in English, and the recruiter must type the code of each pay item by hand. The candidate accepts on a secure page; there is no PDF letter and no certified signature. | recruiter, HR, candidate | medium | **G15.** No employer sends an offer without its own terms (probation, notice, papers to bring). | FR-HRM-REC-10, R-1172, R-1174, R-1184, R-2308 |
@@ -421,11 +421,11 @@ A: 4 · B: 12 · C: 8
 | **B126** | A rejected candidate gets no message. | recruiter, candidate | small | **G15.** The recruiter writes an e-mail by hand. | FR-HRM-REC-05 |
 | **B127** | Education, experience and skills that a candidate typed are not shown to the recruiter; interviewers see them. | recruiter | small | **G15.** The resume holds them, if the candidate wrote them there too. | FR-HRM-REC-04 |
 | **B128** | The closing day of a job and the last day of an offer are shown one day later than typed: 10 January becomes 11 January, also to the candidate. | recruiter, candidate | small | **G15.** | FR-HRM-REC-02, FR-HRM-REC-10 |
+| **C191** (now B) | Some refusals do not name the field: a capital letter in a code, "Excel test" as a kind of test, the amount "60,000", and the request of a line manager without a hiring manager. | recruiter, HR, manager | small | **G27.** Decided by the product owner (R-3465). It works when the field is typed as the program wants it. | FR-HRM-REC-01, FR-HRM-REC-05, FR-HRM-REC-08, FR-HRM-REC-10 |
+| **C192** (now B) | Codes stand where words belong, also in what a candidate reads: "cnic", "daily_wage", "BASIC", "2027-01-04", "23:59 UTC". | candidate, recruiter | small | **G27.** Decided by the product owner (R-3465). It can be understood; it looks unfinished. | FR-HRM-REC-03, FR-HRM-REC-10 |
+| **C193** (now B) | E-mails to candidates speak of notification settings they do not have, leave out the name of the company, and give the hour of an interview only in the calendar file. | candidate | small | **G27.** Decided by the product owner (R-3465). The calendar file holds the right hour. | FR-HRM-REC-06 |
+| **C194** (now B) | Recruitment reports show internal numbers, raw times and raw states, and the time in the first stage is not counted. | recruiter, HR | small | **G27.** Decided by the product owner (R-3465). The figures beside them are right. | FR-HRM-REC-14 |
 | **C190** | A candidate cannot sign in with Google or LinkedIn; a code by e-mail opens the own applications. | candidate | medium | **Proposed.** The plan calls it optional, and the code needs no password either. | FR-HRM-REC-03 |
-| **C191** | Some refusals do not name the field: a capital letter in a code, "Excel test" as a kind of test, the amount "60,000", and the request of a line manager without a hiring manager. | recruiter, HR, manager | small | **Proposed.** It works when the field is typed as the program wants it. | FR-HRM-REC-01, FR-HRM-REC-05, FR-HRM-REC-08, FR-HRM-REC-10 |
-| **C192** | Codes stand where words belong, also in what a candidate reads: "cnic", "daily_wage", "BASIC", "2027-01-04", "23:59 UTC". | candidate, recruiter | small | **Proposed.** It can be understood; it looks unfinished. | FR-HRM-REC-03, FR-HRM-REC-10 |
-| **C193** | E-mails to candidates speak of notification settings they do not have, leave out the name of the company, and give the hour of an interview only in the calendar file. | candidate | small | **Proposed.** The calendar file holds the right hour. | FR-HRM-REC-06 |
-| **C194** | Recruitment reports show internal numbers, raw times and raw states, and the time in the first stage is not counted. | recruiter, HR | small | **Proposed.** The figures beside them are right. | FR-HRM-REC-14 |
 | **C195** | When all places of a request are filled, the job stays open on the careers page until somebody closes it. | recruiter, candidate | small | **Proposed.** One press closes it, and nobody can be hired above the number. | FR-HRM-REC-02 |
 | **C196** | An interview can be moved into the past, and the program warns of a clash but proposes no free time. | recruiter | medium | **Proposed.** The warning comes before saving. | FR-HRM-REC-06 |
 | **C197** | The file with a test result cannot be added; only the kind, the score and the highest score. | recruiter | small | **Proposed.** The score is what the stages use. | FR-HRM-REC-08 |
