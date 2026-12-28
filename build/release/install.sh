@@ -15,6 +15,9 @@
 # settings files and systemd units; run as root, create the service user (ERP_SERVICE_USER, default erp) and give it the state folder; optionally start
 # the API and worker hosts and wait for /health. It never prints a secret and never puts one on a command line. The first platform admin's activation
 # is the next step (printed at the end): it needs a person (password and authenticator), by design (R-037).
+# Several installations on one machine (CR-229, R-3208; docs/runbooks/single-server-ubuntu.md): ERP_INSTANCE=<name> in the settings file gives this one a name. It then has a service user
+# (erp-<name>) and units (erp-api-<name>, erp-worker-<name>) of its own, is started by systemd inside its limits, and is refused when it would share a folder, a key, a database server, a port
+# or a console address with another installation of the machine. Without ERP_INSTANCE nothing of this applies.
 # Profile onprem: one customer, local folder file store, the customer's own mail server, console reachable on the internal network only.
 # Profile saas: many customers created in the console, the console's second login (cp_console) for customer actions (on premises it applies an uploaded licence).
 set -euo pipefail
@@ -54,6 +57,7 @@ if [ "$GENERATE" = "yes" ]; then
     if ! grep -q "^$pw=." "$ENV_FILE"; then sed -i "/^$pw=/d" "$ENV_FILE"; echo "$pw=$(openssl rand -hex 24)" >> "$ENV_FILE"; fi
   done
 fi
+unset ERP_INSTANCE # only the settings file names it
 set -a; . "$ENV_FILE"; set +a
 for v in ERP_PG_HOST ERP_PG_PORT ERP_PG_ADMIN_USER ERP_PG_ADMIN_PASSWORD ERP_REGION ERP_CLUSTER_NAME ERP_SECRETS_FILE ERP_SECRETS_KEY ERP_BACKUP_KEY \
          ERP_PLATFORM_ADMIN_EMAIL ERP_PLATFORM_ADMIN_NAME ERP_CONSOLE_HOST ERP_AUTH_ISSUER ERP_STATE ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD ERP_CP_WORKER_PASSWORD \
@@ -69,10 +73,12 @@ ERP_CP_DATABASE="${ERP_CP_DATABASE:-erp_control_plane}"
 # (R-2501). The administrator's name and the owner's password are only in migrator.env, which only a shell reads: they may hold one.
 for v in ERP_PG_HOST ERP_PG_PORT ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD ERP_CP_WORKER_PASSWORD ERP_SECRETS_FILE ERP_SECRETS_KEY ERP_BACKUP_KEY ERP_STATE ERP_FILES_STORE ERP_FILES_ROOT \
          ERP_SCAN_HOST ERP_SCAN_PORT ERP_SMTP_HOST ERP_SMTP_PORT ERP_SMTP_SECURITY ERP_MAIL_FROM ERP_PDF_NO_SANDBOX ERP_AUTH_ISSUER ERP_AUTH_AUDIENCE ERP_CONSOLE_HOST ERP_TRUSTED_PROXIES \
-         ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_OPERATOR_EMAIL; do
+         ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_OPERATOR_EMAIL ERP_SMTP_USERNAME; do
   [[ "${!v:-}" != *"'"* ]] || fail "$v in $ENV_FILE holds a single quote; choose another value (nothing was changed)"
 done
-SERVICE_USER="${ERP_SERVICE_USER:-erp}"
+INSTANCE="${ERP_INSTANCE:-}"
+SUFFIX="${INSTANCE:+-$INSTANCE}"
+SERVICE_USER="${ERP_SERVICE_USER:-erp$SUFFIX}"
 [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "ERP_SERVICE_USER is not a user name"
 API_URLS="${ERP_API_URLS:-http://127.0.0.1:5080}"
 # S1.76b (R-2311, review M2): which proxies the API believes about the caller's address.
@@ -80,6 +86,25 @@ API_URLS="${ERP_API_URLS:-http://127.0.0.1:5080}"
 TRUSTED_PROXIES="$(trusted_proxies "$API_URLS" "${ERP_TRUSTED_PROXIES:-}")"
 if [ -n "$TRUSTED_PROXIES" ]; then echo "   trusted proxies (each must set X-Forwarded-For itself, docs/runbooks/release-and-install.md): $TRUSTED_PROXIES"
 else echo "   warning: ERP_TRUSTED_PROXIES is empty and the API listens beyond this machine: name every proxy in front of it (docs/runbooks/release-and-install.md)"; fi
+if [ -n "$INSTANCE" ]; then
+  umask 022
+  . "$HERE/deploy/instances.sh"
+  # Whoever can write into the programs owns every installation that runs them.
+  loose="$( (find "$HERE" ! -type l \( ! -user root -o -perm /022 \) -print -quit; d="$HERE"; while [ "$d" != / ]; do d="$(dirname "$d")"; find "$d" -maxdepth 0 \( ! -user root -o -perm /022 \); done) | head -1)"
+  [ -z "$loose" ] || fail "$loose can be changed by somebody else than root: chown -R root: and chmod -R go-w the release folder, and see to the folders above it (nothing was changed)"
+  instance_name_ok "$INSTANCE" || fail "ERP_INSTANCE is a short name: lower-case letters and digits, at most 12, a letter first"
+  [ "$(id -u)" = 0 ] || fail "an installation with a name (ERP_INSTANCE) is installed as root: its service user must not be able to read another installation"
+  [ "$SERVICE_USER" = "erp-$INSTANCE" ] || fail "with ERP_INSTANCE=$INSTANCE the service user is erp-$INSTANCE; leave ERP_SERVICE_USER out"
+  [ -n "${ERP_API_URLS:-}" ] || fail "with ERP_INSTANCE, ERP_API_URLS names this installation's own port"
+  [ -d /run/systemd/system ] || fail "an installation with a name is run by systemd, which does not run on this machine"
+  instance_key_print > /dev/null && [ -f "$ERP_ENTITLEMENT_PUBLIC_KEY" ] || fail "cannot read the entitlement key $ERP_ENTITLEMENT_PUBLIC_KEY"
+  instance_collisions "$INSTANCE" || fail "two installations on one machine share nothing of the above; choose other values (nothing was changed)"
+  if [ -e "$ERP_STATE/instance" ]; then
+    [ "$(cat "$ERP_STATE/instance")" = "$INSTANCE" ] || fail "$ERP_STATE belongs to the installation '$(cat "$ERP_STATE/instance")' (nothing was changed)"
+  else
+    [ ! -e "$ERP_STATE/api.env" ] || fail "$ERP_STATE holds an installation without a name; a name is given at the first installation only (nothing was changed)"
+  fi
+fi
 M=(dotnet "$HERE/migrator/Erp.Host.Migrator.dll")
 # S1.74a-r1 (FR-KRN-TEN-07, R-1253): the hosts' Deployment:Mode; on premises one customer, licences verified only against the vendor keys built into the release.
 DEPLOYMENT_MODE=saas
@@ -104,6 +129,12 @@ export PGHOST="$ERP_PG_HOST" PGPORT="$ERP_PG_PORT" PGUSER="$ERP_PG_ADMIN_USER" P
 psql_admin() { psql -v ON_ERROR_STOP=1 -qAt "$@"; }
 psql_admin -c "select 1" >/dev/null || fail "cannot reach PostgreSQL at $ERP_PG_HOST:$ERP_PG_PORT as $ERP_PG_ADMIN_USER"
 [ "$(psql_admin -c "show server_version_num")" -ge 160000 ] || fail "PostgreSQL 16 or newer is required"
+
+# The control-plane logins have fixed names, so a second installation on the same server would take over the first one's (R-3208).
+if [ -n "$INSTANCE" ] && [ ! -e "$ERP_STATE/instance" ]; then
+  [ "$(psql_admin -c "select count(*) from pg_roles where rolname = 'erp_cp_owner'")" = 0 ] \
+    || fail "the PostgreSQL server $ERP_PG_HOST:$ERP_PG_PORT already serves another installation; each has a server (cluster) of its own (nothing was changed)"
+fi
 
 # A login with its password: the password travels in the environment and is read by psql's \getenv, never on a command line (finding 11).
 login() { # role, password, extra clause
@@ -140,6 +171,7 @@ SQL
 }
 
 step "3. control-plane database and its owner login"
+if [ -n "$INSTANCE" ]; then mkdir -p "$ERP_STATE"; chmod 700 "$ERP_STATE"; echo "$INSTANCE" > "$ERP_STATE/instance"; fi # before the first login: a stopped install goes on
 login erp_cp_owner "$ERP_CP_OWNER_PASSWORD" "createrole"
 if [ "$(psql_admin -v db="$ERP_CP_DATABASE" <<< "select count(*) from pg_database where datname = :'db'")" = 0 ]; then # variables only work on standard input
   psql_admin -c "create database \"$ERP_CP_DATABASE\" owner erp_cp_owner encoding 'UTF8' template template0"
@@ -147,6 +179,7 @@ fi
 export ERP_CONTROL_PLANE="Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_owner;Password=$ERP_CP_OWNER_PASSWORD"
 mkdir -p "$(dirname "$ERP_SECRETS_FILE")" "$ERP_STATE"
 chmod 700 "$ERP_STATE"
+[ -z "$INSTANCE" ] || chmod 700 "$(dirname "$ERP_SECRETS_FILE")"
 
 step "4. maintenance of each customer's licence against this release (FR-KRN-ENT-09; nothing replaced yet)"
 "${M[@]}" release maintenance-check \
@@ -177,6 +210,9 @@ host_login erp_cp_worker "$ERP_CP_WORKER_PASSWORD" cp_worker
 host_login erp_cp_console "$ERP_CP_CONSOLE_PASSWORD" cp_console
 CONSOLE_LINE="ConnectionStrings__ControlPlaneConsole=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_console;Password=$ERP_CP_CONSOLE_PASSWORD"
 
+# The relay's login (R-3216): the name goes into the hosts' settings, the password only into the secret store.
+if [ -n "${ERP_SMTP_USERNAME:-}" ] && [ -n "${ERP_SMTP_PASSWORD:-}" ]; then ERP_MAIL_PASSWORD="$ERP_SMTP_PASSWORD" ERP_PLATFORM_ACTOR="$ERP_PLATFORM_ADMIN_EMAIL" "${M[@]}" mail relay-password; fi
+
 step "8. host settings"
 umask 077
 SETTINGS="$ERP_STATE"
@@ -195,7 +231,9 @@ Files__Scan__Port=${ERP_SCAN_PORT:-3310}
 Mail__Smtp__Host=${ERP_SMTP_HOST:-}
 Mail__Smtp__Port=${ERP_SMTP_PORT:-587}
 Mail__Smtp__Security=${ERP_SMTP_SECURITY:-starttls}
-Mail__From=${ERP_MAIL_FROM:-}
+Mail__From=${ERP_MAIL_FROM:-}${ERP_SMTP_USERNAME:+
+Mail__Smtp__Username=$ERP_SMTP_USERNAME
+Mail__Smtp__PasswordRef=platform/mail-smtp-password}
 Pdf__NoSandbox=${ERP_PDF_NO_SANDBOX:-false}
 Deployment__Mode=$DEPLOYMENT_MODE
 DOTNET_ENVIRONMENT=Production
@@ -250,16 +288,43 @@ umask 022
 if [ "$(id -u)" = 0 ]; then
   id "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$ERP_STATE" --shell /usr/sbin/nologin "$SERVICE_USER"
   chown -R "$SERVICE_USER:" "$ERP_STATE" "$(dirname "$ERP_SECRETS_FILE")" "$FILES_ROOT"
+  # The control-plane owner's login is for the operator (root), not for the hosts; an installation without a name keeps the owner it had.
+  if [ -n "$INSTANCE" ]; then chmod 700 "$FILES_ROOT"; chown root: "$SETTINGS/migrator.env"; fi
 else
   SERVICE_USER="$(id -un)" # not root: the hosts run as the user who installs
 fi
 echo "   written: $SETTINGS/api.env, worker.env, migrator.env (mode 600, owner $SERVICE_USER; they hold secrets)"
+if [ -n "$INSTANCE" ]; then
+  # The units are also how the other installations know this one (instances.sh), so they are always put in place, except while customers wait for a fleet run.
+  UNITS="$INSTANCE_UNITS"; [ "$CONTROL_PLANE_ONLY" = no ] || UNITS="$SETTINGS"
+  for unit in erp-api erp-worker; do
+    sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" -e "s|^\(Description=.*\)|\1 ($INSTANCE)\nX-EntitlementKey=$(instance_key_print)|" \
+      "$HERE/deploy/systemd/$unit.service" > "$UNITS/$unit-$INSTANCE.service"
+    mkdir -p "$UNITS/$unit-$INSTANCE.service.d"
+    sed -e "s|@INSTANCE@|$INSTANCE|g" -e "s|@EXTRA@|$(cd "$(dirname "$ENV_FILE")" && pwd)/hosts-extra.env|g" -e "s|@WRITES@|$ERP_STATE $(dirname "$ERP_SECRETS_FILE") $FILES_ROOT|g" \
+      "$HERE/deploy/systemd/instance.conf" > "$UNITS/$unit-$INSTANCE.service.d/10-instance.conf"
+  done
+  systemctl daemon-reload
+  echo "   systemd units: $UNITS/erp-api-$INSTANCE.service, erp-worker-$INSTANCE.service (run as $SERVICE_USER)"
+  [ "$CONTROL_PLANE_ONLY" = yes ] || instances_firewall || fail "the installations are not shut off from each other; the hosts were not started"
+else
 for unit in erp-api erp-worker; do
   sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" "$HERE/deploy/systemd/$unit.service" > "$SETTINGS/$unit.service"
 done
 echo "   systemd units: $SETTINGS/erp-api.service, erp-worker.service (run as $SERVICE_USER; copy to /etc/systemd/system and enable them)"
+fi
 
-if [ "$START" = "yes" ]; then
+if [ "$START" = "yes" ] && [ -n "$INSTANCE" ]; then
+  step "9. start the hosts (systemd, as $SERVICE_USER)"
+  systemctl enable -q "erp-api-$INSTANCE" "erp-worker-$INSTANCE"
+  systemctl restart "erp-api-$INSTANCE" "erp-worker-$INSTANCE"
+  URL="${API_URLS%%;*}"
+  for _ in $(seq 1 90); do if curl -fsS -o /dev/null "$URL/health" 2>/dev/null; then break; fi; sleep 1; done
+  curl -fsS -o /dev/null "$URL/health" || fail "the API did not answer /health within 90 s (journalctl -u erp-api-$INSTANCE)"
+  sleep 3
+  systemctl is-active -q "erp-worker-$INSTANCE" || fail "the worker stopped (journalctl -u erp-worker-$INSTANCE)"
+  echo "   API healthy at $URL; worker running"
+elif [ "$START" = "yes" ]; then
   step "9. start the hosts (as $SERVICE_USER)"
   # As the systemd units start them: each host gets the settings of its own file and nothing else. This script's environment holds the database
   # administrator's and the control-plane owner's passwords; a host must never inherit them.

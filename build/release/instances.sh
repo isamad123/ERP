@@ -1,0 +1,89 @@
+# Two or more installations on one machine (CR-229, R-3208 to R-3210). Sourced by install.sh when the settings file names ERP_INSTANCE, and by the scripts in deploy/server.
+#
+# An installation is known by the units install.sh wrote: erp-api.service (the one installation without a name) or erp-api-<name>.service. The unit names its settings file, and that file
+# says which folders, keys, database server and ports it uses, so there is no second list that could go wrong.
+
+INSTANCE_UNITS="${INSTANCE_UNITS:-/etc/systemd/system}"
+
+instance_name_ok() { [[ "$1" =~ ^[a-z][a-z0-9]{0,11}$ ]]; }
+
+# instance_list: the names of the installations on this machine, one a line; the one without a name is "-".
+instance_list() {
+  local unit name
+  for unit in "$INSTANCE_UNITS"/erp-api.service "$INSTANCE_UNITS"/erp-api-*.service; do
+    [ -f "$unit" ] || continue
+    name="$(basename "$unit" .service)"; name="${name#erp-api}"; name="${name#-}"
+    echo "${name:--}"
+  done
+}
+
+instance_exists() { [ "$1" != "" ] && [ -f "$(instance_unit "$1")" ]; }
+instance_unit() { if [ "$1" = - ]; then echo "$INSTANCE_UNITS/erp-api.service"; else echo "$INSTANCE_UNITS/erp-api-$1.service"; fi; }
+instance_unit_value() { sed -n "s|^$2=||p" "$(instance_unit "$1")" | head -1; } # name, key
+instance_settings() { dirname "$(instance_unit_value "$1" EnvironmentFile)"; }     # the folder of api.env, worker.env and migrator.env in use
+instance_release() { dirname "$(instance_unit_value "$1" WorkingDirectory)"; }
+
+# One value of an installation's api.env, read as a shell reads it, in a process of its own.
+instance_value() { (set +u; . "$(instance_settings "$1")/api.env" 2>/dev/null; printf '%s' "${!2:-}"); }
+instance_cp_field() { instance_value "$1" ConnectionStrings__ControlPlane | tr ';' '\n' | sed -n "s/^$2=//p"; }
+instance_state() { local s; s="$(instance_settings "$1")"; case "$s" in */release-*) dirname "$s" ;; *) echo "$s" ;; esac; }
+
+# The names one machine can have for itself are one name; ports of http addresses.
+instance_host() { case "$1" in localhost|127.*|::1|'[::1]') echo 127.0.0.1 ;; *) echo "$1" ;; esac; }
+instance_ports() { tr ';' '\n' <<< "$1" | sed -nE 's|^https?://.*:([0-9]+)/?$|\1|p'; }
+instance_inside() { case "$(realpath -m "$1")/" in "$(realpath -m "$2")"/*) return 0 ;; *) return 1 ;; esac; } # is $1 the folder $2 or below it
+
+# instance_collisions <name>: compares the settings of this install (the variables of install.sh) with every other installation of the machine and prints each thing they would share.
+# Never prints a secret. Exit code 1 = something is shared.
+instance_collisions() {
+  local other found=0 theirs mine key
+  say() { echo "   $1 is also used by the installation '$other'" >&2; found=1; }
+  while read -r other; do
+    [ "$other" != "$1" ] || continue
+    [ "$(instance_unit_value "$other" User)" != "$SERVICE_USER" ] || say "the service user $SERVICE_USER"
+    for theirs in "$(instance_state "$other")" "$(dirname "$(instance_value "$other" ERP_SECRETS_FILE)")" "$(instance_value "$other" Files__Root)" "$(instance_value "$other" Backup__Folder)"; do
+      [ -n "$theirs" ] && [ "$theirs" != . ] || continue
+      for mine in "$ERP_STATE" "$(dirname "$ERP_SECRETS_FILE")" "${ERP_FILES_ROOT:-$ERP_STATE/files}"; do
+        if instance_inside "$mine" "$theirs" || instance_inside "$theirs" "$mine"; then say "the folder $mine"; fi
+      done
+    done
+    [ "$(instance_host "$(instance_cp_field "$other" Host)"):$(instance_cp_field "$other" Port)" != "$(instance_host "$ERP_PG_HOST"):$ERP_PG_PORT" ] || say "the PostgreSQL server $ERP_PG_HOST:$ERP_PG_PORT"
+    for mine in $(instance_ports "$API_URLS"); do
+      for theirs in $(instance_ports "$(instance_value "$other" ASPNETCORE_URLS)"); do [ "$mine" != "$theirs" ] || say "the port $mine"; done
+    done
+    [ "$(instance_value "$other" Platform__HostNames)" != "$ERP_CONSOLE_HOST" ] || say "the console address $ERP_CONSOLE_HOST"
+    [ "$(instance_value "$other" Auth__Issuer)" != "$ERP_AUTH_ISSUER" ] || say "ERP_AUTH_ISSUER"
+    for key in ERP_SECRETS_KEY ERP_BACKUP_KEY; do [ "$(instance_value "$other" "$key")" != "${!key}" ] || say "the key $key"; done
+    [ "$(instance_cp_field "$other" Password)" != "$ERP_CP_API_PASSWORD" ] || say "the password ERP_CP_API_PASSWORD"
+    [ "$(instance_unit_value "$other" X-EntitlementKey)" != "$(instance_key_print)" ] || say "the entitlement key: a licence signed for one installation would open the other"
+  done < <(instance_list)
+  return "$found"
+}
+
+# The fingerprint of the entitlement key; kept in the unit (systemd ignores names that start with X-), because the settings of a running installation do not hold the key.
+instance_key_print() { openssl pkey -pubin -in "$ERP_ENTITLEMENT_PUBLIC_KEY" -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1; }
+
+# instances_firewall: no system user of one installation can open the database or the API port of another one on this machine (the passwords already stop it at the database; the API believes
+# callers from this machine about the address of the caller, which only the proxy may tell it). Written again at every install, loaded at every start of the machine.
+instances_firewall() {
+  local a b users ports file=/etc/erp/instances.nft unit="$INSTANCE_UNITS/erp-instances-firewall.service"
+  command -v nft > /dev/null || { echo "   warning: nftables is missing: the installations can reach each other's ports (their passwords still differ)"; return 0; }
+  { echo "# Written by install.sh (CR-229, R-3210). Between the installations of this machine; the firewall to the outside is another one (ufw)."
+    echo "table inet erp_instances"; echo "delete table inet erp_instances"
+    echo "table inet erp_instances {"; echo "  chain out {"; echo "    type filter hook output priority 0; policy accept;"
+    for a in $(instance_list); do
+      users="\"$(instance_unit_value "$a" User)\""; ! id "erp-$a-db" > /dev/null 2>&1 || users="$users, \"erp-$a-db\""
+      for b in $(instance_list); do
+        [ "$a" != "$b" ] || continue
+        ports="$(instance_ports "$(instance_value "$b" ASPNETCORE_URLS)" | paste -sd, -)"
+        case "$(instance_host "$(instance_cp_field "$b" Host)")" in 127.0.0.1) ports="${ports:+$ports,}$(instance_cp_field "$b" Port)" ;; esac
+        [ -z "$ports" ] || echo "    oifname \"lo\" meta skuid { $users } tcp dport { $ports } reject with tcp reset"
+      done
+    done
+    echo "  }"; echo "}"; } > "$file.new"
+  nft -c -f "$file.new" || { echo "the rules between the installations are not accepted: $file.new" >&2; return 1; }
+  mv "$file.new" "$file"
+  printf '%s\n' "[Unit]" "Description=ERP: no way between the installations of this machine" "Before=network-pre.target" "Wants=network-pre.target" "DefaultDependencies=no" "After=local-fs.target" \
+    "[Service]" "Type=oneshot" "RemainAfterExit=yes" "ExecStart=/usr/sbin/nft -f $file" "ExecReload=/usr/sbin/nft -f $file" "[Install]" "WantedBy=multi-user.target" > "$unit"
+  systemctl daemon-reload; systemctl enable -q erp-instances-firewall; systemctl restart erp-instances-firewall
+}
