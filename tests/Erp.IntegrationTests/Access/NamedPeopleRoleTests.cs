@@ -35,11 +35,14 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
 
     // ------------------------------------------------------------------ a check-in screen
 
-    /// <summary>What every signed-in account is answered, whatever its role: how the program itself starts, and empty lists of the person's own things.</summary>
-    private static readonly string[] AnswersEverybody =
-    [
-        "?",
-    ];
+    /// <summary>What every signed-in account is answered, whatever its role: how the program itself starts.</summary>
+    private static readonly string[] StartsTheProgram = ["/api/kernel/capabilities", "/api/kernel/labels", "/api/kernel/me", "/api/kernel/menu", "/api/kernel/texts"];
+
+    /// <summary>Lists of one's own things that answer everybody and hold nothing for an account that is no employee and on no team.</summary>
+    private static readonly string[] OwnAndEmpty = ["/api/hrm/cases", "/api/hrm/me/employments", "/api/hrm/my/case-invitations", "/api/hrm/my/tasks", "/api/hrm/my/tax-certificates"];
+
+    /// <summary>Names the pages of the portal ask for: which functions a company switched on and the kinds of request there are, nobody's data.</summary>
+    private static readonly string[] WordsOfThePortal = ["/api/hrm/me/functions", "/api/hrm/me/service-kinds"];
 
     [Fact]
     [Trait("Requirement", "FR-HRM-ATT-01")]
@@ -75,7 +78,16 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
         });
 
         Assert.True(asked.Count > 400, $"only {asked.Count} addresses were asked");
-        Assert.Equal(AnswersEverybody.Append("/api/hrm/attendance/qr-locations").Order(StringComparer.Ordinal), answered.Order(StringComparer.Ordinal));
+        string[] expected = [.. StartsTheProgram, .. OwnAndEmpty, .. WordsOfThePortal, "/api/hrm/attendance/qr-locations"];
+        Assert.True(answered.ToHashSet(StringComparer.Ordinal).SetEquals(expected), "answers now: " + string.Join(' ', answered.Except(expected).Order(StringComparer.Ordinal)) + "; no longer: " + string.Join(' ', expected.Except(answered).Order(StringComparer.Ordinal)));
+        foreach (var path in OwnAndEmpty)
+        {
+            var own = (await _h.GetAsync(screen, path, Ct)).Json;
+            Assert.Equal(0, (own.ValueKind == JsonValueKind.Array ? own : own.GetProperty("items")).GetArrayLength());
+        }
+
+        var me = (await _h.GetAsync(screen, "/api/kernel/me", Ct)).Json;
+        Assert.Equal(org.Company, Assert.Single(me.GetProperty("companies").EnumerateArray()).GetProperty("id").GetGuid());
     }
 
     // ------------------------------------------------------------------ employee-relations cases
@@ -124,7 +136,7 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(auditor, "/api/hrm/case-types", TypeOf(org.Company, auditor), Ct)).Status);
         await GiveAsync(colleague, "case_officer", org.Company);
         await GiveAsync(party, "case_auditor", org.Company);
-        foreach (var outsider in new[] { colleague, org.Hr, admins.Item1 })
+        foreach (var outsider in new[] { colleague, org.Approver, admins.Item1 })
         {
             Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(outsider, $"{Cases}/{id}", Ct)).Status);
         }
@@ -150,7 +162,7 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(officer, People(other.Company, number!), Ct)).Status);
         var (_, auditor) = await org.HireAsync("employee");
         await GiveAsync(auditor, "case_auditor", org.Company);
-        foreach (var refused in new[] { org.Hr, auditor, owner })
+        foreach (var refused in new[] { org.Approver, auditor, owner })
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(refused, People(org.Company, number!), Ct)).Status);
         }
@@ -167,7 +179,7 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty((await _h.GetAsync(officer, People(org.Company, number!, team: true), Ct)).Json.GetProperty("items").EnumerateArray());
         var asParty = Assert.Single((await _h.GetAsync(officer, People(org.Company, number!), Ct)).Json.GetProperty("items").EnumerateArray());
         Assert.Equal((false, JsonValueKind.Null), (asParty.GetProperty("current").GetBoolean(), asParty.GetProperty("userId").ValueKind));
-        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where user_id = $1 and purpose = 'case_people'", Ct, officer) >= 3);
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and purpose = 'case_people'", Ct, officer) >= 3);
 
         // The owner of a running case adds its team, whatever role they hold, and only while it runs.
         var type = (await _h.PostAsync(officer, "/api/hrm/case-types", TypeOf(org.Company, officer), Ct)).Json.GetProperty("id").GetGuid();

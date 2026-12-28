@@ -155,10 +155,10 @@ describe('gate QR screen', () => {
   it('FR-HRM-ATT-01 R-3269 says which account a tablet at a door is signed in with, to an account that does more and never on the tablet itself', async () => {
     serve(() => json({ items: [] }));
     for (const Screen of [QrScreen, KioskScreen]) {
-      show(<Screen />, shell(['hrm.attendance.kiosk', 'hrm.attendance.qr_display', 'hrm.employments.read']));
+      show(<Screen />, shell(['hrm.attendance.kiosk', 'hrm.attendance.qr_display', 'iam.self.manage']));
       expect(await screen.findByText('Setting up a tablet at a door or gate?')).toBeTruthy();
       cleanup();
-      show(<Screen />, shell(['hrm.attendance.kiosk', 'hrm.attendance.qr_display']));
+      show(<Screen />, shell(['iam.self.shared_screen', 'hrm.attendance.kiosk', 'hrm.attendance.qr_display']));
       await screen.findByRole('heading', { level: 1 });
       expect(screen.queryByText('Setting up a tablet at a door or gate?')).toBeNull();
       cleanup();

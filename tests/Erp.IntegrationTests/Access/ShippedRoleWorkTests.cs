@@ -96,8 +96,8 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
 
     [Fact]
     [Trait("Requirement", "FR-HRM-PAY-04")]
-    [Trait("Requirement", "FR-HRM-PAY-16")]
-    public async Task FR_HRM_PAY_04_PAY_16_the_payroll_roles_read_the_grades_and_the_policies_their_forms_choose_from_and_change_neither()
+    [Trait("Requirement", "FR-HRM-PAY-08")]
+    public async Task FR_HRM_PAY_04_PAY_08_the_payroll_roles_read_the_grades_and_the_policies_their_forms_choose_from_and_change_neither()
     {
         var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
         var code = "G" + Guid.NewGuid().ToString("N")[..6];

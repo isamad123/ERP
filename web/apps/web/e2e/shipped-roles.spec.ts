@@ -26,7 +26,12 @@ test('FR-HRM-ROL-01 FR-KRN-NTF-01 FR-HRM-ONB-01 HR Admin alone has its notices, 
   await dialog.getByRole('textbox', { name: /Title in English/ }).fill('Prepare the laptop');
   await dialog.getByRole('button', { name: /Who does it/ }).click();
   await page.getByRole('option', { name: 'IT', exact: true }).click();
-  await dialog.getByRole('button', { name: /Role of the people who do it/ }).click();
+  const role = dialog.getByRole('button', { name: /Role of the people who do it/ });
+  await role.scrollIntoViewIfNeeded(); // a list closes when the page behind it scrolls
+  await expect(async () => {
+    if (await page.getByRole('option', { name: 'System Administrator' }).count() === 0) await role.click();
+    await expect(page.getByRole('option', { name: 'System Administrator' })).toBeVisible({ timeout: 2_000 });
+  }).toPass();
   await page.getByRole('option', { name: 'System Administrator' }).click();
   await accessible(page, 'template with a role');
   await shot(page, 'shipped-hr-template-role');
@@ -34,7 +39,7 @@ test('FR-HRM-ROL-01 FR-KRN-NTF-01 FR-HRM-ONB-01 HR Admin alone has its notices, 
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('main').getByText('First day')).toBeVisible();
 
-  await page.goto('/people/succession');
+  await page.goto('/planning/succession');
   await expect(page.getByText('No readiness ratings are set up yet')).toBeVisible();
   noProblems(page);
   await hr.context.close();

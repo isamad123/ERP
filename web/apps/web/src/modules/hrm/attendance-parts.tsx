@@ -16,13 +16,11 @@ export function useRefusal(): (error: unknown) => string {
   };
 }
 
-const SCREEN_RIGHTS = ['hrm.attendance.kiosk', 'hrm.attendance.qr_display'];
-
 /** Which account a shared tablet is signed in with (G1, R-3269): said to whoever opens the screen with an account that does more, never on the tablet itself. */
 export function ScreenAccountNote() {
   const { t } = useText();
-  const { me } = useShell();
-  if (me.permissions.every((p) => SCREEN_RIGHTS.includes(p.code))) return null;
+  const { can } = useShell();
+  if (!can('iam.self.manage')) return null; // the account of a screen has no pages of its own
   return <Banner tone="info" title={t('att.screen.title')}>{t('att.screen.body')}</Banner>;
 }
 

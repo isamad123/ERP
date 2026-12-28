@@ -374,10 +374,11 @@ public sealed class AccessControlTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.permissions where code = $1", Ct, code));
         }
 
-        // Every baseline role holds iam.self.manage; the System Administrator holds no business-data permission (HRM-ROL-06).
+        // Every baseline role holds iam.self.manage, but for the account of a check-in screen, which only starts the program (R-3269); the System Administrator holds no business-data permission (HRM-ROL-06).
         Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, """
             select count(*) from iam.roles r where r.source = 'module' and not exists (
-                select 1 from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = r.id and p.code = 'iam.self.manage')
+                select 1 from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = r.id
+                and p.code = case r.code when 'attendance_screen' then 'iam.self.shared_screen' else 'iam.self.manage' end)
             """, Ct));
         Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, """
             select count(*) from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id join iam.roles r on r.id = rp.role_id

@@ -7,7 +7,7 @@ access-check hrm.employments.read tenant_admin
 access-reports aud.changes.view company_admin
 announcement-page hrm.announcements.manage auditor employee
 announcements hrm.announcements.manage auditor employee
-approvals iam.maker_checker.approve business_user approver auditor employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver
+approvals iam.maker_checker.approve business_user approver auditor employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver case_officer
 attendance hrm.team.read employee
 attendance-exceptions hrm.location_evidence.read auditor employee line_manager
 attendance-overtime hrm.team.read employee
@@ -56,17 +56,17 @@ field-security iam.access.preview company_admin auditor
 files-kept doc.files.legal_hold auditor
 files-kept doc.files.retention_review auditor
 forms hrm.form_definitions.design employee line_manager
-frame cfg.custom_field_defs.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-frame cfg.setting_values.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-frame doc.templates.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-frame iam.roles.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-frame iam.users.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-frame wf.workflow_definitions.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-frame wf.workflow_tasks.read company_admin system_admin executive
+frame cfg.custom_field_defs.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+frame cfg.setting_values.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+frame doc.templates.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+frame iam.roles.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+frame iam.users.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+frame wf.workflow_definitions.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+frame wf.workflow_tasks.read company_admin system_admin executive case_auditor attendance_screen
 fund hrm.provident_fund_ledger.read hr_admin
 helpdesk-ticket hrm.helpdesk.agent employee
 holiday-calendars hrm.holidays.read tenant_admin company_admin business_user approver recruiter payroll_officer payroll_manager
-home wf.workflow_tasks.read company_admin system_admin executive
+home wf.workflow_tasks.read company_admin system_admin executive case_auditor attendance_screen
 hr-workspace iam.devices.read hr_admin
 improvement-plans hrm.improvement_plans.manage employee
 journals hrm.pay.journal.export auditor payroll_officer
@@ -125,8 +125,8 @@ surveys hrm.surveys.manage employee
 surveys hrm.surveys.results employee
 task-edit hrm.attendance_sites.read line_manager
 task-new hrm.attendance_sites.read line_manager
-task-page hrm.tasks.read tenant_admin company_admin business_user approver system_admin employee recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-task-page hrm.tasks.view_evidence tenant_admin company_admin business_user approver auditor system_admin employee recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
+task-page hrm.tasks.read tenant_admin company_admin business_user approver system_admin employee recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+task-page hrm.tasks.view_evidence tenant_admin company_admin business_user approver auditor system_admin employee recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 tax hrm.statutory_tables.read employee
 timesheets hrm.timesheet_projects.read employee line_manager
 timesheets hrm.timesheet_reports.read employee
@@ -144,10 +144,13 @@ users iam.users.read_sessions auditor
 users wf.workflow_tasks.reassign auditor
 
 [server] The server answers these roles as well: the right named with the endpoint is the wider of two, and the service decides what each caller gets (tried with every role on 2026-12-28).
-case-page hrm.cases.member_access tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-cases hrm.cases.create tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-cases hrm.cases.member_access tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
+case-page hrm.cases.member_access tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+case-type hrm.cases.member_access case_officer
+cases hrm.cases.create tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_auditor attendance_screen
+cases hrm.cases.member_access tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 compliance hrm.pay_results.read hr_admin
+frame iam.self.manage attendance_screen
+my-cases hrm.cases.member_access employee case_officer case_auditor
 my-settlement hrm.final_settlements.read employee
 payroll-workspace hrm.workspace.hr payroll_officer payroll_manager
 recruitment hrm.scorecards.submit auditor
@@ -203,8 +206,8 @@ field-journeys hrm.grades.read line_manager
 field-journeys hrm.location_evidence.read line_manager
 field-journeys hrm.policies.read line_manager
 forms hrm.form_definitions.read employee line_manager
-frame job.definitions.read company_admin business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-home cfg.setup_tasks.read company_admin business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
+frame job.definitions.read company_admin business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+home cfg.setup_tasks.read company_admin business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 learning-compliance hrm.grades.read employee line_manager
 learning-compliance hrm.policies.read employee line_manager
 learning-enrolment hrm.learning_records.record auditor employee
@@ -250,7 +253,7 @@ settlements iam.users.read payroll_officer payroll_manager
 shifts itg.exports.run employee
 survey-page hrm.policies.read employee
 surveys hrm.policies.read employee
-task-page hrm.employments.read tenant_admin company_admin business_user approver system_admin recruiter executive
+task-page hrm.employments.read tenant_admin company_admin business_user approver system_admin recruiter executive case_officer case_auditor attendance_screen
 tax hrm.pay.tax.verify auditor employee
 tax hrm.pay_runs.read employee
 timesheets hrm.timesheet_clients.create auditor employee line_manager
@@ -271,9 +274,9 @@ users iam.access.preview company_admin auditor
 [one-of] One place in the source stands for several requests (what uses an object, what a draft changes, where a person is looked up), and these roles meet only those they may make.
 access-check hrm.directory.read tenant_admin
 approval-routes hrm.policies.read tenant_admin company_admin
-approvals doc.template_versions.read business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver
-approvals hrm.policies.read tenant_admin business_user approver employee line_manager recruiter payroll_approver finance_approver
-approvals wf.workflow_definitions.read business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver
+approvals doc.template_versions.read business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver case_officer
+approvals hrm.policies.read tenant_admin business_user approver employee line_manager recruiter payroll_approver finance_approver case_officer
+approvals wf.workflow_definitions.read business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver case_officer
 check-ins hrm.directory.read line_manager
 check-ins hrm.team.read employee
 custom-fields cfg.option_lists.read company_admin
@@ -313,11 +316,15 @@ users hrm.directory.read tenant_admin company_admin
 
 [employee-role] A page or a part about oneself. Whoever is employed holds the role Employee beside this one, and that role has the right.
 expenses hrm.expense_claims.create auditor payroll_officer payroll_manager
+my-cases hrm.cases.raise case_officer case_auditor
+my-cases hrm.directory.read case_officer case_auditor
+my-cases hrm.employments.read case_officer case_auditor
+my-cases hrm.persons.read case_officer case_auditor
 my-fund hrm.provident_fund_ledger.read hr_admin
 my-profile hrm.change_requests.read line_manager payroll_officer payroll_manager payroll_approver finance_approver
 my-profile ref.banks.read line_manager payroll_approver finance_approver
 preboarding hrm.onboarding_buddies.read_own auditor line_manager hr_admin
-task-page hrm.tasks.update tenant_admin company_admin business_user approver auditor system_admin line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
+task-page hrm.tasks.update tenant_admin company_admin business_user approver auditor system_admin line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 timesheets hrm.timesheets.create auditor line_manager hr_admin
 trips hrm.expense_claims.create auditor payroll_officer payroll_manager
 
@@ -325,15 +332,14 @@ trips hrm.expense_claims.create auditor payroll_officer payroll_manager
 trails cfg.setting_values.read hr_admin
 trails cfg.setting_values.update hr_admin
 
-[case-roles] Employee relations and the executive map: which ready-made roles hold these rights is asked of the product owner (R-3258).
-case-page hrm.employee_letters.read tenant_admin company_admin business_user approver system_admin line_manager recruiter payroll_approver finance_approver executive
-case-page hrm.employment_events.read tenant_admin company_admin business_user approver system_admin employee line_manager recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-case-page hrm.employments.read tenant_admin company_admin business_user approver system_admin recruiter executive
-case-page hrm.separations.read tenant_admin company_admin business_user approver system_admin recruiter payroll_approver finance_approver executive
-case-page iam.users.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-cases hrm.employments.read tenant_admin company_admin business_user approver system_admin recruiter executive
-cases iam.users.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive
-location-map hrm.location_map.executive line_manager hr_admin
+[case-roles] Employee relations: the page lets everybody in and the server decides by the team of the case (R-1209). An owner without the right to read letters, exits or employment events types the number of the record HR gave them; somebody without a right to look up users finds people through the answer for cases (R-3268).
+case-page hrm.employee_letters.read tenant_admin company_admin business_user approver system_admin line_manager recruiter payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+case-page hrm.employment_events.read tenant_admin company_admin business_user approver system_admin employee line_manager recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+case-page hrm.employments.read tenant_admin company_admin business_user approver system_admin recruiter executive case_officer case_auditor attendance_screen
+case-page hrm.separations.read tenant_admin company_admin business_user approver system_admin recruiter payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+case-page iam.users.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+case-type iam.users.read case_officer
+cases iam.users.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 
 [elsewhere] A known gap that another part of Release 1 closes: the year-end preview of leave (leave repairs), the pay components of an insurance plan (G8, line A12) and the choice of a task template by a manager (G11, line B70).
 benefits hrm.pay_components.read hr_admin
@@ -347,3 +353,14 @@ task-new hrm.task_templates.manage line_manager
 compliance hrm.pay_runs.read hr_admin
 delegations iam.delegations.read company_admin
 field-duty hrm.attendance_sites.read auditor line_manager
+
+[map] The map of the whole company for managers: no ready-made role holds it, which is the product owner's decision (R-983, R-1053, R-3258).
+location-map hrm.location_map.executive line_manager hr_admin
+
+[screen] The account of a check-in screen has no notices and no pages of its own on purpose (R-3269).
+account iam.self.manage attendance_screen
+account ntf.preferences.read attendance_screen
+frame ntf.in_app_items.read attendance_screen
+frame ntf.in_app_items.update attendance_screen
+home iam.self.manage attendance_screen
+home ntf.in_app_items.read attendance_screen
