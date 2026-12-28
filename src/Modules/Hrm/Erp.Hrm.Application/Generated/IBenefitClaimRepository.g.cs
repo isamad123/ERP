@@ -12,6 +12,9 @@ public sealed record BenefitClaimFilter
     public global::System.Guid? CompanyId { get; init; }
     public global::System.Guid? EnrollmentId { get; init; }
     public global::System.Guid? PatientRelationId { get; init; }
+    public global::System.Guid? PaymentRunId { get; init; }
+    public global::System.Guid? PayInputId { get; init; }
+    public global::System.Guid? PayPeriodId { get; init; }
     public string? Status { get; init; }
 }
 
@@ -44,6 +47,17 @@ public static class BenefitClaimAccess
         new("amount_claimed", "AmountClaimed", "salary"),
         new("amount_approved", "AmountApproved", "salary"),
         new("file_ids", "FileIds", "restricted"),
+        new("decision_reason", "DecisionReason", "restricted"),
+        new("decided_by", "DecidedBy", null),
+        new("decided_at", "DecidedAt", null),
+        new("paid_via", "PaidVia", null),
+        new("payment_status", "PaymentStatus", null),
+        new("payment_reference", "PaymentReference", null),
+        new("payment_line_id", "PaymentLineId", null),
+        new("payment_run_id", "PaymentRunId", null),
+        new("pay_input_id", "PayInputId", null),
+        new("pay_period_id", "PayPeriodId", null),
+        new("paid_at", "PaidAt", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

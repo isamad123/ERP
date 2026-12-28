@@ -170,6 +170,10 @@ public static class ReviewRules
         return step.ToString("0", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Every final rating a scale can give, lowest first (G8, R-3318); none without a scale: a rating is then any whole number.</summary>
+    public static IReadOnlyList<string> Ratings(FormScale? scale) =>
+        scale is null || scale.Max < scale.Min ? [] : [.. Enumerable.Range(scale.Min, scale.Max - scale.Min + 1).Select(n => FinalRating(n, scale))];
+
     /// <summary>The scale of the first weighted competency a form asks the manager (the scale its final rating is read on), or null.</summary>
     public static FormScale? RatingScale(FormSchemaDocument schema)
     {

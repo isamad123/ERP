@@ -6,7 +6,7 @@
   "errors.hrm.settlement.bond_missing": "The leaver has an active training bond that the settlement does not recover yet: the bond's recovery line is missing.",
   "errors.hrm.settlement.cancel_letters_first": "Cancel the issued statement and full-and-final letter first.",
   "errors.hrm.settlement.cancel_needs_checker": "An approved settlement is cancelled only by an approver who did not work on it.",
-  "errors.hrm.settlement.claim_not_in_run": "This expense claim is not paid by the settlement run: finish it at its source (submit and decide, or cancel) or write it off with approval.",
+  "errors.hrm.settlement.claim_not_in_run": "This claim is not paid by the settlement run: finish it at its source (submit and decide, or cancel) or write it off with approval.",
   "errors.hrm.settlement.component_kind": "This pay component pays the wrong way: a recovery needs a deduction, a payment an earning.",
   "errors.hrm.settlement.component_missing": "The final settlement policy names no pay component for this kind of line.",
   "errors.hrm.settlement.component_unknown": "The pay component is unknown, inactive, statutory or has no version in force in the settlement's period.",

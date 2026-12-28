@@ -665,7 +665,7 @@ jobs:
           - name: 3
             files: "approvals assets-privacy imports leave-screens numbering-routes ops pay-runs early-salary platform-console self-service tax"
           - name: 4
-            files: "attendance-screens attendance-days branches company-setup expenses language-texts languages learning manager-portal org-chart organization platform-customers settings last-functions"
+            files: "attendance-screens attendance-days benefits branches company-setup expenses language-texts languages learning manager-portal org-chart organization platform-customers settings last-functions"
           - name: 5
             files: "rtl-sweep"
           - name: 6

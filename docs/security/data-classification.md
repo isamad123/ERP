@@ -27,6 +27,7 @@ never leaves through a generated read; its module's purpose-built endpoint masks
 | `hrm.attendance_exceptions.reason` | personal | plain | per person | role rules | generated |
 | `hrm.benefit_claims.amount_approved` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_claims.amount_claimed` | salary | plain | customer key | hidden | generated |
+| `hrm.benefit_claims.decision_reason` | restricted | plain | changed only | role rules | generated |
 | `hrm.benefit_claims.file_ids` | restricted | plain | changed only | role rules | generated |
 | `hrm.benefit_enrollments.employee_premium` | salary | plain | customer key | hidden | generated |
 | `hrm.benefit_enrollments.employer_premium` | salary | plain | customer key | hidden | generated |

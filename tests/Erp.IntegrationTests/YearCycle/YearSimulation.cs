@@ -128,6 +128,11 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
                 On(claim.MadeOn, $"{s.Key} claims {claim.Amount:0.00}", () => ClaimAsync(s, claim));
             }
 
+            foreach (var bill in s.Treatments)
+            {
+                On(bill.On, $"{s.Key} sends a medical bill of {bill.Billed:0.00}", () => TreatmentAsync(s, bill));
+            }
+
             if (s.MovesUnitOn is { } moves)
             {
                 On(moves, s.Key + " moves to another unit", () => MoveAsync(s, moves));
@@ -321,6 +326,7 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
                 await FinishAsync(await MakeAsync(month, Runs.Expense, new { kind = PayRunKinds.ExpensePayment, claimIds = new[] { _claims[$"{s.Key}/{Iso(claim.MadeOn)}"] } }, y.Asker)));
         }
 
+        await PayTreatmentsAsync(month, name);
         foreach (var (s, hold) in y.Script.People.SelectMany(s => s.Holds.Where(h => h.Month.AddMonths(1) == month).Select(h => (s, h))))
         {
             await DoAsync($"{name}: the held salary of {s.Key} is released", async () =>

@@ -36,6 +36,39 @@ public sealed partial class BenefitClaim : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>file_ids</summary>
     public global::System.Guid[] FileIds { get; set; } = [];
 
+    /// <summary>decision_reason: why a claim was refused or approved for less; health data (G8, R-3315)</summary>
+    public string? DecisionReason { get; set; }
+
+    /// <summary>decided_by</summary>
+    public global::System.Guid? DecidedBy { get; set; }
+
+    /// <summary>decided_at</summary>
+    public global::System.DateTimeOffset? DecidedAt { get; set; }
+
+    /// <summary>paid_via: how the claim is paid, taken from its plan at the approval (G8, R-3310); null: decided before G8, paid outside</summary>
+    public string? PaidVia { get; set; }
+
+    /// <summary>payment_status: default none; what the payment that carries the claim answered (G8)</summary>
+    public string PaymentStatus { get; set; } = "none";
+
+    /// <summary>payment_reference: reference of the payment line, set by the payment's answer</summary>
+    public string? PaymentReference { get; set; }
+
+    /// <summary>payment_line_id: the payment line that paid it (no foreign key, as hrm.expense_claims)</summary>
+    public global::System.Guid? PaymentLineId { get; set; }
+
+    /// <summary>payment_run_id: fk hrm.pay_runs; the expense_payment run that pays a claim of a payment_run plan (set when the run is made, cleared when it is cancelled before review)</summary>
+    public global::System.Guid? PaymentRunId { get; set; }
+
+    /// <summary>pay_input_id: fk hrm.pay_inputs; the payroll input of a claim of a payroll plan</summary>
+    public global::System.Guid? PayInputId { get; set; }
+
+    /// <summary>pay_period_id: fk hrm.pay_periods; the period of the payment</summary>
+    public global::System.Guid? PayPeriodId { get; set; }
+
+    /// <summary>paid_at</summary>
+    public global::System.DateTimeOffset? PaidAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

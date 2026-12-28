@@ -411,7 +411,7 @@ public static class SettlementRules
     public const string CurrencyKey = P + "currency_differs";
 
     /// <summary>The open-item sources of the clearance contract (S1.25b) and the settlement's own unreturned assets.</summary>
-    public static IReadOnlyList<string> Sources { get; } = ["clearance", "approval", "loans", "expenses", "assets", "tasks", "compliance", "early_salary"];
+    public static IReadOnlyList<string> Sources { get; } = ["clearance", "approval", "loans", "expenses", "benefit_claims", "assets", "tasks", "compliance", "early_salary"];
 
     /// <summary>
     /// Which resolutions a source takes (CR-099 S1.43 detail b): a loan or advance is recovered by a settlement line or written off; an unreturned asset likewise; an expense
@@ -422,7 +422,7 @@ public static class SettlementRules
     public static bool Allows(string source, string resolution, bool approvalRequest = false) => (source, resolution) switch
     {
         (_, SettlementStatuses.WrittenOff) => true,
-        ("loans" or "assets" or "expenses" or "early_salary", SettlementStatuses.Recovered) => true,
+        ("loans" or "assets" or "expenses" or "benefit_claims" or "early_salary", SettlementStatuses.Recovered) => true,
         ("clearance" or "tasks" or "compliance", SettlementStatuses.Reassigned) => true,
         ("approval", SettlementStatuses.Reassigned) => !approvalRequest,
         _ => false,

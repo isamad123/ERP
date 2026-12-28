@@ -4,7 +4,7 @@ namespace Erp.IntegrationTests.YearCycle;
 internal sealed partial class YearInvariants
 {
     /// <summary>Whether the script gives a check something to look at: without a trip or a card purchase in it, check 10 is not asked (R-2371).</summary>
-    public static bool Asks(YearScript script, string id) => id != "10" || script.People.Any(p => p.Trips.Count > 0 || p.Claims.Any(c => c.Card is not null));
+    public static bool Asks(YearScript script, string id) => id != "10" || script.People.Any(p => p.Trips.Count > 0 || p.Claims.Any(c => c.Card is not null) || p.Treatments.Count > 0);
 
     private bool Asks(string id) => Asks(script, id);
 
@@ -13,6 +13,7 @@ internal sealed partial class YearInvariants
     /// <summary>10: the advances' ledger entry by entry, what every claim still paid, each card purchase's fate, and the journal's own entries for them.</summary>
     private void TripsAndCards(MonthCheck c, YearFacts f)
     {
+        MedicalClaims(c, f);
         var end = YearScript.MonthEnd(c.Month);
         foreach (var s in script.People.Where(p => p.Trips.Count > 0 || p.Claims.Count > 0))
         {
@@ -82,6 +83,7 @@ internal sealed partial class YearInvariants
         [
             .. f.PartTwo.Advances.Select(a => $"{D(a.On)}|{a.Person}|travel advance {a.Kind}|{N(a.Amount)}"),
             .. f.PartTwo.Claims.Select(k => $"{D(k.Month)}|{k.Person}|claim {k.Status} {k.Payment}|{N(k.Approved)}|{N(k.ByCompany)}|{N(k.ByAdvance)}"),
+            .. f.PartTwo.Treatments.Select(k => $"{D(k.On)}|{k.Person}|medical claim {k.Way} {k.Status} {k.Payment}|{N(k.Billed)}|{N(k.Approved)}"),
             .. f.PartTwo.CardLines.Select(l => $"{D(l.On)}|{l.Person}|card line {l.PaidBy} {l.Match} {(l.TooLate ? "too late" : "in time")}|{N(l.Amount)}"),
             .. f.PartTwo.Holds.Select(h => $"{D(h.Month)}|{h.Person}|salary held {h.Status}|"),
             .. f.PartTwo.Rates.Select(r => $"{D(r.Month)}|the company|exchange rate{(r.Replaced ? " replaced" : string.Empty)}|{r.Rate.ToString("0.0000000000", System.Globalization.CultureInfo.InvariantCulture)}"),

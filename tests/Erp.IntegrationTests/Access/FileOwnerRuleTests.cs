@@ -181,12 +181,13 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal([file], (await FilesAsync(await ReaderAsync(rights, Masks), type, id)).Files);
         }
 
-        // Payroll and HR have no field rules on these: unchanged.
+        // HR decides claims and opens the bills. Payroll pays what HR approved and needs none of them (G8, R-3315).
         var claim = (Guid)(await _h.RowAsync("hrm.benefit_claims", org.Company, null, Ct))["id"]!;
         var bill = await FileAsync("hrm.benefit_claims", claim, org.Company, sensitive: true);
-        foreach (var role in new[] { "hr_admin", "payroll_officer", "payroll_manager" })
+        Assert.Equal([bill], (await FilesAsync(await _h.UserAsync(Ct, null, "hr_admin"), "hrm.benefit_claims", claim)).Files);
+        foreach (var role in new[] { "payroll_officer", "payroll_manager" })
         {
-            Assert.Equal([bill], (await FilesAsync(await _h.UserAsync(Ct, null, role), "hrm.benefit_claims", claim)).Files);
+            Assert.DoesNotContain(bill, (await FilesAsync(await _h.UserAsync(Ct, null, role), "hrm.benefit_claims", claim)).Files);
         }
     }
 
@@ -230,11 +231,11 @@ public sealed class FileOwnerRuleTests(TenancyFixture fx) : IAsyncLifetime
             (Guid)(await _h.RowAsync("hrm.benefit_claims", company, new Dictionary<string, object?> { ["status"] = status, ["amount_approved"] = status == "submitted" ? null : 1m }, Ct))["id"]!;
         var (theirs, approved, own) = (await ClaimAsync(other, "submitted"), await ClaimAsync(other, "approved"), await ClaimAsync(mine, "submitted"));
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{theirs}/decide", new { decision = "reject" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{theirs}/decide", new { decision = "reject", reason = "TEST" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{approved}/paid", new { }, Ct)).Status);
         Assert.Equal("submitted", await _h.ScalarAsync<string>("select status from hrm.benefit_claims where id = $1", Ct, theirs));
         Assert.Equal("approved", await _h.ScalarAsync<string>("select status from hrm.benefit_claims where id = $1", Ct, approved));
-        var decided = await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{own}/decide", new { decision = "reject" }, Ct);
+        var decided = await _h.PostAsync(user, $"/api/hrm/comp/benefit-claims/{own}/decide", new { decision = "reject", reason = "TEST" }, Ct);
         Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
     }
 

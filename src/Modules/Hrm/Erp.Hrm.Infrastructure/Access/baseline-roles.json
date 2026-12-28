@@ -1092,6 +1092,11 @@
           "resource": "hrm.tax_election_years",
           "field": "class:salary",
           "access": "editable"
+        },
+        {
+          "resource": "hrm.benefit_claims",
+          "field": "class:restricted",
+          "access": "hidden"
         }
       ]
     },
@@ -1315,6 +1320,11 @@
           "resource": "hrm.liability_accruals",
           "field": "class:salary",
           "access": "editable"
+        },
+        {
+          "resource": "hrm.benefit_claims",
+          "field": "class:restricted",
+          "access": "hidden"
         }
       ]
     },

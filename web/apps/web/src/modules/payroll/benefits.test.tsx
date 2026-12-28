@@ -56,8 +56,9 @@ describe('FR-HRM-CMP-05 plans, enrolments and claims for HR', () => {
     serveBenefits();
     show(<BenefitsScreen />, shell(HR));
     await userEvent.click(await screen.findByRole('tab', { name: 'Claims' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Open claim E-001/ }));
     const field = await screen.findByRole('textbox', { name: /Amount approved/ });
-    const approve = screen.getByRole('button', { name: /^Approve E-001/ }) as HTMLButtonElement;
+    const approve = screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement;
     await userEvent.clear(field);
     await userEvent.type(field, '1,5');
     expect(approve.disabled).toBe(true);
@@ -109,11 +110,13 @@ describe('FR-HRM-CMP-05 plans, enrolments and claims for HR', () => {
     show(<BenefitsScreen />, shell(HR));
     await userEvent.click(await screen.findByRole('tab', { name: 'Claims' }));
     await screen.findByRole('table', { name: 'Claims' });
-    const amount = screen.getByRole('textbox', { name: 'Amount approved' });
+    await userEvent.click(await screen.findByRole('button', { name: /^Open claim E-001/ }));
+    const amount = await screen.findByRole('textbox', { name: 'Amount approved' });
     await userEvent.clear(amount);
     await userEvent.type(amount, '1000');
-    await userEvent.click(screen.getByRole('button', { name: 'Approve E-001' }));
-    await vi.waitFor(() => expect(posts().find((p) => p.url.endsWith('/benefit-claims/cl1/decide'))?.body).toEqual({ decision: 'approve', amountApproved: 1000 }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reason' }), 'The plan pays no spectacles');
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await vi.waitFor(() => expect(posts().find((p) => p.url.endsWith('/benefit-claims/cl1/decide'))?.body).toEqual({ decision: 'approve', amountApproved: 1000, reason: 'The plan pays no spectacles' }));
     expect(await screen.findByText(/Nobody can decide or pay a claim of their own/)).toBeTruthy();
   });
 
@@ -121,14 +124,18 @@ describe('FR-HRM-CMP-05 plans, enrolments and claims for HR', () => {
     serveBenefits({ claims: [CLAIM({ status: 'approved', amountApproved: 1000 })] });
     show(<BenefitsScreen />, shell(HR));
     await userEvent.click(await screen.findByRole('tab', { name: 'Claims' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Mark paid E-001' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Open claim E-001/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark paid' }));
     await vi.waitFor(() => expect(posts().some((p) => p.url.endsWith('/benefit-claims/cl1/paid'))).toBe(true));
     cleanup();
     serveBenefits({ claims: [CLAIM()] });
     show(<BenefitsScreen />, shell(HR, false));
     await userEvent.click(await screen.findByRole('tab', { name: 'Claims' }));
     await screen.findByRole('table', { name: 'Claims' });
-    expect(screen.queryByRole('button', { name: 'Approve E-001' })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: /^Open claim E-001/ }));
+    await screen.findByRole('heading', { name: 'Receipts' });
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
   });
 
   it('shows the permission-denied state', async () => {

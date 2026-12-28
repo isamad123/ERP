@@ -71,6 +71,19 @@
       "minLength": 1,
       "maxLength": 3
     },
+    "claimsPaidVia": {
+      "type": "string",
+      "enum": [
+        "outside",
+        "payroll",
+        "payment_run"
+      ]
+    },
+    "claimComponentId": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
     "isActive": {
       "type": "boolean"
     }

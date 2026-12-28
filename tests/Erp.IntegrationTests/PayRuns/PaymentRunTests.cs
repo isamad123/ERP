@@ -18,7 +18,7 @@ namespace Erp.IntegrationTests.PayRuns;
 /// nobody makes or approves the run that pays their own claim or salary. TEST ONLY amounts; no statutory value (AS-4). Dates are the harness clock's in Asia/Karachi.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class PaymentRunTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
 

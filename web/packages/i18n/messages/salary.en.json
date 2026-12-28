@@ -189,5 +189,6 @@
   "sal.str.until": "Already ends on {day}. If you change nothing here, it still does.",
   "sal.give.locked": "Payroll has already locked the months until {day} without this employee. This salary pays nothing for them, and payroll does not work it out later. Pay those months with one-time inputs.",
   "sal.give.without": "Also in this salary, without a value here: {codes}. Payroll works them out, or they are entered for each period.",
-  "sal.in.either": "Give an amount or units, not both."
+  "sal.in.either": "Give an amount or units, not both.",
+ "sal.source.benefit_claim": "Benefit claim"
 }

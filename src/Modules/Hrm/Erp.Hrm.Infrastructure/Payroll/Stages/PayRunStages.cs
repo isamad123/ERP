@@ -56,12 +56,19 @@ internal sealed class PayRunStages(HrmDbContext db, IClock clock, IExpensePaymen
             // a held employee's (their result is not paid until the release; the release's own payment answers them).
             var claims = await (from i in db.Set<PayInput>().AsNoTracking()
                                 join e in db.Set<PayRunEmployee>().AsNoTracking() on new { RunId = run.Id, i.EmploymentId } equals new { RunId = e.PayRunId, e.EmploymentId }
-                                where i.ConsumedByRunId == run.Id && i.Status == "consumed" && i.SourceType == "expense_claim" && i.SourceId != null && e.Status != "held"
-                                select i.SourceId!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false);
+                                where i.ConsumedByRunId == run.Id && i.Status == "consumed" && Expenses.ClaimInputProvider.Sources.Contains(i.SourceType) && i.SourceId != null && e.Status != "held"
+                                select new { i.SourceType, Id = i.SourceId!.Value }).Distinct().ToListAsync(ct).ConfigureAwait(false);
             var tx = db.Database.CurrentTransaction!.GetDbTransaction();
-            foreach (var claim in claims.Order())
+            foreach (var claim in claims.OrderBy(c => c.Id))
             {
-                await expenses.RecordAsync(new ExpensePaymentReturn(claim, "paid", run.RunNo, now, user), tx, ct).ConfigureAwait(false);
+                if (claim.SourceType == ExpenseEvents.PayInputSource)
+                {
+                    await expenses.RecordAsync(new ExpensePaymentReturn(claim.Id, "paid", run.RunNo, now, user), tx, ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    await Compensation.BenefitClaimPayments.AnswerAsync(db, claim.Id, "paid", run.RunNo, null, now, user, ct).ConfigureAwait(false); // G8
+                }
             }
 
             // S1.43 (FR-XM-05): the settlements a final-settlement run paid are paid and final from now on.

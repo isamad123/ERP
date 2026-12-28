@@ -110,6 +110,7 @@
   "sep.src.approval": "Approvals and requests",
   "sep.src.loans": "Loans and advances",
   "sep.src.expenses": "Expense claims",
+  "sep.src.benefit_claims": "Benefit claim",
   "sep.exit.title": "Exit data",
   "sep.exit.reason": "Exit reason",
   "sep.exit.rehire": "Eligible to be hired again",

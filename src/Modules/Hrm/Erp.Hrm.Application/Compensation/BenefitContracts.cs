@@ -27,6 +27,15 @@ public sealed class BenefitPlanRequest
     public string? CurrencyCode { get; init; }
 
     public bool? IsActive { get; init; }
+
+    /// <summary>G8 (R-3310): how approved claims are paid, one of <see cref="BenefitClaimPayment.Ways"/>; a new plan without it: outside.</summary>
+    public string? ClaimsPaidVia { get; init; }
+
+    /// <summary>G8: the pay component that carries a claim the company pays.</summary>
+    public Guid? ClaimComponentId { get; init; }
+
+    /// <summary>The version a change was made from; another one is refused (409), so nobody overwrites somebody else's change unseen.</summary>
+    public long? RowVersion { get; init; }
 }
 
 /// <summary>Enrol an employee in a plan from a date, with the dependants covered (from the family records) and the premiums per pay period.</summary>
@@ -73,6 +82,11 @@ public sealed class BenefitClaimDecision
     public string? Decision { get; init; }
 
     public decimal? AmountApproved { get; init; }
+
+    /// <summary>Why: required for a refusal and for less than claimed (G8). The person reads it.</summary>
+    public string? Reason { get; init; }
+
+    public const int MaxReason = 1000;
 }
 
 public interface IBenefitService

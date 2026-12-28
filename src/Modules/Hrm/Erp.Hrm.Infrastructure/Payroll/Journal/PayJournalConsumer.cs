@@ -14,7 +14,7 @@ namespace Erp.Hrm.Infrastructure.Payroll.Journal;
 /// <summary>
 /// Turns the HR events that have a financial effect into accounting events through the kernel posting stub (slice S1.45, FR-HRM-PAY-30, FR-XM-27, FR-HRM-LON-07, FR-HRM-EXP-06;
 /// D-43: no ledger, no Finance call). Consumer <c>hrm.journal_events</c>, once per event in the dispatcher's transaction: a finalized run, a loan payout, a repayment received
-/// outside payroll and an approved claim each raise one event; a reopened run voids its waiting event (the stub's next version has no facts), so a recalculated run is
+/// outside payroll and an approved claim (an expense claim or, G8, a benefit claim the company pays) each raise one event; a reopened run voids its waiting event (the stub's next version has no facts), so a recalculated run is
 /// exported once, with its final numbers. Nothing here reads an employee: the events carry totals by component and cost allocation only.
 /// </summary>
 public sealed class PayJournalConsumer(IAccountingEvents accounting, IOrgStructure org, IClock clock) : IEventConsumer
@@ -23,7 +23,7 @@ public sealed class PayJournalConsumer(IAccountingEvents accounting, IOrgStructu
 
     public bool Accepts(string eventType) =>
         eventType is PayRunEvents.Finalized or PayRunEvents.Reopened or LoanEvents.Disbursed or LoanEvents.InstallmentRecovered or LoanEvents.Transferred or FundEvents.Transferred or ExpenseEvents.ClaimApproved or ExpenseEvents.ClaimCompanyPaid or ExpenseEvents.TravelAdvanceRecorded
-            or OffCycleEvents.ResultReversed or Erp.Hrm.Contracts.Compensation.FundEvents.LiabilityAccrued;
+            or BenefitClaimEvents.Approved or OffCycleEvents.ResultReversed or Erp.Hrm.Contracts.Compensation.FundEvents.LiabilityAccrued;
 
     public async Task HandleAsync(OutboxEvent message, DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
     {
@@ -64,6 +64,9 @@ public sealed class PayJournalConsumer(IAccountingEvents accounting, IOrgStructu
             case ExpenseEvents.ClaimCompanyPaid:
             case ExpenseEvents.TravelAdvanceRecorded:
                 draft = JournalFactRules.FromExpenseOffset(p, message.Id, message.EventType);
+                break;
+            case BenefitClaimEvents.Approved:
+                draft = JournalFactRules.FromBenefitClaimApproved(p);
                 break;
             default:
                 draft = JournalFactRules.FromExpenseApproved(p);

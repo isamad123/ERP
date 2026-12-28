@@ -27,14 +27,20 @@
     "patientRelationId",
     "amountClaimed",
     "amountApproved",
-    "status"
+    "decisionReason",
+    "decidedBy"
   ],
   "search": [],
   "constraints": {
+    "ck_benefit_claims_paid_via": "paidVia",
+    "ck_benefit_claims_payment_status": "paymentStatus",
     "ck_benefit_claims_status": "status",
     "fk_benefit_claims_company_id": "companyId",
     "fk_benefit_claims_enrollment_id": "enrollmentId",
-    "fk_benefit_claims_patient_relation_id": "patientRelationId"
+    "fk_benefit_claims_patient_relation_id": "patientRelationId",
+    "fk_benefit_claims_pay_input_id": "payInputId",
+    "fk_benefit_claims_pay_period_id": "payPeriodId",
+    "fk_benefit_claims_payment_run_id": "paymentRunId"
   },
   "fields": [
     {
@@ -122,6 +128,152 @@
       "filter": false,
       "labelKey": "fields.hrm.benefit_claims.file_ids",
       "fieldClass": "restricted"
+    },
+    {
+      "column": "decision_reason",
+      "field": "decisionReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.decision_reason",
+      "fieldClass": "restricted"
+    },
+    {
+      "column": "decided_by",
+      "field": "decidedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.decided_by"
+    },
+    {
+      "column": "decided_at",
+      "field": "decidedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.decided_at"
+    },
+    {
+      "column": "paid_via",
+      "field": "paidVia",
+      "kind": "Enum",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.paid_via",
+      "options": [
+        {
+          "value": "outside",
+          "labelKey": "options.hrm.benefit_claims.paid_via.outside"
+        },
+        {
+          "value": "payroll",
+          "labelKey": "options.hrm.benefit_claims.paid_via.payroll"
+        },
+        {
+          "value": "payment_run",
+          "labelKey": "options.hrm.benefit_claims.paid_via.payment_run"
+        }
+      ]
+    },
+    {
+      "column": "payment_status",
+      "field": "paymentStatus",
+      "kind": "Enum",
+      "required": true,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.payment_status",
+      "options": [
+        {
+          "value": "none",
+          "labelKey": "options.hrm.benefit_claims.payment_status.none"
+        },
+        {
+          "value": "pending",
+          "labelKey": "options.hrm.benefit_claims.payment_status.pending"
+        },
+        {
+          "value": "paid",
+          "labelKey": "options.hrm.benefit_claims.payment_status.paid"
+        },
+        {
+          "value": "failed",
+          "labelKey": "options.hrm.benefit_claims.payment_status.failed"
+        }
+      ]
+    },
+    {
+      "column": "payment_reference",
+      "field": "paymentReference",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.payment_reference"
+    },
+    {
+      "column": "payment_line_id",
+      "field": "paymentLineId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.payment_line_id"
+    },
+    {
+      "column": "payment_run_id",
+      "field": "paymentRunId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.benefit_claims.payment_run_id",
+      "references": "hrm.pay_runs"
+    },
+    {
+      "column": "pay_input_id",
+      "field": "payInputId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.benefit_claims.pay_input_id",
+      "references": "hrm.pay_inputs"
+    },
+    {
+      "column": "pay_period_id",
+      "field": "payPeriodId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": true,
+      "labelKey": "fields.hrm.benefit_claims.pay_period_id",
+      "references": "hrm.pay_periods"
+    },
+    {
+      "column": "paid_at",
+      "field": "paidAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.paid_at"
     },
     {
       "column": "status",

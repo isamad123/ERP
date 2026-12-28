@@ -466,7 +466,7 @@ internal sealed class PaymentStatusService(
                              join r in db.Set<PayRun>().AsNoTracking() on x.PayRunId equals r.Id
                              where l.BatchId == batch.Id
                                    && db.Set<PayInput>().Any(i => i.ConsumedByRunId == r.Id && i.EmploymentId == x.EmploymentId && i.Status == "consumed"
-                                                                 && i.SourceType == Erp.Hrm.Contracts.Expenses.ExpenseEvents.PayInputSource)
+                                                                 && Expenses.ClaimInputProvider.Sources.Contains(i.SourceType))
                              select new { x.Id, x.PayRunId, x.EmploymentId }).Distinct().ToListAsync(ct).ConfigureAwait(false);
         var tx = db.Database.CurrentTransaction!.GetDbTransaction();
         foreach (var result in results.OrderBy(r => r.Id))
@@ -481,12 +481,19 @@ internal sealed class PaymentStatusService(
 
             var line = status == "paid" ? live[0] : live.First(l => l.Status == "failed");
             var claims = await db.Set<PayInput>().AsNoTracking()
-                .Where(i => i.ConsumedByRunId == result.PayRunId && i.EmploymentId == result.EmploymentId && i.Status == "consumed" && i.SourceType == Erp.Hrm.Contracts.Expenses.ExpenseEvents.PayInputSource && i.SourceId != null)
-                .Select(i => i.SourceId!.Value).Distinct().ToListAsync(ct).ConfigureAwait(false);
+                .Where(i => i.ConsumedByRunId == result.PayRunId && i.EmploymentId == result.EmploymentId && i.Status == "consumed" && Expenses.ClaimInputProvider.Sources.Contains(i.SourceType) && i.SourceId != null)
+                .Select(i => new { i.SourceType, Id = i.SourceId!.Value }).Distinct().ToListAsync(ct).ConfigureAwait(false);
             var at = clock.UtcNow;
-            foreach (var claim in claims.Order())
+            foreach (var claim in claims.OrderBy(c => c.Id))
             {
-                await expenses.RecordAsync(new Erp.Hrm.Contracts.Expenses.ExpensePaymentReturn(claim, status, line.BankReference ?? line.PaymentReference, at, user, line.Id), tx, ct).ConfigureAwait(false);
+                if (claim.SourceType == Erp.Hrm.Contracts.Expenses.ExpenseEvents.PayInputSource)
+                {
+                    await expenses.RecordAsync(new Erp.Hrm.Contracts.Expenses.ExpensePaymentReturn(claim.Id, status, line.BankReference ?? line.PaymentReference, at, user, line.Id), tx, ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    await Compensation.BenefitClaimPayments.AnswerAsync(db, claim.Id, status, line.BankReference ?? line.PaymentReference, line.Id, at, user, ct).ConfigureAwait(false); // G8
+                }
             }
         }
     }

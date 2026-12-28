@@ -41,6 +41,8 @@ export function useProofUploads(owner: ProofOwner) {
     target,
     add: (added: File[]) => setFiles((current) => [...current, ...added]),
     remove: (index: number) => setFiles((current) => current.filter((_, i) => i !== index)),
+    /** Ready for other files, once these arrived. */
+    clear: () => { setFiles([]); setStates([]); setTarget(null); },
     /** Uploads every file to the request; resolves true when all arrived. */
     start: async (ownerId: string): Promise<boolean> => { setTarget(ownerId); const queued = files.map(() => 'queued' as UploadState); setStates(queued); return run(ownerId, files, queued); },
     /** Uploads the failed files again, into the same request. */
@@ -93,6 +95,9 @@ export function UploadProgress({ uploads, onRetry, onClose }: { uploads: ProofUp
   );
 }
 
+/** The list of files of one record, to read again after an upload. */
+export const proofKey = (owner: ProofOwner, ownerId: string) => ['hrm', 'attendance-requests', 'proof', owner, ownerId];
+
 /** The files of one request, with download and (while it waits) delete. */
 export function ProofList({ owner, ownerId, canDelete }: { owner: ProofOwner; ownerId: string; canDelete: boolean }) {
   const { t } = useText();
@@ -100,7 +105,7 @@ export function ProofList({ owner, ownerId, canDelete }: { owner: ProofOwner; ow
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const [versions, setVersions] = useState<ProofFile | null>(null);
-  const key = ['hrm', 'attendance-requests', 'proof', owner, ownerId];
+  const key = proofKey(owner, ownerId);
   const files = useQuery({ queryKey: key, queryFn: ({ signal }) => proofFilesApi.list(owner, ownerId, signal) });
   const remove = useMutation({
     mutationFn: (id: string) => proofFilesApi.remove(id),

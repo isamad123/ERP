@@ -25,7 +25,8 @@
         "expense",
         "expense_reimbursement",
         "held_salary_release",
-        "early_salary_payment"
+        "early_salary_payment",
+        "benefit_claim"
       ]
     },
     "sourceKey": {

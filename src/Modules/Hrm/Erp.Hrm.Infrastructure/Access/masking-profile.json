@@ -6,7 +6,7 @@
     "hrm.parallel_runs": {"columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
     "hrm.previous_employer_income": {"columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
     "hrm.duty_requests": {"columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
-    "hrm.benefit_claims": {"columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
+    "hrm.benefit_claims": {"columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, "decision_reason": {"strategy": "text"}}},
     "hrm.persons": {
       "columns": {"photo_file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
         "first_name": {
