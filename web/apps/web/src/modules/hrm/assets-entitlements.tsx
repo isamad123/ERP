@@ -93,7 +93,7 @@ function SetDialog({ company, all, row, rows, items, kinds, names, onClose }: {
   const isSaved = () => !!client.getQueryData<Entitlement[]>(keyOf(company))?.some((r) => r.assetTypeId === item && r.employeeType === kind && r.status === 'active' && r.quantity === count && r.cycleMonths === cycle);
   const same = row === null && !over ? rows.find((r) => r.assetTypeId === item && r.employeeType === kind) : undefined;
   return (
-    <AssetDialog title={row ? t('ast.ent.change.of', { who: names.kindOf(row.employeeType), item: names.itemOf(row.assetTypeId) }) : t('ast.ent.add')} action={t('ast.save')} done={t('ast.ent.saved')} onClose={onClose} isSaved={isSaved}
+    <AssetDialog title={row ? t('ast.ent.change.of', { who: names.kindOf(row.employeeType), item: names.itemOf(row.assetTypeId) }) : t('ast.ent.add')} action={t('ast.save')} done={t('ast.ent.saved')} onClose={onClose} isSaved={isSaved} list={all}
       isDisabled={!item || !kind || count === null || cycle === null || !!same} send={() => assetsApi.setEntitlement({ companyId: company, assetTypeId: item, employeeType: kind, quantity: count ?? 0, cycleMonths: cycle ?? 0, rowVersion: seen ?? stands?.rowVersion ?? 0 })}
       onRefused={(e) => { if (!meanwhile(e)) return null; setSeen(null); return ''; }}>
       {over && <Banner tone="warning">{stands?.status === 'active' ? t('ast.ent.meanwhile', { quantity: stands.quantity, count: stands.cycleMonths }) : t('ast.ent.meanwhile.gone')}</Banner>}
