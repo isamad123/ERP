@@ -61,6 +61,7 @@
   "hrDash.leave.title": "Leave liability",
   "hrDash.leave.denied": "You may not see leave balances.",
   "hrDash.leave.year": "Leave year {year}",
+  "hrDash.leave.years": "Leave years {years}: the one running for each company and leave type",
   "hrDash.leave.chart": "Leave still owed by leave type",
   "hrDash.leave.type": "Leave type",
   "hrDash.leave.people": "People",

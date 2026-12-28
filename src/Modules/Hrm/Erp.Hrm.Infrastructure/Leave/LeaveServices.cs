@@ -18,6 +18,7 @@ public static class LeaveServices
         Attendance.AttendanceServices.AddAttendancePeriodLock(services); // S1.31's lock (FR-XM-26)
         services.AddScoped<LeavePolicyReader>();
         services.AddScoped<LeaveYearSetting>();
+        services.AddScoped<LeaveYearsInForce>(); // R-3221: "this leave year" of the reports, the dashboard and the executive figure
         services.AddScoped<WorkedTimeReader>();
         services.AddScoped<EntitlementPlanner>();
         services.AddScoped<LeaveRecompute>();
