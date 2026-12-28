@@ -118,12 +118,20 @@ for pair in prod:test test:prod; do
   # The strongest login of an installation, the database server's administrator, can start programs as the server's system user: also from there nothing of the other one can be read.
   psql -h "/run/erp-$mine-db" -p "${PG[$mine]}" -U postgres -d postgres -qAtX > "$WORK/program" <<Q
 create temp table seen (line text);
-copy seen from program 'id -un; cat /srv/erp-$theirs/state/api.env /srv/erp-$theirs/db/PG_VERSION /etc/erp/$theirs/erp.env 2>/dev/null; true';
+copy seen from program 'id -un; cat /srv/erp-$theirs/state/secrets/secret-store.json /srv/erp-$theirs/db/PG_VERSION /etc/erp/$theirs/erp.env 2>/dev/null; true';
 select string_agg(line, ',') from seen;
 Q
   is "a program started by the database administrator of $mine reads nothing of $theirs" "erp-$mine-db" "$(cat "$WORK/program")"
 done
-runuser -u erp-test -- cat /srv/erp-test/state/migrator.env > /dev/null 2>&1 && die "the hosts can read the control-plane owner's login" || ok "the hosts cannot read the control-plane owner's login"
+for f in api.env migrator.env; do ! runuser -u erp-test -- cat /etc/erp/test/settings/$f > /dev/null 2>&1 || die "the service user can read $f"; done; ok "the service user cannot read its settings files, the control-plane owner's login least of all"
+is "the service user can change nothing in /etc or among the programs" "" "$(runuser -u erp-test -- find /etc /opt /usr/lib/systemd -writable ! -type l 2>/dev/null | head -3 || true)"
+is "no settings file stands in a folder of the service user" "" "$(find /srv/erp-test/state -name '*.env' | head -3)"
+# Links planted by a service user that was taken over: an operator program run by root must not follow them out of the installation.
+goal="$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"; dir=/srv/erp-test/state/secrets
+runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets/secret-store.json $dir/secret-store.json.tmp
+ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password > "$WORK/planted" 2>&1 && die "the operator program followed a planted link" || true
+is "a planted link does not lead root into the secret store of prod" "$goal" "$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"
+rm $dir/secret-store.json.tmp; ERP_MAIL_PASSWORD=stored "$NEW/deploy/server/migrator.sh" test mail relay-password > /dev/null; is "the operator program works, and the secret store stays the service user's" erp-test "$(stat -c %U $dir/secret-store.json)"
 pid="$(systemctl show -p MainPID --value erp-api-test)"
 for name in ERP_PG_ADMIN_PASSWORD ERP_CP_OWNER_PASSWORD ERP_SMTP_PASSWORD; do [ "$(tr '\0' '\n' < "/proc/$pid/environ" | grep -c "^$name=")" = 0 ] || die "the running API of test holds $name"; done
 ok "the running API holds no password of an administrator"
@@ -193,9 +201,14 @@ done
 [ -z "$(ls -A /srv/erp-prod/backup-work /srv/erp-prod/restore-work 2>/dev/null)" ] && ok "nothing readable is left behind" || die "a work folder was left"
 ! grep -rqa "Acme prod" "$WORK/store-prod" && ok "the store holds nothing readable" || die "the store is not encrypted"
 
+psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc 'create database "../../planted"'
+refused "a database name that leads to another folder stops the backup" "a name this product does not make" "$NEW/deploy/server/backup.sh" --instance test
+[ ! -e /srv/planted.dump ] && [ ! -e /srv/erp-test/planted.dump ] || die "the name was followed"
+psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc 'drop database "../../planted"'
+
 log "11. test is upgraded while prod is asked twice a second"
 (while :; do healthy && echo ok || echo no; sleep 0.5; done) > "$WORK/asked" 2>/dev/null & PROBE=$!
-prods="$(sed -n '1,$p' /srv/erp-prod/state/api.env | sha256sum)"
+prods="$(cat /etc/erp/prod/settings/api.env | sha256sum)"
 migrated() { psql -h "/run/erp-$1-db" -p "${PG[$1]}" -U postgres -d erp_t_acme -qAtXc "select count(*) from meta.schema_history"; }
 was_test="$(migrated test)" was_prod="$(migrated prod)"
 systemctl stop erp-api-test erp-worker-test; other 0.9.1; install test; smoke test
@@ -205,7 +218,7 @@ is "the upgrade brought the customer of test the script it lacked" "$((was_test 
 is "the customer of prod was not touched" "$was_prod" "$(migrated prod)"
 is "prod answered every time ($(grep -c . "$WORK/asked") questions)" 0 "$(grep -c no "$WORK/asked" || true)"
 is "prod runs the same processes" "$before" "$(systemctl show -p MainPID --value erp-api-prod erp-worker-prod | tr '\n' ' ')"
-is "the settings of prod are the same" "$prods" "$(sed -n '1,$p' /srv/erp-prod/state/api.env | sha256sum)"
+is "the settings of prod are the same" "$prods" "$(cat /etc/erp/prod/settings/api.env | sha256sum)"
 refused "the switch to a restored copy asks which installation is meant" "pg-port says which one" "$NEW/deploy/put-in-service.sh" --code acme --restored erp_r_acme --pg-host 127.0.0.1
 
 log "12. test is lost and comes back from its backup"

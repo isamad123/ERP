@@ -88,6 +88,7 @@ if [ -n "$TRUSTED_PROXIES" ]; then echo "   trusted proxies (each must set X-For
 else echo "   warning: ERP_TRUSTED_PROXIES is empty and the API listens beyond this machine: name every proxy in front of it (docs/runbooks/release-and-install.md)"; fi
 if [ -n "$INSTANCE" ]; then
   umask 022
+  for tool in systemd-run nft; do command -v $tool > /dev/null || fail "$tool is missing (deploy/server/machine.sh installs what several installations need)"; done
   . "$HERE/deploy/instances.sh"
   # Whoever can write into the programs owns every installation that runs them.
   loose="$( (find "$HERE" ! -type l \( ! -user root -o -perm /022 \) -print -quit; d="$HERE"; while [ "$d" != / ]; do d="$(dirname "$d")"; find "$d" -maxdepth 0 \( ! -user root -o -perm /022 \); done) | head -1)"
@@ -99,13 +100,17 @@ if [ -n "$INSTANCE" ]; then
   [ -d /run/systemd/system ] || fail "an installation with a name is run by systemd, which does not run on this machine"
   instance_key_print > /dev/null && [ -f "$ERP_ENTITLEMENT_PUBLIC_KEY" ] || fail "cannot read the entitlement key $ERP_ENTITLEMENT_PUBLIC_KEY"
   instance_collisions "$INSTANCE" || fail "two installations on one machine share nothing of the above; choose other values (nothing was changed)"
-  if [ -e "$ERP_STATE/instance" ]; then
-    [ "$(cat "$ERP_STATE/instance")" = "$INSTANCE" ] || fail "$ERP_STATE belongs to the installation '$(cat "$ERP_STATE/instance")' (nothing was changed)"
-  else
-    [ ! -e "$ERP_STATE/api.env" ] || fail "$ERP_STATE holds an installation without a name; a name is given at the first installation only (nothing was changed)"
-  fi
+  [ ! -e "$ERP_STATE/api.env" ] || fail "$ERP_STATE holds an installation without a name; a name is given at the first installation only (nothing was changed)"
+  # The settings folder, beside the settings file: root's alone. The hosts get their settings from systemd and need no access; what root reads later was written by root (R-3219).
+  OWN="$(cd "$(dirname "$ENV_FILE")" && pwd)"
+  [ "$(stat -c '%U %a' "$OWN")" = "root 700" ] || fail "the folder $OWN must belong to root with the rights 700 (deploy/server/instance.sh makes it so)"
 fi
 M=(dotnet "$HERE/migrator/Erp.Host.Migrator.dll")
+if [ -n "$INSTANCE" ]; then
+  # The service user and its folders come first here: the migrator may write nowhere else.
+  FILES_ROOT="${ERP_FILES_ROOT:-$ERP_STATE/files}"; SECRETS_DIR="$(dirname "$ERP_SECRETS_FILE")"
+  M=(instance_sandbox "$INSTANCE" "$SECRETS_DIR" "${M[@]}")
+fi
 # S1.74a-r1 (FR-KRN-TEN-07, R-1253): the hosts' Deployment:Mode; on premises one customer, licences verified only against the vendor keys built into the release.
 DEPLOYMENT_MODE=saas
 [ "$PROFILE" = "onprem" ] && DEPLOYMENT_MODE=on_prem
@@ -131,7 +136,7 @@ psql_admin -c "select 1" >/dev/null || fail "cannot reach PostgreSQL at $ERP_PG_
 [ "$(psql_admin -c "show server_version_num")" -ge 160000 ] || fail "PostgreSQL 16 or newer is required"
 
 # The control-plane logins have fixed names, so a second installation on the same server would take over the first one's (R-3208).
-if [ -n "$INSTANCE" ] && [ ! -e "$ERP_STATE/instance" ]; then
+if [ -n "$INSTANCE" ] && [ ! -e "$OWN/installed" ]; then
   [ "$(psql_admin -c "select count(*) from pg_roles where rolname = 'erp_cp_owner'")" = 0 ] \
     || fail "the PostgreSQL server $ERP_PG_HOST:$ERP_PG_PORT already serves another installation; each has a server (cluster) of its own (nothing was changed)"
 fi
@@ -171,7 +176,11 @@ SQL
 }
 
 step "3. control-plane database and its owner login"
-if [ -n "$INSTANCE" ]; then mkdir -p "$ERP_STATE"; chmod 700 "$ERP_STATE"; echo "$INSTANCE" > "$ERP_STATE/instance"; fi # before the first login: a stopped install goes on
+if [ -n "$INSTANCE" ]; then
+  echo "$INSTANCE" > "$OWN/installed" # before the first login: a stopped install goes on
+  id "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$ERP_STATE" --shell /usr/sbin/nologin "$SERVICE_USER"
+  for folder in "$ERP_STATE" "$SECRETS_DIR"; do [ -d "$folder" ] || install -d -m 700 -o "$SERVICE_USER" -g "$SERVICE_USER" "$folder"; done
+fi
 login erp_cp_owner "$ERP_CP_OWNER_PASSWORD" "createrole"
 if [ "$(psql_admin -v db="$ERP_CP_DATABASE" <<< "select count(*) from pg_database where datname = :'db'")" = 0 ]; then # variables only work on standard input
   psql_admin -c "create database \"$ERP_CP_DATABASE\" owner erp_cp_owner encoding 'UTF8' template template0"
@@ -179,7 +188,6 @@ fi
 export ERP_CONTROL_PLANE="Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_owner;Password=$ERP_CP_OWNER_PASSWORD"
 mkdir -p "$(dirname "$ERP_SECRETS_FILE")" "$ERP_STATE"
 chmod 700 "$ERP_STATE"
-[ -z "$INSTANCE" ] || chmod 700 "$(dirname "$ERP_SECRETS_FILE")"
 
 step "4. maintenance of each customer's licence against this release (FR-KRN-ENT-09; nothing replaced yet)"
 "${M[@]}" release maintenance-check \
@@ -216,7 +224,8 @@ if [ -n "${ERP_SMTP_USERNAME:-}" ] && [ -n "${ERP_SMTP_PASSWORD:-}" ]; then ERP_
 step "8. host settings"
 umask 077
 SETTINGS="$ERP_STATE"
-[ "$CONTROL_PLANE_ONLY" = no ] || SETTINGS="$ERP_STATE/release-$(cat "$HERE/VERSION")"
+[ -z "$INSTANCE" ] || SETTINGS="$OWN/settings"
+[ "$CONTROL_PLANE_ONLY" = no ] || SETTINGS="${SETTINGS/%\/settings/}/release-$(cat "$HERE/VERSION")"
 mkdir -p "$SETTINGS"
 FILES_ROOT="${ERP_FILES_ROOT:-$ERP_STATE/files}"
 mkdir -p "$FILES_ROOT" "$ERP_STATE/backups" "$ERP_STATE/logs"
@@ -288,20 +297,18 @@ umask 022
 if [ "$(id -u)" = 0 ]; then
   id "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$ERP_STATE" --shell /usr/sbin/nologin "$SERVICE_USER"
   chown -R "$SERVICE_USER:" "$ERP_STATE" "$(dirname "$ERP_SECRETS_FILE")" "$FILES_ROOT"
-  # The control-plane owner's login is for the operator (root), not for the hosts; an installation without a name keeps the owner it had.
-  if [ -n "$INSTANCE" ]; then chmod 700 "$FILES_ROOT"; chown root: "$SETTINGS/migrator.env"; fi
 else
   SERVICE_USER="$(id -un)" # not root: the hosts run as the user who installs
 fi
-echo "   written: $SETTINGS/api.env, worker.env, migrator.env (mode 600, owner $SERVICE_USER; they hold secrets)"
+echo "   written: $SETTINGS/api.env, worker.env, migrator.env (mode 600, owner $([ -n "$INSTANCE" ] && echo root || echo "$SERVICE_USER"); they hold secrets)"
 if [ -n "$INSTANCE" ]; then
   # The units are also how the other installations know this one (instances.sh), so they are always put in place, except while customers wait for a fleet run.
   UNITS="$INSTANCE_UNITS"; [ "$CONTROL_PLANE_ONLY" = no ] || UNITS="$SETTINGS"
   for unit in erp-api erp-worker; do
-    sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" -e "s|^\(Description=.*\)|\1 ($INSTANCE)\nX-EntitlementKey=$(instance_key_print)|" \
+    sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" -e "s|^\(Description=.*\)|\1 ($INSTANCE)\nX-State=$ERP_STATE\nX-EntitlementKey=$(instance_key_print)|" \
       "$HERE/deploy/systemd/$unit.service" > "$UNITS/$unit-$INSTANCE.service"
     mkdir -p "$UNITS/$unit-$INSTANCE.service.d"
-    sed -e "s|@INSTANCE@|$INSTANCE|g" -e "s|@EXTRA@|$(cd "$(dirname "$ENV_FILE")" && pwd)/hosts-extra.env|g" -e "s|@WRITES@|$ERP_STATE $(dirname "$ERP_SECRETS_FILE") $FILES_ROOT|g" \
+    sed -e "s|@INSTANCE@|$INSTANCE|g" -e "s|@EXTRA@|$OWN/hosts-extra.env|g" -e "s|@WRITES@|$ERP_STATE $(dirname "$ERP_SECRETS_FILE") $FILES_ROOT|g" \
       "$HERE/deploy/systemd/instance.conf" > "$UNITS/$unit-$INSTANCE.service.d/10-instance.conf"
   done
   systemctl daemon-reload

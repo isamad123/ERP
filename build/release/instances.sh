@@ -23,10 +23,10 @@ instance_unit_value() { sed -n "s|^$2=||p" "$(instance_unit "$1")" | head -1; } 
 instance_settings() { dirname "$(instance_unit_value "$1" EnvironmentFile)"; }     # the folder of api.env, worker.env and migrator.env in use
 instance_release() { dirname "$(instance_unit_value "$1" WorkingDirectory)"; }
 
-# One value of an installation's api.env, read as a shell reads it, in a process of its own.
-instance_value() { (set +u; . "$(instance_settings "$1")/api.env" 2>/dev/null; printf '%s' "${!2:-}"); }
+# One value of an installation's api.env. The line is only read, never run: root must not run what a service user could have written (R-3219).
+instance_value() { sed -n "s/^$2='\(.*\)'\$/\1/p" "$(instance_settings "$1")/api.env" 2>/dev/null | head -1; }
 instance_cp_field() { instance_value "$1" ConnectionStrings__ControlPlane | tr ';' '\n' | sed -n "s/^$2=//p"; }
-instance_state() { local s; s="$(instance_settings "$1")"; case "$s" in */release-*) dirname "$s" ;; *) echo "$s" ;; esac; }
+instance_state() { local s; s="$(instance_unit_value "$1" X-State)"; [ -n "$s" ] || { s="$(instance_settings "$1")"; case "$s" in */release-*) s="$(dirname "$s")" ;; esac; }; echo "$s"; }
 
 # The names one machine can have for itself are one name; ports of http addresses.
 instance_host() { case "$1" in localhost|127.*|::1|'[::1]') echo 127.0.0.1 ;; *) echo "$1" ;; esac; }
@@ -63,11 +63,20 @@ instance_collisions() {
 # The fingerprint of the entitlement key; kept in the unit (systemd ignores names that start with X-), because the settings of a running installation do not hold the key.
 instance_key_print() { openssl pkey -pubin -in "$ERP_ENTITLEMENT_PUBLIC_KEY" -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1; }
 
+# instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, but able to write only into these folders (and in its share of the
+# machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine, the other installation's too
+# (R-3219). Its settings (every ERP_ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
+instance_sandbox() {
+  local name="$1" writes="$2" v; shift 2
+  { for v in "${!ERP_@}" Deployment__Mode; do [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}"; done; } \
+    | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p "ReadWritePaths=-${writes// / -}" -p "WorkingDirectory=$PWD" -p NoNewPrivileges=true \
+      -E DOTNET_CLI_TELEMETRY_OPTOUT=1 -E "HOME=${HOME:-/root}" -E "PATH=$PATH" /bin/bash -c '. /dev/stdin; exec "$@" < /dev/null' sandbox "$@"
+}
+
 # instances_firewall: no system user of one installation can open the database or the API port of another one on this machine (the passwords already stop it at the database; the API believes
 # callers from this machine about the address of the caller, which only the proxy may tell it). Written again at every install, loaded at every start of the machine.
 instances_firewall() {
   local a b users ports file=/etc/erp/instances.nft unit="$INSTANCE_UNITS/erp-instances-firewall.service"
-  command -v nft > /dev/null || { echo "   warning: nftables is missing: the installations can reach each other's ports (their passwords still differ)"; return 0; }
   { echo "# Written by install.sh (CR-229, R-3210). Between the installations of this machine; the firewall to the outside is another one (ufw)."
     echo "table inet erp_instances"; echo "delete table inet erp_instances"
     echo "table inet erp_instances {"; echo "  chain out {"; echo "    type filter hook output priority 0; policy accept;"

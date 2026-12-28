@@ -36,6 +36,7 @@ if ! cluster; then
 fi
 
 step "folders and system user"
+cd /
 id "$DBUSER" > /dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$HOME_DIR/db" --shell /usr/sbin/nologin "$DBUSER"
 install -d -m 755 /etc/erp; install -d -m 700 "$CONF"; install -d -m 755 "$HOME_DIR"
 if [ "$VOLUME" != 0 ] && ! mountpoint -q "$HOME_DIR"; then
@@ -96,7 +97,7 @@ if [ ! -e "$conf/conf.d/erp.conf" ]; then
 fi
 chmod 700 "$HOME_DIR/db"
 systemctl enable -q "$UNIT"; systemctl start "$UNIT" # by its unit alone (start-conf manual), so that "systemctl disable" really switches it off
-admin() { psql -h "$SOCKET" -p "$PGP" -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
+admin() { runuser -u "$DBUSER" -- psql -h "$SOCKET" -p "$PGP" -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 for _ in $(seq 1 30); do admin -c "select 1" > /dev/null 2>&1 && break; sleep 1; done
 admin -c "select 1" > /dev/null || fail "the database server did not start: journalctl -u $UNIT and /var/log/postgresql/postgresql-16-$I.log"
 # Ubuntu's start program asks the server whether it is up under the name of the system user; the role can sign in and nothing else.

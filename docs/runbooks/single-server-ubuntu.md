@@ -88,7 +88,7 @@ sudo deploy/server/instance.sh --instance test --size test       --pg-port 5433 
 | | prod | test |
 | --- | --- | --- |
 | Everything of it | `/srv/erp-prod` | `/srv/erp-test`, a disk of its own of 40 GB |
-| Settings and keys (root only) | `/etc/erp/prod` | `/etc/erp/test` |
+| Settings and keys (root only); what the hosts are given: `settings/` in it | `/etc/erp/prod` | `/etc/erp/test` |
 | Programs | `/opt/erp/prod/erp-<version>` | `/opt/erp/test/erp-<version>` |
 | System users: hosts, database | `erp-prod`, `erp-prod-db` | `erp-test`, `erp-test-db` |
 | Services | `erp-api-prod`, `erp-worker-prod`, `postgresql@16-prod` | `erp-api-test`, `erp-worker-test`, `postgresql@16-test` |
@@ -153,7 +153,7 @@ the owner and does not open it.
 sudo deploy/server/migrator.sh prod platform admin-link --email <owner's e-mail> --host console.example.com
 ```
 Then a second administrator for each (go-live list, G9) and a person with the role `provisioning`, who makes the customers (`platform-console.md`). **`migrator.sh <name> …` is the way to every operator command of the other runbooks:** it
-loads the right settings and leaves the secret store in the right hands.
+loads the right settings, leaves the secret store in the right hands and can write only there and into the folder it is called from (`cd /root` first when a command makes a file).
 
 ## 8. Backups to another place
 In `/etc/erp/prod/backup.env` and `/etc/erp/test/backup.env` fill in `RESTIC_REPOSITORY`, a different one for each (`s3:https://<provider>/<bucket>/prod` or `sftp:user@host:/prod`), and the storage's login. The password is there
@@ -222,7 +222,7 @@ Off, it needs no memory and no processor, only its 40 GB. Do that on payroll day
 
 ## 14. The machine is gone
 Order a new one and point the names to it. Steps 1 to 3 as above (with the release that was in use: the backup names it), then, for each installation:
-1. Put its folder back from the vault: `/etc/erp/<name>` with `erp.env`, `backup.env`, `ent-public.pem`, owner root, mode 600.
+1. Put its folder back from the vault: `/etc/erp/<name>` with `erp.env`, `backup.env`, `ent-public.pem`: `sudo tar -C /etc/erp -xz < erp-settings.tar.gz`; the folder belongs to root with the rights 700.
 2. `instance.sh` as in step 4, with the same ports. It keeps the settings that came back.
 3. `sudo deploy/server/restore.sh --instance <name> --rebuild yes`, then `install.sh` as in step 6, then steps 7 to 9. People sign in with their passwords and authenticators of before.
 
