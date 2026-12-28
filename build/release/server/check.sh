@@ -24,6 +24,7 @@ rule() { local what="$1"; shift; if "$@"; then good "$what"; else bad "$what"; f
 disk() { local used; used="$(df --output=pcent "$1" | tail -1 | tr -dc 0-9)"; rule "disk $1: $used% used, $(df -h --output=avail "$1" | tail -1 | tr -d ' ') free" [ "$used" -lt "$2" ]; }
 valid() { openssl x509 -checkend 1209600 -noout -in "$1" > /dev/null; } # two weeks
 days() { if [ -f "$1" ]; then echo $(( ($(date +%s) - $(cat "$1")) / 86400 )); else echo 9999; fi; }
+age() { if [ -f "$1" ]; then echo "$(days "$1") day(s) ago"; else echo "never"; fi; }
 
 disk / 80
 rule "memory: $(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo) MB available" [ "$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)" -gt 600 ]
@@ -39,8 +40,8 @@ for I in $(instance_list); do
   url="$(instance_value "$I" ASPNETCORE_URLS)"; rule "$I answers" curl -fsS -m 10 -o /dev/null "${url%%;*}/health"
   ! mountpoint -q "/srv/erp-$I" || disk "/srv/erp-$I" 85
   events="/sys/fs/cgroup/erp_$I.slice/memory.events"; [ ! -f "$events" ] || rule "$I: nothing was stopped for lack of memory since its start" [ "$(awk '$1 == "oom_kill" {print $2}' "$events")" = 0 ]
-  rule "$I: the last backup is $(days "/var/lib/erp-backup/$I.last") day(s) old" [ "$(days "/var/lib/erp-backup/$I.last")" -le 1 ]
-  rule "$I: the last trial restore is $(days "/var/lib/erp-backup/$I.trial") day(s) old" [ "$(days "/var/lib/erp-backup/$I.trial")" -le 40 ]
+  rule "$I: the last backup: $(age "/var/lib/erp-backup/$I.last")" [ "$(days "/var/lib/erp-backup/$I.last")" -le 1 ]
+  rule "$I: the last trial restore: $(age "/var/lib/erp-backup/$I.trial")" [ "$(days "/var/lib/erp-backup/$I.trial")" -le 40 ]
   for cert in $(sed -n 's/^ *ssl_certificate \(.*\);/\1/p' "/etc/nginx/sites-available/erp-$I.conf" 2>/dev/null); do
     rule "$I: the certificate $(basename "$(dirname "$cert")") is valid until $(openssl x509 -enddate -noout -in "$cert" | cut -d= -f2)" valid "$cert"
   done
