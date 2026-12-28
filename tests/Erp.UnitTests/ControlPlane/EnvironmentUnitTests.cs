@@ -41,6 +41,41 @@ public sealed class EnvironmentUnitTests
         Assert.EndsWith("@" + MaskingValues.EmailDomain, one.Email("a.siddiqui@corp.example"), StringComparison.Ordinal);
     }
 
+    /// <summary>G31 (R-3502): which columns an entry of a profile's list of nobody's data names.</summary>
+    [Theory]
+    [Trait("Requirement", "FR-KRN-TEN-05")]
+    [InlineData("ref.banks.name_i18n", "ref.banks", "name_i18n", true)]
+    [InlineData("ref.banks.name_i18n", "ref.banks", "name", false)]
+    [InlineData("ref.banks.name_i18n", "org.banks", "name_i18n", false)]
+    [InlineData("*.name_i18n", "org.org_units", "name_i18n", true)]
+    [InlineData("*.code", "hrm.employment_events", "reason_code", false)]
+    [InlineData("*.*_code", "hrm.employment_events", "reason_code", true)]
+    [InlineData("*.*_code", "hrm.grades", "code", false)]
+    public void FR_KRN_TEN_05_G31_an_entry_of_nobodys_data_names_a_column_or_a_kind_of_column(string entry, string table, string column, bool named) =>
+        Assert.Equal(named, NobodyColumns.Names(entry, table, column));
+
+    [Theory]
+    [Trait("Requirement", "FR-KRN-TEN-05")]
+    [InlineData("""{"things": ["ref.banks.code"], "businesses": []}""", "say why")]
+    [InlineData("""{"reason": "names of things", "things": ["banks"]}""", "is not schema.table.column")]
+    [InlineData("""{"reason": "names of things", "things": ["*"]}""", "is not schema.table.column")]
+    [InlineData("""{"reason": "names of things", "things": ["*.*"]}""", "is not schema.table.column")]
+    [InlineData("""{"reason": "names of things", "things": ["ref.banks.code"], "businesses": ["ref.banks.code"]}""", "is in both lists")]
+    [InlineData("""{"reason": "names of things", "businesses": ["*.name_i18n"]}""", "is named one by one")]
+    public void FR_KRN_TEN_05_G31_a_profile_with_a_broken_list_of_nobodys_data_is_refused(string nobody, string problem)
+    {
+        var refused = Assert.Throws<FormatException>(() => MaskingProfile.Parse($$$"""{"module": "kernel", "version": 9, "nobody": {{{nobody}}}, "tables": {}}"""));
+        Assert.Contains(problem, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-KRN-TEN-05")]
+    public void FR_KRN_TEN_05_G31_a_name_whose_words_are_not_searched_together_says_why()
+    {
+        var refused = Assert.Throws<FormatException>(() => MaskingProfile.Parse("""{"module": "kernel", "version": 9, "tables": {"iam.users": {"columns": {"display_name": {"strategy": "name", "pairs": false}}}}}"""));
+        Assert.Contains("says why it is off", refused.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [Trait("Requirement", "FR-KRN-TEN-05")]
     [InlineData("35202-1234567-1")]

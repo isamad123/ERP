@@ -111,8 +111,11 @@ public sealed class EnvironmentRepeatTests(TenancyFixture fx)
         var hr = await h.UserAsync(Ct, null, "hr_admin");
         var company = await h.DefaultCompanyAsync(Ct);
         _ = await EnvironmentTests.SeedPersonAsync(h, hr);
+        _ = await h.RowAsync("org.org_units", company, null, Ct);
+        _ = await h.RowAsync("hrm.courses", company, new Dictionary<string, object?> { ["url"] = "https://learn.example.test/fire-safety" }, Ct);
         await using var owner = await h.OwnerAsync(ct: Ct);
         await TenancyFixture.ExecAsync(owner, "update org.companies set legal_name = 'Habib Rahmanpour and Sons (Private) Limited' where id = $1", Ct, company);
+        await TenancyFixture.ExecAsync(owner, "update ref.holidays set name_i18n = jsonb_build_object('en', 'Iqbal Day') where id = (select id from ref.holidays order by id limit 1)", Ct);
         await TenancyFixture.ExecAsync(owner, "update iam.users set display_name = 'Payroll Manager' where id = $1", Ct, hr); // an account called after a function
         var words = new List<string>();
         await using (var command = new NpgsqlCommand("""
@@ -148,18 +151,18 @@ public sealed class EnvironmentRepeatTests(TenancyFixture fx)
         var bank = await h.ScalarAsync<Guid>("select id from ref.banks order by code limit 1", Ct);
         var bankName = await h.ScalarAsync<string>("select name_i18n::text from ref.banks where id = $1", Ct, bank);
         await TenancyFixture.ExecAsync(owner, "update org.org_units set name_i18n = name_i18n || jsonb_build_object('en', 'Office of Iqbal, Rahmanpour') where id = (select id from org.org_units order by id limit 1)", Ct);
-        await TenancyFixture.ExecAsync(owner, "update org.locations set operating_hours = '{\"note\": \"ask Iqbal\"}' where id = (select id from org.locations order by id limit 1)", Ct);
+        await TenancyFixture.ExecAsync(owner, "update hrm.courses set url = 'https://learn.example.test/iqbal/fire-safety'", Ct);
         await TenancyFixture.ExecAsync(owner, "update ref.banks set name_i18n = jsonb_build_object('en', 'Bank ' || $2::text) where id = $1", Ct, bank, phone!);
         var refused = await Assert.ThrowsAsync<MaskingRefusedException>(() => service.CreateAsync(fx.Admin, Sandbox(h.Code), null, Ct));
         Assert.True(refused.Found);
-        Assert.Equal(["org.locations.operating_hours", "org.org_units.name_i18n", "ref.banks.name_i18n"], refused.Places.Order(StringComparer.Ordinal));
+        Assert.Equal(["hrm.courses.url", "org.org_units.name_i18n", "ref.banks.name_i18n"], refused.Places.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("iqbal", refused.Message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(phone!, refused.Message, StringComparison.Ordinal);
         Assert.False(await DatabaseExistsAsync(copy.DatabaseName)); // nothing unmasked is left
 
         // A37 with it: after the failure and the correction the copy is made.
         await TenancyFixture.ExecAsync(owner, "update org.org_units set name_i18n = name_i18n || jsonb_build_object('en', 'Office of Iqbal') where name_i18n ->> 'en' like 'Office of Iqbal%'", Ct);
-        await TenancyFixture.ExecAsync(owner, "update org.locations set operating_hours = '{}' where operating_hours::text like '%Iqbal%'", Ct);
+        await TenancyFixture.ExecAsync(owner, "update hrm.courses set url = 'https://learn.example.test/fire-safety'", Ct);
         await TenancyFixture.ExecAsync(owner, "update ref.banks set name_i18n = $2::jsonb where id = $1", Ct, bank, bankName!);
         var made = await service.CreateAsync(fx.Admin, Sandbox(h.Code), null, Ct);
         await service.RetireAsync(fx.Admin, made.Code, "test over", Ct);
