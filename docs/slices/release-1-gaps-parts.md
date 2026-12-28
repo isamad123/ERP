@@ -25,6 +25,7 @@ Class B parts (rights, pay, bank accounts, salary in letters, licences) need a f
 | **G15** | Recruitment | C | medium | B51, B49, B48, B50 | Nothing. The texts of the option lists must become editable; this serves job adverts and offers. |
 | **G16** | Set-up, planning and saved reports | C | medium | B83, B84, B64, B13, B14 | G2 for the pickers. |
 | **G17** | The vendor's console and the second sign-in step | B | medium | B86, B85, B87, B1 | The size allowance of the console is used up: the product owner decides first (R-1820). |
+| **G18** | Phone and e-mail, private and work, each with its own setting per role | B | medium | asked for by the product owner on 2026-12-28, not in the list | After G1 (the same file of roles). Its Build section is written: `docs/slices/G18-contact-visibility.md`. |
 
 **Order proposed:** G1, G2, G6 and the one repair A15 of G11 first, they hold 12 of the 15 A lines; then G3, G8 and G9 with the other A lines; G4, G5 and G7 after the parts they depend on; the rest in any order. The leave chapter (`claude/leave-repairs`) runs beside them: its first fault (HR cannot start the year-end preview) is a missing right as in G1, so the two sessions agree who adds it.
 
