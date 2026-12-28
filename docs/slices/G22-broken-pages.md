@@ -1,7 +1,7 @@
 # G22 Pages that break or lock people out (CR-242, Release 1)
-Status: **APPROVED** (standing ruling CR-083; part G22 of `docs/slices/release-1-gaps-parts.md`, lines A18, A22, A23). Register numbers R-3440 to R-3449.
+Status: **APPROVED** (standing ruling CR-083; part G22 of `docs/slices/release-1-gaps-parts.md`, lines A18, A22, A23 and, added by the coordinator on 2026-12-28, A28). Register numbers R-3440 to R-3449.
 Release: 1.        Class: **B** (one line is about who may use a phone). A fresh review before the merge.        Model: **Opus, high effort**.
-Requirements: FR-HRM-ATT-07, FR-KRN-SYN-01, FR-KRN-SYN-12, FR-HRM-MOB-25, FR-HRM-MOB-28, FR-HRM-SSP-01, FR-HRM-SSP-09, FR-HRM-MOB-40.
+Requirements: FR-HRM-ATT-07, FR-KRN-SYN-01, FR-KRN-SYN-12, FR-HRM-MOB-25, FR-HRM-MOB-28, FR-HRM-SSP-01, FR-HRM-SSP-09, FR-HRM-MOB-40, FR-HRM-ONB-01, FR-HRM-ONB-04.
 Builds on: S1.28a and S1.28b (rosters), S1.61a (phones), S1.27a (punches), S1.30a (corrections), S1.64b (punches from the phone).
 
 ## Goal (plain language)
@@ -12,8 +12,10 @@ All three had passed their tests, because the tests used answers made up for the
 1. **A18.** The page prints `detail` of a finding as text; the server sends an object (`otherRosterId`; `restMinutes` and `minimumMinutes`).
 2. **A22.** `DeviceService` looks a phone's waiting request up in a list of ids that has no "none": a phone without a request gets the empty id, and the page takes any id for a waiting request.
 3. **A23.** The page asks for the text `att.source.<source>`; `mobile` and `regularization` have none, and a missing text breaks the whole page.
+4. **A28.** HR asks for all tasks of somebody's checklist with `mine=false`; the web client leaves out every value that is false, and without it the server answers the caller's own tasks only.
 
 ## Build
+0. **Checklist tasks (A28)**: the client sends the false. The other clients that leave a false out are looked through against the server's defaults.
 1. **Roster checks in words**: "10 hours of rest, the policy asks for 11 hours"; "also in the roster Week 10", with a link when the person may read that roster, "also in another roster" when not. No change of the server.
 2. **Phones**: the server says "none" (`null`) where no request waits. The rule who may approve a phone stays as it is: nobody approves their own, and a second administrator where the customer asks for one.
 3. **Texts** of the two sources, English and Urdu.
@@ -29,4 +31,5 @@ All three had passed their tests, because the tests used answers made up for the
 - A roster with a short rest and one with a second shift open, say what was found, and can be corrected.
 - A waiting phone and a blocked one offer "Trust"; a phone whose request waits does not and says so.
 - "My attendance" opens after a punch from the phone and after an approved correction.
-- The three web tests fail on the code of before.
+- HR sees every task of somebody else's checklist and can set each open one aside.
+- The web tests of A18, A23 and A28 and the server test of A22 fail on the code of before.
