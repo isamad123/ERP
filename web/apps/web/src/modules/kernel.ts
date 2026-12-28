@@ -72,6 +72,8 @@ const SupportAccessScreen = lazy(() => import('./admin/support-access'));
 const SodScreen = lazy(() => import('./admin/sod'));
 const NumberingScreen = lazy(() => import('./admin/numbering'));
 const RoutesScreen = lazy(() => import('./admin/routes'));
+// S1.99 (FR-ADM-USR-03): the administrators' overview of all requests.
+const ApprovalRequestsScreen = lazy(() => import('./admin/approvals-monitor'));
 // S1.15d: notification texts and rules, document templates.
 const NotifyScreen = lazy(() => import('./admin/notify'));
 const DocumentTemplatesScreen = lazy(() => import('./admin/doctemplates'));
@@ -141,6 +143,7 @@ export const kernelComponents: ScreenComponents = {
   // S1.15c (ruling Q1): "Numbering" and "Approval routes" after "Custom fields".
   numbering: NumberingScreen,
   'approval-routes': RoutesScreen,
+  'approval-requests': ApprovalRequestsScreen,
   // S1.16a (ruling Q1): "Imports" in the Administration group; the template designer is a route of it for people who may design templates.
   imports: ImportsScreen,
   packs: PacksScreen,

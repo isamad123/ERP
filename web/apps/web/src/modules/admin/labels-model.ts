@@ -2,7 +2,7 @@
 // may rename, English and Urdu side by side, with where it appears. Two sources: the engine's table, field and option labels
 // (generated English, hand-kept Urdu) and the web's own texts that have no placeholders (menu names, titles, field labels). A text
 // with placeholders keeps the product's wording (an override can never break a message), so it is not offered here.
-import { LABELS } from '@erp/engine';
+import { LABELS, labelText } from '@erp/engine';
 import en from '@erp/i18n/messages/en.json';
 import ur from '@erp/i18n/messages/ur.json';
 import configEn from '@erp/i18n/messages/config.en.json';
@@ -36,6 +36,9 @@ export function tableOfKey(key: string): { table: string; column: string | null 
   return { table, column: rest ?? null };
 }
 
+/** The Urdu an Urdu page shows today, also for a column every table has; empty when it shows the English. */
+const urduOf = (key: string, english: string) => { const shown = labelText(key, 'ur', {}); return shown === english ? '' : shown; };
+
 const plain = (text: string | undefined): text is string => typeof text === 'string' && text.length > 0 && !/[{}<>]/.test(text);
 
 /** Every renameable label, once, sorted by key. Built on first use (about three thousand entries). */
@@ -47,7 +50,7 @@ export function catalogue(): CatalogueEntry[] {
     const where = tableOfKey(key);
     if (where?.column && SYSTEM_COLUMNS.has(where.column)) continue;
     if (!plain(text)) continue;
-    entries.set(key, { key, en: text, ur: LABELS.ur[key] ?? '', kind: 'engine', table: where?.table ?? null });
+    entries.set(key, { key, en: text, ur: urduOf(key, text), kind: 'engine', table: where?.table ?? null });
   }
   const messages: [Record<string, string>, Record<string, string>][] = [[en, ur], [menuEn, menuUr], [configEn, configUr]];
   for (const [english, urdu] of messages) {

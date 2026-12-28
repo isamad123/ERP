@@ -1559,6 +1559,7 @@
     },
     {
       "code": "hrm.location_exception",
+      "own_cancel_notice": true,
       "entitlement_key": "hrm.core",
       "name": {"en": "Attendance location exception", "ur": "حاضری کی جگہ کی استثنا"},
       "fields": [
@@ -1587,6 +1588,7 @@
     },
     {
       "code": "hrm.task_review",
+      "own_cancel_notice": true,
       "entitlement_key": "hrm.tasks",
       "name": {"en": "Task review", "ur": "کام کا جائزہ"},
       "fields": [

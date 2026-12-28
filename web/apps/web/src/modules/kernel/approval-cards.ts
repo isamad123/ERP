@@ -9,7 +9,7 @@ export interface ApprovalCardProps {
   documentId: string;
   companyId: string;
   instanceId: string;
-  requesterUserId: string;
+  requesterUserId: string | null;
 }
 
 export type ApprovalCard = LazyExoticComponent<ComponentType<ApprovalCardProps>>;

@@ -120,23 +120,6 @@ POST /api/platform/customers/{code}/smoke-test
 GET /api/public/id-cards/{reference}
 POST /api/wf/versions/{id:guid}/simulate
 
-[S1.99] The page is being built by S1.99 (CR-225, Release 1, R-2643). The group goes when that slice is in main.
-POST /api/doc/attachments/{id:guid}/restore
-GET /api/doc/attachments/{id:guid}/versions
-GET /api/hrm/assets/employments/{id:guid}
-GET /api/hrm/assets/entitlements
-PUT /api/hrm/assets/entitlements
-POST /api/hrm/employments/{id:guid}/attendance-days/process
-POST /api/hrm/letter-types
-POST /api/hrm/letters/from-event/{eventId:guid}
-GET /api/hrm/recruitment/interviews/{id:guid}/calendar
-GET /api/iam/me/devices
-POST /api/iam/me/devices/{id:guid}/revoke
-POST /api/itg/scheduled-reports/
-PUT /api/itg/scheduled-reports/{id:guid}
-GET /api/wf/instances
-POST /api/wf/instances/{id:guid}/cancel
-
 [no-provider] The address search of an attendance site: it asks a service outside, and no such service ships with the product (R-802), so there is nothing a page could show yet.
 GET /api/hrm/attendance/sites/address-search
 
@@ -178,7 +161,6 @@ PUT /api/itg/connectors/{id:guid}
 GET /api/itg/exports/{id:guid}
 GET /api/itg/file-exchanges/{id:guid}
 GET /api/itg/portable-exports/{id:guid}
-GET /api/itg/scheduled-reports/{id:guid}
 GET /api/jobs/health
 GET /api/platform/requests/{id:guid}
 

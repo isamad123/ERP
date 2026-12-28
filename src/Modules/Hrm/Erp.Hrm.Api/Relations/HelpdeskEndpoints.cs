@@ -86,8 +86,8 @@ public static class HelpdeskEndpoints
         // The knowledge base
         Tag(app.MapGet(Base + "/kb", async ([FromQuery] Guid? companyId, [FromQuery] string? search, [FromQuery] bool? manage, IKnowledgeBaseService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ListAsync(companyId, search, manage == true, ct).ConfigureAwait(false))), "catalog", Kb, HelpdeskPermissions.KbRead);
-        Tag(app.MapGet(Base + "/kb/by-code/{code}", async (string code, [FromQuery] string? language, IKnowledgeBaseService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(code, language, ct).ConfigureAwait(false))), "record_action", Kb, HelpdeskPermissions.KbRead);
+        Tag(app.MapGet(Base + "/kb/by-code/{code}", async (string code, [FromQuery] string? language, [FromQuery] Guid? companyId, IKnowledgeBaseService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.GetAsync(code, language, companyId, ct).ConfigureAwait(false))), "record_action", Kb, HelpdeskPermissions.KbRead);
         Tag(app.MapPost(Base + "/kb/by-code/{code}/vote", async (string code, HelpdeskVote body, IKnowledgeBaseService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.VoteAsync(code, body.Helpful, ct).ConfigureAwait(false))), "record_action", Kb, HelpdeskPermissions.KbRead);
         Tag(app.MapPost(Base + "/kb", async (ArticleWrite body, IKnowledgeBaseService s, CancellationToken ct) =>

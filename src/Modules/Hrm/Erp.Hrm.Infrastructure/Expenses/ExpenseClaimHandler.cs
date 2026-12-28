@@ -56,9 +56,9 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
         var claim = (await db.Set<ExpenseClaim>().FromSqlInterpolated($"select * from hrm.expense_claims where id = {id} for update").ToListAsync(cancellationToken).ConfigureAwait(false))
                 .SingleOrDefault(x => x.CompanyId == outcome.CompanyId)
             ?? throw new WorkflowException("errors.hrm.expense.not_found");
-        if (claim.Status != "submitted")
+        if (!ReturnedRequests.GoesOn(outcome, claim.Status == "submitted", claim.Status == "draft" && claim.WorkflowInstanceId == outcome.InstanceId, "errors.hrm.expense.not_waiting"))
         {
-            throw new WorkflowException("errors.hrm.expense.not_waiting");
+            return;
         }
 
         var now = clock.UtcNow;

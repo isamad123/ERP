@@ -9,7 +9,7 @@ export type LetterStatus = 'draft' | 'pending_approval' | 'approved' | 'issued' 
 export interface LetterEntry {
   id: string; employmentId: string; employeeNo: string | null; employeeName: string | null; letterType: string; typeLabel: Record<string, string>; letterNo: string | null; status: LetterStatus;
   language: string | null; containsSalary: boolean; needsApproval: boolean; issuedAt: string | null; emailedAt: string | null; acknowledgedAt: string | null; cancelledAt: string | null; cancelReason: string | null;
-  replacesLetterId: string | null; workflowInstanceId: string | null; sourceType: string | null; createdAt: string; rowVersion: number;
+  replacesLetterId: string | null; workflowInstanceId: string | null; sourceType: string | null; sourceId?: string | null; createdAt: string; rowVersion: number;
 }
 export interface LetterPage { items: LetterEntry[]; total: number }
 export interface LetterFilter { employmentId?: string; status?: string; letterType?: string; mine?: boolean; toAcknowledge?: boolean; pageSize?: number }
@@ -26,12 +26,15 @@ const query = (values: Record<string, string | number | boolean | undefined>) =>
 export const lettersApi = {
   list: (filter: LetterFilter, signal?: AbortSignal) => requestJson<LetterPage>('GET', '/api/hrm/letters' + query({ ...filter, pageSize: filter.pageSize ?? 200 }), { signal }),
   draft: (body: { employmentId: string; letterType: string; language?: string }) => requestJson<LetterEntry>('POST', '/api/hrm/letters', { body }),
+  /** The letter the event proposes (the first active type that names the event's kind). */
+  fromEvent: (eventId: string, language: string) => requestJson<LetterEntry>('POST', `/api/hrm/letters/from-event/${encodeURIComponent(eventId)}`, { body: { language } }),
   submit: (id: string, rowVersion: number) => requestJson<LetterEntry>('POST', `/api/hrm/letters/${id}/submit`, { body: { rowVersion } }),
   issue: (id: string, rowVersion: number) => requestJson<LetterEntry>('POST', `/api/hrm/letters/${id}/issue`, { body: { rowVersion } }),
   cancel: (id: string, body: { reason: string; reissue: boolean; rowVersion: number }) => requestJson<unknown>('POST', `/api/hrm/letters/${id}/cancel`, { body }),
   acknowledge: (id: string, rowVersion: number) => requestJson<LetterEntry>('POST', `/api/hrm/letters/${id}/acknowledge`, { body: { rowVersion } }),
   request: (body: { letterType: string; language?: string }) => requestJson<LetterEntry>('POST', '/api/hrm/letters/requests', { body }),
   types: async (signal?: AbortSignal): Promise<LetterTypeRow[]> => (await requestJson<{ items: LetterTypeRow[] }>('GET', '/api/hrm/letter-types', { signal })).items,
+  addType: (body: LetterTypeWrite) => requestJson<{ items: LetterTypeRow[] }>('POST', '/api/hrm/letter-types', { body }),
   changeType: (code: string, body: LetterTypeWrite) => requestJson<{ items: LetterTypeRow[] }>('PUT', `/api/hrm/letter-types/${encodeURIComponent(code)}`, { body }),
   /** The PDF preview of a draft, or the letter as it stands. */
   preview: async (id: string): Promise<Blob> => {

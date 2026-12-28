@@ -96,6 +96,7 @@ const AssetsScreen = lazy(() => import('./hrm/assets'));
 const MyAssetsScreen = lazy(() => import('./hrm/assets-mine'));
 const PrivacyScreen = lazy(() => import('./hrm/privacy'));
 const MyDataScreen = lazy(() => import('./hrm/privacy-mine'));
+const MyPhonesScreen = lazy(() => import('./admin/phones-mine')); // S1.99 (FR-KRN-SYN-01)
 const PrivacyApprovalCard = lazy(() => import('./hrm/privacy-approval-card'));
 registerApprovalCard('hrm.privacy_request', PrivacyApprovalCard);
 registerApprovalCard('hrm.erasure_approval', PrivacyApprovalCard);
@@ -443,6 +444,7 @@ export const hrmComponents: ScreenComponents = {
   'my-assets': MyAssetsScreen,
   privacy: PrivacyScreen,
   'my-data': MyDataScreen,
+  'my-phones': MyPhonesScreen,
   helpdesk: HelpdeskScreen,
   'helpdesk-queue': HelpdeskQueueScreen,
   'helpdesk-ticket': HelpdeskTicketScreen,

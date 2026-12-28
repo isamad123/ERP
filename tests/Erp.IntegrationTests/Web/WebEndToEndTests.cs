@@ -344,6 +344,11 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 await fx.SetClaimAsync(code, "features", new System.Text.Json.Nodes.JsonArray([.. features.Select(f => (System.Text.Json.Nodes.JsonNode?)f)]), Ct);
             }
 
+            if (body.Addons is { } addons)
+            {
+                await fx.SetClaimAsync(code, "addons", new System.Text.Json.Nodes.JsonArray([.. addons.Select(a => (System.Text.Json.Nodes.JsonNode?)a)]), Ct); // S1.99: the phone app's add-on
+            }
+
             if (body.CompaniesLimit is { } limit)
             {
                 await fx.SetClaimAsync(code, "limits,companies", limit, Ct);
@@ -1387,7 +1392,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
     private sealed record ClaimsBody(string Claims);
 
-    private sealed record LicenceBody(bool SetEnd, int? DaysAfterEnd, string[]? Features, int? CompaniesLimit, int? UsersLimit = null);
+    private sealed record LicenceBody(bool SetEnd, int? DaysAfterEnd, string[]? Features, int? CompaniesLimit, int? UsersLimit = null, string[]? Addons = null);
 
     private sealed record NotificationsBody(string Username, NotificationBody[] Items);
 

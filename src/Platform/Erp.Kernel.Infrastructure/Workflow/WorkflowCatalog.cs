@@ -36,7 +36,8 @@ public static class WorkflowManifest
             t.DefaultRoute.ValueKind == JsonValueKind.Undefined ? default : t.DefaultRoute.Clone(),
             t.SubjectEmploymentField,
             t.Confidential,
-            t.TellSubjects ?? true))];
+            t.TellSubjects ?? true,
+            t.OwnCancelNotice ?? false))];
     }
 
     /// <summary>The document types of the manifest folders (one <c>workflow.json</c> per module that has any).</summary>
@@ -94,6 +95,8 @@ public static class WorkflowManifest
         public bool Confidential { get; init; }
 
         public bool? TellSubjects { get; init; }
+
+        public bool? OwnCancelNotice { get; init; }
     }
 
     private sealed class FieldEntry

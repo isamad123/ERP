@@ -216,6 +216,18 @@ export const scenarios: Record<string, (w: World) => Promise<void>> = {
     }
   },
 
+  // FR-HRM-MOB-28, OFF-12 (S1.99): the session had ended before the phone was removed. The next request renews it, and the answer to that refresh is the order the app obeys and confirms.
+  async phone_whose_session_ended_before_its_removal_obeys_at_the_refresh(w) {
+    const api = await signedIn(w);
+    const refresh = w.tokens.current.refreshToken as string;
+    await w.ask('end_sessions', { login: w.login });
+    await w.ask('revoke_device', { login: w.login });
+    await assert.rejects(() => api.refresh(), (e: any) => e instanceof w.client.ApiError && e.status === 401 && e.code === 'errors.iam.device.wipe_required');
+    assert.equal(w.wiped, 1, 'the app was told to erase the customer data');
+    assert.equal(await w.newApi().confirmWipeAnswer(refresh), 'confirmed');
+    assert.equal(await w.newApi().confirmWipeAnswer(refresh), 'refused', 'a confirmation is accepted once');
+  },
+
   // FR-HRM-MOB-28, OFF-12 (items 10 and 11): a revoked phone erases everything, then confirms with the ended session's token; a revoked phone is refused.
   async revoked_phone_wipes_everything_then_confirms(w) {
     const erased: string[] = [];
@@ -300,4 +312,4 @@ Object.assign(scenarios, payScenarios);
 Object.assign(scenarios, taskScenarios);
 Object.assign(scenarios, trailScenarios); // S1.81e: the work-time trail (TrailContractTests)
 
-export const currentOnly = new Set([...Object.keys(trailScenarios), ...Object.keys(attendanceScenarios), ...Object.keys(leaveScenarios), ...Object.keys(workScenarios), ...Object.keys(profileScenarios), ...Object.keys(taskScenarios), ...Object.keys(payScenarios), ...Object.keys(engageScenarios), ...Object.keys(exitScenarios), ...Object.keys(workspaceScenarios), 'endpoint_lookup_gives_the_customer_host', 'step_up_then_sign_out_ends_the_session', 'device_approval_is_reported_until_trusted', 'revoked_phone_wipes_everything_then_confirms', 'outbox_and_offline_store_sync_against_a_real_host']);
+export const currentOnly = new Set([...Object.keys(trailScenarios), ...Object.keys(attendanceScenarios), ...Object.keys(leaveScenarios), ...Object.keys(workScenarios), ...Object.keys(profileScenarios), ...Object.keys(taskScenarios), ...Object.keys(payScenarios), ...Object.keys(engageScenarios), ...Object.keys(exitScenarios), ...Object.keys(workspaceScenarios), 'endpoint_lookup_gives_the_customer_host', 'step_up_then_sign_out_ends_the_session', 'device_approval_is_reported_until_trusted', 'revoked_phone_wipes_everything_then_confirms', 'phone_whose_session_ended_before_its_removal_obeys_at_the_refresh', 'outbox_and_offline_store_sync_against_a_real_host']);

@@ -121,5 +121,6 @@
   "req.proof.download": "{name} ڈاؤن لوڈ کریں",
   "req.proof.delete": "{name} حذف کریں",
   "req.proof.deleted": "فائل حذف کر دی گئی۔",
-  "req.proof.downloadError": "فائل ڈاؤن لوڈ نہیں ہو سکی۔"
+  "req.proof.downloadError": "فائل ڈاؤن لوڈ نہیں ہو سکی۔",
+  "req.proof.versions": "{name} کے ورژن"
 }

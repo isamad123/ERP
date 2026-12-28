@@ -52,6 +52,10 @@ describe('FR-KRN-ORG-08 labels: override, then Urdu, then English', () => {
     expect(labelText('fields.org.branches.code', 'ur', {}, labels)).toBe('کوڈ');
     expect(labelText('fields.org.branches.code', 'ur', { 'fields.org.branches.code': 'دفتر کوڈ' }, labels)).toBe('دفتر کوڈ');
     expect(labelText('fields.org.branches.code', 'en', { 'fields.org.branches.code': 'Office code' }, labels)).toBe('Office code');
+    const common = { en: { 'fields.x.y.created_at': 'Created at', 'fields.x.y.code': 'Code' }, ur: { 'columns.created_at': 'بننے کا وقت', 'columns.code': 'کوڈ', 'fields.x.y.code': 'اپنا کوڈ' } };
+    expect(labelText('fields.x.y.created_at', 'ur', {}, common)).toBe('بننے کا وقت'); // S1.99 R-3129: a column every list has
+    expect(labelText('fields.x.y.code', 'ur', {}, common)).toBe('اپنا کوڈ'); // the table's own label comes first
+    expect(labelText('fields.x.y.created_at', 'en', {}, common)).toBe('Created at');
     expect(labelText('fields.org.branches.missing', 'ur', {}, { en: { 'fields.org.branches.missing': 'Missing' }, ur: {} })).toBe('Missing');
     expect(labelText('fields.org.branches.code', 'pseudo', { 'fields.org.branches.code': 'Office code' }, labels)).toMatch(/^⟦Çóďé~+⟧$/);
   });

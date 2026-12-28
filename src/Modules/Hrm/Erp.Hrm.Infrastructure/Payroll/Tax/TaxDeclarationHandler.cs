@@ -29,9 +29,9 @@ internal sealed class TaxDeclarationHandler(IServiceProvider services, IClock cl
         await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
         var declaration = await db.Set<TaxDeclaration>().FirstOrDefaultAsync(d => d.Id == outcome.DocumentId && d.CompanyId == outcome.CompanyId, ct).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.data.not_found");
-        if (declaration.Status != TaxDeclarationRules.Submitted)
+        if (!ReturnedRequests.GoesOn(outcome, declaration.Status == TaxDeclarationRules.Submitted, false, TaxDeclarationRules.NotWaiting))
         {
-            throw new WorkflowException(TaxDeclarationRules.NotWaiting);
+            return;
         }
 
         var now = clock.UtcNow;

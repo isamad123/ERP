@@ -3,8 +3,11 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Application.Documents;
+using Erp.Kernel.Infrastructure.Jobs;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Tasks;
 
@@ -164,6 +167,52 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         var (second, secondHolder) = await r.ReviewTaskAsync(task);
         Assert.Equal(r.ManagerUser, secondHolder);
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{second}/approve", new { comment = "Good" }, Ct)).Status);
+        Assert.Equal("completed", await r.StatusAsync(task));
+    }
+
+    [Trait("Requirement", "FR-HRM-TFA-14")]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    [Fact]
+    public async Task FR_HRM_TFA_14_S199_a_cancelled_review_tells_the_person_to_hand_the_work_in_again_and_a_returned_one_that_was_cancelled_can_be_handed_in_anew()
+    {
+        var r = await TaskRig.CreateAsync(_h);
+        var type = await r.TypeAsync();
+        var task = await r.AssignedAsync(type, r.Employee);
+        await r.StartedAsync(r.EmployeeUser, task);
+        async Task<Guid> HandInAsync()
+        {
+            var sent = await r.ActAsync(r.EmployeeUser, task, "submit", new { summary = "Done" });
+            Assert.True(sent.Status == HttpStatusCode.OK, sent.Body);
+            return await _h.ScalarAsync<Guid>("select workflow_instance_id from hrm.tasks where id = $1", Ct, task);
+        }
+
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var first = await HandInAsync();
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"/api/wf/instances/{first}/cancel", new { reason = "The reviewer has left" }, Ct)).Status);
+        Assert.Equal("submitted", await r.StatusAsync(task));
+        await using (var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            var dispatcher = jobs.Provider().GetRequiredService<EventDispatcher>();
+            for (var pass = 0; pass < 60 && await CountAsync("select count(*) from wf.outbox_messages where aggregate_id = $1 and published_at is null", first) > 0; pass++)
+            {
+                await dispatcher.DispatchOnceAsync(_h.Code, Ct);
+            }
+        }
+
+        Assert.Equal($"hrm.task_review.cancelled /tasks/{task}", await _h.ScalarAsync<string>(
+            "select string_agg(event_code || ' ' || link, '|') from ntf.in_app_items where user_id = $1 and event_code like '%cancelled'", Ct, r.EmployeeUser));
+        Assert.Equal("workflow.request_cancelled", await _h.ScalarAsync<string>("select string_agg(event_code, '|') from ntf.in_app_items where user_id = $1 and event_code like '%cancelled'", Ct, r.ManagerUser));
+
+        // They hand it in again, as the message says; it is sent back, cancelled again, reworked and handed in: each time a review is there to decide it.
+        await HandInAsync();
+        var (review, _) = await r.ReviewTaskAsync(task);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{review}/return", new { comment = "Wrong meter" }, Ct)).Status);
+        var returned = await _h.ScalarAsync<Guid>("select id from wf.workflow_instances where document_id = $1 and status = 'returned'", Ct, task);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"/api/wf/instances/{returned}/cancel", new { reason = "Left open" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await r.ActAsync(r.EmployeeUser, task, "rework")).Status);
+        await HandInAsync();
+        var (last, _) = await r.ReviewTaskAsync(task);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.ManagerUser, $"/api/wf/tasks/{last}/approve", new { comment = "Good" }, Ct)).Status);
         Assert.Equal("completed", await r.StatusAsync(task));
     }
 
