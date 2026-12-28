@@ -63,8 +63,8 @@ instance_collisions() {
 # The fingerprint of the entitlement key; kept in the unit (systemd ignores names that start with X-), because the settings of a running installation do not hold the key.
 instance_key_print() { openssl pkey -pubin -in "$ERP_ENTITLEMENT_PUBLIC_KEY" -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1; }
 
-# instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, but able to write only into these folders (and in its share of the
-# machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine, the other installation's too
+# instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, but able to write only into these folders and /root (and in its share of
+# the machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine, the other installation's too
 # (R-3219). Its settings (every ERP_ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
 instance_sandbox() {
   local name="$1" writes="$2" v; shift 2

@@ -169,6 +169,8 @@ for i in prod test; do for kind in app console; do
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=$name" -addext "subjectAltName=DNS:$name" -keyout "$WORK/$i-$kind.key" -out "$WORK/$i-$kind.crt" 2>/dev/null
 done; done
 "$NEW/deploy/server/proxy.sh" --instance prod --customers prod.two.test --console-allow none > "$WORK/proxy"; grep -q "certbot certonly .*--cert-name erp-prod-console -d console-prod.two.test" "$WORK/proxy" && ok "without a certificate it says how to get one" || die "proxy without a certificate"
+"$NEW/deploy/server/proxy.sh" --instance prod --customers prod.two.test,second.two.test --console-allow none --app-cert "$WORK/prod-app.crt" --app-key "$WORK/prod-app.key" > "$WORK/proxy"
+grep -q "no certificate yet for second.two.test" "$WORK/proxy" && ok "a further customer's name asks for a wider certificate" || die "a name without a certificate went unnoticed"
 is "plain http is sent on to https" 301 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: prod.two.test' http://127.0.0.1/)"
 address="$(ip -4 route get 192.0.2.1 2>/dev/null | grep -o 'src [0-9.]*' | cut -d' ' -f2)"; address="${address:-$(hostname -I | tr ' ' '\n' | grep -m1 '\.')}"
 for i in prod test; do "$NEW/deploy/server/proxy.sh" --instance $i --customers $i.two.test --console-allow none --app-cert "$WORK/$i-app.crt" --app-key "$WORK/$i-app.key" --console-cert "$WORK/$i-console.crt" --console-key "$WORK/$i-console.key" > /dev/null; done

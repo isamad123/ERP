@@ -90,8 +90,9 @@ systemctl enable -q nginx; systemctl reload-or-restart nginx; sleep 2 # until th
 missing=0
 for pair in "app:$CUSTOMERS:$AC:$AK" "console:$CONSOLE:$OC:$OK"; do
   IFS=: read -r kind names cert key <<< "$pair"
-  have "$cert" "$key" && { echo "   https is open for $names"; continue; }
-  missing=1; echo "   no certificate yet for $names. When the names point to this machine:"
-  echo "   certbot certonly --webroot -w /var/www/erp-acme --cert-name erp-$I-$kind -d ${names//,/ -d } --agree-tos --no-eff-email -m <your e-mail>"
+  lacks=""; for h in ${names//,/ }; do [[ "$(openssl x509 -noout -checkhost "$h" -in "$cert" 2>/dev/null)" == *"does match"* ]] || lacks="$lacks $h"; done
+  have "$cert" "$key" && [ -z "$lacks" ] && { echo "   https is open for $names"; continue; }
+  missing=1; echo "   no certificate yet for$lacks. When the names point to this machine:"
+  echo "   certbot certonly --expand --webroot -w /var/www/erp-acme --cert-name erp-$I-$kind -d ${names//,/ -d } --agree-tos --no-eff-email -m <your e-mail>"
 done
 [ "$missing" = 0 ] || echo "   and then this command again"
