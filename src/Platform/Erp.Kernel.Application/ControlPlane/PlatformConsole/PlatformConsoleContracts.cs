@@ -32,6 +32,8 @@ public sealed record PlatformEnrolment(Guid DeviceId, string Email, string Displ
 /// <summary>Error keys of the platform console (texts in the console's lazy catalogues and the server catalogues).</summary>
 public static class PlatformErrors
 {
+    /// <summary>G31: a test copy is being made or retired at this moment.</summary>
+    public const string EnvironmentBusy = "errors.platform.environment.busy";
     public const string SignInFailed = "errors.platform.sign_in_failed";
     public const string CodeInvalid = "errors.platform.code_invalid";
     public const string Forbidden = "errors.platform.forbidden";

@@ -37,8 +37,29 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
     /// access, and seeds the first platform admin and the module catalogue. <paramref name="migrated"/> receives the
     /// migration counts.
     /// </summary>
-    public async Task<PlatformActor> BootstrapAsync(MigrationSet migrations, string adminEmail, string adminName, CancellationToken cancellationToken, Action<SchemaMigrationResult>? migrated = null)
+    /// <remarks>
+    /// G31 (R-3471, line A36): <paramref name="second"/> is the second platform admin of an installation. The console holds every new admin and licensing person for a second
+    /// admin, so an installation needs two from the start, two different people. The second is made only while fewer than two admins are active: later admins are added on
+    /// the console, and a person who left does not come back because the settings still name them.
+    /// </remarks>
+    public async Task<PlatformActor> BootstrapAsync(MigrationSet migrations, string adminEmail, string adminName, CancellationToken cancellationToken, Action<SchemaMigrationResult>? migrated = null,
+        (string Email, string Name)? second = null)
     {
+        if (second is { } other)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(other.Email);
+            ArgumentException.ThrowIfNullOrWhiteSpace(other.Name);
+            if (string.Equals(other.Email.Trim(), adminEmail?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("The two platform administrators are the same person; name two different people (nobody approves their own request).");
+            }
+
+            if (!PlatformConsole.PlatformEmails.IsValid(other.Email.Trim().ToLowerInvariant()))
+            {
+                throw new ArgumentException("The second platform administrator's e-mail is not a valid address.");
+            }
+        }
+
         ArgumentNullException.ThrowIfNull(migrations);
         ArgumentException.ThrowIfNullOrWhiteSpace(adminEmail);
         ArgumentException.ThrowIfNullOrWhiteSpace(adminName);
@@ -62,6 +83,10 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
             """, cancellationToken, id, email, adminName.Trim(), now).ConfigureAwait(false);
         var actor = await FindActorAsync(connection, email, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Platform user {email} exists but is disabled.");
+        if (second is { } colleague)
+        {
+            await EnsureSecondAdminAsync(connection, actor, colleague.Email.Trim().ToLowerInvariant(), colleague.Name.Trim(), cancellationToken).ConfigureAwait(false);
+        }
 
         foreach (var (moduleId, name, kind, keys) in Modules)
         {
@@ -84,6 +109,44 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         }
 
         return actor;
+    }
+
+    /// <summary>
+    /// Makes the second platform admin (see <see cref="BootstrapAsync"/>), as the first one is made: not yet able to sign in, their link comes from <c>platform admin-link</c>.
+    /// The audit row has an action of its own: the first admin did not create this account, so neither is barred from approving the other's requests.
+    /// </summary>
+    private async Task EnsureSecondAdminAsync(NpgsqlConnection connection, PlatformActor first, string email, string name, CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var id = Guid.CreateVersion7(now);
+        var made = await Sql.ExecuteAsync(connection, transaction, """
+            insert into cp.platform_users (id, email, display_name, role, mfa_enrolled, status, created_at, created_by, updated_at, updated_by)
+            select $1, $2, $3, 'platform_admin', false, 'active', $4, $1, $4, $1
+            where not exists (select 1 from cp.platform_users where email = $2 and not is_deleted)
+              and (select count(*) from cp.platform_users where role = 'platform_admin' and status = 'active' and not is_deleted) < 2
+            """, cancellationToken, id, email, name, now).ConfigureAwait(false);
+        if (made > 0)
+        {
+            await PlatformAudit.WriteAsync(connection, transaction, clock, first, "platform.setup.second_admin", null, new { made = id, email }, cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The platform admins who may sign in or still can activate; an installation with fewer than two cannot approve anything (G31).</summary>
+    public async Task<IReadOnlyList<string>> ActiveAdminsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = Sql.Command(connection, null, "select email from cp.platform_users where role = 'platform_admin' and status = 'active' and not is_deleted order by created_at, id", []);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var list = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            list.Add(reader.GetString(0));
+        }
+
+        return list;
     }
 
     /// <summary>Group role (no login) of the API hosts' control-plane login: read access to what the API reads, nothing else.</summary>

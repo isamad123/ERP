@@ -41,8 +41,15 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var code = tenantCode?.Trim().ToLowerInvariant();
-        (Guid Id, string Status)? tenant = code is null ? null
-            : (await PlatformDb.ReadAsync(c, tx, "select id, status from cp.tenants where code = $1 for update", r => ((Guid Id, string Status)?)(r.GetGuid(0), r.GetString(1)), cancellationToken, code).ConfigureAwait(false)).FirstOrDefault();
+        var tenantId = code is null ? null : await PlatformDb.ScalarAsync<Guid?>(c, tx, "select id from cp.tenants where code = $1", cancellationToken, code).ConfigureAwait(false);
+        (Guid Id, string Status)? tenant = null;
+        if (tenantId is { } customer)
+        {
+            // G31 (A34): the lock first, then the state in a statement of its own, so it is the state after another request about this customer ended.
+            await PlatformRequestStore.LockCustomerAsync(c, tx, customer, cancellationToken).ConfigureAwait(false);
+            tenant = (customer, await PlatformDb.ScalarAsync<string>(c, tx, "select status from cp.tenants where id = $1", cancellationToken, customer).ConfigureAwait(false) ?? string.Empty);
+        }
+
         string? error = kind is not (PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume) ? PlatformErrors.InvalidRequest
             : tenant is null ? PlatformErrors.TenantUnknown
             : string.IsNullOrWhiteSpace(reason) || reason.Length > 500 ? PlatformErrors.ReasonRequired
@@ -232,8 +239,8 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
                 """, cancellationToken, row.Id, error is null ? PlatformRequestStatuses.Applied : PlatformRequestStatuses.Failed, applier.UserId, now, PlatformDb.Json.Of(error is null ? result : new { error })).ConfigureAwait(false);
         }
 
-        var tenantId = row.TenantCode is null ? (Guid?)null : await PlatformDb.ScalarAsync<Guid?>(c, null, "select id from cp.tenants where code = $1", cancellationToken, row.TenantCode).ConfigureAwait(false);
-        await AuditAsync(c, null, applier.UserId, "platform.request.apply", tenantId, new { request = row.Id, kind = row.Kind, error }, error is null ? PlatformAudit.Success : PlatformAudit.Failed, request, cancellationToken).ConfigureAwait(false);
+        var about = row.TenantCode is null ? (Guid?)null : await PlatformDb.ScalarAsync<Guid?>(c, null, "select id from cp.tenants where code = $1", cancellationToken, row.TenantCode).ConfigureAwait(false);
+        await AuditAsync(c, null, applier.UserId, "platform.request.apply", about, new { request = row.Id, kind = row.Kind, error }, error is null ? PlatformAudit.Success : PlatformAudit.Failed, request, cancellationToken).ConfigureAwait(false);
         var fresh = await PlatformRequestStore.GetAsync(c, null, row.Id, now, false, cancellationToken).ConfigureAwait(false);
         return error is null ? new PlatformRequestResult(true, Request: fresh) : new PlatformRequestResult(false, error, Request: fresh);
     }
@@ -255,7 +262,8 @@ public sealed class PlatformRequests(ControlPlaneOptions apiOptions, IClock cloc
             return (PlatformErrors.EntitlementInvalid, new { detail = ex.Message });
         }
 
-        // What was approved is what is applied: the issuer's file must carry exactly the approved payload (canonical JSON, byte for byte).
+        // What was approved is what is applied: the issuer's file must carry exactly the approved payload (canonical JSON, byte for byte), its licence number included,
+        // which the payload has since the change was asked for (G31, A35).
         var approved = EntitlementPayload.FromJson(System.Text.Json.Nodes.JsonNode.Parse(row.Payload.GetRawText()) as System.Text.Json.Nodes.JsonObject ?? throw new InvalidDataException("The request holds no payload."));
         if (!CanonicalJson.Bytes(approved.ToJson()).AsSpan().SequenceEqual(CanonicalJson.Bytes(signed.Payload.ToJson())) || !string.Equals(signed.Payload.Tenant, row.TenantCode, StringComparison.Ordinal))
         {

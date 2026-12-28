@@ -52,6 +52,12 @@ public sealed class MaskingRefusedException(IReadOnlyList<string> problems)
     : InvalidOperationException("The copy was not masked: " + string.Join("; ", problems.Take(20)) + (problems.Count > 20 ? $" (and {problems.Count - 20} more)" : string.Empty))
 {
     public IReadOnlyList<string> Problems { get; } = problems;
+
+    /// <summary>True when the search after the masking found a value of a real person (G31); false when the masking did not start, for want of a rule.</summary>
+    public bool Found { get; init; }
+
+    /// <summary>The tables and columns the problems are about, for the console; a value is never part of a problem.</summary>
+    public IReadOnlyList<string> Places => [.. Problems.Select(p => p.Split(": ", 2)[0]).Distinct(StringComparer.Ordinal)];
 }
 
 /// <summary>
@@ -331,7 +337,7 @@ public sealed class MaskingEngine
         if (found.Count > 0)
         {
             await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            throw new MaskingRefusedException([.. found.Select(f => f + ": a production value is still present after masking")]);
+            throw new MaskingRefusedException([.. found.Select(f => f + ": a production value is still present after masking")]) { Found = true };
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

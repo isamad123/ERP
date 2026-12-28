@@ -8,6 +8,14 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 /// <summary>Reads and writes <c>cp.platform_requests</c> (slice S1.17b); parameterized SQL only. A waiting request past its end shows as expired.</summary>
 internal static class PlatformRequestStore
 {
+    /// <summary>
+    /// Holds everybody else who asks for something about the same customer until this transaction ends, so "is there an open request of this kind" and the new
+    /// request are one step (G31, A34). An advisory lock on purpose: these requests are written with the API host's login (<c>cp_api</c>), which may only read
+    /// <c>cp.tenants</c>, and PostgreSQL asks for the right to change a row before it locks one. What the caller then reads is the state after the wait.
+    /// </summary>
+    public static Task<int> LockCustomerAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, CancellationToken ct) =>
+        PlatformDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtextextended('cp.platform_requests:' || $1::text, 0))", ct, tenantId.ToString());
+
     public static async Task<Guid> InsertAsync(NpgsqlConnection c, NpgsqlTransaction tx, DateTimeOffset now, Guid requestedBy, string kind, Guid? tenantId, Guid? targetUserId, string reason, object payload, CancellationToken ct)
     {
         var id = Guid.CreateVersion7(now);

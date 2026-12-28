@@ -75,6 +75,19 @@ public sealed class TenancyFixture : IAsyncLifetime
 
     internal const string WorkerLoginPassword = "cp-worker-test";
 
+    /// <summary>
+    /// G31 (R-3469): the API host's two control-plane logins, as <c>install.sh</c> makes them: one a member of <see cref="ControlPlaneAdmin.ApiRole"/> only
+    /// (<c>erp_cp_api</c>), one of <see cref="ControlPlaneAdmin.ConsoleRole"/> only (<c>erp_cp_console</c>). Every API host the fixture starts uses them, so a console
+    /// action that needs more than an installation gives fails here too. A test's own set-up by SQL keeps the owner login (<see cref="Options"/>).
+    /// </summary>
+    public string ApiControlPlane { get; private set; } = null!;
+
+    public string ConsoleControlPlane { get; private set; } = null!;
+
+    private string ApiLogin => "erp_cpa_" + Suffix;
+
+    private string ConsoleLogin => "erp_cpc_" + Suffix;
+
     public WebApplication App { get; private set; } = null!;
 
     /// <summary>
@@ -124,9 +137,13 @@ public sealed class TenancyFixture : IAsyncLifetime
         {
             await serverAdmin.OpenAsync(ct);
             await ExecAsync(serverAdmin, $"create role {WorkerLogin} login password '{WorkerLoginPassword}' in role {ControlPlaneAdmin.WorkerRole}", ct);
+            await ExecAsync(serverAdmin, $"create role {ApiLogin} login password '{WorkerLoginPassword}' in role {ControlPlaneAdmin.ApiRole}", ct);
+            await ExecAsync(serverAdmin, $"create role {ConsoleLogin} login password '{WorkerLoginPassword}' in role {ControlPlaneAdmin.ConsoleRole}", ct);
         }
 
         WorkerControlPlane = new NpgsqlConnectionStringBuilder(Options.ConnectionString) { Username = WorkerLogin, Password = WorkerLoginPassword }.ConnectionString;
+        ApiControlPlane = new NpgsqlConnectionStringBuilder(Options.ConnectionString) { Username = ApiLogin, Password = WorkerLoginPassword }.ConnectionString;
+        ConsoleControlPlane = new NpgsqlConnectionStringBuilder(Options.ConnectionString) { Username = ConsoleLogin, Password = WorkerLoginPassword }.ConnectionString;
         var server = new NpgsqlConnectionStringBuilder(_server.ConnectionString);
         // Capacity 160 (S1.14a added three customers; was 120): the job tests of S1.11a give each test its own customer.
         await admin.AddClusterAsync(Admin, ClusterName, "pk-1", server.Host!, server.Port, 160, new DatabaseCredential(server.Username!, server.Password!), ct);
@@ -154,7 +171,7 @@ public sealed class TenancyFixture : IAsyncLifetime
     /// The caller disposes the returned host, except <see cref="App"/>, which the fixture disposes.
     /// </summary>
     /// <remarks><paramref name="realAccess"/>: keep the real access engine (slice S1.06) instead of the allow-all doubles.</remarks>
-    /// <remarks><paramref name="controlPlaneConnectionString"/>: another control-plane login (S1.03 review finding 11, the cp_api role).</remarks>
+    /// <remarks><paramref name="controlPlaneConnectionString"/>: another control-plane login than <see cref="ApiControlPlane"/> (the relay's tests, a login of the test's own).</remarks>
     public async Task<WebApplication> StartAppAsync(Action<WebApplication>? configure, CancellationToken cancellationToken, Action<IServiceCollection>? extra = null, bool realAccess = false, string? controlPlaneConnectionString = null, IReadOnlyDictionary<string, string?>? settings = null, Action<IWebHostBuilder>? realServer = null)
     {
         var builder = WebApplication.CreateBuilder();
@@ -172,7 +189,8 @@ public sealed class TenancyFixture : IAsyncLifetime
         // The isolation suite makes the database refuse thousands of cross-customer writes on purpose (answered 409);
         // EF Core logs each refusal as an error, which floods the CI log and hides real test failures.
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
-        builder.Configuration["ConnectionStrings:ControlPlane"] = controlPlaneConnectionString ?? Options.ConnectionString;
+        builder.Configuration["ConnectionStrings:ControlPlane"] = controlPlaneConnectionString ?? ApiControlPlane;
+        builder.Configuration["ConnectionStrings:ControlPlaneConsole"] = ConsoleControlPlane;
         builder.Configuration["Tenancy:HostCacheSeconds"] = HostCacheSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         builder.Configuration["Pdf:NoSandbox"] = "true"; // CI runners refuse Chromium's sandbox for a normal user; letters print PDFs in the isolation suite (S1.24b)
         builder.Configuration["Texts:ShippedPath"] = Texts.TextTestFiles.Path; // S1.19c: the shipped texts the override service checks against
@@ -232,7 +250,10 @@ public sealed class TenancyFixture : IAsyncLifetime
                 }
             }
 
-            await ExecAsync(connection, $"drop role if exists {WorkerLogin}", ct);
+            foreach (var login in new[] { WorkerLogin, ApiLogin, ConsoleLogin })
+            {
+                await ExecAsync(connection, $"drop role if exists {login}", ct);
+            }
         }
 
         if (_controlPlane is not null)
@@ -418,7 +439,8 @@ public sealed class TenancyFixture : IAsyncLifetime
     /// </summary>
     public IReadOnlyDictionary<string, string> ApiProcessEnvironment() => new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["ConnectionStrings__ControlPlane"] = Options.ConnectionString,
+        ["ConnectionStrings__ControlPlane"] = ApiControlPlane,
+        ["ConnectionStrings__ControlPlaneConsole"] = ConsoleControlPlane,
         ["ERP_SECRETS_FILE"] = Path.Combine(_folder!, "secrets.bin"),
         ["ERP_SECRETS_KEY"] = Convert.ToBase64String(_secretsKey),
         ["Auth__Issuer"] = Issuer,

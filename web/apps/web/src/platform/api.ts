@@ -160,6 +160,8 @@ export interface ProvisionBody {
 export interface OperationState {
   kind: string; code: string; status: 'running' | 'succeeded' | 'failed' | 'unknown'; steps: string[]; done: string[]; current: string | null;
   failedStep: string | null; error: string | null; startedAt: string; endedAt: string | null; smoke: SmokeResult | null;
+  /** G31: the tables and columns that stopped the masking of a test copy; never a value. */
+  places?: string[] | null;
 }
 
 export interface SmokeResult { code: string; passed: boolean; checks: { name: string; passed: boolean; detail: string | null }[] }

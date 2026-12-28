@@ -56,7 +56,7 @@ export default function EnvironmentsPage() {
           </tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.code}>
+              <tr key={`${r.code} ${r.createdAt}`}>
                 <th scope="row"><bdi className="erp-code">{r.customerCode}</bdi></th>
                 <td>{t(`pce.kind.${r.envType}` as MessageKey)}</td>
                 <td><StatusChip status={CHIP[r.status] ?? 'info'} label={STATUS_KEYS.has(r.status) ? t(`pce.status.${r.status}` as MessageKey) : r.status} /></td>
@@ -68,8 +68,9 @@ export default function EnvironmentsPage() {
                 <td>
                   <span className="erp-row erp-wrap">
                     {r.maskedAt && <Button variant="quiet" aria-label={t('pce.report.for', { code: r.code })} onPress={() => setReport(r.code)}>{t('pce.report')}</Button>}
+                    {r.status === 'retired' && !r.maskedAt && rows.find((x) => x.code === r.code) === r && <Button variant="quiet" aria-label={t('pce.why.for', { code: r.code })} onPress={() => setWatching({ customer: r.customerCode, kind: r.envType })}>{t('pce.why')}</Button>}
                     {r.status === 'creating' && <Button variant="quiet" aria-label={t('pce.progress', { code: r.code })} onPress={() => setWatching({ customer: r.customerCode, kind: r.envType })}>{t('pce.progress', { code: r.code })}</Button>}
-                    {manage && r.status !== 'retired' && r.status !== 'creating' && (
+                    {manage && r.status !== 'retired' && (
                       <Button variant="quiet" aria-label={t('pce.retire.for', { code: r.code })} onPress={() => setRetiring(r)}>{t('pce.retire')}</Button>
                     )}
                   </span>
@@ -137,6 +138,7 @@ function CreateDialog({ onClose, onStarted }: { onClose: () => void; onStarted: 
 
 function ProgressDialog({ customer, kind, onClose }: { customer: string; kind: string; onClose: () => void }) {
   const { t } = useText();
+  const problem = useProblem();
   const state = useQuery({
     queryKey: ['platform', 'environments', 'progress', customer, kind], queryFn: ({ signal }) => environmentsApi.progress(customer, kind, signal),
     refetchInterval: (q) => ((q.state.data as OperationState | undefined)?.endedAt ? false : 2_000),
@@ -145,9 +147,14 @@ function ProgressDialog({ customer, kind, onClose }: { customer: string; kind: s
   return (
     <Dialog title={t('pce.progress', { code: `${customer}-${kind}` })} isOpen onOpenChange={(o) => { if (!o) onClose(); }}
       actions={(close) => <Button variant="primary" onPress={close}>{t('pce.close')}</Button>}>
-      {state.isPending ? <Skeleton lines={4} /> : !s ? <Banner tone="info">{t('pce.form.started')}</Banner> : (
+      {state.isPending ? <Skeleton lines={4} /> : state.isError ? <Banner tone="info">{t('pce.why.gone')}</Banner> : !s ? <Banner tone="info">{t('pce.form.started')}</Banner> : (
         <div className="erp-stack">
-          {s.status === 'failed' && <Banner tone="danger">{t('pce.failed', { error: s.error ?? s.failedStep ?? '' })}</Banner>}
+          {s.status === 'failed' && (
+            <Banner tone="danger">
+              <p>{t('pce.failed', { error: problem(new ConsoleProblem(400, s.error ?? '')) })}</p>
+              {s.places && s.places.length > 0 && <ul aria-label={t('pce.failed.places')}>{s.places.map((p) => <li key={p}><bdi className="erp-code">{p}</bdi></li>)}</ul>}
+            </Banner>
+          )}
           <ol className="erp-stack" aria-label={t('pce.progress', { code: `${customer}-${kind}` })}>
             {s.steps.map((step) => (
               <li key={step}>

@@ -54,6 +54,9 @@ public static class EnvironmentErrors
     public const string HostTaken = "errors.platform.environment.host_taken";
     public const string NotConfigured = "errors.platform.environment.not_configured";
     public const string Unknown = "errors.platform.environment.unknown";
+
+    /// <summary>The copy is being made or retired at this moment (G31).</summary>
+    public const string Busy = Application.ControlPlane.PlatformConsole.PlatformErrors.EnvironmentBusy;
 }
 
 /// <summary>
@@ -84,13 +87,19 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             throw new EnvironmentException(EnvironmentErrors.NotConfigured, "Backup:Folder and the backup key are needed to copy a customer.");
         }
 
-        var plan = await RegisterAsync(actor, request, cancellationToken).ConfigureAwait(false);
+        var (code, env) = Checked(request);
+        await using var claim = await EnvironmentClaim.TryAsync(options, EnvironmentCodes.Of(code, env), cancellationToken).ConfigureAwait(false)
+            ?? throw new EnvironmentException(EnvironmentErrors.Busy, $"The {env} copy of {code} is being made or retired at this moment.");
+        await ClearInterruptedAsync(actor, code, env, cancellationToken).ConfigureAwait(false);
+        var plan = await RegisterAsync(actor, request, code, env, claim, cancellationToken).ConfigureAwait(false);
         await StepAsync(actor, plan, "register", progress, cancellationToken).ConfigureAwait(false);
         var backupFile = Path.Combine(backupFolder, $"env_{plan.Code}_{clock.UtcNow:yyyyMMddHHmmss}_{Guid.CreateVersion7(clock.UtcNow):N}.erpbak");
         var admin = new ClusterAdministrator(secrets);
         var step = "backup";
         try
         {
+            // What an earlier copy left when it could not be dropped (its row is retired): this run's row and claim say that the name is nobody else's.
+            await DropAsync(plan.Cluster, plan.DatabaseName, cancellationToken).ConfigureAwait(false);
             var backup = new TenantBackup(options, secrets, clock, postgresBin);
             await backup.BackupAsync(actor, plan.CustomerCode, backupFile, backupKey, cancellationToken).ConfigureAwait(false);
             var takenAt = clock.UtcNow;
@@ -144,11 +153,13 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
 
     private sealed record Plan(
         Guid TenantId, string CustomerCode, string EnvType, string Code, Guid DatabaseId, Guid ProductionDatabaseId, string DatabaseName, string AppSecretRef,
-        ClusterInfo Cluster, IReadOnlyList<string> Hosts, string AdminEmail, IReadOnlyList<string> Allowlist, DateTimeOffset? ExpiresAt, IReadOnlySet<string> Modules);
+        ClusterInfo Cluster, IReadOnlyList<string> Hosts, string AdminEmail, IReadOnlyList<string> Allowlist, DateTimeOffset? ExpiresAt, IReadOnlySet<string> Modules,
+        EnvironmentClaim Claim);
 
     // ------------------------------------------------------------------ register
 
-    private async Task<Plan> RegisterAsync(PlatformActor actor, EnvironmentRequest request, CancellationToken ct)
+    /// <summary>The customer code and the kind of copy, checked before anything is asked of a database.</summary>
+    private static (string Code, string Env) Checked(EnvironmentRequest request)
     {
         var code = request.CustomerCode?.Trim().ToLowerInvariant() ?? string.Empty;
         try
@@ -166,6 +177,54 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             throw new EnvironmentException(EnvironmentErrors.Invalid, "The environment is uat or sandbox.");
         }
 
+        return (code, env);
+    }
+
+    /// <summary>
+    /// A copy whose making was cut off (the host stopped) still says <c>creating</c>. The caller holds the copy's claim, so nobody is making it: what is left of it
+    /// (perhaps an unmasked database) is dropped and its row retired, and the audit says so (G31, line A37). Does nothing when there is none.
+    /// </summary>
+    private async Task ClearInterruptedAsync(PlatformActor actor, string code, string env, CancellationToken ct)
+    {
+        (Guid Id, Guid Tenant, string Cluster)? left;
+        ClusterInfo? cluster = null;
+        await using (var cp = await OpenControlPlaneAsync(ct).ConfigureAwait(false))
+        {
+            left = (await ReadAsync(cp, null, """
+                select d.id, t.id, c.name from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id join cp.db_clusters c on c.id = d.db_cluster_id
+                where t.code = $1 and d.env_type = $2 and d.status = 'creating'
+                """, r => ((Guid Id, Guid Tenant, string Cluster)?)(r.GetGuid(0), r.GetGuid(1), r.GetString(2)), ct, code, env).ConfigureAwait(false)).FirstOrDefault();
+            if (left is { } found)
+            {
+                cluster = await TenantProvisioner.ReadClusterAsync(cp, null, found.Cluster, ct).ConfigureAwait(false);
+            }
+        }
+
+        if (left is not { } row || cluster is null)
+        {
+            return;
+        }
+
+        var database = TenantLogins.EnvironmentDatabaseName(code, env);
+        await DropAsync(cluster, database, ct).ConfigureAwait(false);
+        await DropLoginsAsync(cluster, code, env, ct).ConfigureAwait(false);
+        await using var after = await OpenControlPlaneAsync(ct).ConfigureAwait(false);
+        await using var tx = await after.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await RetireRowAsync(after, tx, actor, row.Id, ct).ConfigureAwait(false);
+        await PlatformAudit.WriteAsync(after, tx, clock, actor, "tenant.environment.create.interrupted", row.Tenant, new { code, environment = env, database }, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The copy's hosts stop answering and its row is retired; the row stays as the history of the copy.</summary>
+    private async Task RetireRowAsync(NpgsqlConnection cp, NpgsqlTransaction tx, PlatformActor actor, Guid databaseId, CancellationToken ct)
+    {
+        await Sql.ExecuteAsync(cp, tx, "delete from cp.tenant_domains where tenant_database_id = $1", ct, databaseId).ConfigureAwait(false);
+        await Sql.ExecuteAsync(cp, tx, "update cp.tenant_databases set status = 'retired', updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and status <> 'retired'", ct,
+            databaseId, clock.UtcNow, actor.Id).ConfigureAwait(false);
+    }
+
+    private async Task<Plan> RegisterAsync(PlatformActor actor, EnvironmentRequest request, string code, string env, EnvironmentClaim claim, CancellationToken ct)
+    {
         if (env == EnvironmentTypes.Sandbox ? request.SandboxDays is not (>= 1 and <= MaxSandboxDays) : request.SandboxDays is not null)
         {
             throw new EnvironmentException(EnvironmentErrors.Invalid, $"A sandbox needs its days (1 to {MaxSandboxDays}); a UAT copy has none.");
@@ -235,7 +294,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             new { code, environment = env, database, hosts, allowlist = allowlist.Count, expires_at = expires }, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         return new Plan(production.TenantId, code, env, runtime, id, production.TenantDatabaseId, database, "tenant/" + runtime, cluster, hosts, adminEmail, allowlist, expires,
-            production.InstalledModules);
+            production.InstalledModules, claim);
     }
 
     /// <summary><c>acme.erp.example</c> → <c>acme-uat.erp.example</c>: the copy's environment added to the first label of production's primary host.</summary>
@@ -445,11 +504,16 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             from cp.tenant_module_versions m where m.tenant_database_id = $1
             on conflict (tenant_database_id, module_id) do nothing
             """, ct, plan.ProductionDatabaseId, plan.DatabaseId, now, actor.Id).ConfigureAwait(false);
-        await Sql.ExecuteAsync(cp, tx, """
+        var opened = await Sql.ExecuteAsync(cp, tx, """
             update cp.tenant_databases d set status = 'ready', masked_at = $2, masking_profile_version = $3, masking_report = $4, source_taken_at = $5,
                 schema_version = p.schema_version, updated_at = $2, updated_by = $6, row_version = d.row_version + 1
             from cp.tenant_databases p where d.id = $1 and p.id = $7 and d.status = 'creating'
             """, ct, plan.DatabaseId, now, report.ProfileVersions, new JsonPayload(JsonSerializer.Serialize(report, JsonSerializerOptions.Web)), takenAt, actor.Id, plan.ProductionDatabaseId).ConfigureAwait(false);
+        if (opened != 1)
+        {
+            throw new InvalidOperationException("The copy's row is no longer the one being made; nothing is opened.");
+        }
+
         await PlatformAudit.WriteAsync(cp, tx, clock, actor, "tenant.environment.create", plan.TenantId,
             new { code = plan.CustomerCode, environment = plan.EnvType, database = plan.DatabaseName, profiles = report.ProfileVersions, tables = report.Tables.Count, files = report.FilesReplaced, sampled = report.SampledValues, scanned = report.TablesScanned }, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
@@ -460,15 +524,24 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
     {
         try
         {
-            await DropAsync(plan.Cluster, plan.DatabaseName, ct).ConfigureAwait(false);
+            // Only while the row is still this run's: another run may have cleared it away and be making its own copy under the same name (the claim was lost).
+            bool mine;
+            await using (var cp = await OpenControlPlaneAsync(ct).ConfigureAwait(false))
+            {
+                mine = await Sql.ScalarAsync<bool>(cp, null, "select exists (select 1 from cp.tenant_databases where id = $1 and status <> 'retired')", ct, plan.DatabaseId).ConfigureAwait(false);
+            }
+
+            if (mine)
+            {
+                await DropAsync(plan.Cluster, plan.DatabaseName, ct).ConfigureAwait(false);
+                await DropLoginsAsync(plan.Cluster, plan.CustomerCode, plan.EnvType, ct).ConfigureAwait(false);
+            }
         }
         finally
         {
             await using var cp = await OpenControlPlaneAsync(ct).ConfigureAwait(false);
             await using var tx = await cp.BeginTransactionAsync(ct).ConfigureAwait(false);
-            await Sql.ExecuteAsync(cp, tx, "delete from cp.tenant_domains where tenant_database_id = $1", ct, plan.DatabaseId).ConfigureAwait(false);
-            await Sql.ExecuteAsync(cp, tx, "update cp.tenant_databases set status = 'retired', updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1", ct,
-                plan.DatabaseId, clock.UtcNow, actor.Id).ConfigureAwait(false);
+            await RetireRowAsync(cp, tx, actor, plan.DatabaseId, ct).ConfigureAwait(false);
 
             // R-675 style: the problem's kind and, for a refused masking pass, the table and column names only; never a value or the database's message.
             var problems = error is MaskingRefusedException refused ? refused.Problems.Take(50).ToList() : null;
@@ -491,6 +564,9 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             throw new EnvironmentException(EnvironmentErrors.Unknown, "Name a UAT or sandbox copy (code-uat, code-sandbox) and a reason.");
         }
 
+        // G31 (A37): a copy that says "creating" is retired only when nobody is making it (the host that made it stopped); its claim tells.
+        await using var claim = await EnvironmentClaim.TryAsync(options, EnvironmentCodes.Of(customer, env), cancellationToken).ConfigureAwait(false)
+            ?? throw new EnvironmentException(EnvironmentErrors.Busy, $"{runtimeCode} is being made or retired at this moment.");
         Guid databaseId, tenantId;
         string database;
         ClusterInfo cluster;
@@ -499,7 +575,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         {
             var rows = await ReadAsync(cp, tx, """
                 select d.id, t.id, d.database_name, c.name from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id join cp.db_clusters c on c.id = d.db_cluster_id
-                where t.code = $1 and d.env_type = $2 and d.status in ('ready', 'migrating', 'maintenance') for update of d
+                where t.code = $1 and d.env_type = $2 and d.status in ('creating', 'ready', 'migrating', 'maintenance') for update of d
                 """, r => (Id: r.GetGuid(0), Tenant: r.GetGuid(1), Database: r.GetString(2), Cluster: r.GetString(3)), cancellationToken, customer, env).ConfigureAwait(false);
             if (rows.Count == 0)
             {
@@ -513,9 +589,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             }
 
             cluster = await TenantProvisioner.ReadClusterAsync(cp, tx, rows[0].Cluster, cancellationToken).ConfigureAwait(false);
-            await Sql.ExecuteAsync(cp, tx, "delete from cp.tenant_domains where tenant_database_id = $1", cancellationToken, databaseId).ConfigureAwait(false);
-            await Sql.ExecuteAsync(cp, tx, "update cp.tenant_databases set status = 'retired', updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1", cancellationToken,
-                databaseId, clock.UtcNow, actor.Id).ConfigureAwait(false);
+            await RetireRowAsync(cp, tx, actor, databaseId, cancellationToken).ConfigureAwait(false);
             await Sql.ExecuteAsync(cp, tx, "update cp.support_grants set status = 'revoked', revoked_at = $2, revoked_by = 'platform:retired', updated_at = $2, updated_by = $3, row_version = row_version + 1 where tenant_database_id = $1 and status in ('requested', 'approved')", cancellationToken,
                 databaseId, clock.UtcNow, actor.Id).ConfigureAwait(false);
             await PlatformAudit.WriteAsync(cp, tx, clock, actor, "tenant.environment.retire", tenantId, new { code = customer, environment = env, database, reason = reason.Trim() }, cancellationToken).ConfigureAwait(false);
@@ -523,10 +597,15 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         }
 
         await DropAsync(cluster, database, cancellationToken).ConfigureAwait(false);
-        await using var server = await new ClusterAdministrator(secrets).OpenAdminAsync(cluster, "postgres", cancellationToken).ConfigureAwait(false);
+        await DropLoginsAsync(cluster, customer, env, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task DropLoginsAsync(ClusterInfo cluster, string customer, string env, CancellationToken ct)
+    {
+        await using var server = await new ClusterAdministrator(secrets).OpenAdminAsync(cluster, "postgres", ct).ConfigureAwait(false);
         foreach (var (kind, _) in TenantLogins.All)
         {
-            await Sql.ExecuteAsync(server, null, $"drop role if exists {Sql.Identifier(TenantLogins.EnvironmentLoginName(customer, env, kind))}", cancellationToken).ConfigureAwait(false);
+            await Sql.ExecuteAsync(server, null, $"drop role if exists {Sql.Identifier(TenantLogins.EnvironmentLoginName(customer, env, kind))}", ct).ConfigureAwait(false);
         }
     }
 
@@ -541,7 +620,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         {
             due = [.. await ReadAsync(cp, null, """
                 select t.code || '-' || d.env_type, d.created_by from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id
-                where d.env_type = 'sandbox' and d.status in ('ready', 'migrating', 'maintenance') and d.expires_at <= $1 order by 1
+                where d.env_type = 'sandbox' and d.status in ('creating', 'ready', 'migrating', 'maintenance') and d.expires_at <= $1 order by 1
                 """, r => (r.GetString(0), r.GetGuid(1)), cancellationToken, clock.UtcNow).ConfigureAwait(false)];
         }
 
@@ -585,6 +664,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
 
     private async Task StepAsync(PlatformActor actor, Plan plan, string step, IProvisioningProgress? progress, CancellationToken ct)
     {
+        await plan.Claim.CheckAsync(ct).ConfigureAwait(false);
         await using (var cp = await OpenControlPlaneAsync(ct).ConfigureAwait(false))
         {
             await PlatformAudit.WriteAsync(cp, null, clock, actor, "tenant.environment.create." + step, plan.TenantId, new { code = plan.CustomerCode, environment = plan.EnvType }, ct).ConfigureAwait(false);
