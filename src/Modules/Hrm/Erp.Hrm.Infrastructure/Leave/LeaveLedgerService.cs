@@ -84,7 +84,7 @@ internal sealed partial class LeaveLedgerService(
             return PeopleResult.NotFound;
         }
 
-        if (await LeaveOwn.IsAsync(db, e, actor.UserId, cancellationToken).ConfigureAwait(false))
+        if (await OwnEmployment.IsAsync(db, e, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(OwnLeave);
         }
@@ -200,7 +200,7 @@ internal sealed partial class LeaveLedgerService(
             return PeopleResult.NotFound;
         }
 
-        if (await LeaveOwn.IsAsync(db, await db.Set<Employment>().AsNoTracking().FirstAsync(x => x.Id == entry.EmploymentId, cancellationToken).ConfigureAwait(false), actor.UserId, cancellationToken).ConfigureAwait(false))
+        if (await OwnEmployment.IsAsync(db, await db.Set<Employment>().AsNoTracking().FirstAsync(x => x.Id == entry.EmploymentId, cancellationToken).ConfigureAwait(false), actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(OwnLeave);
         }
@@ -402,7 +402,7 @@ internal sealed partial class LeaveLedgerService(
             });
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new BalanceView(e.Id, e.CompanyId, e.EmployeeNo, day, balances, await LeaveOwn.IsAsync(db, e, actor.UserId, ct).ConfigureAwait(false), null));
+        return new PeopleResult(PeopleOutcome.Done, Body: new BalanceView(e.Id, e.CompanyId, e.EmployeeNo, day, balances, await OwnEmployment.IsAsync(db, e, actor.UserId, ct).ConfigureAwait(false), null));
     }
 
     /// <summary>The balances answer; <c>Own</c> says that it is the caller's own leave, whose entries somebody else makes (R-3230); the employee's own view adds the list of their employments.</summary>

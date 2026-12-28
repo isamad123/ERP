@@ -2,7 +2,7 @@
 // holidays of the calendar and the check messages, publishing is blocked while a check is an error; optional holidays show Hijri dates and are chosen
 // within the limit the server reports; the effective shift shows the server's reasons; a person without the permission sees "denied".
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -117,6 +117,24 @@ describe('roster grid', () => {
     await userEvent.click(cell);
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('CR-230 says that the planner was left out when a shift is given to everyone', async () => {
+    serve((method, url) => {
+      if (method === 'POST' && url.endsWith('/assign')) return json({ people: 1, created: 2, kept: 0, ownLeftOut: true });
+      if (url.includes('/checks')) return json({ messages: [] });
+      if (url.includes('/api/hrm/roster-lines')) return json({ items: LINES, next: null });
+      if (url.match(/\/api\/hrm\/rosters\/r1$/)) return json(ROSTER);
+      if (url.includes('/api/hrm/shifts')) return json({ items: [{ id: 's1', code: 'DAY', nameI18n: { en: 'Day' } }], next: null });
+      return json({ items: [], holidays: [] });
+    });
+    showGrid(GRID_PERMISSIONS);
+    await userEvent.click(await screen.findByRole('button', { name: 'Assign a shift' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /Shift/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'DAY Day' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('1 people, 2 days added, 0 kept. You were left out: somebody else plans your own days.')).toBeTruthy();
   });
 
   it('FR-HRM-ATT-07 disables every change for a person who may only read', async () => {

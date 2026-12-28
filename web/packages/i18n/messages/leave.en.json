@@ -54,7 +54,7 @@
   "leave.withdraw.done": "The request was withdrawn.",
   "leave.cancel.title": "Cancel this leave?",
   "leave.cancel.draftBody": "The draft is cancelled. Nothing was taken from your balance.",
-  "leave.cancel.approvedBody": "The leave is cancelled and the days go back to your balance. Where the leave policy says so, your manager must approve the cancellation first.",
+  "leave.cancel.approvedBody": "The leave is cancelled and the days go back to your balance. If the leave has begun, or where the leave policy says so, somebody must approve the cancellation first.",
   "leave.cancel.reason": "Reason",
   "leave.cancel.keep": "Keep the leave",
   "leave.cancel.confirm": "Cancel the leave",

@@ -436,7 +436,7 @@ internal sealed class LeaveTransferService(HrmDbContext db, IServiceProvider ser
         }
 
         var (from, to, separation) = (found.From!, found.To!, found.Separation!);
-        if (await LeaveOwn.IsAsync(db, from, actor.UserId, cancellationToken).ConfigureAwait(false) || await LeaveOwn.IsAsync(db, to, actor.UserId, cancellationToken).ConfigureAwait(false))
+        if (await OwnEmployment.IsAsync(db, from, actor.UserId, cancellationToken).ConfigureAwait(false) || await OwnEmployment.IsAsync(db, to, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(LeaveLedgerService.OwnLeave); // R-3230: which type one's own days become is somebody else's decision
         }

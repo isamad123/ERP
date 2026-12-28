@@ -46,6 +46,7 @@
   "lv.action.reason": "وجہ (اختیاری)",
   "lv.action.done.submit": "منظوری کے لیے بھیج دی گئی۔",
   "lv.action.done.cancel": "درخواست منسوخ کر دی گئی۔",
+  "lv.action.done.asked": "منسوخی منظوری کے لیے بھیج دی گئی۔",
   "lv.action.done.withdraw": "درخواست واپس لے لی گئی۔",
   "lv.action.done.change": "آپ کی تبدیلی منظوری کے لیے بھیج دی گئی۔",
   "lv.track.title": "درخواست {number}",

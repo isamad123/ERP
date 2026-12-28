@@ -305,7 +305,7 @@ function AssignDialog({ roster, shifts, onClose, onDone }: { roster: Roster; shi
   const [replace, setReplace] = useState(false);
   const run = useMutation({
     mutationFn: () => rosterApi.assign(roster.id, { shiftId: shift, everyone, replace }),
-    onSuccess: (r) => a.finish(t('ros.assign.done', { people: r.people, created: r.created, kept: r.kept })),
+    onSuccess: (r) => a.finish([t('ros.assign.done', { people: r.people, created: r.created, kept: r.kept }), ...(r.ownLeftOut ? [t('ros.ownLeftOut')] : [])].join(' ')),
     onError: a.fail,
   });
   return (
@@ -367,7 +367,7 @@ function CopyDialog({ roster, onClose, onCopied }: { roster: Roster; onClose: ()
   const [name, setName] = useState('');
   const run = useMutation({
     mutationFn: () => rosterApi.copyForward(roster.id, name.trim() ? { name: name.trim() } : {}),
-    onSuccess: (r) => { a.toast.success(t('ros.copy.done')); onCopied(r.id); },
+    onSuccess: (r) => { a.toast.success([t('ros.copy.done'), ...(r.ownLeftOut ? [t('ros.ownLeftOut')] : [])].join(' ')); onCopied(r.id); },
     onError: a.fail,
   });
   return (

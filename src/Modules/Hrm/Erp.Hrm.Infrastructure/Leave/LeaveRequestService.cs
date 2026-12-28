@@ -385,11 +385,13 @@ internal sealed class LeaveRequestService(
             }
 
             var rules = (await planner.Policies.AtAsync(e.Id, tracked.StartDate, cancellationToken).ConfigureAwait(false))?.For(type.Code);
-            if (rules?.CancellationApproval == true)
+            var today = await applier.TodayAsync(e.CompanyId, now, cancellationToken).ConfigureAwait(false);
+
+            // Leave that has begun is never given back without a second person, whatever the policy says (product owner, 2026-12-28, R-3240): somebody has to know that the days were worked.
+            if (rules?.CancellationApproval == true || tracked.StartDate <= today)
             {
                 await LeaveUsage.SetStatusAsync(db, tracked, "cancel_requested", now, actor.UserId, cancellationToken).ConfigureAwait(false);
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                var today = await applier.TodayAsync(e.CompanyId, now, cancellationToken).ConfigureAwait(false);
                 var values = LeaveWorkflowValues.Of(tracked, e, type, rules, e.UserRef != actor.UserId, await LeaveWorkflowValues.LineManagerAsync(db, e.Id, today, cancellationToken).ConfigureAwait(false));
                 values["reason"] = JsonSerializer.SerializeToElement(reason);
                 var started = await workflow.StartAsync(new WorkflowStartRequest(LeaveWorkflowValues.CancellationType, tracked.Id, tracked.CompanyId,

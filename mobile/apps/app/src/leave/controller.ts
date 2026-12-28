@@ -44,7 +44,9 @@ export type ApplyOutcome =
   | { kind: 'kept_on_phone'; draft: LeaveDraft; wantedToSend: boolean }
   | { kind: 'refused'; code: string };
 
-export type ActOutcome = { kind: 'done'; action: 'submit' | 'cancel' | 'withdraw' | 'change' } | { kind: 'offline' } | { kind: 'busy' } | { kind: 'refused'; code: string };
+/** What happened; `asked`: a cancellation that waits for somebody's approval (R-3240). */
+type Done = 'submit' | 'cancel' | 'asked' | 'withdraw' | 'change';
+export type ActOutcome = { kind: 'done'; action: Done } | { kind: 'offline' } | { kind: 'busy' } | { kind: 'refused'; code: string };
 
 export class LeaveController {
   private busy = false;
@@ -157,14 +159,14 @@ export class LeaveController {
   async act(row: LeaveRow, action: 'submit' | 'cancel' | 'withdraw', reason = ''): Promise<ActOutcome> {
     return this.run(async (api) => {
       if (action === 'submit') await submitLeave(api, row.id, row.rowVersion);
-      else if (action === 'cancel') await cancelLeave(api, row.id, reason, row.rowVersion);
+      else if (action === 'cancel') return (await cancelLeave(api, row.id, reason, row.rowVersion)).status === 'cancel_requested' ? 'asked' : 'cancel';
       else if (row.workflowInstanceId) await withdrawLeave(api, row.workflowInstanceId, reason);
       else throw new ApiError(409, 'errors.hrm.leave.request.withdraw');
       return action;
     });
   }
 
-  private async run(call: (api: ApiClient) => Promise<'submit' | 'cancel' | 'withdraw' | 'change'>): Promise<ActOutcome> {
+  private async run(call: (api: ApiClient) => Promise<Done>): Promise<ActOutcome> {
     if (this.busy) return { kind: 'busy' };
     const api = this.d.api();
     if (!api) return { kind: 'offline' };

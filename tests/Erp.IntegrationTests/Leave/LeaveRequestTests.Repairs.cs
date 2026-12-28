@@ -261,4 +261,42 @@ public sealed partial class LeaveRequestTests
         await RunJobAsync(rig, "hrm.leave_expiry", new { }, first.Company);
         Assert.Equal(0m, await SumAsync(e, annual, year));
     }
+
+    /// <summary>R-3240 (product owner, 2026-12-28): leave that has begun is given back only with somebody's approval, also when the policy asks none and also when HR cancels it; leave still to come as before.</summary>
+    [Fact]
+    public async Task FR_HRM_LVE_06_FR_XM_32_CR_230_leave_that_has_begun_is_cancelled_only_with_an_approval()
+    {
+        var o = await OrgAsync();
+        var s = await StaffAsync(o);
+        var annual = await TypeAsync(o, "ANNUAL");
+        var casual = await TypeAsync(o, "CASUAL");
+        await PolicyAsync(o, Rule("ANNUAL"), Rule("CASUAL"));
+        await GrantAsync(o, s.Employment, annual, 5m, new DateOnly(Today.Year, 1, 1));
+        await GrantAsync(o, s.Employment, casual, 5m);
+
+        async Task<Guid> ApprovedAsync(Guid type, DateOnly day)
+        {
+            var sent = await _h.PostAsync(s.User, Requests, Ask(type, day), Ct);
+            Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+            var id = sent.Json.GetProperty("id").GetGuid();
+            await ApproveAsync(s.ManagerUser, id);
+            return id;
+        }
+
+        foreach (var by in new[] { s.User, o.Admin })
+        {
+            var begun = await ApprovedAsync(annual, Today);
+            var asked = await _h.PostAsync(by, $"{Requests}/{begun}/cancel", new { reason = "I worked" }, Ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            Assert.Equal("cancel_requested", await StatusAsync(begun));
+            Assert.Equal(4m, await SumAsync(s.Employment, annual, Today.Year)); // nothing comes back before the decision
+            await ApproveAsync(s.ManagerUser, begun, "hrm.leave_cancellation");
+            Assert.Equal("cancelled", await StatusAsync(begun));
+            Assert.Equal(5m, await SumAsync(s.Employment, annual, Today.Year));
+        }
+
+        var ahead = await ApprovedAsync(casual, Base);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(s.User, $"{Requests}/{ahead}/cancel", new { reason = "Plans changed" }, Ct)).Status);
+        Assert.Equal(5m, await SumAsync(s.Employment, casual));
+    }
 }

@@ -43,6 +43,7 @@
   "ros.fill.help": "Sets one kind of day for one person between two dates. Use it instead of dragging across a row.",
   "ros.day.title": "Change one day",
   "ros.copy.title": "Copy this roster forward",
+  "ros.ownLeftOut": "You were left out: somebody else plans your own days.",
   "ros.copy.done": "A new draft roster was made.",
   "ros.change.open": "Change the roster",
   "ros.change.title": "Change this draft",

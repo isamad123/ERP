@@ -46,6 +46,7 @@
   "lv.action.reason": "Reason (optional)",
   "lv.action.done.submit": "Sent for approval.",
   "lv.action.done.cancel": "The request was cancelled.",
+  "lv.action.done.asked": "The cancellation was sent for approval.",
   "lv.action.done.withdraw": "The request was withdrawn.",
   "lv.action.done.change": "Your change was sent for approval.",
   "lv.track.title": "Request {number}",
