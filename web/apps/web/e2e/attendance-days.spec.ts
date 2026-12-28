@@ -90,7 +90,7 @@ test('G22 FR-HRM-ATT-07 a roster that gives somebody a second shift opens, names
   await page.locator('main form button[type="submit"]').click();
   await page.getByRole('button', { name: 'Assign a shift' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Shift/ }).click();
-  await page.getByRole('option').first().click();
+  await page.getByRole('option', { name: new RegExp(seed.shiftCode) }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
