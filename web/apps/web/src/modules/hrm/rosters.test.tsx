@@ -129,7 +129,7 @@ describe('roster grid', () => {
 });
 
 const CHOICES = {
-  employmentId: 'e1', calendarId: 'c1', year: 2026, hijriOffsetDays: 0, optionalLimit: 1, optionalChosen: 0, cutoffDays: 7,
+  employmentId: 'e1', calendarId: 'c1', year: 2026, hijriOffsetDays: 0, mayChoose: true, optionalLimit: 1, optionalChosen: 0, cutoffDays: 7,
   holidays: [
     { holiday: { ...HOLIDAY, id: 'h1', kind: 'public' }, chosen: false, open: false },
     { holiday: { id: 'h2', calendarId: 'c1', date: '2026-06-20', name: { en: 'Optional day' }, kind: 'optional', isTentative: false, isOptional: true, hijri: { year: 1447, month: 12, day: 5 } }, chosen: false, open: true },
@@ -142,16 +142,30 @@ describe('optional holidays', () => {
     serve((method, url, body) => {
       if (url.includes('/optional-holidays') && method === 'PUT') return json({ ...CHOICES, optionalChosen: (body as { holidayIds: string[] }).holidayIds.length });
       if (url.includes('/holidays?year=')) return json(CHOICES);
-      if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
+      if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', person: { firstName: 'Sana', lastName: 'Iqbal' } }], next: null });
       return json({}, 404);
     });
   }
 
+  async function pickSana() {
+    await userEvent.type(await screen.findByRole('combobox', { name: /Employee/ }), 'sana');
+    await userEvent.click(await screen.findByRole('option', { name: /Sana Iqbal/ }));
+  }
+
+  it('FR-HRM-ATT-15 CR-230 who may only look is told so, and a holiday whose date may move says it', async () => {
+    serve((_method, url) => (url.includes('/holidays?year=') ? json({ ...CHOICES, mayChoose: false, holidays: CHOICES.holidays.map((h) => ({ ...h, holiday: { ...h.holiday, isTentative: true } })) })
+      : json({ items: [{ id: 'e1', employeeNo: 'E-1', person: { firstName: 'Sana', lastName: 'Iqbal' } }], next: null })));
+    show(<OptionalHolidaysScreen />, shell(OPTIONAL));
+    await pickSana();
+    expect(await screen.findByText(/You can look at these holidays but not choose for this person/)).toBeTruthy();
+    expect(screen.getAllByText(/date to be confirmed/).length).toBe(CHOICES.holidays.length);
+    expect((screen.getByRole('checkbox', { name: 'Choose Optional day' }) as HTMLInputElement).disabled).toBe(true);
+  });
+
   it('FR-HRM-ATT-15 shows the Hijri date of each holiday, the limit and chosen count, and sends the choice', async () => {
     choicesServer();
     show(<OptionalHolidaysScreen />, shell(OPTIONAL));
-    await userEvent.click(await screen.findByRole('button', { name: /Employee/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'E-1' }));
+    await pickSana();
     expect(await screen.findByText('12 Ramzan 1447 AH')).toBeTruthy();
     expect(screen.getByText('5 Dhul Hijjah 1447 AH')).toBeTruthy();
     expect(screen.getByText('0 of 1 chosen. Choices close 7 days before each holiday.')).toBeTruthy();
@@ -161,10 +175,9 @@ describe('optional holidays', () => {
   });
 
   it('FR-HRM-ATT-15 says nothing can be chosen while the company has set no yearly limit', async () => {
-    serve((_method, url) => (url.includes('/holidays?year=') ? json({ ...CHOICES, optionalLimit: 0 }) : url.includes('/api/hrm/employments') ? json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] }) : json({}, 404)));
+    serve((_method, url) => (url.includes('/holidays?year=') ? json({ ...CHOICES, optionalLimit: 0 }) : url.includes('/api/hrm/employee-list') ? json({ items: [{ id: 'e1', employeeNo: 'E-1', person: { firstName: 'Sana', lastName: 'Iqbal' } }], next: null }) : json({}, 404)));
     show(<OptionalHolidaysScreen />, shell(OPTIONAL));
-    await userEvent.click(await screen.findByRole('button', { name: /Employee/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'E-1' }));
+    await pickSana();
     expect(await screen.findByText('No optional holidays can be chosen until the company sets a yearly limit.')).toBeTruthy();
   });
 

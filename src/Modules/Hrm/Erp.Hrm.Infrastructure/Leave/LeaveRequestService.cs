@@ -67,14 +67,41 @@ internal sealed class LeaveRequestService(
             return PeopleResult.Forbidden();
         }
 
-        var (e, type, ask, refusal) = await ReadInputAsync(input, null, "create", cancellationToken).ConfigureAwait(false);
+        // What the preview is about, when it is not a new request: read as the change or the draft itself is (same right, scope and state), so it answers what saving it would (CR-230, D2).
+        LeaveRequest? modifies = null, draft = null;
+        if ((input.RequestId ?? input.ModifiesRequestId) is { } named)
+        {
+            if (!await permissions.HasPermissionAsync(LeavePermissions.RequestsUpdate, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden();
+            }
+
+            var row = await VisibleAsync(named, "update", cancellationToken).ConfigureAwait(false);
+            if (row is null)
+            {
+                return PeopleResult.NotFound;
+            }
+
+            if (row.Status != (input.RequestId is null ? "approved" : "draft"))
+            {
+                return PeopleResult.Conflict(input.RequestId is null ? NotApproved : NotDraft);
+            }
+
+            draft = input.RequestId is null ? null : row;
+            modifies = draft is null ? row
+                : draft.ModifiesRequestId is { } m ? await db.Set<LeaveRequest>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == m, cancellationToken).ConfigureAwait(false) : null;
+            input = input with { EmploymentId = row.EmploymentId, LeaveTypeId = input.LeaveTypeId ?? row.LeaveTypeId };
+        }
+
+        var known = draft ?? modifies;
+        var (e, type, ask, refusal) = await ReadInputAsync(input, known?.EmploymentId, known is null ? "create" : "update", cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
         }
 
         var today = await applier.TodayAsync(e!.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
-        var plan = await planner.PlanAsync(e, type!, ask!, null, null, today, e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false);
+        var plan = await planner.PlanAsync(e, type!, ask!, draft?.Id, modifies, today, e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             employmentId = e.Id,

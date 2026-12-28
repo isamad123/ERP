@@ -21,6 +21,14 @@ internal sealed record LeavePolicyAt(PolicyResolution Resolution, IReadOnlyDicti
         : Problems.Count > 0 ? "policy_invalid"
         : Rules.ContainsKey(leaveTypeCode) ? null : "type_not_in_policy";
 
+    /// <summary>
+    /// Whether the type is one of the person's own (CR-230, D19): not when the policy in force does not name it, or names it for another gender. Without a policy, or with one that cannot be read, every
+    /// type is shown with the reason, so nobody misses that something is not set up.
+    /// </summary>
+    public bool IsFor(string leaveTypeCode, string? gender) =>
+        Resolution.Policy is null || Problems.Count > 0
+        || (For(leaveTypeCode) is { } rules && (rules.Genders is not { Count: > 0 } genders || genders.Contains(gender ?? "unspecified", StringComparer.Ordinal)));
+
     /// <summary>The rules of the type, or null when no leave policy applies to it (a stored policy with problems applies to no type).</summary>
     public LeaveTypeRules? For(string leaveTypeCode) => Problems.Count == 0 && Rules.TryGetValue(leaveTypeCode, out var r) ? r : null;
 }

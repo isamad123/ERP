@@ -204,7 +204,7 @@ describe('proof files of a request (R-161; FR-KRN-DOC-01)', () => {
     exceptionRig(() => json({ id: 'f1', fileName: 'ticket.pdf' }, 201));
     show(<ExceptionsScreen />, shell(READ));
     await fillAndSend();
-    expect(screen.getByText(/Images \(PNG, JPEG\) or PDF/)).toBeTruthy();
+    expect(screen.getByText(/Images, PDF or Office files/)).toBeTruthy();
     await userEvent.upload(screen.getByTestId('proof-input'), FILE());
     expect(screen.getByText('ticket.pdf')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Send request' }));

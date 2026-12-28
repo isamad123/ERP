@@ -123,5 +123,20 @@
   "errors.hrm.leave.report.unknown": "There is no such leave report.",
   "errors.hrm.leave.value.no_leave_policy": "No leave policy names this leave type, so what is paid out cannot be known and it cannot be valued.",
   "errors.hrm.leave.request.blackout": "Leave cannot be taken on these days: a blackout period applies.",
-  "errors.hrm.leave.request.team_full": "Too many people of your team are already on leave on one of these days."
+  "errors.hrm.leave.request.team_full": "Too many people of your team are already on leave on one of these days.",
+  "errors.hrm.leave.own_ledger": "This is your own leave. Nobody posts, reverses or moves entries of their own leave: another person with the right to post leave entries does it. If there is nobody else, a tenant administrator can give somebody the role HR Admin, also for a limited time.",
+  "errors.hrm.leave.run.kind": "Choose what to post: grants and accruals, or leave that has expired.",
+  "hrm.leave.detail.date": "Day: {value}.",
+  "hrm.leave.detail.yearEnd": "The leave year ends on {value}.",
+  "hrm.leave.detail.lowest": "The balance would fall to {value}.",
+  "hrm.leave.detail.allowed": "The policy allows {value}.",
+  "hrm.leave.detail.minNoticeDays": "Days of notice needed: {value}.",
+  "hrm.leave.detail.maxConsecutiveDays": "The most in one leave: {value}.",
+  "hrm.leave.detail.minServiceMonths": "Months of service needed: {value}.",
+  "hrm.leave.detail.maxPeople": "People who may be away at a time: {value}.",
+  "hrm.leave.detail.reason": "Reason given: {value}",
+  "hrm.leave.run.running": "Working in the background: {value} percent.",
+  "hrm.leave.run.done": "Done. What was due has been posted.",
+  "hrm.leave.run.done_preview": "The preview is ready. Open it from the list below.",
+  "hrm.leave.run.failed": "The work stopped before it was done."
 }

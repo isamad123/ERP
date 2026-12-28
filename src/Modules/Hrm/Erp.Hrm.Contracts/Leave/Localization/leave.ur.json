@@ -123,5 +123,20 @@
   "errors.hrm.leave.report.unknown": "ایسی کوئی چھٹی کی رپورٹ نہیں ہے۔",
   "errors.hrm.leave.value.no_leave_policy": "کوئی چھٹی کی پالیسی اس قسم کا ذکر نہیں کرتی، اس لیے ادائیگی معلوم نہیں اور مالیت نہیں نکل سکتی۔",
   "errors.hrm.leave.request.blackout": "ان دنوں میں چھٹی نہیں لی جا سکتی: ان پر چھٹی پر پابندی کی مدت لاگو ہے۔",
-  "errors.hrm.leave.request.team_full": "آپ کی ٹیم کے بہت سے افراد ان دنوں میں سے کسی ایک دن پہلے ہی چھٹی پر ہیں۔"
+  "errors.hrm.leave.request.team_full": "آپ کی ٹیم کے بہت سے افراد ان دنوں میں سے کسی ایک دن پہلے ہی چھٹی پر ہیں۔",
+  "errors.hrm.leave.own_ledger": "یہ آپ کی اپنی چھٹی ہے۔ کوئی اپنی چھٹی کے اندراج خود درج، واپس یا منتقل نہیں کرتا: یہ کام چھٹی کے اندراج کی اجازت رکھنے والا کوئی دوسرا شخص کرتا ہے۔ اگر کوئی اور نہ ہو تو ٹیننٹ منتظم کسی کو ایچ آر ایڈمن کا کردار دے سکتا ہے، محدود مدت کے لیے بھی۔",
+  "errors.hrm.leave.run.kind": "منتخب کریں کہ کیا درج ہو: عطا اور جمع، یا میعاد ختم شدہ چھٹی۔",
+  "hrm.leave.detail.date": "دن: {value}۔",
+  "hrm.leave.detail.yearEnd": "چھٹی کا سال {value} کو ختم ہوتا ہے۔",
+  "hrm.leave.detail.lowest": "بیلنس {value} تک گر جائے گا۔",
+  "hrm.leave.detail.allowed": "پالیسی {value} تک کی اجازت دیتی ہے۔",
+  "hrm.leave.detail.minNoticeDays": "درکار پیشگی اطلاع کے دن: {value}۔",
+  "hrm.leave.detail.maxConsecutiveDays": "ایک چھٹی میں زیادہ سے زیادہ: {value}۔",
+  "hrm.leave.detail.minServiceMonths": "درکار ملازمت کے مہینے: {value}۔",
+  "hrm.leave.detail.maxPeople": "ایک وقت میں غیر حاضر رہ سکنے والے افراد: {value}۔",
+  "hrm.leave.detail.reason": "بتائی گئی وجہ: {value}",
+  "hrm.leave.run.running": "پس منظر میں کام جاری ہے: {value} فیصد۔",
+  "hrm.leave.run.done": "ہو گیا۔ جو واجب تھا درج ہو گیا۔",
+  "hrm.leave.run.done_preview": "پیشگی جائزہ تیار ہے۔ نیچے کی فہرست سے کھولیں۔",
+  "hrm.leave.run.failed": "کام مکمل ہونے سے پہلے رک گیا۔"
 }

@@ -22,7 +22,7 @@ const ALL = 'all';
 interface Target { key: string; typeId: string | undefined; asOf: string | undefined; year: number | null }
 
 export function LedgerView({ employmentId, companyId, employeeNo }: { employmentId: string; companyId: string; employeeNo: string }) {
-  const { t } = useLedgerText();
+  const { t, server } = useLedgerText();
   const { can, writable } = useShell();
   const { locale, numbers, timeZone } = useLocaleSettings();
   const refusal = useLeaveRefusal();
@@ -60,13 +60,14 @@ export function LedgerView({ employmentId, companyId, employeeNo }: { employment
   const failed = answers.find((a) => a.isError)?.error ?? (year !== CURRENT ? index.error : null);
   const years = [...new Set((index.data ?? []).map((e) => e.leaveYear))].sort((a, b) => b - a);
   const filter = { kind: kind === ALL ? '' : kind, from: from?.toString() ?? '', to: to?.toString() ?? '' };
-  const canReverse = can('hrm.leave_ledger.post') && writable;
+  const own = answers.some((a) => a.data?.own);
+  const canReverse = can('hrm.leave_ledger.post') && writable && !own;
   const asOf = answers.find((a) => a.data)?.data?.asOf;
 
   return (
     <div className="erp-stack">
       <div className="erp-row erp-wrap">
-        {can('hrm.leave_ledger.post') && <Button variant="primary" isDisabled={!writable} onPress={() => setPosting({})}>{t('lled.post.open')}</Button>}
+        {own ? <p className="erp-muted">{server('errors.hrm.leave.own_ledger')}</p> : can('hrm.leave_ledger.post') && <Button variant="primary" isDisabled={!writable} onPress={() => setPosting({})}>{t('lled.post.open')}</Button>}
       </div>
       <form className="erp-row erp-wrap" role="search" aria-label={t('lled.filters')} onSubmit={(e) => e.preventDefault()}>
         <SelectField label={t('lled.filter.type')} options={[{ id: ALL, label: t('lled.filter.all') }, ...(types.data ?? []).map((x) => ({ id: x.id, label: typeNameOf(x, locale) || x.code, detail: x.code }))]} value={typeId} onChange={setTypeId} />

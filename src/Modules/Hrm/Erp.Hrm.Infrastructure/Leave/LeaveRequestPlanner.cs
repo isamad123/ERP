@@ -287,14 +287,16 @@ internal sealed class LeaveRequestPlanner(
             extra.Add(new LotLine(w.Id, w.StartDate, -(inHours ? w.Hours ?? 0m : w.Days), null, null, null, "usage"));
         }
 
-        // A change gives back what the request it replaces took, when that is of the same type and year (its usage is reversed on approval).
+        // A change gives back what the request it replaces took, when that is of the same type and year (its usage is reversed on approval). The balance of the first day holds that
+        // usage only when the old leave starts by then: leave moved to an earlier day gives nothing back to a balance it was never taken from (CR-230, D3).
+        var returned = 0m;
         if (modifies is not null && modifies.LeaveTypeId == type.Id && modifies.Status is "approved" or "cancel_requested"
             && await LeaveUsage.FindAsync(db, modifies.Id, ct).ConfigureAwait(false) is { } usage && usage.LeaveYear == year.Year)
         {
+            returned = usage.EntryDate <= start ? -usage.Quantity : 0m;
             extra.Add(new LotLine(Guid.CreateVersion7(), usage.EntryDate < start ? usage.EntryDate : start, -usage.Quantity, null, usage.Id, null, "usage_reversal"));
         }
 
-        var returned = extra.Where(x => x.Kind == "usage_reversal").Sum(x => x.Quantity);
         plan.Balance = LeaveLots.Project(lines.Where(l => l.Date <= start), start).Closing;
         plan.Pending = -extra.Where(x => x.Kind == "usage").Sum(x => x.Quantity);
         plan.Lowest = LeaveLots.Project([.. lines, .. extra, new LotLine(Guid.Empty, start, -total, null, null, null, "usage")], year.End).LowestFrom(start);

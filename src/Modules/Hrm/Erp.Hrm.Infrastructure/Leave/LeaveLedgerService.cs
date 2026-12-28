@@ -50,6 +50,9 @@ internal sealed partial class LeaveLedgerService(
     public const string ReversalDate = "errors.hrm.leave.reversal_date";
     public const string SettlesPeriod = "errors.hrm.leave.settles_period";
 
+    /// <summary>Nobody makes or reverses an entry of their own leave, whatever rights they hold (R-3230; as for loans and pay): somebody else with the right does it.</summary>
+    public const string OwnLeave = "errors.hrm.leave.own_ledger";
+
     /// <summary>The answer when no leave policy covers a type for the employee (S1.23 ruling): requests are refused with it (S1.32b).</summary>
     public const string NoPolicy = "errors.hrm.leave.no_policy";
 
@@ -79,6 +82,11 @@ internal sealed partial class LeaveLedgerService(
         if (e is null || !await InScopeAsync(e, PostAction, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await LeaveOwn.IsAsync(db, e, actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnLeave);
         }
 
         if (e.Status == "cancelled")
@@ -192,6 +200,11 @@ internal sealed partial class LeaveLedgerService(
             return PeopleResult.NotFound;
         }
 
+        if (await LeaveOwn.IsAsync(db, await db.Set<Employment>().AsNoTracking().FirstAsync(x => x.Id == entry.EmploymentId, cancellationToken).ConfigureAwait(false), actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnLeave);
+        }
+
         if (entry.ReversesEntryId is not null || !LeaveLedgerStore.ReversibleKinds.Contains(entry.Kind, StringComparer.Ordinal))
         {
             return PeopleResult.Conflict(NotReversible);
@@ -285,7 +298,7 @@ internal sealed partial class LeaveLedgerService(
             });
         }
 
-        var view = await ViewAsync(chosen, asOf, leaveTypeId, cancellationToken).ConfigureAwait(false);
+        var view = await ViewAsync(chosen, asOf, leaveTypeId, cancellationToken, mine: true).ConfigureAwait(false);
         return view.Body is BalanceView b ? view with { Body = b with { Employments = employments } } : view;
     }
 
@@ -336,9 +349,9 @@ internal sealed partial class LeaveLedgerService(
     /// <summary>
     /// The balances of an employment as of a date: for each leave type of its company that is in use or has entries, the leave year containing
     /// the date, the balance (the year's entries dated on or before it), the totals by kind, the entries themselves, and the policy that applies
-    /// with its negative limit, or why none does.
+    /// with its negative limit, or why none does. A person's own view leaves out a type that is not for them and has no entry of theirs; HR's shows every type.
     /// </summary>
-    private async Task<PeopleResult> ViewAsync(Employment e, DateOnly? asOf, Guid? leaveTypeId, CancellationToken ct)
+    private async Task<PeopleResult> ViewAsync(Employment e, DateOnly? asOf, Guid? leaveTypeId, CancellationToken ct, bool mine = false)
     {
         var day = asOf ?? await applier.TodayAsync(e.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
         var types = await db.Set<LeaveType>().AsNoTracking().Where(t => t.CompanyId == e.CompanyId && !t.IsDeleted && (leaveTypeId == null || t.Id == leaveTypeId))
@@ -352,11 +365,12 @@ internal sealed partial class LeaveLedgerService(
             .OrderBy(x => x.EntryDate).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
         var reversedBy = entries.Where(x => x.ReversesEntryId is not null).ToDictionary(x => x.ReversesEntryId!.Value, x => x.Id);
         var policy = await policies.AtAsync(e.Id, day, ct).ConfigureAwait(false);
+        var gender = mine ? await db.Set<Person>().AsNoTracking().Where(p => p.Id == e.PersonId).Select(p => p.Gender).FirstOrDefaultAsync(ct).ConfigureAwait(false) : null;
         var balances = new List<object>();
         foreach (var type in types)
         {
             var hasEntries = entries.Any(x => x.LeaveTypeId == type.Id);
-            if (!type.IsActive && !hasEntries)
+            if (!hasEntries && (!type.IsActive || (mine && policy?.IsFor(type.Code, gender) == false)))
             {
                 continue;
             }
@@ -365,6 +379,8 @@ internal sealed partial class LeaveLedgerService(
             var year = await years.YearAsync(e.CompanyId, rules, day, ct).ConfigureAwait(false);
             var made = entries.Where(x => x.LeaveTypeId == type.Id && x.LeaveYear == year.Year && x.EntryDate <= day).ToList();
             var match = rules is null ? null : policy!.Resolution.Policy;
+            var balance = made.Sum(x => x.Quantity);
+            var ahead = LeaveAhead.Of(entries.Where(x => x.LeaveTypeId == type.Id && x.LeaveYear == year.Year).Select(x => (x.EntryDate, x.Kind, x.Quantity)), day);
             balances.Add(new
             {
                 leaveTypeId = type.Id,
@@ -375,7 +391,9 @@ internal sealed partial class LeaveLedgerService(
                 leaveYear = year.Year,
                 yearStart = year.Start,
                 yearEnd = year.End,
-                balance = made.Sum(x => x.Quantity),
+                balance,
+                approvedAhead = ahead,
+                afterApproved = balance - ahead,
                 totals = made.GroupBy(x => x.Kind).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity), StringComparer.Ordinal),
                 negativeLimit = rules?.NegativeAllowance ?? 0m,
                 policy = match is null ? null : new { policyId = match.PolicyId, code = match.PolicyCode, versionId = match.VersionId, version = match.Version, model = rules!.Entitlement.Model },
@@ -384,11 +402,11 @@ internal sealed partial class LeaveLedgerService(
             });
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new BalanceView(e.Id, e.CompanyId, e.EmployeeNo, day, balances, null));
+        return new PeopleResult(PeopleOutcome.Done, Body: new BalanceView(e.Id, e.CompanyId, e.EmployeeNo, day, balances, await LeaveOwn.IsAsync(db, e, actor.UserId, ct).ConfigureAwait(false), null));
     }
 
-    /// <summary>The balances answer; the employee's own view adds the list of their employments.</summary>
-    private sealed record BalanceView(Guid EmploymentId, Guid CompanyId, string EmployeeNo, DateOnly AsOf, IReadOnlyList<object> Balances, object? Employments)
+    /// <summary>The balances answer; <c>Own</c> says that it is the caller's own leave, whose entries somebody else makes (R-3230); the employee's own view adds the list of their employments.</summary>
+    private sealed record BalanceView(Guid EmploymentId, Guid CompanyId, string EmployeeNo, DateOnly AsOf, IReadOnlyList<object> Balances, bool Own, object? Employments)
     {
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public object? Employments { get; init; } = Employments;

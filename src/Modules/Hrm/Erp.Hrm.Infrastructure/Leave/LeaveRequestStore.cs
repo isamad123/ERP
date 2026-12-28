@@ -126,11 +126,16 @@ internal static class LeaveWorkflowValues
             ["leave_type"] = JsonSerializer.SerializeToElement(t.Code),
             ["start_date"] = JsonSerializer.SerializeToElement(r.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             ["end_date"] = JsonSerializer.SerializeToElement(r.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-            ["days"] = JsonSerializer.SerializeToElement(r.Days),
+            ["days"] = JsonSerializer.SerializeToElement(Plain(r.Days)),
             ["is_paid"] = JsonSerializer.SerializeToElement(t.IsPaid),
             ["hr_approval"] = JsonSerializer.SerializeToElement(rules?.HrApproval ?? false),
             ["on_behalf"] = JsonSerializer.SerializeToElement(onBehalf),
         };
+        if (t.Counting == "hours" && r.Hours is { } hours)
+        {
+            values["hours"] = JsonSerializer.SerializeToElement(Plain(hours)); // the title then says hours, not a part of a day (CR-230, D7)
+        }
+
         if (e.UserRef is { } user)
         {
             values["employee"] = JsonSerializer.SerializeToElement(user.ToString());
@@ -143,4 +148,7 @@ internal static class LeaveWorkflowValues
 
         return values;
     }
+
+    /// <summary>The number without the zeros its column adds (2, not 2.0000): it stands in a title.</summary>
+    private static decimal Plain(decimal value) => value / 1.0000000000000000000000000000m;
 }

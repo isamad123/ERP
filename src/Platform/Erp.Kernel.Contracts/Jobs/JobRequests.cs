@@ -10,9 +10,9 @@ namespace Erp.Kernel.Contracts.Jobs;
 /// </summary>
 public sealed record JobRequest(string Code, Guid? CompanyId, JsonElement Parameters, Guid RequestedBy);
 
-/// <summary>Where a run stands: its status (queued, running, succeeded, failed, cancelled), progress, attempt, times and error key.</summary>
+/// <summary>Where a run stands: its status (queued, running, succeeded, failed, cancelled), progress, attempt, times, error key and the company it was asked for (none: the whole customer; R-3231).</summary>
 public sealed record JobRunState(Guid Id, string Code, string Status, decimal? ProgressPct, int Attempt, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt,
-    DateTimeOffset? CancelRequestedAt, string? Error);
+    DateTimeOffset? CancelRequestedAt, string? Error, Guid? CompanyId = null);
 
 /// <summary>
 /// Runs a module starts from its own service (slice S1.35b: the payroll calculation's job). The module checks its own permission first; this contract

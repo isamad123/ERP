@@ -37,7 +37,8 @@ public static class WorkflowManifest
             t.SubjectEmploymentField,
             t.Confidential,
             t.TellSubjects ?? true,
-            t.OwnCancelNotice ?? false))];
+            t.OwnCancelNotice ?? false,
+            t.TitleWhen is { } w ? new WorkflowTitleWhen(w.Field ?? string.Empty, w.Title ?? new Dictionary<string, string>()) : null))];
     }
 
     /// <summary>The document types of the manifest folders (one <c>workflow.json</c> per module that has any).</summary>
@@ -97,6 +98,15 @@ public static class WorkflowManifest
         public bool? TellSubjects { get; init; }
 
         public bool? OwnCancelNotice { get; init; }
+
+        public TitleWhenEntry? TitleWhen { get; init; }
+    }
+
+    private sealed class TitleWhenEntry
+    {
+        public string? Field { get; init; }
+
+        public Dictionary<string, string>? Title { get; init; }
     }
 
     private sealed class FieldEntry
@@ -262,12 +272,21 @@ public sealed partial class WorkflowCatalog
             problems.Add($"subject_employment_field '{employment}' must name a field of type text");
         }
 
+        if (type.TitleWhen is { } when)
+        {
+            Bilingual(when.Title, "title_when title", problems);
+            if (!byName.ContainsKey(when.Field))
+            {
+                problems.Add($"title_when '{when.Field}' names no field");
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(type.Link))
         {
             problems.Add("link is required");
         }
 
-        foreach (var text in type.Title.Values.Append(type.Link))
+        foreach (var text in type.Title.Values.Concat(type.TitleWhen?.Title.Values ?? []).Append(type.Link))
         {
             foreach (Match m in Placeholder().Matches(text))
             {
@@ -290,6 +309,14 @@ public sealed partial class WorkflowCatalog
             problems.AddRange(RouteFormat.ConfidentialProblems(route).Select(p => "default_route " + p));
         }
         return problems;
+    }
+
+    /// <summary>The title that goes with a request's values: the ordinary one, or the other one while the field it names has a value (R-3236).</summary>
+    public static IReadOnlyDictionary<string, string> TitleOf(WorkflowDocumentType type, IReadOnlyDictionary<string, JsonElement> values)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(values);
+        return type.TitleWhen is { } when && values.TryGetValue(when.Field, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? when.Title : type.Title;
     }
 
     /// <summary>A title or link with its placeholders filled from the request's values.</summary>

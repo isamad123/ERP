@@ -207,6 +207,7 @@ public interface IWorkflowAmountAccess
 /// themselves, are told its outcome and may find it in the administrators' monitor. The requester always is.
 /// <see cref="OwnCancelNotice"/> (S1.99, R-3122; additive, manifest <c>"own_cancel_notice"</c>): when an administrator cancels a request of this type something is left to do, so the module's own notice
 /// tells the sender instead of the general one.
+/// <see cref="TitleWhen"/> (CR-230, R-3236; additive, manifest <c>"title_when"</c>): another title for a request that has a value in the named field, for a thing that is counted in two ways.
 /// </summary>
 public sealed record WorkflowDocumentType(
     string Code,
@@ -225,7 +226,11 @@ public sealed record WorkflowDocumentType(
     string? SubjectEmploymentField = null,
     bool Confidential = false,
     bool TellSubjects = true,
-    bool OwnCancelNotice = false);
+    bool OwnCancelNotice = false,
+    WorkflowTitleWhen? TitleWhen = null);
+
+/// <summary>The title of a request that has a value in <paramref name="Field"/> (CR-230, R-3236), in English and Urdu, with the same placeholders as the ordinary title.</summary>
+public sealed record WorkflowTitleWhen(string Field, IReadOnlyDictionary<string, string> Title);
 
 /// <summary>A module's document types, registered by the host (like numbering's <c>IDocumentTypeSource</c>).</summary>
 public interface IWorkflowDocumentTypeSource

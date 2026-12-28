@@ -186,6 +186,12 @@ internal static class LeaveTransfers
             return false;
         }
 
+        // What moves or is paid was there on the last day: what lapsed of it afterwards, because the move was recorded late, comes back to the old company first (R-3234).
+        if (balance > 0m || (item.Choice == "carry" && target is not null))
+        {
+            await LeaveExpiries.TakeBackAsync(db, from.Id, item.LeaveTypeId, item.LeaveYear, lastDay, onlyWhileNegative: false, now, actor, ct).ConfigureAwait(false);
+        }
+
         switch (item.Choice)
         {
             case "carry" when target is { } into:
@@ -430,6 +436,11 @@ internal sealed class LeaveTransferService(HrmDbContext db, IServiceProvider ser
         }
 
         var (from, to, separation) = (found.From!, found.To!, found.Separation!);
+        if (await LeaveOwn.IsAsync(db, from, actor.UserId, cancellationToken).ConfigureAwait(false) || await LeaveOwn.IsAsync(db, to, actor.UserId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(LeaveLedgerService.OwnLeave); // R-3230: which type one's own days become is somebody else's decision
+        }
+
         if (input.Maps is not { Count: > 0 } maps || maps.Any(m => m.FromLeaveTypeId is null || m.ToLeaveTypeId is null))
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["maps"] = [PersonService.Required] });
