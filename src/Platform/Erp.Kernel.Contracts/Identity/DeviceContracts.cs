@@ -69,6 +69,18 @@ public interface IDeviceSessionGate
 public sealed record DeviceGateMetadata(string FunctionCode);
 
 /// <summary>
+/// Endpoint metadata of an address written by hand that shows fields of these tables as they are stored, without asking the field rules (R-3190). When a customer makes a field of one of them pay
+/// (FR-ADM-SEC-05), a phone passes the check of pay first, because no rule leaves the field out there.
+/// </summary>
+public sealed record PlainTablesMetadata(IReadOnlyList<PlainTable> Tables);
+
+/// <summary>One such table; <paramref name="Columns"/>: only these are shown (none named: any of its fields may be).</summary>
+public sealed record PlainTable(string Table, params string[] Columns)
+{
+    public bool Shows(string column) => Columns.Length == 0 || Columns.Contains(column, StringComparer.Ordinal);
+}
+
+/// <summary>
 /// What the registry knows about the phone of the signed-in device-bound session (slice S1.64b Build item 7; FR-HRM-ATT-46, -65): its id, platform and app version as
 /// registered, and the risk signals the app last reported that are true (for example <c>mock_location_seen</c>). Recorded with a punch as evidence, never trusted alone.
 /// </summary>

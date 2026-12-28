@@ -11,6 +11,7 @@ import { ApiProblem } from '../../api/client';
 import { leaveRestrictionsApi, type RestrictionBody, type RestrictionRow } from '../../api/leave-restrictions';
 import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { isDenied, useCompanyChoice } from './live-parts';
 import { parseTypes, ruleWithTypes, typesOf } from './checklists-model';
 import './leave-restrictions-messages';
@@ -27,6 +28,10 @@ export default function LeaveRestrictionsScreen() {
   const { company, setCompany, options } = useCompanyChoice();
   const allowed = can('hrm.leave_restrictions.read');
   const [form, setForm] = useState<RestrictionRow | 'new' | null>(null);
+  const [removing, setRemoving] = useState<RestrictionRow | null>(null);
+  const reread = () => queryClient.invalidateQueries({ queryKey: KEY });
+  const removal = useChange(useAnswerWords(t('lrs.error')), reread);
+  const canDelete = writable && can('hrm.leave_restrictions.delete');
   const list = useQuery({ queryKey: [...KEY, company], queryFn: ({ signal }) => leaveRestrictionsApi.list(company, signal), enabled: allowed && !!company });
   const rows = useMemo(() => list.data ?? [], [list.data]);
   const toggle = useMutation({
@@ -70,6 +75,7 @@ export default function LeaveRestrictionsScreen() {
                           <Button variant="quiet" isPending={toggle.isPending} aria-label={t('lrs.toggle.aria', { code: r.code })} onPress={() => toggle.mutate(r)}>{t(r.isActive ? 'lrs.end' : 'lrs.restore')}</Button>
                         </>
                       )}
+                      {canDelete && <Button variant="quiet" aria-label={t('lrs.delete.aria', { code: r.code })} onPress={() => { removal.clear(); setRemoving(r); }}>{t('lrs.delete')}</Button>}
                     </td>
                   </tr>
                 ))}
@@ -78,6 +84,17 @@ export default function LeaveRestrictionsScreen() {
           </ScrollRegion>
         )}
       </div>
+      {removing && (
+        <Dialog title={t('lrs.delete.aria', { code: removing.code })} role="alertdialog" isOpen onOpenChange={(open) => { if (!open && !removal.busy) setRemoving(null); }}
+          actions={() => <><Button variant="secondary" isDisabled={removal.busy} onPress={() => setRemoving(null)}>{t('lrs.cancel')}</Button><Button variant="danger" isPending={removal.busy} onPress={() => {
+            // The version as it was read last: after somebody else's change the list has been read again (R-3086).
+            const row = rows.find((r) => r.id === removing.id) ?? removing;
+            void removal.run(() => leaveRestrictionsApi.remove(row.id, row.rowVersion), async () => { toast.success(t('lrs.deleted')); setRemoving(null); await reread(); });
+          }}>{t('lrs.delete')}</Button></>}>
+          {removal.problem && <Banner tone="danger">{removal.problem}</Banner>}
+          <p>{t('lrs.delete.body')}</p>
+        </Dialog>
+      )}
       {form !== null && <RestrictionForm companyId={company} row={form === 'new' ? null : form} onClose={() => setForm(null)} />}
     </div>
   );

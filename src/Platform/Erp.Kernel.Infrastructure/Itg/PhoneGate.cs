@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Itg;
 
@@ -13,7 +14,11 @@ internal static class PhoneGate
     public static async Task<string?> RefusalAsync(IDeviceSessionGate? gate, string? function, CancellationToken ct) =>
         gate is null || function is null ? null : await gate.CheckAsync(function, ct).ConfigureAwait(false) is { Allowed: false } refused ? refused.ErrorKey : null;
 
-    /// <summary>Whether a list holds pay: it says so, or one of its columns has the class <c>salary</c>, chosen for the file or not.</summary>
+    /// <summary>Whether a refusal is the phone check's own.</summary>
+    public static bool IsRefusal(string? key) => key is MobileCodes.ErrorStepUpRequired or MobileCodes.ErrorNotTrusted;
+
+    /// <summary>Whether a list holds pay: it says so, or one of its columns has the class <c>salary</c>, by the design or by the customer, chosen for the file or not; the customer's own fields travel in one column.</summary>
     public static async Task<bool> HoldsPayAsync(IExportRowReader reader, Guid? company, CancellationToken ct) =>
-        reader.HoldsPay || (await reader.ColumnsAsync(company, ct).ConfigureAwait(false)).Any(c => c.Column.FieldClass == "salary");
+        reader.HoldsPay || (await reader.ColumnsAsync(company, ct).ConfigureAwait(false)).Any(c => c.Column.FieldClass == "salary")
+        || FieldClassOverlay.Current?.GivesPayToOwnField(reader.Code) == true;
 }

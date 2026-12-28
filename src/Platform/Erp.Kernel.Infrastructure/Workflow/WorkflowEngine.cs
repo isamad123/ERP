@@ -580,9 +580,9 @@ public sealed partial class WorkflowEngine(
             }
 
             var reason = Trim(request?.Reason);
-            await CloseOthersAsync(work, req, null, "withdrawn", ct).ConfigureAwait(false);
+            var asked = await AskedAsync(work, req, await CloseOthersAsync(work, req, null, "withdrawn", ct).ConfigureAwait(false), ct).ConfigureAwait(false);
             await work.HistoryAsync(req.Instance.Id, null, "withdrawn", work.Actor, null, new { reason }, ct).ConfigureAwait(false);
-            await CompleteAsync(work, req, WorkflowOutcomes.Cancelled, reason, null, ct).ConfigureAwait(false);
+            await CompleteAsync(work, req, WorkflowOutcomes.Cancelled, reason, null, ct, asked).ConfigureAwait(false);
             return new DecisionResult(req.Instance.Id, "cancelled", []);
         }, cancellationToken);
 
@@ -1001,17 +1001,17 @@ public sealed partial class WorkflowEngine(
     /// active user: a disabled or archived user's rights are not used by anyone (S1.10b review finding 1); their open tasks
     /// are reassigned by an administrator (FR-ADM-USR-03) or move up when late.
     /// </summary>
-    internal static string DelegationCovers(string from, string to, string now, string documentType, string company) => $"""
+    internal static string DelegationCovers(string from, string to, string now, string today, string documentType, string company) => $"""
         exists (select 1 from iam.delegations dl
-                join iam.users du on du.id = dl.from_user_id and du.status = 'active' and not du.is_deleted
+                join iam.users du on du.id = dl.from_user_id and du.status = 'active' and not du.is_deleted and {AccountEnd.OpenSql("du", today)}
                 where dl.from_user_id = {from} and dl.to_user_id = {to} and dl.status = 'active'
                   and dl.valid_from <= {now} and dl.valid_to > {now}
                   and (jsonb_array_length(coalesce(dl.scope -> 'document_types', '[]'::jsonb)) = 0 or (dl.scope -> 'document_types') ? {documentType})
                   and (jsonb_array_length(coalesce(dl.scope -> 'company_ids', '[]'::jsonb)) = 0 or (dl.scope -> 'company_ids') ? ({company})::text))
         """;
 
-    private static Task<bool> DelegatedAsync(WorkflowWork work, Guid from, Guid to, string documentType, Guid companyId, CancellationToken ct) =>
-        work.ScalarAsync<bool>("select " + DelegationCovers("$1", "$2", "$3", "$4", "$5"), ct, from, to, work.Now, documentType, companyId);
+    private static async Task<bool> DelegatedAsync(WorkflowWork work, Guid from, Guid to, string documentType, Guid companyId, CancellationToken ct) =>
+        await work.ScalarAsync<bool>("select " + DelegationCovers("$1", "$2", "$3", "$6", "$4", "$5"), ct, from, to, work.Now, documentType, companyId, await work.CustomerTodayAsync(ct).ConfigureAwait(false)).ConfigureAwait(false);
 
     /// <summary>The right to decide (ruling Q14): <c>wf.workflow_tasks.update</c> and the document type's own decide permission, for the request's company.</summary>
     private static async Task<bool> CanDecideAsync(WorkflowWork work, Request request, Guid userId, CancellationToken ct) =>
@@ -1086,10 +1086,11 @@ public sealed partial class WorkflowEngine(
         return earlier.Count > 0 ? [.. tasks.Where(t => !earlier.Contains(t.Id))] : [.. tasks.Skip(tasks.FindLastIndex(t => t.Status == "changes_requested") + 1)];
     }
 
-    /// <summary>Closes the request's other open tasks (another holder decided, or the request ended).</summary>
-    private static async Task CloseOthersAsync(WorkflowWork work, Request request, Guid? keep, string reason, CancellationToken ct)
+    /// <summary>Closes the request's other open tasks (another holder decided, or the request ended). Answers the tasks it closed.</summary>
+    private static async Task<List<TaskRow>> CloseOthersAsync(WorkflowWork work, Request request, Guid? keep, string reason, CancellationToken ct)
     {
-        foreach (var other in (await work.TasksOfAsync(request.Instance.Id, ct).ConfigureAwait(false)).Where(t => t.Status == "pending" && t.Id != keep))
+        var closed = (await work.TasksOfAsync(request.Instance.Id, ct).ConfigureAwait(false)).Where(t => t.Status == "pending" && t.Id != keep).ToList();
+        foreach (var other in closed)
         {
             await work.ExecuteAsync("""
                 update wf.workflow_tasks set status = 'skipped', updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1
@@ -1097,10 +1098,31 @@ public sealed partial class WorkflowEngine(
             work.Change("wf.workflow_tasks", other.Id, request.Instance.CompanyId, "status", ("status", "pending", "skipped"));
             await work.HistoryAsync(request.Instance.Id, other.Id, "task_closed", work.Actor, null, new { step = other.StepKey, reason }, ct).ConfigureAwait(false);
         }
+
+        return closed;
+    }
+
+    /// <summary>The people these tasks waited for: the person asked, or everybody who could have taken the task from its queue (as when it was opened).</summary>
+    private static async Task<List<Guid>> AskedAsync(WorkflowWork work, Request request, IEnumerable<TaskRow> tasks, CancellationToken ct)
+    {
+        var people = new HashSet<Guid>();
+        foreach (var task in tasks)
+        {
+            if (task.AssigneeUserId is { } person)
+            {
+                people.Add(person);
+            }
+            else if (task.AssigneeRoleId is { } role)
+            {
+                people.UnionWith((await ApproverResolution.RoleHoldersAsync(work, role, request.Instance.CompanyId, ApproverResolution.Today(work), ct).ConfigureAwait(false)).Where(p => !request.Instance.Excludes(p)));
+            }
+        }
+
+        return [.. people];
     }
 
     /// <summary>Ends (or returns) the request, tells the module in the same transaction, and raises the event.</summary>
-    private async Task CompleteAsync(WorkflowWork work, Request request, string outcome, string? comment, Guid? actingFor, CancellationToken ct)
+    private async Task CompleteAsync(WorkflowWork work, Request request, string outcome, string? comment, Guid? actingFor, CancellationToken ct, IReadOnlyList<Guid>? asked = null)
     {
         var status = outcome; // approved, rejected, returned, cancelled are also the request's statuses
         await work.ExecuteAsync("""
@@ -1112,7 +1134,8 @@ public sealed partial class WorkflowEngine(
         var handler = handlers.FirstOrDefault(h => h.DocumentType == request.Type.Code)
             ?? throw new InvalidOperationException($"No workflow outcome handler is registered for document type {request.Type.Code}.");
         var approvals = outcome == WorkflowOutcomes.Approved ? await ApprovalsOfRoundAsync(work, request.Instance.Id, ct).ConfigureAwait(false) : [];
-        await handler.OnOutcomeAsync(new WorkflowOutcome(request.Instance.Id, request.Type.Code, request.Instance.DocumentId, request.Instance.CompanyId, outcome, work.Actor, actingFor, comment, work.Now, approvals),
+        await handler.OnOutcomeAsync(new WorkflowOutcome(request.Instance.Id, request.Type.Code, request.Instance.DocumentId, request.Instance.CompanyId, outcome, work.Actor, actingFor, comment, work.Now, approvals,
+            WasReturned: outcome == WorkflowOutcomes.Cancelled && request.Instance.Status == WorkflowOutcomes.Returned),
             work.Transaction, ct).ConfigureAwait(false);
 
         if (outcome is WorkflowOutcomes.Approved or WorkflowOutcomes.Rejected)
@@ -1121,6 +1144,29 @@ public sealed partial class WorkflowEngine(
         }
 
         // The people a request is about hear its outcome only when its document type says so (R-1751); the requester always does.
+        if (outcome == WorkflowOutcomes.Cancelled)
+        {
+            // S1.99 (R-3122): whoever it waited for hears that nothing is left to do; the sender and the people it is about hear what became of their request. Nobody is told what they did themselves.
+            var (sender, about) = (request.Instance.RequesterUserId, request.Type.TellSubjects ? request.Instance.SubjectUserIds : []);
+            Guid[] others = [.. about.Where(p => p != sender && p != work.Actor).Distinct()];
+            await work.RaiseAsync(WorkflowEvents.InstanceCompleted, "wf.workflow_instance", request.Instance.Id, new
+            {
+                instance_id = request.Instance.Id,
+                document_type = request.Type.Code,
+                document_id = request.Instance.DocumentId,
+                company_id = request.Instance.CompanyId,
+                requester_user_id = sender,
+                recipients = others.Concat(sender == work.Actor ? [] : [sender]),
+                sender = sender == work.Actor ? (Guid?)null : sender,
+                about = others,
+                approvers = (asked ?? []).Where(p => p != work.Actor && p != sender && !about.Contains(p)),
+                outcome,
+                cancel_notice = request.Type.OwnCancelNotice ? "own" : "general",
+                link = Link(request),
+            }, ct).ConfigureAwait(false);
+            return;
+        }
+
         List<Guid> people = request.Type.TellSubjects ? [.. request.Instance.SubjectUserIds.Prepend(request.Instance.RequesterUserId).Distinct()] : [request.Instance.RequesterUserId];
         await work.RaiseAsync(outcome == WorkflowOutcomes.Returned ? WorkflowEvents.InstanceReturned : WorkflowEvents.InstanceCompleted, "wf.workflow_instance", request.Instance.Id,
             Payload(request, null, people, outcome), ct).ConfigureAwait(false);

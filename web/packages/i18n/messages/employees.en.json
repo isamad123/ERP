@@ -256,5 +256,6 @@
   "emp.payGroup.denied": "You may not see the pay groups. Payroll will not pay this employee until somebody chooses one.",
   "emp.act.payGroup": "Pay group for many",
   "emp.tab.buddy": "Buddy",
-  "emp.tab.leaveMove": "Leave at transfer"
+  "emp.tab.leaveMove": "Leave at transfer",
+  "emp.tab.assets": "Assets"
 }

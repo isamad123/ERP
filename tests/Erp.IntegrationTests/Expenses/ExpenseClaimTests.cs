@@ -12,6 +12,7 @@ using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -516,6 +517,27 @@ public sealed partial class ExpenseClaimTests(TenancyFixture fx) : IAsyncLifetim
         Assert.Equal([60m, 70m], payload.GetProperty("byCategory").EnumerateArray().Select(c => c.GetProperty("amount").GetDecimal()).Order());
         Assert.Equal([("P-1", "CC-1", 70m), ("P-1", "CC-2", 60m)], payload.GetProperty("byCoding").EnumerateArray()
             .Select(c => (c.GetProperty("project").GetString()!, c.GetProperty("costCentre").GetString()!, c.GetProperty("amount").GetDecimal())).Order());
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_claim_and_a_trip_that_were_sent_back_are_ended_by_a_cancel()
+    {
+        var o = await OrgAsync();
+        var (_, user) = await HireAsync(o);
+        var travel = await CategoryAsync(o, Code("TR"));
+        var claim = await ClaimAsync(user!.Value, [Line(travel, Today.AddDays(-3), 50m, o.Currency)], submit: true);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, o.Approver, claim.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", await _h.ScalarAsync<string>("select status from hrm.expense_claims where id = $1", Ct, claim.Json.GetProperty("id").GetGuid()));
+
+        var trip = await _h.PostAsync(user.Value, "/api/hrm/travel-requests", new
+        {
+            purpose = "Client visit", startDate = Iso(Today.AddDays(3)), endDate = Iso(Today.AddDays(5)), estimatedCost = 2000m, submit = true,
+            legs = new[] { new { fromPlace = "Lahore", toPlace = "Karachi", travelOn = Iso(Today.AddDays(3)), mode = "air" } },
+        }, Ct);
+        Assert.True(trip.Status == HttpStatusCode.Accepted, trip.Body);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, o.Approver, trip.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", await _h.ScalarAsync<string>("select status from hrm.travel_requests where id = $1", Ct, trip.Json.GetProperty("id").GetGuid()));
     }
 
     [Fact]

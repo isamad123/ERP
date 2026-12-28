@@ -95,23 +95,20 @@ public sealed class RecordFiles(ITenantConnectionProvider tenant, IClock clock, 
         }
 
         var now = clock.UtcNow;
-        var held = await Notifications.NotificationConsumer.ReadAsync(c, tx, "select id from doc.files where id = any($1) and not legal_hold order by id for update",
-            r => r.GetGuid(0), cancellationToken, chain.ToArray()).ConfigureAwait(false);
-        if (held.Count == 0)
-        {
-            return;
-        }
-
         var text = reason.Trim();
-        await IdentityDb.ExecuteAsync(c, tx, """
-            update doc.files set legal_hold = true, legal_hold_reason = $2, updated_at = $3, updated_by = $4, row_version = row_version + 1 where id = any($1)
-            """, cancellationToken, held.ToArray(), text, now, actor.UserId).ConfigureAwait(false);
-        foreach (var id in held)
+        var versions = await HoldsAsync(c, tx, chain, cancellationToken).ConfigureAwait(false);
+        foreach (var (id, held, oldReason) in versions)
         {
-            var row = (await FileRows.FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false))!;
-            await FileRows.LogAsync(c, tx, row, "update", [("legal_hold", false, true), ("legal_hold_reason", null, text)], actor.UserId, audit.ActorKind, audit.Source, audit.CorrelationId, audit.IpAddress, now, cancellationToken).ConfigureAwait(false);
-            await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, DocumentEvents.LegalHoldSet, actor.UserId.ToString(), id.ToString(), Severities.Info,
-                new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = text }, actor.UserId), cancellationToken).ConfigureAwait(false);
+            var (person, product) = held ? HoldReasons.Parts(oldReason) : (null, null);
+            if (product is not null || (held && oldReason is null))
+            {
+                continue; // held by the product already: that reason stays
+            }
+
+            // Beside a hold a person set, so that the file stays protected when the person's is released (S1.97, R-3094).
+            var newReason = HoldReasons.Join(person, text)!;
+            await SetAsync(c, tx, id, true, newReason, now, cancellationToken).ConfigureAwait(false);
+            await RecordAsync(c, tx, id, DocumentEvents.LegalHoldSet, text, held ? [("legal_hold_reason", oldReason, newReason)] : [("legal_hold", false, true), ("legal_hold_reason", null, newReason)], now, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -134,23 +131,33 @@ public sealed class RecordFiles(ITenantConnectionProvider tenant, IClock clock, 
 
         var now = clock.UtcNow;
         var prefix = reasonPrefix.Trim();
-        var held = await Notifications.NotificationConsumer.ReadAsync(c, tx, """
-            select id, legal_hold_reason from doc.files where id = any($1) and legal_hold and left(legal_hold_reason, length($2)) = $2 order by id for update
-            """, r => (Id: r.GetGuid(0), Reason: r.IsDBNull(1) ? null : r.GetString(1)), cancellationToken, chain.ToArray(), prefix).ConfigureAwait(false);
-        if (held.Count == 0)
+        foreach (var (id, held, oldReason) in await HoldsAsync(c, tx, chain, cancellationToken).ConfigureAwait(false))
         {
-            return;
-        }
+            var (person, product) = held ? HoldReasons.Parts(oldReason) : (null, null);
+            if (product is null || !product.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
 
-        await IdentityDb.ExecuteAsync(c, tx, """
-            update doc.files set legal_hold = false, legal_hold_reason = null, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = any($1)
-            """, cancellationToken, held.Select(h => h.Id).ToArray(), now, actor.UserId).ConfigureAwait(false);
-        foreach (var (id, reason) in held)
-        {
-            var row = (await FileRows.FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false))!;
-            await FileRows.LogAsync(c, tx, row, "update", [("legal_hold", true, false), ("legal_hold_reason", reason, null)], actor.UserId, audit.ActorKind, audit.Source, audit.CorrelationId, audit.IpAddress, now, cancellationToken).ConfigureAwait(false);
-            await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, DocumentEvents.LegalHoldReleased, actor.UserId.ToString(), id.ToString(), Severities.Info,
-                new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = reason }, actor.UserId), cancellationToken).ConfigureAwait(false);
+            await SetAsync(c, tx, id, person is not null, person, now, cancellationToken).ConfigureAwait(false);
+            await RecordAsync(c, tx, id, DocumentEvents.LegalHoldReleased, product, person is not null ? [("legal_hold_reason", oldReason, person)] : [("legal_hold", true, false), ("legal_hold_reason", oldReason, null)], now, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private static Task<List<(Guid Id, bool Held, string? Reason)>> HoldsAsync(NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        Notifications.NotificationConsumer.ReadAsync(c, tx, "select id, legal_hold, legal_hold_reason from doc.files where id = any($1) order by id for update",
+            r => (r.GetGuid(0), r.GetBoolean(1), r.IsDBNull(2) ? null : r.GetString(2)), ct, ids.ToArray());
+
+    private Task<int> SetAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, bool held, string? reason, DateTimeOffset now, CancellationToken ct) =>
+        IdentityDb.ExecuteAsync(c, tx, """
+            update doc.files set legal_hold = $2, legal_hold_reason = $3, updated_at = $4, updated_by = $5, row_version = row_version + 1 where id = $1
+            """, ct, id, held, reason, now, actor.UserId);
+
+    private async Task RecordAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, string securityEvent, string reason, IReadOnlyList<(string, object?, object?)> changes, DateTimeOffset now, CancellationToken ct)
+    {
+        var row = (await FileRows.FindAsync(c, tx, id, ct).ConfigureAwait(false))!;
+        await FileRows.LogAsync(c, tx, row, "update", changes, actor.UserId, audit.ActorKind, audit.Source, audit.CorrelationId, audit.IpAddress, now, ct).ConfigureAwait(false);
+        await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, securityEvent, actor.UserId.ToString(), id.ToString(), Severities.Info,
+            new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = reason }, actor.UserId), ct).ConfigureAwait(false);
     }
 }

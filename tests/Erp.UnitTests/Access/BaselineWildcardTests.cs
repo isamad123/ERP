@@ -145,6 +145,18 @@ public sealed class BaselineWildcardTests
         }
     }
 
+    /// <summary>A permission a shipped role once named and no longer has (R-3147): the exclusion stays, so that <c>migrate</c> takes it from customers made before.</summary>
+    private static readonly HashSet<(string Role, string Permission)> TakenBack = [("hr_admin", "hrm.loans.installments_adjust")];
+
+    [Trait("Requirement", "FR-HRM-LON-04")]
+    [Fact]
+    public void R3147_only_the_payroll_manager_of_the_shipped_roles_changes_loan_installments()
+    {
+        var roles = Manifests.Value.SelectMany(m => m.Roles).Select(r => r.Code).Distinct(StringComparer.Ordinal);
+        Assert.Equal(["payroll_manager"], roles.Where(r => Held(r).Contains("hrm.loans.installments_adjust")));
+        Assert.All(TakenBack, t => Assert.Contains(Entries(t.Role), r => r.Except?.Contains(t.Permission) == true && !r.Permissions.Contains(t.Permission)));
+    }
+
     [Fact]
     public void S181c_every_exclusion_names_a_registered_permission_that_the_role_would_otherwise_receive()
     {
@@ -152,7 +164,7 @@ public sealed class BaselineWildcardTests
         {
             var entries = Entries(role);
             var given = entries.SelectMany(r => r.Permissions).SelectMany(p => AccessSetup.Matching(p, Codes.Value)).ToHashSet(StringComparer.Ordinal);
-            Assert.All(entries.SelectMany(r => r.Except ?? []), e => Assert.True(AccessSetup.Matching(e, given).Any(), $"{role} excludes {e}, which none of its entries gives"));
+            Assert.All(entries.SelectMany(r => r.Except ?? []).Where(e => !TakenBack.Contains((role, e))), e => Assert.True(AccessSetup.Matching(e, given).Any(), $"{role} excludes {e}, which none of its entries gives"));
         }
 
         // What migrate names whoever holds it (R-1928): a registered permission with a shipped holder that names it.

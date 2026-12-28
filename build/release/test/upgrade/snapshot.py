@@ -66,7 +66,9 @@ EXPECTED = {
 }
 
 # Shipped rows a release takes away on purpose: pattern of "<table> <key>" and the reason.
-LOST = {}
+LOST = {
+    r"iam\.role_permissions hr_admin hrm\.loans\.installments_adjust": "loan installments are changed by the payroll roles; HR Admin loses the right unless the customer changed the role (R-3147)",
+}
 
 TOTALS = {
     "people": "select count(*) from hrm.persons",

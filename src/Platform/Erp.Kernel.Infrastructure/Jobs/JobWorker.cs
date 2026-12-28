@@ -5,6 +5,7 @@ using Erp.BuildingBlocks.Application.Audit;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Kernel.Application.Access;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Domain.Jobs;
@@ -365,7 +366,7 @@ public sealed class JobWorker(
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(t.Tenant, t.Mode, t.DataSource, t.Licence);
             // S1.74a (FR-ADM-SEC-05, R-1266): administrators' field classes apply to what the run reads and exports.
-            await Erp.Kernel.Application.Access.FieldClassBinding.BindFieldClassesAsync(scope.ServiceProvider, linked.Token).ConfigureAwait(false);
+            FieldClassOverlay.Current = await FieldClassBinding.FieldClassesOfCustomerAsync(scope.ServiceProvider, linked.Token).ConfigureAwait(false);
             var job = scope.ServiceProvider.GetRequiredService<JobRunContext>();
             if (spec.RunsAs == JobActors.Requester && run.ActorUserId is { } person)
             {

@@ -292,6 +292,11 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
                 return new AdminResult(AdminOutcome.Invalid, NotLocked);
             }
 
+            if (await AccountEnd.HasPassedAsync(c, tx, account, now, cancellationToken).ConfigureAwait(false))
+            {
+                return new AdminResult(AdminOutcome.Invalid, AccountEnd.Ended); // S1.94b
+            }
+
             await IdentityDb.SetStatusAsync(c, tx, userId, UserStatuses.Active, by, now, cancellationToken).ConfigureAwait(false);
             await IdentityDb.SetFailuresAsync(c, tx, userId, 0, null, cancellationToken).ConfigureAwait(false);
             await IdentityDb.RaiseAsync(c, tx, IdentityEvents.UserUnlocked, userId, by, now, new { automatic = false, reason }, cancellationToken).ConfigureAwait(false);
@@ -344,6 +349,11 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
             if (status is null || !UserStatuses.AdminMayChange(account.Status, status))
             {
                 return new AdminResult(AdminOutcome.Invalid, TransitionNotAllowed);
+            }
+
+            if (status == UserStatuses.Active && await AccountEnd.HasPassedAsync(c, tx, account, now, cancellationToken).ConfigureAwait(false))
+            {
+                return new AdminResult(AdminOutcome.Invalid, AccountEnd.Ended); // S1.94b: a later date first, else the job disables it again
             }
 
             // Named users (FR-KRN-IAM-18, FR-ADM-USR-08; slice S1.09b): a user who already holds a seat (locked) keeps it.

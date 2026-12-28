@@ -232,8 +232,9 @@ public interface IUserAdministrationService
 /// <summary>Issues access tokens (ES256, key id in the header) for a session (S1.03 token contract: sub, tenant).</summary>
 public interface IAccessTokenIssuer
 {
-    /// <remarks>Slice S1.61a: a device-bound session's token also names its phone (claim <c>did</c>), so every request of it is checked against the registry.</remarks>
-    (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now, Guid? deviceId = null);
+    /// <remarks>Slice S1.61a: a device-bound session's token also names its phone (claim <c>did</c>), so every request of it is checked against the registry.
+    /// S1.94b: a token never lives past <paramref name="notAfter"/>, the end of the account's last day.</remarks>
+    (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now, Guid? deviceId = null, DateTimeOffset? notAfter = null);
 }
 
 /// <summary>Password hashing with an algorithm label so hashes can be upgraded at the next sign-in.</summary>

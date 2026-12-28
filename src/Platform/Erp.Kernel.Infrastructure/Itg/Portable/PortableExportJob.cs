@@ -155,6 +155,15 @@ public sealed class PortableExportJob : IJobHandler
                 return await HoldsAsync("hrm.pay.compensation.read", "hrm.compensation_assignments").ConfigureAwait(false) ? null : ("not contains_salary", PortableExportRules.NotReadable);
             }
 
+            if (table == "hrm.loan_adjustments")
+            {
+                // As in the list of the application (design key not_own, R-3161): not the rows about the requester's own loans.
+                return ($"""
+                    loan_id not in (select l.id from hrm.loans l join hrm.employments e on e.id = l.employment_id
+                      where e.person_id in (select m.person_id from hrm.employments m where m.user_ref = '{requester:D}'))
+                    """, PortableExportRules.NotReadable);
+            }
+
             if (table == "hrm.employee_documents")
             {
                 var papers = new FieldCatalog("hrm.employee_documents",

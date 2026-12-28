@@ -499,9 +499,9 @@ internal sealed class TravelRequestHandler(IServiceProvider services, IClock clo
         await using var db = await ExpenseOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var request = await db.Set<TravelRequest>().FirstOrDefaultAsync(r => r.Id == outcome.DocumentId && r.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.data.not_found");
-        if (request.Status != "submitted")
+        if (!ReturnedRequests.GoesOn(outcome, request.Status == "submitted", request.Status == "draft" && request.WorkflowInstanceId == outcome.InstanceId, TravelRules.NotWaiting))
         {
-            throw new WorkflowException(TravelRules.NotWaiting);
+            return;
         }
 
         switch (outcome.Outcome)

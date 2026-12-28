@@ -62,7 +62,7 @@ function Record({ user, writable, can, mobile }: { user: UserRecord; writable: b
     { id: 'delegations', title: t('users.tab.delegations'), content: tab === 'delegations' ? <DelegationsTab access={access} userId={user.id} /> : null },
     ...(can('iam.users.read_sessions') ? [{ id: 'sessions', title: t('users.tab.sessions'), content: tab === 'sessions' ? <SessionsTab user={user} access={access} canRevoke={writable && can('iam.users.revoke_sessions')} /> : null }] : []),
     ...(mobile && can('iam.devices.read') ? [{ id: 'phones', title: t('users.tab.phones'), content: tab === 'phones'
-      ? <Suspense fallback={<Skeleton />}><UserPhones userId={user.id} userName={user.displayName} canManage={writable && can('iam.devices.manage')} /></Suspense> : null }] : []),
+      ? <Suspense fallback={<Skeleton />}><UserPhones userId={user.id} userName={user.displayName} canManage={can('iam.devices.manage')} /></Suspense> : null }] : []),
     ...(can('hrm.employments.read') ? [{ id: 'employee', title: t('chg.user.employee'), content: tab === 'employee' ? <Suspense fallback={<Skeleton />}><UserEmployeeLink userId={user.id} /></Suspense> : null }] : []),
     { id: 'factors', title: t('users.tab.factors'), content: tab === 'factors' ? <FactorsTab access={access} /> : null },
     ...(can('aud.security_events.view') ? [{ id: 'signins', title: t('users.tab.signIns'), content: tab === 'signins' ? <SignIns user={user} /> : null }] : []),
@@ -72,7 +72,7 @@ function Record({ user, writable, can, mobile }: { user: UserRecord; writable: b
   return (
     <div className="erp-page">
       <PageHeader title={user.displayName} breadcrumbs={[{ label: t('users.title'), href: USERS_PATH }, { label: user.displayName }]}
-        description={<span className="erp-row"><UserStatusChip status={user.status} /><bdi className="erp-code">{user.username}</bdi></span>}
+        description={<span className="erp-row"><UserStatusChip status={user.status} ended={access.data?.accessEnded} /><bdi className="erp-code">{user.username}</bdi></span>}
         actions={writable && !user.isSystem ? <AccountActions user={user} can={can} /> : undefined} />
       <Tabs label={t('users.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={tabs} />
     </div>

@@ -106,5 +106,10 @@
   "docs.my.note": "HR writes: {note}",
   "docs.my.remove": "Remove this entry",
   "docs.error.network": "The server could not be reached. Try again.",
-  "docs.error.generic": "This could not be done."
+  "docs.error.generic": "This could not be done.",
+  "docs.act.versions": "Versions of the file",
+  "docs.act.versions.of": "Versions of the file: {type}, {number}",
+  "docs.versions.handIn": "The paper then has to be handed in again.",
+  "docs.my.file.waiting": "On file and not handed in yet: {name}. Send it as it is, or choose another file.",
+  "docs.my.unsure": "No clear answer came, so it is not known whether the paper was handed in. The page behind this window is read again: look there before you try again."
 }

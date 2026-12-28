@@ -28,7 +28,7 @@ public static class SecurityAdminEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
         var g = app.MapGroup("/api/iam").WithTags("iam");
-        Tag(g.MapGet("/security-alert-rules", async (ISecurityAlertRules s, CancellationToken ct) =>
+        Wide(g.MapGet("/security-alert-rules", async (ISecurityAlertRules s, CancellationToken ct) =>
             await s.ListAsync(ct).ConfigureAwait(false) is { } items ? Results.Ok(new { items }) : Forbidden()),
             "catalog", AlertRules, SecurityAdminPermissions.AlertsRead);
         Wide(g.MapPost("/security-alert-rules", (SecurityAlertRuleBody body, ISecurityAlertRules s, CancellationToken ct) =>
@@ -40,7 +40,7 @@ public static class SecurityAdminEndpoints
         Wide(g.MapPost("/security-alert-rules/{id:guid}/end", (Guid id, ISecurityAlertRules s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.EndAsync(id, ct))),
             "record_action", AlertRules, SecurityAdminPermissions.AlertsManage);
-        Tag(g.MapGet("/security-dashboard", async (ISecurityDashboard s, CancellationToken ct) =>
+        Wide(g.MapGet("/security-dashboard", async (ISecurityDashboard s, CancellationToken ct) =>
             await s.ReadAsync(ct).ConfigureAwait(false) is { } dashboard ? Results.Ok(dashboard) : Forbidden()),
             "query", Dashboard, SecurityAdminPermissions.DashboardRead);
         Tag(g.MapGet("/access-explain", async ([Microsoft.AspNetCore.Mvc.FromQuery] Guid? userId, [Microsoft.AspNetCore.Mvc.FromQuery] string? permission,
@@ -63,7 +63,7 @@ public static class SecurityAdminEndpoints
             AccessEndpoints.Answer(s.RequestAsync(body.Reason, ct))),
             "create", Dashboard, SecurityAdminPermissions.KeysRotate);
         var cfg = app.MapGroup("/api/cfg").WithTags("cfg");
-        Tag(cfg.MapGet("/field-classifications", async (IFieldClassifications s, CancellationToken ct) =>
+        Wide(cfg.MapGet("/field-classifications", async (IFieldClassifications s, CancellationToken ct) =>
             await s.ListAsync(ct).ConfigureAwait(false) is { } items ? Results.Ok(new { items }) : Forbidden()),
             "catalog", Classifications, SecurityAdminPermissions.ClassificationsRead);
         Wide(cfg.MapPost("/field-classifications", (FieldClassificationBody body, IFieldClassifications s, CancellationToken ct) =>

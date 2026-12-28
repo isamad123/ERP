@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Erp.BuildingBlocks.Application.Security;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.Identity;
 using Erp.Kernel.Contracts.Identity;
@@ -33,6 +34,9 @@ public static class DeviceEndpoints
 {
     private const string Resource = "iam.devices";
 
+    /// <summary>Shutting out a lost phone does not wait for the licence to be renewed (S1.99): it works for a read-only customer, never for a locked one.</summary>
+    private static readonly AllowedWhenReadOnlyNotLockedMetadata Always = new();
+
     public static IEndpointRouteBuilder MapDeviceEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -41,7 +45,7 @@ public static class DeviceEndpoints
         Self(app.MapGet("/api/iam/me/devices", (IDeviceService s, IPermissionChecker p, HttpContext http, CancellationToken ct) =>
             AsSelfAsync(p, http, async (user, _, device) => Results.Ok(await s.ListMineAsync(user, device, ct).ConfigureAwait(false)), ct)), mobile);
         Self(app.MapPost("/api/iam/me/devices/{id:guid}/revoke", (Guid id, DeviceReasonRequest? body, IDeviceService s, IPermissionChecker p, HttpContext http, CancellationToken ct) =>
-            AsSelfAsync(p, http, async (user, _, _) => await s.RevokeMineAsync(user, id, body?.Reason, ct).ConfigureAwait(false) ? Results.NoContent() : NotFound(), ct)), mobile);
+            AsSelfAsync(p, http, async (user, _, _) => await s.RevokeMineAsync(user, id, body?.Reason, ct).ConfigureAwait(false) ? Results.NoContent() : NotFound(), ct)), mobile, Always);
         Self(app.MapPost("/api/iam/step-up", (ReauthRequest body, IAccountService s, IPermissionChecker p, HttpContext http, CancellationToken ct) =>
             AsSelfAsync(p, http, async (user, session, _) => Results.Ok(await s.StepUpAsync(user, session, new Reauthentication(body.CurrentPassword, body.Code), ct).ConfigureAwait(false)), ct)),
             mobile, new AllowedWhenReadOnlyNotLockedMetadata()); // S1.76b (R-1979 (1)): a read-only customer takes a sign-in, so it takes this too
@@ -57,9 +61,9 @@ public static class DeviceEndpoints
         Admin(g.MapPost("/{id:guid}/trust", (Guid id, DeviceReasonRequest? body, IDeviceService s, CancellationToken ct) =>
             RunAsync(async () => Decision(await s.TrustAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile);
         Admin(g.MapPost("/{id:guid}/block", (Guid id, DeviceReasonRequest? body, IDeviceService s, CancellationToken ct) =>
-            RunAsync(async () => Decision(await s.BlockAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile);
+            RunAsync(async () => Decision(await s.BlockAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile, Always);
         Admin(g.MapPost("/{id:guid}/revoke", (Guid id, DeviceReasonRequest? body, IDeviceService s, CancellationToken ct) =>
-            RunAsync(async () => Decision(await s.RevokeAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile);
+            RunAsync(async () => Decision(await s.RevokeAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile, Always);
         return app;
     }
 
@@ -121,14 +125,14 @@ public static class DeviceEndpoints
     private static void Self(RouteHandlerBuilder endpoint, params object[] metadata) =>
         endpoint.WithTags("iam.me").WithMetadata([new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), .. metadata]);
 
-    private static void Admin(RouteHandlerBuilder endpoint, string kind, string permission, EntitlementMetadata mobile) =>
-        endpoint.WithMetadata(new AccessEndpointMetadata(kind, Resource, permission), mobile);
+    private static void Admin(RouteHandlerBuilder endpoint, string kind, string permission, params object[] metadata) =>
+        endpoint.WithMetadata([new AccessEndpointMetadata(kind, Resource, permission), .. metadata]);
 }
 
 /// <summary>
 /// The per-request check of device-bound sessions (slice S1.61a rules: revoked or blocked phones are refused on every request, not only at sign-in). A token
 /// that names a phone (claim <c>did</c>) passes only while its session is live and its own, the phone is neither revoked (401 with the wipe answer) nor
-/// blocked (403), its app is not below the lowest version (426) and the customer still holds the mobile licence (403). Browser tokens pass untouched.
+/// blocked (403), its app is not below the lowest version (426) and the customer still holds the mobile licence (403). A browser's token passes while the last day of the account is not over (S1.94b).
 /// </summary>
 public static class DeviceSessionPipeline
 {
@@ -141,6 +145,15 @@ public static class DeviceSessionPipeline
             var claim = context.User.FindFirstValue(MobileCodes.DeviceClaim);
             if (claim is null || context.User.Identity?.IsAuthenticated != true)
             {
+                // S1.94b: a browser's session of a person whose last day is over gets the answer of an ended session.
+                if (context.User.Identity?.IsAuthenticated == true && Guid.TryParse(context.User.FindFirstValue("sub"), out var person)
+                    && context.RequestServices.GetService(typeof(ITenantContext)) is ITenantContext { IsResolved: true }
+                    && await ((IAccountRequestChecker)context.RequestServices.GetService(typeof(IAccountRequestChecker))!).HasEndedAsync(person, context.RequestAborted).ConfigureAwait(false))
+                {
+                    await Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: DeviceRefusals.SessionEnded).ExecuteAsync(context).ConfigureAwait(false);
+                    return;
+                }
+
                 await next(context).ConfigureAwait(false);
                 return;
             }

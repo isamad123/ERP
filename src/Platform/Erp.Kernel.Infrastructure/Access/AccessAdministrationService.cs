@@ -459,7 +459,7 @@ public sealed partial class AccessAdministrationService(
             return false;
         }
 
-        foreach (var other in await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), Today(now), ct).ConfigureAwait(false))
+        foreach (var other in await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), now, ct).ConfigureAwait(false))
         {
             var snapshot = await AccessSnapshot.LoadAsync(c, tx, other, Today(now), ct).ConfigureAwait(false);
             if (gives ? await MayGiveRolesAsync(c, tx, change, other, snapshot, ct).ConfigureAwait(false) : await MayChangeRoleAsync(c, tx, change, snapshot, ct).ConfigureAwait(false))

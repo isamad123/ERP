@@ -19,7 +19,7 @@ internal sealed class HrReportExportReader(IServiceProvider services, string rep
 
     public string ReadPermission => HrReportPermissions.Read;
 
-    /// <summary>No pay in it (R-2626).</summary>
+    /// <summary>No pay in it (R-2626), unless the customer classes a column so: the column then says it itself.</summary>
     public bool HoldsPay => false;
 
     /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
@@ -32,14 +32,15 @@ internal sealed class HrReportExportReader(IServiceProvider services, string rep
         foreach (var c in service.ColumnsOf(reportCode) ?? [])
         {
             // Personal columns (the date of birth and, R-533, the names) follow the field rules of hrm.persons in the company.
-            var access = c.FieldClass == "personal"
-                ? await service.PersonFieldAsync(companyId, c.Key, cancellationToken).ConfigureAwait(false) switch
-                {
-                    FieldAccessLevel.Hidden => "hidden",
-                    FieldAccessLevel.Masked => "masked",
-                    _ => "visible",
-                }
-                : "visible";
+            // A column of the job follows the rules of hrm.employment_assignments once the customer classed it (R-3197).
+            var level = await service.JobColumnAsync(companyId, c.Key, cancellationToken).ConfigureAwait(false)
+                ?? (c.FieldClass == "personal" ? await service.PersonFieldAsync(companyId, c.Key, cancellationToken).ConfigureAwait(false) : FieldAccessLevel.Editable);
+            var access = level switch
+            {
+                FieldAccessLevel.Hidden => "hidden",
+                FieldAccessLevel.Masked => "masked",
+                _ => "visible",
+            };
             columns.Add((new ExportColumn(c.Key, c.JsonName, c.FieldClass, false), access));
         }
 

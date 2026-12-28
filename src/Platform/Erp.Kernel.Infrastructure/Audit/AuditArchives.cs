@@ -390,9 +390,9 @@ public sealed class AuditArchives(ITenantConnectionProvider tenant, ITenantConte
         await IdentityDb.ExecuteAsync(c, null, """
             insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, document_type,
                 is_sensitive, status, legal_hold, legal_hold_reason, key_version, created_at, created_by, updated_at, updated_by, row_version)
-            values ($1, $2, $3, $4, $5, 'application/gzip', $6, $7, $8, 1, 'audit_archive', true, $9, true, 'audit archive (FR-KRN-AUD-05)', $10, $11, $12, $11, $12, 1)
+            values ($1, $2, $3, $4, $5, 'application/gzip', $6, $7, $8, 1, 'audit_archive', true, $9, true, $13, $10, $11, $12, $11, $12, 1)
             """, cancellationToken, fileId, company, OwnerType, archiveId, string.Create(CultureInfo.InvariantCulture, $"audit-{table}-{month:yyyy-MM}.jsonl.gz"),
-            (long)content.Length, FileValidation.Checksum(content), key, FileStatuses.Clean, (int)TenantFileKeys.KeyVersion, now, actor).ConfigureAwait(false);
+            (long)content.Length, FileValidation.Checksum(content), key, FileStatuses.Clean, (int)TenantFileKeys.KeyVersion, now, actor, HoldReasons.AuditArchive).ConfigureAwait(false);
         return fileId;
     }
 

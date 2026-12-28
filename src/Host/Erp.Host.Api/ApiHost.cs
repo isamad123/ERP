@@ -126,9 +126,9 @@ public static partial class ApiHost
         services.AddScoped<IAuditContext, HttpAuditContext>();
         services.AddScoped<IAuditQueryService, AuditQueryService>();
         services.AddScoped<IAuditVerifier, AuditVerifier>();
-        services.AddDbContext<KernelDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).UseErpAudit(sp)
-            .AddInterceptors(sp.GetRequiredService<CompanyLimitInterceptor>(), sp.GetRequiredService<OrgUnitUseInterceptor>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.Access.AccountNameInterceptor>())); // the company limit, after the audit interceptor (S1.09b)
-        services.AddDbContext<HrmDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).UseErpAudit(sp));
+        services.AddDbContext<KernelDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).AddInterceptors(sp.GetRequiredService<Erp.Kernel.Infrastructure.Access.HiddenPayInterceptor>()).UseErpAudit(sp) // R-3190: before the audit opens its transaction
+            .AddInterceptors(sp.GetRequiredService<CompanyLimitInterceptor>(), sp.GetRequiredService<OrgUnitUseInterceptor>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.Access.AccountChangeInterceptor>())); // the company limit, after the audit interceptor (S1.09b)
+        services.AddDbContext<HrmDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).AddInterceptors(sp.GetRequiredService<Erp.Kernel.Infrastructure.Access.HiddenPayInterceptor>()).UseErpAudit(sp)); // R-3190
         services.AddKernelGeneratedRepositories().AddHrmGeneratedRepositories();
         services.AddKernelImportEngine().AddKernelImportWriters();
         services.AddKernelExportEngine().AddKernelExportReaders().AddHrmExportReaders().AddKernelJournals(); // S1.16b, S1.45
@@ -309,7 +309,7 @@ public static partial class ApiHost
         services.AddScoped<ILimitGuard, LimitGuard>();
         services.AddSingleton<CompanyLimitInterceptor>();
         services.AddSingleton<OrgUnitUseInterceptor>();
-        services.AddSingleton<Erp.Kernel.Infrastructure.Access.AccountNameInterceptor>(); // S1.94, R-2988
+        services.AddSingleton<Erp.Kernel.Infrastructure.Access.AccountChangeInterceptor>(); // S1.94, R-2988; S1.94b, R-3111
         services.AddScoped<SettingsService>();
         services.AddScoped<ISettings>(sp => sp.GetRequiredService<SettingsService>());
         services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<SettingsService>());
@@ -481,7 +481,8 @@ public static partial class ApiHost
         Erp.Kernel.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app); // S1.17a: the vendor platform console (platform hosts and tokens only)
         Erp.Kernel.Api.Platform.TenantEndpointEndpoints.MapTenantEndpointLookup(app); // S1.65b: the phone's company-code lookup (control-plane hosts only, anonymous, limited)
         Erp.Kernel.Api.Platform.PushRelayEndpoints.MapPushRelayEndpoints(app); // S1.77a: the vendor's push relay (platform hosts only, signed by the installation's key)
-        var api = app.MapGroup(string.Empty).RequireAuthorization();
+        var api = Erp.Kernel.Api.Identity.PayGate.AskWherePayIsClassed(app.MapGroup(string.Empty).RequireAuthorization()); // R-2698, R-3190
+        Erp.Hrm.Api.PlainTables.MarkHrmPlainTables(api); // R-3190
         api.MapIdentityAccountEndpoints();
         api.MapAccessEndpoints();
         api.MapApiClientEndpoints(); // S1.27c

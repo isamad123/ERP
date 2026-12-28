@@ -152,7 +152,12 @@ internal sealed partial class EngagementService(
         var query = from e in population
                     join a in db.Set<EmploymentAssignment>().AsNoTracking() on e.Id equals a.EmploymentId
                     where e.CompanyId == c && Current.Contains(e.Status) && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)
-                    select new { e.Id, e.PersonId, e.EmployeeNo, a.OrgUnitId, a.LocationId, a.Title, a.PositionId };
+                    select new { e.Id, e.PersonId, e.EmployeeNo, a.OrgUnitId, a.LocationId, a.Title, a.PositionId, Assignment = a.Id };
+
+        // The title is a minimal column every colleague sees, until the customer gives it a class: from then on the field rules of the job decide, row by row (R-3197).
+        var titles = EmploymentAssignmentAccess.Fields.Find("title")?.FieldClass is null ? null
+            : db.Set<EmploymentAssignment>().AsNoTracking().Where((await fields.PlanAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false))
+                .RowsWhere("title", FieldAccessLevel.ReadOnly, coveredOnly: true));
         if (unitId is { } u)
         {
             var subtree = await org.SubtreesAsync([u], today, cancellationToken).ConfigureAwait(false);
@@ -193,8 +198,10 @@ internal sealed partial class EngagementService(
 
             var byNumber = Shows("employee_no") ? term : null;
             var byTitle = Shows("title") ? ListSearch.Pattern(term) : null;
+            var everyTitle = titles is null;
+            var readTitles = titles ?? db.Set<EmploymentAssignment>().AsNoTracking();
             query = query.Where(x => (byNumber != null && x.EmployeeNo == byNumber && readable.Any(e => e.Id == x.Id))
-                || (byTitle != null && x.Title != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.Title), byTitle))
+                || (byTitle != null && x.Title != null && (everyTitle || readTitles.Any(t => t.Id == x.Assignment)) && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(x.Title), byTitle))
                 || named.Any(p => p.Id == x.PersonId));
         }
 
@@ -206,6 +213,9 @@ internal sealed partial class EngagementService(
         var cut = words.Length > 0 && rows.Count == MaxSearchCandidates;
         var rowIds = rows.Select(r => r.Id).ToList();
         var full = (await readable.Where(e => rowIds.Contains(e.Id)).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
+        var assignmentIds = rows.Select(r => r.Assignment).ToList();
+        var titled = titles is null ? null : (await titles.Where(t => assignmentIds.Contains(t.Id)).Select(t => t.Id).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
+        bool ShowsTitle(Guid assignment) => Shows("title") && titled?.Contains(assignment) != false;
         var data = new Positions.StrengthData(db, scope, fields, org, accessLog);
         var shown = new SortedSet<string>(StringComparer.Ordinal);
         var cards = await data.CardsAsync(rows.Select(r => r.PersonId).ToList(), shown, cancellationToken).ConfigureAwait(false);
@@ -219,13 +229,18 @@ internal sealed partial class EngagementService(
             // a row found only through a name the caller may not read (hidden or masked) is dropped: searching must not reveal it
             var folded = ListSearch.Fold(term!);
             rows = [.. rows.Where(r => (Shows("employee_no") && r.EmployeeNo == term && full.Contains(r.Id))
-                || (Shows("title") && r.Title is { } t && ListSearch.Fold(t).Contains(folded, StringComparison.OrdinalIgnoreCase))
+                || (ShowsTitle(r.Assignment) && r.Title is { } t && ListSearch.Fold(t).Contains(folded, StringComparison.OrdinalIgnoreCase))
                 || (cards.TryGetValue(r.PersonId, out var k) && ListSearch.Fold($"{k.Name} {k.NameLocal}") is var names && words.All(w => DirectoryMatch.Starts(names, w))))];
         }
 
         var more = cut || rows.Count > take;
         rows = [.. rows.Take(take)];
         await data.LogShownAsync(shown, "view", rows.Count, cancellationToken).ConfigureAwait(false);
+        if (titled is not null && rows.Count(r => r.Title is not null && ShowsTitle(r.Assignment)) is > 0 and var classedTitles)
+        {
+            await accessLog.RecordAsync(EmploymentAssignmentAccess.Fields.Resource, c, ["title"], "view", classedTitles, cancellationToken).ConfigureAwait(false);
+        }
+
         var contacts = (Shows("work_phone") || Shows("work_email")) && (staff || full.Count > 0)
             ? await WorkContactsAsync(rows.Where(r => staff || full.Contains(r.Id)).Select(r => r.PersonId).ToList(), c, staff, cancellationToken).ConfigureAwait(false)
             : [];
@@ -241,7 +256,7 @@ internal sealed partial class EngagementService(
                 employeeNo = Shows("employee_no") && full.Contains(r.Id) ? r.EmployeeNo : null,
                 name = cards.TryGetValue(r.PersonId, out var card) ? card.Name : null,
                 nameLocal = cards.TryGetValue(r.PersonId, out var card2) ? card2.NameLocal : null,
-                title = Shows("title") ? r.Title : null,
+                title = ShowsTitle(r.Assignment) ? r.Title : null,
                 unit = Shows("unit") && records.TryGetValue(r.OrgUnitId, out var unit) ? new { id = r.OrgUnitId, code = unit.Code, name = unit.Name } : null,
                 location = Shows("location") && full.Contains(r.Id) && r.LocationId is { } loc && records.TryGetValue(loc, out var place) ? new { id = loc, code = place.Code, name = place.Name } : null,
                 workPhone = Shows("work_phone") && contacts.TryGetValue(r.PersonId, out var at) ? at.Phone : null,

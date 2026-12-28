@@ -168,15 +168,16 @@ public sealed class FileExchangeService(ITenantConnectionProvider tenant, IClock
 
         // The right to what this file holds is asked again, from the import or export it became: a person who lost it no longer reads an old copy, whatever the exchange was changed to since. A copy that became
         // neither is a rates file, the only kind that is kept without one.
+        (int Status, string Key)? problem = null;
         var may = run switch
         {
             { Template: { } template } => await ImportRightAsync(c, template, cancellationToken).ConfigureAwait(false) is not null,
-            { Source: { } source, Filter: { } filter, Company: { } company } => await lists.ProblemAsync(ExportOf(filter, source, run.Format ?? "csv", company), cancellationToken).ConfigureAwait(false) is null,
+            { Source: { } source, Filter: { } filter, Company: { } company } => (problem = await lists.ProblemAsync(ExportOf(filter, source, run.Format ?? "csv", company), cancellationToken).ConfigureAwait(false)) is null,
             _ => await MayWriteRatesAsync(caller, cancellationToken).ConfigureAwait(false),
         };
         if (!may)
         {
-            throw new FileExchangeException(403, "errors.access.forbidden");
+            throw new FileExchangeException(403, problem is { } p && PhoneGate.IsRefusal(p.Key) ? p.Key : "errors.access.forbidden"); // a phone is told to pass the check (R-3196)
         }
 
         // A phone is asked as for the export or the problem file with the same rows (R-2626).

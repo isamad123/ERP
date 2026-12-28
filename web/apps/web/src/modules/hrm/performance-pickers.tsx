@@ -20,14 +20,18 @@ export function EmploymentPicker({ companyId, label, help, error, value, onChang
 }
 
 /** The organisation units of a company as options (code and name). */
-export function useUnits(companyId: string, enabled = true): Option[] {
+export const useUnits = (companyId: string, enabled = true): Option[] => useUnitList(companyId, enabled).units;
+
+/** The units with the word that they could not be loaded, for a page that must not offer a short list as if it were whole. */
+export function useUnitList(companyId: string, enabled = true): { units: Option[]; failed: boolean; retry: () => void } {
   const { locale } = useLocaleSettings();
   const list = useQuery({
     queryKey: ['hrm', 'policy-records', 'unit', companyId],
     queryFn: async () => (await requestJson<{ items: { id: string; code: string; nameI18n: Names }[] }>('GET', `/api/org/org-units?companyId=${encodeURIComponent(companyId)}&limit=200&sort=code`)).items,
     enabled: enabled && !!companyId, staleTime: 60_000,
   });
-  return useMemo(() => (list.data ?? []).map((r) => ({ id: r.id, label: nameOf(r.nameI18n, locale) || r.code, detail: r.code })), [list.data, locale]);
+  const units = useMemo(() => (list.data ?? []).map((r) => ({ id: r.id, label: nameOf(r.nameI18n, locale) || r.code, detail: r.code })), [list.data, locale]);
+  return { units, failed: list.isError && !list.data, retry: () => { void list.refetch(); } };
 }
 
 export function UnitPicker({ companyId, label, value, onChange, error }: { companyId: string; label: string; value: string; onChange: (id: string) => void; error?: string | null }) {

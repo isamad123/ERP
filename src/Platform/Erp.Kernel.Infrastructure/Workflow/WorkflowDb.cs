@@ -111,6 +111,12 @@ internal sealed class WorkflowWork(NpgsqlConnection connection, NpgsqlTransactio
 
     public Guid NewId() => Guid.CreateVersion7(Now);
 
+    private DateOnly? _customerToday;
+
+    /// <summary>The customer's date, for the last day of an account (<see cref="AccountEnd.OpenSql"/>; S1.94b); read once in this unit.</summary>
+    public async Task<DateOnly> CustomerTodayAsync(CancellationToken ct) =>
+        _customerToday ??= await AccountEnd.TodayAsync(Connection, Transaction, Now, ct).ConfigureAwait(false);
+
     /// <summary>Working calendars of companies read in this unit (time limits, S1.10b).</summary>
     public Dictionary<Guid, CompanyCalendar> Calendars { get; } = [];
 

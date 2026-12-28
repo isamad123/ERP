@@ -34,7 +34,7 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// first check, and the roles, data scope and field rules of the request are then those valid on that date.
 /// </para>
 public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IWorkforceDirectory workforce, Jobs.JobRunContext? job = null, ApiClientContext? client = null,
-    Application.Sync.AccessAsOf? asOf = null, SupportGrantContext? support = null)
+    Application.Sync.AccessAsOf? asOf = null, SupportGrantContext? support = null, IPhoneFieldClosure? phone = null)
     : IPermissionChecker, IDataScopeFilter, IFieldAccess, ICallerAccess, ICallerRoles
 {
     private static readonly MethodInfo GuidContains = ContainsOf<Guid?>();
@@ -328,8 +328,9 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         // No role covers that company: the row is outside the caller's scope and the data-scope check refuses the write
         // (403 out of scope); judging its fields by the caller's other roles keeps that the answer, not a field error.
         // Reading is different: no scope check follows in a reader that judges a whole company, so what has a class stays closed (S1.84b, R-2297).
-        return roles.Count > 0 ? Merge(catalog, roles)
+        var map = roles.Count > 0 ? Merge(catalog, roles)
             : Merge(catalog, granting.Select(g => g.Role).Distinct().ToList()) is var others && IsRead(action) ? Closed(catalog, others) : others;
+        return OnPhone(map, await PhoneClosedAsync(catalog, cancellationToken).ConfigureAwait(false));
     }
 
     public async ValueTask<FieldAccessMap> ForEveryRowAsync(FieldCatalog catalog, bool isScoped, string action, Guid? companyId, CancellationToken cancellationToken)
@@ -342,7 +343,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
             .Select(g => g.Role)
             .Distinct()
             .ToList();
-        return Merge(catalog, roles);
+        return OnPhone(Merge(catalog, roles), await PhoneClosedAsync(catalog, cancellationToken).ConfigureAwait(false));
     }
 
     public async ValueTask<FieldAccessMap?> ForEveryRowGrantedAsync(FieldCatalog catalog, bool isScoped, string permission, string scopeResource, CancellationToken cancellationToken)
@@ -355,7 +356,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
             .Select(g => g.Role)
             .Distinct()
             .ToList();
-        return roles.Count == 0 ? null : Merge(catalog, roles);
+        return roles.Count == 0 ? null : OnPhone(Merge(catalog, roles), await PhoneClosedAsync(catalog, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>A scope that lets through every row of the company: "all", or "companies" naming it, with no conditions.</summary>
@@ -381,10 +382,11 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         }
 
         var reading = IsRead(action); // a change is refused by its own scope check, with its own words
+        var closed = await PhoneClosedAsync(catalog, cancellationToken).ConfigureAwait(false);
         var parts = new List<FieldAccessPart<T>>();
         foreach (var grant in grants)
         {
-            var map = Merge(catalog, [grant.Role]);
+            var map = OnPhone(Merge(catalog, [grant.Role]), closed);
             if (!target.IsScoped)
             {
                 parts.Add(new FieldAccessPart<T>(null, map));
@@ -403,7 +405,7 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         if (parts.Count == 0)
         {
             // No assignment opens a row: the scope check answers for the row (403 or not found), not the field rules.
-            var all = Merge(catalog, grants.Select(g => g.Role).Distinct().ToList());
+            var all = OnPhone(Merge(catalog, grants.Select(g => g.Role).Distinct().ToList()), closed);
             return new FieldAccessPlan<T>(reading ? Closed(catalog, all) : all, []);
         }
 
@@ -414,6 +416,27 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
 
         // The parts stay with a uniform answer: a reader that closes uncovered rows still needs to know which rows they cover (S1.84a, R-2285).
         return new FieldAccessPlan<T>(parts.TrueForAll(p => p.Map.SameAs(parts[0].Map)) ? parts[0].Map : null, parts, uncovered: reading ? Closed(catalog, FieldAccessMap.Merge(parts.Select(p => p.Map).ToList())) : null);
+    }
+
+    /// <summary>What the customer made pay and this phone may not see yet (R-3190). For every action, not only reading: what the phone was not shown it cannot change either.</summary>
+    private ValueTask<IReadOnlyCollection<string>> PhoneClosedAsync(FieldCatalog catalog, CancellationToken cancellationToken) =>
+        phone is null ? ValueTask.FromResult<IReadOnlyCollection<string>>([]) : phone.ClosedAsync(catalog.Resource, cancellationToken);
+
+    /// <summary>The access with those fields hidden, whatever the roles say. The answer belongs to this request: the engine lives for one request and keeps no map beyond it.</summary>
+    private static FieldAccessMap OnPhone(FieldAccessMap map, IReadOnlyCollection<string> closed)
+    {
+        if (closed.Count == 0)
+        {
+            return map;
+        }
+
+        var levels = new Dictionary<string, FieldAccessLevel>(map.Levels, StringComparer.Ordinal);
+        foreach (var key in closed)
+        {
+            levels[key] = FieldAccessLevel.Hidden;
+        }
+
+        return new FieldAccessMap(levels);
     }
 
     private static bool IsRead(string action) => action == "read" || action.StartsWith("read_", StringComparison.Ordinal);

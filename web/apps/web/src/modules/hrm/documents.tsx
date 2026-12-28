@@ -1,7 +1,7 @@
 // HR's document vault screen (slice S1.24a; FR-HRM-DOC-01 to DOC-03, GHR-02): every employee's papers in the caller's scope with filters (status, type, overdue requests, papers about to expire),
 // opening the file (each open is in the access log), verifying or rejecting a handed-in paper with a reason, removing an entry, asking employees for papers and managing the document types.
 // What a person sees of a paper is decided by the server (data scope, the type's field class); a paper that is hidden from them is simply not in the list.
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, useToast, type Status } from '@erp/ui';
@@ -10,6 +10,8 @@ import { vaultApi, vaultFilesApi, type DocumentTypeRow, type VaultEntry } from '
 import { useShell } from '../../shell/context';
 import { RejectDialog, RequestDialog, TypeDialog, typeName, useRefusal, VAULT_KEY } from './documents-forms';
 import './documents-messages';
+
+const FileVersions = lazy(() => import('./proof-files-versions')); // S1.99
 
 const STATUSES = ['requested', 'submitted', 'verified', 'rejected', 'expired'] as const;
 const TONE: Record<string, Status> = { requested: 'pending', submitted: 'on_hold', verified: 'approved', rejected: 'rejected', expired: 'blocked' };
@@ -53,6 +55,7 @@ function Papers() {
   const [soon, setSoon] = useState(false);
   const [rejecting, setRejecting] = useState<VaultEntry | null>(null);
   const [asking, setAsking] = useState(false);
+  const [versions, setVersions] = useState<VaultEntry | null>(null);
   const types = useQuery({ queryKey: ['hrm', 'vault-types'], queryFn: ({ signal }) => vaultApi.types(signal) });
   const list = useQuery({
     queryKey: [...VAULT_KEY, status, type, overdue, soon],
@@ -99,6 +102,7 @@ function Papers() {
                 <td>{date(e.expiryDate)}{e.expiresInDays !== null && e.expiresInDays >= 0 && e.expiresInDays <= 60 ? <> · {t('docs.expiresIn', { days: e.expiresInDays })}</> : null}</td>
                 <td className="erp-row erp-wrap">
                   {e.fileId && <Button variant="quiet" onPress={() => { void openFile(e.fileId as string).catch((x: unknown) => toast.error(refusal(x))); }}>{t('docs.act.files')}</Button>}
+                  {e.fileId && <Button variant="quiet" aria-label={t('docs.act.versions.of', { type: typeName({ label: e.typeLabel, code: e.documentType }, lang), number: e.employeeNo })} onPress={() => setVersions(e)}>{t('docs.act.versions')}</Button>}
                   {e.status === 'submitted' && can('hrm.employee_documents.verify') && <>
                     <Button variant="quiet" isDisabled={!writable || verify.isPending} onPress={() => verify.mutate(e)}>{t('docs.act.verify')}</Button>
                     <Button variant="quiet" isDisabled={!writable} onPress={() => setRejecting(e)}>{t('docs.act.reject')}</Button>
@@ -109,9 +113,22 @@ function Papers() {
           </table>
         </ScrollRegion>
       ))}
+      {versions?.fileId && <VersionsOf entry={versions} lang={lang} onClose={() => setVersions(null)} />}
       {rejecting && <RejectDialog entry={rejecting} onOpenChange={(open) => { if (!open) setRejecting(null); }} />}
       {asking && types.data && <RequestDialog types={types.data} onOpenChange={(open) => { if (!open) setAsking(false); }} />}
     </div>
+  );
+}
+
+/** The versions of a paper's file (S1.99, R-3048); an earlier one is brought back only while the paper still takes a file, and the paper is then handed in again. */
+export function VersionsOf({ entry, lang, onClose }: { entry: VaultEntry; lang: string; onClose: () => void }) {
+  const { t } = useText();
+  const { can, writable } = useShell();
+  return (
+    <Suspense fallback={null}>
+      <FileVersions fileId={entry.fileId ?? ''} title={typeName({ label: entry.typeLabel, code: entry.documentType }, lang)} handedIn={entry.fileId} note={t('docs.versions.handIn')} touched={VAULT_KEY} onClose={onClose}
+        mayReplace={writable && can('hrm.employee_documents.update') && (entry.status === 'requested' || entry.status === 'rejected')} />
+    </Suspense>
   );
 }
 

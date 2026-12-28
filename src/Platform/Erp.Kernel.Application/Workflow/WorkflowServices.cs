@@ -263,7 +263,7 @@ public sealed record WorkflowInstanceView(
     Guid DocumentId,
     Guid CompanyId,
     string Status,
-    Guid RequesterUserId,
+    Guid? RequesterUserId,
     IReadOnlyList<Guid> SubjectUserIds,
     DateTimeOffset StartedAt,
     DateTimeOffset? CompletedAt,
@@ -382,21 +382,32 @@ public sealed record MonitorQuery(
     Guid? After = null,
     int? Limit = null);
 
-/// <summary>A request as the monitor lists it.</summary>
+/// <summary>Who a request waits for (S1.99): a person's name, or the role whose queue holds it.</summary>
+public sealed record WaitingFor(string? Person, IReadOnlyDictionary<string, string>? Role);
+
+/// <summary>
+/// A request as the monitor lists it. S1.99 (additive): the name of its type and of who sent it, whether it is confidential (then it names nobody), whether this person may cancel it now, and, for an administrator
+/// of its company, who it waits for.
+/// </summary>
 public sealed record MonitorItem(
     Guid Id,
     string DocumentType,
     Guid DocumentId,
     Guid CompanyId,
     string Status,
-    Guid RequesterUserId,
+    Guid? RequesterUserId,
     DateTimeOffset StartedAt,
     DateTimeOffset? CompletedAt,
     IReadOnlyDictionary<string, string> Title,
     string Link,
     int OpenTasks,
     bool Overdue,
-    bool CannotAssign);
+    bool CannotAssign,
+    IReadOnlyDictionary<string, string>? TypeName = null,
+    string? RequesterName = null,
+    bool Confidential = false,
+    bool CanCancel = false,
+    IReadOnlyList<WaitingFor>? WaitingFor = null);
 
 /// <summary>A request with all its tasks and its decision history.</summary>
 public sealed record RequestDetail(WorkflowInstanceView Request, IReadOnlyList<WorkflowTaskView> Tasks, IReadOnlyList<WorkflowHistoryView> History);

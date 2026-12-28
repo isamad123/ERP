@@ -625,7 +625,6 @@
         "hrm.loan_types.create",
         "hrm.loan_types.update",
         "hrm.loans.read",
-        "hrm.loans.installments_adjust",
         "hrm.loans.transfer",
         "hrm.card_statements.manage",
         "hrm.card_statements.read",
@@ -836,6 +835,9 @@
         "hrm.critical_roles.update",
         "hrm.succession_candidates.read",
         "hrm.succession_candidates.manage"
+      ],
+      "except": [
+        "hrm.loans.installments_adjust"
       ],
       "scopes": {
         "*": "all",

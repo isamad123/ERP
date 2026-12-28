@@ -5,6 +5,7 @@ using System.Text.Json;
 using Erp.Hrm.Application.Payroll;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 
 namespace Erp.IntegrationTests.PayRuns;
 
@@ -53,6 +54,36 @@ public sealed class TaxDeclarationTests(TenancyFixture fx) : IAsyncLifetime
     {
         var year = rig.Today.Month >= 7 ? rig.Today.Year : rig.Today.Year - 1;
         return (await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and tax_year = $2 and period_no = 1", Ct, rig.Group, year), year);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_declaration_whose_returned_request_was_cancelled_is_a_draft_that_can_be_sent_anew()
+    {
+        var t = await TaxTestSupport.RigAsync(_h, fx);
+        var rig = t.Rig;
+        var (_, year) = await CurrentYearFirstPeriodAsync(rig);
+        var (_, slab) = await TaxTestSupport.SlabAsync(_h, rig.Company, new DateOnly(year, 7, 1));
+        await TaxTestSupport.RuleAsync(_h, rig, slab, credits: TestCredit);
+        var employment = await rig.HireAsync(new DateOnly(year, 7, 1).AddDays(-30));
+        var employee = await _h.UserAsync(Ct, null, "employee");
+        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, employee, employment);
+        var officer = await _h.UserAsync(Ct, null, "payroll_officer");
+        var path = $"/api/hrm/me/tax-declarations/{year}";
+        var declaration = (await _h.PutAsync(employee, path, new { lines = Array.Empty<object>() }, Ct)).Json.GetProperty("id").GetGuid();
+        var proof = await UploadAsync(employee, "hrm.tax_declarations", declaration);
+        await _h.PutAsync(employee, path, new { lines = new[] { new { kind = "test_credit", declaredAmount = 6_000m, fileIds = new[] { proof } } } }, Ct);
+        async Task<Guid> SendAsync()
+        {
+            var sent = await _h.PostAsync(employee, path + "/submit", new { }, Ct);
+            Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+            return sent.Json.GetProperty("instanceId").GetGuid();
+        }
+
+        var first = await SendAsync();
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, officer, first, Ct);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.tax_declarations where id = $1", Ct, declaration));
+        Assert.NotEqual(first, await SendAsync());
     }
 
     [Fact]

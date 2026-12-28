@@ -4,6 +4,7 @@ using System.Text.Json;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 
 namespace Erp.IntegrationTests.Recruitment;
 
@@ -64,6 +65,26 @@ public sealed class RecruitmentTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         return steps;
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_requisition_whose_returned_request_was_cancelled_is_a_draft_that_can_be_sent_anew()
+    {
+        var o = await OrgAsync();
+        var id = (await DraftAsync(o)).GetProperty("id").GetGuid();
+        async Task<Guid> SendAsync()
+        {
+            var sent = await _h.PostAsync(o.Recruiter, $"{Root}/requisitions/{id}/submit",
+                new { rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.requisitions where id = $1", Ct, id), exceptionReason = "New client contract" }, Ct);
+            Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+            return sent.Json.GetProperty("workflowInstanceId").GetGuid();
+        }
+
+        var first = await SendAsync();
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, o.Approver, first, Ct);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.requisitions where id = $1", Ct, id));
+        Assert.NotEqual(first, await SendAsync());
     }
 
     [Fact]

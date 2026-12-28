@@ -118,6 +118,7 @@ describe('FR-HRM-ERL-05 helpdesk set-up (S1.96)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Read Pay day' }));
     expect(await screen.findByText('On the last day')).toBeTruthy();
     expect(document.querySelector('script')).toBeNull();
+    expect(sent.some((c) => c.url.includes(`/kb/by-code/pay-day?companyId=${COMPANY}`))).toBe(true); // the company chosen on the page (R-2928)
     await userEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
     await userEvent.click(screen.getByRole('button', { name: 'Publish Pay day' }));
     await vi.waitFor(() => expect(sent.some((c) => c.url.endsWith('/helpdesk/kb/a1/publish'))).toBe(true));

@@ -314,6 +314,12 @@ public sealed class Table
     /// <summary>True when an answer from the table is an answer about pay: the generated addresses and the export ask a phone the check of payslips (R-2318, R-2626, R-2683).</summary>
     public bool HoldsPay => PayWithoutClass || Columns.Exists(c => c.FieldClass == "salary");
 
+    /// <summary>
+    /// True when the generated reads leave out the rows about the caller themselves (design key <c>not_own</c>, S1.100, R-3161): list, record and export alike, whatever the caller's roles.
+    /// Whose a row is says the module's hand-written <c>OwnRows.LeaveOut</c> for the entity; without one the generated code does not compile.
+    /// </summary>
+    public bool NotOwn { get; set; }
+
     /// <summary>True when a database rule refuses every delete of the table (design key <c>never_deleted</c>); the table stays change-logged.</summary>
     public bool NeverDeleted { get; set; }
 

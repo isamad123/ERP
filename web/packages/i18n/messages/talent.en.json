@@ -234,5 +234,12 @@
   "tal.sc.name": "Name a successor",
   "tal.sc.nameFor": "Name a successor for {role}",
   "tal.sc.withdraw": "Withdraw",
-  "tal.sc.withdrawFor": "Withdraw {person} from {role}"
+  "tal.sc.withdrawFor": "Withdraw {person} from {role}",
+  "tal.sc.change": "Change",
+  "tal.sc.changeOf": "Change the critical role {role}",
+  "tal.sc.off": "Roles no longer followed",
+  "tal.sc.followed": "This role is followed",
+  "tal.sc.followed.yes": "Yes",
+  "tal.sc.followed.no": "No",
+  "tal.sc.followed.help": "The role leaves the overview. Its successors stay recorded and it can be followed again."
 }

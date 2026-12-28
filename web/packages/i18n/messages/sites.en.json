@@ -150,5 +150,7 @@
   "site.kind.temporary_field": "Temporary field location",
   "site.kind.other": "Other work location",
   "site.error.network": "The server could not be reached. Try again.",
-  "site.error.generic": "That did not work. Try again."
+  "site.error.generic": "That did not work. Try again.",
+  "site.change": "Change",
+  "site.change.title": "Change this site"
 }

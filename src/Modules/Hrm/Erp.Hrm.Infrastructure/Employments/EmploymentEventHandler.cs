@@ -36,9 +36,9 @@ internal sealed class EmploymentEventHandler(IServiceProvider services, IClock c
 
         var e = await db.Set<EmploymentEvent>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.employment_event.not_found");
-        if (e.Status != "pending_approval")
+        if (!ReturnedRequests.GoesOn(outcome, e.Status == "pending_approval", e.Status == "draft", "errors.hrm.employment_event.not_pending"))
         {
-            throw new WorkflowException("errors.hrm.employment_event.not_pending");
+            return;
         }
 
         var now = clock.UtcNow;

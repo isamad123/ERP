@@ -61,6 +61,8 @@ function GradeForm() {
   return (
     <FormPage metadata={gradeMeta as TableMetadata} schema={gradeSchema as ValidationSchema} id={id ?? null} fields={['companyId', 'code', 'nameI18n', 'rank', 'defaults', 'isActive']}
       defaults={{ companyId: creatable.find((c) => c.id === activeCompany?.id)?.id ?? creatable[0]?.id ?? null, isActive: true, nameI18n: {}, defaults: {} }} companies={id ? all : creatable}
+      // S1.97 (R-2951): the server asks for the value, and the engine leaves a value it cannot edit out of what it sends: without an editor of its own no grade could be made or changed. It is kept as it is.
+      editors={{ defaults: () => null }}
       canCreate={writable && creatable.length > 0} canUpdate={writable && can('hrm.grades.update')} canDelete={writable && can('hrm.grades.delete')} canHistory={can('aud.history.view')} recordTitle={title}
       onSaved={(row, created, how) => { toast.success(title(row)); if (how === 'form') void navigate(created ? `${GRADES_PATH}/${row.id}` : GRADES_PATH, { replace: created }); }}
       onDeleted={() => { void navigate(GRADES_PATH); }} onCancel={() => { void navigate(GRADES_PATH); }} />

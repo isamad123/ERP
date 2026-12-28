@@ -160,7 +160,7 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
                 }
 
                 var payload = JsonSerializer.Deserialize<EmailPayload>(row.Payload, EmailOutbox.Json)!;
-                var recipient = await StillValidRecipientAsync(c, tx, row, ct).ConfigureAwait(false);
+                var recipient = await StillValidRecipientAsync(c, tx, row, now, ct).ConfigureAwait(false);
                 if (recipient is null || !MailboxAddress.TryParse(recipient, out _))
                 {
                     await FinishAsync(c, tx, row, DeliveryStatuses.Dead, row.Attempts, null, "no valid e-mail address, or the person can no longer sign in", null, runId, now, ct).ConfigureAwait(false);
@@ -249,7 +249,7 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
     }
 
     /// <summary>The address to send to: the stored one, as long as a person's message still has an active account.</summary>
-    private static async Task<string?> StillValidRecipientAsync(NpgsqlConnection c, NpgsqlTransaction tx, Row row, CancellationToken ct)
+    private static async Task<string?> StillValidRecipientAsync(NpgsqlConnection c, NpgsqlTransaction tx, Row row, DateTimeOffset now, CancellationToken ct)
     {
         if (row.UserId is not { } user)
         {
@@ -259,14 +259,14 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
         // An invitation goes to an invited person; a reset link also to an account under an automatic lock (it has an end
         // time: the rule of IdentityEmailService.MayReset, CR-049 (a); S1.11b2 review finding 3); the notice of an e-mail
         // change to an active or locked person; everything else to an active one.
-        var ok = await IdentityDb.ScalarAsync<bool>(c, tx, """
+        var ok = await IdentityDb.ScalarAsync<bool>(c, tx, $"""
             select exists (select 1 from iam.users u left join iam.user_credentials cr on cr.user_id = u.id
-                           where u.id = $1 and not u.is_deleted and not u.is_system
+                           where u.id = $1 and not u.is_deleted and not u.is_system and {Identity.AccountEnd.OpenSql("u", "$3")}
                              and (u.status = 'active'
                                   or (u.status = 'invited' and $2 = 'identity.invitation')
                                   or (u.status = 'locked' and $2 = 'identity.password_reset' and cr.locked_until is not null)
                                   or (u.status = 'locked' and $2 = 'identity.email_changed')))
-            """, ct, user, row.EventCode ?? string.Empty).ConfigureAwait(false);
+            """, ct, user, row.EventCode ?? string.Empty, await Identity.AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false)).ConfigureAwait(false);
         return ok && !string.IsNullOrWhiteSpace(row.Recipient) ? row.Recipient : null;
     }
 

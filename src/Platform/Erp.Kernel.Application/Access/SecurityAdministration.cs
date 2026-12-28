@@ -161,15 +161,19 @@ public interface IFieldClassOverlaySource
     Task<Erp.BuildingBlocks.Application.Security.FieldClassOverlay?> CurrentAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Puts the bound customer's field classes in force for the current flow (FR-ADM-SEC-05); every place that binds a customer calls it after the binding.</summary>
+/// <summary>
+/// The field classes of the customer a scope is bound to (FR-ADM-SEC-05). Every place that binds a customer puts the answer in force <b>itself</b>, null included, in the method that then does the work:
+/// <c>FieldClassOverlay.Current = await services.FieldClassesOfCustomerAsync(ct)</c>. The value belongs to the flow of the method that sets it and is gone when an awaited method returns, so a helper that
+/// sets it for its caller does nothing (R-3195; test <c>FieldClassBindingTests</c>).
+/// </summary>
 public static class FieldClassBinding
 {
-    public static async Task BindFieldClassesAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    public static Task<Erp.BuildingBlocks.Application.Security.FieldClassOverlay?> FieldClassesOfCustomerAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(services);
-        Erp.BuildingBlocks.Application.Security.FieldClassOverlay.Current = services.GetService(typeof(IFieldClassOverlaySource)) is IFieldClassOverlaySource classes
-            ? await classes.CurrentAsync(cancellationToken).ConfigureAwait(false)
-            : null;
+        return services.GetService(typeof(IFieldClassOverlaySource)) is IFieldClassOverlaySource classes
+            ? classes.CurrentAsync(cancellationToken)
+            : throw new InvalidOperationException("The host that binds a customer registers IFieldClassOverlaySource: without it the customer's field classes would be ignored in silence.");
     }
 }
 

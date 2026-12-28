@@ -341,16 +341,32 @@ public sealed class DeviceRequestChecker(ITenantConnectionProvider database, ISe
         }
 
         var now = clock.UtcNow;
+        var (check, last) = await ReadAsync(userId, sessionId, deviceId, now, cancellationToken).ConfigureAwait(false);
+        if (last is not { } day || day >= await AccountRequestChecker.TodayAsync(settings, now, cancellationToken).ConfigureAwait(false))
+        {
+            return check;
+        }
+
+        // S1.94b (R-3181): the account's last day is over, on the customer's date. The account is disabled now, which revokes the phone, so this answer is the
+        // erase order and does not wait for the daily job. The last tenant administrator is not disabled; their session is refused.
+        return await UserDisabling.AfterLastDayAsync(database, userId, now, cancellationToken).ConfigureAwait(false) is null or UserDisableOutcome.Disabled or UserDisableOutcome.AlreadyDisabled
+            ? (await ReadAsync(userId, sessionId, deviceId, now, cancellationToken).ConfigureAwait(false)).Check
+            : new DeviceRequestCheck(DeviceRequestOutcome.SessionEnded);
+    }
+
+    /// <summary>What the phone and its session say, and the last day of the account while the phone is not revoked.</summary>
+    private async Task<(DeviceRequestCheck Check, DateOnly? Last)> ReadAsync(Guid userId, Guid sessionId, Guid deviceId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var command = IdentityDb.Command(c, null, """
-            select s.revoked_at is null and s.expires_at > $4, d.trust_state, d.app_version, d.wipe_requested_at is not null and d.wipe_confirmed_at is null, s.step_up_at
-            from iam.sessions s join iam.devices d on d.id = s.device_id
+            select s.revoked_at is null and s.expires_at > $4, d.trust_state, d.app_version, d.wipe_requested_at is not null and d.wipe_confirmed_at is null, s.step_up_at, u.access_valid_to
+            from iam.sessions s join iam.devices d on d.id = s.device_id join iam.users u on u.id = s.user_id
             where s.id = $1 and s.user_id = $2 and s.device_id = $3 and d.user_id = $2
             """, sessionId, userId, deviceId, now);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            return new DeviceRequestCheck(DeviceRequestOutcome.SessionEnded);
+            return (new DeviceRequestCheck(DeviceRequestOutcome.SessionEnded), null);
         }
 
         var live = reader.GetBoolean(0);
@@ -358,26 +374,27 @@ public sealed class DeviceRequestChecker(ITenantConnectionProvider database, ISe
         var version = reader.GetString(2);
         var wipe = reader.GetBoolean(3);
         DateTimeOffset? stepUp = reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4);
+        DateOnly? last = reader.IsDBNull(5) ? null : reader.GetFieldValue<DateOnly>(5);
         if (trust == DeviceTrustStates.Revoked)
         {
-            return new DeviceRequestCheck(wipe ? DeviceRequestOutcome.WipeRequired : DeviceRequestOutcome.SessionEnded);
+            return (new DeviceRequestCheck(wipe ? DeviceRequestOutcome.WipeRequired : DeviceRequestOutcome.SessionEnded), null);
         }
 
         if (trust == DeviceTrustStates.Blocked)
         {
-            return new DeviceRequestCheck(DeviceRequestOutcome.Blocked);
+            return (new DeviceRequestCheck(DeviceRequestOutcome.Blocked), last);
         }
 
         if (!live)
         {
-            return new DeviceRequestCheck(DeviceRequestOutcome.SessionEnded);
+            return (new DeviceRequestCheck(DeviceRequestOutcome.SessionEnded), last);
         }
 
         var min = (await settings.GetAsync(KernelSettingKeys.ItgMobileMinVersionAndroid, SettingContext.Customer, cancellationToken).ConfigureAwait(false)).Value;
         var minimum = min.ValueKind == JsonValueKind.String ? min.GetString() : null;
-        return DeviceRules.Advice(version, minimum, null, null) == UpdateAdvice.Refused
+        return (DeviceRules.Advice(version, minimum, null, null) == UpdateAdvice.Refused
             ? new DeviceRequestCheck(DeviceRequestOutcome.UpdateRequired, trust, stepUp, minimum)
-            : new DeviceRequestCheck(DeviceRequestOutcome.Allowed, trust, stepUp);
+            : new DeviceRequestCheck(DeviceRequestOutcome.Allowed, trust, stepUp), last);
     }
 }
 
@@ -502,6 +519,7 @@ public static class DeviceRegistration
         services.TryAddScoped<IDeviceService, DeviceService>();
         services.TryAddScoped<IMobilePolicyService, MobilePolicyService>();
         services.TryAddScoped<IDeviceRequestChecker, DeviceRequestChecker>();
+        services.TryAddScoped<IAccountRequestChecker, AccountRequestChecker>(); // S1.94b
         services.TryAddScoped<IDeviceSessionGate, DeviceSessionGate>();
         services.TryAddScoped<ICurrentDevice, CurrentDevice>();
         services.TryAddScoped<ISignInLimitLog, SignInLimitLog>();

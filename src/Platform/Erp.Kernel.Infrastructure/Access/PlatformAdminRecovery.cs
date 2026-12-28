@@ -121,6 +121,14 @@ public sealed class PlatformAdminRecovery(ControlPlaneOptions options, ISecretSt
                 messages.Add($"{email} now holds the Tenant Admin role (all companies, from {today:yyyy-MM-dd})");
             }
 
+            // An administrator who is wanted for good has no last day (S1.94b, R-3111); this is also the way back for a customer whose last administrator passed theirs.
+            var dated = await IdentityDb.ExecuteAsync(c, tx, "update iam.users set access_valid_to = null, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and access_valid_to is not null",
+                cancellationToken, userId, now, BaselineSeed.SystemUserId).ConfigureAwait(false) > 0;
+            if (dated)
+            {
+                messages.Add($"the end date of {email}'s access was removed");
+            }
+
             if (status == "invited")
             {
                 messages.Add($"{email} has not activated the account yet: issue a link with `tenant admin-activation-link --code {tenantCode}` if they are the first administrator");
@@ -130,7 +138,7 @@ public sealed class PlatformAdminRecovery(ControlPlaneOptions options, ISecretSt
                 messages.Add($"{email} is {status}: the role applies once the account is active again");
             }
 
-            return (!holds, messages, AccessEvents.PlatformAdminGranted, "iam.user", userId, (object)new { email, status });
+            return (!holds || dated, messages, AccessEvents.PlatformAdminGranted, "iam.user", userId, (object)new { email, status, end_date_removed = dated });
         }, cancellationToken);
 
     /// <summary>

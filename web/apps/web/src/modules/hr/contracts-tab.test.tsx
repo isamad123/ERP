@@ -79,7 +79,7 @@ describe('FR-HRM-EMP-09 contracts of an employee', () => {
     expect((screen.getByRole('textbox', { name: 'What was agreed' }) as HTMLInputElement).value).toBe('40 a week');
   });
 
-  it('R-3000 R-3001 keeps the form when the connection fails for the contract and for the list, and says when the contract is in the list after all', async () => {
+  it('R-3000 R-3001 R-3011 keeps the form when the connection fails for the contract and for the list, and says when the contract is in the list after all', async () => {
     let state: 'up' | 'down' | 'saved' = 'up';
     for (const [after, found, element] of [['down', false, <ContractsTab key="t" employmentId="e1" companyId={COMPANY} />], ['saved', true, <ContractsTab key="t" employmentId="e1" companyId={COMPANY} />], ['saved', true, <ContractAfterHire key="h" employmentId="e1" companyId={COMPANY} />]] as const) {
       state = 'up';
@@ -98,6 +98,7 @@ describe('FR-HRM-EMP-09 contracts of an employee', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Save the contract' }));
       await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toMatch(found ? /contract .CON-7. with this first day is in the list now/ : /not known whether the contract was saved/));
       expect((within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Point' }) as HTMLInputElement).value).toBe('Hours');
+      expect(within(screen.getByRole('dialog')).getByRole('group', { name: /^First day/ }).textContent, 'R-3011: the proposed first day stays').toMatch(/15.*2026/);
       cleanup();
     }
   });

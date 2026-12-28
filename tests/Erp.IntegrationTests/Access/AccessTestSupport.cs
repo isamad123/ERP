@@ -140,7 +140,7 @@ public sealed class AccessHarness
     public Task<Answer> GetAsClientAsync(Guid user, string path, string client, CancellationToken ct) => SendAsync(HttpMethod.Get, user, path, null, null, ct, ("X-Client", client));
 
     /// <summary>A registered phone of the user with a session of its own, the password not proven again (S1.74d, R-2684): its id, its session and a read as that phone.</summary>
-    public async Task<(Guid Device, Guid Session, Func<string, Task<Answer>> GetAsync)> PhoneAsync(Guid user, CancellationToken ct)
+    public async Task<(Guid Device, Guid Session, Func<string, Task<Answer>> GetAsync, Func<HttpMethod, string, object?, Task<Answer>> SendAsync)> PhoneAsync(Guid user, CancellationToken ct)
     {
         var (device, session, now) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Clock.UtcNow);
         await ExecAsync("""
@@ -150,12 +150,15 @@ public sealed class AccessHarness
         await ExecAsync("""
             insert into iam.sessions (id, user_id, issued_at, last_seen_at, expires_at, refresh_token_hash, device_id, created_at, created_by) values ($1, $2, $3, $3, $4, $5, $6, $3, $2)
             """, ct, session, user, now, now.AddDays(30), "r-" + Guid.NewGuid().ToString("N"), device);
-        return (device, session, async path =>
+        return (device, session, path => AsPhoneAsync(HttpMethod.Get, path, null), AsPhoneAsync);
+
+        async Task<Answer> AsPhoneAsync(HttpMethod method, string path, object? body)
         {
             using var client = TenancyFixture.Client(App, TenancyFixture.HostOf(Code), _fx.SessionToken(Code, user, session, device));
-            using var response = await client.GetAsync(new Uri(path, UriKind.Relative), ct);
+            using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative)) { Content = body is null ? null : JsonContent.Create(body, options: JsonSerializerOptions.Web) };
+            using var response = await client.SendAsync(request, ct);
             return new Answer(response.StatusCode, await response.Content.ReadAsStringAsync(ct));
-        });
+        }
     }
 
     private async Task<Answer> SendAsync(HttpMethod method, Guid user, string path, object? body, string? code, CancellationToken ct, (string Name, string Value)? header = null)

@@ -44,37 +44,6 @@ PUT /api/sync/uploads/{id:guid}/chunks/{index:int}
 POST /api/sync/uploads/{id:guid}/complete
 GET /api/sync/{entity}
 
-[S1.97] The page is being built by S1.97 (CR-223). Whoever merges last of S1.97 and S1.98 removes this group.
-GET /api/doc/attachments/retention-review
-GET /api/doc/attachments/{id:guid}
-PUT /api/doc/attachments/{id:guid}/legal-hold
-GET /api/doc/retention-rules/
-POST /api/doc/retention-rules/
-PUT /api/doc/retention-rules/{id:guid}
-PUT /api/hrm/attendance/sites/{id:guid}
-GET /api/hrm/comp/band-report
-GET /api/hrm/comp/bands
-POST /api/hrm/comp/bands
-POST /api/hrm/comp/benefit-enrollments/{id:guid}/change
-PUT /api/hrm/comp/increment-cycles/{id:guid}
-PUT /api/hrm/company-funds/{id:guid}
-GET /api/hrm/critical-roles/
-GET /api/hrm/critical-roles/{id:guid}
-PUT /api/hrm/critical-roles/{id:guid}
-DELETE /api/hrm/leave-restrictions/{id:guid}
-GET /api/hrm/salary-bands/
-POST /api/org/company-relationships
-GET /api/org/company-relationships/
-PUT /api/org/company-relationships/{id:guid}
-POST /api/org/fiscal-calendars
-GET /api/org/fiscal-calendars/
-POST /api/org/fiscal-calendars/{id:guid}/years
-GET /api/org/fiscal-periods/
-POST /api/org/fiscal-periods/{id:guid}/status
-POST /api/ref/banks/
-GET /api/ref/banks/{id:guid}
-PUT /api/ref/banks/{id:guid}
-
 [1.3] Release 1.3 (product owner, R-2308): webhooks, record types of the customer's own, printers, sending and signing documents, status models, trial runs, booking and consumables, asset import, extra reporting lines, reversal of one journal entry, the page behind an ID card's code. Also the fifteen of R-2643 (own settings, renaming a saved view or a form, deleting a course, signs and activity of one person, documents made by hand, roles as a pack, two of the console) and the three of R-2646 (one's own search and the positions of one's own field task, both on the phone; deleting a company).
 GET /api/cfg/custom-objects/
 POST /api/cfg/custom-objects/
@@ -151,35 +120,12 @@ POST /api/platform/customers/{code}/smoke-test
 GET /api/public/id-cards/{reference}
 POST /api/wf/versions/{id:guid}/simulate
 
-[S1.99] The page is being built by S1.99 (CR-225, Release 1, R-2643). The group goes when that slice is in main.
-POST /api/doc/attachments/{id:guid}/restore
-GET /api/doc/attachments/{id:guid}/versions
-GET /api/hrm/assets/employments/{id:guid}
-GET /api/hrm/assets/entitlements
-PUT /api/hrm/assets/entitlements
-POST /api/hrm/employments/{id:guid}/attendance-days/process
-POST /api/hrm/letter-types
-POST /api/hrm/letters/from-event/{eventId:guid}
-GET /api/hrm/recruitment/interviews/{id:guid}/calendar
-GET /api/iam/me/devices
-POST /api/iam/me/devices/{id:guid}/revoke
-POST /api/itg/scheduled-reports/
-PUT /api/itg/scheduled-reports/{id:guid}
-GET /api/wf/instances
-POST /api/wf/instances/{id:guid}/cancel
-
-[S1.100] The page is being built by S1.100 (CR-228, Release 1, R-2646). The group goes when that slice is in main.
-GET /api/hrm/loan-adjustments/
-GET /api/hrm/me/bank-accounts
-GET /api/hrm/me/bank-accounts/{id:guid}/reveal
-GET /api/hrm/recruitment/candidates/{id:guid}
-PUT /api/hrm/rosters/{id:guid}
-
 [no-provider] The address search of an attendance site: it asks a service outside, and no such service ships with the product (R-802), so there is nothing a page could show yet.
 GET /api/hrm/attendance/sites/address-search
 
 [related] A page does the same through another address: the list or a fuller view carries the record, or the step is part of another one.
 GET /api/cfg/drafts/{id:guid}
+GET /api/doc/attachments/{id:guid}
 GET /api/hrm/compliance/obligations/{id:guid}
 GET /api/hrm/compliance/returns/{id:guid}
 GET /api/hrm/compliance/templates/{id:guid}
@@ -215,7 +161,6 @@ PUT /api/itg/connectors/{id:guid}
 GET /api/itg/exports/{id:guid}
 GET /api/itg/file-exchanges/{id:guid}
 GET /api/itg/portable-exports/{id:guid}
-GET /api/itg/scheduled-reports/{id:guid}
 GET /api/jobs/health
 GET /api/platform/requests/{id:guid}
 
@@ -245,7 +190,6 @@ GET /api/cfg/text-overrides/
 GET /api/cfg/text-overrides/{id:guid}
 GET /api/doc/generated-documents/
 GET /api/doc/generated-documents/{id:guid}
-GET /api/doc/retention-rules/{id:guid}
 GET /api/doc/template-versions/
 GET /api/doc/template-versions/{id:guid}
 GET /api/doc/templates/{id:guid}

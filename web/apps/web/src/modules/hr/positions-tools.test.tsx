@@ -133,4 +133,25 @@ describe('FR-HRM-EMP-14 the ID card of the employee', () => {
       expect(sent).toBe(1);
     } finally { setWriteConfirmation(null); }
   });
+
+  it('sends one request when "Issue a card" is pressed twice, and can be pressed again after a refusal (R-3034)', async () => {
+    let sent = 0;
+    let answer: (r: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return Promise.resolve(json({ items: [] }));
+      sent += 1;
+      return new Promise<Response>((resolve) => { answer = resolve; });
+    }));
+    show(<>{profileTabs().find((x) => x.id === 'id-card')?.render({ employmentId: 'e-1' } as never)}</>);
+    const issue = await screen.findByRole('button', { name: 'Issue a card' });
+    issue.click();
+    issue.click(); // the second press comes before the page could draw anything
+    await waitFor(() => expect(sent).toBeGreaterThan(0));
+    expect(sent).toBe(1);
+    answer(json({ title: 'errors.no.such.text' }, 409));
+    expect(await screen.findByText('The request was refused. Check the entries and try again.')).toBeTruthy();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Issue a card' }));
+    await waitFor(() => expect(sent).toBe(2));
+    answer(json({ id: 'card-1' }));
+  });
 });
