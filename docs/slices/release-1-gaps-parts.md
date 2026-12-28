@@ -8,7 +8,7 @@ Class B parts (rights, pay, bank accounts, salary in letters, licences) need a f
 
 | Part | What | Class | Size | Lines | Depends on |
 | --- | --- | --- | --- | --- | --- |
-| **G1** | Rights of the ready-made roles | B | medium | A1, A14, B4, B35, B54, B33, B65, B8 | Nothing. Do this first: other parts need the rights. A14 needs the answer of the product owner to R-3258. |
+| **G1** | Rights of the ready-made roles | B | medium | A1, A14, B4, B35, B54, B33, B65, B8 | Nothing. Do this first: other parts need the rights. A14 is ruled: two ready-made roles, one for cases and one for their auditor (R-3258). |
 | **G2** | Choosing people and records on the forms | C | medium | A3, A5, B12, A10, A11, A4, A6, B32, B10, B55 | G1 for the rights to read grades and company bank accounts. |
 | **G3** | The employee record | C | large | A2, B7, B16, B3, B11, B2, B15, B17 | G2 for the pickers. Two sessions: first A2 and the contract dates, then the rest. |
 | **G4** | Bank accounts of employees | B | medium | B6, B5, B59 | G3 is not needed. Own requests always wait for a second person. |
@@ -30,7 +30,7 @@ Class B parts (rights, pay, bank accounts, salary in letters, licences) need a f
 
 ## G1. Rights of the ready-made roles
 
-Class B, medium. Depends on: Nothing. Do this first: other parts need the rights. A14 needs the answer of the product owner to R-3258. Add a test that compares, for each page, what it calls with what each ready-made role that opens it holds: it would have found all of these. A right of the auditor or of a masked role is reviewed one by one.
+Class B, medium. Depends on: Nothing. Do this first: other parts need the rights. A14 is ruled: two ready-made roles, one for cases and one for their auditor (R-3258). Add a test that compares, for each page, what it calls with what each ready-made role that opens it holds: it would have found all of these. A right of the auditor or of a masked role is reviewed one by one.
 
 | No. | Requirement | What is missing | Where to start |
 | --- | --- | --- | --- |
