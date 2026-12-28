@@ -249,13 +249,6 @@ jobs:
         with:
           name: release-test-${{ inputs.version }}
           path: release-test
-      - name: A browser the service user can start (the runner's own Chromium is the runner's; Google Chrome is everybody's)
-        run: |
-          for b in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome; do
-            [ -e "$b" ] || continue
-            if (cd / && sudo runuser -u nobody -- env -i "PATH=$PATH" HOME=/tmp/nobody "$b" --headless --no-sandbox --disable-gpu --dump-dom about:blank) > "$RUNNER_TEMP/browser" 2>&1; then echo "$b works"; break; fi
-            echo "$b does not work for a service user:"; ls -l "$b"; tail -5 "$RUNNER_TEMP/browser"; sudo rm "$b"
-          done
       - name: Upgrade rehearsal (${{ matrix.profile }})
         env:
           VERSION: ${{ inputs.version }}
@@ -263,7 +256,8 @@ jobs:
           PROFILE: ${{ matrix.profile }}
         run: |
           # As root, as the runbook says, so the rights of the service user are tested too (R-3328); in a folder that user can reach.
-          sudo env "PATH=$PATH" "DOTNET_ROOT=${DOTNET_ROOT:-/usr/share/dotnet}" build/release/test/upgrade/upgrade-test.sh --old "older/erp-$OLD_VERSION-onprem.tar.gz" --new "newer/erp-$VERSION-onprem.tar.gz" --profile "$PROFILE" --packs packs \
+          # HOME: the installer of 1.0 hands root's to the servers it starts, where their browser may not write (today's does not, R-2406).
+          sudo env HOME=/tmp "PATH=$PATH" "DOTNET_ROOT=${DOTNET_ROOT:-/usr/share/dotnet}" build/release/test/upgrade/upgrade-test.sh --old "older/erp-$OLD_VERSION-onprem.tar.gz" --new "newer/erp-$VERSION-onprem.tar.gz" --profile "$PROFILE" --packs packs \
             --entitlement-key release-test/ent-private.pem --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir /opt/upgrade
       - name: The reports for everybody
         if: always()
@@ -273,84 +267,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: upgrade-report-${{ matrix.profile }}
-          path: ${{ runner.temp }}/upgrade/opt/upgrade
-          retention-days: 14
-
-  upgrade-try: # temporary
-    permissions: { contents: read, actions: read }
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: [onprem]
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: install-test-only
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "10.0.x"
-      - name: The server tools (PostgreSQL 16 client, QPDF; Chrome is on the runner)
-        run: |
-          sudo install -d /usr/share/postgresql-common/pgdg
-          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
-          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-          sudo apt-get update -q && sudo apt-get install -y -q postgresql-client-16 qpdf
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 52330796520
-          github-token: ${{ github.token }}
-          name: older-release
-          path: older
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 52330796520
-          github-token: ${{ github.token }}
-          name: ${{ matrix.profile == 'onprem' && 'release-test' || 'release' }}-${{ inputs.version }}
-          path: newer
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 52330796520
-          github-token: ${{ github.token }}
-          name: release-test-${{ inputs.version }}
-          path: release-test
-      - name: A browser the service user can start (the runner's own Chromium is the runner's; Google Chrome is everybody's)
-        run: |
-          for b in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome; do
-            [ -e "$b" ] || continue
-            if (cd / && sudo runuser -u nobody -- env -i "PATH=$PATH" HOME=/tmp/nobody "$b" --headless --no-sandbox --disable-gpu --dump-dom about:blank) > "$RUNNER_TEMP/browser" 2>&1; then echo "$b works"; break; fi
-            echo "$b does not work for a service user:"; ls -l "$b"; tail -5 "$RUNNER_TEMP/browser"; sudo rm "$b"
-          done
-      - run: |
-          real="$(readlink -f /usr/bin/chromium)"; ls -l /usr/bin/chromium "$real"; sudo rm /usr/bin/chromium
-          printf '#!/bin/bash\necho "== $(date +%%T) $(id -un) HOME=$HOME: $*" >> /tmp/browser.log\nexec %s "$@" 2> >(tee -a /tmp/browser.log >&2)\n' "$real" | sudo tee /usr/bin/chromium; sudo chmod 755 /usr/bin/chromium; touch /tmp/browser.log; chmod 666 /tmp/browser.log
-      - name: Upgrade rehearsal (${{ matrix.profile }})
-        env:
-          VERSION: ${{ inputs.version }}
-          OLD_VERSION: ${{ inputs.upgrade_from_version }}
-          PROFILE: ${{ matrix.profile }}
-        run: |
-          # As root, as the runbook says, so the rights of the service user are tested too (R-3328); in a folder that user can reach.
-          sudo env "PATH=$PATH" "DOTNET_ROOT=${DOTNET_ROOT:-/usr/share/dotnet}" build/release/test/upgrade/upgrade-test.sh --old "older/erp-$OLD_VERSION-onprem.tar.gz" --new "newer/erp-$VERSION-onprem.tar.gz" --profile "$PROFILE" --packs packs \
-            --entitlement-key release-test/ent-private.pem --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir /opt/upgrade
-      - if: always()
-        run: grep -v dbus /tmp/browser.log | cut -c1-600 | head -60; df -h /tmp; ls -la /tmp | head -40
-      - name: The reports for everybody
-        if: always()
-        run: mkdir -p "$RUNNER_TEMP/upgrade" && for f in report state/logs; do sudo cp -r --parents "/opt/upgrade/$f" "$RUNNER_TEMP/upgrade/" || true; done; sudo chown -R "$USER" "$RUNNER_TEMP/upgrade"
-      - name: Reports and host logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: upgrade-try-${{ matrix.profile }}
           path: ${{ runner.temp }}/upgrade/opt/upgrade
           retention-days: 14
