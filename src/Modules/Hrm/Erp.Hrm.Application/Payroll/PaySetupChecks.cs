@@ -131,6 +131,62 @@ public static class PaySetupChecks
             : lines.Any(l => l.Amount != 0m && monthly.Contains(l.Code)));
     }
 
+    /// <summary>
+    /// B30 (R-3285): whether the salary leaves out days the employee was employed in the pay group, before its first day, between two salaries or after its end. Without any salary the employee is not calculated, which
+    /// says more. Only an employee paid the period in full is asked.
+    /// </summary>
+    public static bool HasDaysWithoutSalary(PaySnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.InputsOnly || SalaryDay(snapshot) is null)
+        {
+            return false;
+        }
+
+        foreach (var range in snapshot.Employment.Employed)
+        {
+            var next = range.From;
+            foreach (var salary in snapshot.Compensation.OrderBy(c => c.ValidFrom))
+            {
+                if (salary.ValidFrom <= next && (salary.ValidTo is null || salary.ValidTo > next))
+                {
+                    next = salary.ValidTo ?? range.To.AddDays(1);
+                }
+            }
+
+            if (next <= range.To)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The structure of the salary in force on the employee's last paid day in the period; null without a salary or for a run that pays only its own inputs.</summary>
+    public static Guid? StructureOf(PaySnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return snapshot.InputsOnly || SalaryDay(snapshot) is not { } day ? null : snapshot.Compensation.FirstOrDefault(c => c.ValidFrom <= day && (c.ValidTo is null || c.ValidTo > day))?.StructureId;
+    }
+
+    /// <summary>
+    /// B37 (R-3285): whether a structure with this rule is meant for the employee. A rule by grade is asked for the grade on the last paid day, one by kind of employee for the kind of the employment; the rule "individual", no
+    /// rule and one that cannot be read say nothing against anybody.
+    /// </summary>
+    public static bool MeantFor(PaySnapshot snapshot, JsonElement? rule)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var (grades, types, error) = ComponentRules.CheckAssignRule(rule);
+        if (error is not null || SalaryDay(snapshot) is not { } day)
+        {
+            return true;
+        }
+
+        var grade = snapshot.Assignments.LastOrDefault(a => a.ValidFrom <= day && (a.ValidTo is null || a.ValidTo > day))?.GradeId;
+        return (grades.Count == 0 || (grade is { } g && grades.Contains(g))) && (types.Count == 0 || types.Contains(snapshot.Employment.EmployeeType, StringComparer.Ordinal));
+    }
+
     /// <summary>The last day of the period the employee is employed in the pay group (the period's last day when none is).</summary>
     private static DateOnly LastDay(PaySnapshot s) => s.Employment.Employed.Count == 0 ? s.Run.PeriodEnd : s.Employment.Employed.Max(r => r.To);
 

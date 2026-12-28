@@ -8,12 +8,12 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 587 |
+| Built, and an automated test names it | 591 |
 | Built, and checked by a test that does not name it (looked up by hand) | 57 |
 | Built, but no test checks it | 9 |
 | Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
-| Partly built: something it asks for is missing or untested | 160 |
-| The program can do it, but it waits for data or a check from outside | 18 |
+| Partly built: something it asks for is missing or untested | 155 |
+| The program can do it, but it waits for data or a check from outside | 19 |
 | In an open pull request | 0 |
 | Not built | 2 |
 | Only a person can fulfil it | 8 |
@@ -26,25 +26,22 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 1. Somebody who holds only the ready-made roles for employees, managers, HR, payroll or finance sees no messages in the program (no bell, no list, no choice of e-mails, also not on the phone) and cannot save any list or report as a file. The administrator must give the role "Business User" as well, and nothing says so. (FR-HRM-ROL-01; build session)
 2. No customer can use employee-relations cases at all: no shipped role may set up kinds of case, open a case or audit them, and an administrator may not put a right into a role that they do not hold themselves. So disciplinary cases, grievances and anonymous reports cannot be started. (FR-HRM-ERL-02; build session; product owner names who should hold the new roles)
 3. Payroll cannot make a bank payment file from the pages: the page asks for the internal number of the company's bank account, and no page shows that number. (FR-HRM-PAY-23; build session)
-4. Approved overtime, lateness deductions, hours of unpaid leave, unpaid absence and leave paid out reach the pay only if the salary has a line whose formula uses them. If that line is missing, payroll pays or deducts nothing and gives no warning. (FR-HRM-PAY-07; build session)
-5. Whether a pay part counts for tax is a word somebody types by hand (for example taxable). If it is missing or misspelt, or a salary has no income tax line at all, no tax is taken and nobody is warned. (FR-HRM-PAY-02; build session)
-6. Pay groups paid weekly, every two weeks or twice a month can be set up, but monthly amounts are not divided: with the Pakistan values the full monthly old-age contribution is taken in every pay period, and nobody is warned. (FR-HRM-PAY-01; build session)
-7. HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. (FR-HRM-EMP-02; build session)
-8. Nobody can create a loan or advance type on the pages: the pay component for the instalments and the loan policy are required, but the form shows both as empty fields that cannot be filled in. A new customer therefore cannot use loans. (FR-HRM-LON-01; build session)
-9. Employees cannot be paid back for expense claims through the pages: each expense category needs a pay component, but the form shows that field empty and does not let anybody fill it in. (FR-HRM-EXP-05; build session)
-10. HR cannot set up an insurance plan with a deduction from pay: the list of pay components stays empty for the HR role, and no other role may create plans. An employee is told to add receipts to a medical claim, but no page has a place for them, so HR decides without seeing proof. (FR-HRM-CMP-05; build session)
-11. If one of the people chosen has leave, a weekly day off or a holiday before the due date, the page for giving out a task breaks with an error and the task cannot be given out. There is also no warning about shift hours. (FR-HRM-TFA-10; build session)
-12. No letter can state a salary: the salary certificate says the salary is on an "attached statement" that does not exist, and offer, appointment and increment letters carry no amount. Nobody can add it, because the letter designer offers no salary field. (FR-HRM-DOC-04; build session)
-13. HR cannot enter a headcount budget (approved number of posts per unit): the unit is required, but the form does not let anybody choose one. (FR-HRM-POS-01; build session)
-14. HR cannot start the preview of the leave year-end: the button needs a right the HR role does not have. (FR-HRM-LVE-11; build session (repair of the leave chapter, under way))
-15. My leave, the leave account and the report can show different balances for the same person when leave lies in the future. Leave in hours is shown as part of a day to approvers and in reports. Month columns of the leave report are headed with a day instead of the month. HR can open the leave account only of the first 20 employees by number; the search box sends what is typed but the server ignores it. So opening balances, corrections and taking back an entry are impossible for everybody else on the pages. (FR-HRM-LVE-10; build session (repair of the leave chapter, under way))
-16. Somebody hired, or put into a pay group, after a month was locked is not paid for that month automatically. Payroll names the person and the month in every run, and payroll pays it by hand; a person who left before the next run is named only when the salary is entered. (FR-HRM-PAY-06; payroll and tax professional, then build session)
-17. Income tax is worked out with Pakistan values that no professional has checked, and there are no worked examples to compare with. (FR-HRM-PAY-17; payroll and tax professional)
-18. The rates for old-age benefits, social security and the company funds are unchecked drafts, and some values are empty, for example social security in Islamabad. (FR-HRM-PAY-20; payroll and tax professional)
-19. No official layout for tax returns, contribution statements, statutory forms or tax certificates is delivered, so they are made outside the program. (FR-HRM-CPL-02; payroll and tax professional)
-20. The penetration test by an independent firm has not been ordered or done. (NFR-05; outside security tester)
-21. About half of the Urdu texts (roughly 12,600 of 23,800) have not been read by a native reviewer yet. (NFR-13; Urdu reviewer)
-22. Speed, memory and battery were never measured on a real cheap phone, and the oldest Android version we support is only a placeholder. (FR-HRM-MOB-05; tester with a real low-end phone; product owner names the phone and the oldest Android version)
+4. HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. (FR-HRM-EMP-02; build session)
+5. Nobody can create a loan or advance type on the pages: the pay component for the instalments and the loan policy are required, but the form shows both as empty fields that cannot be filled in. A new customer therefore cannot use loans. (FR-HRM-LON-01; build session)
+6. Employees cannot be paid back for expense claims through the pages: each expense category needs a pay component, but the form shows that field empty and does not let anybody fill it in. (FR-HRM-EXP-05; build session)
+7. HR cannot set up an insurance plan with a deduction from pay: the list of pay components stays empty for the HR role, and no other role may create plans. An employee is told to add receipts to a medical claim, but no page has a place for them, so HR decides without seeing proof. (FR-HRM-CMP-05; build session)
+8. If one of the people chosen has leave, a weekly day off or a holiday before the due date, the page for giving out a task breaks with an error and the task cannot be given out. There is also no warning about shift hours. (FR-HRM-TFA-10; build session)
+9. No letter can state a salary: the salary certificate says the salary is on an "attached statement" that does not exist, and offer, appointment and increment letters carry no amount. Nobody can add it, because the letter designer offers no salary field. (FR-HRM-DOC-04; build session)
+10. HR cannot enter a headcount budget (approved number of posts per unit): the unit is required, but the form does not let anybody choose one. (FR-HRM-POS-01; build session)
+11. HR cannot start the preview of the leave year-end: the button needs a right the HR role does not have. (FR-HRM-LVE-11; build session (repair of the leave chapter, under way))
+12. My leave, the leave account and the report can show different balances for the same person when leave lies in the future. Leave in hours is shown as part of a day to approvers and in reports. Month columns of the leave report are headed with a day instead of the month. HR can open the leave account only of the first 20 employees by number; the search box sends what is typed but the server ignores it. So opening balances, corrections and taking back an entry are impossible for everybody else on the pages. (FR-HRM-LVE-10; build session (repair of the leave chapter, under way))
+13. Somebody hired, or put into a pay group, after a month was locked is not paid for that month automatically. Payroll names the person and the month in every run, and payroll pays it by hand; a person who left before the next run is named only when the salary is entered. (FR-HRM-PAY-06; payroll and tax professional, then build session)
+14. Income tax is worked out with Pakistan values that no professional has checked, and there are no worked examples to compare with. (FR-HRM-PAY-17; payroll and tax professional)
+15. The rates for old-age benefits, social security and the company funds are unchecked drafts, and some values are empty, for example social security in Islamabad. (FR-HRM-PAY-20; payroll and tax professional)
+16. No official layout for tax returns, contribution statements, statutory forms or tax certificates is delivered, so they are made outside the program. (FR-HRM-CPL-02; payroll and tax professional)
+17. The penetration test by an independent firm has not been ordered or done. (NFR-05; outside security tester)
+18. About half of the Urdu texts (roughly 12,600 of 23,800) have not been read by a native reviewer yet. (NFR-13; Urdu reviewer)
+19. Speed, memory and battery were never measured on a real cheap phone, and the oldest Android version we support is only a placeholder. (FR-HRM-MOB-05; tester with a real low-end phone; product owner names the phone and the oldest Android version)
 
 ## Not built (2)
 
@@ -53,7 +50,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-LND-07 (must) | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | Release 1.3 | R-1476; 2026-12-19-S1.73cd.md; read again 2026-12-28 |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | Release 1.3 | R-2503; R-2305; read again 2026-12-28 |
 
-## Partly built (160)
+## Partly built (155)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -87,10 +84,9 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-ATT-70 (must) | There is no photo with a punch, so none can be shown; everything else about a punch is shown. | Release 1.3 | R-1992; R-873; 2026-12-14-S1.64b.md; read again 2026-12-28 |
 | FR-HRM-ATT-75 (must) | On the phone a manager sees who is present today, but not the map of punches; senior managers see only numbers per site. | build session | R-1582; R-1576; 2026-12-19-S1.69d.md; read again 2026-12-28 |
 | FR-HRM-CMP-02 (must) | HR cannot say on the page who takes part in a round of raises: every round is for everyone with that pay part. Suggested percentages by rating and the link to a performance review cannot be entered either. | build session | FR-HRM-PRF-09; 2026-12-27-S1.97.md; R-459; read again 2026-12-28 |
-| FR-HRM-CMP-03 (must) | Fixed allowances have no upper limit and no proof requirement: nothing checks a housing or fuel allowance against a maximum or asks for a paper. Giving them by grade is only a note; any structure can be given to anybody. | product owner | R-283; CR-100; read again 2026-12-28 |
+| FR-HRM-CMP-03 (must) | Fixed allowances have no upper limit and no proof requirement: nothing checks a housing or fuel allowance against a maximum or asks for a paper. A structure can be given to people it is not meant for; payroll warns about it (R-3285), nothing refuses it. | product owner | R-283; CR-100; read again 2026-12-28 |
 | FR-HRM-CMP-04 (must) | A loan against the provident fund is not possible. HR can only pay out a withdrawal. | product owner | R-467; read again 2026-12-28 |
 | FR-HRM-CMP-05 (must) | HR cannot set up an insurance plan with a deduction from pay: the list of pay components stays empty for the HR role, and no other role may create plans. An employee is told to add receipts to a medical claim, but no page has a place for them, so HR decides without seeing proof. | build session | R-188; R-2944; read again 2026-12-28 |
-| FR-HRM-CPL-03 (must) | The risk page says "Nothing found" for pay below the minimum wage and for missing tax numbers also when these checks are switched off, and they are off when the product is delivered. It also says so before a payroll run was checked. | build session | R-245; read again 2026-12-28 |
 | FR-HRM-DOC-04 (must) | No letter can state a salary: the salary certificate says the salary is on an "attached statement" that does not exist, and offer, appointment and increment letters carry no amount. Nobody can add it, because the letter designer offers no salary field. | build session | R-129; read again 2026-12-28 |
 | FR-HRM-EMP-01 (must) | Employee records have no section for skills; HR can only note them as a certification, a language or a field of their own. | build session | R-1476; read again 2026-12-28 |
 | FR-HRM-EMP-02 (must) | HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. | build session | read again 2026-12-28 |
@@ -135,10 +131,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-OFF-03 (must) | What was done without a connection is sent only while the app is open: at opening, by button, or every five minutes. When the connection returns and the app is closed, a check-in waits until the person opens the app again. | build session | read again 2026-12-28 |
 | FR-HRM-OFF-09 (must) | The number of failed attempts after which the phone tells the person that sending keeps failing is always three; a company cannot change it. | build session | 2026-12-14-S1.65c.md; read again 2026-12-28 |
 | FR-HRM-ONB-01 (must) | The shipped HR role cannot choose who does the tasks of HR, IT, administration, finance or a department in a checklist template, because the list of roles stays empty for it. A template can be limited on the page only by employee type, not by location or job. | build session | read again 2026-12-28 |
-| FR-HRM-PAY-01 (must) | Pay groups paid weekly, every two weeks or twice a month can be set up, but monthly amounts are not divided: with the Pakistan values the full monthly old-age contribution is taken in every pay period, and nobody is warned. | build session | R-3257; read again 2026-12-28 |
-| FR-HRM-PAY-02 (must) | Whether a pay part counts for tax is a word somebody types by hand (for example taxable). If it is missing or misspelt, or a salary has no income tax line at all, no tax is taken and nobody is warned. | build session | R-3257; R-415; read again 2026-12-28 |
 | FR-HRM-PAY-06 (must) | Somebody hired, or put into a pay group, after a month was locked is not paid for that month automatically. Payroll names the person and the month in every run, and payroll pays it by hand; a person who left before the next run is named only when the salary is entered. | payroll and tax professional, then build session | R-2421; R-2547; 2026-12-26-S1.86.md; R-441; read again 2026-12-28 |
-| FR-HRM-PAY-07 (must) | Approved overtime, lateness deductions, hours of unpaid leave, unpaid absence and leave paid out reach the pay only if the salary has a line whose formula uses them. If that line is missing, payroll pays or deducts nothing and gives no warning. | build session | R-3257; read again 2026-12-28 |
 | FR-HRM-PAY-23 (must) | Payroll cannot make a bank payment file from the pages: the page asks for the internal number of the company's bank account, and no page shows that number. | build session | R-177; R-178; read again 2026-12-28 |
 | FR-HRM-PAY-28 (must) | A payslip is e-mailed as a notice with a link to sign in, not as a password-protected file attached to the e-mail. People without a sign-in get no e-mail. | product owner | R-381; R-127; R-386; read again 2026-12-28 |
 | FR-HRM-PAY-36 (must) | On the what-if page payroll can try a general raise, a new rule and people joining or leaving, but not a proposed salary for one person or a changed pay component. | build session | 2026-12-15-S1.75a.md; read again 2026-12-28 |
@@ -197,7 +190,6 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-KRN-NTF-04 (must) | Alerts on the phone cannot be switched off by group, and they also arrive during the quiet hours a person has set. | build session | read again 2026-12-28 |
 | FR-KRN-TEN-01 (must) | The list of customers knows the states "being closed" and "deleted", but nobody can put a customer into them. | build session | CR-073; read again 2026-12-28 |
 | FR-KRN-WFL-11 (must) | An approval route can send a message or an event by itself, but it cannot fill in a field, make a document or start a background job. | build session | R-1716; read again 2026-12-28 |
-| FR-XM-29 (must) | Open field tasks of a leaver do not hold up the final settlement. They are marked for handing over only on the day after the person has left. | build session | R-1005; read again 2026-12-28 |
 | FR-XM-30 (must) | Carried-over days with a last day lose that day when a person moves to another company. | build session (repair of the leave chapter, under way) | leave test cases D10 |
 | FR-XM-32 (must) | There is no single report per period of all decisions where a rule was overridden (a payroll warning accepted, a locked payroll reopened, a payslip reversed). An administrator must look up one kind of event at a time and know its internal name. | build session | R-246; read again 2026-12-28 |
 | GHR-02 (must) | Two points of this rule wait for a ruling; details with the coordinator (R-2640). | product owner | R-2640 |
@@ -248,7 +240,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-TFA-20 (should) | Counting the rounds of rework is tested; passing the review to the next manager after the limit works but no test checks it. | build session | R-997; read again 2026-12-28 |
 | FR-HRM-PRV-14 (could) | The document is made from the register, but no server test checks that the register's lines appear in it. | build session | read again 2026-12-28 |
 
-## Waits for data or a check from outside (18)
+## Waits for data or a check from outside (19)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -257,6 +249,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-CPL-02 (must) | No official layout for tax returns, contribution statements, statutory forms or tax certificates is delivered, so they are made outside the program. | payroll and tax professional | R-560; R-565; R-191; R-562; read again 2026-12-28 |
 | FR-HRM-CPL-04 (must) | The country package contains no official form yet; the way to deliver and update forms with a package works. | payroll and tax professional | R-560; R-191; read again 2026-12-28 |
 | FR-HRM-CPL-05 (must) | Employees can open their tax certificate, but it is not in an official layout. | payroll and tax professional | R-560; R-562; read again 2026-12-28 |
+| FR-HRM-PAY-01 (must) | In a pay group that is not paid monthly (weekly, every two weeks, twice a month) a contribution that is worked out from an amount for a month stops the payroll run. How such an amount is divided is not decided, so with the Pakistan values these people cannot be paid that way yet. | payroll and tax professional | R-3257; R-3283; G6 |
 | FR-HRM-PAY-11 (must) | The warning about a missing tax number stays off until somebody says which identity number counts as the tax number. | payroll and tax professional | R-245; read again 2026-12-28 |
 | FR-HRM-PAY-17 (must) | Income tax is worked out with Pakistan values that no professional has checked, and there are no worked examples to compare with. | payroll and tax professional | R-460; R-002; R-235; R-236; read again 2026-12-28 |
 | FR-HRM-PAY-18 (must) | How bonuses, arrears and other one-off payments are taxed rests on unchecked values. With the values shipped today a taxable bonus paid in a run of its own, outside the monthly payroll, cannot be calculated: payroll stops the person and says why. | payroll and tax professional | R-460; R-445; R-446; R-247; read again 2026-12-28 |

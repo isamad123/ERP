@@ -19,7 +19,7 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
     private static readonly string[] SetupFlags =
     [
         PayFlags.OvertimeNotPaid, PayFlags.LatenessNotDeducted, PayFlags.UnpaidLeaveNotDeducted, PayFlags.AbsenceNotDeducted, PayFlags.LeavePayoutNotPaid, PayFlags.TaxComponentMissing, PayFlags.TaxWordMissing,
-        PayFlags.MonthlyAmountUndivided,
+        PayFlags.MonthlyAmountUndivided, PayFlags.DaysWithoutSalary, PayFlags.StructureNotForPerson,
     ];
 
     private bool _earlyAllowed;

@@ -323,6 +323,42 @@ public sealed class AttendanceLockTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(("locked", "manual", "Payroll of the month"), (row.GetProperty("state").GetString(), row.GetProperty("lockKind").GetString(), row.GetProperty("lockReason").GetString()));
     }
 
+    /// <summary>G6 (line B29, R-3286): requests that wait for a decision are counted when the month is closed, asked for and accepted like the days and the exceptions, and stay visible afterwards.</summary>
+    [Fact]
+    public async Task G6_FR_HRM_ATT_17_FR_XM_26_closing_a_month_counts_the_requests_that_still_wait_for_a_decision()
+    {
+        var o = await OrgAsync();
+        var (employment, user, days) = await WeekAsync(o);
+        async Task<int> WaitingAsync() => (await _h.GetAsync(o.Hr, $"{Periods}/{o.Locked}", Ct)).Json.GetProperty("openItems").GetProperty("waitingRequests").GetInt32();
+        Assert.Equal(0, await WaitingAsync());
+
+        var overtime = await _h.ScalarAsync<Guid>("select id from hrm.overtime_entries where employment_id = $1", Ct, employment);
+        var claim = await _h.PostAsync(user, $"/api/hrm/attendance/overtime-entries/{overtime}/claim", new { reason = "Month-end close" }, Ct);
+        Assert.True(claim.Status == HttpStatusCode.Accepted, claim.Body);
+        Assert.Equal(1, await WaitingAsync());
+        var correction = await _h.PostAsync(user, "/api/hrm/attendance/regularization-requests", new { workDate = Iso(days[1]), requestedIn = At(days[1], "09:00"), reason = "TEST" }, Ct);
+        Assert.True(correction.Status == HttpStatusCode.Accepted, correction.Body);
+        var duty = await _h.PostAsync(user, "/api/hrm/attendance/duty-requests", new { kind = "official_visit", startDate = Iso(days[3]), endDate = Iso(days[3]), purpose = "TEST" }, Ct);
+        Assert.True(duty.Status == HttpStatusCode.Accepted, duty.Body);
+        Assert.Equal(3, await WaitingAsync());
+
+        // A decided one waits no longer; one of another month, or of somebody in another pay group, is not of this month.
+        await ApproveAsync(o.Approver, claim.Json.GetProperty("instanceId").GetGuid());
+        Assert.Equal(2, await WaitingAsync());
+        await _h.ExecAsync("update hrm.duty_requests set start_at = start_at + interval '60 days', end_at = end_at + interval '60 days' where employment_id = $1", Ct, employment);
+        Assert.Equal(1, await WaitingAsync());
+
+        // The month is not closed over it without a word, even when nothing else is open.
+        var refused = await _h.PostAsync(o.Hr, $"{Periods}/{o.Locked}/lock-request", new { reason = "Payroll of the month" }, Ct);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.attendance.lock.open_items", 1), (refused.Status, refused.Text("title"), refused.Json.GetProperty("waitingRequests").GetInt32()));
+        var result = await InCustomerScopeAsync(sp => sp.GetRequiredService<IAttendancePeriodLock>().LockAsync(new PeriodLockRequest(o.Locked, null, false, o.Hr, "TEST"), null, Ct));
+        Assert.Equal((PeriodLockOutcome.Refused, 1), (result.Outcome, result.WaitingRequests));
+        await LockByHrAsync(o);
+        using var locked = JsonDocument.Parse(await EventAsync(AttendanceLockEvents.Locked, o.Locked));
+        Assert.Equal(1, locked.RootElement.GetProperty("requestsAccepted").GetInt32());
+        Assert.Equal(1, await WaitingAsync()); // it still waits, and the page of the closed month says so
+    }
+
     private static string? Item(JsonElement readiness, string code) =>
         readiness.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == code).GetProperty("status").GetString();
 

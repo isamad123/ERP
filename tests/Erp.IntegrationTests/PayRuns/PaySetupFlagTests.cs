@@ -23,7 +23,7 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
     private static readonly string[] SetupFlags =
     [
         PayFlags.OvertimeNotPaid, PayFlags.LatenessNotDeducted, PayFlags.UnpaidLeaveNotDeducted, PayFlags.AbsenceNotDeducted, PayFlags.LeavePayoutNotPaid, PayFlags.TaxComponentMissing, PayFlags.TaxWordMissing,
-        PayFlags.MonthlyAmountUndivided,
+        PayFlags.MonthlyAmountUndivided, PayFlags.DaysWithoutSalary, PayFlags.StructureNotForPerson,
     ];
 
     private AccessHarness _h = null!;
@@ -220,6 +220,37 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(PayFlags.BelowMinimumWage, flags[byRate]);
     }
 
+    // ------------------------------------------------------------------ B30 days without a salary, B37 a structure meant for others
+
+    [Fact]
+    public async Task G6_FR_HRM_PAY_05_FR_HRM_PAY_04_days_without_a_salary_and_a_structure_meant_for_others_are_named_and_change_no_amount()
+    {
+        var rig = await RigAsync();
+        var from = rig.Period.Start.AddDays(-400);
+        var basic = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed", "calendar_days"));
+        var everybody = await rig.StructureAsync(from, (basic.Id, 1, null, null));
+        var permanent = await rig.StructureAsync(from, (basic.Id, 1, null, null));
+        var version = await _h.ScalarAsync<long>("select row_version from hrm.salary_structures where id = $1", Ct, permanent);
+        var ruled = await _h.PutAsync(rig.Manager, $"/api/hrm/salary-structures/{permanent}", new { rowVersion = version, reason = "TEST", assignRule = new { by = "employee_type", employeeTypes = Permanent } }, Ct);
+        Assert.True(ruled.Status == HttpStatusCode.OK, ruled.Body);
+
+        var fits = await EmployeeAsync(rig, permanent, basic.Id, 30_000m);
+        var other = await EmployeeAsync(rig, permanent, basic.Id, 30_000m, type: "contract");
+        var anyone = await EmployeeAsync(rig, everybody, basic.Id, 30_000m, type: "contract");
+        var late = await EmployeeAsync(rig, everybody, basic.Id, 30_000m, paidFrom: rig.Period.Start.AddDays(10)); // employed all month, a salary from the eleventh day
+
+        var run = await CalculatedAsync(rig);
+        var before = await rig.HashesAsync(run);
+        Assert.True((await ValidateAsync(rig, run)).GetProperty("passed").GetBoolean());
+        var flags = await FlagsAsync(rig, run);
+        Assert.Equal([PayFlags.DaysWithoutSalary], Setup(flags, late));
+        Assert.Equal([PayFlags.StructureNotForPerson], Setup(flags, other));
+        Assert.Empty(Setup(flags, fits));
+        Assert.Empty(Setup(flags, anyone));
+        Assert.True(await NetAsync(run, late) < 30_000m);
+        Assert.Equal(before, await rig.HashesAsync(run));
+    }
+
     // ------------------------------------------------------------------ B27 people in no pay group
 
     [Fact]
@@ -300,12 +331,12 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
     private static object Marked(DateOnly from, params (string Word, bool On)[] words) =>
         new { validFrom = PayRunRig.Iso(from), method = "fixed", proRataRule = "none", statutoryFlags = words.ToDictionary(w => w.Word, w => w.On) };
 
-    private async Task<Guid> EmployeeAsync(PayRunRig rig, Guid structure, Guid basic, decimal amount, string type = "permanent", Guid? group = null)
+    private async Task<Guid> EmployeeAsync(PayRunRig rig, Guid structure, Guid basic, decimal amount, string type = "permanent", Guid? group = null, DateOnly? paidFrom = null)
     {
         var from = rig.Period.Start.AddDays(-400);
         var employment = await rig.HireAsync(from, group: group);
         await _h.ExecAsync("update hrm.employments set employee_type = $2 where id = $1", Ct, employment, type);
-        await rig.PayAsync(employment, structure, from, (basic, amount));
+        await rig.PayAsync(employment, structure, paidFrom ?? from, (basic, amount));
         var change = new { action = "add", paymentMode = "bank_transfer", bankId = _bank, accountTitle = "Salary account", iban = NewIban(), splitKind = "remainder", validFrom = PayRunRig.Iso(from) };
         var added = await _h.PostAsync(rig.Hr, $"/api/hrm/employments/{employment}/bank-accounts", new { changes = new[] { change }, reason = "salary account", duplicates = "review" }, Ct);
         Assert.True(added.Status is HttpStatusCode.OK or HttpStatusCode.Created, added.Body);

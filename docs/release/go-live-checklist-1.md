@@ -10,7 +10,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Who | Lines |
 | --- | --- |
 | Product owner | A1 to A19 |
-| Payroll and tax professional | B1 to B12 |
+| Payroll and tax professional | B1 to B13 |
 | Accountant | C1 to C5 |
 | Lawyer | D1 to D8 |
 | Native Urdu reviewer | E1 to E3 |
@@ -59,6 +59,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | B10 | **The legal deadlines** for returns and payments, for the compliance calendar, which is empty at the start. | C | The deadlines are entered, each with its source | R-191, R-471, R-493 |
 | B11 | What to do with a tax certificate when the last month of the year does not add up with a later correction. Today the program names the person and holds the certificate back. | R | Rule given | R-2144 |
 | B12 | **Somebody who moves to another company of the group:** what the two companies and the two provident funds owe each other for the earlier years, who gets the profit for the days before the move, and what becomes of gratuity when the service does not go along. | C (if people move) | Rule given, with the accountant (C4) | R-2552, R-2565, R-2655 |
+| B13 | **Contributions of people who are not paid monthly**: how the monthly amount and the monthly ceiling of a contribution are shared over weeks, two weeks or half months, and how a week that lies in two months counts. Until then the program stops such a payroll run. | C (if a pay group is not monthly) | Rule given | R-3257, R-3283 |
 
 ## C. Accountant (the customer's)
 | # | What | When | Done when | Behind it |

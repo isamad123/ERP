@@ -179,15 +179,15 @@ internal sealed class AttendancePeriodLocks(HrmDbContext db, IServiceProvider se
             return new PeriodLockResult(PeriodLockOutcome.AlreadyLocked, period.Id, UnprocessedDays: period.UnprocessedAccepted ?? 0, OpenExceptions: period.ExceptionsAccepted ?? 0);
         }
 
-        var (unprocessed, exceptions) = await AttendancePeriodQueries.OpenItemsAsync(on, period, ct).ConfigureAwait(false);
-        if ((unprocessed > 0 || exceptions > 0) && !request.AcceptOpenItems)
+        var (unprocessed, exceptions, waiting) = await AttendancePeriodQueries.OpenItemsAsync(on, services, period, ct).ConfigureAwait(false);
+        if ((unprocessed > 0 || exceptions > 0 || waiting > 0) && !request.AcceptOpenItems)
         {
-            return new PeriodLockResult(PeriodLockOutcome.Refused, period.Id, OpenItems, unprocessed, exceptions);
+            return new PeriodLockResult(PeriodLockOutcome.Refused, period.Id, OpenItems, unprocessed, exceptions, waiting);
         }
 
         if (await AttendancePeriodQueries.BlocksOnLocationAsync(on, services, period, ct).ConfigureAwait(false))
         {
-            return new PeriodLockResult(PeriodLockOutcome.Refused, period.Id, LocationExceptionsOpen, unprocessed, exceptions);
+            return new PeriodLockResult(PeriodLockOutcome.Refused, period.Id, LocationExceptionsOpen, unprocessed, exceptions, waiting);
         }
 
         period.Status = "locked";
@@ -209,10 +209,11 @@ internal sealed class AttendancePeriodLocks(HrmDbContext db, IServiceProvider se
             ["lockedBy"] = period.LockedBy,
             ["unprocessedAccepted"] = period.UnprocessedAccepted,
             ["exceptionsAccepted"] = period.ExceptionsAccepted,
+            ["requestsAccepted"] = waiting > 0 ? waiting : null, // G6 (R-3286): requests that waited for a decision when the month was closed
             ["employmentIds"] = employments,
         });
         await on.SaveChangesAsync(ct).ConfigureAwait(false);
-        return new PeriodLockResult(PeriodLockOutcome.Locked, period.Id, null, unprocessed, exceptions);
+        return new PeriodLockResult(PeriodLockOutcome.Locked, period.Id, null, unprocessed, exceptions, waiting);
     }
 
     private async Task<PeriodLockResult> ReopenOnAsync(HrmDbContext on, Guid payPeriodId, string reason, PeriodReopenApproval approval, CancellationToken ct)
@@ -384,9 +385,9 @@ internal static class AttendancePeriodQueries
 
     /// <summary>
     /// The employee days of the period without a current result (every day an employment is in the pay group between its joining and its leaving) and the
-    /// open exceptions of the period's days (FR-HRM-ATT-64: shown at the lock).
+    /// open exceptions of the period's days (FR-HRM-ATT-64: shown at the lock), and the requests that still wait for a decision (<see cref="WaitingAsync"/>).
     /// </summary>
-    public static async Task<(int Unprocessed, int Exceptions)> OpenItemsAsync(HrmDbContext db, AttendancePeriod p, CancellationToken ct)
+    public static async Task<(int Unprocessed, int Exceptions, int Waiting)> OpenItemsAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct)
     {
         var unprocessed = await db.Database.SqlQuery<int>($"""
             select count(*)::int as "Value" from (
@@ -404,7 +405,44 @@ internal static class AttendancePeriodQueries
             where x.status = 'open' and x.work_date between {p.PeriodStart} and {p.PeriodEnd}
               and exists (select 1 from hrm.attendance_days d where d.id = x.attendance_day_id and d.work_date = x.work_date and d.period_id = {p.Id})
             """).SingleAsync(ct).ConfigureAwait(false);
-        return (unprocessed, exceptions);
+        return (unprocessed, exceptions, await WaitingAsync(db, services, p, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// G6 (R-3286, FR-HRM-ATT-17, FR-XM-26): the requests about days of the period, by people in its pay group on such a day, that still wait for a decision: overtime, corrections of a punch, duty, leave and the
+    /// cancellation of leave. Once the period is locked they can no longer change its days or its pay.
+    /// </summary>
+    public static async Task<int> WaitingAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct)
+    {
+        var dated = await db.Database.SqlQuery<int>($"""
+            select count(*)::int as "Value" from (
+                select o.employment_id, o.work_date as first_day, o.work_date as last_day from hrm.overtime_entries o
+                 where o.status = 'submitted' and o.work_date between {p.PeriodStart} and {p.PeriodEnd}
+                union all
+                select r.employment_id, r.work_date, r.work_date from hrm.regularization_requests r
+                 where r.status = 'submitted' and r.work_date between {p.PeriodStart} and {p.PeriodEnd}
+                union all
+                select l.employment_id, l.start_date, l.end_date from hrm.leave_requests l
+                 where l.status in ('submitted', 'cancel_requested') and l.start_date <= {p.PeriodEnd} and l.end_date >= {p.PeriodStart}
+            ) w
+            where exists (select 1 from hrm.employment_assignments a
+                          where a.employment_id = w.employment_id and a.pay_group_id = {p.PayGroupId}
+                            and a.valid_from <= least(w.last_day, {p.PeriodEnd}) and (a.valid_to is null or a.valid_to > greatest(w.first_day, {p.PeriodStart})))
+            """).SingleAsync(ct).ConfigureAwait(false);
+
+        // A duty request holds moments, not days: its days are worked out here in the company's time zone (R-3180: the database is never given the name of a zone).
+        var zone = await services.GetRequiredService<EmploymentApplier>().ZoneAsync(p.CompanyId, ct).ConfigureAwait(false);
+        DateTimeOffset Midnight(DateOnly day) => new(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue), zone));
+        DateOnly Day(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        var (start, until) = (Midnight(p.PeriodStart), Midnight(p.PeriodEnd.AddDays(1)));
+        var inGroup = db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.PayGroupId == p.PayGroupId && a.ValidFrom <= p.PeriodEnd && (a.ValidTo == null || a.ValidTo > p.PeriodStart));
+        var duty = await (from d in db.Set<DutyRequest>().AsNoTracking()
+                          join a in inGroup on d.EmploymentId equals a.EmploymentId
+                          where d.Status == "submitted" && d.StartAt < until && d.EndAt > start
+                          select new { d.Id, d.StartAt, d.EndAt, a.ValidFrom, a.ValidTo }).ToListAsync(ct).ConfigureAwait(false);
+        DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b;
+        DateOnly Earlier(DateOnly a, DateOnly b) => a < b ? a : b;
+        return dated + duty.Where(d => d.ValidFrom <= Earlier(Day(d.EndAt), p.PeriodEnd) && (d.ValidTo is null || d.ValidTo > Later(Day(d.StartAt), p.PeriodStart))).Select(d => d.Id).Distinct().Count();
     }
 
     /// <summary>

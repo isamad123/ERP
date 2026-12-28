@@ -58,7 +58,7 @@ describe('S1.86b FR-HRM-PAY-10 FR-XM-26 R-2420 a calculation while the attendanc
   const refuse = (path: string) => (method: string, url: string, body: unknown) => {
     if (method !== 'POST' || !url.endsWith(path)) return undefined;
     return (body as { acceptOpenItems?: boolean }).acceptOpenItems ? json({ id: 'r1' }, 202)
-      : problem(409, 'errors.hrm.attendance.lock.open_items', { lock: { outcome: 'Refused', unprocessedDays: 1240, openExceptions: 3 } });
+      : problem(409, 'errors.hrm.attendance.lock.open_items', { lock: { outcome: 'Refused', unprocessedDays: 1240, openExceptions: 3, waitingRequests: 4 } });
   };
 
   it('names both numbers, asks for the reason and calculates with it; nothing is accepted without one', async () => {
@@ -67,6 +67,7 @@ describe('S1.86b FR-HRM-PAY-10 FR-XM-26 R-2420 a calculation while the attendanc
     const dialog = await screen.findByRole('dialog', { name: 'The attendance of this period is not finished' });
     expect(within(dialog).getByText('Employee days not processed: 1,240')).toBeTruthy();
     expect(within(dialog).getByText('Open attendance exceptions: 3')).toBeTruthy();
+    expect(within(dialog).getByText('Requests waiting for a decision: 4')).toBeTruthy(); // G6 (FR-HRM-ATT-17)
     expect(screen.queryByText(/unprocessedDays|openExceptions/)).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Accept and calculate' }));
     expect(within(dialog).getByText('Give the reason.')).toBeTruthy();

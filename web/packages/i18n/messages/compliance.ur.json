@@ -277,5 +277,9 @@
   "cpl.risk.flag.missing_statutory_id": "قانونی نمبر موجود نہیں",
   "cpl.risk.flag.missing_tax_id": "ٹیکس نمبر موجود نہیں",
   "cpl.risk.flag.contribution_not_registered": "جو شراکت ادا ہوتی ہے اس کے لیے رجسٹر نہیں",
-  "cpl.risk.flag.contribution_component_missing": "رجسٹر ہے مگر کوئی شراکت ادا نہیں ہوتی"
+  "cpl.risk.flag.contribution_component_missing": "رجسٹر ہے مگر کوئی شراکت ادا نہیں ہوتی",
+  "cpl.risk.reason.not_set_up": "یہ جانچ ترتیب نہیں دی گئی: کسی کو نہیں دیکھا گیا۔ یہ پے رول کی ترتیبات (کم از کم اجرت کی جانچ) میں چالو ہوتی ہے۔",
+  "cpl.risk.reason.not_checked": "ابھی جانچ نہیں ہوئی: کسی پے رن کی توثیق نہیں ہوئی۔",
+  "cpl.risk.reason.tax_id_not_set_up": "ٹیکس نمبر نہیں جانچے جاتے: پے رول کی ترتیبات میں درج نہیں کہ کون سے نمبر ٹیکس نمبر ہیں۔",
+  "cpl.risk.partly": "{total} میں سے {count} پے گروپ ابھی نہیں جانچے گئے: ان کے تازہ ترین رن کی توثیق نہیں ہوئی۔"
 }

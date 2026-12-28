@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Erp.IntegrationTests.Infrastructure;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
@@ -622,6 +623,28 @@ public sealed class PackTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, upgraded.Json.GetProperty("result").GetProperty("kept").GetInt32());
         Assert.Equal("t|Test leave", await TextAsync(customer, "select concat_ws('|', requires_document, name_i18n->>'en') from hrm.leave_types where id = $1", typeId)); // the changed type is kept whole
         Assert.Equal(0, await CountAsync(customer, "select count(*) from hrm.leave_ledger")); // a type gives no leave by itself
+
+        // G6 (R-3289): once somebody took such leave, no pack turns paid days into unpaid ones behind them; the whole upgrade is refused and says why.
+        var second = "PKUSED_" + Code(id)[..8].ToUpperInvariant();
+        object Used(bool paid) => new { name = new { en = "Used leave", ur = "استعمال شدہ رخصت" }, counting = "working_days", unit = "half_day", isPaid = paid, requiresDocument = false, isCompOff = false, isUnpaidDeduction = !paid };
+        TestObject[] With(bool paid) => [new TestObject("leave_type", code, Type("Test leave renamed", false)), new TestObject("leave_type", second, Used(paid)),
+            new TestObject("policy", "leave:PL_" + Code(id)[..8].ToUpperInvariant(), new { name = new { en = "Pack leave policy" }, parameters = new { types = new[] { new { leaveType = code, entitlement = new { model = "manual" } } } } })];
+        await PublishAsync(fx, id, "1.0.2", With(true));
+        var third = await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { }, Ct, customer);
+        Assert.True(third.Status == HttpStatusCode.OK, third.Body);
+        var company = Guid.Parse((await TextAsync(customer, "select company_id::text from hrm.leave_types where code = $1", second))!);
+        await using (var owner = await _h.OwnerAsync(customer, Ct))
+        await using (var tx = await owner.BeginTransactionAsync(Ct))
+        {
+            await new RowFactory(owner, tx, MigratedDatabases.Catalog, 1, company, 0).InsertAsync(MigratedDatabases.Catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == "hrm.leave_requests"),
+                new Dictionary<string, object?> { ["leave_type_id"] = Guid.Parse((await TextAsync(customer, "select id::text from hrm.leave_types where code = $1", second))!), ["status"] = "submitted" }, Ct);
+            await tx.CommitAsync(Ct);
+        }
+
+        await PublishAsync(fx, id, "1.0.3", With(false));
+        var refused = await _h.PostAsync(admin, $"{Packs}/{id}/upgrade", new { }, Ct, customer);
+        Assert.True(refused.Status != HttpStatusCode.OK && refused.Body.Contains(second, StringComparison.Ordinal), refused.Body);
+        Assert.Equal("t", await TextAsync(customer, "select is_paid::text::char(1) from hrm.leave_types where code = $1", second));
     }
 
     private static JsonElement Step(JsonElement overview, string key) =>

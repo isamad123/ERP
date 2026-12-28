@@ -31,7 +31,11 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 | A pay part is left out of the tax and nobody said so | The component named has no mark the tax rule knows. Make a new version: tick the mark that adds it to the taxable income, or "Not taxed, on purpose". A misspelt mark is named on the form. |
 | A whole month's contribution would be taken in every run (**stops the run**) | The pay group is not monthly, and a contribution scheme takes an amount or a ceiling for a month from a table. Payroll divides no month by itself: how it is done is a question for your payroll and tax professional. Until then pay these people in a monthly pay group. |
 | Minimum wage not checked | The table has no amount for the region, the salary is in another currency, or the pay group is not monthly. |
+| Some days of the month have no salary | The salary starts after the first working day, or ends too early. Usually a wrong start date: give a salary from the right day; days before the latest salary are paid with a one-time input. |
+| The salary structure is not meant for this grade or kind of employee | The structure says for whom it is, and this person is somebody else. Give them the right structure, or change the rule of the structure. |
 | In no pay group | People of the company whom no run pays. Give each a pay group. For somebody who is not paid here, "Accept" with the reason: once that run is locked they are not named again, unless they have been in a pay group since. |
+
+Before the calculation the run also says how many **requests of the month still wait for a decision** (overtime, corrections, duty, leave). Let the managers decide them first: once the month is closed they can no longer change it.
 
 The check list of a pay period and the report "Headcount reconciliation" name people in no pay group too.
 

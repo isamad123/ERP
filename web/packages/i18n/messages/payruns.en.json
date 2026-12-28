@@ -160,9 +160,7 @@
   "run.flags.approvalPick": "Deduction to approve",
   "run.flags.flag.absent_deduction": "Unpaid absent days: deduction to approve",
   "run.flags.flag.deduction_above_limit": "Deductions above the limit",
-  "run.flags.flag.deduction_above_limit_blocking": "Deductions above the limit",
   "run.flags.flag.below_minimum_wage": "Below the minimum wage",
-  "run.flags.flag.below_minimum_wage_blocking": "Below the minimum wage",
   "run.flags.flag.minimum_wage_unknown": "Minimum wage not checked: none for the region, another currency, or not a monthly pay group",
   "run.flags.flag.early_other_currency": "An early payment in another currency is still open; this run does not take it off",
   "run.flags.flag.early_month_open": "An early payment of an earlier month is left out until that month is final",
@@ -309,5 +307,8 @@
   "run.flags.taxWord": "Not counted for tax: {parts}. Say on the page of the pay part whether it is taxed.",
   "run.flags.outside": "{count} employees of this company are in no pay group: no run pays them. Give each a pay group, or accept it with a reason.",
   "run.flags.outside.salary": "has a salary",
-  "run.flags.reason.outside": "The person stays unpaid and is named again only after they have been in a pay group. Your reason is kept."
+  "run.flags.reason.outside": "The person stays unpaid and is named again only after they have been in a pay group. Your reason is kept.",
+  "run.open.waiting": "Requests waiting for a decision: {count}",
+  "run.flags.flag.days_without_salary": "Some days of the month have no salary",
+  "run.flags.flag.structure_not_for_person": "The salary structure is not meant for this grade or kind of employee"
 }

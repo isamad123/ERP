@@ -29,4 +29,23 @@ public sealed class ComplianceRiskUnitTests
         Assert.Equal(3, ComplianceRiskRules.DaysOverdue(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 4)));
         Assert.Equal(0, ComplianceRiskRules.DaysOverdue(new DateOnly(2026, 12, 4), new DateOnly(2026, 12, 4)));
     }
+
+    [Theory]
+    [InlineData(ComplianceRiskRules.MinimumWage, false, true, 2, 0, ComplianceRiskRules.NotSetUp)]
+    [InlineData(ComplianceRiskRules.MinimumWage, true, true, 2, 2, ComplianceRiskRules.NotChecked)]
+    [InlineData(ComplianceRiskRules.MinimumWage, true, true, 0, 0, ComplianceRiskRules.NotChecked)] // no payroll run at all
+    [InlineData(ComplianceRiskRules.MinimumWage, true, false, 2, 1, null)]
+    [InlineData(ComplianceRiskRules.MissingStatutoryId, true, false, 2, 0, ComplianceRiskRules.TaxIdNotSetUp)]
+    [InlineData(ComplianceRiskRules.MissingStatutoryId, false, true, 2, 0, null)]
+    [InlineData(ComplianceRiskRules.MissingRegistration, false, false, 2, 0, null)]
+    public void G6_FR_HRM_CPL_03_a_count_of_zero_says_why_when_nobody_looked(string category, bool wageOn, bool taxIds, int groups, int left, string? expected) =>
+        Assert.Equal(expected, ComplianceRiskRules.WhyUncertain(category, wageOn, taxIds, groups, left));
+
+    [Fact]
+    public void G6_FR_HRM_CPL_03_a_run_counts_as_checked_once_it_was_validated_or_stopped_by_its_flags()
+    {
+        Assert.False(ComplianceRiskRules.Validated("calculated", hasFlags: false));
+        Assert.True(ComplianceRiskRules.Validated("calculated", hasFlags: true));
+        Assert.True(ComplianceRiskRules.Validated("locked", hasFlags: false));
+    }
 }

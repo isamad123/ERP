@@ -18,7 +18,7 @@ const BLOCKING = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomple
 const APPROVALS: Record<string, string> = { absent_deduction: 'hrm.pay.absent_deduction.approve' };
 const KNOWN_FLAGS = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomplete', 'variance_above_threshold', 'no_attendance', 'missing_tax_id', 'missing_statutory_id', 'contribution_component_missing', 'contribution_not_registered', 'retro_waiting', 'excluded', 'not_eligible',
   'absent_deduction', 'deduction_above_limit', 'deduction_above_limit_blocking', 'below_minimum_wage', 'below_minimum_wage_blocking', 'minimum_wage_unknown', 'early_other_currency', 'early_month_open', 'early_after_move', 'exchange_rate_changed', 'locked_month_unpaid',
-  'overtime_not_paid', 'lateness_not_deducted', 'unpaid_leave_not_deducted', 'absence_not_deducted', 'leave_payout_not_paid', 'tax_component_missing', 'tax_word_missing', 'monthly_amount_undivided', 'not_in_pay_group']);
+  'overtime_not_paid', 'lateness_not_deducted', 'unpaid_leave_not_deducted', 'absence_not_deducted', 'leave_payout_not_paid', 'tax_component_missing', 'tax_word_missing', 'monthly_amount_undivided', 'not_in_pay_group', 'days_without_salary', 'structure_not_for_person']);
 /** G6 (R-3284): said about people no run holds; accepted like a warning, for the person and not for their place in the run. */
 export const OUTSIDE = 'not_in_pay_group';
 const KNOWN_CAUSES = new Set(['joiner', 'leaver', 'not_in_run', 'revision', 'inputs', 'attendance', 'tax']);
@@ -34,7 +34,7 @@ export function useCodeText() {
   const { t } = useText();
   return {
     stage: (code: string) => (KNOWN_STAGES.has(code) ? t(`run.stage.${code}` as MessageKey) : code),
-    flag: (code: string) => (KNOWN_FLAGS.has(code) ? t(`run.flags.flag.${code}` as MessageKey) : code),
+    flag: (code: string) => (KNOWN_FLAGS.has(code) ? t(`run.flags.flag.${code.replace(/_blocking$/, '')}` as MessageKey) : code),
     cause: (code: string) => (KNOWN_CAUSES.has(code) ? t(`run.variance.cause.${code}` as MessageKey) : t('run.variance.cause.other')),
   };
 }

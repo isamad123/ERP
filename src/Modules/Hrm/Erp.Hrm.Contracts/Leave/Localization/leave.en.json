@@ -58,7 +58,7 @@
   "errors.hrm.leave.transfer.none": "This employment is not part of a transfer between companies.",
   "errors.hrm.leave.transfer.not_mappable": "This leave type does not wait for a mapping.",
   "errors.hrm.leave.transfer.target": "Choose an active leave type of the new company counted and taken the same way.",
-  "errors.hrm.leave.type_fixed": "The code, counting and unit cannot change once the leave type has ledger entries.",
+  "errors.hrm.leave.type_fixed": "The code, the counting, the unit, whether the leave is paid and whether payroll deducts it cannot change once somebody took such leave. Make a new type of leave instead.",
   "errors.hrm.leave.type_retired": "This leave type is retired. Bring it back before posting to it.",
   "errors.hrm.leave.type_unknown": "This is not a leave type of the employee's company.",
   "errors.hrm.leave.my.status_invalid": "Choose a status from the list: draft, submitted, approved, rejected, cancel_requested or cancelled.",

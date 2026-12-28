@@ -129,6 +129,7 @@ public static class PayServices
         services.AddScoped<ILoanTypeService, LoanTypeService>();
         services.AddScoped<ILoanService, LoanService>();
         services.AddScoped<ILoanReportService, LoanReportService>();
+        services.AddScoped<IPayReadinessCheck, ClaimsApprovedCheck>(); // G6 (R-3287): the readiness item claims_approved
         services.AddScoped<IPayReadinessCheck, LoansUpdatedCheck>(); // the readiness item loans_updated
         services.AddScoped<IWorkflowOutcomeHandler, LoanApplicationHandler>();
         services.AddPayRequestAmounts(); // S1.93: who reads the amounts of a request besides its approver

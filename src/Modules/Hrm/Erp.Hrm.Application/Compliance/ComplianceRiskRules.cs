@@ -24,6 +24,30 @@ public static class ComplianceRiskRules
         _ => [],
     };
 
+    /// <summary>G6 (B43, R-3287): the check behind a category is switched off, so a count of zero says nothing.</summary>
+    public const string NotSetUp = "not_set_up";
+
+    /// <summary>G6: no payroll run in view was validated, so nothing was looked for yet.</summary>
+    public const string NotChecked = "not_checked";
+
+    /// <summary>G6: statutory numbers are checked, but nobody said which numbers are tax numbers, so those are not.</summary>
+    public const string TaxIdNotSetUp = "tax_id_not_set_up";
+
+    /// <summary>
+    /// G6 (B43, R-3287): why a count of a flag category does not mean "nothing found", or null when it does. The minimum wage check is off in every company in view; no latest run of a pay group was validated; or the
+    /// tax numbers are left out of the check of numbers.
+    /// </summary>
+    public static string? WhyUncertain(string category, bool minimumWageOn, bool taxIdsNamed, int payGroups, int uncheckedPayGroups) => category switch
+    {
+        MinimumWage when !minimumWageOn => NotSetUp,
+        _ when payGroups == uncheckedPayGroups => NotChecked,
+        MissingStatutoryId when !taxIdsNamed => TaxIdNotSetUp,
+        _ => null,
+    };
+
+    /// <summary>Whether a run was validated since it was calculated: it went on from there, or it stayed because of the flags the validation wrote.</summary>
+    public static bool Validated(string runStatus, bool hasFlags) => hasFlags || runStatus is not ("created" or "inputs_imported" or "calculated");
+
     /// <summary>The flag as the run stores it, without the acceptance prefix.</summary>
     public static string Bare(string flag)
     {

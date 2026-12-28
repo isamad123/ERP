@@ -33,6 +33,8 @@ public sealed class ComplianceRiskTests(TenancyFixture fx) : IAsyncLifetime
         return user;
     }
 
+    private static readonly string[] TaxIds = ["national_tax_no"];
+
     private static JsonElement Category(JsonElement body, string code) =>
         body.GetProperty("categories").EnumerateArray().Single(c => c.GetProperty("code").GetString() == code);
 
@@ -53,6 +55,25 @@ public sealed class ComplianceRiskTests(TenancyFixture fx) : IAsyncLifetime
         var run = await rig.RunAsync();
         await rig.AskAsync(run);
         await rig.RunJobsAsync();
+
+        // G6 (line B43, R-3287): nothing was validated yet and the wage check is off, so a zero is not "nothing found".
+        var asker = await ViewerAsync(rig.Company, "hrm.compliance_risk.read", "hrm.pay_runs.read", "hrm.pay_run_employees.read");
+        async Task<(int Count, string? Reason, int Left)> SaidAsync(string code)
+        {
+            var c = Category((await _h.GetAsync(asker, Risk + "?companyId=" + rig.Company, Ct)).Json, code);
+            return (c.GetProperty("count").GetInt32(), c.GetProperty("reason").GetString(), c.GetProperty("uncheckedPayGroups").GetInt32());
+        }
+
+        Assert.Equal((0, "not_set_up", 1), await SaidAsync("minimum_wage"));
+        Assert.Equal((0, "not_checked", 1), await SaidAsync("missing_registration"));
+        await rig.SettingAsync("hrm.pay.minimum_wage_check", "warn");
+        Assert.Equal((0, "not_checked", 1), await SaidAsync("minimum_wage"));
+        await _h.ExecAsync("update hrm.pay_runs set status = 'validated' where id = $1", Ct, run);
+        Assert.Equal((0, null, 0), await SaidAsync("minimum_wage"));
+        Assert.Equal((0, null, 0), await SaidAsync("missing_registration"));
+        Assert.Equal((0, "tax_id_not_set_up", 0), await SaidAsync("missing_statutory_id"));
+        await rig.SettingAsync("hrm.pay.tax_id_kinds", TaxIds);
+        Assert.Equal((0, null, 0), await SaidAsync("missing_statutory_id"));
 
         // The validation's own result is set the way it leaves it: one warning, one accepted warning.
         await _h.ExecAsync("update hrm.pay_run_employees set validation_flags = array['below_minimum_wage', 'accepted:missing_tax_id'] where pay_run_id = $1 and employment_id = $2", Ct, run, late);

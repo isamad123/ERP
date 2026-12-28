@@ -160,9 +160,7 @@
   "run.flags.approvalPick": "منظور کرنے کی کٹوتی",
   "run.flags.flag.absent_deduction": "بغیر تنخواہ غیر حاضر دن: کٹوتی منظوری کی منتظر",
   "run.flags.flag.deduction_above_limit": "کٹوتیاں حد سے زیادہ",
-  "run.flags.flag.deduction_above_limit_blocking": "کٹوتیاں حد سے زیادہ",
   "run.flags.flag.below_minimum_wage": "کم از کم اجرت سے کم",
-  "run.flags.flag.below_minimum_wage_blocking": "کم از کم اجرت سے کم",
   "run.flags.flag.minimum_wage_unknown": "کم از کم اجرت نہیں جانچی گئی: علاقے کی درج نہیں، کرنسی مختلف ہے، یا پے گروپ ماہانہ نہیں",
   "run.flags.flag.early_other_currency": "کسی اور کرنسی میں قبل از وقت ادائیگی باقی ہے؛ یہ پے رن اسے منہا نہیں کرتا",
   "run.flags.flag.early_month_open": "پچھلے مہینے کی قبل از وقت ادائیگی اس مہینے کے حتمی ہونے تک شامل نہیں کی گئی",
@@ -309,5 +307,8 @@
   "run.flags.taxWord": "ٹیکس میں شمار نہیں: {parts}۔ جزو کے صفحے پر بتائیں کہ اس پر ٹیکس ہے یا نہیں۔",
   "run.flags.outside": "اس کمپنی کے {count} ملازمین کسی پے گروپ میں نہیں: کوئی رن انہیں ادا نہیں کرتا۔ ہر ایک کو پے گروپ دیں، یا وجہ کے ساتھ قبول کریں۔",
   "run.flags.outside.salary": "تنخواہ درج ہے",
-  "run.flags.reason.outside": "اس شخص کو ادائیگی نہیں ہوگی اور نام دوبارہ تبھی آئے گا جب وہ کسی پے گروپ میں رہ چکا ہو۔ آپ کی وجہ محفوظ رہتی ہے۔"
+  "run.flags.reason.outside": "اس شخص کو ادائیگی نہیں ہوگی اور نام دوبارہ تبھی آئے گا جب وہ کسی پے گروپ میں رہ چکا ہو۔ آپ کی وجہ محفوظ رہتی ہے۔",
+  "run.open.waiting": "فیصلے کی منتظر درخواستیں: {count}",
+  "run.flags.flag.days_without_salary": "مہینے کے کچھ دنوں کی تنخواہ درج نہیں",
+  "run.flags.flag.structure_not_for_person": "تنخواہ کا ڈھانچہ اس گریڈ یا قسم کے ملازم کے لیے نہیں"
 }

@@ -212,7 +212,7 @@ public sealed class LeaveTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FR_HRM_LVE_01_code_counting_and_unit_are_fixed_once_a_type_has_ledger_entries()
+    public async Task FR_HRM_LVE_01_code_counting_and_unit_are_fixed_once_a_type_has_ledger_entries_and_so_is_its_pay_G6()
     {
         var o = await OrgAsync();
         var (type, version) = await TypeAsync(o, "SICK");
@@ -220,12 +220,27 @@ public sealed class LeaveTests(TenancyFixture fx) : IAsyncLifetime
         var moved = await _h.PutAsync(o.Admin, $"{Types}/{type}", new { code = "SICK2", rowVersion = version }, Ct); // no entries yet: allowed
         Assert.True(moved.Status == HttpStatusCode.OK, moved.Body);
         version = moved.Json.GetProperty("rowVersion").GetInt64();
+        foreach (var paid in new[] { false, true })
+        {
+            var free = await _h.PutAsync(o.Admin, $"{Types}/{type}", new { isPaid = paid, rowVersion = version }, Ct); // nobody took any yet: the pay of the type may be put right
+            Assert.True(free.Status == HttpStatusCode.OK, free.Body);
+            version = free.Json.GetProperty("rowVersion").GetInt64();
+        }
+
         Assert.Equal(HttpStatusCode.Created, (await PostEntryAsync(o.Admin, e, type, "opening", 4m, new DateOnly(Prev, 1, 1))).Status);
 
         var refused = await _h.PutAsync(o.Admin, $"{Types}/{type}", new { unit = "half_day", rowVersion = version }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
         Assert.Contains("errors.hrm.leave.type_fixed", refused.Body, StringComparison.Ordinal);
         Assert.Contains("errors.hrm.leave.type_fixed", (await _h.PutAsync(o.Admin, $"{Types}/{type}", new { code = "OTHER", rowVersion = version }, Ct)).Body, StringComparison.Ordinal);
+        // G6 (line B23, R-3289): whether the days are paid and whether payroll deducts them is part of what was already taken.
+        foreach (var change in new object[] { new { isPaid = false, rowVersion = version }, new { isPaid = false, isUnpaidDeduction = true, rowVersion = version } })
+        {
+            var pay = await _h.PutAsync(o.Admin, $"{Types}/{type}", change, Ct);
+            Assert.True(pay.Status == HttpStatusCode.BadRequest && pay.Body.Contains("errors.hrm.leave.type_fixed", StringComparison.Ordinal), pay.Body);
+        }
+
+        Assert.True(await _h.ScalarAsync<bool>("select is_paid and not is_unpaid_deduction from hrm.leave_types where id = $1", Ct, type));
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(o.Admin, $"{Types}/{type}", new { requiresDocument = true, rowVersion = version }, Ct)).Status); // other fields still change
 
         // The database repeats the rule for any writer.

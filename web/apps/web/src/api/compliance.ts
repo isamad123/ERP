@@ -85,7 +85,11 @@ export const complianceApi = {
 
 /** S1.75c (FR-HRM-CPL-03): one risk category of the compliance dashboard; a category the caller may not read is `available: false` with no count (never zero). */
 export interface RiskItem { employmentId?: string; employeeNo?: string; flags?: string[]; endedOn?: string; taskId?: string; period?: string; dueDate?: string; daysOverdue?: number }
-export interface RiskCategory { code: string; available: boolean; count: number | null; items: RiskItem[] }
+export interface RiskCategory {
+  code: string; available: boolean; count: number | null; items: RiskItem[];
+  /** G6: why a count of zero is no good news (the check is off, nothing was validated yet, tax numbers are left out); null when it is. */
+  reason?: 'not_set_up' | 'not_checked' | 'tax_id_not_set_up' | null; payGroups?: number; uncheckedPayGroups?: number;
+}
 export const complianceRiskApi = {
   risk: (companyId: string | undefined, signal?: AbortSignal) =>
     requestJson<{ categories: RiskCategory[] }>('GET', `/api/hrm/compliance/risk${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`, { signal }),

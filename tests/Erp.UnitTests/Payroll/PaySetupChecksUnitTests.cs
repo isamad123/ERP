@@ -187,6 +187,47 @@ public sealed class PaySetupChecksUnitTests
         Assert.DoesNotContain(PayFlags.NotInPayGroup, PayFlags.All); // the person is in no run, so no row ever carries it
     }
 
+    // ------------------------------------------------------------------ B30 and B37 (FR-HRM-PAY-05, -04)
+
+    [Fact]
+    public void G6_FR_HRM_PAY_05_days_of_the_employment_without_a_salary_are_seen_before_between_and_after_salaries()
+    {
+        var whole = new Pay().Part("BASIC", "earning").Snapshot();
+        PaySnapshot With(params (int From, int? To)[] salaries) => whole with
+        {
+            Compensation = [.. salaries.Select(s => new SnapshotCompensation(Guid.CreateVersion7(), Structure, Start.AddDays(s.From), s.To is { } to ? Start.AddDays(to) : null, "TST", []))],
+        };
+        Assert.False(PaySetupChecks.HasDaysWithoutSalary(whole));
+        Assert.False(PaySetupChecks.HasDaysWithoutSalary(With((-40, 10), (10, null)))); // a raise in the month leaves no day out
+        Assert.True(PaySetupChecks.HasDaysWithoutSalary(With((5, null))));
+        Assert.True(PaySetupChecks.HasDaysWithoutSalary(With((-40, 10), (12, null))));
+        Assert.True(PaySetupChecks.HasDaysWithoutSalary(With((-40, 10))));
+        Assert.False(PaySetupChecks.HasDaysWithoutSalary(With((5, null)) with { Employment = whole.Employment with { Employed = [new DateRange(Start.AddDays(5), End)] } })); // joined on that day
+        Assert.False(PaySetupChecks.HasDaysWithoutSalary(With((5, null)) with { Scope = PayMemberScopes.Inputs }));
+        Assert.False(PaySetupChecks.HasDaysWithoutSalary(whole with { Compensation = [] })); // no salary at all: not calculated, which says more
+    }
+
+    [Fact]
+    public void G6_FR_HRM_PAY_04_a_structure_with_a_rule_is_meant_only_for_the_grades_or_kinds_it_names()
+    {
+        var (grade, other) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var person = new Pay().Part("BASIC", "earning").Snapshot();
+        SnapshotAssignment In(Guid? g, DateOnly from, DateOnly? to) => new(Guid.CreateVersion7(), from, to, Guid.Empty, Guid.Empty, null, g, null, null, JsonDocument.Parse("[]").RootElement);
+        JsonElement Rule(string json) => JsonDocument.Parse(json).RootElement;
+        Assert.True(PaySetupChecks.MeantFor(person, null));
+        Assert.True(PaySetupChecks.MeantFor(person, Rule("""{"by": "individual"}""")));
+        Assert.True(PaySetupChecks.MeantFor(person, Rule("""{"by": "something_else"}"""))); // a rule nobody can read says nothing against anybody
+        Assert.True(PaySetupChecks.MeantFor(person, Rule("""{"by": "employee_type", "employeeTypes": ["permanent", "contract"]}""")));
+        Assert.False(PaySetupChecks.MeantFor(person, Rule("""{"by": "employee_type", "employeeTypes": ["contract"]}""")));
+
+        var byGrade = Rule($$"""{"by": "grade", "gradeIds": ["{{grade}}"]}""");
+        Assert.False(PaySetupChecks.MeantFor(person, byGrade)); // no grade at all
+        Assert.True(PaySetupChecks.MeantFor(person with { Assignments = [In(other, Start.AddYears(-1), Start.AddDays(9)), In(grade, Start.AddDays(9), null)] }, byGrade)); // the grade of the last day counts
+        Assert.False(PaySetupChecks.MeantFor(person with { Assignments = [In(grade, Start.AddYears(-1), Start.AddDays(9)), In(other, Start.AddDays(9), null)] }, byGrade));
+        Assert.Null(PaySetupChecks.StructureOf(person with { Scope = PayMemberScopes.Inputs }));
+        Assert.Equal(Structure, PaySetupChecks.StructureOf(person));
+    }
+
     private static Dictionary<string, bool> Flags(params (string Word, bool On)[] flags) => flags.ToDictionary(f => f.Word, f => f.On, StringComparer.Ordinal);
 
     /// <summary>A salary of parts in one structure, with the quantities of the month.</summary>

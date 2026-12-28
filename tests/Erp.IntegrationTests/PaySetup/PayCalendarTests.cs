@@ -1,11 +1,14 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Identity;
+using Erp.IntegrationTests.Infrastructure;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
+using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -529,9 +532,9 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
         var items = first.Json.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("code").GetString()!);
         Assert.Equal(["attendance_locked", "loans_updated", "claims_approved", "pay_groups_assigned", "bank_data_complete", "structures_assigned", "pay_checks_configured", "parallel_run_reviewed"], items.Keys.ToArray());
 
-        // Items whose slice does not exist yet are "not available", never passed; S1.31 made the attendance item real: an unlocked period fails it. S1.41 made the loans item real:
-        // with no approved loan waiting to be paid out it passes (LoanTests holds the failing case).
-        Assert.Equal("not_available", items["claims_approved"].GetProperty("status").GetString());
+        // S1.31 made the attendance item real: an unlocked period fails it. S1.41 made the loans item real and G6 (R-3287) the claims item, the last one that was "not available": with nothing waiting they pass
+        // (LoanTests and ExpenseClaimTests hold the failing cases; an item without a check is the test after this one).
+        Assert.Equal("passed", items["claims_approved"].GetProperty("status").GetString());
         Assert.Equal("passed", items["loans_updated"].GetProperty("status").GetString());
 
         Assert.Equal("failed", items["attendance_locked"].GetProperty("status").GetString());
@@ -549,7 +552,7 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("failed", items["structures_assigned"].GetProperty("status").GetString()); // nobody has a structure until S1.34b
         Assert.Equal(3, items["structures_assigned"].GetProperty("count").GetInt32());
         Assert.False(first.Json.GetProperty("ready").GetBoolean());
-        Assert.Equal(1, first.Json.GetProperty("summary").GetProperty("notAvailable").GetInt32()); // claims (S1.42); attendance is S1.31's check and loans S1.41's
+        Assert.Equal(0, first.Json.GetProperty("summary").GetProperty("notAvailable").GetInt32()); // every item has its check
 
         // Once everyone has an account the item passes; the others stay as they were, so the period is still not ready.
         await AddAccountAsync(company, missing1);
@@ -559,6 +562,33 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("passed", bankAfter.GetProperty("status").GetString());
         Assert.Equal(0, bankAfter.GetProperty("employees").GetArrayLength());
         Assert.False(second.Json.GetProperty("ready").GetBoolean());
+    }
+
+    /// <summary>G6 gave the last item its check, so the case "no check in this host" is asked of the service itself: the item is "not available", counted as such and never as passed.</summary>
+    [Fact]
+    public async Task FR_HRM_PAY_38_an_item_without_a_check_is_not_available_and_never_counts_as_passed()
+    {
+        var admin = await PayAdminAsync();
+        var (company, _) = await CompanyAsync();
+        var (id, _, _) = await GroupAsync(admin, company, startMonth: Today.Month);
+        var period = (await GenerateAsync(admin, id, Today.Year))[0].GetProperty("id").GetGuid();
+        ResolvedTenant tenant;
+        await using (var cp = new NpgsqlConnection(fx.Options.ConnectionString))
+        {
+            await cp.OpenAsync(Ct);
+            tenant = (await Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory.FindByCodeAsync(cp, _h.Code, Ct))!;
+        }
+
+        var dataSource = await _h.App.Services.GetRequiredService<ITenantDataSourceFactory>().GetAsync(tenant, Ct);
+        await using var scope = _h.App.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, TenantAccessMode.Full, dataSource, await _h.App.Services.GetRequiredService<ILicenceResolver>().ResolveAsync(tenant, dataSource, Ct));
+        var service = ActivatorUtilities.CreateInstance<Erp.Hrm.Infrastructure.Payroll.PayCalendarService>(scope.ServiceProvider, new AllowAllAccess.AllowAll(), new AllowAllAccess.AllRows(),
+            Array.Empty<Erp.Hrm.Application.Payroll.IPayReadinessCheck>()); // a host in which no check is registered
+        var body = JsonSerializer.SerializeToElement((await service.ReadinessAsync(period, Ct)).Body, JsonSerializerOptions.Web);
+        Assert.All(body.GetProperty("items").EnumerateArray(), i => Assert.Equal("not_available", i.GetProperty("status").GetString()));
+        Assert.Equal(0, body.GetProperty("summary").GetProperty("passed").GetInt32());
+        Assert.True(body.GetProperty("summary").GetProperty("notAvailable").GetInt32() > 0);
+        Assert.False(body.GetProperty("ready").GetBoolean());
     }
 
     [Fact]

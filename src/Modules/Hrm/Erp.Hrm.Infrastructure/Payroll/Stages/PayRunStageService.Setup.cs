@@ -33,10 +33,22 @@ internal sealed partial class PayRunStageService
 
         // The tax calculator freezes nothing while the company has no income tax part at all: then the policy itself says for whom a tax rule applies.
         var ruled = frozen.Count > 0 && frozen.Values.All(f => f is null) ? await RuledAsync(run, [.. snapshots.Values], ct).ConfigureAwait(false) : [];
+        var structures = snapshots.Values.Select(PaySetupChecks.StructureOf).OfType<Guid>().Distinct().ToList();
+        var rules = await db.Set<SalaryStructure>().AsNoTracking().Where(s => structures.Contains(s.Id)).Select(s => new { s.Id, s.AssignRule }).ToDictionaryAsync(s => s.Id, s => s.AssignRule, ct).ConfigureAwait(false);
         foreach (var (id, snapshot) in snapshots)
         {
             var own = flags[id];
             own.AddRange(PaySetupChecks.UnreadQuantities(snapshot));
+            if (PaySetupChecks.HasDaysWithoutSalary(snapshot))
+            {
+                own.Add(PayFlags.DaysWithoutSalary);
+            }
+
+            if (PaySetupChecks.StructureOf(snapshot) is { } structure && rules.GetValueOrDefault(structure) is { } meant && !PaySetupChecks.MeantFor(snapshot, meant.RootElement))
+            {
+                own.Add(PayFlags.StructureNotForPerson);
+            }
+
             if (frequency != PayPeriodRules.Monthly && PaySetupChecks.UsesMonthlyAmount(snapshot, lines.GetValueOrDefault(id) ?? []))
             {
                 own.Add(PayFlags.MonthlyAmountUndivided);
