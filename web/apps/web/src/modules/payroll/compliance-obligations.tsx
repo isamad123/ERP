@@ -7,7 +7,6 @@ import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, NumberField, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { access } from '../../api/access';
 import { complianceApi, FREQUENCIES, type Frequency, type Obligation } from '../../api/compliance';
 import { useShell } from '../../shell/context';
 import { leadText, parseLeadDays, textIn } from './compliance-model';
@@ -25,7 +24,7 @@ export default function ObligationsTab() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['hrm', 'compliance'] });
   const retire = useMutation({ mutationFn: (x: Obligation) => complianceApi.retireObligation(x.id), onSuccess: async () => { toast.success(t('cpl.obl.retired')); await refresh(); }, onError: (e) => toast.error(refusal(e)) });
   const generate = useMutation({ mutationFn: (x: Obligation) => complianceApi.generate(x.id), onSuccess: async (r) => { toast.success(t('cpl.obl.generated', { n: r.made })); await refresh(); }, onError: (e) => toast.error(refusal(e)) });
-  const items = list.data ?? [];
+  const items = list.data?.items ?? [];
   return (
     <div className="erp-stack">
       {can('hrm.compliance_obligations.create') && <div><Button variant="primary" isDisabled={!writable} onPress={() => setEditing('new')}>{t('cpl.obl.add')}</Button></div>}
@@ -60,19 +59,18 @@ export default function ObligationsTab() {
             </tbody>
           </table>
         </ScrollRegion>)}
-      {editing && <ObligationDialog row={editing === 'new' ? null : editing} onOpenChange={(open) => { if (!open) setEditing(null); }} />}
+      {editing && <ObligationDialog row={editing === 'new' ? null : editing} roles={list.data?.roles ?? []} onOpenChange={(open) => { if (!open) setEditing(null); }} />}
     </div>
   );
 }
 
-function ObligationDialog({ row, onOpenChange }: { row: Obligation | null; onOpenChange: (open: boolean) => void }) {
+function ObligationDialog({ row, roles, onOpenChange }: { row: Obligation | null; roles: readonly { id: string; code: string; name: Record<string, string> }[]; onOpenChange: (open: boolean) => void }) {
   const { t, server } = useText();
   const { writable, me, activeCompany } = useShell();
   const toast = useToast();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const text = useDateText();
-  const roles = useQuery({ queryKey: ['iam', 'roles', 'options'], queryFn: () => access.roles() });
   const templates = useQuery({ queryKey: ['hrm', 'compliance', 'templates'], queryFn: ({ signal }) => complianceApi.templates(signal) });
   const [company, setCompany] = useState(row?.companyId ?? activeCompany?.id ?? me.companies[0]?.id ?? '');
   const [code, setCode] = useState(row?.code ?? '');
@@ -107,7 +105,7 @@ function ObligationDialog({ row, onOpenChange }: { row: Obligation | null; onOpe
   });
   const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
   const general = problem && !Object.keys(problem.fieldErrors).length ? refusal(problem) : null;
-  const roleOptions = [{ id: '', label: t('cpl.obl.noRole') }, ...(roles.data ?? []).filter((r) => r.isActive).map((r) => ({ id: r.id, label: textIn(r.nameI18n as Record<string, string>, text.lang) || r.code }))];
+  const roleOptions = [{ id: '', label: t('cpl.obl.noRole') }, ...roles.map((r) => ({ id: r.id, label: textIn(r.name, text.lang) || r.code }))];
   const templateOptions = [{ id: '', label: t('cpl.obl.noTemplate') }, ...(templates.data ?? []).filter((x) => x.isActive && x.companyId === company).map((x) => ({ id: x.code, label: `${x.code} · ${textIn(x.name, text.lang)}` }))];
   return (
     <Dialog title={t(row ? 'cpl.obl.form.edit' : 'cpl.obl.form.add')} isOpen onOpenChange={onOpenChange}

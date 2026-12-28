@@ -148,7 +148,7 @@ describe('FR-HRM-WFP-02 succession', () => {
   it('shows holders, successors and the reasons for the risk, and withdraws a successor', async () => {
     serve((method, url) => {
       if (method === 'POST') return json({});
-      return url.startsWith('/api/hrm/planning/succession') ? json({ asOf: '2026-12-23', items: [{ id: 'r1', code: 'CFO', positionId: 'po1', positionCode: 'P-1', positionTitle: 'Finance head', rationale: null, holders: [], vacancyRisk: ['vacant', 'no_ready_successor'],
+      return url.startsWith('/api/hrm/planning/succession') ? json({ asOf: '2026-12-23', readiness: [{ code: 'two_years', label: { en: 'Ready in two years', ur: null }, isActive: true }, { code: 'old', label: { en: 'Old rating', ur: null }, isActive: false }], items: [{ id: 'r1', code: 'CFO', positionId: 'po1', positionCode: 'P-1', positionTitle: 'Finance head', rationale: null, holders: [], vacancyRisk: ['vacant', 'no_ready_successor'],
         successors: [{ id: 's1', employmentId: 'e2', employeeNo: 'E-2', name: 'Sana', readiness: 'two_years', ready: false, note: null, reviewedOn: '2026-11-01' }] }] }) : json({});
     });
     show(<SuccessionScreen />, shell(['hrm.succession_candidates.read', 'hrm.succession_candidates.manage']));
@@ -157,6 +157,23 @@ describe('FR-HRM-WFP-02 succession', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Withdraw E-2 Sana from CFO Finance head' }));
     expect(posts()[0]?.url).toBe('/api/hrm/planning/succession/successors/s1/withdraw');
+  });
+
+  it('R-3263 offers the ratings that come with the list to somebody who may not read option lists, and says what to do while there are none', async () => {
+    const role = { id: 'r1', code: 'CFO', positionId: 'po1', positionCode: 'P-1', positionTitle: 'Finance head', rationale: null, holders: [], vacancyRisk: [], successors: [] };
+    let readiness: unknown[] = [];
+    serve((_method, url) => (url.startsWith('/api/hrm/planning/succession') ? json({ asOf: '2026-12-23', readiness, items: [role] }) : url.includes('option-lists') ? problem('errors.access.forbidden', 403) : json({})));
+    const HR = ['hrm.succession_candidates.read', 'hrm.succession_candidates.manage'];
+    show(<SuccessionScreen />, shell(HR));
+    expect(await screen.findByText('No readiness ratings are set up yet')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Name a successor/ })).toBeNull();
+    cleanup();
+    readiness = [{ code: 'two_years', label: { en: 'Ready in two years', ur: null }, isActive: true }, { code: 'old', label: { en: 'Old rating', ur: null }, isActive: false }];
+    show(<SuccessionScreen />, shell(HR));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Name a successor/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Readiness/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Ready in two years']);
   });
 
   it('shows an error with a retry', async () => {

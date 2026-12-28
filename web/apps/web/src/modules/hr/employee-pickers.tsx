@@ -8,7 +8,9 @@ import { banks as bankApi } from '@erp/generated/api/ref';
 import { payGroups as payGroupApi } from '@erp/generated/api/hrm';
 import { Banner, ComboBoxField, DateField, SelectField, type Option } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
+import { ApiProblem } from '../../api/client';
 import { employeesApi, type EmployeeRow } from '../../api/employees';
+import { directoryApi } from '../../api/talent';
 import { useShell } from '../../shell/context';
 import './employees-messages';
 
@@ -83,7 +85,12 @@ export function EmployeePicker({ label, mode, value, onChange, error, help, isRe
 }) {
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     if (text.trim().length < 2) return [];
-    const page = await employeesApi.list({ search: text.trim(), limit: 15 }, signal);
+    let page;
+    try { page = await employeesApi.list({ search: text.trim(), limit: 15 }, signal); } catch (problem) {
+      // A recruiter reads no employee records: colleagues are found in the staff directory (R-3266). It names employments only, so a person's record is not picked from it.
+      if (mode !== 'employment' || !(problem instanceof ApiProblem) || problem.status !== 403) throw problem;
+      return (await directoryApi.search(text.trim(), signal)).people.map((p) => ({ id: p.employmentId, label: p.name ?? p.employeeNo ?? p.title ?? '', detail: [p.employeeNo, p.title].filter(Boolean).join(' · ') })).filter((p) => p.label !== '');
+    }
     return page.items.map((r) => ({ id: mode === 'person' ? r.personId : r.id, label: personName(r) || r.employeeNo, detail: `${r.employeeNo} · ${r.title ?? ''}`.replace(/ · $/, '') }));
   }, [mode]);
   return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(error ? { error } : {})} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} />;

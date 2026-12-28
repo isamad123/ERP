@@ -23,7 +23,7 @@ public static class SessionContextEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
         app.MapGet("/api/kernel/me", async ([FromQuery] Guid? companyId, EndpointDataSource endpoints, ISessionContextService service, IPermissionChecker permissions, ICallerAccess caller, Erp.Kernel.Contracts.Access.SupportGrantContext support, CancellationToken ct) =>
-                (support.IsBound || await permissions.HasPermissionAsync(IdentityPermissions.SelfManage, ct).ConfigureAwait(false)) // S1.63b: a support session sees its own context
+                (support.IsBound || await StartsAsync(permissions, ct).ConfigureAwait(false)) // S1.63b: a support session sees its own context
                     && await service.GetAsync(companyId, ct).ConfigureAwait(false) is { } me
                     ? Results.Ok(await OfferedAsync(me, endpoints, caller, ct).ConfigureAwait(false))
                     : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden"))
@@ -34,7 +34,7 @@ public static class SessionContextEndpoints
         // S1.90 (R-2736): a screen that names a setting is left out while the setting is off in all of the person's companies.
         app.MapGet("/api/kernel/menu", async (MenuCatalog menu, ILicenceService licence, IPermissionChecker permissions, ISessionContextService service, ISettings settings,
                 Erp.Kernel.Contracts.Access.SupportGrantContext support, CancellationToken ct) =>
-                support.IsBound || await permissions.HasPermissionAsync(IdentityPermissions.SelfManage, ct).ConfigureAwait(false)
+                support.IsBound || await StartsAsync(permissions, ct).ConfigureAwait(false)
                     ? Results.Ok(new
                     {
                         screens = await menu.ForAsync((await licence.CapabilitiesAsync(ct).ConfigureAwait(false)).Features, async key =>
@@ -55,6 +55,10 @@ public static class SessionContextEndpoints
             .WithMetadata(new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), new AllowedWhenLockedMetadata());
         return app;
     }
+
+    /// <summary>Whether the account may start the program: everybody who manages their own account, and the account of a shared screen (G1, R-3269).</summary>
+    internal static async Task<bool> StartsAsync(IPermissionChecker permissions, CancellationToken ct) =>
+        await permissions.HasPermissionAsync(IdentityPermissions.SelfManage, ct).ConfigureAwait(false) || await permissions.HasPermissionAsync(IdentityPermissions.SharedScreen, ct).ConfigureAwait(false);
 
     /// <summary>
     /// S1.94 (R-2861): a permission that opens nothing but changes of the whole customer is left out for a person who holds it for some companies only, so the web shows no button the server

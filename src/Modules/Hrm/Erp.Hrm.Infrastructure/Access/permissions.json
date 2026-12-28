@@ -562,6 +562,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.pay.salary_history.read_own",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.pay.salary_history.read_own",
+      "sensitive": true
+    },
+    {
       "code": "hrm.pay.change.approve",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.pay.change.approve",

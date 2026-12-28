@@ -101,6 +101,7 @@
   "permissions.hrm.compensation_assignments.create": "ملازم کا تنخواہی ڈھانچہ تفویض یا نظرثانی کرنا",
   "permissions.hrm.compensation_lines.create": "ملازم کی تنخواہ کی رقوم درج کرنا",
   "permissions.hrm.pay.compensation.read": "ملازمین کے تنخواہی انتظامات دیکھنا",
+  "permissions.hrm.pay.salary_history.read_own": "اپنی تنخواہ کی تاریخ دیکھنا",
   "permissions.hrm.pay.change.approve": "تنخواہی ڈھانچوں اور تنخواہوں کی تبدیلیوں کی منظوری",
   "errors.hrm.pay.approver_cannot_see_amounts": "آپ اس تبدیلی کی منظوری نہیں دے سکتے کیونکہ آپ اس میں شامل رقوم نہیں دیکھ سکتے۔",
   "errors.hrm.pay.compensation_after_end": "تاریخ ملازم کی درج شدہ ملازمت کے اختتام کے دن یا اس کے بعد کی ہے۔",

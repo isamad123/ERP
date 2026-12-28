@@ -118,8 +118,8 @@ function Editor({ companyId, type }: { companyId: string; type?: CaseTypeDetail 
           <h2 id="cty-people">{t('cty.people')}</h2>
           {nobodyTakesIn(d) && <Banner tone="warning">{t('cty.nobody')}</Banner>}
           {d.anonymousAllowed && <Banner tone="warning">{t('cty.independent')}</Banner>}
-          <PeopleField label={t('cty.intake')} help={t('cty.intake.help')} people={d.intake} onChange={(intake) => set({ intake })} isDisabled={!editable} />
-          <PeopleField label={t('cty.committee')} help={t('cty.committee.help')} people={d.committee} onChange={(committee) => set({ committee })} isDisabled={!editable} />
+          <PeopleField label={t('cty.intake')} help={t('cty.intake.help')} companyId={companyId} people={d.intake} onChange={(intake) => set({ intake })} isDisabled={!editable} />
+          <PeopleField label={t('cty.committee')} help={t('cty.committee.help')} companyId={companyId} people={d.committee} onChange={(committee) => set({ committee })} isDisabled={!editable} />
           <CheckboxField label={t('cty.lineManagerSees')} help={t('cty.lineManagerSees.help')} isDisabled={!editable || d.confidentiality !== 'standard'} isSelected={d.lineManagerSees} onChange={(lineManagerSees) => set({ lineManagerSees })} />
           <CheckboxField label={t('cty.secondStep')} help={t('cty.secondStep.help')} isDisabled={!editable} isSelected={d.secondStep} onChange={(secondStep) => set({ secondStep })} />
         </section>

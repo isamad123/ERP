@@ -157,6 +157,8 @@ public sealed partial class HrmProbe
             case "GET /api/hrm/case-types/raisable":
                 await TypeAsync(mayRaise: true, intake: [colleague]);
                 return ("/api/hrm/case-types/raisable", null, markers);
+            case "GET /api/hrm/case-people": // G1 (R-3268)
+                return ($"/api/hrm/case-people?companyId={company}&search=an", null, markers);
             case "GET /api/hrm/case-types/openable": // S1.72e
                 await TypeAsync();
                 return ($"/api/hrm/case-types/openable?companyId={company}", null, markers);

@@ -59,7 +59,8 @@ const query = (values: Record<string, string | number | boolean | undefined>) =>
 };
 
 export const complianceApi = {
-  obligations: async (signal?: AbortSignal): Promise<Obligation[]> => (await requestJson<{ items: Obligation[] }>('GET', `${root}/obligations?includeInactive=true`, { signal })).items,
+  /** The obligations, and for whoever may change them the roles one can belong to (names only, R-3262). */
+  obligations: (signal?: AbortSignal) => requestJson<{ items: Obligation[]; roles: { id: string; code: string; name: Record<string, string> }[] | null }>('GET', `${root}/obligations?includeInactive=true`, { signal }),
   createObligation: (body: ObligationWrite) => requestJson<Obligation>('POST', `${root}/obligations`, { body }),
   changeObligation: (id: string, body: ObligationWrite) => requestJson<Obligation>('PUT', `${root}/obligations/${id}`, { body }),
   retireObligation: (id: string) => requestJson<Obligation>('DELETE', `${root}/obligations/${id}`),

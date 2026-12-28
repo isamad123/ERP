@@ -9,6 +9,13 @@ namespace Erp.Kernel.Contracts.Identity;
 public static class IdentityPermissions
 {
     public const string SelfManage = "iam.self.manage";
+
+    /// <summary>
+    /// Start the program on a shared screen (G1, R-3269): who is signed in, the menu and the customer's wording, which every other role reads with <see cref="SelfManage"/>. It opens nothing of
+    /// the account itself (password, sign-ins, notices, saved views), because whoever stands before a tablet at a door uses it.
+    /// </summary>
+    public const string SharedScreen = "iam.self.shared_screen";
+
     public const string Unlock = "iam.users.unlock";
     public const string ForcePasswordChange = "iam.users.force_password_change";
     public const string ResetMfa = "iam.users.reset_mfa";
@@ -31,6 +38,7 @@ public static class IdentityPermissions
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(SelfManage, "iam", "permissions.iam.self.manage", false),
+        new(SharedScreen, "iam", "permissions.iam.self.shared_screen", false),
         new(Unlock, "iam", "permissions.iam.users.unlock", true),
         new(ForcePasswordChange, "iam", "permissions.iam.users.force_password_change", true),
         new(ResetMfa, "iam", "permissions.iam.users.reset_mfa", true),

@@ -36,9 +36,9 @@ const serveAll = (extra?: (method: string, url: string, body: Record<string, unk
   const own = extra?.(method, url, body);
   if (own) return own;
   if (url.includes('/api/hrm/compliance/tasks') && method === 'GET') return json({ items: [task(), task({ id: 't2', obligationName: { en: 'Yearly statement' }, effectiveStatus: 'overdue', status: 'overdue', periodLabel: '2026', daysToDue: -2 }), task({ id: 't3', status: 'filed', effectiveStatus: 'filed', obligationName: { en: 'Old filing' } })], total: 3 });
-  if (url.includes('/api/hrm/compliance/obligations') && method === 'GET') return json({ items: [obligation(), obligation({ id: 'o2', code: 'PACK1', source: 'pack', isActive: true, openTasks: 0, leadDays: [], ownerRoleId: null, ownerRoleCode: null })] });
+  if (url.includes('/api/hrm/compliance/obligations') && method === 'GET') return json({ roles: [{ id: 'r1', code: 'compliance_officer', name: { en: 'Compliance officer' } }], items: [obligation(), obligation({ id: 'o2', code: 'PACK1', source: 'pack', isActive: true, openTasks: 0, leadDays: [], ownerRoleId: null, ownerRoleCode: null })] });
   if (url.includes('/api/hrm/compliance/templates') && method === 'GET') return json({ items: [template(), template({ id: 'tp2', code: 'WAGES', registerKind: 'wage_register', name: { en: 'Wage register' } }), template({ id: 'tp3', code: 'RET', kind: 'return', registerKind: null, source: 'pack' })] });
-  if (url.includes('/api/iam/roles')) return json({ items: [{ id: 'r1', code: 'compliance_officer', nameI18n: { en: 'Compliance officer' }, isActive: true }] });
+  if (url.includes('/api/iam/roles')) return problem('errors.access.forbidden', 403); // the roles come with the obligations (R-3262)
   return json({});
 });
 

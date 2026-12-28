@@ -19,10 +19,19 @@ public interface IRoleDirectory
 
     /// <summary>The active roles with these codes, with their names, for a module whose own rules name roles (S1.81b, R-1949, additive); a code that is not in use is left out.</summary>
     Task<IReadOnlyList<RoleInfo>> FindAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Every active role by code, with its id and names only (R-3262, additive): for a module's own answer that offers a role to choose, so that choosing one does not need the
+    /// right to read roles, which also shows what each of them may do.
+    /// </summary>
+    Task<IReadOnlyList<RoleChoice>> ActiveAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>A role in use: its code, the shipped role it was copied from (null when the customer made it) and its name in each language.</summary>
 public sealed record RoleInfo(string Code, string? BaselineCode, IReadOnlyDictionary<string, string> Name);
+
+/// <summary>A role to choose: its id, code and name in each language, never what it may do or who holds it.</summary>
+public sealed record RoleChoice(Guid Id, string Code, IReadOnlyDictionary<string, string> Name);
 
 /// <summary>One role a user holds, for one company or (<paramref name="CompanyId"/> null) for all of them.</summary>
 public sealed record RoleAssignment(Guid RoleId, Guid? CompanyId);

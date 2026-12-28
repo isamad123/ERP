@@ -11,6 +11,7 @@ import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import EmployeesScreen from './employees';
 import UnfinishedHiresScreen from './unfinished-hires';
 import { emptyHire } from './employee-hire-model';
+import { EmployeePicker } from './employee-pickers';
 
 const row = (o: Record<string, unknown> = {}) => ({
   id: 'e1', companyId: '00000000-0000-7000-8000-000000000001', personId: 'p1', employeeNo: 'E-0001', employeeType: 'permanent', joiningDate: '2025-03-01', separationDate: null, status: 'active', isPrimary: true, rowVersion: 2,
@@ -321,6 +322,16 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
     expect(screen.queryByText(/that the link leads to/)).toBeNull();
   });
 
+  it('GHR-05 R-3266 the History tab asks the right to read the history (B8), which the reading of the person does not give', async () => {
+    profileServer();
+    open(['hrm.employments.read', 'hrm.persons.read']);
+    await screen.findByRole('tab', { name: 'Employment' });
+    expect(screen.queryByRole('tab', { name: 'History' })).toBeNull();
+    cleanup();
+    open(['hrm.employments.read', 'hrm.persons.read', 'aud.history.view']);
+    expect(await screen.findByRole('tab', { name: 'History' })).toBeTruthy();
+  });
+
   it('shows the gone state when the server does not know the employee, and the denied state without the read permission', async () => {
     serve(() => problem('errors.data.not_found', 404));
     open(READ);
@@ -340,6 +351,32 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT' && c.url === '/api/hrm/persons/p1')).toBe(true));
     expect(sent.find((c) => c.method === 'PUT')!.body).toMatchObject({ rowVersion: 3, firstName: 'Aly' });
+  });
+});
+
+describe('FR-HRM-REC-06 R-3266 finding a colleague without the right to read employee records', () => {
+  const panel = (mode: 'employment' | 'person') => show(<EmployeePicker label="Colleague" mode={mode} value={null} onChange={() => undefined} />, shell([]));
+  const refused = (url: string) => (url.startsWith('/api/hrm/employee-list') ? problem('errors.access.forbidden', 403)
+    : url.startsWith('/api/hrm/directory') ? json({ people: [{ employmentId: 'e7', employeeNo: 'E-0007', name: 'Bilal Ahmed', title: 'Engineer', unitName: null, managerName: null, workEmail: null, workPhone: null }], total: 1, next: null }) : json({}));
+
+  it('a recruiter finds a member of the panel in the staff directory', async () => {
+    serve((_m, url) => refused(url));
+    panel('employment');
+    await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
+    expect(await screen.findByRole('option', { name: /Bilal Ahmed/ })).toBeTruthy();
+  });
+
+  it('the record of a person is never picked from the directory, and another failure is not hidden by it', async () => {
+    serve((_m, url) => refused(url));
+    panel('person');
+    await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
+    await vi.waitFor(() => expect(sent.some((c) => c.url.startsWith('/api/hrm/employee-list'))).toBe(true));
+    cleanup();
+    serve((_m, url) => (url.startsWith('/api/hrm/employee-list') ? problem('errors.server', 500) : refused(url)));
+    panel('employment');
+    await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
+    await vi.waitFor(() => expect(sent.filter((c) => c.url.startsWith('/api/hrm/employee-list')).length).toBeGreaterThan(0));
+    expect(sent.some((c) => c.url.startsWith('/api/hrm/directory'))).toBe(false);
   });
 });
 

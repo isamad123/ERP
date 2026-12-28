@@ -3036,6 +3036,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/attendance/qr-punch" => ("/api/hrm/attendance/qr-punch", Json(new { code = m.QrCode, direction = "in", idempotencyKey = "probe-qr-" + m.Punching })),
             "POST /api/hrm/attendance/kiosk/punch" => ("/api/hrm/attendance/kiosk/punch", Json(new { companyId = m.Org.Company, badgeNo = m.Badge, direction = "in", idempotencyKey = "probe-kiosk-" + m.Punching })),
             "GET /api/hrm/attendance/my-day" => ("/api/hrm/attendance/my-day", null),
+            "GET /api/hrm/attendance/qr-locations" => ($"/api/hrm/attendance/qr-locations?companyId={m.Org.Company}", null),
             "GET /api/hrm/attendance/qr-code" => ($"/api/hrm/attendance/qr-code?companyId={m.Org.Company}&locationId={m.Location}", null),
             // S1.34a: pay groups, the periods of a tax year, the calendar and the readiness checklist of A's group and period.
             "POST /api/hrm/pay-groups" => ("/api/hrm/pay-groups", Json(new

@@ -101,6 +101,7 @@
   "permissions.hrm.compensation_assignments.create": "Assign or revise an employee's salary structure",
   "permissions.hrm.compensation_lines.create": "Enter the amounts of an employee's salary",
   "permissions.hrm.pay.compensation.read": "See employees' salary arrangements",
+  "permissions.hrm.pay.salary_history.read_own": "See the history of one's own salary",
   "permissions.hrm.pay.change.approve": "Approve changes of salary structures and salaries",
   "errors.hrm.pay.approver_cannot_see_amounts": "You cannot approve this change because you may not see the amounts in it.",
   "errors.hrm.pay.compensation_after_end": "The date is on or after the employee's recorded end of employment.",

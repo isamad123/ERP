@@ -38,7 +38,9 @@ public sealed class BaselineWildcardTests
         ("hrm.headcount_plan_lines.*", ["hr_admin"], "S1.73"),
         ("hrm.critical_roles.*", ["hr_admin"], "S1.73"),
         ("hrm.succession_candidates.*", ["hr_admin"], "S1.73"),
-        ("hrm.cases.audit", [], "R-1192: no baseline role"),
+        ("hrm.cases.audit", ["case_auditor"], "R-3258: the auditor of cases alone, given to a named person"),
+        ("hrm.cases.create", ["case_officer"], "R-3258: never HR Admin or another shipped role"),
+        ("hrm.case_types.manage", ["case_officer"], "R-3258"),
         ("hrm.cases.member_access", [], "R-1192: never a role grant"),
     ];
 

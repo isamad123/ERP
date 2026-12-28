@@ -130,7 +130,7 @@ public sealed partial class PayGateTests
             "GET /api/hrm/attendance/location-purposes/register", "POST /api/hrm/attendance/location-purposes/suggested", "PUT /api/hrm/attendance/location-purposes/{id:guid}",
             "GET /api/hrm/attendance/location-use", "POST /api/hrm/attendance/location-use/acknowledge", "GET /api/hrm/attendance/periods", "GET /api/hrm/attendance/periods/{id:guid}",
             "GET /api/hrm/attendance/periods/{id:guid}/late-events", "POST /api/hrm/attendance/periods/{id:guid}/lock-request", "POST /api/hrm/attendance/periods/{id:guid}/reopen-request",
-            "GET /api/hrm/attendance/qr-code", "GET /api/hrm/attendance/reports", "GET /api/hrm/attendance/reports/{code}", "POST /api/hrm/attendance/site-applicability/preview",
+            "GET /api/hrm/attendance/qr-code", "GET /api/hrm/attendance/qr-locations", "GET /api/hrm/attendance/reports", "GET /api/hrm/attendance/reports/{code}", "POST /api/hrm/attendance/site-applicability/preview",
             "POST /api/hrm/attendance/site-applicability/{id:guid}/end", "POST /api/hrm/attendance/site-applicability/{id:guid}/remove", "GET /api/hrm/attendance/sites",
             "POST /api/hrm/attendance/sites", "GET /api/hrm/attendance/sites/address-search", "GET /api/hrm/attendance/sites/{id:guid}", "PUT /api/hrm/attendance/sites/{id:guid}",
             "POST /api/hrm/attendance/sites/{id:guid}/activate", "POST /api/hrm/attendance/sites/{id:guid}/applicability", "POST /api/hrm/attendance/sites/{id:guid}/archive",
@@ -221,7 +221,7 @@ public sealed partial class PayGateTests
         ],
         ["Cases, helpdesk, announcements, polls, surveys, forms, policies to read: texts and states."] =
         [
-            "GET /api/hrm/case-types", "POST /api/hrm/case-types", "GET /api/hrm/case-types/openable", "GET /api/hrm/case-types/{id:guid}", "POST /api/hrm/case-types/{id:guid}/retire",
+            "GET /api/hrm/case-people", "GET /api/hrm/case-types", "POST /api/hrm/case-types", "GET /api/hrm/case-types/openable", "GET /api/hrm/case-types/{id:guid}", "POST /api/hrm/case-types/{id:guid}/retire",
             "POST /api/hrm/case-types/{id:guid}/versions", "GET /api/hrm/cases", "POST /api/hrm/cases", "GET /api/hrm/cases/{id:guid}", "GET /api/hrm/cases/{id:guid}/actions",
             "POST /api/hrm/cases/{id:guid}/actions/{actionId:guid}/resolve", "POST /api/hrm/cases/{id:guid}/appeal", "POST /api/hrm/cases/{id:guid}/close",
             "POST /api/hrm/cases/{id:guid}/decision", "POST /api/hrm/cases/{id:guid}/declaration", "GET /api/hrm/cases/{id:guid}/exports", "POST /api/hrm/cases/{id:guid}/exports",

@@ -12,7 +12,7 @@ import { attendanceApi } from '../../api/attendance';
 import { ApiProblem } from '../../api/client';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
-import { useRefusal } from './attendance-parts';
+import { ScreenAccountNote, useRefusal } from './attendance-parts';
 import './attendance-messages';
 
 /** The QR as an SVG path made of the dark modules (drawn by the browser, no raster and no inline style). */
@@ -46,7 +46,7 @@ export default function QrScreen() {
   const [location, setLocation] = useState<string | null>(null);
   const [now, setNow] = useState(() => systemClock.now());
   useEffect(() => { const id = setInterval(() => setNow(systemClock.now()), 1000); return () => clearInterval(id); }, []);
-  const locations = useQuery({ queryKey: ['hrm', 'attendance', 'locations', company], queryFn: ({ signal }) => attendanceApi.locations(company, signal), enabled: !!company && can('hrm.attendance.qr_display') });
+  const locations = useQuery({ queryKey: ['hrm', 'attendance', 'gate-locations', company], queryFn: ({ signal }) => attendanceApi.gateLocations(company, signal), enabled: !!company && can('hrm.attendance.qr_display') });
   const chosen = location ?? locations.data?.items[0]?.id ?? null;
   const code = useQuery({
     queryKey: ['hrm', 'attendance', 'qr', company, chosen],
@@ -63,6 +63,7 @@ export default function QrScreen() {
     <div className="erp-page">
       <PageHeader title={t('att.qr.title')} description={code.data ? t('att.qr.description', { seconds: code.data.windowSeconds }) : undefined} />
       <div className="erp-stack">
+        <ScreenAccountNote />
         <div className="erp-row erp-wrap">
           {me.companies.length > 1 && <SelectField label={t('att.company')} options={me.companies.map((c) => ({ id: c.id, label: companyName(c, lang) }))} value={company} onChange={(v) => { setCompany(v); setLocation(null); }} />}
           {(locations.data?.items.length ?? 0) > 1 && <SelectField label={t('att.qr.location')} options={(locations.data?.items ?? []).map((l) => ({ id: l.id, label: nameOf(l.nameI18n, locale) || l.code, detail: l.code }))} value={chosen} onChange={setLocation} />}

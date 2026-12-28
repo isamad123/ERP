@@ -56,7 +56,14 @@ internal sealed class ComplianceService(
         }
 
         var rows = await q.OrderBy(o => o.CompanyId).ThenBy(o => o.Code).Take(Most).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { items = await ObligationViewsAsync(rows, cancellationToken).ConfigureAwait(false) });
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            items = await ObligationViewsAsync(rows, cancellationToken).ConfigureAwait(false),
+            // R-3262 (gap B4): the roles an obligation can belong to, id and names only, for whoever makes or changes obligations.
+            roles = await permissions.HasPermissionAsync(CompliancePermissions.ObligationsCreate, cancellationToken).ConfigureAwait(false)
+                || await permissions.HasPermissionAsync(CompliancePermissions.ObligationsUpdate, cancellationToken).ConfigureAwait(false)
+                ? await roles.ActiveAsync(cancellationToken).ConfigureAwait(false) : null,
+        });
     }
 
     public async Task<PeopleResult> GetObligationAsync(Guid id, CancellationToken cancellationToken)

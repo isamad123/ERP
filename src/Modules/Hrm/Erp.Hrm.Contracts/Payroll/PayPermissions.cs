@@ -64,6 +64,12 @@ public static class PayPermissions
     /// <summary>See an employee's salary arrangement and its history (CR-087; the amounts also need the salary field class, GHR-06).</summary>
     public const string CompensationRead = "hrm.pay.compensation.read";
 
+    /// <summary>
+    /// See the history of one's own salary, up to today (R-3265, FR-HRM-MOB-80): only the person's own pay page asks for it. The arrangement itself, its lines, what waits for approval and
+    /// a change that has not begun stay with <see cref="CompensationRead"/>.
+    /// </summary>
+    public const string SalaryHistoryOwn = "hrm.pay.salary_history.read_own";
+
     /// <summary>Approve or reject a held change of a structure or of an employee's compensation (CR-087 S1.34b detail; FR-XM-32).</summary>
     public const string ChangeApprove = "hrm.pay.change.approve";
 
@@ -72,7 +78,7 @@ public static class PayPermissions
     [
         GroupsCreate, GroupsUpdate, PeriodsGenerate, PeriodsUpdate, RatesManage, RatesApprove, ReadinessRead,
         ComponentsCreate, ComponentsUpdate, StructuresCreate, StructuresUpdate, StructureComponentsUpdate,
-        CompensationCreate, CompensationLinesCreate, CompensationRead, ChangeApprove,
+        CompensationCreate, CompensationLinesCreate, CompensationRead, SalaryHistoryOwn, ChangeApprove,
     ];
 }
 

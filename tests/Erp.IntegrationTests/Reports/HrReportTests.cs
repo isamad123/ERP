@@ -242,8 +242,28 @@ public sealed class HrReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Single(Items(await ReportAsync(s.Org.Hr, s.Org, "movements", $"&from={Iso(today.AddDays(-120))}&to={Iso(today)}&kind=promotion")));
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(s.Org.Hr, $"{Reports}/movements?companyId={s.Org.Company}&from=2026-02-01&to=2026-01-01", Ct)).Status);
 
-        // The manager role holds no read grant on employment events, so the team's movements stay empty for it; HR's stay whole.
-        Assert.Empty(Items(await ReportAsync(s.ManagerUser, s.Org, "movements", $"&from={Iso(today.AddDays(-120))}&to={Iso(today)}")));
+        // R-3264 (gap B65): the shipped manager role reads its team's movements, without the reason, which stays with whoever reads the employment events.
+        var team = Items(await ReportAsync(s.ManagerUser, s.Org, "movements", $"&from={Iso(today.AddDays(-120))}&to={Iso(today)}"));
+        Assert.Equal(new[] { s.Team1, s.Team1, s.Team2 }.Select(x => x.ToString()).Order(StringComparer.Ordinal), team.Select(i => Id(i)).Order(StringComparer.Ordinal));
+        Assert.All(team, i => Assert.Equal(JsonValueKind.Null, i.GetProperty("reasonCode").ValueKind));
+        Assert.All(team, i => Assert.False(string.IsNullOrEmpty(i.GetProperty("firstName").GetString())));
+        Assert.All(items, i => Assert.False(string.IsNullOrEmpty(i.GetProperty("reasonCode").GetString()))); // HR's stay whole
+
+        // Whoever left belongs to no team any more; the last manager still sees that they left. Somebody else's leaver is not shown.
+        foreach (var left in new[] { s.Team2, s.Outsider })
+        {
+            await _h.ExecAsync("update hrm.employment_assignments set valid_to = $1 where employment_id = $2", Ct, today.AddDays(-2), left);
+            await _h.ExecAsync("update hrm.employments set separation_date = $1, status = 'separated' where id = $2", Ct, today.AddDays(-3), left);
+            await _h.RowAsync("hrm.employment_events", s.Org.Company, new Dictionary<string, object?>
+            {
+                ["employment_id"] = left, ["kind"] = "separation", ["status"] = "effective", ["effective_date"] = today.AddDays(-2), ["reason_code"] = "resignation",
+            }, Ct);
+        }
+
+        var exits = await ReportAsync(s.ManagerUser, s.Org, "movements", $"&from={Iso(today.AddDays(-10))}&to={Iso(today)}&kind=exit");
+        Assert.Equal(s.Team2.ToString(), Id(Assert.Single(Items(exits))));
+        Assert.Equal(1, exits.GetProperty("summary").GetProperty("movement.exit").GetInt32());
+        Assert.Equal(2, Items(await ReportAsync(s.Org.Hr, s.Org, "movements", $"&from={Iso(today.AddDays(-10))}&to={Iso(today)}&kind=exit")).Count);
     }
 
     [Fact]
@@ -298,6 +318,14 @@ public sealed class HrReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("hr.employee_master", manager);
         Assert.Contains("att.muster_daily", manager);
         Assert.DoesNotContain("pay.register", manager);
+
+        // R-3264 (gap B65): the report of expiring papers is offered to whoever may read papers of others, never to a manager who, as an employee, reads only their own.
+        Assert.DoesNotContain("hr.document_expiry", manager);
+        await _h.AssignAsync(s.ManagerUser, await _h.RoleIdAsync("employee", Ct), null, s.Org.Today.AddDays(-1), null, Ct);
+        manager = [.. (await _h.GetAsync(s.ManagerUser, "/api/hrm/report-catalogue", Ct)).Json.GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("code").GetString()!)];
+        Assert.Contains("hr.movements", manager);
+        Assert.DoesNotContain("hr.document_expiry", manager);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(s.ManagerUser, $"{Reports}/document_expiry?companyId={s.Org.Company}", Ct)).Status);
     }
 
     [Fact]

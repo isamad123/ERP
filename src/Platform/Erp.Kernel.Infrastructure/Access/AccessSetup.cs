@@ -27,6 +27,12 @@ public sealed class AccessManifest
     public List<string> Reserved { get; } = [];
 
     /// <summary>
+    /// Permissions the shipped roles lacked in an earlier release although their pages need them: <c>migrate</c> gives them to untouched roles as any other, and names every role the
+    /// customer changed or copied that still lacks one (R-3261), because nothing else would tell its administrator.
+    /// </summary>
+    public List<string> Announced { get; } = [];
+
+    /// <summary>
     /// Reads <c>permissions.g.json</c> (generated), <c>permissions.json</c> (a module's hand-written permissions: the actions of
     /// its purpose-built services, slice S1.20a, CR-076) and <c>baseline-roles.json</c> (hand-written data) of a folder.
     /// </summary>
@@ -50,6 +56,7 @@ public sealed class AccessManifest
             manifest.Roles.AddRange(file.Roles);
             manifest.DataScopes.AddRange(file.DataScopes ?? []);
             manifest.Reserved.AddRange(file.Reserved ?? []);
+            manifest.Announced.AddRange(file.Announced ?? []);
         }
 
         return manifest;
@@ -90,6 +97,9 @@ public sealed class AccessManifest
 
         [JsonPropertyName("reserved")]
         public List<string>? Reserved { get; init; }
+
+        [JsonPropertyName("announced")]
+        public List<string>? Announced { get; init; }
     }
 }
 
@@ -167,6 +177,12 @@ public sealed record AccessSetupResult(int PermissionsAdded, int PermissionsReti
     /// </summary>
     public IReadOnlyList<string> RolesHoldingExcluded { get; init; } = [];
 
+    /// <summary>
+    /// Roles the customer changed, or made as a copy of a shipped role, that lack a permission the shipped role gained because its pages need it
+    /// (<see cref="AccessManifest.Announced"/>), as "code lacks a, b" lines (R-3261). Never changed here, named so that the customer's administrator can add it.
+    /// </summary>
+    public IReadOnlyList<string> RolesLackingAnnounced { get; init; } = [];
+
     /// <summary>The customer has several companies and tenant administrators, but none of all companies: nobody there changes what the companies share (S1.94, R-2981). Named by <c>migrate</c>, never changed here.</summary>
     public bool NoAdministratorOfAllCompanies { get; init; }
 
@@ -213,7 +229,7 @@ public static class AccessSetup
             var permissions = HandWritten.Concat(manifests.SelectMany(m => m.Permissions)).GroupBy(p => p.Code, StringComparer.Ordinal).Select(g => g.First()).ToList();
             var (added, retired) = await RegisterAsync(connection, tx, permissions, now, cancellationToken).ConfigureAwait(false);
             await ScopesAsync(connection, tx, manifests.SelectMany(m => m.DataScopes), now, cancellationToken).ConfigureAwait(false);
-            var (rolesAdded, grants, edited, revoked, holding) = await RolesAsync(connection, tx, manifests, permissions.Select(p => p.Code).ToList(), now, cancellationToken).ConfigureAwait(false);
+            var (rolesAdded, grants, edited, revoked, holding, lacking) = await RolesAsync(connection, tx, manifests, permissions.Select(p => p.Code).ToList(), now, cancellationToken).ConfigureAwait(false);
             var problems = await ProtectedRoleProblemsAsync(connection, tx, cancellationToken).ConfigureAwait(false);
             var nobodyForAll = await SecondCompanyRule.NobodyForAllAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
             var customerToday = await AccountEnd.TodayAsync(connection, tx, now, cancellationToken).ConfigureAwait(false);
@@ -233,7 +249,7 @@ public static class AccessSetup
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays };
+            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, RolesLackingAnnounced = lacking, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays };
         }
         finally
         {
@@ -288,13 +304,15 @@ public static class AccessSetup
         }
     }
 
-    private static async Task<(int RolesAdded, int Grants, IReadOnlyList<string> Edited, int Revoked, IReadOnlyList<string> HoldingExcluded)> RolesAsync(
+    private static async Task<(int RolesAdded, int Grants, IReadOnlyList<string> Edited, int Revoked, IReadOnlyList<string> HoldingExcluded, IReadOnlyList<string> LackingAnnounced)> RolesAsync(
         NpgsqlConnection c, NpgsqlTransaction tx, IReadOnlyList<AccessManifest> manifests, IReadOnlyList<string> codes, DateTimeOffset now, CancellationToken ct)
     {
         var system = BaselineSeed.SystemUserId;
         int rolesAdded = 0, grants = 0, revoked = 0;
         var edited = new List<string>();
         var holding = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        var lacking = new List<string>();
+        var announced = manifests.SelectMany(m => m.Announced).Distinct(StringComparer.Ordinal).ToArray();
         var definitions = manifests.SelectMany(m => m.Roles).ToList();
         foreach (var group in definitions.GroupBy(r => r.Code, StringComparer.OrdinalIgnoreCase))
         {
@@ -325,6 +343,8 @@ public static class AccessSetup
 
             var excluded = group.SelectMany(r => r.Except ?? []).SelectMany(pattern => Matching(pattern, codes)).Distinct(StringComparer.Ordinal).ToArray();
             await HoldingExcludedAsync(c, tx, untouched ? roleId : null, main.Code, excluded, holding, ct).ConfigureAwait(false);
+            var expected = group.SelectMany(r => r.Permissions).SelectMany(pattern => Matching(pattern, announced)).Except(excluded, StringComparer.Ordinal).ToArray();
+            lacking.AddRange(await LackingAsync(c, tx, untouched ? roleId : null, main.Code, expected, ct).ConfigureAwait(false));
             if (!untouched)
             {
                 edited.Add(main.Code); // the customer changed it: proposals for edited roles come with the pack loader (S1.23)
@@ -370,7 +390,7 @@ public static class AccessSetup
             await HoldingReservedAsync(c, tx, permission, holders, holding, ct).ConfigureAwait(false);
         }
 
-        return (rolesAdded, grants, edited, revoked, [.. holding.Select(h => $"{h.Key} holds {string.Join(", ", h.Value)}")]);
+        return (rolesAdded, grants, edited, revoked, [.. holding.Select(h => $"{h.Key} holds {string.Join(", ", h.Value)}")], lacking);
     }
 
     /// <summary>Takes the excluded permissions from an untouched baseline role and records the change in the customer's audit trail as any other role change (S1.81c, R-1928).</summary>
@@ -418,6 +438,18 @@ public static class AccessSetup
             where not r.is_deleted and (lower(r.code) = lower($1) or lower(r.baseline_code) = lower($1)) and p.code = any($2) and r.id is distinct from $3::uuid
             """, code, excluded, untouchedRole);
         await NameAsync(command, holding, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The customer's own versions of a shipped role (the edited role itself and the copies made of it) that lack a permission the shipped role gained (R-3261).</summary>
+    private static async Task<List<string>> LackingAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid? untouchedRole, string code, string[] expected, CancellationToken ct)
+    {
+        await using var command = Command(c, tx, """
+            select r.code || ' lacks ' || string_agg(x.code, ', ' order by x.code) from iam.roles r cross join unnest($2::text[]) x(code)
+            where not r.is_deleted and r.is_active and (lower(r.code) = lower($1) or lower(r.baseline_code) = lower($1)) and r.id is distinct from $3::uuid
+              and not exists (select 1 from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = r.id and p.code = x.code)
+            group by r.code order by r.code
+            """, code, expected, untouchedRole);
+        return [.. await AccessDb.TextsAsync(command, ct).ConfigureAwait(false)];
     }
 
     /// <summary>Every role, whoever made it (by hand, from a role pack, as a copy), that holds a reserved permission and is not one of its shipped holders (review S1.81c M1).</summary>
