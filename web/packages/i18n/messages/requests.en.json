@@ -121,5 +121,6 @@
   "req.proof.download": "Download {name}",
   "req.proof.delete": "Delete {name}",
   "req.proof.deleted": "The file was deleted.",
-  "req.proof.downloadError": "The file could not be downloaded."
+  "req.proof.downloadError": "The file could not be downloaded.",
+  "req.proof.versions": "Versions of {name}"
 }

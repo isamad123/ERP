@@ -604,6 +604,63 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("1.5.0", await ScalarAsync<string>("select app_version from iam.devices where id = $1", device));
     }
 
+    [Theory]
+    [InlineData("idle")]
+    [InlineData("absolute")]
+    [InlineData("limit")]
+    public async Task FR_HRM_MOB_28_OFF_12_S199_the_last_session_of_a_removed_phone_hears_of_the_wipe_with_its_installation_and_nobody_else(string end)
+    {
+        var (_, name) = await PersonAsync();
+        var install = NewInstall();
+        if (end == "absolute")
+        {
+            h.Clock.Advance(TimeSpan.FromDays(-400)); // both sessions are over their whole life by now
+        }
+
+        var earlier = await MobileSignInAsync(name, install);
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var last = await MobileSignInAsync(name, install);
+        if (end == "absolute")
+        {
+            h.Clock.Advance(TimeSpan.FromDays(400));
+        }
+
+        var (token, session) = (last.Text("refreshToken")!, Guid.Parse(last.Text("sessionId")!));
+        var device = DeviceOf(last.Text("accessToken")!);
+        if (end == "idle")
+        {
+            await ExecAsync("update iam.sessions set last_seen_at = last_seen_at - interval '400 days' where id = $1", session);
+        }
+        else if (end == "limit")
+        {
+            await ExecAsync("update iam.sessions set revoked_at = issued_at, revoked_reason = 'concurrent_limit' where id = $1", session);
+        }
+
+        // The phone is not removed: a plain failure, as before; the session has ended for its own reason.
+        Assert.Equal("errors.auth.sign_in_failed", (await PhoneRefreshAsync(token, install)).Text("title"));
+        Assert.NotEqual("device_revoked", await ScalarAsync<string>("select revoked_reason from iam.sessions where id = $1", session));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{device}/revoke", new { reason = "lost" }, h.AdminToken(C), Ct)).Status);
+        async Task PlainAsync(string refresh, object? phone)
+        {
+            var answer = await h.PostAsync(C, "/api/iam/auth/refresh", new { refreshToken = refresh, device = phone }, ct: Ct);
+            Assert.Equal((HttpStatusCode.Unauthorized, "errors.auth.sign_in_failed"), (answer.Status, answer.Text("title")));
+        }
+
+        await PlainAsync(token, Phone(NewInstall()));                             // another installation
+        await PlainAsync(token, null);                                           // none named
+        await PlainAsync(token[..^4] + "AAAA", Phone(install));                  // another secret
+        await PlainAsync(earlier.Text("refreshToken")!, Phone(install));         // an earlier session of the phone
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = token }, ct: Ct)).Status); // nothing to confirm before the phone was told
+
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(token, install)).Text("title"));
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(token, install)).Text("title")); // an answer that was lost is given again
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = token }, ct: Ct)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = token }, ct: Ct)).Status);
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.devices where id = $1 and wipe_confirmed_at is not null", Ct, device));
+        await PlainAsync(token, Phone(install)); // confirmed: the token is worth nothing any more
+    }
+
     [Fact]
     public async Task FR_HRM_MOB_28_OFF_12_only_a_session_the_revoke_ended_learns_of_the_wipe_and_confirms_it()
     {

@@ -33,6 +33,9 @@ public static class DeviceEndpoints
 {
     private const string Resource = "iam.devices";
 
+    /// <summary>Shutting out a lost phone does not wait for the licence to be renewed (S1.99): it works for a read-only customer, never for a locked one.</summary>
+    private static readonly AllowedWhenReadOnlyNotLockedMetadata Always = new();
+
     public static IEndpointRouteBuilder MapDeviceEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -41,7 +44,7 @@ public static class DeviceEndpoints
         Self(app.MapGet("/api/iam/me/devices", (IDeviceService s, IPermissionChecker p, HttpContext http, CancellationToken ct) =>
             AsSelfAsync(p, http, async (user, _, device) => Results.Ok(await s.ListMineAsync(user, device, ct).ConfigureAwait(false)), ct)), mobile);
         Self(app.MapPost("/api/iam/me/devices/{id:guid}/revoke", (Guid id, DeviceReasonRequest? body, IDeviceService s, IPermissionChecker p, HttpContext http, CancellationToken ct) =>
-            AsSelfAsync(p, http, async (user, _, _) => await s.RevokeMineAsync(user, id, body?.Reason, ct).ConfigureAwait(false) ? Results.NoContent() : NotFound(), ct)), mobile);
+            AsSelfAsync(p, http, async (user, _, _) => await s.RevokeMineAsync(user, id, body?.Reason, ct).ConfigureAwait(false) ? Results.NoContent() : NotFound(), ct)), mobile, Always);
         Self(app.MapPost("/api/iam/step-up", (ReauthRequest body, IAccountService s, IPermissionChecker p, HttpContext http, CancellationToken ct) =>
             AsSelfAsync(p, http, async (user, session, _) => Results.Ok(await s.StepUpAsync(user, session, new Reauthentication(body.CurrentPassword, body.Code), ct).ConfigureAwait(false)), ct)),
             mobile, new AllowedWhenReadOnlyNotLockedMetadata()); // S1.76b (R-1979 (1)): a read-only customer takes a sign-in, so it takes this too
@@ -57,9 +60,9 @@ public static class DeviceEndpoints
         Admin(g.MapPost("/{id:guid}/trust", (Guid id, DeviceReasonRequest? body, IDeviceService s, CancellationToken ct) =>
             RunAsync(async () => Decision(await s.TrustAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile);
         Admin(g.MapPost("/{id:guid}/block", (Guid id, DeviceReasonRequest? body, IDeviceService s, CancellationToken ct) =>
-            RunAsync(async () => Decision(await s.BlockAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile);
+            RunAsync(async () => Decision(await s.BlockAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile, Always);
         Admin(g.MapPost("/{id:guid}/revoke", (Guid id, DeviceReasonRequest? body, IDeviceService s, CancellationToken ct) =>
-            RunAsync(async () => Decision(await s.RevokeAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile);
+            RunAsync(async () => Decision(await s.RevokeAsync(id, body?.Reason, ct).ConfigureAwait(false)))), "record_action", DevicePermissions.Manage, mobile, Always);
         return app;
     }
 
@@ -121,8 +124,8 @@ public static class DeviceEndpoints
     private static void Self(RouteHandlerBuilder endpoint, params object[] metadata) =>
         endpoint.WithTags("iam.me").WithMetadata([new IdentityEndpointMetadata("self", IdentityPermissions.SelfManage, AllowedWhenReadOnly: false), .. metadata]);
 
-    private static void Admin(RouteHandlerBuilder endpoint, string kind, string permission, EntitlementMetadata mobile) =>
-        endpoint.WithMetadata(new AccessEndpointMetadata(kind, Resource, permission), mobile);
+    private static void Admin(RouteHandlerBuilder endpoint, string kind, string permission, params object[] metadata) =>
+        endpoint.WithMetadata([new AccessEndpointMetadata(kind, Resource, permission), .. metadata]);
 }
 
 /// <summary>

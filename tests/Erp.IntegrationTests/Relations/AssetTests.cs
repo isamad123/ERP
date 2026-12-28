@@ -321,6 +321,48 @@ public sealed class AssetTests(TenancyFixture fx) : IAsyncLifetime
         var mine = await _h.GetAsync(user, $"{Base}/consumables/{employment}", Ct);
         Assert.Equal(HttpStatusCode.OK, mine.Status);
         Assert.False(mine.Json[0].GetProperty("due").GetBoolean());
+
+        // S1.99 (R-3046): an entitlement is taken back, whoever asks twice; what was handed out stays; setting it again switches it on.
+        object Ended(string kind) => new { companyId = org.Company, assetTypeId = type, employeeType = kind, ended = true };
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(user, $"{Base}/entitlements", Ended(employeeType), Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PutAsync(hr, $"{Base}/entitlements", Ended("nobody"), Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", Ended(employeeType), Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", Ended(employeeType), Ct)).Status);
+        Assert.Equal("retired", Assert.Single((await _h.GetAsync(hr, $"{Base}/entitlements?companyId={org.Company}", Ct)).Json.EnumerateArray()).GetProperty("status").GetString());
+        Assert.Equal(0, (await _h.GetAsync(user, $"{Base}/consumables/{employment}", Ct)).Json.GetArrayLength());
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.consumable_issues where employment_id = $1", employment)); // other tests of this customer hand things out too
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(hr, $"{Base}/entitlements", new { companyId = org.Company, assetTypeId = type, employeeType, quantity = 1, cycleMonths = 6 }, Ct)).Status);
+        Assert.Equal("active", Assert.Single((await _h.GetAsync(hr, $"{Base}/entitlements?companyId={org.Company}", Ct)).Json.EnumerateArray()).GetProperty("status").GetString());
+    }
+
+    [Trait("Requirement", "FR-HRM-AST-04")]
+    [Fact]
+    public async Task FR_HRM_AST_04_S199_an_entitlement_somebody_else_changed_meanwhile_is_not_overwritten_unseen()
+    {
+        var (org, hr, employment, _, type) = await RigAsync(kind: "consumable", ack: false);
+        var employeeType = await _h.ScalarAsync<string>("select employee_type from hrm.employments where id = $1", Ct, employment);
+        Task<Answer> Set(int quantity, long? rowVersion, bool ended = false) => _h.PutAsync(hr, $"{Base}/entitlements", new { companyId = org.Company, assetTypeId = type, employeeType, quantity, cycleMonths = 12, ended, rowVersion }, Ct);
+        async Task<(int Quantity, long Version, string? Status)> StandsAsync()
+        {
+            var row = Assert.Single((await _h.GetAsync(hr, $"{Base}/entitlements?companyId={org.Company}", Ct)).Json.EnumerateArray());
+            return (row.GetProperty("quantity").GetInt32(), row.GetProperty("rowVersion").GetInt64(), row.GetProperty("status").GetString());
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await Set(2, 0)).Status); // 0: the person saw none, and there was none
+        var second = await Set(9, 0); // somebody else sets the same one, having seen none either
+        Assert.Equal(HttpStatusCode.Conflict, second.Status);
+        Assert.Contains("errors.data.concurrency", second.Body, StringComparison.Ordinal);
+        var (_, read, _) = await StandsAsync();
+        Assert.Equal(HttpStatusCode.OK, (await Set(3, read)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await Set(9, read)).Status); // read before the change
+        Assert.Equal(HttpStatusCode.Conflict, (await Set(1, read, ended: true)).Status);
+        var (quantity, now, status) = await StandsAsync();
+        Assert.Equal((3, "active"), (quantity, status));
+        Assert.Equal(HttpStatusCode.OK, (await Set(1, now, ended: true)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Set(1, now, ended: true)).Status); // taken back already: nothing to overwrite
+        Assert.Equal(HttpStatusCode.OK, (await Set(4, 0)).Status); // one that was taken back is set anew
+        Assert.Equal(HttpStatusCode.OK, (await Set(5, null)).Status); // a caller that does not say what it read is served as before
+        Assert.Equal((5, "active"), (await StandsAsync()) switch { var s => (s.Quantity, s.Status) });
     }
 
     [Trait("Requirement", "FR-HRM-AST-05")]

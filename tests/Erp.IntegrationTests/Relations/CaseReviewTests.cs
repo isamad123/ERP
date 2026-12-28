@@ -48,6 +48,48 @@ public sealed class CaseReviewTests(TenancyFixture fx) : IAsyncLifetime
         var instance = proposed.Json.GetProperty("workflowInstanceId").GetGuid();
         var (task, _) = await r.DecisionTaskAsync(id);
 
+        async Task NothingInTheTablesAsync(Guid reader)
+        {
+            foreach (var path in new[] { "/api/wf/workflow-instances", "/api/wf/workflow-tasks", "/api/wf/workflow-history" })
+            {
+                var after = string.Empty;
+                for (var page = 0; page < 50; page++)
+                {
+                    var answer = await _h.GetAsync(reader, path + "?limit=200" + after, Ct);
+                    if (answer.Status is HttpStatusCode.Forbidden)
+                    {
+                        break;
+                    }
+
+                    Assert.True(answer.Status == HttpStatusCode.OK, path + " " + answer.Body);
+                    Assert.False(answer.Body.Contains(instance.ToString(), StringComparison.Ordinal), path + " answers a confidential request");
+                    if (answer.Json.TryGetProperty("next", out var next) && next.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        after = "&after=" + next.GetString();
+                        continue;
+                    }
+
+                    break;
+                }
+            }
+
+            foreach (var path in new[] { $"/api/wf/workflow-instances/{instance}", $"/api/wf/workflow-tasks/{task}" })
+            {
+                Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(reader, path, Ct)).Status);
+            }
+
+            foreach (var path in new[] { $"/api/aud/changes?entityType=wf.workflow_instances&entityId={instance}", $"/api/aud/changes?entityType=wf.workflow_tasks&entityId={task}" })
+            {
+                var log = await _h.GetAsync(reader, path, Ct);
+                Assert.True(log.Status is HttpStatusCode.Forbidden || !log.Body.Contains("occurredAt", StringComparison.Ordinal), path + " " + log.Body);
+            }
+
+            foreach (var path in new[] { $"/api/aud/history/wf.workflow_instances/{instance}", $"/api/aud/history/wf.workflow_tasks/{task}" })
+            {
+                Assert.True((await _h.GetAsync(reader, path, Ct)).Status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden, path);
+            }
+        }
+
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
         var auditor = await _h.UserAsync(Ct, null, "auditor");
         string[] people = [r.ComplainantUser.ToString(), r.RespondentUser.ToString(), r.Decider.ToString(), r.Investigator.ToString()];
@@ -65,10 +107,28 @@ public sealed class CaseReviewTests(TenancyFixture fx) : IAsyncLifetime
 
             var list = await _h.GetAsync(reader, "/api/wf/instances?documentType=hrm.case_decision", Ct);
             Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+            var row = list.Json.EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == instance); // S1.99: title, state and since when; no name and nothing to cancel
+            Assert.True(row.GetProperty("confidential").GetBoolean());
+            Assert.False(row.GetProperty("canCancel").GetBoolean());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, row.GetProperty("requesterName").ValueKind);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, row.GetProperty("waitingFor").ValueKind);
             foreach (var person in people)
             {
                 Assert.DoesNotContain(person, list.Body, StringComparison.Ordinal);
             }
+        }
+
+        // S1.99: who asked is told to whoever asked, nobody else; the plain lists of the engine's tables, one record and an export hold nothing of a confidential request at all.
+        var mine = await _h.GetAsync(r.Intake, $"/api/wf/instances/{instance}", Ct);
+        Assert.True(mine.Status is HttpStatusCode.OK or HttpStatusCode.Forbidden or HttpStatusCode.NotFound, mine.Body);
+        foreach (var reader in new[] { admin, auditor })
+        {
+            foreach (var path in new[] { $"/api/wf/instances/{instance}", "/api/wf/instances?documentType=hrm.case_decision" })
+            {
+                Assert.DoesNotContain(r.Intake.ToString(), (await _h.GetAsync(reader, path, Ct)).Body, StringComparison.Ordinal);
+            }
+
+            await NothingInTheTablesAsync(reader);
         }
 
         // Nobody outside the route cancels, reassigns or takes over the decision.
@@ -82,6 +142,7 @@ public sealed class CaseReviewTests(TenancyFixture fx) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Decider, $"/api/wf/tasks/{task}/approve", new { comment = "Agreed with the witness findings" }, Ct)).Status);
         Assert.Equal("decided", await _h.ScalarAsync<string>("select status from hrm.cases where id = $1", Ct, id));
+        await NothingInTheTablesAsync(admin); // decided, with the comment of the person who decided
         var done = await _h.GetAsync(admin, $"/api/wf/instances/{instance}", Ct);
         Assert.DoesNotContain("witness findings", done.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(r.Decider.ToString(), done.Body, StringComparison.Ordinal);

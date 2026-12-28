@@ -115,7 +115,7 @@ internal sealed class KnowledgeBaseService(
         return Done(result);
     }
 
-    public async Task<PeopleResult> GetAsync(string code, string? language, CancellationToken cancellationToken)
+    public async Task<PeopleResult> GetAsync(string code, string? language, Guid? companyId, CancellationToken cancellationToken)
     {
         var manager = await ManagerAsync(cancellationToken).ConfigureAwait(false);
         if (!manager && !await ReaderAsync(cancellationToken).ConfigureAwait(false))
@@ -124,14 +124,15 @@ internal sealed class KnowledgeBaseService(
         }
 
         var person = await OwnAsync(cancellationToken).ConfigureAwait(false);
-        var company = person?.CompanyId;
+        var own = person?.CompanyId;
+        var company = companyId ?? own; // a named company is looked into whatever one's own is; only its writers find anything there (R-2928)
         var named = await db.Set<KbArticle>().AsNoTracking().Where(a => a.Code == code && (company == null || a.CompanyId == company)).OrderBy(a => a.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         KbArticle? article = null;
         var writes = false;
         foreach (var a in named)
         {
             writes = manager && await ManagerOfAsync(a.CompanyId, cancellationToken).ConfigureAwait(false);
-            if (writes || (company is not null && a.Status == "published"))
+            if (writes || (a.CompanyId == own && a.Status == "published"))
             {
                 article = a;
                 break;

@@ -10,6 +10,7 @@ import { STATUSES, WAITING, assetsApi, type AssetType, type Holder } from '../..
 import { salaryApi } from '../../api/salary';
 import { companyName, useShell } from '../../shell/context';
 import AssetItem from './assets-item';
+import Entitlements from './assets-entitlements';
 import { AssetFields, emptyAsset, bodyOf } from './assets-form';
 import { ASSETS_KEY, ASSETS_PATH, AssetDialog, AssetProblem, AssetStatus, CONFIDENTIAL, useAssetFormat } from './assets-parts';
 
@@ -17,6 +18,14 @@ const PAGE = 50;
 
 export default function AssetsScreen() {
   return <Routes><Route index element={<Register />} /><Route path=":id" element={<AssetItem />} /></Routes>;
+}
+
+/** The items that are used up are types of the same register, so the tab waits for them. */
+function EntitlementsTab({ company, manage }: { company: string; manage: boolean }) {
+  const types = useTypes(company);
+  if (types.isPending) return <Skeleton lines={3} />;
+  if (types.data === undefined) return <AssetProblem error={types.error} retry={() => { void types.refetch(); }} />;
+  return <Entitlements company={company} manage={manage} types={types.data} />;
 }
 
 /** The types of a company; a page of items needs their names. */
@@ -52,6 +61,7 @@ function Register() {
       <Tabs key={company} label={t('ast.title')} tabs={[
         { id: 'items', title: t('ast.tab.items'), content: <Items company={company} manage={manage} /> },
         { id: 'types', title: t('ast.tab.types'), content: <Types company={company} manage={manage} /> },
+        { id: 'entitlements', title: t('ast.tab.entitlements'), content: <EntitlementsTab company={company} manage={manage} /> }, // S1.99
       ]} />
     </div>
   );

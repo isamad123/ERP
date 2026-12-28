@@ -23,6 +23,7 @@
     {"id": "my-requests", "path": "/me/requests", "labelKey": "nav.myRequests", "icon": "ClipboardList", "group": "my", "permission": "hrm.service_requests.read", "feature": "hrm.core"},
     {"id": "my-delegation", "path": "/me/delegation", "labelKey": "nav.myDelegation", "icon": "UserCog", "group": "my", "permission": "iam.delegations.create", "feature": "hrm.core"},
     {"id": "my-data", "path": "/me/data", "labelKey": "nav.myData", "icon": "Download", "group": "my", "permission": "hrm.privacy_requests.request_own", "feature": "hrm.core"},
+    {"id": "my-phones", "path": "/me/phones", "labelKey": "nav.myPhones", "icon": "MonitorSmartphone", "group": "my", "permission": "iam.self.manage", "feature": "mobile.apps"},
     {"id": "privacy", "path": "/people/privacy/*", "labelKey": "nav.privacy", "icon": "ShieldCheck", "group": "people", "permission": "hrm.privacy_requests.read", "orPermissions": ["hrm.privacy_requests.manage"], "feature": "hrm.core"},
     {"id": "my-team", "path": "/people/team", "labelKey": "nav.myTeam", "icon": "UsersRound", "group": "people", "permission": "hrm.team.read", "feature": "hrm.core"},
     {"id": "hr-workspace", "path": "/people/workspace", "labelKey": "nav.hrWorkspace", "icon": "LayoutGrid", "group": "people", "permission": "hrm.workspace.hr", "feature": "hrm.core"},

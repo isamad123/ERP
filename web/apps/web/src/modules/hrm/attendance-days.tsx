@@ -6,6 +6,7 @@ import { Button, EmptyState, ScrollRegion, Skeleton, StatusChip } from '@erp/ui'
 import { formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { attendanceDaysApi, type DayRow } from '../../api/attendance-days';
 import { useShell } from '../../shell/context';
+import { WorkOutAgain } from './attendance-days-again';
 import { Frame, KEY, Loaded, Why, useDay, useMonth, usePerson, useRefusal, useToday } from './attendance-own';
 
 const TONE: Record<string, 'approved' | 'rejected' | 'pending' | 'inactive'> = {
@@ -28,6 +29,7 @@ export default function AttendanceDaysScreen() {
   return (
     <Frame title={t('atd.days.title')} intro={t('atd.days.intro')} allowed={allowed}>
       <div>{person.picker}{month.picker}</div>
+      {person.employmentId && <WorkOutAgain key={`${person.employmentId}-${month.month}`} employmentId={person.employmentId} companyId={person.companyId} from={month.from} to={to} />}
       {!person.employmentId ? (person.ready ? <EmptyState title={t('atd.person.none')} /> : <Skeleton lines={6} />) : (
         <Loaded query={query}>{(data) => <Table employmentId={data.employmentId} from={month.from} to={to} rows={data.days} />}</Loaded>
       )}

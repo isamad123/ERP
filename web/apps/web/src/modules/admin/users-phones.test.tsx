@@ -8,6 +8,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nRoot } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
 import type { DeviceLine } from '../../api/phones';
+import { ShellValueProvider } from '../../shell/context';
+import { shell } from './access-test-support';
 import { UserPhones } from './users-phones';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -28,13 +30,14 @@ function serve(items: DeviceLine[], posted: { url: string; body: unknown }[], de
   }));
 }
 
-function show(canManage = true, language: 'en' | 'ur' = 'en') {
+function show(canManage = true, language: 'en' | 'ur' = 'en', state: 'active' | 'read_only' | 'locked' = 'active') {
+  const value = shell([], state === 'active');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <I18nRoot locale={language}>
       <QueryClientProvider client={client}>
         <ToastProvider>
-          <UserPhones userId="u1" userName="Ali Raza" canManage={canManage} />
+          <ShellValueProvider value={{ ...value, capabilities: { ...value.capabilities, state } }}><UserPhones userId="u1" userName="Ali Raza" canManage={canManage} /></ShellValueProvider>
         </ToastProvider>
       </QueryClientProvider>
     </I18nRoot>,
@@ -65,10 +68,19 @@ describe('S1.61a FR-HRM-MOB-28 the Phones tab', () => {
     show();
     await userEvent.click(within(await screen.findByTestId('phone-a')).getByRole('button', { name: 'Revoke' }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText(/erases its data at its next connection/)).toBeTruthy();
+    expect(within(dialog).getByText(/erases its data when it is opened and next reaches the server/)).toBeTruthy();
     await userEvent.type(within(dialog).getByRole('textbox'), 'stolen');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke and erase' }));
     await waitFor(() => expect(posted).toEqual([{ url: '/api/iam/devices/a/revoke', body: { reason: 'stolen' } }]));
+  });
+
+  it('S1.99: with a read-only licence a phone can be blocked and revoked but not trusted; with a locked one nothing is offered', async () => {
+    serve([phone('a', { trustState: 'pending' })], []);
+    show(true, 'en', 'read_only');
+    expect(within(await screen.findByTestId('phone-a')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Block', 'Revoke']);
+    cleanup();
+    show(true, 'en', 'locked');
+    expect(within(await screen.findByTestId('phone-a')).queryAllByRole('button')).toHaveLength(0);
   });
 
   it('a trust that waits for a second administrator says so', async () => {

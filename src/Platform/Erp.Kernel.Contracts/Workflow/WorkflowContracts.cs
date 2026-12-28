@@ -90,6 +90,8 @@ public static class WorkflowOutcomes
 /// The end (or return) of a request: who decided, for whom, when and why. <see cref="Approvals"/> (slice S1.38a, CR-111 S1.38a detail) lists, for an
 /// approved request, every step approval of its current round (since it was started or last resubmitted), in order, so a module that needs two
 /// different people (maker-checker with dual approval, FR-HRM-PAY-13) can refuse a final decision when one person approved twice. Empty otherwise.
+/// <see cref="WasReturned"/> (S1.99, R-3123; additive): the request had been sent back to its sender when it was cancelled. Nothing waits for a decision then, so a handler never refuses it: it ends the
+/// draft the request belongs to, or does nothing when the return had already ended the document.
 /// </summary>
 public sealed record WorkflowOutcome(
     Guid InstanceId,
@@ -101,7 +103,8 @@ public sealed record WorkflowOutcome(
     Guid? ActingFor,
     string? Comment,
     DateTimeOffset DecidedAt,
-    IReadOnlyList<WorkflowApproval>? Approvals = null);
+    IReadOnlyList<WorkflowApproval>? Approvals = null,
+    bool WasReturned = false);
 
 /// <summary>One approved step of a request: the step, the person who decided and, for a delegate, the person they acted for (slice S1.38a).</summary>
 public sealed record WorkflowApproval(string StepKey, Guid ApprovedBy, Guid? ActingFor, DateTimeOffset ApprovedAt);
@@ -202,6 +205,8 @@ public interface IWorkflowAmountAccess
 /// approver); and its route may use only <c>document_user</c> approvers with no fallback or escalation.
 /// <see cref="TellSubjects"/> (review S1.71c H2, R-1751; additive, on unless the manifest says <c>"tell_subjects": false</c>): whether the people a request is about, when they did not make it
 /// themselves, are told its outcome and may find it in the administrators' monitor. The requester always is.
+/// <see cref="OwnCancelNotice"/> (S1.99, R-3122; additive, manifest <c>"own_cancel_notice"</c>): when an administrator cancels a request of this type something is left to do, so the module's own notice
+/// tells the sender instead of the general one.
 /// </summary>
 public sealed record WorkflowDocumentType(
     string Code,
@@ -219,7 +224,8 @@ public sealed record WorkflowDocumentType(
     JsonElement DefaultRoute,
     string? SubjectEmploymentField = null,
     bool Confidential = false,
-    bool TellSubjects = true);
+    bool TellSubjects = true,
+    bool OwnCancelNotice = false);
 
 /// <summary>A module's document types, registered by the host (like numbering's <c>IDocumentTypeSource</c>).</summary>
 public interface IWorkflowDocumentTypeSource

@@ -5,6 +5,7 @@ using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 using Npgsql;
+using Erp.IntegrationTests.Workflow;
 
 namespace Erp.IntegrationTests.Positions;
 
@@ -480,6 +481,23 @@ public sealed class PositionServiceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     // ------------------------------------------------------------------ exceptions
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_strength_exception_that_was_sent_back_is_ended_by_a_cancel()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var checker = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync("position");
+        await SetNoApprovalAsync(company);
+        var position = await PositionAsync(hr, company, place.OrgUnit, "SENTBACK", 1m);
+        await HiredAsync(hr, company, place, position);
+        var other = await HiredAsync(hr, company, place);
+        var asked = await _h.PostAsync(hr, "/api/hrm/strength-exceptions", new { employmentId = other, orgUnitId = place.OrgUnit, positionId = position, effectiveDate = Iso(Today), reason = "Temporary cover" }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, checker, asked.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", await _h.ScalarAsync<string>("select status from hrm.strength_exceptions where id = $1", Ct, asked.Json.GetProperty("id").GetGuid()));
+    }
 
     [Fact]
     public async Task FR_XM_32_a_strength_exception_is_decided_by_another_person_and_a_rejected_one_lets_nothing_through()
