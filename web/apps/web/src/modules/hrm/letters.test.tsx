@@ -10,14 +10,14 @@ import LettersScreen from './letters';
 import MyLettersScreen from './my-letters';
 
 const TYPES = [
-  { code: 'confirmation', label: { en: 'Confirmation letter', ur: 'تصدیق کا خط' }, needsApproval: true, selfService: false, fields: [], eventKinds: [], containsSalary: false, salary: 'none', needsText: false, isActive: true, isSystem: true, itemId: 'i1', rowVersion: 2 },
+  { code: 'confirmation', label: { en: 'Confirmation letter', ur: 'تصدیق کا خط' }, needsApproval: true, selfService: false, fields: ['employee.full_name', 'settlement.last_working_day'], eventKinds: [], containsSalary: false, salary: 'none', needsText: false, ownSalaryFields: false, isActive: true, isSystem: true, itemId: 'i1', rowVersion: 2 },
   { code: 'experience', label: { en: 'Experience letter', ur: 'تجربے کا خط' }, needsApproval: false, selfService: true, fields: [], eventKinds: [], containsSalary: false, salary: 'none', needsText: false, isActive: true, isSystem: true, itemId: 'i2', rowVersion: 1 },
 ];
 const G9 = [
   { ...TYPES[0]!, code: 'warning', label: { en: 'Warning letter' }, needsText: true, itemId: 'i3' },
   { ...TYPES[0]!, code: 'offer', label: { en: 'Offer letter' }, salary: 'optional', containsSalary: true, itemId: 'i4', rowVersion: 6 },
   { ...TYPES[1]!, code: 'salary_certificate', label: { en: 'Salary certificate' }, salary: 'required', containsSalary: true, selfService: false, itemId: 'i5' },
-  { ...TYPES[1]!, code: 'full_final_letter', label: { en: 'Full and final letter' }, salary: 'required', containsSalary: true, fields: ['settlement.net_amount'], itemId: 'i6' },
+  { ...TYPES[1]!, code: 'full_final_letter', label: { en: 'Full and final letter' }, salary: 'required', containsSalary: true, ownSalaryFields: true, itemId: 'i6' },
 ];
 const letter = (o: Record<string, unknown> = {}) => ({
   id: 'l1', employmentId: 'e1', employeeNo: 'E-1', employeeName: 'Ali Khan', letterType: 'confirmation', typeLabel: TYPES[0]!.label, letterNo: null, status: 'draft', language: 'en', containsSalary: false, needsApproval: true,

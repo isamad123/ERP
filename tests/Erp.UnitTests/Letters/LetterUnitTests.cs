@@ -186,6 +186,7 @@ public sealed class LetterUnitTests
 
     private static readonly string[] MaySayPay = ["offer", "appointment", "increment"];
     private static readonly string[] NeedWords = ["show_cause", "warning"];
+    private static readonly string[] OwnAmounts = ["full_final_letter", "settlement_statement"];
 
     [Fact]
     public void FR_HRM_DOC_04_G9_the_shipped_types_state_the_salary_where_the_gap_list_asks_for_it_and_a_warning_needs_words()
@@ -195,6 +196,8 @@ public sealed class LetterUnitTests
         Assert.Equal(LetterSalaryRules.Required, items["salary_certificate"].Salary);
         Assert.All(MaySayPay, c => Assert.Equal(LetterSalaryRules.Optional, items[c].Salary));
         Assert.All(items.Values.Where(i => i.Code != "salary_certificate" && !i.Code.Contains("settlement", StringComparison.Ordinal) && i.Code != "full_final_letter" && !MaySayPay.Contains(i.Code)), i => Assert.Equal(LetterSalaryRules.None, i.Salary));
+        // Only these leave nothing to choose on the page: every other kind lists settlement fields too, but no amount of them (found by the browser test).
+        Assert.Equal(OwnAmounts, items.Values.Where(i => i.OwnSalaryFields).Select(i => i.Code).Order(StringComparer.Ordinal));
         Assert.Equal(NeedWords, items.Values.Where(i => i.NeedsText).Select(i => i.Code).Order(StringComparer.Ordinal));
         var templates = TemplateSeedSetup.Parse(File.ReadAllText(Path.Combine(Root(), "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access", TemplateSeedSetup.FileName)));
         foreach (var t in templates.Where(t => t.EntityType == LetterEvents.OwnerType))

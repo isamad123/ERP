@@ -20,6 +20,8 @@ export interface LetterDetail { letter: LetterEntry; data: { letter?: { text?: s
 export interface LetterTypeRow {
   code: string; label: Record<string, string>; needsApproval: boolean; selfService: boolean; fields: string[]; eventKinds: string[]; containsSalary: boolean; isActive: boolean; isSystem: boolean; itemId: string; rowVersion: number;
   salary: LetterSalary; needsText: boolean;
+  /** The type states amounts by fields of its own (the final settlement): there is nothing to choose. */
+  ownSalaryFields: boolean;
 }
 export interface LetterTypeWrite { code?: string; label?: Record<string, string>; needsApproval?: boolean; selfService?: boolean; fields?: string[]; eventKinds?: string[]; isActive?: boolean; rowVersion?: number; salary?: LetterSalary; needsText?: boolean }
 

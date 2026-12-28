@@ -174,7 +174,8 @@ public sealed record LetterTypeView(
     Guid ItemId,
     long RowVersion,
     string Salary = LetterSalaryRules.None,
-    bool NeedsText = false);
+    bool NeedsText = false,
+    bool OwnSalaryFields = false);
 
 /// <summary>Adds a letter type (no code in the route) or changes one.</summary>
 public sealed record LetterTypeWrite(string? Code, IReadOnlyDictionary<string, string>? Label, bool? NeedsApproval, bool? SelfService, IReadOnlyList<string>? Fields, IReadOnlyList<string>? EventKinds, bool? IsActive, long? RowVersion, string? Salary = null, bool? NeedsText = null);

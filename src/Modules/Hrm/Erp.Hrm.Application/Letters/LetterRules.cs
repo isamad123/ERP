@@ -64,11 +64,12 @@ public static class LetterRules
         var fields = declared.Count > 0 ? declared : [.. catalogue.Where(f => f.FieldClass != TemplateFieldClasses.Salary).Select(f => f.Path)];
         var asked = attributes.ValueKind == JsonValueKind.Object && attributes.TryGetProperty(LetterTypeAttributes.Salary, out var rule) && rule.ValueKind == JsonValueKind.String ? rule.GetString() : null;
         // A type that declares a salary field of its own (the final settlement) always states it, unless it says "optional" itself.
-        var salary = ContainsSalary(fields, catalogue)
+        var own = ContainsSalary(fields, catalogue);
+        var salary = own
             ? asked == LetterSalaryRules.Optional ? LetterSalaryRules.Optional : LetterSalaryRules.Required
             : asked is LetterSalaryRules.Optional or LetterSalaryRules.Required ? asked : LetterSalaryRules.None;
         return new LetterTypeView(code, label, needsApproval, selfService, fields, Strings(LetterTypeAttributes.EventKinds), salary != LetterSalaryRules.None, isActive, Flag("system"), itemId, rowVersion,
-            salary, Flag(LetterTypeAttributes.NeedsText));
+            salary, Flag(LetterTypeAttributes.NeedsText), own);
     }
 
     /// <summary>

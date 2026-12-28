@@ -171,8 +171,6 @@ function CancelDialog({ entry, onClose }: { entry: LetterEntry; onClose: () => v
 }
 
 const SALARY = ['none', 'optional', 'required'] as const;
-/** The letters of the final settlement state its amounts by themselves: there is nothing to choose. */
-const statesOwnPay = (row: LetterTypeRow) => row.fields.some((f) => f.startsWith('settlement.'));
 
 function Types() {
   const { t } = useText();
@@ -206,7 +204,7 @@ function Types() {
                   onChange={(v) => { void save(row, { needsApproval: v, selfService: row.selfService && !v }); }} /></td>
                 <td><CheckboxField label={t('letters.type.selfService.for', { type: typeName(row, lang) })} isSelected={row.selfService} isDisabled={!writable || change.busy || row.needsApproval}
                   onChange={(v) => { void save(row, { selfService: v }); }} /></td>
-                <td>{statesOwnPay(row) ? t('letters.type.salary.required') : (
+                <td>{row.ownSalaryFields ? t('letters.type.salary.required') : (
                   <SelectField label={t('letters.type.salary.for', { type: typeName(row, lang) })} options={SALARY.map((x) => ({ id: x, label: t(`letters.type.salary.${x}`) }))} value={row.salary} isDisabled={!writable || change.busy}
                     onChange={(v) => { if (v !== row.salary) void save(row, { salary: v as LetterSalary }); }} />)}</td>
               </tr>))}</tbody>
