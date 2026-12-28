@@ -257,14 +257,16 @@ jobs:
           OLD_VERSION: ${{ inputs.upgrade_from_version }}
           PROFILE: ${{ matrix.profile }}
         run: |
-          build/release/test/upgrade/upgrade-test.sh --old "older/erp-$OLD_VERSION-onprem.tar.gz" --new "newer/erp-$VERSION-onprem.tar.gz" --profile "$PROFILE" --packs packs \
-            --entitlement-key release-test/ent-private.pem --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir "$RUNNER_TEMP/upgrade"
+          # As root, as the runbook says, so the rights of the service user are tested too (R-3328); in a folder that user can reach.
+          sudo env "PATH=$PATH" "DOTNET_ROOT=${DOTNET_ROOT:-/usr/share/dotnet}" build/release/test/upgrade/upgrade-test.sh --old "older/erp-$OLD_VERSION-onprem.tar.gz" --new "newer/erp-$VERSION-onprem.tar.gz" --profile "$PROFILE" --packs packs \
+            --entitlement-key release-test/ent-private.pem --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir /opt/upgrade
+      - name: The reports for everybody
+        if: always()
+        run: mkdir -p "$RUNNER_TEMP/upgrade" && for f in report state/logs; do sudo cp -r --parents "/opt/upgrade/$f" "$RUNNER_TEMP/upgrade/" || true; done; sudo chown -R "$USER" "$RUNNER_TEMP/upgrade"
       - name: Reports and host logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: upgrade-report-${{ matrix.profile }}
-          path: |
-            ${{ runner.temp }}/upgrade/report
-            ${{ runner.temp }}/upgrade/state/logs
+          path: ${{ runner.temp }}/upgrade/opt/upgrade
           retention-days: 14

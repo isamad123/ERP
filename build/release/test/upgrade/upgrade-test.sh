@@ -270,6 +270,14 @@ else
   grep -E "REVIEW|WARNING" "$OUT/06-install-new.log" || true
 fi
 
+if [ "$(id -u)" = 0 ]; then
+  log "   the settings files and units belong to root, also in an installation that was made before that rule (R-3328)"
+  for f in api.env worker.env migrator.env erp-api.service erp-worker.service; do
+    [ "$(stat -c %U "$NEW_SETTINGS/$f")" = root ] || die "$f does not belong to root"
+    ! runuser -u "$SERVICE" -- mv "$NEW_SETTINGS/$f" "$NEW_SETTINGS/$f.moved" 2>/dev/null && ! runuser -u "$SERVICE" -- sh -c 'echo x >> "$1"' sh "$NEW_SETTINGS/$f" 2>/dev/null || die "the service user can change $f"
+  done
+  runuser -u "$SERVICE" -- sh -c 'echo x > "$1/files/own" && rm "$1/files/own" && echo x > "$1/secrets/own" && rm "$1/secrets/own"' sh "$STATE" || die "the service user cannot write into its own folders"
+fi
 log "7. nothing the customer had is different"
 snapshot compare --psql "$DB" --before "$OUT/before.json" --report "$OUT/07-compare.txt" || die "the upgraded database differs"
 [ "$PROFILE" != saas ] || stop_hosts

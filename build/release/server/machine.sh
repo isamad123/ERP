@@ -24,6 +24,8 @@ apt-get install -y -q postgresql-common > /dev/null
 sed -i -E '/^create_main_cluster/d' /etc/postgresql-common/createcluster.conf; echo "create_main_cluster = false" >> /etc/postgresql-common/createcluster.conf
 packages="aspnetcore-runtime-10.0 postgresql-16 qpdf nginx certbot restic nftables openssl curl python3 ca-certificates unattended-upgrades"
 [ "$CLAM" = no ] || packages="$packages clamav-daemon clamav-freshclam"
+# Ubuntu's example page would open port 80 at once, and on a machine without IPv6 the package's installation stops because of it. (The option below keeps this file.)
+[ -e /etc/nginx/sites-available/default ] || { mkdir -p /etc/nginx/sites-available; echo "# nothing here: deploy/server/proxy.sh writes the addresses" > /etc/nginx/sites-available/default; }
 # shellcheck disable=SC2086
 apt-get install -y -q -o Dpkg::Options::=--force-confold $packages > /dev/null
 # The browser that prints letters and payslips. Ubuntu's own "chromium" is a snap: it needs a home folder and a session, which a service user does not have. Google publishes a normal package with

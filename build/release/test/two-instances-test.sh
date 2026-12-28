@@ -18,8 +18,8 @@ ok() { echo "  ok    $*"; passed=$((passed + 1)); }
 die() { echo "  FAIL  $*" >&2; exit 3; }
 is() { [ "$2" = "$3" ] && ok "$1" || die "$1 (expected '$2', got '$3')"; }
 refused() { local what="$1" word="$2"; shift 2; if "$@" > "$WORK/refused" 2>&1; then die "$what: it was not refused"; fi; grep -q -- "$word" "$WORK/refused" || { cat "$WORK/refused" >&2; die "$what: refused for another reason"; }; ok "$what"; }
-SINK=""; PROBE=""
-trap '[ -z "$SINK" ] || kill "$SINK" 2>/dev/null; [ -z "$PROBE" ] || kill "$PROBE" 2>/dev/null; true' EXIT
+SINK="" PROBE="" ACME=""
+trap '[ -z "$SINK" ] || kill "$SINK" 2>/dev/null; [ -z "$PROBE" ] || kill "$PROBE" 2>/dev/null; [ -z "$ACME" ] || kill "$ACME" 2>/dev/null; true' EXIT
 declare -A PG=([prod]=5432 [test]=5433) API=([prod]=5080 [test]=5180) REL
 port_of() { echo "${API[$1]}"; }
 env_of() { (. "/etc/erp/$1/erp.env"; printf '%s' "${!2:-}"); }
@@ -46,6 +46,11 @@ refused "a second database server on the same port" "port of another PostgreSQL 
 "$NEW/deploy/server/instance.sh" --instance test --size test --pg-port 5433 --api-port 5180 --volume-gb "$VOLUME"
 systemctl show -p Slice --value postgresql@16-test | grep -qx erp_test.slice && ok "the database server of test runs in its own share of the machine" || die "slice of the test database"
 
+is "a database server's log and temporary files stand on its own disk" "/srv/erp-test/log/postgresql.log" "$(psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtXc "select pg_current_logfile()" | sed 's|^$|/srv/erp-test/log/postgresql.log|')"
+[ -s /srv/erp-test/log/postgresql.log ] || die "the database server of test does not write its log on its own disk"
+refused "a port nobody may be kept from is not taken" "between 1024 and 32767" "$NEW/deploy/server/instance.sh" --instance third --size test --pg-port 40000 --api-port 5280
+grep -q ' /srv/erp-test ext4 .*nofail' /etc/fstab && ok "the machine starts also without the disk of test" || die "fstab"
+
 log "4. the settings a person fills in"
 SMTP=2525; mkdir -p "$WORK/mails"; python3 "$HERE/smtp_sink.py" --port $SMTP --out "$WORK/mails" & SINK=$!
 for i in prod test; do
@@ -70,6 +75,7 @@ customer() { # installation: admin, provisioning person, customer "acme"
     --admin-email "hr@$i.two.test" --admin-name "HR $i" --entitlement "$WORK/ent-$i.json" --as "prov@$i.two.test" --otp "$(python3 "$HERE/platform_admin.py" code --state "$WORK/prov-$i.json")" > "$WORK/provision-$i.log" 2>&1 \
     || { grep -v token= "$WORK/provision-$i.log" >&2; die "customer of $i"; }
 }
+healthy() { curl -fs -m 5 -o /dev/null "http://127.0.0.1:${API[prod]}/health"; }
 smoke() { # the API learns a new host name within 30 s
   for _ in $(seq 1 45); do [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $1.two.test" "http://127.0.0.1:$(port_of "$1")/api/kernel/branding")" = 200 ] && break; sleep 1; done
   "$NEW/deploy/smoke.sh" --url "http://127.0.0.1:$(port_of "$1")" --console "console-$1.two.test" --customer "$1.two.test" > "$WORK/smoke" || { cat "$WORK/smoke" >&2; die "smoke test of $1"; }
@@ -88,6 +94,8 @@ wrong "a folder inside the state folder of prod" "the folder" "s|^ERP_FILES_ROOT
 wrong "the port of prod" "the port 5080" "s|^ERP_API_URLS=.*|ERP_API_URLS=http://127.0.0.1:5080|"
 wrong "the console address of prod" "the console address" "s|^ERP_CONSOLE_HOST=.*|ERP_CONSOLE_HOST=console-prod.two.test|"
 wrong "the entitlement key of prod" "the entitlement key" "s|^ERP_ENTITLEMENT_PUBLIC_KEY=.*|ERP_ENTITLEMENT_PUBLIC_KEY=/etc/erp/prod/ent-public.pem|"
+wrong "a file store outside its own folder" "is not below /srv/erp-test" "s|^ERP_FILES_ROOT=.*|ERP_FILES_ROOT=/srv/elsewhere|"
+wrong "no name at all" "names none: ERP_INSTANCE is missing" "/^ERP_INSTANCE=/d"
 wrong "the name of prod" "the service user is erp-prod" "s|^ERP_INSTANCE=.*|ERP_INSTANCE=prod\nERP_SERVICE_USER=erp-test|"
 for key in ERP_SECRETS_KEY ERP_BACKUP_KEY; do wrong "the key $key of prod" "the key $key" "/^$key=/d; \$a $key=$(env_of prod $key)"; done
 chmod o+w /opt/erp/test; wrong "programs that others can change" "can be changed by somebody else" ""; chmod o-w /opt/erp/test
@@ -126,12 +134,48 @@ done
 for f in api.env migrator.env; do ! runuser -u erp-test -- cat /etc/erp/test/settings/$f > /dev/null 2>&1 || die "the service user can read $f"; done; ok "the service user cannot read its settings files, the control-plane owner's login least of all"
 is "the service user can change nothing in /etc or among the programs" "" "$(runuser -u erp-test -- find /etc /opt /usr/lib/systemd -writable ! -type l 2>/dev/null | head -3 || true)"
 is "no settings file stands in a folder of the service user" "" "$(find /srv/erp-test/state -name '*.env' | head -3)"
+is "cron takes work from root only" "refused refused" "$(for u in erp-test erp-test-db; do echo '* * * * * true' | runuser -u $u -- crontab - 2>/dev/null && echo taken || echo refused; done | paste -sd' ')"
+# While a server of prod restarts, its port is free for a moment. Nobody else can sit down on it (limits of the share), and if somebody could, nobody would hear their answer (rules).
+sit='import socket, sys, threading
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try: s.bind(("127.0.0.1", int(sys.argv[1])))
+except PermissionError: sys.exit("not allowed")
+s.listen(); print("sits", flush=True); s.settimeout(int(sys.argv[2]))
+try: c = s.accept()[0]; c.sendall(b"false answer"); c.close()
+except OSError: pass'
+heard() { timeout 4 python3 -c 'import socket, sys
+s = socket.create_connection(("127.0.0.1", int(sys.argv[1])), 3); s.settimeout(3); print(s.recv(40).decode())' "$1" 2>/dev/null || true; }
+sat() { # port, owner's service: "nobody" when a program of test cannot sit there
+  local said; said="$(systemd-run -q --wait --pipe --collect --slice=erp_test.slice -p User="$2" python3 -c "$sit" "$1" 1 2>&1 | head -1 || true)"; echo "$said"
+}
+if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
+  systemctl stop erp-api-prod
+  for user in erp-test erp-test-db; do is "$user cannot sit down on the free API port of prod" "not allowed" "$(sat 5080 $user)"; done
+  systemctl start erp-api-prod
+  is "a program of test may use its own port" sits "$(systemctl stop erp-api-test; sat 5180 erp-test)"; systemctl start erp-api-test
+  for _ in $(seq 1 60); do healthy && curl -fs -m 5 -o /dev/null http://127.0.0.1:5180/health && break; sleep 1; done
+else echo "  note  this machine has the old control groups: who may listen is not limited here, only whose answers are heard"; fi
+systemctl stop erp-api-prod # started by hand, outside every share, as if the limits did not exist
+for user in erp-test nobody root; do
+  runuser -u $user -- python3 -c "$sit" 5080 6 > "$WORK/sits" & sleep 1
+  is "$user sits on the API port of prod, and nobody hears it" "sits/" "$(cat "$WORK/sits")/$(heard 5080)"; wait $!
+done
+runuser -u erp-prod -- python3 -c "$sit" 5080 6 > "$WORK/sits" & sleep 1; is "(the same program is heard when it is prod's)" "false answer" "$(heard 5080)"; wait $!
+systemctl start erp-api-prod; for _ in $(seq 1 120); do healthy && break; sleep 1; done; healthy || die "prod does not answer again"
+systemctl stop postgresql@16-prod; runuser -u erp-test-db -- python3 -c "$sit" 5432 6 > "$WORK/sits" & sleep 2
+is "erp-test-db sits on the database port of prod, and nobody hears it" "" "$(heard 5432)"; wait $! || true
+systemctl start postgresql@16-prod erp-api-prod erp-worker-prod; for _ in $(seq 1 120); do healthy && break; sleep 1; done; smoke prod
+is "a system service cannot open the pages of the proxy from this machine, a person's tunnel can" "closed closed" "$(for u in erp-test clamav; do id $u > /dev/null 2>&1 || { echo closed; continue; }; python3 -c "$sit" 80 4 > /dev/null & sleep 1; runuser -u $u -- timeout 3 bash -c 'exec 3<> /dev/tcp/127.0.0.1/80' 2>/dev/null && echo open || echo closed; wait $! || true; done | paste -sd' ')"
 # Links planted by a service user that was taken over: an operator program run by root must not follow them out of the installation.
 goal="$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"; dir=/srv/erp-test/state/secrets
 runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets/secret-store.json $dir/secret-store.json.tmp
 ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password > "$WORK/planted" 2>&1 && die "the operator program followed a planted link" || true
 is "a planted link does not lead root into the secret store of prod" "$goal" "$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"
 rm $dir/secret-store.json.tmp; ERP_MAIL_PASSWORD=stored "$NEW/deploy/server/migrator.sh" test mail relay-password > /dev/null; is "the operator program works, and the secret store stays the service user's" erp-test "$(stat -c %U $dir/secret-store.json)"
+programs="$(cd /opt && find . -type f -newer "$WORK/planted" | head -3)"; is "no program file was changed" "" "$programs"
+# The file an operator command writes comes to the folder it is called from, and over no other file.
+(cd "$WORK"; "$NEW/deploy/server/migrator.sh" test entitlement draft --edition business --tenant acme --out draft.json > /dev/null); [ -s "$WORK/draft.json" ] && ok "a file of an operator command comes where it was asked for" || die "no draft.json"
+refused "an operator command writes over no file" "exists already" "$NEW/deploy/server/migrator.sh" test entitlement draft --edition business --tenant acme --out "$WORK/draft.json"
 pid="$(systemctl show -p MainPID --value erp-api-test)"
 for name in ERP_PG_ADMIN_PASSWORD ERP_CP_OWNER_PASSWORD ERP_SMTP_PASSWORD; do [ "$(tr '\0' '\n' < "/proc/$pid/environ" | grep -c "^$name=")" = 0 ] || die "the running API of test holds $name"; done
 ok "the running API holds no password of an administrator"
@@ -139,15 +183,14 @@ ok "the running API holds no password of an administrator"
 log "7. the browser prints inside the limits of the service, with its own sandbox"
 if command -v google-chrome-stable > /dev/null; then
   echo '<p>print test</p>' > /srv/erp-test/state/print.html; chown erp-test /srv/erp-test/state/print.html
-  props=(); while IFS= read -r p; do props+=(-p "$p"); done < <(sed -n '/^\[Service\]/,$p' /etc/systemd/system/erp-api-test.service.d/10-instance.conf | grep -E '^(Protect|Private|Restrict|UMask|Limit|ReadWritePaths)')
-  if systemd-run -q --wait --pipe --collect --slice=erp_test.slice -p User=erp-test -p NoNewPrivileges=true -p PrivateTmp=true "${props[@]}" \
+  props=(); while IFS= read -r p; do props+=(-p "$p"); done < <(sed -n '/^\[Service\]/,$p' /etc/systemd/system/erp-api-test.service.d/10-instance.conf | grep -E '^(Protect|Private|Restrict|UMask|Limit|ReadWritePaths|BindPaths)')
+  if systemd-run -q --wait --pipe --collect --slice=erp_test.slice -p User=erp-test -p NoNewPrivileges=true "${props[@]}" \
     google-chrome-stable --headless --disable-gpu --disable-dev-shm-usage --user-data-dir=/tmp/print --print-to-pdf=/srv/erp-test/state/print.pdf file:///srv/erp-test/state/print.html > "$WORK/print" 2>&1 \
     && head -c 5 /srv/erp-test/state/print.pdf | grep -q '%PDF-'; then ok "a PDF was printed"; else tail -5 "$WORK/print" >&2; die "no PDF: the browser does not work in the service"; fi
   rm -f /srv/erp-test/state/print.*
 else die "Google Chrome is missing"; fi
 
 log "8. test cannot use up the machine"
-healthy() { curl -fsS -m 5 -o /dev/null "http://127.0.0.1:${API[prod]}/health"; }
 before="$(systemctl show -p MainPID --value erp-api-prod erp-worker-prod | tr '\n' ' ')"
 if timeout 300 systemd-run -q --wait --pipe --collect --slice=erp_test.slice -p User=erp-test -p MemorySwapMax=0 python3 -c 'b = [bytearray(64 * 1024 * 1024) for _ in range(80)]; print("5 GB")' > "$WORK/hog" 2>&1; then die "a program of test got 5 GB"; else [ $? != 124 ] || die "a program of test that wants 5 GB is neither served nor stopped"; ok "a program of test that wants 5 GB is stopped"; fi
 healthy && ok "prod answers" || die "prod does not answer"
@@ -163,29 +206,70 @@ if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
   grep -q 'wbps=52428800\|wbps=50000000' /sys/fs/cgroup/erp_test.slice/io.max && ok "the disk speed of test is limited: $(cat /sys/fs/cgroup/erp_test.slice/io.max)" || echo "  note  no limit of the disk speed on this machine"
 fi
 
-log "9. the proxy"
-for i in prod test; do for kind in app console; do
-  name="$i.two.test"; [ $kind = app ] || name="console-$i.two.test"
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=$name" -addext "subjectAltName=DNS:$name" -keyout "$WORK/$i-$kind.key" -out "$WORK/$i-$kind.crt" 2>/dev/null
-done; done
-"$NEW/deploy/server/proxy.sh" --instance prod --customers prod.two.test --console-allow none > "$WORK/proxy"; grep -q "certbot certonly .*--cert-name erp-prod-console -d console-prod.two.test" "$WORK/proxy" && ok "without a certificate it says how to get one" || die "proxy without a certificate"
-"$NEW/deploy/server/proxy.sh" --instance prod --customers prod.two.test,second.two.test --console-allow none --app-cert "$WORK/prod-app.crt" --app-key "$WORK/prod-app.key" > "$WORK/proxy"
-grep -q "no certificate yet for second.two.test" "$WORK/proxy" && ok "a further customer's name asks for a wider certificate" || die "a name without a certificate went unnoticed"
-is "plain http is sent on to https" 301 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: prod.two.test' http://127.0.0.1/)"
+log "9. the addresses and their certificates"
+proxy() { "$NEW/deploy/server/proxy.sh" "$@" > "$WORK/proxy" 2>&1; }
+says() { grep -q -- "$2" "$WORK/proxy" && ok "$1" || { cat "$WORK/proxy" >&2; die "$1"; }; }
 address="$(ip -4 route get 192.0.2.1 2>/dev/null | grep -o 'src [0-9.]*' | cut -d' ' -f2)"; address="${address:-$(hostname -I | tr ' ' '\n' | grep -m1 '\.')}"
-for i in prod test; do "$NEW/deploy/server/proxy.sh" --instance $i --customers $i.two.test --console-allow none --app-cert "$WORK/$i-app.crt" --app-key "$WORK/$i-app.key" --console-cert "$WORK/$i-console.crt" --console-key "$WORK/$i-console.key" > /dev/null; done
-web() { local host="$1" at="$2" cert="$3" path="$4"; shift 4; curl -s --cacert "$cert" --resolve "$host:443:$at" "$@" "https://$host$path"; }
+export no_proxy="$address,localhost,127.0.0.1" NO_PROXY="$address,localhost,127.0.0.1"
+# The authority that signs certificates: Let's Encrypt's own test server, on this machine. It asks for the proof over port 80 as the real one does; the "DNS" is /etc/hosts.
+version=v2.10.3; curl -fsSL -o "$WORK/pebble.tgz" "https://github.com/letsencrypt/pebble/releases/download/$version/pebble-linux-amd64.tar.gz"
+echo "7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2  $WORK/pebble.tgz" | sha256sum -c --quiet; mkdir -p "$WORK/pebble"; tar -xzf "$WORK/pebble.tgz" -C "$WORK/pebble"; ACME_PROGRAM="$(find "$WORK/pebble" -type f -name pebble)"; chmod 755 "$ACME_PROGRAM"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" -keyout "$WORK/acme.key" -out "$WORK/acme.crt" 2>/dev/null
+cp "$WORK/acme.crt" /usr/local/share/ca-certificates/erp-test-acme.crt; update-ca-certificates > /dev/null 2>&1
+echo "{\"pebble\": {\"listenAddress\": \"127.0.0.1:14000\", \"managementListenAddress\": \"127.0.0.1:15000\", \"certificate\": \"$WORK/acme.crt\", \"privateKey\": \"$WORK/acme.key\", \"httpPort\": 80, \"tlsPort\": 443, \"ocspResponderURL\": \"\", \"externalAccountBindingRequired\": false}}" > "$WORK/acme.json"
+acme() { PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 "$ACME_PROGRAM" -config "$WORK/acme.json" > "$WORK/acme.log" 2>&1 & ACME=$!
+  for _ in $(seq 1 30); do curl -fsS -o /dev/null https://localhost:14000/dir 2> /dev/null && break; sleep 1; done
+  curl -fsS https://localhost:15000/roots/0 > "$WORK/ca.crt"; }
+web() { local host="$1" at="$2" path="$3"; shift 3; curl -s --cacert "$WORK/ca.crt" --resolve "$host:443:$at" "$@" "https://$host$path"; }
+status() { web "$@" -o /dev/null -w '%{http_code}' || true; }
+named() { for n in "$@"; do echo "$address $n" >> /etc/hosts; done; }
+domain() { local what="$1" i="$2"; "$NEW/deploy/server/migrator.sh" "$i" tenant domain "$what" --tenant acme --host "$3" --as "prov@$i.two.test" --otp "$(python3 "$HERE/platform_admin.py" code --state "$WORK/prov-$i.json")"; }
+
+proxy --instance prod --console-allow none; says "the customer's address comes from the control database; without an e-mail address no certificate is asked for" "no https yet for prod.two.test: no certificate; give --email"
+is "plain http is sent on to https" 301 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: prod.two.test' "http://$address/")"
+refused "the console is never open to everybody" "never open to everybody" "$NEW/deploy/server/proxy.sh" --instance prod --console-allow all
+acme; for i in prod test; do proxy --instance $i --console-allow none --email owner@two.test --acme-server https://localhost:14000/dir; done
+says "a name that does not lead here yet is not asked for" "no https yet for test.two.test: the name does not lead to this machine yet"
+named prod.two.test console-prod.two.test test.two.test console-test.two.test nobody.two.test
+proxy --auto yes; for h in prod.two.test console-prod.two.test test.two.test console-test.two.test; do grep -q "https is open for $h" "$WORK/proxy" || { cat "$WORK/proxy" "$WORK/acme.log" >&2; die "no certificate for $h"; }; done; ok "four addresses, four certificates, without anybody's doing"
+stamp="$(stat -c %Y%i /etc/nginx/sites-available/erp-prod.conf)"; proxy --auto yes; is "a run with nothing new changes nothing" "$stamp" "$(stat -c %Y%i /etc/nginx/sites-available/erp-prod.conf)"
+is "a name that only points to this machine gets no answer" "000 000" "$(curl -s -o /dev/null -w '%{http_code}' http://nobody.two.test/ || true) $(curl -sk -o /dev/null -w '%{http_code}' --resolve "nobody.two.test:443:$address" https://nobody.two.test/ || true)"
+[ ! -e /etc/letsencrypt/live/erp-prod-nobody.two.test ] && ok "and no certificate" || die "a certificate for a name nobody configured"
+
+log "   a customer's own domain, added later"
+domain add prod hr.customer.test | tail -1
+named hr.customer.test; proxy --instance prod --acme-server https://localhost:14999/dir; says "the certificate is refused: it waits, and says so" "no https yet for hr.customer.test: Let's Encrypt refused it"
+proxy --auto yes; says "and is not asked for again at once" "no https yet for hr.customer.test: Let's Encrypt refused it 1 time(s); next attempt after"
+is "before there is a certificate, everything but the proof is sent on to https" 301 "$(curl -s -o /dev/null -w '%{http_code}' http://hr.customer.test/)"
+is "before the domain is verified, the product does not serve it" 404 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: hr.customer.test' http://127.0.0.1:5080/api/kernel/branding)"
+domain verify prod hr.customer.test > "$WORK/verify" 2>&1 && ok "the proof of the domain is reachable before there is a certificate" || { cat "$WORK/verify" >&2; die "tenant domain verify"; }
+rm /var/lib/erp-proxy/prod/hr.customer.test # the hour is over
+domain add test hr.customer.test > /dev/null
+proxy --instance prod --acme-server https://localhost:14000/dir; proxy --auto yes; grep -q "https is open for hr.customer.test" "$WORK/proxy" || { cat "$WORK/proxy" "$WORK/acme.log" >&2; die "no certificate for the customer's own domain"; }
+says "an address of a customer of prod is not given to test" "no https yet for hr.customer.test: another installation of this machine has this address"
+for _ in $(seq 1 45); do [ "$(status hr.customer.test "$address" /api/kernel/branding)" = 200 ] && break; sleep 1; done
+is "the customer's own domain is served over https" 200 "$(status hr.customer.test "$address" /api/kernel/branding)"
+serial() { openssl s_client -connect "$address:443" -servername "$1" < /dev/null 2>/dev/null | openssl x509 -noout -serial; }
+old="$(serial prod.two.test)"; certbot renew --force-renewal --cert-name erp-prod-prod.two.test --no-random-sleep-on-renew > "$WORK/renew" 2>&1 || { tail "$WORK/renew" >&2; die "renewal"; }; sleep 3
+[ -n "$old" ] && [ "$old" != "$(serial prod.two.test)" ] && ok "a renewed certificate is in use without anybody's doing" || die "the renewed certificate is not in use"
+domain remove prod hr.customer.test > /dev/null; domain remove test hr.customer.test > /dev/null; proxy --auto yes; says "a removed domain loses its certificate" "certificate of hr.customer.test deleted"
+is "and its answer" 000 "$(status hr.customer.test "$address" /)"
+systemctl stop postgresql@16-test; "$NEW/deploy/server/proxy.sh" --auto yes > "$WORK/proxy" 2>&1 && die "a silent database went unnoticed" || true; is "while a control database is silent, its addresses stay as they are" 1 "$(grep -c "server_name test.two.test;" /etc/nginx/sites-available/erp-test.conf)"
+systemctl start postgresql@16-test; systemctl restart erp-api-test erp-worker-test; smoke test
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=*.two.test" -addext "subjectAltName=DNS:*.two.test" -keyout /etc/erp/test/wild.key -out /etc/erp/test/wild.crt 2>/dev/null
+proxy --instance test --cert /etc/erp/test/wild.crt --key /etc/erp/test/wild.key; is "a certificate of one's own, a wildcard, comes first" "/etc/erp/test/wild.crt" "$(sed -n 's/^ *ssl_certificate \(.*\);/\1/p' /etc/nginx/sites-available/erp-test.conf | sort -u)"
+sed -i -E 's/^declare -a (CERTS|KEYS)=.*/declare -a \1=()/' /etc/erp/test/proxy.env; proxy --instance test; systemctl start erp-proxy.service && ok "the timer's run works as systemd starts it" || { journalctl -n 20 --no-pager -u erp-proxy >&2; die "erp-proxy.service"; }
 for i in prod test; do
-  is "$i: the customer's page over https" 200 "$(web $i.two.test "$address" "$WORK/$i-app.crt" / -o /dev/null -w '%{http_code}')"
-  is "$i: strict https" "max-age=31536000" "$(web $i.two.test "$address" "$WORK/$i-app.crt" / -o /dev/null -D - | tr -d '\r' | awk -F': ' 'tolower($1) == "strict-transport-security" {print $2}')"
-  is "$i: the console is shut to the outside" 403 "$(web console-$i.two.test "$address" "$WORK/$i-console.crt" /platform.html -o /dev/null -w '%{http_code}')"
-  is "$i: the console opens through the tunnel" 200 "$(web console-$i.two.test 127.0.0.1 "$WORK/$i-console.crt" /platform.html -o /dev/null -w '%{http_code}')"
+  is "$i: the customer's page over https" 200 "$(status $i.two.test "$address" /)"
+  is "$i: strict https" "max-age=31536000" "$(web $i.two.test "$address" / -o /dev/null -D - | tr -d '\r' | awk -F': ' 'tolower($1) == "strict-transport-security" {print $2}')"
+  is "$i: the console is shut to the outside" 403 "$(status console-$i.two.test "$address" /platform.html)"
+  is "$i: the console opens through the tunnel" 200 "$(status console-$i.two.test 127.0.0.1 /platform.html)"
+  answer="$(status console-$i.two.test "$address" "/api/public/tenant-endpoint?code=acme")"; [ "$answer" != 403 ] && [ "$answer" != 000 ] && ok "$i: phones may ask for a company code ($answer)" || die "$i: company code: $answer"
 done
-is "an unknown name gets no certificate" 000 "$(curl -sk -o /dev/null -w '%{http_code}' --resolve "nobody.two.test:443:$address" https://nobody.two.test/ || true)"
-web prod.two.test "$address" "$WORK/prod-app.crt" /api/iam/auth/sign-in -o /dev/null -H 'X-Forwarded-For: 198.51.100.99' -H 'Content-Type: application/json' -d '{"login":"nobody-here","password":"wrong"}'
+web prod.two.test "$address" /api/iam/auth/sign-in -o /dev/null -H 'X-Forwarded-For: 198.51.100.99' -H 'Content-Type: application/json' -d '{"login":"nobody-here","password":"wrong"}'
 seen="$(psql -h /run/erp-prod-db -p 5432 -U postgres -d erp_t_acme -qAtXc "select string_agg(distinct host(ip_address), ',') from iam.login_attempts" 2>&1)"
 is "the product sees the caller's address, not one the caller made up" "$address" "$seen"
-web prod.two.test "$address" "$WORK/prod-app.crt" "/activate?token=never-in-a-log" -o /dev/null; web prod.two.test "$address" "$WORK/prod-app.crt" /report -o /dev/null; web prod.two.test "$address" "$WORK/prod-app.crt" /api/public/relations/page -o /dev/null
+web prod.two.test "$address" "/activate?token=never-in-a-log" -o /dev/null; web prod.two.test "$address" /report -o /dev/null; web prod.two.test "$address" /api/public/relations/page -o /dev/null
 ! grep -rq "never-in-a-log" /var/log/nginx && ok "no token in the proxy's log" || die "a token is in the proxy's log"
 ! grep -qE "/report|public/relations" /var/log/nginx/erp-prod*.log && ok "the anonymous-report page leaves no line in the proxy's log" || die "the proxy's log knows the reporter"
 
@@ -207,6 +291,17 @@ psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc 'create database ".
 refused "a database name that leads to another folder stops the backup" "a name this product does not make" "$NEW/deploy/server/backup.sh" --instance test
 [ ! -e /srv/planted.dump ] && [ ! -e /srv/erp-test/planted.dump ] || die "the name was followed"
 psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc 'drop database "../../planted"'
+
+# A link where the secret store should be: root must not store what it leads to.
+systemctl stop erp-api-test erp-worker-test; dir=/srv/erp-test/state/secrets; runuser -u erp-test -- mv $dir/secret-store.json $dir/kept; runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets/secret-store.json $dir/secret-store.json
+"$NEW/deploy/server/backup.sh" --instance test > "$WORK/planted" 2>&1 && die "the backup of test followed a link into prod" || ok "the backup of test does not follow a link into prod"
+rm $dir/secret-store.json; mv $dir/kept $dir/secret-store.json; systemctl start erp-api-test erp-worker-test
+read -r size free < <(df --output=size,avail -B1M /srv/erp-test | tail -1); fallocate -l "$((free - size / 11))M" /srv/erp-test/full
+refused "a restore that would fill the disk does not begin" "a tenth of it must stay free" "$NEW/deploy/server/restore.sh" --instance test --trial yes; rm /srv/erp-test/full
+sed -i.bak 's/^ERP_BACKUP_KEY=.*/ERP_BACKUP_KEY=/' /etc/erp/test/erp.env; refused "no copy for the vault without the keys" "ERP_BACKUP_KEY is empty" "$NEW/deploy/server/settings-copy.sh" prod test; mv /etc/erp/test/erp.env.bak /etc/erp/test/erp.env
+"$NEW/deploy/server/settings-copy.sh" prod test > "$WORK/copy"; copy="$(ls /root/erp-settings-*.tar.gz)"; is "the copy for the vault is nobody else's" "root 600" "$(stat -c '%U %a' "$copy")"
+for i in prod test; do "$NEW/deploy/server/restore.sh" --instance $i --trial yes --vault-copy "$copy" > "$WORK/trial" 2>&1 || { cat "$WORK/trial" >&2; die "trial restore with the vault's copy"; }; done; ok "the vault's copy opens the backups"
+echo "# changed" >> /etc/erp/test/backup.env; refused "an old copy is noticed" "is not today's" "$NEW/deploy/server/restore.sh" --instance test --trial yes --vault-copy "$copy"; sed -i '$d' /etc/erp/test/backup.env
 
 log "11. test is upgraded while prod is asked twice a second"
 (while :; do healthy && echo ok || echo no; sleep 0.5; done) > "$WORK/asked" 2>/dev/null & PROBE=$!
@@ -231,9 +326,9 @@ log "12. test is lost and comes back from its backup"
 "$NEW/deploy/server/backup.sh" --instance test > /dev/null
 refused "a rebuild does not touch a place in use" "holds databases already" "$NEW/deploy/server/restore.sh" --instance test --rebuild yes
 rows="$(psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtXc "select count(*) from iam.users")"
-systemctl stop erp-api-test erp-worker-test; cp -a /etc/erp/test "$WORK/vault"
+systemctl stop erp-api-test erp-worker-test; "$NEW/deploy/server/settings-copy.sh" test > /dev/null; copy="$(ls -t /root/erp-settings-*.tar.gz | head -1)"
 pg_dropcluster --stop 16 test; umount /srv/erp-test; rm -rf /etc/erp/test /etc/postgresql/16/test /var/lib/erp-volumes/test.img /etc/systemd/system/erp-*-test.service*; sed -i '/erp-test/d' /etc/fstab; systemctl daemon-reload
-cp -a "$WORK/vault" /etc/erp/test
+mkdir -m 700 /etc/erp/test; tar -xzf "$copy" -C /etc/erp # from the vault, and nothing else
 "$NEW/deploy/server/instance.sh" --instance test --size test --pg-port 5433 --api-port 5180 --volume-gb "$VOLUME" > /dev/null
 "${REL[test]}/deploy/server/restore.sh" --instance test --rebuild yes; install test; smoke test
 is "the files are back, and belong to the service user" "a file of test" "$(runuser -u erp-test -- cat /srv/erp-test/state/files/tenants/acme/files/kept)"
@@ -242,6 +337,10 @@ python3 "$HERE/platform_admin.py" signin --url "http://127.0.0.1:5180" --host co
 
 log "13. the daily check"
 kill -0 "$SINK"; "$NEW/deploy/server/check.sh" --mail prod || true
+[[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  test: the vault holds"* ]] && ok "after the rebuild the vault's copy is to be proved again" || die "the check of the vault"
+copy="$(ls -t /root/erp-settings-*.tar.gz | head -1)"; "$NEW/deploy/server/restore.sh" --instance test --trial yes --vault-copy "$copy" > /dev/null
+"$NEW/deploy/server/check.sh" > "$WORK/check" || true; ! grep -q "LOOK.*\(vault holds\|no https\|shut off\|looked after\)" "$WORK/check" && ok "vault, addresses and separation are in order" || { cat "$WORK/check" >&2; die "the check"; }
+nft delete table inet erp_instances; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  the installations are shut off from each other"* ]] && ok "it notices when the rules between the installations are gone" || die "missing rules went unnoticed"; systemctl restart erp-instances-firewall
 grep -lq "thing(s) to look at\|everything in order" "$WORK"/mails/*.eml && ok "its e-mail arrived" || die "no e-mail of the check"
 for i in prod test; do "$NEW/deploy/server/backup.sh" --instance $i --schedule 21:30 > /dev/null; done; "$NEW/deploy/server/check.sh" --schedule 04:30 --mail prod > /dev/null
 systemctl start erp-backup-prod.service && ok "the daily backup runs as systemd starts it" || { journalctl -n 20 --no-pager -u erp-backup-prod >&2; die "the daily backup"; }
@@ -250,9 +349,18 @@ log "14. test is switched off and on"
 systemctl disable -q --now erp-api-test erp-worker-test postgresql@16-test erp-backup-test.timer; systemctl daemon-reload
 is "nothing of test starts again by itself" "disabled disabled disabled" "$(systemctl is-enabled erp-api-test erp-worker-test postgresql@16-test | paste -sd' ')"
 [[ "$("$NEW/deploy/server/check.sh" || true)" == *"test is switched off on purpose"* ]] && ok "the daily check knows it" || die "the daily check of a switched-off test"
+systemctl disable -q erp-api-prod; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  prod, the production, is switched off"* ]] && ok "a switched-off production is no matter of course" || die "a switched-off production"; systemctl enable -q erp-api-prod
 healthy && ok "prod answers" || die "prod does not answer"
 systemctl enable -q --now postgresql@16-test erp-api-test erp-worker-test erp-backup-test.timer; smoke test
 
 log "memory now (idle, one customer each)"
 for i in prod test; do for unit in postgresql@16-$i erp-api-$i erp-worker-$i; do echo "  $unit: $(( $(systemctl show -p MemoryCurrent --value $unit | grep -E '^[0-9]+$' || echo 0) / 1048576 )) MB"; done; done
+
+log "15. test is removed for good"
+refused "production is not removed" "is not a test installation" "$NEW/deploy/server/remove.sh" --instance prod --yes-delete prod
+refused "only when the name is said" "say --yes-delete test" "$NEW/deploy/server/remove.sh" --instance test
+date -d '3 days ago' +%s > /var/lib/erp-backup/test.last; refused "only after a backup" "older than a day" "$NEW/deploy/server/remove.sh" --instance test --yes-delete test
+"$NEW/deploy/server/remove.sh" --instance test --yes-delete test --without-backup yes || die "removing test"
+is "nothing of test is left" "" "$(ls -d /srv/erp-test /etc/erp/test /opt/erp/test /var/lib/erp-volumes/test.img /etc/postgresql/16/test /etc/systemd/system/*test* /etc/nginx/sites-*/erp-test.conf /etc/letsencrypt/live/erp-test-* 2>/dev/null; getent passwd erp-test erp-test-db; grep erp-test /etc/fstab || true)"
+healthy && smoke prod
 log "two installations on one machine: $passed checks passed"

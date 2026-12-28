@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Brings back what backup.sh stored (CR-229, R-3214; docs/runbooks/single-server-ubuntu.md, steps 8 and 10). As root.
 #
-#   deploy/server/restore.sh --instance prod --trial yes [--snapshot latest]
+#   deploy/server/restore.sh --instance prod --trial yes [--vault-copy <file>] [--snapshot latest]
 #       fetches the backup from the other place, starts a database server of its own beside the running one (no port, gone afterwards), restores every database into it, compares the number of rows
 #       of every table with the numbers noted at the backup, and opens the secret store with this installation's key. Nothing in service is touched. Do it every month: a backup nobody has
-#       ever restored is a hope.
+#       ever restored is a hope. --vault-copy: the settings file that lies in the vault (settings-copy.sh), brought back from there: it must be today's, because without its keys no backup can be
+#       used; the daily check asks for this again when a setting changed.
 #   deploy/server/restore.sh --instance prod --rebuild yes [--snapshot latest]
 #       the machine was lost: on a new machine, after machine.sh, with /etc/erp/<name> (erp.env, backup.env, keys) back from the vault and after instance.sh, puts databases, files and secret
 #       store in their places. Refuses unless the place is empty. Then install.sh of the same release starts the installation.
@@ -12,10 +13,10 @@
 # One customer who must go back a day is another matter: docs/runbooks/tenant-backup-restore.md.
 set -euo pipefail; umask 022
 HERE="$(cd "$(dirname "$0")/.." && pwd)"; . "$HERE/instances.sh"
-I="" TRIAL=no REBUILD=no SNAP=latest
+I="" TRIAL=no REBUILD=no SNAP=latest VAULT=""
 while [ $# -gt 0 ]; do
   [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 1; }
-  case "$1" in --instance) I="$2" ;; --trial) TRIAL="$2" ;; --rebuild) REBUILD="$2" ;; --snapshot) SNAP="$2" ;; *) echo "unknown option $1" >&2; exit 1 ;; esac; shift 2
+  case "$1" in --instance) I="$2" ;; --trial) TRIAL="$2" ;; --rebuild) REBUILD="$2" ;; --snapshot) SNAP="$2" ;; --vault-copy) VAULT="$2" ;; *) echo "unknown option $1" >&2; exit 1 ;; esac; shift 2
 done
 fail() { echo "restore of $I failed: $*" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || fail "run it as root"
@@ -23,13 +24,23 @@ instance_name_ok "$I" || fail "--instance names the installation"
 case "$TRIAL$REBUILD" in yesno|noyes) ;; *) fail "say --trial yes or --rebuild yes" ;; esac
 CONF="/etc/erp/$I" DBUSER="erp-$I-db" LIVE="/run/erp-$I-db"
 [ -f "$CONF/backup.env" ] && [ -f "$CONF/erp.env" ] || fail "$CONF/backup.env and erp.env are needed (from the vault)"
+if [ -n "$VAULT" ]; then
+  [ "$TRIAL" = yes ] && [ -s "$VAULT" ] || fail "--vault-copy names a file, and goes with --trial yes"
+  for f in $INSTANCE_VAULT_FILES; do
+    [ -e "$CONF/$f" ] || continue
+    cmp -s "$CONF/$f" <(tar -xzOf "$VAULT" "$I/$f" 2>/dev/null) || fail "$I/$f in the vault's copy is not today's: make a new one with settings-copy.sh, put it into the vault, and bring it back from there"
+  done
+  echo "  ok    the copy from the vault holds today's settings and keys of $I"
+fi
 if [ -z "${ERP_IN_SLICE:-}" ]; then
-  exec systemd-run -q --pipe --wait --collect --slice="erp_$I.slice" -E ERP_IN_SLICE=1 -p Nice=10 "$(realpath "$0")" --instance "$I" --trial "$TRIAL" --rebuild "$REBUILD" --snapshot "$SNAP"
+  systemd-run -q --pipe --wait --collect --slice="erp_$I.slice" -E ERP_IN_SLICE=1 -p Nice=10 "$(realpath "$0")" --instance "$I" --trial "$TRIAL" --rebuild "$REBUILD" --snapshot "$SNAP"
+  [ -z "$VAULT" ] || { instance_vault_print "$I" > "$CONF/vault"; echo "delete $VAULT now, here and on your own computer; it stays in the vault only"; }
+  exit 0
 fi
 setting() { (. "$CONF/erp.env"; printf '%s' "${!1:-}"); }
 STATE="$(setting ERP_STATE)" SECRETS="$(setting ERP_SECRETS_FILE)" FILES="$(setting ERP_FILES_ROOT)" PORT="$(setting ERP_PG_PORT)"
 WORK="/srv/erp-$I/restore-work"
-BIN=/usr/lib/postgresql/16/bin
+BIN=/usr/lib/postgresql/16/bin REBUILD_TWICE=0; [ "$REBUILD" = no ] || REBUILD_TWICE=1 # the files are fetched, then copied to their place
 set -a; . "$CONF/backup.env"; set +a
 export RESTIC_CACHE_DIR="/var/cache/erp-backup-$I" RESTIC_PROGRESS_FPS=0.01
 cd /
@@ -45,6 +56,10 @@ fi
 cleanup() { [ "$TRIAL" = no ] || [ ! -d "$WORK/server" ] || runuser -u "$DBUSER" -- "$BIN/pg_ctl" -D "$WORK/server" -m immediate -w stop > /dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 install -d -m 711 "$WORK"
+noted="$(restic dump -q --host "erp-$I" --tag complete "$SNAP" "/srv/erp-$I/backup-work/about" | sed -n 's/^bytes=//p')"
+fetched="$(restic stats -q --host "erp-$I" --tag complete --mode restore-size --json "$SNAP" | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p')"
+[[ "$noted" =~ ^[0-9]+$ && "$fetched" =~ ^[0-9]+$ ]] || fail "this is no complete backup of $I"
+instance_room "/srv/erp-$I" $((fetched * (REBUILD_TWICE + 1) + noted * 11 / 10)) "the restore"
 echo "fetching $SNAP"
 restic restore -q "$SNAP" --host "erp-$I" --tag complete --target "$WORK/out"
 FROM="$WORK/out/srv/erp-$I/backup-work"

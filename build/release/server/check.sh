@@ -22,6 +22,7 @@ good() { echo "  ok    $*" | tee -a "$OUT"; }
 bad() { echo "  LOOK  $*" | tee -a "$OUT"; wrong=$((wrong + 1)); }
 rule() { local what="$1"; shift; if "$@"; then good "$what"; else bad "$what"; fi; } # text, test
 disk() { local used; used="$(df --output=pcent "$1" | tail -1 | tr -dc 0-9)"; rule "disk $1: $used% used, $(df -h --output=avail "$1" | tail -1 | tr -d ' ') free" [ "$used" -lt "$2" ]; }
+shut_off() { nft list table inet erp_instances > /dev/null 2>&1; }
 valid() { openssl x509 -checkend 1209600 -noout -in "$1" > /dev/null; } # two weeks
 days() { if [ -f "$1" ]; then echo $(( ($(date +%s) - $(cat "$1")) / 86400 )); else echo 9999; fi; }
 age() { if [ -f "$1" ]; then echo "$(days "$1") day(s) ago"; else echo "never"; fi; }
@@ -33,15 +34,26 @@ if systemctl cat clamav-daemon > /dev/null 2>&1; then
   rule "ClamAV answers (without it uploaded files wait and cannot be opened)" [ "$(printf 'zPING\0' | timeout 5 bash -c 'exec 3<> /dev/tcp/127.0.0.1/3310; cat >&3; head -c 4 <&3' 2>/dev/null)" = PONG ]
   rule "virus signatures are younger than 4 days" [ -n "$(find /var/lib/clamav -name 'daily.c[lv]d' -mtime -4 2>/dev/null)" ]
 fi
+if [[ "$(instance_list)" == *[a-z]* ]]; then
+  rule "the installations are shut off from each other (systemctl restart erp-instances-firewall)" shut_off
+fi
 for I in $(instance_list); do
   [ "$I" != - ] || continue
-  if [ "$(systemctl is-enabled "erp-api-$I" 2>/dev/null)" = disabled ]; then good "$I is switched off on purpose"; continue; fi
+  if [ "$(systemctl is-enabled "erp-api-$I" 2>/dev/null)" = disabled ]; then
+    if [ "$(cat "/etc/erp/$I/size" 2>/dev/null)" = test ]; then good "$I is switched off on purpose"; else bad "$I, the production, is switched off and will not start again by itself"; fi
+    continue
+  fi
   for unit in "postgresql@16-$I" "erp-api-$I" "erp-worker-$I"; do rule "$unit runs" systemctl is-active -q "$unit"; done
   url="$(instance_value "$I" ASPNETCORE_URLS)"; rule "$I answers" curl -fsS -m 10 -o /dev/null "${url%%;*}/health"
   ! mountpoint -q "/srv/erp-$I" || disk "/srv/erp-$I" 85
   events="/sys/fs/cgroup/erp_$I.slice/memory.events"; [ ! -f "$events" ] || rule "$I: nothing was stopped for lack of memory since its start" [ "$(awk '$1 == "oom_kill" {print $2}' "$events")" = 0 ]
   rule "$I: the last backup: $(age "/var/lib/erp-backup/$I.last")" [ "$(days "/var/lib/erp-backup/$I.last")" -le 1 ]
   rule "$I: the last trial restore: $(age "/var/lib/erp-backup/$I.trial")" [ "$(days "/var/lib/erp-backup/$I.trial")" -le 40 ]
+  rule "$I: the vault holds today's settings and keys (settings-copy.sh, then restore.sh --trial yes --vault-copy)" [ "$(cat "/etc/erp/$I/vault" 2>/dev/null)" = "$(instance_vault_print "$I")" ]
+  if [ -f "/etc/erp/$I/proxy.env" ]; then
+    rule "$I: the addresses are looked after every 15 minutes (journalctl -u erp-proxy)" [ "$(systemctl is-active erp-proxy.timer) $(systemctl show -p Result --value erp-proxy.service)" = "active success" ]
+    while IFS='|' read -r host why; do bad "$I: no https for $host: $why"; done < <(cat "/var/lib/erp-proxy/$I.missing" 2>/dev/null)
+  else bad "$I has no address yet: proxy.sh"; fi
   for cert in $(sed -n 's/^ *ssl_certificate \(.*\);/\1/p' "/etc/nginx/sites-available/erp-$I.conf" 2>/dev/null); do
     rule "$I: the certificate $(basename "$(dirname "$cert")") is valid until $(openssl x509 -enddate -noout -in "$cert" | cut -d= -f2)" valid "$cert"
   done

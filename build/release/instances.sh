@@ -70,9 +70,14 @@ instance_sandbox() {
   local name="$1" writes="$2" v; shift 2
   { for v in "${!ERP_@}" Deployment__Mode; do [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}"; done; } \
     | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p ProtectHome=read-only -p "ReadWritePaths=-${writes// / -}" -p "WorkingDirectory=$PWD" \
-      -p NoNewPrivileges=true -p ProtectKernelTunables=true -p ProtectControlGroups=true -E DOTNET_CLI_TELEMETRY_OPTOUT=1 -E DOTNET_EnableDiagnostics=0 -E "PATH=$PATH" \
+      -p UMask=0077 -p NoNewPrivileges=true -p ProtectKernelTunables=true -p ProtectControlGroups=true -E DOTNET_CLI_TELEMETRY_OPTOUT=1 -E DOTNET_EnableDiagnostics=0 -E "PATH=$PATH" \
       /bin/bash -c '. /dev/stdin; exec "$@" < /dev/null' sandbox "$@"
 }
+
+# What of /etc/erp/<name> belongs in the vault: with these files and a backup, an installation can be built again on another machine.
+INSTANCE_VAULT_FILES="erp.env backup.env ent-public.pem hosts-extra.env proxy.env size"
+# instance_vault_print <name>: a fingerprint of these files; kept when the vault's copy was proved, compared by the daily check. (The files hold long random keys: the fingerprint gives nothing away.)
+instance_vault_print() { local f; for f in $INSTANCE_VAULT_FILES; do [ ! -e "/etc/erp/$1/$f" ] || sha256sum < "/etc/erp/$1/$f"; done | sha256sum | cut -d' ' -f1; }
 
 # instance_room <folder> <bytes> <what for>: refuses work that would leave less than a tenth of the folder's disk free.
 instance_room() {
