@@ -1,18 +1,18 @@
 # What is missing in Release 1: the list for the product owner
 
-Made on 2026-12-28 on the finished version (`main` 6d8228df, after S1.100 and S1.94b). For the product owner. Joined on the same day with the reports of seven chapters of the functionality document (R-3410, R-3461): payroll and tax, attendance, administration, security, self-service and phone, recruitment and onboarding, loans, expenses and benefits.
+Made on 2026-12-28 on the finished version (`main` 6d8228df, after S1.100 and S1.94b). For the product owner. Joined on the same day with the reports of nine chapters of the functionality document (R-3410, R-3461, R-3467): organisation and employee records, the vendor's console and installation, payroll and tax, attendance, administration, security, self-service and phone, recruitment and onboarding, loans, expenses and benefits.
 
 ## How to read it
 
 | Group | Meaning | Lines |
 | --- | --- | --- |
-| **A** | Must have: a role cannot do its daily work, or pay, data or access is wrong. Built in Release 1 | **34** |
-| **B** | People would really have to work around it. Built in Release 1 | **145** |
-| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **197** |
-| **D** | Somebody outside the program must act. On the go-live checklist | **44** |
-| | **Together** | **420** |
+| **A** | Must have: a role cannot do its daily work, or pay, data or access is wrong. Built in Release 1 | **39** |
+| **B** | People would really have to work around it. Built in Release 1 | **173** |
+| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **199** |
+| **D** | Somebody outside the program must act. On the go-live checklist | **46** |
+| | **Together** | **457** |
 
-A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (162) and name those you want in Release 1 after all;** 35 C lines you decided before.
+A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (164) and name those you want in Release 1 after all;** 35 C lines you decided before.
 
 For the build: the A and B lines are put into parts to build, with where to start, in `docs/slices/release-1-gaps-parts.md`; the column "Part" names the part.
 
@@ -28,13 +28,13 @@ Size: small = up to a day of one session, medium = one slice, large = several sl
 - 100 requirements marked as done were checked clause by clause, chosen from those with "must" and many parts. **43 of the 100 were not completely done.** The sample was the hardest part of the list, so this is not the rate for all; but it means that more gaps of kind B and C are likely among the requirements nobody has looked at in this way.
 - The open lines of the register (581) and the handoff notes since 9 December (120) were compared with the program. No address of the server is left "undecided".
 - What each ready-made role may do was compared with what every page asks of the server. A1 and A14 were tried on a running system, and the main lines of group A were read a second time by somebody else than the finder. The other lines come from reading the program, not from trying it.
-- Seven chapter reports were written by using the running program. Their 230 differences were compared with this list; the new lines of groups A and B were looked up in the program before they were taken over. Which difference is which line stands in `release-1-gaps-chapters.md`.
+- Nine chapter reports were written by using the running program. Their 287 differences were compared with this list; the new lines of groups A and B were looked up in the program before they were taken over. Which difference is which line stands in `release-1-gaps-chapters.md`.
 - Open points of security and privacy are not in this public file; the coordinator has them (R-2640).
 
 ## Group A in short
 
 - **A1** (Security and sign-in) Somebody who holds only the ready-made roles for employees, managers, HR, payroll or finance sees no messages in the program (no bell, no list, no choice of e-mails, also not on the phone) and cannot save any list or report as a file. The administrator must give the role "Business User" as well, and nothing says so. HR administrators cannot open "Sent for approval" either, so they cannot answer a question about their own request.
-- **A2** (People) HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete.
+- **A2** (People) HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. Work sites, holidays and rules by place do not find the person either.
 - **A3** (People) In a company with more than 200 employment records, many pages know only the first 200 employee numbers. HR cannot put anybody else into a roster one by one, correct their attendance, record that they leave, draft a letter, ask for a document, start onboarding, enter leave for them or give them a task: the page says the number is unknown. Rosters and lists to choose from show numbers without names, and beyond the first 200 only the beginning of an internal number.
 - **A4** (People) HR cannot enter a headcount budget (approved number of posts per unit): the unit is required, but the form does not let anybody choose one.
 - **A5** (Leave) HR can open the leave account only of the first 20 employees by number; the search box sends what is typed but the server ignores it. So opening balances, corrections and taking back an entry are impossible for everybody else on the pages.
@@ -66,6 +66,11 @@ Size: small = up to a day of one session, medium = one slice, large = several sl
 - **A31** (Loans and expenses) An employee does not see the amounts of the instalments, the entries and the balance of the own loan. The claimed and the approved amount of the own benefit claims read "Not shown".
 - **A32** (Loans and expenses) An employee whose one claim was paid separately and whose other claim goes with the salary of the same month is reported as "Duplicate account or payment". Payroll cannot accept it and must leave the person out of the whole month, without salary.
 - **A33** (Loans and expenses) A claim that goes with the salary stays bound to one month. When the person was left out of that month, no later run takes the claim and it cannot be paid separately either: "Payment pending" for ever.
+- **A34** (Platform and operations) On an installed system the vendor's console cannot ask for a change of a licence, for suspending a customer or for resuming one: the page shows an error every time.
+- **A35** (Platform and operations) The last step of a licence change refuses every properly signed file with "not the approved text", so no change of a licence can be finished in the console.
+- **A36** (Platform and operations) After an installation there is one platform administrator. A second one, and every person for licences, must be approved by another platform administrator, who does not exist. So requests for releases, moves, licences and people can never be approved.
+- **A37** (Platform and operations) Once a test copy of a customer was removed, or making it failed, a new copy of the same kind always fails at the first step. The page gives no reason.
+- **A38** (Platform and operations) A test copy is refused when a word of a person's name also stands somewhere else, for example in the name of a bank or of the company. With the Pakistan pack a person named Habib is enough ("Habib Bank"). The page does not say what the cause was.
 - **B25** (now A) (Payroll) If attendance of a closed month is corrected so that a deduction for lateness should not have been made, the leave or money taken for it is not given back and nobody is told. The deduction cannot be waived either, because the month is closed; only an entry by hand in the leave account helps.
 
 ## Security and sign-in
@@ -92,11 +97,11 @@ A: 2 · B: 3 · C: 9 · D: 1
 
 ## People
 
-A: 4 · B: 18 · C: 15 · D: 1
+A: 4 · B: 32 · C: 21 · D: 2
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
-| **A2** | HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. | HR, payroll, manager | medium | **G3.** The server keeps all three; only the fields on the hire, change and transfer pages and in the import are missing. | FR-HRM-EMP-02 |
+| **A2** | HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. Work sites, holidays and rules by place do not find the person either. | HR, payroll, manager | medium | **G3.** The server keeps all three; only the fields on the hire, change and transfer pages and in the import are missing. | FR-HRM-EMP-02 |
 | **A3** | In a company with more than 200 employment records, many pages know only the first 200 employee numbers. HR cannot put anybody else into a roster one by one, correct their attendance, record that they leave, draft a letter, ask for a document, start onboarding, enter leave for them or give them a task: the page says the number is unknown. Rosters and lists to choose from show numbers without names, and beyond the first 200 only the beginning of an internal number. | HR | medium | **G2.** Every customer with more than 200 people meets it in the first week; other pages already search correctly. | FR-HRM-EMP-02, GHR-01, R-3255, R-321 |
 | **A4** | HR cannot enter a headcount budget (approved number of posts per unit): the unit is required, but the form does not let anybody choose one. | HR | small | **G2.** The page exists and cannot do its one task; companies that plan by posts are not touched. | FR-HRM-POS-01, R-3256 |
 | **A28** | HR sees only its own tasks in the checklist of somebody else ("This checklist has no tasks") and cannot set a task aside. One task that nobody can finish any more then blocks the final settlement of a leaver. | HR, leaver | small | **G22.** A repair of one line; the server gives the right answer. | FR-HRM-ONB-01, FR-HRM-ONB-04 |
@@ -118,6 +123,20 @@ A: 4 · B: 18 · C: 15 · D: 1
 | **B17** | Kinds of employee (permanent, contract, intern and four more) and the reasons for hiring, promotion, transfer and so on are fixed in the program; a customer cannot add its own. | HR | medium | **G3.** A customer with trainees or people from a contractor has no fitting kind and must use a wrong one. | FR-HRM-EMP-02, R-223 |
 | **B123** | Somebody who leaves cannot open the exit form on the web, only in the phone app. "Mark done" is refused, and the open task blocks the final settlement. | leaver, HR | small | **G30.** Without a phone the form cannot be filled in. | FR-HRM-ONB-05 |
 | **B124** | A probation review holds only the result and a comment; there is no form with questions and marks that manager and HR sign. | manager, HR | medium | **G30.** A review form can be filled in beside it, but it is not tied to the decision. | FR-HRM-ONB-12 |
+| **C198** (now B) | The reasons an employee can choose for leaving include Death, Absconding and Misconduct. | employee | small | **G27.** Decided by the product owner (R-3465). HR sees the reason and can correct it. | FR-HRM-ONB-03 |
+| **C199** (now B) | The lists of checklist tasks show the employee number without the name. | HR, manager, IT | small | **G27.** Decided by the product owner (R-3465). The number leads to the person. | FR-HRM-ONB-01 |
+| **B137** | When a unit is one person over its headcount because of an approved exception, every promotion, grade change or correction in this unit is refused as "too many people", even a new job title. | HR | small | **G32.** Raise the budget. | FR-HRM-POS-01 |
+| **B138** | A hire beyond the headcount is refused with the advice to ask for an exception, but an exception can be asked for only for somebody who is already employed. | HR | small | **G32.** Raise the budget, or hire into another unit and move the person. | FR-HRM-POS-01 |
+| **B139** | A change of manager that closes a circle (A reports to B, B to A) is accepted. The approver then gets an internal error and the request stays open. | HR, approver | small | **G32.** Reject the request. | FR-HRM-EMP-03 |
+| **B140** | Somebody was hired for a later day and does not come: the exit is refused and the hire cannot be cancelled on any page. | HR | small | **G32.** Wait for the first day and record an exit then. | FR-HRM-EMP-02 |
+| **B141** | The hire page has no field for position or grade. In a company that plans by position somebody can be hired without one and is then missing in the figures of the staffing plan. | HR | small | **G3.** A second change with approval after the hire. | FR-HRM-POS-01, FR-HRM-EMP-02 |
+| **B142** | A change for a past day says "No locked periods or calculated results are affected" although attendance and leave of that time exist. | HR | medium | **G32.** Work out the attendance days again by hand. | GHR-04 |
+| **B143** | One wrong row stops the whole import file of employees, though the page promises that rows without problems are hired. A row with the same name and birth date as somebody on file cannot be answered with "another person". | HR | small | **G5.** Take the row out of the file and hire this person by hand. | FR-HRM-EMP-07, FR-HRM-EMP-18 |
+| **B144** | The Employment tab of an employee does not show grade, position, place of work, first day of service, expected end or an acting charge. The timeline shows internal numbers for grade and place and technical text for the shared cost. | HR, manager | small | **G3.** The figures stand in lists and reports. | FR-HRM-EMP-02, FR-HRM-EMP-11 |
+| **B145** | When a manager leaves, neither the list of open items nor a notice says that the team has no manager any more; the record goes on naming the one who left. | HR | small | **G32.** Search the team by hand. | FR-HRM-ONB-13, FR-HRM-EMP-03 |
+| **B146** | The answer "not to be hired again" stands only on the Alumni page. Hire and rehire give no warning. | HR | small | **G32.** Look at the Alumni page before every hire. | FR-HRM-ONB-13 |
+| **B147** | Statutory registrations show "pk_eobi" instead of a name, and the button says "Show pk_eobi". | HR | small | **G27.** Decided by the product owner (R-3465). | FR-HRM-EMP-05 |
+| **B148** | The page of grades promises "named defaults for leave and policy" but has no field for them, and the list of headcount budgets shows a long internal number instead of the unit. | HR | small | **G27.** Decided by the product owner (R-3465). Rules can be set for a grade in the policies. | FR-HRM-POS-06, FR-HRM-POS-01 |
 | **C10** | No page to try out a change of company rules, or of a new country package, and see whom it touches. | HR | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-HRM-POL-07, R-2308 |
 | **C11** | Scanning the code on an ID card shows the bare answer of the program, not a page. | anybody who checks a card | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2308 |
 | **C12** | A customer cannot invent a new kind of policy. Rules for benefits and performance are set on the benefit plan and the review cycle instead of in the policy pages. | administrator | medium | **Proposed.** A kind of policy that no part of the program reads would do nothing. | FR-HRM-POL-01, R-952 |
@@ -131,9 +150,16 @@ A: 4 · B: 18 · C: 15 · D: 1
 | **C20** | Possible double records of a person are found only by the same name and birth date or the same number, and only when the hire is sent; another spelling (Mohammad, Muhammad) is not noticed. Formats of NTN, EOBI and social security numbers are not checked. | HR | small | **Proposed.** HR checks the list at the first import. | R-112, R-114, R-231, R-232, R-234, R-347 |
 | **C21** | An approved exception over the headcount is lost when the change it was for is then rejected, and somebody can be put into a post of another unit. | HR | small | **Proposed.** The exception is asked for again; the program never lets anybody over the headcount without one. | R-120, R-121, R-122 |
 | **C22** | An employee change that an approver sent back cannot be corrected and sent again; HR records a new one. | HR | small | **Proposed.** HR records a new change in a minute. | R-222 |
-| **C198** | The reasons an employee can choose for leaving include Death, Absconding and Misconduct. | employee | small | **Proposed.** HR sees the reason and can correct it. | FR-HRM-ONB-03 |
-| **C199** | The lists of checklist tasks show the employee number without the name. | HR, manager, IT | small | **Proposed.** The number leads to the person. | FR-HRM-ONB-01 |
-| **D2** | Some choices must be looked at with each customer: which details employees may change, weekly-off days and holidays before leave opens, that HR links people to their sign-ins, limits on loan deductions, which number is the tax number. | HR | - | **Customer's HR.** Checklist I16. | R-119, R-137, R-141, R-245, R-181, R-220 |
+| **C208** | "Show impact" of a reorganisation says that it can be published although its target position is frozen; publishing is refused after the approval. | HR | small | **Proposed.** Nothing wrong is saved; the approval is asked for again. | FR-HRM-POS-05 |
+| **C209** | A renewed contract can run beyond the expected end of the employment, without a warning and without an approval. | HR | small | **Proposed.** The end date is repaired with B7; HR sees both on the page. | FR-HRM-EMP-09 |
+| **C210** | A first day before the birth, or a five-year-old, is accepted at the hire without a word. | HR | small | **Proposed.** A typing mistake that shows on the page and can be corrected. | FR-HRM-EMP-01, FR-HRM-EMP-02 |
+| **C211** | HR can save "abc" as a telephone number and "nomail" as an e-mail address of an employee, an emergency contact without a number, and an unchecked identity number of a relative. | HR | small | **Proposed.** HR reads what it types; the same check as C184. | FR-HRM-EMP-01 |
+| **C212** | A company cannot hide or order the sections of the employee page. | administrator | medium | **Proposed.** An empty section disturbs nobody. | FR-HRM-EMP-01 |
+| **C213** | The kinds of identity number are a fixed list for Pakistan and passports; a company cannot add a kind, only an extra field. | HR | medium | **Proposed.** Enough for Pakistan; it matters with a second country. | FR-HRM-EMP-05, FR-HRM-EMP-16 |
+| **C214** | A location has no pin on a map; latitude and longitude are typed. | administrator | small | **Proposed.** Work sites for attendance have a map. | FR-ADM-ORG-02 |
+| **C215** | Nobody tells the employee, the old or the new manager about a promotion or a move. | employee, manager | small | **Proposed.** HR sends a letter; the approvers know. | FR-HRM-EMP-03 |
+| **D2** | Some choices must be looked at with each customer: which details employees may change, weekly-off days and holidays before leave opens, that HR links people to their sign-ins, limits on loan deductions, which number is the tax number, and the public web address without which no ID card can be printed. | HR | - | **Customer's HR.** Checklist I16. | R-119, R-137, R-141, R-245, R-181, R-220 |
+| **D46** | The rules for identity numbers and the lists of kinds of employee and of reasons are marked "provisional", and notice periods and probation have no values at the start. | HR | - | **Labour-law professional and the customer.** Checklist I18. | FR-HRM-EMP-05, FR-HRM-EMP-02 |
 
 ## Attendance
 
@@ -306,7 +332,7 @@ A: 7 · B: 30 · C: 16 · D: 14
 
 ## Loans and expenses
 
-A: 6 · B: 5 · C: 8 · D: 3
+A: 6 · B: 8 · C: 5 · D: 3
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
@@ -321,14 +347,14 @@ A: 6 · B: 5 · C: 8 · D: 3
 | **B134** | The same receipt is noticed only when amount and day are the same too. With another amount it passes without a warning. | approver, payroll | small | **G29.** | FR-HRM-EXP-03 |
 | **B135** | The lists of claims and trips show no name and none can be added, so a manager with ten people cannot tell whose claim it is. The list of loans shows an internal code instead of the kind of loan. | manager, payroll, HR | small | **G29.** Opening each one shows the name. | FR-HRM-EXP-03, FR-HRM-LON-02 |
 | **B136** | Payroll is not told that a loan, an advance or a claim waits to be paid, and the employee is not told that the money was paid. | payroll, employee | small | **G12.** Payroll looks at the lists; the employee looks at the claim. | FR-HRM-EXP-06, FR-HRM-LON-07 |
+| **C205** (now B) | Buttons that lead nowhere: HR sees "Ask for a change" on other people's loans, and a manager sees "Claim expenses" on other people's trips. | HR, manager | small | **G27.** Decided by the product owner (R-3465). The program refuses. | FR-HRM-LON-04, FR-HRM-EXP-04 |
+| **C206** (now B) | "Expense payments" shows the approved total, not what is still to be paid after a company card and an advance. | payroll | small | **G27.** Decided by the product owner (R-3465). The payment itself takes the right amount. | FR-HRM-EXP-05 |
+| **C207** (now B) | A manager's lists show "Hidden" for amounts that the claim itself shows while it waits for that manager. | manager | small | **G27.** Decided by the product owner (R-3465). Opening the claim shows the amount. | FR-HRM-EXP-03 |
 | **C57** | Receipts are not read by the program to fill in amounts, and a claim cannot be made on the phone. Claims with receipts are made on the web. | employee | large | **Proposed.** The product owner already ruled out claims from the phone; reading receipts belongs to it. | FR-HRM-EXP-02, R-1222, R-183 |
 | **C58** | A loan request that was sent back cannot be corrected and sent again; the employee withdraws it and asks anew. | employee | small | **Proposed.** The employee withdraws the request and asks again. | R-182 |
 | **C59** | A loan settled early takes nothing in the current month and everything in the next. | employee, payroll | small | **Proposed.** It works as designed; payroll and the employee see the plan beforehand. | R-2127, R-1531 |
 | **C60** | A wrong match of a company card payment that already finished a claim cannot be undone; a trip has one currency only. | finance, employee | small | **Proposed.** A wrong match is rare, and the claim can be made again. | R-2062 |
 | **C202** | A salary advance paid by a run on 1 February stands in the loan as paid on 28 February, the last day of the month. | payroll | small | **Proposed.** The amount and the month are right. | FR-HRM-LON-07 |
-| **C205** | Buttons that lead nowhere: HR sees "Ask for a change" on other people's loans, and a manager sees "Claim expenses" on other people's trips. | HR, manager | small | **Proposed.** The program refuses. | FR-HRM-LON-04, FR-HRM-EXP-04 |
-| **C206** | "Expense payments" shows the approved total, not what is still to be paid after a company card and an advance. | payroll | small | **Proposed.** The payment itself takes the right amount. | FR-HRM-EXP-05 |
-| **C207** | A manager's lists show "Hidden" for amounts that the claim itself shows while it waits for that manager. | manager | small | **Proposed.** Opening the claim shows the amount. | FR-HRM-EXP-03 |
 | **D19** | The figures needed for tax on low-interest loans can be read in a report, but no tax is worked out. | payroll | medium | **Payroll and tax professional.** Checklist B6. | FR-HRM-LON-06, R-2054, R-1650, R-182, R-2053 |
 | **D20** | A loan that moves with a person to another company loses its guarantor, and the pauses already used count again from zero. | payroll | small | **Product owner.** Checklist A18. |  |
 | **D44** | The real limits and interest of loans and expenses, the premiums and the rules of the provident fund (who may take money out, how profit is shared) are not in the program; every value of our tests is invented. | payroll | - | **Customer's payroll and the trustees of the fund.** Checklist I17. | FR-HRM-EXP-01, FR-HRM-CMP-04 |
@@ -401,13 +427,13 @@ A: 1 · B: 2 · C: 2
 
 ## Recruitment
 
-A: 4 · B: 12 · C: 8
+A: 4 · B: 16 · C: 4
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
 | **A24** | A recruiter finds nobody when choosing people: no interview can be planned, because the panel stays empty, and no hiring manager can be named. HR can do both. | recruiter | small | **G1.** HR must plan every interview. | FR-HRM-REC-06, FR-HRM-REC-01 |
 | **A25** | The answers candidates give to the questions of a job are shown as "—" to everybody, also the answer that sent the application to the review list. | recruiter, HR | small | **G1.** | FR-HRM-REC-02, FR-HRM-REC-04, FR-HRM-REC-05 |
-| **A26** | With the ready-made roles nobody can hire a candidate from an accepted offer that names pay: HR sees an empty list of salary structures without a word why and "Hire" stays grey; payroll sees the list but may not hire. | HR, payroll | medium | **G15.** HR hires on the ordinary page and payroll types the pay. The product owner decides who records the pay (R-3466). | FR-HRM-REC-11, FR-HRM-REC-10 |
+| **A26** | With the ready-made roles nobody can hire a candidate from an accepted offer that names pay: HR sees an empty list of salary structures without a word why and "Hire" stays grey; payroll sees the list but may not hire. | HR, payroll | medium | **G15.** HR hires on the ordinary page and payroll types the pay. Decided by the product owner (R-3466): HR hires and chooses the structure by its name; the pay of the offer goes to a payroll manager for approval. | FR-HRM-REC-11, FR-HRM-REC-10 |
 | **A27** | Nobody can make a job for the company's own people, on a page or on the server. "Internal jobs" is therefore always empty, on the web and on the phone. | recruiter, employee | small | **G15.** Behind it everything works: a job marked in the database could be applied for. | FR-HRM-REC-15, FR-HRM-MOB-110, FR-HRM-MOB-111 |
 | **B48** | A recruiter cannot choose a template for a job advert, a company cannot write its own template, and the advert page does not show the company's own extra fields. The text must be typed with web signs such as `<p>`. Job boards can only pick up a file with the open jobs; no board is connected directly. | recruiter, HR | small | **G15.** Templates and extra fields work on the server and only need the page; direct links to job boards can wait for 1.3. | FR-HRM-REC-02, R-703, R-1184, R-1189 |
 | **B49** | A company cannot put its own wording into an offer letter: every offer carries the short standard text, always in English, and the recruiter must type the code of each pay item by hand. The candidate accepts on a secure page; there is no PDF letter and no certified signature. | recruiter, HR, candidate | medium | **G15.** No employer sends an offer without its own terms (probation, notice, papers to bring). | FR-HRM-REC-10, R-1172, R-1174, R-1184, R-2308 |
@@ -421,11 +447,11 @@ A: 4 · B: 12 · C: 8
 | **B126** | A rejected candidate gets no message. | recruiter, candidate | small | **G15.** The recruiter writes an e-mail by hand. | FR-HRM-REC-05 |
 | **B127** | Education, experience and skills that a candidate typed are not shown to the recruiter; interviewers see them. | recruiter | small | **G15.** The resume holds them, if the candidate wrote them there too. | FR-HRM-REC-04 |
 | **B128** | The closing day of a job and the last day of an offer are shown one day later than typed: 10 January becomes 11 January, also to the candidate. | recruiter, candidate | small | **G15.** | FR-HRM-REC-02, FR-HRM-REC-10 |
+| **C191** (now B) | Some refusals do not name the field: a capital letter in a code, "Excel test" as a kind of test, the amount "60,000", and the request of a line manager without a hiring manager. | recruiter, HR, manager | small | **G27.** Decided by the product owner (R-3465). It works when the field is typed as the program wants it. | FR-HRM-REC-01, FR-HRM-REC-05, FR-HRM-REC-08, FR-HRM-REC-10 |
+| **C192** (now B) | Codes stand where words belong, also in what a candidate reads: "cnic", "daily_wage", "BASIC", "2027-01-04", "23:59 UTC". | candidate, recruiter | small | **G27.** Decided by the product owner (R-3465). It can be understood; it looks unfinished. | FR-HRM-REC-03, FR-HRM-REC-10 |
+| **C193** (now B) | E-mails to candidates speak of notification settings they do not have, leave out the name of the company, and give the hour of an interview only in the calendar file. | candidate | small | **G27.** Decided by the product owner (R-3465). The calendar file holds the right hour. | FR-HRM-REC-06 |
+| **C194** (now B) | Recruitment reports show internal numbers, raw times and raw states, and the time in the first stage is not counted. | recruiter, HR | small | **G27.** Decided by the product owner (R-3465). The figures beside them are right. | FR-HRM-REC-14 |
 | **C190** | A candidate cannot sign in with Google or LinkedIn; a code by e-mail opens the own applications. | candidate | medium | **Proposed.** The plan calls it optional, and the code needs no password either. | FR-HRM-REC-03 |
-| **C191** | Some refusals do not name the field: a capital letter in a code, "Excel test" as a kind of test, the amount "60,000", and the request of a line manager without a hiring manager. | recruiter, HR, manager | small | **Proposed.** It works when the field is typed as the program wants it. | FR-HRM-REC-01, FR-HRM-REC-05, FR-HRM-REC-08, FR-HRM-REC-10 |
-| **C192** | Codes stand where words belong, also in what a candidate reads: "cnic", "daily_wage", "BASIC", "2027-01-04", "23:59 UTC". | candidate, recruiter | small | **Proposed.** It can be understood; it looks unfinished. | FR-HRM-REC-03, FR-HRM-REC-10 |
-| **C193** | E-mails to candidates speak of notification settings they do not have, leave out the name of the company, and give the hour of an interview only in the calendar file. | candidate | small | **Proposed.** The calendar file holds the right hour. | FR-HRM-REC-06 |
-| **C194** | Recruitment reports show internal numbers, raw times and raw states, and the time in the first stage is not counted. | recruiter, HR | small | **Proposed.** The figures beside them are right. | FR-HRM-REC-14 |
 | **C195** | When all places of a request are filled, the job stays open on the careers page until somebody closes it. | recruiter, candidate | small | **Proposed.** One press closes it, and nobody can be hired above the number. | FR-HRM-REC-02 |
 | **C196** | An interview can be moved into the past, and the program warns of a clash but proposes no free time. | recruiter | medium | **Proposed.** The warning comes before saving. | FR-HRM-REC-06 |
 | **C197** | The file with a test result cannot be added; only the kind, the score and the highest score. | recruiter | small | **Proposed.** The score is what the stages use. | FR-HRM-REC-08 |
@@ -651,16 +677,28 @@ C: 9
 
 ## Platform and operations
 
-B: 6 · C: 11 · D: 8
+A: 5 · B: 13 · C: 14 · D: 9
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
+| **A34** | On an installed system the vendor's console cannot ask for a change of a licence, for suspending a customer or for resuming one: the page shows an error every time. | vendor | small | **G31.** A command on the server does it, but there no second person approves. | FR-ADM-PLT-03, FR-ADM-PLT-11, FR-KRN-TEN-09 |
+| **A35** | The last step of a licence change refuses every properly signed file with "not the approved text", so no change of a licence can be finished in the console. | vendor | small | **G31.** A command on the server. | FR-ADM-PLT-03, FR-KRN-ENT-10 |
+| **A36** | After an installation there is one platform administrator. A second one, and every person for licences, must be approved by another platform administrator, who does not exist. So requests for releases, moves, licences and people can never be approved. | vendor | small | **G31.** Two commands on the server help, but no guide describes them. | FR-ADM-PLT-10 |
+| **A37** | Once a test copy of a customer was removed, or making it failed, a new copy of the same kind always fails at the first step. The page gives no reason. | vendor | small | **G31.** Nothing but a change of the database by hand. | FR-KRN-TEN-05, FR-KRN-INT-08 |
+| **A38** | A test copy is refused when a word of a person's name also stands somewhere else, for example in the name of a bank or of the company. With the Pakistan pack a person named Habib is enough ("Habib Bank"). The page does not say what the cause was. | vendor | medium | **G31.** None; many customers would meet it. | FR-KRN-TEN-05 |
 | **B85** | The page that sets up a new customer has no choice of packs, so the Pakistan pack must be installed afterwards by the customer's administrator or by command. | vendor | small | **G17.** The server can already do it; a customer in Pakistan needs this pack before the first payroll. | FR-ADM-PLT-02 |
-| **B86** | On the vendor's page a customer can be given more users, a new end date or an add-on, but not a further part of HR (such as payroll, recruitment or field tasks) or a country pack. That needs a file written by hand and a command. | vendor, who sells the product part by part | small | **G17.** Selling one more part to an existing customer is the vendor's most ordinary change. | FR-ADM-PLT-03 |
+| **B86** | On the vendor's page a customer can be given more users, a new end date or an add-on, but not a further part of HR (such as payroll, recruitment or field tasks) or a country pack. That needs a file written by hand and a command. The three periods and the support level cannot be changed there either, and choosing another edition changes only its name, not what it holds. | vendor, who sells the product part by part | small | **G17.** Selling one more part to an existing customer is the vendor's most ordinary change. | FR-ADM-PLT-03 |
 | **B87** | If the first administrator of a new customer lost or let expire the invitation, the vendor cannot send it again from the console; somebody needs access to the server. | vendor, new customer | small | **G17.** Happens at nearly every start (the link lives 72 hours). | FR-ADM-USR-02, FR-ADM-PLT-02, R-377 |
 | **C157** (now B) | The copy of all data (for example for a customer who leaves) does not hold the attached files, such as contracts and identity papers, nor filled-in forms. | administrator of a customer who leaves | medium | **G19.** Decided by the product owner (R-3367). | FR-ADM-DAT-09 |
 | **C159** (now B) | A customer who leaves cannot be closed or deleted: there is no step with approval, waiting time and check for a legal hold. Moving a customer to other servers is done by command only. | vendor | medium | **G19.** Decided by the product owner (R-3367). | FR-ADM-PLT-11, FR-KRN-TEN-01, CR-073, R-1257 |
 | **C163** (now B) | A customer's own web address can be set up only by the vendor with typed commands, not on a page. | vendor | medium | **G17.** Decided by the product owner (R-3367). |  |
+| **B149** | The list of versions inside the program ends with 1.0.0 of 8 December 2026, and a release can be packed without a line for its own version. The check of the maintenance uses the old date, so a customer whose maintenance has ended can still install the newest version, and the version page does not describe it. | vendor | small | **G17.** The date itself is in D39. | FR-KRN-ENT-09, FR-ADM-OPS-09 |
+| **B150** | The storage a customer uses is shown in the wrong unit on the licence page, in the monthly statement and in the console: "74,652,695 GB" instead of 0.07 GB. The page of the limits says "not measured yet". | administrator, vendor | small | **G17.** | FR-KRN-ENT-06, FR-ADM-OPS-07 |
+| **B151** | A customer with an own server reads "No backup has been recorded yet. Ask your provider" and can neither start nor plan nor try a backup on a page. | administrator of an own server | medium | **G17.** The console of this server, or the scripts of the package. | FR-ADM-DAT-08 |
+| **B152** | When creating a customer fails because the licence text was wrong, the page offers only "Retry" with the same text, and after leaving the page there is no way to go on. | vendor | small | **G17.** Type everything again with the same code. | FR-ADM-PLT-02 |
+| **B153** | People of a suspended customer see the whole menu and "You are not allowed to see users", and the licence page says "Active". Nobody tells them that the customer is suspended. | all users of the customer | small | **G27.** Decided by the product owner (R-3465). | FR-KRN-ENT-04, FR-KRN-TEN-09 |
+| **B154** | Internal and old texts of the vendor: the first page of the console says that customers and licences "arrive in the next part of the console", versions are numbers such as 202612243511, "business", "saas" and "hrm" stand on the customer's licence page, and the update command says "now in maintenance" about a customer it did not touch. | vendor, administrator | small | **G27.** Decided by the product owner (R-3465). | FR-ADM-PLT-01, FR-ADM-PLT-05, FR-ADM-OPS-07 |
+| **B155** | The warning before the end of a licence names the day after the last one (11 instead of 10 January). A customer with one company and a licence for one company reads "A licence limit is almost reached" all the time. | administrator | small | **G27.** Decided by the product owner (R-3465). | FR-KRN-ENT-04, FR-KRN-ENT-05 |
 | **C154** | A customer with an own server but without the phone add-on cannot renew the licence online; a file is uploaded instead. | vendor, administrator | small | **You decided it.** The file works. | FR-KRN-ENT-11, R-1381 |
 | **C155** | The vendor console does not show a customer's moves between servers and cannot repeat the short check of a customer. | vendor | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2643 |
 | **C156** | A pack that brings a connection to another system cannot be made. Packs also cannot bring kinds of identity numbers, number series or who a policy applies to; an administrator sets those by hand. | administrator, vendor | medium | **Proposed.** The Pakistan pack works without them; it is one-time set-up work. | FR-KRN-CFG-01, R-261, R-371 |
@@ -672,6 +710,9 @@ B: 6 · C: 11 · D: 8
 | **C165** | The invitation to a customer's first administrator and the vendor's own e-mails are in English only. | vendor, new customer | small | **Proposed.** It is one e-mail per customer. | R-358 |
 | **C166** | The background program asks every customer's database every two seconds; with very many customers this costs money. | vendor | medium | **Proposed.** It matters only with a very large number of customers. | R-024 |
 | **C167** | A customer cannot see or order a test copy of their system on a page; the vendor makes it. | administrator, vendor | small | **Proposed.** The vendor makes test copies; a customer rarely needs one. | R-769 |
+| **C216** | Customers with their own server stand only in the list of licences, not in the list of customers. The licence templates in the console of such a server are written for the vendor's servers and are refused unless changed. | vendor | small | **Proposed.** The list of licences names them. | FR-ADM-PLT-01, FR-ADM-PLT-02 |
+| **C217** | Only typed commands publish a pack, add a server, take a licence back and record a licence for a customer's own server. | vendor | medium | **Proposed.** Rare steps by people who have access to the server. | FR-ADM-PLT-04, FR-ADM-PLT-06, FR-ADM-PLT-08 |
+| **C218** | The console does not show for each customer how fast pages answer and how often something fails. | vendor | medium | **Proposed.** The operator's watch sees it for the whole installation. | NFR-18 |
 | **D36** | The database stays in the customer's region, but files and backups go to one store per installation and nothing checks where that is. | vendor | medium | **Product owner.** Checklist A16. | FR-HRM-PRV-12, R-575 |
 | **D37** | The speed test was not repeated on the finished program. At the last one some payroll and attendance pages and the managers' overview took 2.3 to 5.6 seconds with 50,000 employees; the target is 2. | payroll, HR and managers of very large customers | medium | **Build team.** Checklist J7. | NFR-01, R-598, R-573, R-076, R-115, R-160 |
 | **D38** | While one large customer runs its payroll, another customer on the same machine gets answers about twice as slowly; the target is at most 1.5 times. It has never been measured on real servers. | other customers on the same server | small | **Hosting.** Checklist G15. | NFR-09, R-528 |
@@ -680,6 +721,7 @@ B: 6 · C: 11 · D: 8
 | **D41** | The ready-made server packages (container images) have never run as servers, and no upgrade of a very large customer, or of one with recruitment, tasks or location data, was tried. | vendor | medium | **Hosting.** Checklist J2, J3. |  |
 | **D42** | The servers must be set up right: encrypted addresses, an outside watch, and a backup every 15 minutes, on which the promise to lose at most 15 minutes of data depends. | everybody | - | **Hosting.** Checklist G2, G6, G17. | NFR-17, R-005, R-025, R-070, R-297, R-360 |
 | **D43** | Last steps on the finished version are open: record the phone's calls once more, run the app on the Android emulators, repeat the load test, sign with the real key, and walk through every role's day. | everybody | - | **Build team (final round) with the product owner.** Checklist J4 to J7, J14. | R-1974, R-2399, R-1824, R-1804 |
+| **D45** | What the editions Starter, Business and Enterprise hold is only an example. | vendor | - | **Product owner.** Checklist A20. | FR-ADM-PLT-03, FR-KRN-ENT-01 |
 
 ## Works, but no automatic test checks it
 
