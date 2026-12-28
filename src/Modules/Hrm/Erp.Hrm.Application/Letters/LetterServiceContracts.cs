@@ -13,13 +13,13 @@ public interface ILetterService
     /// <summary>The letters the caller may see: read permission and data scope; a salary letter only with the salary right; an employee only their own issued letters.</summary>
     Task<PeopleResult> ListAsync(LetterQuery query, CancellationToken cancellationToken);
 
-    /// <summary>One letter with its frozen values; a view of a salary letter is written to the access log before the answer.</summary>
+    /// <summary>One letter with its frozen values; a view of a salary letter, also one's own, is written to the access log before the answer.</summary>
     Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>Whether this is a letter the caller may see that states the salary: on a phone it is a view of the person's pay (S1.76b, FR-HRM-MSEC-09).</summary>
     Task<bool> ShowsSalaryAsync(Guid id, CancellationToken cancellationToken);
 
-    /// <summary>A PDF preview of a draft (the template with the frozen values; nothing is stored).</summary>
+    /// <summary>A PDF preview of a draft (the template with the frozen values; nothing is stored); of an issued letter its stored file, never one made again (R-3307).</summary>
     Task<PeopleResult> PreviewAsync(Guid id, CancellationToken cancellationToken);
 
     Task<PeopleResult> DraftAsync(LetterDraftInput input, CancellationToken cancellationToken);
@@ -27,6 +27,9 @@ public interface ILetterService
     Task<PeopleResult> ProposeForEventAsync(Guid employmentEventId, string? language, CancellationToken cancellationToken);
 
     Task<PeopleResult> RequestAsync(string letterType, string? language, CancellationToken cancellationToken);
+
+    /// <summary>Changes the maker's own words in a draft (G9, B44, R-3306); nothing else of a draft is ever changed.</summary>
+    Task<PeopleResult> ChangeTextAsync(Guid id, LetterTextEdit request, CancellationToken cancellationToken);
 
     Task<PeopleResult> SubmitAsync(Guid id, long? rowVersion, CancellationToken cancellationToken);
 
@@ -52,6 +55,9 @@ public interface ILetterFieldSource
 {
     IReadOnlyList<TemplateFieldDefinition> Fields { get; }
 
-    /// <summary>The values of the named fields (paths) of an employment on the date, nested by path or flat by path; a path it does not know is left out.</summary>
-    Task<IReadOnlyDictionary<string, object?>> ValuesAsync(Guid employmentId, IReadOnlyCollection<string> paths, DateOnly asOf, CancellationToken cancellationToken);
+    /// <summary>The values of the named fields, flat by path (a list by the path of the list); a path it does not know is left out.</summary>
+    Task<IReadOnlyDictionary<string, object?>> ValuesAsync(LetterFieldRequest request, CancellationToken cancellationToken);
 }
+
+/// <summary>What a letter asks a <see cref="ILetterFieldSource"/>: the employment, the paths, the day of the letter, its language, and the employment event it belongs to, when there is one (G9: names follow the language, a raise its event).</summary>
+public sealed record LetterFieldRequest(Guid EmploymentId, IReadOnlyCollection<string> Paths, DateOnly AsOf, string Language, Guid? SourceEventId);

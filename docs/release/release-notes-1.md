@@ -84,6 +84,14 @@ A right counts for the companies and people its role was given for, in every act
 - The Tenant Admin role always keeps the permissions to approve waiting changes and to change settings, as it already does for managing and assigning roles. An upgrade names a customer whose role lacks one; `tenant admin-role-repair` adds it back.
 - Reports and dashboards show the rows a person may read, as before.
 
+## Letters and employees' papers (G9)
+- **Letters can state the salary.** The salary certificate always does; offer, appointment and increment letters do when the person who makes them may see that salary, otherwise they are made without the amount, as before. **Letters, Letter types** decides it for each kind. The amount is the pay agreed, in its own currency; parts worked out each month are named without a figure.
+- **Payroll makes and approves letters with a salary**, because the HR administrator may not see salaries. An employee's request for a certificate now reaches payroll. A company may let employees get the certificate at once (self-service).
+- **HR's own words** stand in every letter except the two of the final settlement. A warning and a show-cause letter cannot be sent or issued without them.
+- **Rules for how long files are kept now reach employees' papers.** A rule you saved before this version destroys none of them by itself: they appear under "Due for review" until you save the rule again.
+- **An upgrade brings the texts of the shipped letters up to date** where you never changed them. Texts you changed stay; `migrate` names those that lack the new fields (`REVIEW document template`). To add them by hand: `salary.gross`, `salary.currency`, `letter.text`.
+- The data protection document now names all three ways a position can be taken (punch, field task, work-time trail). Look at the copy your lawyer has already filled in.
+
 ## For operators
 - **First installation:** `docs/runbooks/release-and-install.md`. No customer uses an earlier version, so there is nothing to upgrade on day one.
 - **Upgrades from now on: databases first, servers after.** The old servers work on an upgraded database; the new servers do not work on one that is not upgraded (R-2392). `docs/runbooks/fleet-releases.md` gives the order; `install.sh --control-plane-only yes` prepares it.

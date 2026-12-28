@@ -5,7 +5,7 @@ namespace Erp.Hrm.Contracts.Letters;
 /// <summary>
 /// Permissions of letters (slice S1.24b, CR-080 detail; FR-HRM-DOC-04, -05, -07, -08). The generated writes and reads of <c>hrm.employee_letters</c> are closed: the letter service
 /// makes, approves, issues, cancels and reissues letters; the codes the generated ones had (read, create, update) are kept. A letter with a salary-class merge field also needs
-/// <see cref="Salary"/> in the employee's data scope to be made, listed or opened (FR-HRM-DOC-08); the kernel's template right <c>doc.templates.generate_salary</c> is asked again when the PDF is made.
+/// <see cref="Salary"/> in the employee's data scope, and the field rules of the salary, to be made, listed, opened or approved (FR-HRM-DOC-08, R-3302); the kernel's template right <c>doc.templates.generate_salary</c> is asked again when the PDF is made.
 /// </summary>
 public static class LetterPermissions
 {
@@ -48,6 +48,9 @@ public static class LetterEvents
     /// <summary>The document type a letter that needs approval is sent under (workflow).</summary>
     public const string DocumentType = "hrm.letter";
 
+    /// <summary>The document type of a letter that states the salary (G9, R-3303): decided by payroll, since the HR administrator may not see it.</summary>
+    public const string SalaryDocumentType = "hrm.salary_letter";
+
     /// <summary>The option list of letter types (system list, CR-080).</summary>
     public const string TypeList = "hrm.letter_types";
 
@@ -62,6 +65,9 @@ public static class LetterEvents
     public const string Acknowledged = "hrm.letter.acknowledged";
     public const string Cancelled = "hrm.letter.cancelled";
     public const string Requested = "hrm.letter.requested";
+
+    /// <summary>An employee asked for a letter that states the salary: told to payroll, since the HR administrator may not see it (G9, R-3304).</summary>
+    public const string SalaryRequested = "hrm.letter.salary_requested";
 
     /// <summary>Company setting: e-mail an issued letter to the employee (a link to sign in and download, never the file; default on).</summary>
     public const string EmailSetting = "hrm.letters.email_on_issue";
@@ -99,6 +105,23 @@ public static class LetterErrors
     public const string EventHasNoLetter = "errors.hrm.letters.event_has_no_letter";
     public const string NotYours = "errors.hrm.letters.not_yours";
     public const string RenderFailed = "errors.hrm.letters.render_failed";
+
+    /// <summary>The letter states the salary and the caller may not see this person's (G9, R-3302).</summary>
+    public const string SalaryRight = "errors.hrm.letters.salary_right";
+
+    /// <summary>The letter must state a salary and none with an amount is recorded (R-3301).</summary>
+    public const string NoSalary = "errors.hrm.letters.no_salary";
+
+    /// <summary>A salary the letter prints changed since the draft was made (R-3305).</summary>
+    public const string SalaryChanged = "errors.hrm.letters.salary_changed";
+
+    /// <summary>Whoever approves a letter that states the salary must be able to read it (R-3303).</summary>
+    public const string ApproverSalaryRight = "errors.hrm.letters.approver_salary_right";
+
+    public const string TextRequired = "errors.hrm.letters.text_required";
+    public const string TextTooLong = "errors.hrm.letters.text_too_long";
+    public const string TextNotPrinted = "errors.hrm.letters.text_not_printed";
+    public const string FileGone = "errors.hrm.letters.file_gone";
 }
 
 /// <summary>Option-list attributes of a letter type (the item's <c>attributes</c> document).</summary>
@@ -115,6 +138,26 @@ public static class LetterTypeAttributes
 
     /// <summary>Employment event kinds that propose a letter of this type (FR-HRM-DOC-07).</summary>
     public const string EventKinds = "eventKinds";
+
+    /// <summary>Whether a letter of the type states the person's salary (<see cref="LetterSalaryRules"/>, G9, R-3301); absent: only when it declares a salary field of its own.</summary>
+    public const string Salary = "salary";
+
+    /// <summary>True: a letter of the type says nothing without the maker's own words (a warning), so it is not sent or issued without them (R-3306).</summary>
+    public const string NeedsText = "needsText";
+}
+
+/// <summary>How a letter type states the salary (G9, CR-235, R-3301).</summary>
+public static class LetterSalaryRules
+{
+    public const string None = "none";
+
+    /// <summary>With the salary when the maker may see it for this person, else without it.</summary>
+    public const string Optional = "optional";
+
+    /// <summary>Never without the salary: only somebody who may see it makes the letter.</summary>
+    public const string Required = "required";
+
+    public static IReadOnlyList<string> All { get; } = [None, Optional, Required];
 }
 
 /// <summary>A letter type (an item of the option list <c>hrm.letter_types</c>) with what the letter service derives from it.</summary>
@@ -129,10 +172,12 @@ public sealed record LetterTypeView(
     bool IsActive,
     bool IsSystem,
     Guid ItemId,
-    long RowVersion);
+    long RowVersion,
+    string Salary = LetterSalaryRules.None,
+    bool NeedsText = false);
 
 /// <summary>Adds a letter type (no code in the route) or changes one.</summary>
-public sealed record LetterTypeWrite(string? Code, IReadOnlyDictionary<string, string>? Label, bool? NeedsApproval, bool? SelfService, IReadOnlyList<string>? Fields, IReadOnlyList<string>? EventKinds, bool? IsActive, long? RowVersion);
+public sealed record LetterTypeWrite(string? Code, IReadOnlyDictionary<string, string>? Label, bool? NeedsApproval, bool? SelfService, IReadOnlyList<string>? Fields, IReadOnlyList<string>? EventKinds, bool? IsActive, long? RowVersion, string? Salary = null, bool? NeedsText = null);
 
 /// <summary>One letter as the list and the screens show it. <c>Data</c> is the frozen merge values (omitted from lists).</summary>
 public sealed record LetterEntry(
@@ -169,8 +214,11 @@ public sealed record LetterPage(IReadOnlyList<LetterEntry> Items, int Total);
 /// <summary>The query of the letter list. <c>Mine</c>: only the caller's own letters (issued or later), the employee's page.</summary>
 public sealed record LetterQuery(Guid? EmploymentId, string? Status, string? LetterType, bool Mine, bool ToAcknowledge, int Page, int PageSize);
 
-/// <summary>A new draft: the person, the type, the language (en or ur; absent: the company's default), the employment event that proposed it (optional).</summary>
-public sealed record LetterDraftInput(Guid EmploymentId, string LetterType, string? Language, Guid? SourceEventId);
+/// <summary>A new draft: the person, the type, the language (en or ur; absent: the company's default), the employment event that proposed it (optional), the maker's own words (optional, G9).</summary>
+public sealed record LetterDraftInput(Guid EmploymentId, string LetterType, string? Language, Guid? SourceEventId, string? Text = null);
+
+/// <summary>The maker's own words of a draft (G9, R-3306); empty takes them away.</summary>
+public sealed record LetterTextEdit(string? Text, long? RowVersion);
 
 /// <summary>Cancels a letter; the reason is kept with it. <c>Reissue</c> drafts a new letter for the same person and type that points back to this one.</summary>
 public sealed record LetterCancel(string? Reason, bool Reissue, long? RowVersion);

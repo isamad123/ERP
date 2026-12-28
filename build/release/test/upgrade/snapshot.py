@@ -51,7 +51,8 @@ EXPECTED = {
     "cfg.feature_flags": changes("the list of switches the new release knows (not the customer's choices)", "t.key", ()),
     "cfg.config_versions": changes("counters that make the hosts read their settings again", "t.name", ("version", "changed_at")),
     "cfg.option_lists": changes("the shipped choice lists", "t.code", (), "not t.is_system"),
-    "cfg.option_list_items": changes("the shipped choice lists", "(select l.code from cfg.option_lists l where l.id = t.list_id) || ' ' || t.code", ()),
+    "cfg.option_list_items": changes("the shipped choice lists; a shipped choice nobody changed gets the details a release adds (R-3308)",
+                                     "(select l.code from cfg.option_lists l where l.id = t.list_id) || ' ' || t.code", ("attributes",)),
     "cfg.setting_values": adds("the staff directory arrives switched off for a customer that existed before it (S1.71a, R-1651)"),
     "cfg.setting_value_history": adds("the history line of that one value"),
     "itg.import_templates": adds("import layouts of new kinds of data"),
@@ -61,8 +62,8 @@ EXPECTED = {
     "job.definitions": changes("the new release's background jobs", "t.code", ()),
     "ntf.templates": changes("the new release's messages", "t.event_code || ' ' || t.channel || ' ' || t.language || ' ' || t.version", ()),
     "ntf.subscriptions": changes("the new release's messages", "t.id::text", ()),
-    "doc.templates": changes("the new release's document layouts", "t.id::text", (), "t.source = 'tenant'"),
-    "doc.template_versions": adds("the new release's document layouts"),
+    "doc.templates": changes("the new release's document layouts; a shipped one nobody changed goes on with its next version (R-3308)", "t.id::text", ("active_version_id",), "t.source = 'tenant'"),
+    "doc.template_versions": changes("the new release's document layouts; the version before the next one is retired, its text stays (R-3308)", "t.id::text", ("status",)),
 }
 
 # Shipped rows a release takes away on purpose: pattern of "<table> <key>" and the reason.
@@ -105,6 +106,7 @@ DAMAGE = [
     ("delete from ntf.templates where body like '%own words.'", "ntf.templates: the customer's own row"),
     ("delete from ntf.templates where channel = 'in_app' and language = 'ur'", "ntf.templates: gone:"),
     ("update doc.templates set is_active = false where source = 'tenant'", "doc.templates: the customer's own row"),
+    ("update doc.template_versions set body = body || 'x' where ctid = " + FIRST.format("doc.template_versions", "created_by in (select id from iam.users where is_system)"), "doc.template_versions: body changed"),
     ("update job.definitions set is_enabled = not is_enabled where ctid = " + FIRST.format("job.definitions", "true"), "job.definitions: is_enabled changed"),
     ("update cfg.setting_values set value = 'false' where ctid = " + FIRST.format("cfg.setting_values", "true"), "cfg.setting_values: "),
     ("update hrm.pay_results set net = net + 0.01 where ctid = " + FIRST.format("hrm.pay_results", "true"), "hrm.pay_results: "),

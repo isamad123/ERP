@@ -1005,6 +1005,7 @@ Metadata of stored files; content in the file store under the tenant prefix. Req
 | archived_at | timestamp with time zone | yes |  |  |
 | key_version | integer | no | 1 | default 1; file key version the content was encrypted with |
 | expiry_reminded_days | integer | yes |  | smallest expiry reminder threshold already sent for this expiry date (CR-051) |
+| type_given_at | timestamp with time zone | yes |  | when a file kept without a type got the one its record says (G9, R-3309); a rule of keeping saved before then never archives or destroys the file by itself, it is listed for review |
 
 Constraints:
 

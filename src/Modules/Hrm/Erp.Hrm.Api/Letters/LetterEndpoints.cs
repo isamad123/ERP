@@ -13,7 +13,7 @@ namespace Erp.Hrm.Api.Letters;
 
 /// <summary>
 /// The letter endpoints of slice S1.24b (FR-HRM-DOC-04, -05, -07, -08): the letters the caller may see (<c>/api/hrm/letters</c>, <c>mine</c> and <c>toAcknowledge</c> for the employee's page),
-/// drafting, a PDF preview, sending for approval, issuing, cancelling (with reissue), the employee's acknowledgement, the letter a self-service request makes, the letter an
+/// drafting, the maker's own words of a draft, a PDF preview, sending for approval, issuing, cancelling (with reissue), the employee's acknowledgement, the letter a self-service request makes, the letter an
 /// employment event proposes, and the letter types (<c>/api/hrm/letter-types</c>). The generated reads and writes of the table are closed. Answers are as for the person endpoints.
 /// </summary>
 public static class LetterEndpoints
@@ -41,6 +41,8 @@ public static class LetterEndpoints
             PersonEndpoints.Answer(await s.ProposeForEventAsync(eventId, body.Language, ct).ConfigureAwait(false))), "record_action", LetterPermissions.Create);
         Tag(app.MapPost("/api/hrm/letters/requests", async (RequestBody body, ILetterService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestAsync(body.LetterType, body.Language, ct).ConfigureAwait(false))), "create", LetterPermissions.Request);
+        Tag(app.MapPut("/api/hrm/letters/{id:guid}/text", async (Guid id, LetterTextEdit body, ILetterService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ChangeTextAsync(id, body, ct).ConfigureAwait(false))), "record_action", LetterPermissions.Update);
         Tag(app.MapPost("/api/hrm/letters/{id:guid}/submit", async (Guid id, LetterAction body, ILetterService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SubmitAsync(id, body.RowVersion, ct).ConfigureAwait(false))), "record_action", LetterPermissions.Update);
         Tag(app.MapPost("/api/hrm/letters/{id:guid}/issue", async (Guid id, LetterAction body, ILetterService s, CancellationToken ct) =>

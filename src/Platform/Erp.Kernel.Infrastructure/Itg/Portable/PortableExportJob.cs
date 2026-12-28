@@ -152,7 +152,10 @@ public sealed class PortableExportJob : IJobHandler
         {
             if (table == "hrm.employee_letters")
             {
-                return await HoldsAsync("hrm.pay.compensation.read", "hrm.compensation_assignments").ConfigureAwait(false) ? null : ("not contains_salary", PortableExportRules.NotReadable);
+                // As the letters themselves (G9, R-3302): the right to see salaries and the field rules that show them.
+                return await HoldsAsync("hrm.pay.compensation.read", "hrm.compensation_assignments").ConfigureAwait(false)
+                    && await ReadsSalaryAsync("hrm.compensation_assignments").ConfigureAwait(false) && await ReadsSalaryAsync("hrm.compensation_lines").ConfigureAwait(false)
+                    ? null : ("not contains_salary", PortableExportRules.NotReadable);
             }
 
             if (table == "hrm.loan_adjustments")

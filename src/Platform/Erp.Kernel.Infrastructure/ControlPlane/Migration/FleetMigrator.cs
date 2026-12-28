@@ -34,6 +34,11 @@ public sealed record TenantMigrationOutcome(string Code, bool Succeeded, int App
     /// <summary>Shipped import templates the customer changed that do not read a column of their import type: its values are left out of a file, so its administrator decides (review S1.87 M2).</summary>
     public IReadOnlyList<string> ImportTemplatesLeavingOut { get; init; } = [];
 
+    /// <summary>Shipped document texts and choice-list entries the customer changed, so that this release left them alone, each with what it lacks (G9, R-3308).</summary>
+    public IReadOnlyList<string> DocumentTemplatesKept { get; init; } = [];
+
+    public IReadOnlyList<string> ChoicesKept { get; init; } = [];
+
     /// <summary>Slice S1.63a (R-675): the kind of failure (<see cref="MigrationFailure"/>).</summary>
     public string? ErrorCode { get; init; }
 
@@ -94,6 +99,7 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
             SchemaMigrationResult result;
             Access.AccessSetupResult access;
             Itg.ImportSetupResult imports;
+            Metadata.ShippedSetupResult choices, texts;
             await using (var owner = await provisioner.OpenTenantAsync(tenant, TenantLogins.Owner, cancellationToken).ConfigureAwait(false))
             {
                 result = await TenantSchemaMigrator.ApplyAsync(owner, migrations.TenantScripts(modules), clock, BaselineSeed.SystemUserId, cancellationToken).ConfigureAwait(false);
@@ -104,15 +110,15 @@ public sealed class FleetMigrator(ControlPlaneOptions options, ISecretStore secr
                 await Jobs.JobSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
                 await Notifications.NotificationSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
                 imports = await Itg.ImportSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                await Metadata.OptionListSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
-                await Documents.Templates.TemplateSeedSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                choices = await Metadata.OptionListSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
+                texts = await Documents.Templates.TemplateSeedSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
                 await Setup.SetupTaskSetup.EnsureAsync(owner, null, migrations.AccessFolders(modules), clock.UtcNow, cancellationToken).ConfigureAwait(false);
             }
 
             await provisioner.RecordVersionsAsync(actor, tenant, result, cancellationToken).ConfigureAwait(false);
             await SetStatusAsync(tenant, "ready", null, actor, cancellationToken).ConfigureAwait(false);
-            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded, import_templates_leaving_out = imports.LeavingOut, no_administrator_of_all_companies = access.NoAdministratorOfAllCompanies, accounts_past_their_last_day = access.AccountsPastTheirLastDay.Count, all_administrators_ended = access.AllAdministratorsEnded, no_administrator_stays = access.NoAdministratorStays }, cancellationToken).ConfigureAwait(false);
-            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded, ImportTemplatesLeavingOut = imports.LeavingOut, NoAdministratorOfAllCompanies = access.NoAdministratorOfAllCompanies, AccountsPastTheirLastDay = access.AccountsPastTheirLastDay, AllAdministratorsEnded = access.AllAdministratorsEnded, NoAdministratorStays = access.NoAdministratorStays };
+            await AuditAsync(actor, "tenant.migrate", tenant, new { code = tenant.Code, applied = result.Applied, schema_version = result.SchemaVersion, warnings = access.ProtectedRoleProblems, grants_revoked = access.GrantsRevoked, roles_holding_excluded = access.RolesHoldingExcluded, import_templates_leaving_out = imports.LeavingOut, document_templates_kept = texts.Kept, choices_kept = choices.Kept, no_administrator_of_all_companies = access.NoAdministratorOfAllCompanies, accounts_past_their_last_day = access.AccountsPastTheirLastDay.Count, all_administrators_ended = access.AllAdministratorsEnded, no_administrator_stays = access.NoAdministratorStays }, cancellationToken).ConfigureAwait(false);
+            return new TenantMigrationOutcome(tenant.Code, true, result.Applied, result.SchemaVersion, null) { Warnings = access.ProtectedRoleProblems, GrantsRevoked = access.GrantsRevoked, RolesHoldingExcluded = access.RolesHoldingExcluded, ImportTemplatesLeavingOut = imports.LeavingOut, DocumentTemplatesKept = texts.Kept, ChoicesKept = choices.Kept, NoAdministratorOfAllCompanies = access.NoAdministratorOfAllCompanies, AccountsPastTheirLastDay = access.AccountsPastTheirLastDay, AllAdministratorsEnded = access.AllAdministratorsEnded, NoAdministratorStays = access.NoAdministratorStays };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

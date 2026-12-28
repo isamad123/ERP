@@ -406,6 +406,16 @@ public static class OperatorCommands
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW import template {template}: the customer changed this template, so it was not updated; its administrator adds the columns in the template designer").ConfigureAwait(false);
             }
+
+            foreach (var template in o.DocumentTemplatesKept)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW document template {template}: the customer changed this text, so it was not updated; the shipped text also prints these fields, and its administrator decides whether to add them").ConfigureAwait(false);
+            }
+
+            foreach (var choice in o.ChoicesKept)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW choice {choice}: the customer changed this entry, so what the release adds to it was left out; its administrator sets it on the page of the list (for letters: Letters, Letter types)").ConfigureAwait(false);
+            }
         }
 
         await c.Output.WriteLineAsync($"customers: {outcomes.Count(o => o.Succeeded)} migrated, {outcomes.Count(o => !o.Succeeded)} failed").ConfigureAwait(false);

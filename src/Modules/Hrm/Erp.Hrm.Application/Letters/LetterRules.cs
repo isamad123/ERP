@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Letters;
 using Erp.Kernel.Contracts.Documents;
 
@@ -33,10 +34,16 @@ public static class LetterRules
         new("event.kind", "text", TemplateFieldClasses.General),
         new("event.effective_date", "date", TemplateFieldClasses.General),
         new("event.notes", "text", TemplateFieldClasses.General),
+        new(TextField, "text", TemplateFieldClasses.Personal),
     ];
 
-    /// <summary>The paths the letter service itself fills at issue, not from a source when the draft is made.</summary>
-    public static readonly string[] IssueFields = ["letter.number", "letter.date"];
+    /// <summary>The maker's own words (G9, B44, R-3306): personal, since a warning says what somebody did.</summary>
+    public const string TextField = "letter.text";
+
+    public const int MostText = 4000;
+
+    /// <summary>The paths the letter service itself fills, not from a source when the draft is made: the number and date at issue, the maker's own words.</summary>
+    public static readonly string[] IssueFields = ["letter.number", "letter.date", TextField];
 
     /// <summary>The template code of a letter type.</summary>
     public static string TemplateCode(string letterType) => LetterEvents.TemplatePrefix + letterType;
@@ -55,8 +62,41 @@ public static class LetterRules
         var selfService = Flag(LetterTypeAttributes.SelfService) && !needsApproval; // a self-service type needs no approval (Build item 7)
         var declared = Strings(LetterTypeAttributes.Fields);
         var fields = declared.Count > 0 ? declared : [.. catalogue.Where(f => f.FieldClass != TemplateFieldClasses.Salary).Select(f => f.Path)];
-        var salary = ContainsSalary(fields, catalogue);
-        return new LetterTypeView(code, label, needsApproval, selfService, fields, Strings(LetterTypeAttributes.EventKinds), salary, isActive, Flag("system"), itemId, rowVersion);
+        var asked = attributes.ValueKind == JsonValueKind.Object && attributes.TryGetProperty(LetterTypeAttributes.Salary, out var rule) && rule.ValueKind == JsonValueKind.String ? rule.GetString() : null;
+        // A type that declares a salary field of its own (the final settlement) always states it, unless it says "optional" itself.
+        var salary = ContainsSalary(fields, catalogue)
+            ? asked == LetterSalaryRules.Optional ? LetterSalaryRules.Optional : LetterSalaryRules.Required
+            : asked is LetterSalaryRules.Optional or LetterSalaryRules.Required ? asked : LetterSalaryRules.None;
+        return new LetterTypeView(code, label, needsApproval, selfService, fields, Strings(LetterTypeAttributes.EventKinds), salary != LetterSalaryRules.None, isActive, Flag("system"), itemId, rowVersion,
+            salary, Flag(LetterTypeAttributes.NeedsText));
+    }
+
+    /// <summary>
+    /// The paths a letter of the type freezes (R-3301). With the salary: the type's own and every field of <see cref="SalaryLetterCatalog"/>. Without it: none of the salary class, whatever the type declares.
+    /// </summary>
+    public static IReadOnlyList<string> FieldsOf(LetterTypeView type, bool withSalary, IReadOnlyCollection<TemplateFieldDefinition> catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        var salary = catalogue.Where(f => f.FieldClass == TemplateFieldClasses.Salary).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        return withSalary
+            ? [.. type.Fields.Concat(catalogue.Select(f => f.Path).Where(p => p.StartsWith(SalaryLetterCatalog.Prefix, StringComparison.Ordinal))).Distinct(StringComparer.Ordinal)]
+            : [.. type.Fields.Where(p => !salary.Contains(p))];
+    }
+
+    /// <summary>Whether the values state a salary: a figure of the salary class, not only what stands beside one (its currency, a date).</summary>
+    public static bool StatesSalary(IReadOnlyDictionary<string, object?> flat, IReadOnlyCollection<TemplateFieldDefinition> catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(flat);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        return flat.Any(v => v.Value is not null && !SalaryLetterCatalog.IsBeside(v.Key) && catalogue.Any(f => f.Path == v.Key && f.FieldClass == TemplateFieldClasses.Salary));
+    }
+
+    /// <summary>The maker's own words as they are kept: line breaks stay, every other control character goes, nothing for nothing.</summary>
+    public static string? CleanText(string? text)
+    {
+        var clean = new string([.. (text ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Where(c => c is '\n' or '\t' || !char.IsControl(c))]).Trim();
+        return clean.Length == 0 ? null : clean;
     }
 
     /// <summary>True when any declared merge field is of the salary class (FR-HRM-DOC-08): the type is a salary letter.</summary>
@@ -68,13 +108,19 @@ public static class LetterRules
     }
 
     /// <summary>The attributes document a type is stored with (the inverse of <see cref="TypeOf"/>).</summary>
-    public static Dictionary<string, object?> AttributesOf(bool needsApproval, bool selfService, IReadOnlyList<string>? fields, IReadOnlyList<string>? eventKinds)
+    public static Dictionary<string, object?> AttributesOf(bool needsApproval, bool selfService, IReadOnlyList<string>? fields, IReadOnlyList<string>? eventKinds, string salary = LetterSalaryRules.None, bool needsText = false)
     {
         var attributes = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             [LetterTypeAttributes.NeedsApproval] = needsApproval,
             [LetterTypeAttributes.SelfService] = selfService && !needsApproval,
+            [LetterTypeAttributes.Salary] = salary, // always said, so that a release never takes it for missing (R-3308)
         };
+        if (needsText)
+        {
+            attributes[LetterTypeAttributes.NeedsText] = true;
+        }
+
         if (fields is { Count: > 0 })
         {
             attributes[LetterTypeAttributes.Fields] = fields.Distinct(StringComparer.Ordinal).ToArray();
@@ -107,6 +153,11 @@ public static class LetterRules
         if (write is { NeedsApproval: true, SelfService: true })
         {
             errors["selfService"] = [LetterErrors.NeedsApproval];
+        }
+
+        if (write.Salary is { } salary && !LetterSalaryRules.All.Contains(salary))
+        {
+            errors["salary"] = [LetterErrors.TypeUnknown];
         }
 
         return errors;

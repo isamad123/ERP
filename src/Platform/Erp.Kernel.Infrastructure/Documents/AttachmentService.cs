@@ -90,6 +90,12 @@ public sealed class AttachmentService(
             upload = upload with { IsSensitive = true };
         }
 
+        // G9 (R-3309): the record says what kind of paper its files are, not whoever uploads one; so the rules of keeping reach them.
+        if (uploadOwner is ITypedFilesOwner typed && await typed.DocumentTypeAsync(upload.OwnerId, cancellationToken).ConfigureAwait(false) is { } paper)
+        {
+            upload = upload with { DocumentType = paper };
+        }
+
         FileRow? previous = null;
         if (upload.ReplacesFileId is { } replaces)
         {
@@ -397,7 +403,7 @@ public sealed class AttachmentService(
         {
             if (await caller.CoversCompanyAsync(DocumentPermissions.RetentionReview, files.Key, cancellationToken).ConfigureAwait(false))
             {
-                items.AddRange(files.Select(d => new RetentionReviewItem(d.File.Id, d.File.OwnerType, d.File.OwnerId, d.File.FileName, d.File.DocumentType!, d.DueOn)));
+                items.AddRange(files.Select(d => new RetentionReviewItem(d.File.Id, d.File.OwnerType, d.File.OwnerId, d.File.FileName, d.File.DocumentType!, d.DueOn, d.RuleOlder)));
             }
         }
 

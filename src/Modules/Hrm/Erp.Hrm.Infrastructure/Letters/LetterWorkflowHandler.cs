@@ -18,9 +18,9 @@ namespace Erp.Hrm.Infrastructure.Letters;
 /// deciding transaction. Approved: the letter is approved and whoever drafted it is told; issuing is a separate step. Returned: back to draft. Rejected or withdrawn: cancelled
 /// (no number was given yet).
 /// </summary>
-internal sealed class LetterWorkflowHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : IWorkflowOutcomeHandler
+internal class LetterWorkflowHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : IWorkflowOutcomeHandler
 {
-    public string DocumentType => LetterEvents.DocumentType;
+    public virtual string DocumentType => LetterEvents.DocumentType;
 
     public async Task OnOutcomeAsync(WorkflowOutcome outcome, DbTransaction transaction, CancellationToken cancellationToken)
     {
@@ -40,8 +40,14 @@ internal sealed class LetterWorkflowHandler(IServiceProvider services, IClock cl
         switch (outcome.Outcome)
         {
             case WorkflowOutcomes.Approved:
-                row.Status = LetterStatuses.Approved;
                 var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, cancellationToken).ConfigureAwait(false);
+                // Nobody approves an amount they may not read (G9, R-3303): the letter does not open for them. Sending back and rejecting stay possible.
+                if (row.ContainsSalary && !await services.GetRequiredService<LetterAccess>().HasSalaryRightAsync(employment, cancellationToken).ConfigureAwait(false))
+                {
+                    throw new WorkflowException(LetterErrors.ApproverSalaryRight);
+                }
+
+                row.Status = LetterStatuses.Approved;
                 var applier = new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services));
                 applier.RaiseFor(LetterEvents.Approved, "hrm.employee_letter", row.Id, now, actor.UserId, new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
@@ -66,4 +72,10 @@ internal sealed class LetterWorkflowHandler(IServiceProvider services, IClock cl
         EmploymentApplier.Bump(row, now, actor.UserId);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+}
+
+/// <summary>The same end for a letter that states the salary (document type <c>hrm.salary_letter</c>, G9, R-3303): a type of its own, so that its route goes to people who may see salaries, in customers that keep their own route for the others too.</summary>
+internal sealed class SalaryLetterWorkflowHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : LetterWorkflowHandler(services, clock, actor)
+{
+    public override string DocumentType => LetterEvents.SalaryDocumentType;
 }

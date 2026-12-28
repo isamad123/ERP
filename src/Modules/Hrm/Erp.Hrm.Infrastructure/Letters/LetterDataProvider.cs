@@ -45,10 +45,34 @@ internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, L
         {
             ["number"] = LetterRules.IsPlaceholder(row.LetterNo) ? string.Empty : row.LetterNo,
             ["date"] = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+            ["text"] = LetterService.TextOf(row), // as typed: a text that looks like a date stays a text
         };
         values["letter"] = letter;
+        // A template may name a field this letter keeps no value for (an offer without the salary, a field added since): it is there and empty, so the template's own "if" decides instead of an error.
+        foreach (var field in merge.Fields)
+        {
+            var node = values;
+            var path = field.Path.Split('.');
+            for (var i = 0; i < path.Length; i++)
+            {
+                var list = path[i].EndsWith("[]", StringComparison.Ordinal);
+                var name = list ? path[i][..^2] : path[i];
+                if (!node.TryGetValue(name, out var there) || (there is null && i < path.Length - 1))
+                {
+                    node[name] = there = list ? new List<object?>() : i < path.Length - 1 ? new Dictionary<string, object?>(StringComparer.Ordinal) : null;
+                }
+
+                if (there is not Dictionary<string, object?> inner)
+                {
+                    break;
+                }
+
+                node = inner;
+            }
+        }
+
         // Until it is issued a letter's documents say draft; the issue render itself does not (review S1.74 part c2 M1).
-        return new TemplateData(row.CompanyId, values, row.IssuedAt is null && !issuing.Allows(row.Id) ? DocumentMarks.Draft : null);
+        return new TemplateData(row.CompanyId, values, row.IssuedAt is null && !issuing.Allows(row.Id) ? DocumentMarks.Draft : null) { HoldsSalary = row.ContainsSalary };
     }
 
     /// <summary>An issued letter may be sent to the employee it is about, and only to them.</summary>

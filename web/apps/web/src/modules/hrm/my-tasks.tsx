@@ -101,7 +101,7 @@ export function NoteDialog({ task, mode, onOpenChange }: { task: Task; mode: 'na
   return (
     <Dialog title={t(mode === 'na' ? 'ck.na.title' : 'ck.waive.title')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('ck.dialog.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || note.trim() === ''} onPress={() => send.mutate()}>{t(mode === 'na' ? 'ck.na.send' : 'ck.waive.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}

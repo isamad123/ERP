@@ -185,7 +185,7 @@ public sealed partial class PayGateTests
         ["Letters by kind, state and whether they state the salary; the letter itself and its file ask the gate."] =
         [
             "POST /api/hrm/letter-types", "PUT /api/hrm/letter-types/{code}", "POST /api/hrm/letters", "POST /api/hrm/letters/from-event/{eventId:guid}",
-            "POST /api/hrm/letters/{id:guid}/cancel", "POST /api/hrm/letters/{id:guid}/issue", "POST /api/hrm/letters/{id:guid}/submit",
+            "POST /api/hrm/letters/{id:guid}/cancel", "POST /api/hrm/letters/{id:guid}/issue", "POST /api/hrm/letters/{id:guid}/submit", "PUT /api/hrm/letters/{id:guid}/text",
         ],
         ["Leaving: dates, reasons, states, clearance and exit data; the settlement asks the gate."] =
         [

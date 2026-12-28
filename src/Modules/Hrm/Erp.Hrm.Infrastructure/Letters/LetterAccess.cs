@@ -10,10 +10,10 @@ namespace Erp.Hrm.Infrastructure.Letters;
 
 /// <summary>
 /// Who may see and change a letter (slice S1.24b; FR-HRM-DOC-05, DOC-08, GHR-02): the read permission and data scope of the grant on the table; a salary letter only for a holder of
-/// the salary right (or the employee it is about); an HR user (who may draft or issue) sees every status, anyone else only the issued and acknowledged letters of their own.
+/// the salary right whose field rules show this person's salary (or the employee it is about; G9, R-3302); an HR user (who may draft or issue) sees every status, anyone else only the issued and acknowledged letters of their own.
 /// Used by the letter service, the template data provider and the owner of the letters' files, so every route to a letter follows the same answer.
 /// </summary>
-internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope)
+internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields)
 {
     internal DbContextScopeSource Source => new(db);
 
@@ -46,6 +46,12 @@ internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermis
         var hr = await CoveredAsync(rows, LetterPermissions.Create, cancellationToken).ConfigureAwait(false);
         hr.UnionWith(await CoveredAsync(rows, LetterPermissions.Issue, cancellationToken).ConfigureAwait(false));
         var salary = await CoveredAsync(rows, LetterPermissions.Salary, cancellationToken).ConfigureAwait(false);
+        if (salary.Count > 0 && rows.Any(r => r.ContainsSalary))
+        {
+            var shown = await SalaryShownAsync(cancellationToken).ConfigureAwait(false);
+            salary.ExceptWith(rows.Where(r => salary.Contains(r.Id) && !shown(r.CompanyId, r.EmploymentId)).Select(r => r.Id).ToList());
+        }
+
         var own = await OwnEmploymentsAsync(rows, cancellationToken).ConfigureAwait(false);
         return [.. rows.Where(r =>
         {
@@ -59,10 +65,23 @@ internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermis
         })];
     }
 
-    /// <summary>Whether the caller holds the salary right for this person.</summary>
+    /// <summary>
+    /// Whether the field rules of the caller's roles show the salary of a person (R-3302): the total and the amounts of the parts, through a role whose reach covers this very person. A masked value is not shown.
+    /// Judged in memory by the locating columns, so a list of letters asks once.
+    /// </summary>
+    private async Task<Func<Guid, Guid, bool>> SalaryShownAsync(CancellationToken ct)
+    {
+        var totals = await fields.PlanAsync(CompensationAssignmentAccess.Fields, CompensationAssignmentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var parts = await fields.PlanAsync(CompensationLineAccess.Fields, CompensationLineAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        return (company, employment) => totals.OfCovered(new CompensationAssignment { CompanyId = company, EmploymentId = employment, CurrencyCode = string.Empty }).Shows("gross_amount")
+            && parts.OfCovered(new CompensationLine { CompanyId = company }).Shows("amount");
+    }
+
+    /// <summary>Whether the caller may see this person's salary: the right, its reach and the field rules.</summary>
     public async Task<bool> HasSalaryRightAsync(Employment employment, CancellationToken cancellationToken) =>
         await HasSalaryRightAsync(cancellationToken).ConfigureAwait(false)
-        && await scope.AllowsAsync(employment, EmploymentAccess.Scope.AskedBy(LetterPermissions.Salary), "read", Source, cancellationToken).ConfigureAwait(false);
+        && await scope.AllowsAsync(employment, EmploymentAccess.Scope.AskedBy(LetterPermissions.Salary), "read", Source, cancellationToken).ConfigureAwait(false)
+        && (await SalaryShownAsync(cancellationToken).ConfigureAwait(false))(employment.CompanyId, employment.Id);
 
     /// <summary>Whether the caller drafts or issues letters of this person.</summary>
     public async Task<bool> IsHrOfAsync(EmployeeLetter row, CancellationToken cancellationToken) =>

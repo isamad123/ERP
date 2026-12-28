@@ -72,7 +72,7 @@ public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid Course, Guid Session, long SessionVersion, Guid Enrolment, Guid LearningRecord, Guid PlannedSession, Guid HeldSession, Guid HeldEnrolment,
         Guid DocRead, Guid DocSubmit, Guid DocVerify, Guid DocReject, Guid DocRemove, string DocType, long DocTypeVersion,
         Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion,
-        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent,
+        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, Guid LetterWords, string LetterType, long LetterTypeVersion, Guid LetterEvent,
 Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Participant, long ParticipantVersion, Guid Goal, long GoalVersion, Guid AgreedGoal, long AgreedGoalVersion, Guid LateEmployment, Guid PerfEmployment, Guid ExcludedParticipant, Guid AppraisalForm,
         Guid CkTemplate, long CkTemplateVersion, Guid CkRetire, Guid CkChecklist, Guid CkCancel, Guid CkClaim, Guid CkDone, Guid CkNa, Guid CkWaive, Guid CkEmployment,
         Guid PubRead, Guid PubWithdraw, Guid PubNewVersion, Guid PubAck, Guid PubUpdate, Guid PubPublish,
@@ -3479,6 +3479,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/me/service-requests/{id:guid}/cancel" => ($"/api/hrm/me/service-requests/{m.SvcCancel}/cancel", null),
             "GET /api/hrm/service-requests/queue" => ("/api/hrm/service-requests/queue", null),
             "POST /api/hrm/service-requests/{id:guid}/status" => ($"/api/hrm/service-requests/{m.SvcHandle}/status", Json(new { status = "in_progress", rowVersion = 1 })),
+            "PUT /api/hrm/letters/{id:guid}/text" => ($"/api/hrm/letters/{m.LetterWords}/text", Json(new { text = "", rowVersion = 1 })), // G9: the maker's own words; the letter's template prints them, taking them away asks no template
             "POST /api/hrm/letters/{id:guid}/submit" => ($"/api/hrm/letters/{m.LetterSubmit}/submit", Json(new { rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/issue" => ($"/api/hrm/letters/{m.LetterIssue}/issue", Json(new { rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/cancel" => ($"/api/hrm/letters/{m.LetterCancel}/cancel", Json(new { reason = "Probe", reissue = false, rowVersion = 1 })),
@@ -4318,7 +4319,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         // S1.24b: letters written directly (making one needs the template service), one for each action that changes a letter.
         // S1.26a: two service requests written directly: one of another employment for HR's queue to take up, one of the probe user's own employment for them to cancel.
         Guid svcHandle = Guid.CreateVersion7(), svcCancel = Guid.CreateVersion7();
-        var letters = Enumerable.Range(0, 5).Select(_ => Guid.CreateVersion7()).ToArray();
+        var letters = Enumerable.Range(0, 6).Select(_ => Guid.CreateVersion7()).ToArray();
         await using (var c = await fx.OpenAdminAsync(code, ct))
         {
             async Task Exec(string sql, params object[] values)
@@ -4715,7 +4716,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             docs[0], docs[1], docs[2], docs[3], docs[4], docTypeCode, docType.GetProperty("rowVersion").GetInt64(),
             draftFormId, draftForm.GetProperty("rowVersion").GetInt64(), draftVersion.GetProperty("id").GetGuid(), draftVersionRow, activeFormId, activeForm.GetProperty("rowVersion").GetInt64(), activeVersionId,
             formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64(),
-            letters[0], letters[1], letters[2], letters[3], letters[4], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent,
+            letters[0], letters[1], letters[2], letters[3], letters[4], letters[5], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent,
 cycleId, cycle.GetProperty("rowVersion").GetInt64(), draftCycleId, draftCycle.GetProperty("rowVersion").GetInt64(), participant.GetProperty("id").GetGuid(), participant.GetProperty("rowVersion").GetInt64(),
             draftGoal.GetProperty("id").GetGuid(), draftGoal.GetProperty("rowVersion").GetInt64(), agreedGoal.GetProperty("id").GetGuid(), agreedGoal.GetProperty("rowVersion").GetInt64(), lateEmployment, perfEmployment, excludedParticipant, appraisalId,
 ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").GetInt64(), ckRetire.GetProperty("id").GetGuid(), ckChecklist, ckCancel, ckClaim, ckDone, ckNa, ckWaive, ckEmployment,

@@ -13,10 +13,15 @@ export interface LetterEntry {
 }
 export interface LetterPage { items: LetterEntry[]; total: number }
 export interface LetterFilter { employmentId?: string; status?: string; letterType?: string; mine?: boolean; toAcknowledge?: boolean; pageSize?: number }
+/** How a letter type states the salary (R-3301): never; when the maker may see it for this person; always. */
+export type LetterSalary = 'none' | 'optional' | 'required';
+/** One letter with the values it was made with; a salary among them is exact text and is not read by any page. */
+export interface LetterDetail { letter: LetterEntry; data: { letter?: { text?: string | null } } }
 export interface LetterTypeRow {
   code: string; label: Record<string, string>; needsApproval: boolean; selfService: boolean; fields: string[]; eventKinds: string[]; containsSalary: boolean; isActive: boolean; isSystem: boolean; itemId: string; rowVersion: number;
+  salary: LetterSalary; needsText: boolean;
 }
-export interface LetterTypeWrite { code?: string; label?: Record<string, string>; needsApproval?: boolean; selfService?: boolean; fields?: string[]; eventKinds?: string[]; isActive?: boolean; rowVersion?: number }
+export interface LetterTypeWrite { code?: string; label?: Record<string, string>; needsApproval?: boolean; selfService?: boolean; fields?: string[]; eventKinds?: string[]; isActive?: boolean; rowVersion?: number; salary?: LetterSalary; needsText?: boolean }
 
 const query = (values: Record<string, string | number | boolean | undefined>) => {
   const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== '' && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
@@ -25,7 +30,11 @@ const query = (values: Record<string, string | number | boolean | undefined>) =>
 
 export const lettersApi = {
   list: (filter: LetterFilter, signal?: AbortSignal) => requestJson<LetterPage>('GET', '/api/hrm/letters' + query({ ...filter, pageSize: filter.pageSize ?? 200 }), { signal }),
-  draft: (body: { employmentId: string; letterType: string; language?: string }) => requestJson<LetterEntry>('POST', '/api/hrm/letters', { body }),
+  draft: (body: { employmentId: string; letterType: string; language?: string; text?: string }) => requestJson<LetterEntry>('POST', '/api/hrm/letters', { body }),
+  /** One letter with its values; the server logs the look at one that states a salary. */
+  get: (id: string, signal?: AbortSignal) => requestJson<LetterDetail>('GET', `/api/hrm/letters/${id}`, { signal }),
+  /** The maker's own words of a draft; empty takes them away. */
+  changeText: (id: string, text: string, rowVersion: number) => requestJson<LetterEntry>('PUT', `/api/hrm/letters/${id}/text`, { body: { text, rowVersion } }),
   /** The letter the event proposes (the first active type that names the event's kind). */
   fromEvent: (eventId: string, language: string) => requestJson<LetterEntry>('POST', `/api/hrm/letters/from-event/${encodeURIComponent(eventId)}`, { body: { language } }),
   submit: (id: string, rowVersion: number) => requestJson<LetterEntry>('POST', `/api/hrm/letters/${id}/submit`, { body: { rowVersion } }),

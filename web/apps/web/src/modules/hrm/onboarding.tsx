@@ -89,7 +89,7 @@ function DetailDialog({ checklist, onOpenChange }: { checklist: ChecklistRow; on
     <Dialog title={t('ck.ob.detail', { no: checklist.employeeNo })} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
         {checklist.status === 'open' && can('hrm.checklists.update') && <Button variant="quiet" isDisabled={!writable} isPending={cancel.isPending} onPress={() => cancel.mutate()}>{t('ck.ob.cancel')}</Button>}
-        <Button variant="primary" onPress={close}>{t('ck.ob.close')}</Button>
+        <Button variant="primary" onPress={close}>{t('common.close')}</Button>
       </>)}>
       {tasks.isPending && <Skeleton />}
       {tasks.isError && <Banner tone="danger" title={refusal(tasks.error)}>{null}</Banner>}
@@ -144,7 +144,7 @@ function StartDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }
   return (
     <Dialog title={t('ck.start.title')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('ck.dialog.cancel')}</Button>
+        <Button variant="quiet" onPress={close}>{t('common.cancel')}</Button>
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !employment} onPress={() => send.mutate()}>{t('ck.start.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}

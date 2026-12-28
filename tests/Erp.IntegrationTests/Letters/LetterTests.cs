@@ -193,7 +193,7 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(id, again.GetProperty("replacesLetterId").GetGuid());
 
         // The next letter gets the next number: numbers are never reused (FR-XM-06).
-        var next = await IssueAsync(r.Hr, await DraftAsync(r, "salary_certificate"));
+        var next = await IssueAsync(r.Hr, await DraftAsync(r, "experience"));
         Assert.NotEqual(number, next.GetProperty("letterNo").GetString());
     }
 

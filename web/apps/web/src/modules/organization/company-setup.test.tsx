@@ -188,6 +188,12 @@ describe('FR-KRN-DOC-04 keeping of files', () => {
     await vi.waitFor(() => expect(writes()[1]).toMatchObject({ url: '/api/doc/attachments/f2/legal-hold', body: { hold: false, reason: null } }));
   });
 
+  it('G9 FR-HRM-DOC-01 R-3309 says of a file that got its type after the rule was saved that nothing happens by itself until the rule is saved again', async () => {
+    serveFiles((_m, u) => (u.includes('/retention-review') ? json([{ ...DUE, ruleOlder: true }, { ...DUE, fileId: 'f3', fileName: 'other.pdf' }]) : undefined));
+    show(<FilesScreen />, shell(ALL));
+    expect(await screen.findAllByText(/The rule is older than the type of this file/)).toHaveLength(1);
+  });
+
   it('a file of a record the person may not read is not opened, and the page says why', async () => {
     serveFiles((_m, u) => (u.endsWith('/content') ? problem('errors.document.not_found', 404) : undefined));
     show(<FilesScreen />, shell(ALL));

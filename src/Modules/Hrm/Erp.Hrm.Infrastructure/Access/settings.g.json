@@ -1982,8 +1982,8 @@
         "ur": "آن: فون ایپ سے لگی حاضری جگہ کے اصولوں کے مطابق جانچی جاتی ہے اور اس کی جگہ ثبوت کے طور پر رکھی جاتی ہے۔ آف: فون کی حاضری صرف وقت اور آلہ درج کرتی ہے"
       },
       "help": {
-        "en": "Switch it off for a company or country where location must not be taken. Nobody is followed between punches: the position is taken only at the moment of a punch. Before switching it on, publish a location notice and assign the attendance location rules.",
-        "ur": "جس کمپنی یا ملک میں جگہ نہیں لی جا سکتی وہاں اسے بند رکھیں۔ دو حاضریوں کے درمیان کسی کا پیچھا نہیں کیا جاتا: جگہ صرف حاضری کے لمحے لی جاتی ہے۔ آن کرنے سے پہلے جگہ کا نوٹس شائع کریں اور حاضری کی جگہ کے اصول تفویض کریں۔"
+        "en": "Switch it off for a company or country where location must not be taken. The position is taken at the moment of a punch and, with field tasks, at the task events your company has chosen. Nobody is followed between them, unless work-time trails are switched on as well (a setting of their own) and the employee has accepted their notice. Before switching it on, publish a location notice and assign the attendance location rules.",
+        "ur": "جس کمپنی یا ملک میں جگہ نہیں لی جا سکتی وہاں اسے بند رکھیں۔ جگہ حاضری کے لمحے لی جاتی ہے اور فیلڈ کے کاموں میں کام کے ان لمحوں پر جو آپ کی کمپنی نے چنے ہوں۔ ان کے درمیان کسی کا پیچھا نہیں کیا جاتا، سوائے اس کے کہ اوقاتِ کار کے راستے بھی (اپنی الگ ترتیب سے) چالو ہوں اور ملازم نے ان کا نوٹس قبول کیا ہو۔ آن کرنے سے پہلے جگہ کا نوٹس شائع کریں اور حاضری کی جگہ کے اصول تفویض کریں۔"
       }
     },
     {
