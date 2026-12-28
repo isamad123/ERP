@@ -34,10 +34,9 @@ if systemctl cat clamav-daemon > /dev/null 2>&1; then
 fi
 for I in $(instance_list); do
   [ "$I" != - ] || continue
-  if [ "$(systemctl is-enabled "erp-api-$I" 2>/dev/null)" = disabled ]; then good "$I is switched off on purpose"; else
-    for unit in "postgresql@16-$I" "erp-api-$I" "erp-worker-$I"; do rule "$unit runs" systemctl is-active -q "$unit"; done
-    url="$(instance_value "$I" ASPNETCORE_URLS)"; rule "$I answers" curl -fsS -m 10 -o /dev/null "${url%%;*}/health"
-  fi
+  if [ "$(systemctl is-enabled "erp-api-$I" 2>/dev/null)" = disabled ]; then good "$I is switched off on purpose"; continue; fi
+  for unit in "postgresql@16-$I" "erp-api-$I" "erp-worker-$I"; do rule "$unit runs" systemctl is-active -q "$unit"; done
+  url="$(instance_value "$I" ASPNETCORE_URLS)"; rule "$I answers" curl -fsS -m 10 -o /dev/null "${url%%;*}/health"
   ! mountpoint -q "/srv/erp-$I" || disk "/srv/erp-$I" 85
   events="/sys/fs/cgroup/erp_$I.slice/memory.events"; [ ! -f "$events" ] || rule "$I: nothing was stopped for lack of memory since its start" [ "$(awk '$1 == "oom_kill" {print $2}' "$events")" = 0 ]
   rule "$I: the last backup is $(days "/var/lib/erp-backup/$I.last") day(s) old" [ "$(days "/var/lib/erp-backup/$I.last")" -le 1 ]

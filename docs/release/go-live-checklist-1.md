@@ -15,7 +15,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Lawyer | D1 to D7 |
 | Native Urdu reviewer | E1 to E3 |
 | Outside security tester | F1 |
-| Hosting and operations | G1 to G16 |
+| Hosting and operations | G1 to G17 |
 | Firebase, Google Play, a real phone | H1 to H10 |
 | The customer's own people | I1 to I13 |
 | Build team, final round | J1 to J14 |
@@ -101,6 +101,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | G14 | **Upgrades of many customers: databases first, servers after** (`docs/runbooks/fleet-releases.md`). The new servers cannot serve a customer whose database is not upgraded yet. | every later release | The run page shows every customer upgraded before the servers change | R-2392 |
 | G15 | Measure again on the real servers for a customer above 10,000 people: payroll of everyone, reports, a neighbour customer during payroll, database size. Plan disk by `sizing-guide.md` (70 GB for 50,000 people and 24 months). | C (if above 10,000 people) | Figures added to the load report | 1.0: 6; R-528, R-570 |
 | G16 | A time window for upgrading a large customer (filling the monthly attendance totals took 42 to 49 s for 9 million day rows on a database made before S1.52b). Very large one-step jobs, such as comparing a run of 10,000 people with the old system, are run outside working hours. | C (if large) | Window agreed | 1.0: 7; R-572, R-1816, R-1892 |
+| G17 | **Production and test on one server** (`docs/runbooks/single-server-ubuntu.md`): the owner knows that one fault stops both (R-3212), has decided how much work may be lost (R-3215), and has the settings and keys in the vault. | C (if one server) | Both smoke tests, one trial restore of each, the Monday e-mail of the daily check, the two decisions written down | CR-229 |
 
 ## H. Firebase, Google Play, a real phone
 | # | What | Who | When | Done when | Behind it |

@@ -227,6 +227,13 @@ grep -lq "thing(s) to look at\|everything in order" "$WORK"/mails/*.eml && ok "i
 for i in prod test; do "$NEW/deploy/server/backup.sh" --instance $i --schedule 21:30 > /dev/null; done; "$NEW/deploy/server/check.sh" --schedule 04:30 --mail prod > /dev/null
 systemctl start erp-backup-prod.service && ok "the daily backup runs as systemd starts it" || { journalctl -n 20 --no-pager -u erp-backup-prod >&2; die "the daily backup"; }
 
+log "14. test is switched off and on"
+systemctl disable -q --now erp-api-test erp-worker-test postgresql@16-test erp-backup-test.timer; systemctl daemon-reload
+is "nothing of test starts again by itself" "disabled disabled disabled" "$(systemctl is-enabled erp-api-test erp-worker-test postgresql@16-test | paste -sd' ')"
+[[ "$("$NEW/deploy/server/check.sh" || true)" == *"test is switched off on purpose"* ]] && ok "the daily check knows it" || die "the daily check of a switched-off test"
+healthy && ok "prod answers" || die "prod does not answer"
+systemctl enable -q --now postgresql@16-test erp-api-test erp-worker-test erp-backup-test.timer; smoke test
+
 log "memory now (idle, one customer each)"
 for i in prod test; do for unit in postgresql@16-$i erp-api-$i erp-worker-$i; do echo "  $unit: $(( $(systemctl show -p MemoryCurrent --value $unit | grep -E '^[0-9]+$' || echo 0) / 1048576 )) MB"; done; done
 log "two installations on one machine: $passed checks passed"

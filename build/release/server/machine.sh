@@ -13,7 +13,7 @@ while [ $# -gt 0 ]; do case "$1" in --swap-gb) SWAP="$2" ;; --clamav) CLAM="$2" 
 . /etc/os-release
 [ "$ID$VERSION_ID" = ubuntu24.04 ] || { echo "this machine is $PRETTY_NAME, not Ubuntu 24.04: the packages and the AppArmor rules for the browser differ" >&2; exit 1; }
 [ "$(dpkg --print-architecture)" = amd64 ] || { echo "Google Chrome for Linux exists for x86-64 only" >&2; exit 1; }
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
 step() { echo "== $*"; }
 
 step "packages"

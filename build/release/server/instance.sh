@@ -73,7 +73,7 @@ mkdir -p "/etc/systemd/system/$UNIT.d"
 { echo "[Unit]"; echo "RequiresMountsFor=$HOME_DIR"; echo "[Service]"; echo "Slice=erp_$I.slice"; echo "PIDFile=$SOCKET/server.pid"; } > "/etc/systemd/system/$UNIT.d/erp.conf"
 systemctl daemon-reload
 if ! cluster; then
-  pg_createcluster 16 "$I" -u "$DBUSER" -g "$DBUSER" -d "$HOME_DIR/db" -p "$PGP" --socketdir "$SOCKET" --locale C.UTF-8 --start-conf auto -- \
+  pg_createcluster 16 "$I" -u "$DBUSER" -g "$DBUSER" -d "$HOME_DIR/db" -p "$PGP" --socketdir "$SOCKET" --locale C.UTF-8 --start-conf manual -- \
     --username postgres --auth-local peer --auth-host scram-sha-256 --data-checksums > /dev/null
 fi
 conf="/etc/postgresql/16/$I"
@@ -95,7 +95,7 @@ if [ ! -e "$conf/conf.d/erp.conf" ]; then
   chown -R "$DBUSER:" "$conf"; chmod 640 "$conf"/pg_hba.conf "$conf"/pg_ident.conf
 fi
 chmod 700 "$HOME_DIR/db"
-systemctl enable -q "$UNIT"; systemctl start "$UNIT"
+systemctl enable -q "$UNIT"; systemctl start "$UNIT" # by its unit alone (start-conf manual), so that "systemctl disable" really switches it off
 admin() { psql -h "$SOCKET" -p "$PGP" -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 for _ in $(seq 1 30); do admin -c "select 1" > /dev/null 2>&1 && break; sleep 1; done
 admin -c "select 1" > /dev/null || fail "the database server did not start: journalctl -u $UNIT and /var/log/postgresql/postgresql-16-$I.log"

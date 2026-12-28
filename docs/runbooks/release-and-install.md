@@ -9,7 +9,7 @@ the same kind of key as the S1.03 entitlement key; `SHA256SUMS.key-id` names the
 | --- | --- |
 | `api/`, `worker/`, `migrator/` | The three hosts (framework-dependent .NET 10, Release build). The migrator carries the migration files, access manifests and edition templates. |
 | `web/` | The web application (production build within its size budgets) and `shipped-texts.json` |
-| `deploy/install.sh` | Install from scratch (below); `deploy/smoke.sh` the smoke suite; `deploy/tenant-backup.sh`, `tenant-restore.sh` and `put-in-service.sh` (tenant-backup-restore.md); `deploy/profiles/{onprem,saas}.env.example`; `deploy/systemd/` units; `deploy/containers/Dockerfile` |
+| `deploy/install.sh` | Install from scratch (below); `deploy/smoke.sh` the smoke suite; `deploy/tenant-backup.sh`, `tenant-restore.sh` and `put-in-service.sh` (tenant-backup-restore.md); `deploy/profiles/{onprem,saas}.env.example`; `deploy/systemd/` units; `deploy/containers/Dockerfile`; `deploy/server/`, `instances.sh` several installations on one machine (`single-server-ubuntu.md`) |
 | `docs/` | The release notes, the go-live checklist and the acceptance script (`docs/release/`; the vendor's own ledgers and test plans stay out, R-2395), the operator runbooks, the security review, the restore drill report, the data classification |
 | `licences/` | The NuGet and npm licence inventories (the licence gates' tables; every package passed D-09), `dependencies.md`, the allow list |
 | `release-manifest.json` | Every file of the folder with its SHA-256 and size, the version, the source commit and the build time; covered by the signed `SHA256SUMS` through the archive (the per-file check after unpacking) |
@@ -48,6 +48,8 @@ file against `release-manifest.json` (`release verify`: `N files verified` or ev
 folder with the migrator already installed: `dotnet <installed>/migrator/Erp.Host.Migrator.dll release verify --folder <new folder> --unsigned yes`.
 
 ## Install from scratch
+**Production and test on one Ubuntu 24.04 server:** `single-server-ubuntu.md`, which replaces the steps below. The settings file then names the installation (`ERP_INSTANCE`).
+
 Prerequisites on the host: the ASP.NET Core 10 runtime, PostgreSQL 16 (a server and the client tools), openssl, Chromium, QPDF, ClamAV (clamd), and for
 browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
 
@@ -90,6 +92,8 @@ The product counts failed sign-ins, careers and report calls and phone set-ups *
 on a **new** PostgreSQL server: checks `SHA256SUMS`, unpacks, plays the vendor (a test entitlement key and signed entitlement) and the first platform admin
 (a test authenticator, `build/release/test/platform_admin.py`), runs `install.sh`, provisions one customer with the command line, runs the smoke suite and
 waits for the worker to run the customer's scheduled jobs. Evidence of the S1.53b runs: `docs/handoff/2026-12-07-S1.53b.md`.
+
+`build/release/test/on-ubuntu-vm.sh --archive <archive>` boots a new virtual Ubuntu 24.04 server and runs `two-instances-test.sh` on it: two installations on one machine (CR-229; job `two-installations` of the workflow).
 
 ## Upgrades
 Always: **the databases first, the hosts after.** The old hosts work on an upgraded database; the new hosts do not work on one that is not upgraded (R-2392).
