@@ -52,7 +52,10 @@ public static class PlainTables
         ("/api/hrm/employments/{id:guid}/leave-transfer", [Leave.Ledger]),
         ("/api/hrm/employments/{id:guid}/leave-recompute", [Leave.Ledger]),
 
-        // The person's own job on the phone's start page: title, unit and grade.
+        // A letter states the person's job title by design, for whoever the letter is made for.
+        ("/api/hrm/letters", [new("hrm.employment_assignments", "title")]),
+
+        // The person's own job on the phone's start page, by design: title, unit and grade.
         ("/api/hrm/me/profile/summary", [new("hrm.employment_assignments", "title", "position_id", "grade_id", "org_unit_id", "branch_id", "location_id", "manager_employment_id")]),
     ];
 

@@ -82,4 +82,7 @@ public interface IHrReportService
 
     /// <summary>The caller's access to a field of <c>hrm.persons</c> in the company (all companies when null), by the roles' field rules: the export engine masks or hides name columns with it (R-533).</summary>
     Task<Erp.BuildingBlocks.Application.Security.FieldAccessLevel> PersonFieldAsync(Guid? companyId, string field, CancellationToken cancellationToken);
+
+    /// <summary>The caller's access in the company to a column that shows a field of the person's job the customer gave a class (R-3197); null for every other column.</summary>
+    Task<Erp.BuildingBlocks.Application.Security.FieldAccessLevel?> JobColumnAsync(Guid? companyId, string column, CancellationToken cancellationToken);
 }

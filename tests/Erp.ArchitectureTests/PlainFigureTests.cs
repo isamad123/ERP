@@ -43,6 +43,24 @@ public sealed partial class PlainFigureTests
         ["PeriodRates.cs"] = Works, ["StatutoryTableReader.cs"] = Works, ["TaxCalculator.cs"] = Works, ["LoanApplicationHandler.cs"] = Works, ["ParallelFacts.cs"] = Works, ["RetroTrueUp.cs"] = Works,
     };
 
+    private const string Job = "works with the job (rules, rosters, pay periods); what it answers shows neither title, grade nor pay group";
+    private const string Other = "another table's title or pay group; it shows none of the job's";
+
+    /// <summary>
+    /// R-3197: the same for the words of a person's job that say what somebody earns, the title, the grade and the pay group. Files that stand in the list above with the reason <see cref="Listed"/> or
+    /// <see cref="Asks"/> are judged there.
+    /// </summary>
+    private static readonly Dictionary<string, string> ReviewedJob = new(StringComparer.Ordinal)
+    {
+        ["MeService.Mobile.cs"] = "the person's own job on the start page of the phone, by design; the address is on the list PlainTables",
+        ["LetterMergeFields.cs"] = "a letter states the person's job title by design; the addresses of letters are on the list PlainTables",
+        ["RosterService.Lines.cs"] = Job, ["AttendancePeriodLocks.cs"] = Job, ["MyAttendanceService.cs"] = Job, ["PolicyResolver.cs"] = Job, ["LoanFacts.cs"] = Job, ["LoanService.cs"] = Job, ["TravelRequestService.cs"] = Job,
+        ["FundTransfers.cs"] = Job, ["LiabilityService.cs"] = Job, ["MovedLiability.cs"] = Job, ["ExpensePayrollInputs.cs"] = Job, ["EarlySalaryLedger.cs"] = Job, ["PayInputService.cs"] = Job, ["PaidMonths.cs"] = Job,
+        ["PayReadiness.cs"] = Job, ["TaxElectionService.cs"] = Job, ["OffCycleRunCreator.cs"] = Job, ["OffCycleRunCreator.Payments.cs"] = Job, ["BonusBatchService.cs"] = Job, ["PayGroupService.cs"] = Job,
+        ["BandService.cs"] = Asks, ["TaxCertificateGenerator.cs"] = Asks, ["PayrollReportService.cs"] = Asks, ["SettlementService.cs"] = Asks,
+        ["ExpenseClaimService.cs"] = Other, ["PublicationService.cs"] = Other, ["TaskService.Assignment.cs"] = Other, ["TaskService.Insight.cs"] = Other,
+    };
+
     private static readonly string[] Kinds = ["Money", "Rate", "Qty", "Pct"];
 
     [GeneratedRegex(@"class (\w+)Access\b[\s\S]{0,2500}?""(hrm\.[a-z_]+)""", RegexOptions.CultureInvariant)]
@@ -78,4 +96,36 @@ public sealed partial class PlainFigureTests
         Assert.True(unknown.Count == 0, "These read a figure a customer may class as pay and never ask its field rules. Ask them, or list the address in PlainTables, and say so here: " + string.Join(", ", unknown));
         Assert.Equal(Reviewed.Keys.Order(StringComparer.Ordinal), found); // a name that is not used any more goes
     }
+
+    [Fact]
+    public void FR_ADM_SEC_05_MOB_81_R3197_the_title_grade_and_pay_group_of_a_job_are_read_past_the_field_rules_only_by_reviewed_files()
+    {
+        var found = Sources(Path.Combine(RepositoryLayout.Src, "Modules", "Hrm")).Where(f => !f.EndsWith(".g.cs", StringComparison.Ordinal)).Select(f => (Name: Path.GetFileName(f), Text: File.ReadAllText(f)))
+            .Where(f => !f.Text.Contains("EmploymentAssignmentAccess.Fields", StringComparison.Ordinal) && Regex.IsMatch(f.Text, @"\bEmploymentAssignment\b", RegexOptions.CultureInvariant)
+                && Regex.IsMatch(f.Text, @"\.(Title|GradeId|PayGroupId)\b", RegexOptions.CultureInvariant))
+            .Select(f => f.Name).Where(n => !Reviewed.ContainsKey(n)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var unknown = found.Except(ReviewedJob.Keys, StringComparer.Ordinal).ToList();
+        Assert.True(unknown.Count == 0, "These read the title, the grade or the pay group of a person's job and never ask its field rules. Ask them, or list the address in PlainTables, and say so here: " + string.Join(", ", unknown));
+        Assert.Equal(ReviewedJob.Keys.Order(StringComparer.Ordinal), found);
+    }
+
+    /// <summary>The rows of the HR reports come from views, which the test above cannot see: a row that shows the job is shaped by its field rules.</summary>
+    [Fact]
+    public void FR_ADM_SEC_05_R3197_every_report_page_that_shows_a_job_is_shaped_by_the_rules_of_the_job()
+    {
+        var reports = Path.Combine(RepositoryLayout.Src, "Modules", "Hrm", "Erp.Hrm.Infrastructure", "Reports");
+        var rows = File.ReadAllText(Path.Combine(reports, "HrReportRows.cs"));
+        var showing = RowClass().Matches(rows).Where(m => JobColumn().IsMatch(m.Groups["body"].Value)).Select(m => m.Groups["name"].Value).ToList();
+        Assert.Equal(["EmployeeRow", "MovementRow"], showing.Order(StringComparer.Ordinal));
+        var service = File.ReadAllText(Path.Combine(reports, "HrReportService.cs"));
+        Assert.Equal(Count(service, "await ShapeNamesAsync("), Count(service, "await ShapeJobAsync("));
+
+        static int Count(string text, string part) => text.Split(part).Length - 1;
+    }
+
+    [GeneratedRegex(@"class (?<name>\w+Row)\b(?<body>[\s\S]*?)\n}", RegexOptions.CultureInvariant)]
+    private static partial Regex RowClass();
+
+    [GeneratedRegex(@"Column\(""(?:title|grade_id|grade_code|grade_name|pay_group_id)""\)", RegexOptions.CultureInvariant)]
+    private static partial Regex JobColumn();
 }

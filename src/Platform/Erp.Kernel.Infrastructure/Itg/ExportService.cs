@@ -272,6 +272,13 @@ public sealed class ExportService(
 
             if (entry.Access == "hidden")
             {
+                if (entry.Column.FieldClass == "salary")
+                {
+                    // Hidden perhaps only because this phone has not passed the check. The caller may keep the columns as they were asked for (a schedule, a file exchange) and the worker reads them
+                    // without a phone, so the phone is asked before anything is judged by what it is shown (R-3196).
+                    await AskPhoneAsync(reader, companyId, ["salary"], cancellationToken).ConfigureAwait(false);
+                }
+
                 hidden.Add(field);
                 continue;
             }
@@ -287,7 +294,6 @@ public sealed class ExportService(
 
         if (kept.Count == 0)
         {
-            await AskPhoneAsync(reader, companyId, [], cancellationToken).ConfigureAwait(false); // hidden only because this phone has not passed the check (R-3190)
             throw new ExportException("errors.export.no_columns", 400);
         }
 
