@@ -148,7 +148,7 @@ internal sealed partial class TalentService(
         }
 
         var cycle = await db.Set<ReviewCycle>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cycleId, cancellationToken).ConfigureAwait(false);
-        if (cycle is null || !await scope.AllowsAsync(cycle, ReviewCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (cycle is null || !await scope.AllowsActionAsync(cycle, ReviewCycleAccess.Scope, TalentPermissions.Calibrate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -199,7 +199,7 @@ internal sealed partial class TalentService(
         }
 
         var peek = await db.Set<ReviewCycle>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cycleId, cancellationToken).ConfigureAwait(false);
-        if (peek is null || !await scope.AllowsAsync(peek, ReviewCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (peek is null || !await scope.AllowsActionAsync(peek, ReviewCycleAccess.Scope, TalentPermissions.Calibrate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -265,7 +265,7 @@ internal sealed partial class TalentService(
         }
 
         var peek = await db.Set<ReviewParticipant>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == input.ParticipantId && p.CycleId == cycleId, cancellationToken).ConfigureAwait(false);
-        if (peek is null || !await scope.AllowsAsync(peek, ReviewParticipantAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (peek is null || !await scope.AllowsActionAsync(peek, ReviewParticipantAccess.Scope, TalentPermissions.Calibrate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

@@ -1,6 +1,7 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
 using System.Net;
 using System.Text.Json;
+using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Contracts.Workflow;
 using Npgsql;
@@ -55,6 +56,16 @@ public sealed class WorkflowEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal($"/test/expenses/{item.GetProperty("documentId").GetGuid()}", item.GetProperty("link").GetString());
 
         Assert.Equal(HttpStatusCode.OK, (await _w.PostAsync(head, $"/api/wf/tasks/{headTask}/approve", new { comment = "fine" }, Ct)).Status);
+        // R-2625: what an approver wrote stands with the request, not in the generated list or record of tasks.
+        Assert.Equal("fine", await _w.H.ScalarAsync<string>("select comment from wf.workflow_tasks where id = $1", Ct, headTask));
+        var reader = await _w.AdminAsync(Ct);
+        foreach (var path in new[] { "/api/wf/workflow-tasks", $"/api/wf/workflow-tasks/{headTask}" })
+        {
+            var read = await _w.GetAsync(reader, path, Ct);
+            Assert.True(read.Status == HttpStatusCode.OK, read.Body);
+            Assert.DoesNotContain("\"comment\"", read.Body, StringComparison.OrdinalIgnoreCase);
+        }
+
         var queueTask = Assert.Single(await _w.OpenTasksAsync(instance, Ct));
         Assert.Contains(queueTask, await _w.InboxAsync(finance, Ct)); // the role's queue: any holder may take it
         Assert.Equal(role.Id, await _w.H.ScalarAsync<Guid>("select assignee_role_id from wf.workflow_tasks where id = $1", Ct, queueTask));
@@ -91,6 +102,55 @@ public sealed class WorkflowEngineTests(TenancyFixture fx) : IAsyncLifetime
         var skipped = Assert.Single(await _w.HistoryAsync(instance, Ct), h => h.Event == "step_skipped");
         Assert.Contains("\"step\": \"head\"", skipped.Details, StringComparison.Ordinal);
         Assert.Contains("condition_not_met", skipped.Details, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FR_KRN_WFL_03_FR_HRM_MSEC_09_R2690_a_value_left_out_of_the_request_still_decides_its_route_and_is_shown_nowhere()
+    {
+        var admin = await _w.AdminAsync(Ct);
+        var (requester, head, finance) = (await _w.UserAsync(Ct, "business_user"), await _w.UserAsync(Ct, "approver"), await _w.UserAsync(Ct));
+        var role = await _w.DecidingRoleAsync(Ct, finance);
+        _w.Directory.Heads[requester] = [head];
+        await _w.ActivateRouteAsync(admin, Expense, Route(Step("head", HeadApprover, AboveThreshold), Step("finance", RoleApprover(role.Code))), Ct);
+        var (company, document) = (await CompanyAsync(), Guid.CreateVersion7());
+        Task<Answer> SendAsync(string path, string amount, string[] routeOnly) =>
+            _w.PostAsync(requester, path, new { documentType = Expense, documentId = document, companyId = company, values = new { amount, category = "travel" }, routeOnly }, Ct);
+
+        // The step above the threshold applies, as it would with the amount shown.
+        var instance = InstanceOf(await SendAsync("/test/wf/start", "987654.32", ["amount"]));
+        var task = Assert.Single(await _w.OpenTasksAsync(instance, Ct));
+        Assert.Equal("head", await _w.H.ScalarAsync<string>("select step_key from wf.workflow_tasks where id = $1", Ct, task));
+
+        async Task NowhereAsync(Guid open)
+        {
+            foreach (var (user, path) in new[] { (head, $"/api/wf/tasks/{open}"), (requester, $"/api/wf/instances/{instance}"), (requester, "/api/wf/my-requests"), (head, "/api/wf/inbox"),
+                (admin, $"/api/wf/instances/{instance}"), (admin, $"/api/wf/workflow-instances/{instance}"), (admin, $"/api/aud/history/wf.workflow_instances/{instance}") })
+            {
+                var answer = await _w.GetAsync(user, path, Ct);
+                Assert.True(answer.Status == HttpStatusCode.OK, $"{path}: {answer.Status} {answer.Body}");
+                Assert.DoesNotContain("987654", answer.Body, StringComparison.Ordinal);
+                Assert.DoesNotContain("routeValues", answer.Body, StringComparison.OrdinalIgnoreCase);
+            }
+
+            var fields = (await _w.GetAsync(head, $"/api/wf/tasks/{open}", Ct)).Json.GetProperty("context").GetProperty("fields").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToList();
+            Assert.DoesNotContain("amount", fields); // left out, not shown as empty
+            Assert.Contains("category", fields);
+            Assert.DoesNotContain(await _w.HistoryAsync(instance, Ct), h => h.Details.Contains("987654", StringComparison.Ordinal));
+            Assert.Equal(0L, await _w.H.ScalarAsync<long>("select count(*) from aud.change_log c where c.entity_id = $1 and c::text like '%987654%'", Ct, instance));
+        }
+
+        await NowhereAsync(task);
+
+        // Sent again after a return, left out once more; and shown when the module says so.
+        Assert.Equal(HttpStatusCode.OK, (await _w.PostAsync(head, $"/api/wf/tasks/{task}/return", new { comment = "once more" }, Ct)).Status);
+        InstanceOf(await SendAsync("/test/wf/resubmit", "987654.99", ["amount"]));
+        task = Assert.Single(await _w.OpenTasksAsync(instance, Ct));
+        Assert.Equal("head", await _w.H.ScalarAsync<string>("select step_key from wf.workflow_tasks where id = $1", Ct, task));
+        await NowhereAsync(task);
+        Assert.Equal(HttpStatusCode.OK, (await _w.PostAsync(head, $"/api/wf/tasks/{task}/return", new { comment = "and again" }, Ct)).Status);
+        InstanceOf(await SendAsync("/test/wf/resubmit", "987654.99", []));
+        Assert.Contains("987654.99", (await _w.GetAsync(head, $"/api/wf/tasks/{Assert.Single(await _w.OpenTasksAsync(instance, Ct))}", Ct)).Body, StringComparison.Ordinal);
+        Assert.True(await _w.H.ScalarAsync<bool>("select route_values is null from wf.workflow_instances where id = $1", Ct, instance));
     }
 
     [Fact]

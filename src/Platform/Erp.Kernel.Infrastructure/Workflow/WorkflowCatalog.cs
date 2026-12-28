@@ -25,7 +25,7 @@ public static class WorkflowManifest
             file.Module ?? string.Empty,
             t.EntitlementKey ?? string.Empty,
             t.Name ?? new Dictionary<string, string>(),
-            [.. (t.Fields ?? []).Select(f => new WorkflowField(f.Name ?? string.Empty, f.Type ?? string.Empty, f.Label ?? new Dictionary<string, string>(), f.Choices ?? []))],
+            [.. (t.Fields ?? []).Select(f => new WorkflowField(f.Name ?? string.Empty, f.Type ?? string.Empty, f.Label ?? new Dictionary<string, string>(), f.Choices ?? [], f.Class, f.Entered))],
             t.CompanyField ?? string.Empty,
             t.SubjectFields ?? [],
             t.Title ?? new Dictionary<string, string>(),
@@ -36,7 +36,8 @@ public static class WorkflowManifest
             t.DefaultRoute.ValueKind == JsonValueKind.Undefined ? default : t.DefaultRoute.Clone(),
             t.SubjectEmploymentField,
             t.Confidential,
-            t.TellSubjects ?? true))];
+            t.TellSubjects ?? true,
+            t.OwnCancelNotice ?? false))];
     }
 
     /// <summary>The document types of the manifest folders (one <c>workflow.json</c> per module that has any).</summary>
@@ -94,6 +95,8 @@ public static class WorkflowManifest
         public bool Confidential { get; init; }
 
         public bool? TellSubjects { get; init; }
+
+        public bool? OwnCancelNotice { get; init; }
     }
 
     private sealed class FieldEntry
@@ -105,6 +108,10 @@ public static class WorkflowManifest
         public Dictionary<string, string>? Label { get; init; }
 
         public List<string>? Choices { get; init; }
+
+        public string? Class { get; init; }
+
+        public bool Entered { get; init; }
     }
 }
 
@@ -120,6 +127,9 @@ public sealed class WorkflowManifestSource(string json) : IWorkflowDocumentTypeS
 /// </summary>
 public sealed partial class WorkflowCatalog
 {
+    /// <summary>The class of an amount of pay in a request (S1.93, R-2841).</summary>
+    public const string SalaryClass = "salary";
+
     private readonly Dictionary<string, WorkflowDocumentType> _types = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyDictionary<string, RouteField>> _fields = new(StringComparer.Ordinal);
 
@@ -220,6 +230,16 @@ public sealed partial class WorkflowCatalog
                 problems.Add($"field '{field.Name}': choices are required for a choice field and only for it");
             }
 
+            if (field.FieldClass is not (null or "personal" or "restricted" or SalaryClass))
+            {
+                problems.Add($"field '{field.Name}' has unknown class '{field.FieldClass}' (personal, restricted or salary)");
+            }
+
+            if (field.Entered && field.FieldClass != SalaryClass)
+            {
+                problems.Add($"field '{field.Name}': entered goes with class salary only");
+            }
+
             Bilingual(field.Label, $"field '{field.Name}' label", problems);
         }
 
@@ -254,6 +274,10 @@ public sealed partial class WorkflowCatalog
                 if (m.Groups[1].Value != "document_id" && !byName.ContainsKey(m.Groups[1].Value))
                 {
                     problems.Add($"placeholder {{{m.Groups[1].Value}}} names no field");
+                }
+                else if (byName.GetValueOrDefault(m.Groups[1].Value) is { FieldClass: not null })
+                {
+                    problems.Add($"placeholder {{{m.Groups[1].Value}}} names a classed field: a title or link is read by everybody who sees the request (S1.84a)");
                 }
             }
         }

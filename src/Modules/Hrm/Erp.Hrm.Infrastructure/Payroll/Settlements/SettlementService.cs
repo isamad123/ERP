@@ -186,7 +186,7 @@ internal sealed partial class SettlementService(
         var separation = await db.Set<Separation>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == request.SeparationId, ct).ConfigureAwait(false);
         var employment = separation is null ? null : await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == separation.EmploymentId, ct).ConfigureAwait(false);
         var probe = employment is null ? null : new FinalSettlement { CompanyId = employment.CompanyId, EmploymentId = employment.Id };
-        if (separation is null || employment is null || !await scope.AllowsAsync(probe!, FinalSettlementAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (separation is null || employment is null || !await scope.AllowsActionAsync(probe!, FinalSettlementAccess.Scope, SettlementPermissions.Manage, Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -327,7 +327,7 @@ internal sealed partial class SettlementService(
             // and only once its statement and letter are cancelled (S1.24b), so no issued document keeps figures that no longer hold.
             if (row.Status == SettlementStatuses.Approved)
             {
-                if (!await permissions.HasPermissionAsync(SettlementPermissions.Approve, ct).ConfigureAwait(false) || (await SubjectsAsync(row, ct).ConfigureAwait(false)).Contains(user))
+                if (!await scope.AllowsActionAsync(row, FinalSettlementAccess.Scope, SettlementPermissions.Approve, Source, ct).ConfigureAwait(false) || (await SubjectsAsync(row, ct).ConfigureAwait(false)).Contains(user))
                 {
                     return PeopleResult.Forbidden(CancelNeedsChecker);
                 }
@@ -488,7 +488,7 @@ internal sealed partial class SettlementService(
         }
 
         var probe = await db.Set<FinalSettlement>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct).ConfigureAwait(false);
-        if (probe is null || !await scope.AllowsAsync(probe, FinalSettlementAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (probe is null || !await scope.AllowsActionAsync(probe, FinalSettlementAccess.Scope, permission, Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

@@ -5,7 +5,7 @@
   python3 build/release/scope-ledger.py --check    fails when the two files are not what the script would write now
   python3 build/release/scope-ledger.py --self-test
 
-Sources: docs/registers/requirements.csv (release 1.0, 1.1, 1.2 or 1: all of them are Release 1, R-1990), the test files that name a requirement, and
+Sources: docs/registers/requirements.csv (release 1.0, 1.1, 1.2 or 1: all of them are Release 1, R-1990; 1.3 is not, R-2503), the test files that name a requirement, and
 docs/release/release-1-findings.csv: what was found when a requirement was looked at one by one (state, proof, what is missing, who must act, source; a number in
 "first" puts it in the short list at the top).
 Rule: a requirement that no test names and nobody looked at is an error, never "done". A test that names a requirement shows that some of it is checked, not that
@@ -25,6 +25,7 @@ STATES = collections.OrderedDict([
     ("done", "Built, and an automated test names it"),
     ("proved", "Built, and checked by a test that does not name it (looked up by hand)"),
     ("built_no_test", "Built, but no test checks it"),
+    ("page_later", "Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308)"),
     ("partly", "Partly built: something it asks for is missing or untested"),
     ("mechanism_only", "The program can do it, but it waits for data or a check from outside"),
     ("in_progress", "In an open pull request"),
@@ -78,6 +79,8 @@ def ledger():
             errors.append(f"{f['id']}: unknown state {f['state']}")
         if f["state"] not in ("proved",) and not f["missing"]:
             errors.append(f"{f['id']}: says {f['state']} but not what is missing")
+        if f["state"] == "page_later" and not (f["proof"] or cited[f["id"]]):
+            errors.append(f"{f['id']}: its page comes later, but no test checks the server")
         if f["state"] == "proved" and not f["proof"]:
             errors.append(f"{f['id']}: proved, but no test is given")
         for place in re.findall(r"[\w./-]+\.(?:cs|tsx?|mjs|py|yml|md)(?= ::|;|$)", f["proof"]):
@@ -116,7 +119,7 @@ def as_missing(rows):
     first = sorted((r for r in rows if r["first"]), key=lambda r: int(r["first"]))
     if first:
         lines += ["## Look at these first", ""] + [f"{n}. {r['missing']} ({r['id']}; {r['who']})" for n, r in enumerate(first, 1)] + [""]
-    groups = [("not_built", "Not built"), ("in_progress", "Being built (open pull requests)"), ("partly", "Partly built"), ("built_no_test", "Built without a test"),
+    groups = [("not_built", "Not built"), ("in_progress", "Being built (open pull requests)"), ("partly", "Partly built"), ("page_later", "Works on the server; the web page comes with Release 1.3"), ("built_no_test", "Built without a test"),
               ("mechanism_only", "Waits for data or a check from outside"), ("person", "Only a person can do it")]
     for state, title in groups:
         found = [r for r in rows if r["state"] == state]

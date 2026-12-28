@@ -482,6 +482,36 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(70_000m, await _h.ScalarAsync<decimal>("select l.amount from hrm.compensation_lines l join hrm.compensation_assignments a on a.id = l.assignment_id where a.employment_id = $1", Ct, employment));
     }
 
+    [Theory]
+    [InlineData("compensation")]
+    [InlineData("structure")]
+    public async Task R2288_FR_XM_32_FR_KRN_IAM_12_a_right_to_approve_pay_changes_in_one_company_approves_nothing_in_another(string kind)
+    {
+        var rig = await RigAsync(approval: true);
+        var from = Today.AddDays(-100);
+        var s = await BasicStructureAsync(rig, from);
+        var held = kind == "structure"
+            ? await SetComponentsAsync(rig.Admin, s.Structure, Today.AddDays(5), (s.Basic, 1, 60_000m, null, true))
+            : await _h.PostAsync(rig.Admin, $"{Employments}/{await HireAsync(rig)}/compensation", new { structureId = s.Structure, validFrom = Iso(from), reasonCode = "initial_pay", lines = new object[] { new { componentId = s.Basic, amount = 70_000m } } }, Ct);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var request = held.Json.GetProperty("requestId").GetGuid();
+
+        // Shipped roles: the auditor reads every company, the payroll manager approves in a company of their own only.
+        var elsewhere = await _h.UserAsync(Ct, null, "auditor");
+        await _h.AssignAsync(elsewhere, await _h.RoleIdAsync("payroll_manager", Ct), await _h.CompanyAsync(Ct), Today.AddDays(-1), null, Ct);
+        Assert.DoesNotContain(request.ToString(), (await _h.GetAsync(elsewhere, "/api/iam/maker-checker-requests/pending", Ct)).Body, StringComparison.Ordinal);
+        foreach (var decision in new[] { "approve", "reject" })
+        {
+            var refused = await _h.PostAsync(elsewhere, $"/api/iam/maker-checker-requests/{request}/{decision}", new { reason = "not mine" }, Ct);
+            Assert.True(refused.Status == HttpStatusCode.NotFound, $"{decision}: {refused.Status} {refused.Body}");
+        }
+
+        var here = await _h.UserAsync(Ct);
+        await _h.AssignAsync(here, await _h.RoleIdAsync("payroll_manager", Ct), rig.Company, Today.AddDays(-1), null, Ct);
+        var approved = await _h.PostAsync(here, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "agreed" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+    }
+
     // ------------------------------------------------------------------ security (GHR-06, permissions, scope)
 
     [Fact]
@@ -503,25 +533,28 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
             "hrm.salary_structures.read", "hrm.salary_structure_components.read", "aud.history.view",
         ];
         (string, object)[] scopes = [("*", "all")];
-        var plain = await _h.UserAsync(Ct);
-        await _h.AssignAsync(plain, await _h.RoleAsync(Ct, read, scopes, [("*", "class:salary", "hidden")]), null, Today.AddDays(-1), null, Ct);
-        var api = await _h.GetAsync(plain, $"{Employments}/{employment}/compensation", Ct);
-        Assert.True(api.Status == HttpStatusCode.OK, api.Body);
-        Assert.DoesNotContain("123456", api.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"amount\"", api.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("grossAmount", api.Body, StringComparison.Ordinal);
-        Assert.Contains(s.Basic.ToString(), api.Body, StringComparison.Ordinal); // the shape is there, the amounts are not
-        var list = await _h.GetAsync(plain, "/api/hrm/compensation-lines", Ct);
-        Assert.DoesNotContain("123456", list.Body, StringComparison.Ordinal);
-        var assignments = await _h.GetAsync(plain, "/api/hrm/compensation-assignments", Ct);
-        Assert.DoesNotContain("123456", assignments.Body, StringComparison.Ordinal);
-        var export = await _h.GetAsync(plain, "/api/hrm/compensation-lines?format=csv", Ct);
-        Assert.DoesNotContain("123456", export.Body, StringComparison.Ordinal);
-        var structure = await _h.GetAsync(plain, $"{Structures}/{s.Structure}/detail", Ct);
-        Assert.Equal(HttpStatusCode.OK, structure.Status);
-        Assert.DoesNotContain("defaultPercent", structure.Body, StringComparison.Ordinal);
-        var history = await _h.GetAsync(plain, $"/api/aud/history/hrm.compensation_assignments/{assignment}", Ct);
-        Assert.DoesNotContain("123456", history.Body, StringComparison.Ordinal);
+        foreach (var level in new[] { "hidden", "masked" }) // S1.93 (R-2840): a masked amount is not shown either
+        {
+            var plain = await _h.UserAsync(Ct);
+            await _h.AssignAsync(plain, await _h.RoleAsync(Ct, read, scopes, [("*", "class:salary", level)]), null, Today.AddDays(-1), null, Ct);
+            var api = await _h.GetAsync(plain, $"{Employments}/{employment}/compensation", Ct);
+            Assert.True(api.Status == HttpStatusCode.OK, api.Body);
+            Assert.DoesNotContain("123456", api.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"amount\"", api.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("grossAmount", api.Body, StringComparison.Ordinal);
+            Assert.Contains(s.Basic.ToString(), api.Body, StringComparison.Ordinal); // the shape is there, the amounts are not
+            var list = await _h.GetAsync(plain, "/api/hrm/compensation-lines", Ct);
+            Assert.DoesNotContain("123456", list.Body, StringComparison.Ordinal);
+            var assignments = await _h.GetAsync(plain, "/api/hrm/compensation-assignments", Ct);
+            Assert.DoesNotContain("123456", assignments.Body, StringComparison.Ordinal);
+            var export = await _h.GetAsync(plain, "/api/hrm/compensation-lines?format=csv", Ct);
+            Assert.DoesNotContain("123456", export.Body, StringComparison.Ordinal);
+            var structure = await _h.GetAsync(plain, $"{Structures}/{s.Structure}/detail", Ct);
+            Assert.Equal(HttpStatusCode.OK, structure.Status);
+            Assert.DoesNotContain("defaultPercent", structure.Body, StringComparison.Ordinal);
+            var history = await _h.GetAsync(plain, $"/api/aud/history/hrm.compensation_assignments/{assignment}", Ct);
+            Assert.DoesNotContain("123456", history.Body, StringComparison.Ordinal);
+        }
 
         // With the field class the same user sees them.
         var rich = await _h.UserAsync(Ct);
@@ -696,6 +729,38 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "GHR-06")]
+    [Trait("Requirement", "FR-KRN-AUD-02")]
+    public async Task S192_R_2656_GHR_06_FR_KRN_AUD_02_a_salary_waiting_for_approval_is_shown_person_by_person_and_the_view_is_logged()
+    {
+        var rig = await RigAsync(approval: true);
+        var from = Today.AddDays(-100);
+        var s = await BasicStructureAsync(rig, from);
+        var employment = await HireAsync(rig);
+        var held = await _h.PostAsync(rig.Admin, $"{Employments}/{employment}/compensation", new { structureId = s.Structure, validFrom = Iso(from), reasonCode = "initial_pay", lines = new object[] { new { componentId = s.Basic, amount = 71_234m } } }, Ct);
+        Assert.True(held.Status == HttpStatusCode.Accepted, held.Body);
+        var request = held.Json.GetProperty("requestId").GetGuid();
+        Task<long> Logged(Guid user) => _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.compensation_assignments' and entity_id = $2 and actor_user_id = $1 and 'amount' = any(fields)", Ct, user, employment);
+        async Task<JsonElement> CardAsync(Guid user) => (await _h.GetAsync(user, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == request);
+
+        // Approves everybody's pay, but the right to amounts reaches their own salary only, or masks it: no figure, no approval, nothing to log.
+        foreach (var (salary, reach) in new[] { ("editable", "own"), ("masked", "all") })
+        {
+            var narrow = await _h.UserAsync(Ct);
+            await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, ["hrm.pay.change.approve", "hrm.compensation_assignments.read", "hrm.compensation_assignments.create", "hrm.employments.read", "iam.maker_checker_requests.read"], [("*", "all")]), null, Today.AddDays(-1), null, Ct);
+            await _h.AssignAsync(narrow, await _h.RoleAsync(Ct, ["hrm.compensation_assignments.read", "hrm.compensation_lines.read"], [("*", reach)], [("*", "class:salary", salary)]), null, Today.AddDays(-1), null, Ct);
+            var card = await CardAsync(narrow);
+            Assert.DoesNotContain("71234", card.ToString(), StringComparison.Ordinal);
+            Assert.False(card.GetProperty("canApprove").GetBoolean());
+            Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(narrow, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "unseen" }, Ct)).Status);
+            Assert.Equal(0L, await Logged(narrow));
+        }
+
+        Assert.Contains("71234", (await CardAsync(rig.Second)).ToString(), StringComparison.Ordinal);
+        Assert.Equal(1L, await Logged(rig.Second));
+    }
+
+    [Fact]
     public async Task FR_HRM_PAY_04_a_change_to_an_existing_list_cannot_start_in_the_past_nor_drop_a_component_salaries_use_and_a_list_has_one_currency()
     {
         var rig = await RigAsync(approval: false);
@@ -759,5 +824,164 @@ public sealed class PayCompensationTests(TenancyFixture fx) : IAsyncLifetime
         var current = await _h.ScalarAsync<Guid>("select id from hrm.compensation_assignments where employment_id = $1 and valid_to is null", Ct, employment);
         var move = await Assert.ThrowsAnyAsync<Exception>(() => _h.ExecAsync("update hrm.compensation_assignments set structure_id = $1 where id = $2", Ct, s.Structure, current));
         Assert.Contains("keeps its employee, structure, event and start", move.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>What the salary pages ask of the reads (slice S1.86; R-2412, R-2413): a waiting change is counted, the action is offered only to those who may take it, and a read of amounts is logged.</summary>
+    [Fact]
+    public async Task S186_FR_HRM_PAY_04_FR_XM_32_a_structure_says_that_a_change_waits_until_the_second_person_decides()
+    {
+        var rig = await RigAsync(approval: true);
+        var basic = await ComponentAsync(rig, version: Fixed(Today.AddDays(-30)));
+        var structure = await StructureAsync(rig);
+        async Task<JsonElement> DetailAsync() => (await _h.GetAsync(rig.Admin, $"{Structures}/{structure}/detail", Ct)).Json;
+        Assert.Equal(0, (await DetailAsync()).GetProperty("pending").GetInt32());
+        var held = await SetComponentsAsync(rig.Admin, structure, Today, (basic.Id, 1, null, null, true));
+        Assert.Equal(HttpStatusCode.Accepted, held.Status);
+        var waiting = await DetailAsync();
+        Assert.Equal(1, waiting.GetProperty("pending").GetInt32());
+        Assert.Equal(0, waiting.GetProperty("components").GetArrayLength()); // said to wait, not shown as if it were in force
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Second, $"/api/iam/maker-checker-requests/{held.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct)).Status);
+        var after = await DetailAsync();
+        Assert.Equal(0, after.GetProperty("pending").GetInt32());
+        Assert.Equal(1, after.GetProperty("components").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task S186_FR_HRM_PAY_06_GHR_06_who_may_change_a_salary_is_answered_with_it_and_reading_the_amounts_is_logged()
+    {
+        var rig = await RigAsync(approval: false);
+        var from = Today.AddDays(-100);
+        var s = await BasicStructureAsync(rig, from);
+        var employment = await HireAsync(rig);
+        var path = $"{Employments}/{employment}/compensation";
+        async Task<Guid> PersonAsync(string access, params string[] permissions)
+        {
+            var user = await _h.UserAsync(Ct);
+            await _h.AssignAsync(user, await _h.RoleAsync(Ct, permissions, [("*", "all")], [("*", "class:salary", access)]), null, Today.AddDays(-1), null, Ct);
+            return user;
+        }
+
+        async Task<bool> MayAsync(Guid user) => (await _h.GetAsync(user, path, Ct)).Json.GetProperty("mayChange").GetBoolean();
+        Task<long> LoggedAsync(Guid user) => _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.compensation_assignments' and entity_id = $2 and action = 'view'", Ct, user, employment);
+
+        Assert.True(await MayAsync(rig.Admin));
+        Assert.Equal(0L, await LoggedAsync(rig.Admin)); // there was no amount to read yet
+        var given = await _h.PostAsync(rig.Admin, path, new { structureId = s.Structure, validFrom = Iso(from), reasonCode = "initial_pay", lines = new object[] { new { componentId = s.Basic, amount = 123456.78m } } }, Ct);
+        Assert.True(given.Status == HttpStatusCode.Created, given.Body);
+        await _h.GetAsync(rig.Admin, path, Ct);
+        Assert.Equal(1L, await LoggedAsync(rig.Admin));
+
+        string[] read = ["hrm.pay.compensation.read", "hrm.employments.read", "hrm.compensation_assignments.read", "hrm.compensation_lines.read"];
+        string[] write = [.. read, "hrm.compensation_assignments.create", "hrm.compensation_lines.create"];
+        var reader = await PersonAsync("editable", read); // sees, but may not write
+        Assert.False(await MayAsync(reader));
+        Assert.Equal(1L, await LoggedAsync(reader));
+        Assert.False(await MayAsync(await PersonAsync("read_only", write))); // the payroll officer of the shipped roles
+        var blind = await PersonAsync("hidden", read);
+        Assert.False(await MayAsync(blind));
+        Assert.Equal(0L, await LoggedAsync(blind)); // nothing was shown, so nothing is logged
+
+        var self = await PersonAsync("editable", write);
+        Assert.True(await MayAsync(self));
+        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, self, employment);
+        Assert.False(await MayAsync(self)); // never one's own (FR-XM-32)
+    }
+
+    [Fact]
+    public async Task S186_FR_HRM_EMP_01_the_employee_list_answers_named_employees_only_inside_the_callers_scope_and_at_most_a_hundred()
+    {
+        var (mine, other) = (await RigAsync(approval: false), await RigAsync(approval: false));
+        var (a, b, elsewhere) = (await HireAsync(mine), await HireAsync(mine), await HireAsync(other));
+        static string Query(IEnumerable<Guid> ids) => "/api/hrm/employee-list?limit=100&" + string.Join('&', ids.Select(i => "ids=" + i));
+        static Guid[] Ids(Answer x) => [.. x.Json.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).Order()];
+        Assert.Equal(new[] { a, elsewhere }.Order(), Ids(await _h.GetAsync(mine.Hr, Query([a, elsewhere, Guid.NewGuid()]), Ct)));
+
+        var oneCompany = await _h.UserAsync(Ct);
+        await _h.AssignAsync(oneCompany, await _h.RoleAsync(Ct, ["hrm.employments.read"], [("*", "all")]), mine.Company, Today.AddDays(-1), null, Ct);
+        Assert.Equal(new[] { a, b }.Order(), Ids(await _h.GetAsync(oneCompany, Query([a, b, elsewhere]), Ct)));
+        var tooMany = await _h.GetAsync(mine.Hr, Query(Enumerable.Range(0, 101).Select(_ => Guid.NewGuid())), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.Status);
+        Assert.Equal("errors.hrm.employment.too_many_ids", FieldError(tooMany, "ids"));
+    }
+
+    /// <summary>A shipped role given for one company (null: all).</summary>
+    private async Task GiveAsync(Guid user, string role, Guid? company = null) =>
+        await _h.AssignAsync(user, await _h.ScalarAsync<Guid>("select id from iam.roles where code = $1", Ct, role), company, Today.AddDays(-1), null, Ct);
+
+    [Fact]
+    public async Task S186_review_H1_GHR_06_a_salary_is_read_only_where_the_right_to_read_salaries_covers_the_employee()
+    {
+        var (a, b) = (await RigAsync(approval: false), await RigAsync(approval: false));
+        var from = Today.AddDays(-100);
+        async Task<Guid> PaidAsync(Rig rig, decimal amount)
+        {
+            var s = await BasicStructureAsync(rig, from);
+            var employment = await HireAsync(rig);
+            var given = await _h.PostAsync(rig.Admin, $"{Employments}/{employment}/compensation", new { structureId = s.Structure, validFrom = Iso(from), reasonCode = "initial_pay", lines = new object[] { new { componentId = s.Basic, amount } } }, Ct);
+            Assert.True(given.Status == HttpStatusCode.Created, given.Body);
+            return employment;
+        }
+
+        Task<Answer> ReadAsync(Guid user, Guid employment) => _h.GetAsync(user, $"{Employments}/{employment}/compensation", Ct);
+        var (mine, other, second) = (await PaidAsync(a, 51234m), await PaidAsync(b, 61234m), await PaidAsync(a, 71234m));
+
+        // HR administrator of every company, payroll officer of company B only: the employee of company A is theirs to see, the salary is not.
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        await GiveAsync(hr, "payroll_officer", b.Company);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(hr, $"{Employments}/{mine}", Ct)).Status);
+        var refused = await ReadAsync(hr, mine);
+        Assert.Equal((HttpStatusCode.NotFound, false), (refused.Status, refused.Body.Contains("51234", StringComparison.Ordinal)));
+        Assert.Contains("61234", (await ReadAsync(hr, other)).Body, StringComparison.Ordinal);
+
+        // A line manager who may read their own salary reads their own, never that of the person who reports to them.
+        var manager = await _h.UserAsync(Ct, null, "employee", "line_manager");
+        await _h.AssignAsync(manager, await _h.RoleAsync(Ct, ["hrm.pay.compensation.read", "hrm.compensation_assignments.read", "hrm.compensation_lines.read"], [("*", "own")], [("*", "class:salary", "read_only")]), null, Today.AddDays(-1), null, Ct);
+        await _h.ExecAsync("update hrm.employments set user_ref = $1 where id = $2", Ct, manager, mine);
+        await _h.ExecAsync("update hrm.employment_assignments set manager_employment_id = $1 where employment_id = $2", Ct, mine, second);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(manager, $"{Employments}/{second}", Ct)).Status);
+        Assert.Contains("51234", (await ReadAsync(manager, mine)).Body, StringComparison.Ordinal);
+        var report = await ReadAsync(manager, second);
+        Assert.Equal((HttpStatusCode.NotFound, false), (report.Status, report.Body.Contains("71234", StringComparison.Ordinal)));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = any($1) and entity_type = 'hrm.compensation_assignments' and entity_id = any($2)", Ct, new[] { hr, manager }, new[] { second }));
+    }
+
+    [Fact]
+    public async Task S186_review_M7_FR_HRM_PAY_06_a_salary_for_a_month_that_was_locked_without_the_employee_says_until_when()
+    {
+        var rig = await RigAsync(approval: false);
+        var group = await _h.PostAsync(rig.Admin, "/api/hrm/pay-groups", new { companyId = rig.Company, code = Code("G"), nameI18n = new { en = "Monthly", ur = "ماہانہ" }, frequency = "monthly", taxYearStartMonth = 7 }, Ct);
+        Assert.True(group.Status == HttpStatusCode.Created, group.Body);
+        var groupId = group.Json.GetProperty("id").GetGuid();
+        var periods = await _h.PostAsync(rig.Admin, $"/api/hrm/pay-groups/{groupId}/periods/generate", new { taxYear = Today.Month >= 7 ? Today.Year : Today.Year - 1 }, Ct);
+        Assert.True(periods.Status == HttpStatusCode.Created, periods.Body);
+        var employment = await HireAsync(rig);
+        await _h.ExecAsync("update hrm.employment_assignments set pay_group_id = $1 where employment_id = $2", Ct, groupId, employment);
+        var path = $"{Employments}/{employment}/compensation";
+        async Task<string?> UntilAsync() => (await _h.GetAsync(rig.Admin, path, Ct)).Json.GetProperty("lockedUntil").GetString();
+        Assert.Null(await UntilAsync());
+
+        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 order by start_date limit 1", Ct, groupId);
+        var end = await _h.ScalarAsync<DateOnly>("select end_date from hrm.pay_periods where id = $1", Ct, period);
+        async Task RunAsync(string kind, string status) => await _h.ExecAsync("""
+            insert into hrm.pay_runs (id, company_id, run_no, pay_group_id, pay_period_id, kind, currency_code, stage_log, status, created_at, created_by, updated_at, updated_by)
+            select gen_random_uuid(), company_id, $1, pay_group_id, id, $2, 'PKR', '[]'::jsonb, $3, now(), $4, now(), $4 from hrm.pay_periods where id = $5
+            """, Ct, "PR-" + Guid.NewGuid().ToString("N")[..10], kind, status, rig.Admin, period);
+        await RunAsync("bonus", "locked"); // only the regular run closes a month
+        Assert.Null(await UntilAsync());
+        await RunAsync("regular", "locked");
+        Assert.Equal(Iso(end), await UntilAsync());
+
+        // A leaver's month is paid by the final settlement: nothing is missing then.
+        await RunAsync("final_settlement", "calculated");
+        await _h.ExecAsync("""
+            insert into hrm.pay_results (id, company_id, pay_run_id, employment_id, tax_year, pay_period_id, gross, deductions, net, employer_cost, taxable_income_ytd, tax_ytd, worked_days, paid_days, created_at, created_by, updated_at, updated_by)
+            select gen_random_uuid(), r.company_id, r.id, $1, 2026, r.pay_period_id, 1, 0, 1, 1, 0, 0, 1, 1, now(), r.created_by, now(), r.created_by from hrm.pay_runs r where r.pay_period_id = $2 and r.kind = 'final_settlement'
+            """, Ct, employment, period);
+        Assert.Equal(Iso(end), await UntilAsync());
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked' where pay_period_id = $1 and kind = 'final_settlement'", Ct, period);
+        Assert.Null(await UntilAsync());
+
+        // An employee who was not in the pay group is not concerned.
+        Assert.Null((await _h.GetAsync(rig.Admin, $"{Employments}/{await HireAsync(rig)}/compensation", Ct)).Json.GetProperty("lockedUntil").GetString());
     }
 }

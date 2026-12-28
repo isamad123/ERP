@@ -122,6 +122,15 @@ describe('FR-ADM-USR-01 FR-ADM-USR-08 user list', () => {
     expect(screen.getByText('90 percent of the named users are in use')).toBeTruthy();
   });
 
+  it('S194b says that the access has ended while the daily run has not disabled the account yet', async () => {
+    serve({ rows: [row('u1', 'Amna Requester', 'active', { accessValidTo: '2026-01-31', accessEnded: true }), row('u2', 'Bilal Left', 'disabled', { accessEnded: true })], posted: [] });
+    show('/admin/users');
+    const grid = await screen.findByRole('grid', { name: 'Users' });
+    expect(await within(grid).findByText('Access ended')).toBeTruthy();
+    expect(within(grid).getByText('Disabled')).toBeTruthy();
+    expect(within(grid).queryByText('Active')).toBeNull();
+  });
+
   it('shows no seat bar to someone who may not read the licence', async () => {
     serve({ rows: [row('u1', 'Amna Requester', 'active')], seats: { used: 9, max: 10 }, posted: [] });
     show('/admin/users', shell(ADMIN.filter((p) => p !== 'cfg.licence.read')));

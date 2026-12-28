@@ -81,7 +81,7 @@ internal sealed partial class TaxPreviewService(
             return PeopleResult.Fields(errors);
         }
 
-        var run = await (await scope.ApplyAsync(db.Set<PayRun>().AsNoTracking().Where(r => r.Id == input.RunId), PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        var run = await (await scope.ApplyActionAsync(db.Set<PayRun>().AsNoTracking().Where(r => r.Id == input.RunId), PayRunAccess.Scope, TaxPermissions.Preview, Source, ct).ConfigureAwait(false))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (run is null)
         {
@@ -203,7 +203,7 @@ internal sealed partial class TaxPreviewService(
             return PeopleResult.Forbidden();
         }
 
-        var result = await (await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.Id == resultId), PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        var result = await (await scope.ApplyActionAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.Id == resultId), PayResultAccess.Scope, PayRunPermissions.TraceRead, Source, ct).ConfigureAwait(false))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         if (result is null)
         {
@@ -214,6 +214,12 @@ internal sealed partial class TaxPreviewService(
         if ((await plan.ResolveAsync([result], Source, ct).ConfigureAwait(false))[0].Of("tax_ytd") < FieldAccessLevel.ReadOnly)
         {
             return PeopleResult.Forbidden(SalaryClass);
+        }
+
+        // The trace is a restricted field of its own (S1.84a, R-2282): a role that hides restricted fields shows it only by a rule that names it.
+        if ((await fields.PlanAsync(Access.HrmFieldResources.PayTrace, PayResultAccess.Scope, "read", Source, ct).ConfigureAwait(false)).OfCovered(result).Of(Access.HrmFieldResources.PayTraceField) < FieldAccessLevel.ReadOnly)
+        {
+            return PeopleResult.Forbidden();
         }
 
         var stored = await db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == result.PayRunId && e.EmploymentId == result.EmploymentId).Select(e => e.Snapshot).FirstOrDefaultAsync(ct).ConfigureAwait(false);

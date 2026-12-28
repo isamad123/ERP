@@ -275,9 +275,11 @@ public sealed class AccountService(
 /// <summary>
 /// Administrator actions on users (FR-ADM-USR-03, FR-ADM-USR-05; rulings P2 to P4). Each action raises a domain event
 /// with the acting administrator (ruling Q4). System users and other customers' users are never found.
+/// What gives somebody the account or shuts them out of it (status, the second step) needs the right for every company the account's roles reach (S1.94, R-2982); unlocking gives nobody the account and stays with the permission (R-2984).
 /// </summary>
-public sealed class UserAdministrationService(ITenantConnectionProvider database, IClock clock, ICurrentActor actor, ILimitGuard limits) : IUserAdministrationService
-{    public const string NotLocked = "errors.user.not_locked";
+public sealed class UserAdministrationService(ITenantConnectionProvider database, IClock clock, ICurrentActor actor, ILimitGuard limits, ICallerAccess caller) : IUserAdministrationService
+{
+    public const string NotLocked = "errors.user.not_locked";
     public const string NoPassword = "errors.user.no_password";
     public const string ReasonRequired = "errors.user.reason_required";
     public const string TransitionNotAllowed = "errors.user.transition_not_allowed";
@@ -288,6 +290,11 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
             if (account.Status != UserStatuses.Locked)
             {
                 return new AdminResult(AdminOutcome.Invalid, NotLocked);
+            }
+
+            if (await AccountEnd.HasPassedAsync(c, tx, account, now, cancellationToken).ConfigureAwait(false))
+            {
+                return new AdminResult(AdminOutcome.Invalid, AccountEnd.Ended); // S1.94b
             }
 
             await IdentityDb.SetStatusAsync(c, tx, userId, UserStatuses.Active, by, now, cancellationToken).ConfigureAwait(false);
@@ -310,7 +317,7 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
         }, cancellationToken);
 
     public Task<AdminResult> ResetMfaAsync(Guid userId, string? reason, CancellationToken cancellationToken) =>
-        RunAsync(userId, async (c, tx, account, by, now) =>
+        CoveredAsync(userId, Contracts.Identity.IdentityPermissions.ResetMfa, async (c, tx, account, by, now) =>
         {
             var devices = await IdentityDb.ExecuteAsync(c, tx, """
                 update iam.mfa_devices set status = 'revoked', secret = null, updated_at = $2, updated_by = $3, row_version = row_version + 1
@@ -332,7 +339,7 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
         }, cancellationToken);
 
     public Task<AdminResult> ChangeStatusAsync(Guid userId, string? status, string? reason, CancellationToken cancellationToken) =>
-        RunAsync(userId, async (c, tx, account, by, now) =>
+        CoveredAsync(userId, Contracts.Identity.IdentityPermissions.ChangeStatus, async (c, tx, account, by, now) =>
         {
             if (string.IsNullOrWhiteSpace(reason))
             {
@@ -342,6 +349,11 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
             if (status is null || !UserStatuses.AdminMayChange(account.Status, status))
             {
                 return new AdminResult(AdminOutcome.Invalid, TransitionNotAllowed);
+            }
+
+            if (status == UserStatuses.Active && await AccountEnd.HasPassedAsync(c, tx, account, now, cancellationToken).ConfigureAwait(false))
+            {
+                return new AdminResult(AdminOutcome.Invalid, AccountEnd.Ended); // S1.94b: a later date first, else the job disables it again
             }
 
             // Named users (FR-KRN-IAM-18, FR-ADM-USR-08; slice S1.09b): a user who already holds a seat (locked) keeps it.
@@ -405,6 +417,13 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return sessions;
     }
+
+    /// <summary>As <see cref="RunAsync"/>, for a caller whose right covers every company the account's roles reach (R-2982).</summary>
+    private Task<AdminResult> CoveredAsync(Guid userId, string permission, Func<NpgsqlConnection, NpgsqlTransaction, UserAccount, Guid, DateTimeOffset, Task<AdminResult>> action, CancellationToken cancellationToken) =>
+        RunAsync(userId, async (c, tx, account, by, now) =>
+            await (await Access.AccountReach.OfAsync(c, tx, userId, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false)).CoveredByAsync(caller, permission, cancellationToken).ConfigureAwait(false)
+                ? await action(c, tx, account, by, now).ConfigureAwait(false)
+                : new AdminResult(AdminOutcome.Forbidden, Access.AccountReach.NotCovered), cancellationToken);
 
     private async Task<AdminResult> RunAsync(Guid userId, Func<NpgsqlConnection, NpgsqlTransaction, UserAccount, Guid, DateTimeOffset, Task<AdminResult>> action, CancellationToken cancellationToken)
     {

@@ -37,7 +37,7 @@ internal sealed partial class AssetService
         }
 
         var asset = await db.Set<Asset>().FirstOrDefaultAsync(a => a.Id == assetId, cancellationToken).ConfigureAwait(false);
-        if (asset is null)
+        if (asset is null || !await MayInAsync(asset.CompanyId, cancellationToken, AssetPermissions.Issue).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -80,7 +80,13 @@ internal sealed partial class AssetService
             NotifyIssued(issue, user, now);
         }
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await SavedAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // Two people gave the asset out at once, or it was changed meanwhile (S1.93, R-2850): the one who came second is told which.
+            var status = await db.Set<Asset>().AsNoTracking().Where(a => a.Id == assetId).Select(a => a.Status).FirstAsync(cancellationToken).ConfigureAwait(false);
+            return PeopleResult.Conflict(status == "in_stock" ? ChangedMeanwhile : NotInStock);
+        }
+
         return Created(new { issue.Id, issue.AssetId, issue.Status, needsAck });
     }
 
@@ -93,7 +99,7 @@ internal sealed partial class AssetService
         }
 
         var issue = await db.Set<AssetIssue>().FirstOrDefaultAsync(i => i.Id == issueId, cancellationToken).ConfigureAwait(false);
-        if (issue is null)
+        if (issue is null || !await MayInAsync(issue.CompanyId, cancellationToken, AssetPermissions.Issue).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -120,7 +126,11 @@ internal sealed partial class AssetService
         asset.Status = "in_stock";
         asset.Condition = write.Condition;
         EmploymentApplier.Bump(asset, now, actor.UserId);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await SavedAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(ChangedMeanwhile);
+        }
+
         return Done(new { issue.Id, issue.Status });
     }
 
@@ -132,7 +142,7 @@ internal sealed partial class AssetService
         }
 
         var issue = await db.Set<AssetIssue>().FirstOrDefaultAsync(i => i.Id == issueId, cancellationToken).ConfigureAwait(false);
-        if (issue is null)
+        if (issue is null || !await MayInAsync(issue.CompanyId, cancellationToken, AssetPermissions.Issue).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -148,7 +158,11 @@ internal sealed partial class AssetService
         EmploymentApplier.Bump(issue, now, actor.UserId);
         asset.Status = "lost";
         EmploymentApplier.Bump(asset, now, actor.UserId);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await SavedAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(ChangedMeanwhile);
+        }
+
         return Done(new { issue.Id, issue.Status });
     }
 
@@ -178,7 +192,11 @@ internal sealed partial class AssetService
 
         issue.AcknowledgedAt = Now();
         EmploymentApplier.Bump(issue, Now(), actor.UserId);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await SavedAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(ChangedMeanwhile);
+        }
+
         return Done(new { issue.Id, issue.AcknowledgedAt });
     }
 
@@ -228,17 +246,12 @@ internal sealed partial class AssetService
             EventType = AssetNames.ReturnRequestedEvent,
             AggregateType = AssetNames.AggregateType,
             AggregateId = issue.Id,
-            Payload = JsonSerializer.SerializeToDocument(new Dictionary<string, object?> { ["id"] = issue.Id, ["company_id"] = issue.CompanyId, ["link"] = "/people/employees/" + issue.EmploymentId.ToString("D"), ["user_id"] = issue.IssuedBy, ["asked_by"] = actor.UserId }, JsonSerializerOptions.Web),
+            Payload = JsonSerializer.SerializeToDocument(new Dictionary<string, object?> { ["id"] = issue.Id, ["company_id"] = issue.CompanyId, ["link"] = "/assets/" + issue.AssetId.ToString("D"), ["user_id"] = issue.IssuedBy, ["asked_by"] = actor.UserId }, JsonSerializerOptions.Web),
             Headers = JsonSerializer.SerializeToDocument(new { actor = actor.UserId }, JsonSerializerOptions.Web),
         });
-        try
+        if (!await SavedAsync(cancellationToken).ConfigureAwait(false))
         {
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.ChangeTracker.Clear();
-            return PeopleResult.Conflict("errors.data.concurrency"); // asked twice at once, or HR took it back meanwhile
+            return PeopleResult.Conflict(ChangedMeanwhile); // asked twice at once, or HR took it back meanwhile
         }
 
         return Done(new { issue.Id, issue.ReturnRequestedAt });
@@ -275,7 +288,8 @@ internal sealed partial class AssetService
 
     public async Task<PeopleResult> EmploymentAssetsAsync(Guid employmentId, CancellationToken cancellationToken)
     {
-        if (!await StaffAsync(cancellationToken).ConfigureAwait(false) || !await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false))
+        var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
+        if (employment is null || !await MayInAsync(employment.CompanyId, cancellationToken, Staff).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

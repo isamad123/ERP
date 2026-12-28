@@ -3,6 +3,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Erp.IntegrationTests.Access;
+using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.ImportCentre;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
@@ -125,6 +127,15 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         Assert.Contains("hrm.outbox_messages", omitted);
+        // Review S1.74d3 H1: the finished copy itself says what is missing, by area, before anybody downloads it. A tenant administrator's copy holds nothing of people or pay.
+        var left = (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single(e => e.GetProperty("status").GetString() == "done").GetProperty("leftOut").EnumerateArray()
+            .Where(l => l.GetProperty("reason").GetString() == "not_readable_by_requester").ToDictionary(l => l.GetProperty("area").GetString()!);
+        foreach (var area in new[] { "hrm.pay", "hrm.people", "hrm.time", "hrm.talent" })
+        {
+            Assert.True(left[area].GetProperty("whole").GetBoolean() && left[area].GetProperty("tables").GetInt32() > 5, area);
+        }
+
+        Assert.Equal(omitted.Count(t => t is not null), (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single(e => e.GetProperty("status").GetString() == "done").GetProperty("leftOut").EnumerateArray().Sum(l => l.GetProperty("tables").GetInt32()));
         Assert.DoesNotContain(names, n => n.StartsWith("data/hrm.persons", StringComparison.Ordinal) || n.StartsWith("data/hrm.pay_", StringComparison.Ordinal));
         Assert.Contains("wf.workflow_instances.context", manifest.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()));
         Assert.Contains(names, n => n == "WATERMARK.txt");
@@ -138,6 +149,28 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.access_log where action = 'export' and entity_type = 'org.company_registrations'", Ct) > 0);
         Assert.DoesNotContain("value_hmac", registrations, StringComparison.Ordinal);
         Assert.True(await _rig.ScalarAsync<long>("select count(*) from aud.security_events where event_type like 'itg.portable_export.%'", Ct) >= 2);
+    }
+
+    /// <summary>An employee of this customer raises a request at the helpdesk through the product.</summary>
+    private async Task<Guid> RaiseTicketAsync(string text)
+    {
+        var h = AccessHarness.Over(fx, _rig.Docs);
+        ReportOrg.AvoidMidnight(h);
+        var org = await ReportOrg.CreateAsync(h, withPolicy: false);
+        var (_, requester) = await org.HireAsync("employee");
+        async Task<Guid> MadeAsync(Guid user, string path, object body)
+        {
+            var made = await h.PostAsync(user, "/api/hrm/helpdesk" + path, body, Ct);
+            Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+            return made.Json.GetProperty("id").GetGuid();
+        }
+
+        var queue = await MadeAsync(org.Approver, "/queues", new { companyId = org.Company, code = "pay", name = new { en = "Payroll queries", ur = "پے رول سوالات" } });
+        var category = await MadeAsync(org.Approver, "/categories", new
+        {
+            companyId = org.Company, code = "slip", name = new { en = "Payslip", ur = "پے سلپ" }, queueId = queue, responseHours = 8, resolutionHours = 48, hoursBasis = "calendar", routing = Array.Empty<object>(),
+        });
+        return await MadeAsync(requester, "/tickets", new { categoryId = category, subject = "Wrong month", body = text });
     }
 
     private async Task<(Guid Request, Guid Checker)> AskAsync()
@@ -179,12 +212,21 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
     {
         await _rig.ExecAsync("insert into iam.user_roles (id, user_id, role_id, company_id, reason, valid_from, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), $1, id, null, 'test', current_date - 1, now(), $2, now(), $2 from iam.roles where code in ('hr_admin', 'payroll_manager')",
             Ct, _rig.Admin, BaselineSeed.SystemUserId);
+        const string text = "Please check the March payslip: opened only in the copy.";
+        var ticket = await RaiseTicketAsync(text);
+        Assert.Equal(0L, await _rig.ScalarAsync<long>("select count(*) from hrm.helpdesk_messages where position(convert_to('payslip', 'UTF8') in body) > 0", Ct));
         var (request, checker) = await AskAsync();
         var files = await RunAndReadAsync(request, checker);
+
+        // Review S1.74d4 R1 (R-2575): a message of a real request is sealed in the database and stands opened in the copy, with its request.
+        string Of(string table) => string.Concat(files.Where(f => f.Key.Contains($"/{table}.", StringComparison.Ordinal)).Select(f => Encoding.UTF8.GetString(f.Value)));
+        Assert.Contains(text, Of("hrm.helpdesk_messages"), StringComparison.Ordinal);
+        Assert.Contains(ticket.ToString("D"), Of("hrm.helpdesk_messages"), StringComparison.Ordinal);
+        Assert.Contains(ticket.ToString("D"), Of("hrm.helpdesk_tickets"), StringComparison.Ordinal);
         var manifest = JsonDocument.Parse(files["manifest.json"]).RootElement;
         var omitted = manifest.GetProperty("omittedTables").EnumerateArray().Where(t => t.GetProperty("reason").GetString() == "not_readable_by_requester").Select(t => t.GetProperty("table").GetString()!).ToList();
         TestContext.Current.TestOutputHelper?.WriteLine("not readable: " + string.Join(", ", omitted));
-        foreach (var table in new[] { "hrm.persons", "hrm.employments", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.pay_runs", "hrm.pay_results", "hrm.pay_traces", "hrm.payslips", "hrm.leave_requests", "hrm.separations", "hrm.task_activity", "hrm.offer_lines", "hrm.assets", "ref.currencies", "iam.role_permissions", "cfg.numbering_counters" })
+        foreach (var table in new[] { "hrm.persons", "hrm.employments", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.pay_runs", "hrm.pay_results", "hrm.pay_traces", "hrm.payslips", "hrm.early_salary_releases", "hrm.early_salary_transactions", "hrm.leave_requests", "hrm.separations", "hrm.task_activity", "hrm.offer_lines", "hrm.assets", "ref.currencies", "iam.role_permissions", "cfg.numbering_counters" })
         {
             Assert.True(files.Keys.Any(n => n.Contains($"/{table}.", StringComparison.Ordinal)), $"{table} missing; not readable: {string.Join(", ", omitted)}");
         }
@@ -194,11 +236,32 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("hrm.id_cards.verify_code", columns);
         Assert.DoesNotContain("hrm.persons.first_name", columns);
         Assert.DoesNotContain("hrm.person_identifiers.value", columns);
+        var left = (await _rig.GetAsync(Base, Ct)).Json.EnumerateArray().Single().GetProperty("leftOut").EnumerateArray().Where(l => l.GetProperty("reason").GetString() == "not_readable_by_requester").ToList();
+        Assert.DoesNotContain(left, l => l.GetProperty("whole").GetBoolean() && l.GetProperty("area").GetString() is "hrm.pay" or "hrm.people");
+
+        // Review S1.74d3 L9: a table no permission opens is in nobody's copy and never reads as a right this person lacks.
+        var nobodys = manifest.GetProperty("omittedTables").EnumerateArray().Where(t => t.GetProperty("reason").GetString() == "no_permission").Select(t => t.GetProperty("table").GetString()!).ToList();
+        TestContext.Current.TestOutputHelper?.WriteLine("no permission: " + string.Join(", ", nobodys));
+        Assert.Contains("hrm.check_ins", nobodys);
+        Assert.DoesNotContain("hrm.check_ins", omitted);
+
+        // L6: what the holder of one right sees in the product is in their copy.
+        foreach (var table in new[] { "hrm.helpdesk_tickets", "hrm.helpdesk_messages", "hrm.resources", "hrm.resource_assignments", "iam.api_client_usage", "iam.security_alert_rules", "itg.accounting_event_exports" })
+        {
+            Assert.DoesNotContain(table, nobodys);
+            Assert.DoesNotContain(table, omitted);
+            Assert.Contains(files.Keys, n => n.Contains($"/{table}.", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
     public async Task FR_ADM_DAT_09_an_approver_for_one_company_only_is_refused_and_an_ended_licence_still_lets_the_export_finish()
     {
+        // With one company a role for it covers the whole customer (S1.94, R-2981): this customer has two.
+        await _rig.ExecAsync("""
+            insert into org.companies (id, code, name_i18n, legal_name, country_code, base_currency_code, default_language, cost_center_model, status, created_at, created_by, updated_at, updated_by)
+            values ($1, 'PESECOND', '{"en":"Second"}', 'Second', 'PK', 'PKR', 'en', 'none', 'active', now(), $2, now(), $2)
+            """, Ct, Guid.CreateVersion7(), BaselineSeed.SystemUserId);
         var (request, checker) = await AskAsync();
         var narrow = await PersonAsync("itg.portable_exports.manage");
         await _rig.ExecAsync("update iam.user_roles set company_id = $2 where user_id = $1", Ct, narrow, _rig.Docs.Company);
@@ -208,6 +271,13 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         await fx.SetDaysAfterEndAsync(_rig.Code, 80, Ct);
         try
         {
+            // Review S1.74d3 H2: the general list of waiting changes is closed now; the copy's own list shows this request, and only to whoever may see it.
+            Assert.Equal(HttpStatusCode.Forbidden, (await _rig.GetAsync("/api/iam/maker-checker-requests/pending", Ct, checker)).Status);
+            var waiting = (await _rig.GetAsync($"{Base}/waiting", Ct, checker)).Json.EnumerateArray().Single();
+            Assert.Equal((request, false, true, "leaving"), (waiting.GetProperty("requestId").GetGuid(), waiting.GetProperty("mine").GetBoolean(), waiting.GetProperty("canApprove").GetBoolean(), waiting.GetProperty("reason").GetString()));
+            var own = (await _rig.GetAsync($"{Base}/waiting", Ct)).Json.EnumerateArray().Single();
+            Assert.Equal((true, false), (own.GetProperty("mine").GetBoolean(), own.GetProperty("canApprove").GetBoolean()));
+            Assert.Equal(HttpStatusCode.Forbidden, (await _rig.GetAsync($"{Base}/waiting", Ct, narrow)).Status);
             var files = await RunAndReadAsync(request, checker);
             Assert.Contains("manifest.json", files.Keys);
         }
@@ -308,6 +378,27 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S1100_R_3161_FR_ADM_DAT_09_what_was_done_to_the_requesters_own_loan_is_not_in_their_copy()
+    {
+        await GiveAsync("hr_admin", "payroll_manager");
+        const string Std = "id, company_id, created_at, created_by, updated_at, updated_by";
+        foreach (var (user, marker) in new[] { (_rig.Admin, "MARK-OWN-LOAN"), (Guid.NewGuid(), "MARK-OTHER-LOAN") })
+        {
+            var (employment, loan) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+            await SeedAsync($"insert into hrm.employments ({Std}, person_id, employee_no, employee_type, joining_date, service_start_date, status, user_ref) values ($1, $2, now(), $3, now(), $3, gen_random_uuid(), $4, 'permanent', '2026-01-01', '2026-01-01', 'active', $5)",
+                employment, _rig.Docs.Company, BaselineSeed.SystemUserId, "L" + Guid.NewGuid().ToString("N")[..8], user);
+            await SeedAsync($"insert into hrm.loans ({Std}, loan_no, employment_id, loan_type_id, principal, currency_code, installments, start_period_id, status) values ($1, $2, now(), $3, now(), $3, $4, $5, gen_random_uuid(), 100, 'PKR', 1, gen_random_uuid(), 'active')",
+                loan, _rig.Docs.Company, BaselineSeed.SystemUserId, "LN" + Guid.NewGuid().ToString("N")[..8], employment);
+            await SeedAsync("insert into hrm.loan_adjustments (id, company_id, loan_id, installment_id, action, reason, created_at, created_by) values (gen_random_uuid(), $1, $2, gen_random_uuid(), 'hold', $3, now(), $4)",
+                _rig.Docs.Company, loan, marker, BaselineSeed.SystemUserId);
+        }
+
+        var all = (await ExportAsync()).All;
+        Assert.Contains("MARK-OTHER-LOAN", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-OWN-LOAN", all, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FR_ADM_DAT_09_custom_records_restricted_to_roles_or_deleted_are_not_in_the_export()
     {
         const string Std = "id, created_at, created_by, updated_at, updated_by";
@@ -352,6 +443,28 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         var files = await RunAndReadAsync(request, checker);
         var columns = JsonDocument.Parse(files["manifest.json"]).RootElement.GetProperty("omittedColumns").EnumerateArray().Select(c => c.GetProperty("column").GetString()).ToList();
         Assert.Contains("hrm.person_identifiers.value", columns);
+    }
+
+    [Theory]
+    [InlineData("permission")]
+    [InlineData("salary")]
+    public async Task FR_ADM_DAT_09_GHR_06_R_2620_early_salary_stays_out_without_the_pay_results_right_and_salary_class(string missing)
+    {
+        await GiveAsync("hr_admin", "payroll_manager");
+        if (missing == "permission")
+        {
+            await TakeAwayAsync("hrm.pay.results.read");
+        }
+        else
+        {
+            // The salary class of pay results is hidden; the early salary tables' own rules still allow it.
+            await _rig.ExecAsync("delete from iam.field_policies where resource_type = 'hrm.pay_results' and role_id in (select id from iam.roles where code in ('hr_admin', 'payroll_manager'))", Ct);
+            await _rig.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), id, 'hrm.pay_results', 'class:salary', 'hidden', now(), $1, now(), $1 from iam.roles where code in ('hr_admin', 'payroll_manager')", Ct, BaselineSeed.SystemUserId);
+        }
+
+        var (_, tables, _) = await ExportAsync();
+        Assert.Contains("hrm.early_salary_releases", tables);
+        Assert.Contains("hrm.early_salary_transactions", tables);
     }
 
     private Task TakeAwayAsync(params string[] permissions) =>

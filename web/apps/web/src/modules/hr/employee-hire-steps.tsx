@@ -5,7 +5,7 @@ import { Banner, CheckboxField, SelectField, TextField, type Option } from '@erp
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
-import { CatalogueSelect, EmployeePicker, IsoDateField, nameOf, useBankOptions, useCompanyOptions } from './employee-pickers';
+import { CatalogueSelect, EmployeePicker, IsoDateField, nameOf, PayGroupField, useBankOptions, useCompanyOptions, usePayGroups } from './employee-pickers';
 import type { HireForm, Problems, Step } from './employee-hire-model';
 import './employees-messages';
 
@@ -109,7 +109,7 @@ function EmploymentStep({ form, set, error }: StepProps) {
   const company: Option[] = companies.map((c) => ({ id: c.id, label: companyName(c, locale), detail: c.code }));
   return (
     <div className="erp-emp-grid">
-      <SelectField label={t('emp.field.company')} isRequired options={company} value={form.companyId} onChange={(v) => set({ companyId: v, orgUnitId: '', branchId: '', managerId: '', managerLabel: '' })} error={error('companyId')} />
+      <SelectField label={t('emp.field.company')} isRequired options={company} value={form.companyId} onChange={(v) => set({ companyId: v, orgUnitId: '', branchId: '', managerId: '', managerLabel: '', payGroupId: '' })} error={error('companyId')} />
       <CatalogueSelect label={t('emp.field.employeeType')} isRequired items={catalogue.data?.employeeTypes ?? []} value={form.employeeType} onChange={(v) => set({ employeeType: v })} error={error('employeeType')} />
       <IsoDateField label={t('emp.field.joiningDate')} isRequired value={form.joiningDate} onChange={(v) => set({ joiningDate: v })} error={error('joiningDate')} />
       {can('hrm.employments.number_override') && <TextField label={t('emp.field.employeeNo')} help={t('emp.field.employeeNo.help')} value={form.employeeNo} onChange={(v) => set({ employeeNo: v })} error={error('employeeNo')} isCode />}
@@ -119,6 +119,7 @@ function EmploymentStep({ form, set, error }: StepProps) {
       <TextField label={t('emp.field.title')} value={form.title} onChange={(v) => set({ title: v })} error={error('title')} maxLength={150} />
       <EmployeePicker label={t('emp.field.manager')} mode="employment" help={t('emp.field.manager.help')} value={form.managerId ? { id: form.managerId, label: form.managerLabel } : null}
         onChange={(o) => set({ managerId: o?.id ?? '', managerLabel: o?.label ?? '' })} error={error('managerEmploymentId')} />
+      <PayGroupField fresh companyId={form.companyId} value={form.payGroupId} onChange={(v) => set({ payGroupId: v })} error={error('payGroupId')} />
     </div>
   );
 }
@@ -152,6 +153,7 @@ function ReviewStep({ form }: StepProps) {
   const last4 = (v: string) => { const plain = v.replace(/[^0-9A-Za-z]/g, ''); return plain.length > 4 ? `*****${plain.slice(-4)}` : plain; };
   const date = (d: string) => (d ? formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers) : '');
   const company = me.companies.find((c) => c.id === form.companyId);
+  const groups = usePayGroups(form.companyId);
   const rows: [string, string][] = [
     [t('emp.review.person'), form.personId ? `${form.personLabel} (${t('emp.review.existing')})` : [form.firstName, form.middleName, form.lastName].filter((x) => x.trim()).join(' ')],
     ...(form.nameLocal ? [[t('emp.field.nameLocal'), form.nameLocal] as [string, string]] : []),
@@ -161,6 +163,7 @@ function ReviewStep({ form }: StepProps) {
     [t('emp.field.joiningDate'), date(form.joiningDate)],
     ...(form.title ? [[t('emp.field.title'), form.title] as [string, string]] : []),
     ...(form.managerLabel ? [[t('emp.field.manager'), form.managerLabel] as [string, string]] : []),
+    ...(groups.may ? [[t('emp.field.payGroup'), form.payGroupId ? groups.nameOfGroup(form.payGroupId) : t('emp.payGroup.warning')] as [string, string]] : []),
     ...(form.bankUse ? [[t('emp.review.bank'), last4(form.iban || form.accountNumber)] as [string, string]] : []),
   ];
   return (

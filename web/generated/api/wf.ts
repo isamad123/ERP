@@ -49,7 +49,6 @@ export interface WorkflowHistory
     event: string;
     actorId: string | null;
     actingForUserId: string | null;
-    details: unknown;
     createdAt: string;
     createdBy: string;
 }
@@ -81,7 +80,6 @@ export interface WorkflowInstance
     requesterUserId: string;
     startedAt: string;
     completedAt: string | null;
-    context: unknown;
     subjectUserIds: string[];
     status: 'running' | 'approved' | 'rejected' | 'cancelled' | 'failed' | 'returned';
     createdAt: string;
@@ -122,7 +120,6 @@ export interface WorkflowTask
     escalatedAt: string | null;
     actedBy: string | null;
     actedAt: string | null;
-    comment: string | null;
     infoRequestedAt: string | null;
     infoRequestedBy: string | null;
     claimedAt: string | null;

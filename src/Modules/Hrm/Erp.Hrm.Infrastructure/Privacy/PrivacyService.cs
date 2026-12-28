@@ -12,6 +12,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Numbering;
 using Erp.Kernel.Contracts.Privacy;
@@ -38,13 +39,15 @@ internal sealed class PrivacyService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    ICallerAccess caller,
     EmploymentApplier applier,
     IWorkflowService workflow,
     INumberAllocator numbers,
     ISettings settings,
     PrivacyPlanner planner,
     PrivacyExporter exporter,
-    IPersonalFiles files) : IPrivacyService
+    IPersonalFiles files,
+    IAuditEvents audit) : IPrivacyService
 {
     public const string NumberType = "hrm.privacy_request_no";
     public const string KindInvalid = "errors.hrm.privacy.kind_invalid";
@@ -64,6 +67,12 @@ internal sealed class PrivacyService(
         if (!await permissions.HasPermissionAsync(PrivacyPermissions.Manage, ct).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
+        }
+
+        // S1.93 (R-2856): how long a company keeps its data is told to those who answer privacy requests for that company; any other company is not found, like one that is not there.
+        if (companyId is { } asked && !await caller.CoversCompanyAsync(PrivacyPermissions.Manage, asked, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
         }
 
         var periods = companyId is { } company ? await planner.PeriodsAsync(company, ct).ConfigureAwait(false) : new Dictionary<string, PrivacyRules.Period>();
@@ -97,7 +106,14 @@ internal sealed class PrivacyService(
         var company = subject.Latest!.CompanyId;
         var today = await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
         var plan = await planner.PlanAsync(subject, asked, company, today, ct).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { personId = subject.Person.Id, today, items = plan });
+        // S1.89b (R-2714): what would refuse a request or its completion later, said before anything is asked: a request already on its way, and a person without a user, for whom no copy can be made.
+        var waiting = await db.Set<PrivacyRequest>().AsNoTracking().Where(r => r.PersonId == subject.Person.Id && Waiting.Contains(r.Status)).OrderBy(r => r.Id)
+            .Select(r => new { r.Id, r.Kind, r.RequestNo, r.Status }).ToListAsync(ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            personId = subject.Person.Id, today, items = plan, personNo = subject.Person.PersonNo, companyId = company, employments = subject.Employments.Count, hasUser = subject.Subject.UserIds.Count > 0, waiting,
+            withIdentity = planner.Categories.Where(c => c.RetentionOf == PrivacyRules.Identity && c.Code != PrivacyRules.Identity).Select(c => c.Code).ToList(),
+        });
     }
 
     public async Task<PeopleResult> CreateAsync(PrivacyRequestInput input, CancellationToken cancellationToken)
@@ -162,6 +178,31 @@ internal sealed class PrivacyService(
         return await CreateForAsync(subject, PrivacyRules.KindAccess, reason, [], null, input.Language, ct).ConfigureAwait(false);
     }
 
+    public async Task<PeopleResult> OwnRequestsAsync(CancellationToken cancellationToken)
+    {
+        var ct = cancellationToken;
+        if (!await permissions.HasPermissionAsync(PrivacyPermissions.RequestOwn, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        // The signed-in user's own persons, from the employments that name them; never a request input. An erasure is not listed: this is the page of the person's copies.
+        var mine = db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => (Guid?)e.PersonId);
+        var rows = await db.Set<PrivacyRequest>().AsNoTracking().Where(r => r.Kind == PrivacyRules.KindAccess && mine.Contains(r.PersonId)).OrderByDescending(r => r.Id).Take(50).ToListAsync(ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items = rows.Select(r => new { r.Id, r.RequestNo, r.ReceivedOn, r.Status, r.CompletedAt, r.ExpiresOn, files = CopyFiles(r) }) });
+    }
+
+    /// <summary>The two files of a copy that is still there: the summary to print and the data file (the order <see cref="ExportAsync"/> writes them in).</summary>
+    private static List<object> CopyFiles(PrivacyRequest row)
+    {
+        if (row.Status != PrivacyRules.Completed || row.Outcome is null || !row.Outcome.RootElement.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return [.. files.EnumerateArray().Zip(["summary", "data"], (f, kind) => (object)new { id = f.GetGuid(), kind })];
+    }
+
     private async Task<PeopleResult> CreateForAsync(PrivacySubject subject, string kind, string reason, List<string> asked, DateOnly? receivedOn, string? language, CancellationToken ct)
     {
         var latest = subject.Latest!;
@@ -173,7 +214,8 @@ internal sealed class PrivacyService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["receivedOn"] = [PrivacyRules.ReceivedInFuture] });
         }
 
-        if (await db.Set<PrivacyRequest>().AsNoTracking().AnyAsync(r => r.PersonId == subject.Person.Id && r.Kind == kind && Waiting.Contains(r.Status), ct).ConfigureAwait(false))
+        Task<bool> WaitsAsync() => db.Set<PrivacyRequest>().AsNoTracking().AnyAsync(r => r.PersonId == subject.Person.Id && r.Kind == kind && Waiting.Contains(r.Status), ct);
+        if (await WaitsAsync().ConfigureAwait(false))
         {
             return PeopleResult.Conflict(PrivacyRules.Pending);
         }
@@ -192,7 +234,7 @@ internal sealed class PrivacyService(
         else
         {
             var states = await planner.StatesAsync(subject, ct).ConfigureAwait(false);
-            plan = PlanJson(subject, null, states.Where(s => s.Records > 0).ToList());
+            plan = PlanJson(subject, null, states.Where(s => s.Records > 0 && !s.Category.Confidential).ToList());
             if (language is "ur" or "en")
             {
                 plan["language"] = language;
@@ -208,6 +250,16 @@ internal sealed class PrivacyService(
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
                 var transaction = tx.GetDbTransaction();
+
+                // One waiting request of a kind per person, also when several are sent at the same moment (S1.93, R-2848): each waits for the one before and then sees it.
+                var one = $"hrm.privacy_request:{subject.Person.Id:N}:{kind}";
+                await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({one}, 0))", ct).ConfigureAwait(false);
+                if (await WaitsAsync().ConfigureAwait(false))
+                {
+                    result = PeopleResult.Conflict(PrivacyRules.Pending);
+                    return;
+                }
+
                 var row = new PrivacyRequest
                 {
                     Id = Guid.CreateVersion7(now), CompanyId = latest.CompanyId, Kind = kind, PersonId = subject.Person.Id, EmploymentId = latest.Id, ReceivedOn = received,
@@ -287,7 +339,7 @@ internal sealed class PrivacyService(
         {
             var body = row.Kind == PrivacyRules.KindAccess
                 ? await ExportAsync(row, ct).ConfigureAwait(false)
-                : await new PrivacyCompletion(db, clock, planner, applier).ApplyAsync(row.Id, actor.UserId, ct).ConfigureAwait(false);
+                : await new PrivacyCompletion(db, clock, planner, applier, audit).ApplyAsync(row.Id, actor.UserId, ct).ConfigureAwait(false);
             return body is PeopleResult refused ? refused : body is null ? PeopleResult.Conflict(PrivacyRules.NotApproved) : new PeopleResult(PeopleOutcome.Done, Body: body);
         }
         catch (AttachmentUploadException ex)
@@ -439,7 +491,9 @@ internal sealed class PrivacyService(
             one["holdings"] = new JsonArray([.. holdings.Select(h => (JsonNode)new JsonObject { ["category"] = h.Category.Code, ["records"] = h.Records })]);
         }
 
-        return new JsonObject { ["subjects"] = new JsonArray(one) };
+        var plan = new JsonObject { ["subjects"] = new JsonArray(one) };
+        PrivacyPlanText.Neutral(plan);
+        return plan;
     }
 
     internal static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

@@ -54,6 +54,19 @@ beforeAll(async () => { await serverTextsReady; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('FR-HRM-CMP-04 the provident fund accounts for HR', () => {
+  it('FR-XM-30 says why the account of somebody who moved to another company is still open, and nothing for the others (S1.83f)', async () => {
+    serveFund({ accounts: [ACCOUNT({ transfer: 'no_scheme' }), ACCOUNT({ id: 'ac2', employeeNo: 'E-002', transfer: 'waiting_payroll' }), ACCOUNT({ id: 'ac3', employeeNo: 'E-003' })] });
+    show(<FundScreen />, shell(HR));
+    const rows = within(await screen.findByRole('table', { name: 'Provident fund accounts' })).getAllByRole('row').slice(1);
+    expect(rows[0]!.textContent).toContain('open an account with this code there');
+    expect(rows[1]!.textContent).toContain('when the last payroll here is paid');
+    expect(rows[2]!.textContent).not.toContain('another company');
+    for (const state of ['due', 'waiting_payroll', 'waiting_request', 'service_restarted', 'no_scheme', 'other_currency', 'account_closed', 'waiting_salary', 'waiting_period', 'no_pay_group']) {
+      expect((en as Record<string, string>)[`fnd.transfer.${state}`]).toBeTruthy();
+      expect((ur as Record<string, string>)[`fnd.transfer.${state}`]).toMatch(/[\u0600-\u06FF]/);
+    }
+  });
+
   it('lists the accounts with their balance and shows the statement the server worked out', async () => {
     serveFund();
     show(<FundScreen />, shell(HR));
@@ -140,7 +153,7 @@ describe('FR-HRM-CMP-04 my own provident fund', () => {
 describe('FR-HRM-CMP-04 the profit allocation', () => {
   it('shows the shares first and asks for approval only after them; the rate is the customer\'s own and is never filled in', async () => {
     serveFund({}, (m, u, b) => {
-      if (m === 'POST' && u.endsWith('/pf/allocations')) return b?.preview === true ? json({ companyId: COMPANY, schemeCode: 'test_pf', ratePercent: 2.5, date: '2027-03-31', accounts: 1, shares: [{ accountId: 'ac1', employmentId: 'e1', balance: 20000, amount: 500 }], total: 500 }) : json({ status: 'pending', requestId: 'r9', accounts: 1, total: 500 }, 202);
+      if (m === 'POST' && u.endsWith('/pf/allocations')) return b?.preview === true ? json({ companyId: COMPANY, schemeCode: 'test_pf', ratePercent: 2.5, date: '2027-03-31', accounts: 1, shares: [{ accountId: 'ac1', employmentId: 'e1', balance: 20000, amount: 500 }], total: 500, leftOut: [{ accountId: 'ac7', employeeNo: 'E-007', name: 'Bilal Raza', balance: 1000, currencyCode: 'PKR' }] }) : json({ status: 'pending', requestId: 'r9', accounts: 1, total: 500 }, 202);
       return undefined;
     });
     show(<FundScreen />, shell(HR));
@@ -157,8 +170,26 @@ describe('FR-HRM-CMP-04 the profit allocation', () => {
     expect((screen.getByRole('button', { name: 'Send for approval' }) as HTMLButtonElement).disabled).toBe(true); // not before the shares were shown
     await userEvent.click(screen.getByRole('button', { name: 'Show the shares' }));
     expect(await screen.findByText(/500/)).toBeTruthy();
+    expect(screen.getByText(/E-007 · Bilal Raza/).closest('li')?.textContent).toMatch(/1,000/); // an account closed since is named, not left out in silence (R-2650)
     await userEvent.click(screen.getByRole('button', { name: 'Send for approval' }));
     await vi.waitFor(() => expect(posts().filter((p) => p.url.endsWith('/pf/allocations')).map((p) => p.body?.preview)).toEqual([true, undefined]));
+  });
+});
+
+describe('GHR-06 the profit allocation without a right to amounts (S1.92, R-2656)', () => {
+  it('names who is left out, shows no figure and says that they are hidden', async () => {
+    serveFund({}, (m, u) => (m === 'POST' && u.endsWith('/pf/allocations')
+      ? json({ companyId: COMPANY, schemeCode: 'test_pf', ratePercent: 2.5, date: '2027-03-31', accounts: 1, shares: [{ accountId: 'ac1', employmentId: 'e1', balance: null, amount: null }], total: null, leftOut: [{ accountId: 'ac7', employeeNo: 'E-007', name: 'Bilal Raza', balance: null, currencyCode: 'PKR' }] })
+      : undefined));
+    show(<FundScreen />, shell(HR));
+    await userEvent.click(await screen.findByRole('button', { name: 'Profit allocation' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /Scheme/ }), 'test_pf');
+    await userEvent.type(screen.getByRole('textbox', { name: /Rate/ }), '2.5');
+    const parts = within(screen.getByRole('group', { name: /Date/ })).getAllByRole('spinbutton');
+    for (const [i, value] of ['03', '31', '2027'].entries()) await userEvent.type(parts[i] as HTMLElement, value);
+    await userEvent.click(screen.getByRole('button', { name: 'Show the shares' }));
+    expect((await screen.findByText(/E-007 · Bilal Raza/)).closest('li')?.textContent).toBe('E-007 · Bilal Raza: Hidden');
+    expect(screen.getByText(/Total to allocate/).textContent).toBe('Total to allocate: Hidden · Accounts: 1');
   });
 });
 

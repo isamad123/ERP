@@ -56,7 +56,7 @@ export default function FundScreen() {
                 {accounts.data.accounts.map((a) => (
                   <tr key={a.id}>
                     <th scope="row">{a.employeeNo}<span className="erp-muted"> · {a.name}</span></th>
-                    <td>{a.schemeCode}</td><td>{shown.day(a.openedOn)}</td><td>{t(`fnd.status.${a.status}` as MessageKey)}</td>
+                    <td>{a.schemeCode}</td><td>{shown.day(a.openedOn)}</td><td>{t(`fnd.status.${a.status}` as MessageKey)}{a.transfer && <p className="erp-muted">{t(`fnd.transfer.${a.transfer}` as MessageKey)}</p>}</td>
                     <td>{a.balance === undefined ? t('fnd.hiddenShort') : shown.money(a.balance, a.currencyCode)}</td>
                     <td>
                       <div className="erp-row">
@@ -140,6 +140,7 @@ function RequestEntry({ account }: { account: FundAccount }) {
 
 function Allocate({ companyId }: { companyId: string }) {
   const { t } = useText();
+  const shown = useShown();
   const toast = useToast();
   const refusal = useRefusal();
   const [scheme, setScheme] = useState('');
@@ -168,8 +169,14 @@ function Allocate({ companyId }: { companyId: string }) {
       <TextField label={t('fnd.col.reason')} value={reason} onChange={setReason} />
       {preview && (
         <div className="erp-stack">
-          <p>{t('fnd.alloc.total')}: <strong>{String(preview.total)}</strong> · {t('fnd.alloc.accounts')}: {preview.shares.length}</p>
+          <p>{t('fnd.alloc.total')}: <strong>{preview.total === null ? t('fnd.hiddenShort') : String(preview.total)}</strong> · {t('fnd.alloc.accounts')}: {preview.shares.length}</p>
           {preview.shares.length === 0 && <Banner tone="info">{t('fnd.alloc.none')}</Banner>}
+          {(preview.leftOut ?? []).length > 0 && (
+            <Banner tone="warning">
+              <p>{t('fnd.alloc.leftOut')}</p>
+              <ul>{preview.leftOut?.map((x) => <li key={x.accountId}><bdi>{x.employeeNo} · {x.name}</bdi>: {x.balance === null ? t('fnd.hiddenShort') : shown.money(x.balance, x.currencyCode)}</li>)}</ul>
+            </Banner>
+          )}
         </div>
       )}
       <Banner tone="info">{t('fnd.entry.second')}</Banner>

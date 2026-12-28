@@ -50,6 +50,8 @@ export interface InboxCountsFull {
   overdue: number;
   documentTypes: InboxTypeCount[];
   changeApprovals: number;
+  /** Whether this person sees the list of changes waiting for a second person (the server's own check of that list). */
+  seesChanges: boolean;
 }
 
 export interface InboxFilters {
@@ -105,7 +107,8 @@ export interface TaskDetail {
     documentId: string;
     companyId: string;
     status: string;
-    requesterUserId: string;
+    /** Absent where the reader need not know who asked. */
+    requesterUserId: string | null;
     startedAt: string;
     title: Names;
     link: string;
@@ -121,6 +124,8 @@ export interface TaskDetail {
     fields: FieldValue[];
     actions: TaskAction[];
     reasonRequired: TaskAction[];
+    /** The labels of what the request keeps back because it would tell one person's pay (R-2693): the document's own page has it. */
+    leftOut?: Names[];
   };
 }
 
@@ -183,7 +188,22 @@ function query(values: Record<string, string | boolean | undefined>): string {
   return text ? `?${text}` : '';
 }
 
+/** A request in the administrators' overview (S1.99). A confidential one names nobody; `waitingFor` is told to administrators of its company only; `canCancel` is the server's own answer for this person. */
+export interface MonitorItem {
+  id: string; documentType: string; companyId: string; status: 'running' | 'returned' | 'approved' | 'rejected' | 'cancelled' | 'failed'; startedAt: string; completedAt: string | null; title: Names; link: string;
+  openTasks: number; overdue: boolean; cannotAssign: boolean; typeName: Names | null; requesterName: string | null; confidential: boolean; canCancel: boolean; waitingFor: { person: string | null; role: Names | null }[] | null;
+}
+export interface MonitorFilters { status?: string | undefined; companyId?: string | undefined; documentType?: string | undefined; overdue?: boolean | undefined; cannotAssign?: boolean | undefined; after?: string | undefined }
+export interface RequestDetail { request: { id: string; status: string }; history: HistoryEntry[] }
+
 const id = (value: string) => encodeURIComponent(value);
+
+/** The overview of requests for administrators (S1.10b, page S1.99): what a person sees and may cancel is decided by the server, request by request. */
+export const monitor = {
+  list: (filters: MonitorFilters, limit: number) => requestJson<MonitorItem[]>('GET', `/api/wf/instances${query({ ...filters, limit: String(limit) })}`),
+  one: (instanceId: string) => requestJson<RequestDetail>('GET', `/api/wf/instances/${id(instanceId)}`),
+  cancel: (instanceId: string, reason: string) => requestJson<DecisionResult>('POST', `/api/wf/instances/${id(instanceId)}/cancel`, { body: { reason } }),
+};
 
 export const workflow = {
   inbox: (filters: InboxFilters) => requestJson<InboxItem[]>('GET', `/api/wf/inbox${query({ ...filters })}`),

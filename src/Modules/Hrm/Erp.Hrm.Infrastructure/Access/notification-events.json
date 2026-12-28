@@ -508,6 +508,26 @@
    }
   },
   {
+   "code": "hrm.leave_transfer.after_last_day",
+   "source": "hrm.leave_transfer.after_last_day",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "last_day", "type": "date", "class": "general"},
+    {"name": "days", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["hr_admin"]},
+   "texts": {
+    "en": {"title": "Leave after the last day stays in the old company", "body": "Employee {employee_no} moved to another company of the group; the last day in the old one was {last_day}. The old company still holds leave for days after it: {days}. These did not go along. Check them in the leave ledger and enter in the new company what is right."},
+    "ur": {"title": "آخری دن کے بعد کی چھٹی پرانی کمپنی میں رہ گئی", "body": "ملازم {employee_no} گروپ کی دوسری کمپنی میں منتقل ہو گیا ہے؛ پرانی کمپنی میں آخری دن {last_day} تھا۔ پرانی کمپنی میں اس کے بعد کے دنوں کی چھٹی اب بھی درج ہے: {days}۔ یہ ساتھ منتقل نہیں ہوئی۔ چھٹی کے کھاتے میں اسے دیکھیں اور جو درست ہو نئی کمپنی میں درج کریں۔"}
+   }
+  },
+  {
    "code": "hrm.loan.transfer_waiting",
    "source": "hrm.loan.transfer_waiting",
    "group": "system",
@@ -524,6 +544,25 @@
    "texts": {
     "en": {"title": "A loan stays behind after a move to another company", "body": "Employee {employee_no} moved to another company of the group. Loans that need a decision or a repayment outside payroll: {loans}. The outstanding loans report shows the reason of each."},
     "ur": {"title": "دوسری کمپنی میں منتقلی کے بعد ایک قرض پیچھے رہ گیا", "body": "ملازم {employee_no} گروپ کی دوسری کمپنی میں منتقل ہو گیا ہے۔ وہ قرض جن پر فیصلہ یا پے رول سے باہر ادائیگی درکار ہے: {loans}۔ بقایا قرضوں کی رپورٹ ہر ایک کی وجہ دکھاتی ہے۔"}
+   }
+  },
+  {
+   "code": "hrm.provident_fund.transfer_waiting",
+   "source": "hrm.provident_fund.transfer_waiting",
+   "group": "system",
+   "mandatory": false,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "employee_no", "type": "text", "class": "general"},
+    {"name": "scheme", "type": "text", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"roles": ["payroll_officer", "payroll_manager"]},
+   "texts": {
+    "en": {"title": "A provident fund stays behind after a move to another company", "body": "Employee {employee_no} moved to another company of the group. The account of the fund {scheme} stays open here until somebody decides; the provident fund page shows the reason."},
+    "ur": {"title": "دوسری کمپنی میں منتقلی کے بعد ایک پراویڈنٹ فنڈ پیچھے رہ گیا", "body": "ملازم {employee_no} گروپ کی دوسری کمپنی میں منتقل ہو گیا ہے۔ فنڈ {scheme} کا کھاتا یہاں کھلا رہے گا جب تک کوئی فیصلہ نہ کرے؛ پراویڈنٹ فنڈ کا صفحہ وجہ دکھاتا ہے۔"}
    }
   },
   {
@@ -937,6 +976,8 @@
     {"code": "hrm.survey.reminder", "source": "hrm.survey.reminder", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["user_id"]}, "texts": {"en": {"title": "A survey is still open", "body": "A survey is still waiting for your answer. Open it to take part."}, "ur": {"title": "ایک سروے ابھی کھلا ہے", "body": "ایک سروے ابھی آپ کے جواب کا منتظر ہے۔ حصہ لینے کے لیے اسے کھولیں۔"}}},
     {"code": "hrm.poll.opened", "source": "hrm.poll.opened", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["user_id"]}, "texts": {"en": {"title": "A new poll is open", "body": "A poll is open for your vote. Open it to vote."}, "ur": {"title": "نئی رائے شماری کھلی ہے", "body": "ایک رائے شماری آپ کے ووٹ کے لیے کھلی ہے۔ ووٹ دینے کے لیے اسے کھولیں۔"}}},
     {"code": "hrm.asset.issued", "source": "hrm.asset.issued", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["user_id"]}, "texts": {"en": {"title": "An item was issued to you", "body": "HR has issued you an item. Open it to confirm that you have received it."}, "ur": {"title": "آپ کو ایک شے جاری کی گئی", "body": "ایچ آر نے آپ کو ایک شے جاری کی ہے۔ وصولی کی تصدیق کے لیے اسے کھولیں۔"}}},
-    {"code": "hrm.asset.return_requested", "source": "hrm.asset.return_requested", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["user_id"], "roles": ["hr_admin"], "except": ["asked_by"]}, "texts": {"en": {"title": "An employee wants to give an item back", "body": "An employee asked to give back an item that was issued to them. Arrange the return in the asset register."}, "ur": {"title": "ایک ملازم ایک شے واپس کرنا چاہتا ہے", "body": "ایک ملازم نے اپنے نام جاری کی گئی شے واپس کرنے کا کہا ہے۔ اثاثوں کے رجسٹر میں واپسی کا انتظام کریں۔"}}}
+    {"code": "hrm.asset.return_requested", "source": "hrm.asset.return_requested", "group": "system", "mandatory": false, "audited": true, "link": "link", "company": "company_id", "fields": [{"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["user_id"], "roles": ["hr_admin"], "except": ["asked_by"]}, "texts": {"en": {"title": "An employee wants to give an item back", "body": "An employee asked to give back an item that was issued to them. Arrange the return in the asset register."}, "ur": {"title": "ایک ملازم ایک شے واپس کرنا چاہتا ہے", "body": "ایک ملازم نے اپنے نام جاری کی گئی شے واپس کرنے کا کہا ہے۔ اثاثوں کے رجسٹر میں واپسی کا انتظام کریں۔"}}},
+    {"code": "hrm.task_review.cancelled", "source": "kernel.workflow.instance_completed", "group": "my_requests", "mandatory": false, "audited": false, "when": {"outcome": "cancelled", "document_type": "hrm.task_review"}, "link": "link", "company": "company_id", "fields": [{"name": "document_type", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["sender", "about"]}, "texts": {"en": {"title": "The review of your work was cancelled", "body": "An administrator cancelled the review, so nobody looks at the work you handed in. Open the task and hand it in again."}, "ur": {"title": "آپ کے کام کا جائزہ منسوخ کر دیا گیا", "body": "ایک منتظم نے جائزہ منسوخ کر دیا ہے، اس لیے آپ کا جمع کرایا ہوا کام کوئی نہیں دیکھے گا۔ کام کھولیں اور اسے دوبارہ جمع کرائیں۔"}}},
+    {"code": "hrm.location_exception.cancelled", "source": "kernel.workflow.instance_completed", "group": "my_requests", "mandatory": false, "audited": false, "when": {"outcome": "cancelled", "document_type": "hrm.location_exception"}, "link_template": "/me/locations", "company": "company_id", "fields": [{"name": "document_type", "type": "text", "class": "general"}, {"name": "company_id", "type": "company", "class": "general"}], "audience": {"users": ["sender", "about"]}, "texts": {"en": {"title": "The review of your punch was cancelled", "body": "An administrator cancelled the review of a punch that needed one. The punch counts until HR decides on it. You need to do nothing now."}, "ur": {"title": "آپ کی حاضری کا جائزہ منسوخ کر دیا گیا", "body": "ایک منتظم نے آپ کی اس حاضری کا جائزہ منسوخ کر دیا ہے جسے جائزے کی ضرورت تھی۔ جب تک ایچ آر فیصلہ نہ کرے یہ حاضری شمار ہوگی۔ ابھی آپ کو کچھ نہیں کرنا۔"}}}
   ]
 }

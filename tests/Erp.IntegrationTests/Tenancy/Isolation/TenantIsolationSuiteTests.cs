@@ -96,6 +96,36 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
     }
 
     [Fact]
+    public void FR_KRN_IAM_12_R2601_the_endpoints_that_serve_every_holder_of_their_right_are_a_reviewed_list_without_stale_entries()
+    {
+        var keys = EndpointInventory.All.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(HrmProbe.ReviewedForEveryHolder, k => !keys.Contains(k));
+        var asked = EndpointInventory.All.Count(e => e.HrmPermission is not null && HrmProbe.RightAsked(e));
+        Assert.True(asked > 800, $"only {asked} HR endpoints are asked for their right");
+        Assert.DoesNotContain(RightsOfHolders.Reviewed, k => !keys.Contains(k));
+    }
+
+    /// <summary>Reading stays with the permission (S1.94, R-2862) except for these: who signed in, who looked, what is watched and what is protected in the whole customer (S1.98).</summary>
+    private static readonly string[] WideReads =
+    [
+        "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/security-events", "GET /api/cfg/field-classifications", "GET /api/iam/security-alert-rules", "GET /api/iam/security-dashboard",
+    ];
+
+    /// <summary>
+    /// A new write of something that belongs to the whole customer fails its own case of this suite until it is mapped with <c>ForAllCompanies</c>; this case keeps the way out closed: no write
+    /// stands on the reviewed list only because it names no company.
+    /// </summary>
+    [Fact]
+    public void S194_FR_KRN_IAM_12_R2860_what_belongs_to_the_whole_customer_is_changed_only_by_a_right_for_all_companies()
+    {
+        Assert.Empty(RightsOfHolders.UnguardedWrites);
+        var wide = EndpointInventory.All.Where(e => e.CustomerWide).ToList();
+        Assert.Equal(WideReads, wide.Where(e => e.Method == "GET").Select(e => e.Key).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(wide, e => RightsOfHolders.Reviewed.Contains(e.Key) || HrmProbe.ReviewedForEveryHolder.Contains(e.Key));
+        Assert.True(wide.Count > 60, $"only {wide.Count} endpoints ask for all companies");
+    }
+
+    [Fact]
     public async Task FR_KRN_TEN_03_S104_no_customer_login_can_connect_to_another_customers_database_or_the_control_plane()
     {
         var ct = TestContext.Current.CancellationToken;

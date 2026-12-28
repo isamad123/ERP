@@ -14,7 +14,14 @@ public sealed record WorkflowStartRequest(
     Guid DocumentId,
     Guid CompanyId,
     IReadOnlyList<Guid> SubjectUserIds,
-    IReadOnlyDictionary<string, JsonElement> Values);
+    IReadOnlyDictionary<string, JsonElement> Values)
+{
+    /// <summary>
+    /// The names in <see cref="Values"/> that the route's conditions may test but that no page, history, file or message of the request shows (R-2690), because here the value would tell
+    /// something about one person: the approver reads it on the document's own page, which has its own rules. A route decides exactly as it would with the value shown.
+    /// </summary>
+    public IReadOnlyCollection<string> RouteOnly { get; init; } = [];
+}
 
 /// <summary>The request the engine opened (or resumed): its id, status and the first open tasks.</summary>
 public sealed record WorkflowStarted(Guid InstanceId, string Status, IReadOnlyList<Guid> OpenTaskIds)
@@ -51,7 +58,11 @@ public interface IWorkflowService
     /// database then cancels one of the two (deadlock), the workflow endpoints answer 409 <c>errors.workflow.busy</c> and
     /// the module should answer the same (R-050). Money values are sent in the company's base currency (R-051).
     /// </remarks>
-    Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, DbTransaction transaction, CancellationToken cancellationToken);
+    Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, DbTransaction transaction, CancellationToken cancellationToken) =>
+        ResubmitAsync(documentType, documentId, values, [], transaction, cancellationToken);
+
+    /// <summary>As above, with the values only the route may test (<see cref="WorkflowStartRequest.RouteOnly"/>, R-2690).</summary>
+    Task<WorkflowStarted> ResubmitAsync(string documentType, Guid documentId, IReadOnlyDictionary<string, JsonElement> values, IReadOnlyCollection<string> routeOnly, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -79,6 +90,8 @@ public static class WorkflowOutcomes
 /// The end (or return) of a request: who decided, for whom, when and why. <see cref="Approvals"/> (slice S1.38a, CR-111 S1.38a detail) lists, for an
 /// approved request, every step approval of its current round (since it was started or last resubmitted), in order, so a module that needs two
 /// different people (maker-checker with dual approval, FR-HRM-PAY-13) can refuse a final decision when one person approved twice. Empty otherwise.
+/// <see cref="WasReturned"/> (S1.99, R-3123; additive): the request had been sent back to its sender when it was cancelled. Nothing waits for a decision then, so a handler never refuses it: it ends the
+/// draft the request belongs to, or does nothing when the return had already ended the document.
 /// </summary>
 public sealed record WorkflowOutcome(
     Guid InstanceId,
@@ -90,7 +103,8 @@ public sealed record WorkflowOutcome(
     Guid? ActingFor,
     string? Comment,
     DateTimeOffset DecidedAt,
-    IReadOnlyList<WorkflowApproval>? Approvals = null);
+    IReadOnlyList<WorkflowApproval>? Approvals = null,
+    bool WasReturned = false);
 
 /// <summary>One approved step of a request: the step, the person who decided and, for a delegate, the person they acted for (slice S1.38a).</summary>
 public sealed record WorkflowApproval(string StepKey, Guid ApprovedBy, Guid? ActingFor, DateTimeOffset ApprovedAt);
@@ -160,7 +174,25 @@ public static class WorkflowFieldTypes
 }
 
 /// <summary>One field a document type offers to route conditions and approver resolution.</summary>
-public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary<string, string> Label, IReadOnlyList<string> Choices);
+/// <remarks>
+/// <paramref name="FieldClass"/> (S1.84a, R-2283; additive): <c>personal</c> or <c>restricted</c> when the value repeats a person's details (an address, a reason in their own words). The requester,
+/// the people the request is about and its approvers read it; somebody else who may read requests does so only with a role that shows the values of a request (field <c>context</c> of
+/// <c>wf.workflow_instances</c>). Such a field never stands in the title or the link, which everybody who sees the request reads.
+/// <para><c>salary</c> (S1.93, R-2841; additive): an amount of pay. Whoever is asked to decide reads it while the request is theirs to decide, the requester when they typed it themselves
+/// (<paramref name="Entered"/>), and everybody else only when the module says so (<see cref="IWorkflowAmountAccess"/>). Every answer that shows one is in the access log.</para>
+/// </remarks>
+public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary<string, string> Label, IReadOnlyList<string> Choices, string? FieldClass = null, bool Entered = false);
+
+/// <summary>
+/// Whether the signed-in person may read the amounts of pay a request holds, by the module's own field rules for the very record (S1.93, R-2841): the kernel knows neither the person nor the
+/// amount. A document type with a field of class <c>salary</c> has exactly one; without it the amounts stay hidden.
+/// </summary>
+public interface IWorkflowAmountAccess
+{
+    string DocumentType { get; }
+
+    Task<bool> MayReadAsync(Guid documentId, CancellationToken cancellationToken);
+}
 
 /// <summary>
 /// A document type a module sends for approval (slice S1.10 build item 1, ruling Q11), from the module's manifest
@@ -173,6 +205,8 @@ public sealed record WorkflowField(string Name, string Type, IReadOnlyDictionary
 /// approver); and its route may use only <c>document_user</c> approvers with no fallback or escalation.
 /// <see cref="TellSubjects"/> (review S1.71c H2, R-1751; additive, on unless the manifest says <c>"tell_subjects": false</c>): whether the people a request is about, when they did not make it
 /// themselves, are told its outcome and may find it in the administrators' monitor. The requester always is.
+/// <see cref="OwnCancelNotice"/> (S1.99, R-3122; additive, manifest <c>"own_cancel_notice"</c>): when an administrator cancels a request of this type something is left to do, so the module's own notice
+/// tells the sender instead of the general one.
 /// </summary>
 public sealed record WorkflowDocumentType(
     string Code,
@@ -190,7 +224,8 @@ public sealed record WorkflowDocumentType(
     JsonElement DefaultRoute,
     string? SubjectEmploymentField = null,
     bool Confidential = false,
-    bool TellSubjects = true);
+    bool TellSubjects = true,
+    bool OwnCancelNotice = false);
 
 /// <summary>A module's document types, registered by the host (like numbering's <c>IDocumentTypeSource</c>).</summary>
 public interface IWorkflowDocumentTypeSource

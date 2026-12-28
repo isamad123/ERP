@@ -71,7 +71,7 @@
   "setup.messages.no_pack": "ابھی تک کوئی ملکی یا صنعتی پیک نصب نہیں ہوا۔",
   "setup.messages.numbering_missing": "{count} دستاویزی اقسام کے لیے نمبرنگ اسکیم نہیں: {types}",
   "setup.messages.routes_missing": "{count} دستاویزی اقسام کے لیے فعال منظوری کا راستہ نہیں: {types}",
-  "setup.messages.other_administrator_missing": "نظام کا انتظام صرف ایک شخص کر سکتا ہے۔ دوسرا منتظم شامل کریں تاکہ کوئی باہر نہ رہ جائے۔",
+  "setup.messages.other_administrator_missing": "تمام کمپنیوں کا انتظام صرف ایک شخص کرتا ہے۔ کسی دوسرے شخص کو تمام کمپنیوں کے لیے منتظم کا کردار دیں تاکہ کوئی باہر نہ رہ جائے اور ہر ایک دوسرے کی درخواست منظور کر سکے۔",
   "setup.messages.check_missing": "یہ آئٹم ابھی جانچا نہیں جا سکتا۔",
   "setup.messages.check_failed": "جانچ نہیں چل سکی۔ کچھ دیر بعد دوبارہ کوشش کریں۔",
   "setup.checklist.empty": "چیک لسٹ میں کوئی آئٹم نہیں",

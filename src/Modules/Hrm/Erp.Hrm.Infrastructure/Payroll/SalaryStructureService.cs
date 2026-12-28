@@ -132,7 +132,7 @@ internal sealed partial class SalaryStructureService(
         }
 
         var row = await db.Set<SalaryStructure>().FirstOrDefaultAsync(s => s.Id == structureId && !s.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, SalaryStructureAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, SalaryStructureAccess.Scope, PayPermissions.StructuresUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -340,8 +340,8 @@ internal sealed partial class SalaryStructureService(
                           orderby r.ValidFrom, r.EvaluationOrder
                           select new { Row = r, c.Code, c.Kind }).ToListAsync(ct).ConfigureAwait(false);
         var map = await fields.ForAsync(SalaryStructureComponentAccess.Fields, "read", s.CompanyId, ct).ConfigureAwait(false);
-        var showAmount = map.Of("default_amount") != FieldAccessLevel.Hidden;
-        var showPercent = map.Of("default_percent") != FieldAccessLevel.Hidden;
+        var showAmount = map.Shows("default_amount");
+        var showPercent = map.Shows("default_percent");
         object Shape(SalaryStructureComponent r, string code, string kind)
         {
             var view = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -381,6 +381,7 @@ internal sealed partial class SalaryStructureService(
             asOf = day,
             components = rows.Where(x => x.Row.ValidFrom <= day && (x.Row.ValidTo == null || x.Row.ValidTo > day)).OrderBy(x => x.Row.EvaluationOrder).Select(x => Shape(x.Row, x.Code, x.Kind)).ToList(),
             history = rows.Select(x => Shape(x.Row, x.Code, x.Kind)).ToList(),
+            pending = (await held.PendingAsync(PayHeldChanges.StructureKind, s.Id, ct).ConfigureAwait(false)).Count, // S1.86: a change that waits for a second person is said, never shown
         };
     }
 

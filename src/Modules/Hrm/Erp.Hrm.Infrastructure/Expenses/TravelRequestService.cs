@@ -382,7 +382,7 @@ internal sealed class TravelRequestService(
             && await scope.AllowsAsync(request, TravelRequestAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var approver = !party && request.Status == "submitted"
             && ((await approvals.OpenApprovalsOfAsync(actor.UserId, null, ct).ConfigureAwait(false)).TasksToDecide.Any(t => t.DocumentId == request.Id && t.DocumentType == TravelEvents.DocumentType)
-                || (reader && await permissions.HasPermissionAsync(TravelPermissions.Decide, ct).ConfigureAwait(false)));
+                || (reader && await scope.AllowsActionAsync(request, TravelRequestAccess.Scope, TravelPermissions.Decide, Source, ct).ConfigureAwait(false)));
         var open = party || approver;
         if (!open && reader)
         {
@@ -499,9 +499,9 @@ internal sealed class TravelRequestHandler(IServiceProvider services, IClock clo
         await using var db = await ExpenseOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var request = await db.Set<TravelRequest>().FirstOrDefaultAsync(r => r.Id == outcome.DocumentId && r.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.data.not_found");
-        if (request.Status != "submitted")
+        if (!ReturnedRequests.GoesOn(outcome, request.Status == "submitted", request.Status == "draft" && request.WorkflowInstanceId == outcome.InstanceId, TravelRules.NotWaiting))
         {
-            throw new WorkflowException(TravelRules.NotWaiting);
+            return;
         }
 
         switch (outcome.Outcome)

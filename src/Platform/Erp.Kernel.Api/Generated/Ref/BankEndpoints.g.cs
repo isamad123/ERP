@@ -69,8 +69,8 @@ internal static class BankEndpoints
         var group = app.MapGroup("/api/ref/banks").WithTags(Resource);
         group.MapGet("/", ListAsync).WithName("ref.banks.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "ref.banks.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
         group.MapGet("/{id:guid}", GetAsync).WithName("ref.banks.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "ref.banks.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
-        group.MapPost("/", CreateAsync).WithName("ref.banks.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "ref.banks.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
-        group.MapPut("/{id:guid}", UpdateAsync).WithName("ref.banks.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "ref.banks.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
+        group.MapPost("/", CreateAsync).WithName("ref.banks.create").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "create", "ref.banks.create"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel")).ForAllCompanies("ref.banks.create");
+        group.MapPut("/{id:guid}", UpdateAsync).WithName("ref.banks.update").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "update", "ref.banks.update"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel")).ForAllCompanies("ref.banks.update");
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] BankListQuery query, global::Erp.Kernel.Application.Generated.Ref.IBankRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -276,6 +276,10 @@ internal static class BankEndpoints
         public string Code => "ref.banks";
 
         public string ReadPermission => "ref.banks.read";
+
+        public bool IsTable => true;
+
+        public bool HoldsPay => false;
 
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {

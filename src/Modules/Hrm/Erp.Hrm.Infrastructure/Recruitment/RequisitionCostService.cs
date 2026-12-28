@@ -39,7 +39,7 @@ internal sealed class RequisitionCostService(HrmDbContext db, IClock clock, ICur
         }
 
         var requisition = await db.Set<Requisition>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == requisitionId, cancellationToken).ConfigureAwait(false);
-        if (requisition is null || !await scope.AllowsAsync(requisition, RequisitionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (requisition is null || !await scope.AllowsActionAsync(requisition, RequisitionAccess.Scope, RecruitmentPermissions.RecruitmentReportsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -62,7 +62,7 @@ internal sealed class RequisitionCostService(HrmDbContext db, IClock clock, ICur
         }
 
         var requisition = await db.Set<Requisition>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == requisitionId, cancellationToken).ConfigureAwait(false);
-        if (requisition is null || !await scope.AllowsAsync(requisition, RequisitionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (requisition is null || !await scope.AllowsActionAsync(requisition, RequisitionAccess.Scope, RecruitmentPermissions.RequisitionCostsManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -135,7 +135,7 @@ internal sealed class RequisitionCostService(HrmDbContext db, IClock clock, ICur
         }
 
         var requisition = await db.Set<Requisition>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == requisitionId, cancellationToken).ConfigureAwait(false);
-        if (requisition is null || !await scope.AllowsAsync(requisition, RequisitionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (requisition is null || !await scope.AllowsActionAsync(requisition, RequisitionAccess.Scope, RecruitmentPermissions.RequisitionCostsManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

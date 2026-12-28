@@ -4,10 +4,11 @@
 // and lists the resolved native libraries for scripts/native-check.mjs. Needs the Android SDK (ANDROID_HOME) and a JDK 17 or 21.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDownloadFailure } from './downloads.mjs';
-import { mergedManifestProblems, transferProblems } from './permissions.mjs';
+import { mergedManifestProblems, mergedSecurityProblems, transferProblems } from './permissions.mjs';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'app');
 const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
@@ -33,6 +34,7 @@ run('pnpm', ['run', 'prepare-sources'], join(app, '..', '..'));
 run('pnpm', ['exec', 'expo', 'prebuild', '--platform', 'android', '--no-install', '--clean'], app);
 const android = join(app, 'android');
 writeFileSync(join(android, 'local.properties'), `sdk.dir=${sdk}\n`);
+gradle(['-p', join(app, 'modules', 'erp-trail', 'checks'), 'run', '--no-daemon', '--console=plain', '-q'], android); // S1.81e: the trail recorder's rules on the JVM, before the long build
 gradle(['assembleRelease', '--no-daemon', '--console=plain', '-PreactNativeArchitectures=arm64-v8a'], android);
 // S1.68a (R-1015): the merged manifest of the release package never declares background location.
 const merged = (function find(dir) {
@@ -45,11 +47,15 @@ const merged = (function find(dir) {
 })(join(android, 'app', 'build', 'intermediates'));
 if (!merged) { console.error('the merged release manifest was not found'); process.exit(1); }
 const manifest = readFileSync(merged, 'utf8');
-const permissionProblems = mergedManifestProblems(manifest);
+const { withoutTrails } = createRequire(import.meta.url)('../apps/app/plugins/erp-trail.js');
+const permissionProblems = mergedManifestProblems(manifest, !withoutTrails(process.env));
 if (permissionProblems.length) { console.error('location permissions FAILED:\n  ' + permissionProblems.join('\n  ')); process.exit(1); }
 // R-1803: nothing of the app is copied to a cloud backup or to a new phone.
 const copied = transferProblems(manifest, readFileSync(join(android, 'app', 'src', 'main', 'res', 'xml', 'erp_no_transfer.xml'), 'utf8'));
 if (copied.length) { console.error('backup and transfer rules FAILED:\n  ' + copied.join('\n  ')); process.exit(1); }
+// S1.76b (MSEC-01, -03, -18; R-2310): only reviewed permissions and exported parts, no backup, debugging or plain text in the package itself.
+const securityProblems = mergedSecurityProblems(manifest);
+if (securityProblems.length) { console.error('release package security FAILED:\n  ' + securityProblems.join('\n  ')); process.exit(1); }
 const list = gradle([':app:dependencies', '--configuration', 'releaseRuntimeClasspath', '--no-daemon', '--console=plain', '-q'], android, true);
 writeFileSync(join(android, 'native-dependencies.txt'), list);
 console.log('release package built: android/app/build/outputs/apk/release/app-release.apk');

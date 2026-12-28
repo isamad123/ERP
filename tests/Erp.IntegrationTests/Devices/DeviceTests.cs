@@ -209,6 +209,27 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-SSP-11")]
+    public async Task S191_FR_HRM_SSP_11_the_policy_answer_names_the_card_order_of_the_persons_role_and_none_without_a_set_up()
+    {
+        var (user, name) = await PersonAsync();
+        var signIn = await MobileSignInAsync(name, NewInstall());
+        var access = signIn.Text("accessToken")!;
+        var before = await h.GetAsync(C, "/api/kernel/mobile/policy", access, Ct);
+        Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(before.Body).RootElement.GetProperty("widgetOrder").ValueKind);
+
+        var (role, system) = (Guid.CreateVersion7(), BaselineSeed.SystemUserId);
+        await ExecAsync("insert into iam.roles (id, code, name_i18n, source, created_at, created_by, updated_at, updated_by) values ($1, $2, '{\"en\":\"Cards\"}', 'tenant', now(), $3, now(), $3)", role, "cards_" + Guid.NewGuid().ToString("N")[..8], system);
+        await ExecAsync("insert into iam.user_roles (id, user_id, role_id, reason, valid_from, created_at, created_by, updated_at, updated_by) values ($1, $2, $3, 'test', $4, now(), $5, now(), $5)", Guid.CreateVersion7(), user, role, DateOnly.FromDateTime(h.Clock.UtcNow.UtcDateTime).AddDays(-1), system);
+        await ExecAsync("insert into cfg.home_layouts (id, role_id, position, tiles, cards, links, created_at, created_by, updated_at, updated_by) values ($1, $2, 1, '[]', '[{\"id\":\"leave_balance\",\"shown\":true},{\"id\":\"notifications\",\"shown\":false},{\"id\":\"check_in\",\"shown\":true}]', '[]', now(), $3, now(), $3)", Guid.CreateVersion7(), role, system);
+
+        var after = await h.GetAsync(C, "/api/kernel/mobile/policy", access, Ct);
+        var answer = JsonDocument.Parse(after.Body).RootElement;
+        Assert.Equal(["leave_balance", "check_in"], answer.GetProperty("widgetOrder").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(["notifications"], answer.GetProperty("hiddenWidgets").EnumerateArray().Select(x => x.GetString()));
+    }
+
+    [Fact]
     public async Task FR_HRM_MOB_28_OFF_12_MSEC_04_revoke_refuses_every_request_at_once_sends_the_wipe_and_the_phone_confirms_it_once()
     {
         var (user, name) = await PersonAsync();
@@ -354,6 +375,173 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public async Task FR_HRM_MSEC_09_MOB_81_R2626_what_leaves_as_a_file_asks_a_phone_what_the_page_with_the_same_values_asks()
+    {
+        var restore = await SettingAsync("iam.device.new_device", "\"approval\"");
+        try
+        {
+            var (user, name) = await PersonAsync();
+            var signIn = await MobileSignInAsync(name, NewInstall());
+            var phone = signIn.Text("accessToken")!;
+            var browser = (await h.SignInAsync(C, name, IdentityHarness.Password, Ct)).Text("accessToken")!;
+            var company = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into org.companies (id, code, name_i18n, legal_name, country_code, base_currency_code, default_language, cost_center_model, status, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, '{"en":"Phone files"}', 'Phone files', 'PK', 'PKR', 'en', 'none', 'active', now(), $3, now(), $3)
+                """, company, "PF" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), BaselineSeed.SystemUserId);
+
+            // Finished exports of the person: one of a table with a salary field (although only its code was chosen), one without pay.
+            async Task<Guid> ExportAsync(string source)
+            {
+                var id = Guid.CreateVersion7();
+                await ExecAsync("""
+                    insert into itg.export_jobs (id, company_id, entity_type, filter, format, status, sensitive_classes, finished_at, expires_at, file_name, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, '{"query":{},"columns":[{"field":"code","label":"Code"}]}', 'csv', 'done', '{}', $4, $4 + interval '1 day', 'x.csv', $4, $5, $4, $5)
+                    """, id, company, source, h.Clock.UtcNow, user);
+                return id;
+            }
+
+            var pay = await ExportAsync("hrm.pay_groups");
+            var runs = await ExportAsync("hrm.pay_runs");
+            var events = await ExportAsync("itg.accounting_events");
+            var plain = await ExportAsync("org.branches");
+            var copy = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into itg.portable_exports (id, requested_by, approved_by, request_id, reason, manifest, manifest_sha256, parts, expires_at, finished_at, status, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, $1, 'leaving', '{}', 'x', jsonb_build_array(jsonb_build_object('Name', 'a.zip', 'Size', 1, 'Sha256', 'x', 'FileId', $1::text)), $4 + interval '1 day', $4, 'done', $4, $2, $4, $2)
+                """, copy, user, BaselineSeed.SystemUserId, h.Clock.UtcNow);
+
+            // Uploaded files, through the product: pay inputs, employees (identity numbers) and holidays.
+            async Task<Guid> BatchAsync(string type)
+            {
+                var template = await ScalarAsync<Guid>("select id from itg.import_templates where code = $1", "default." + type);
+                var empty = await h.GetAsync(C, $"/api/itg/imports/templates/{template}/file?format=csv", browser, Ct); // the type's own headings
+                using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(C), browser);
+                using var form = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(empty.Body)), "file", "rows.csv" }, { new StringContent(template.ToString()), "templateId" } };
+                using var response = await client.PostAsync(new Uri("/api/itg/imports/batches", UriKind.Relative), form, Ct);
+                var body = await response.Content.ReadAsStringAsync(Ct);
+                Assert.True(response.StatusCode == HttpStatusCode.Created, body);
+                return System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+            }
+
+            var inputs = await BatchAsync("hrm.pay_inputs");
+            var people = await BatchAsync("hrm.employees");
+            var holidays = await BatchAsync("holidays");
+
+            // Kept copies of a file exchange: one came from the export with pay, one from the pay inputs.
+            var exchange = Guid.CreateVersion7();
+            await ExecAsync("""
+                insert into itg.file_exchanges (id, company_id, name, direction, content, transport, folder, owner_user_id, file_name, source, format, definition, frequency, run_time, time_zone, next_run_at, status, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'Kept ' || $1, 'outbound', 'export', 'folder', 'out', $3, 'x', 'org.branches', 'csv', '{"query":{},"columns":["code"]}', 'daily', '06:00', 'Asia/Karachi', now() + interval '1 day', 'paused', now(), $3, now(), $3)
+                """, exchange, company, user);
+            async Task<string> KeptAsync(Guid? export, Guid? batch)
+            {
+                var id = Guid.CreateVersion7();
+                await ExecAsync("""
+                    insert into itg.file_exchange_runs (id, exchange_id, owner_user_id, due_at, file_name, archive_file_id, export_id, import_batch_id, status, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, now(), 'x.csv', (select file_id from itg.import_batches where id = $4), $5, $6, 'done', now(), $3, now(), $3)
+                    """, id, exchange, user, holidays, (object?)export ?? DBNull.Value, (object?)batch ?? DBNull.Value);
+                return $"/api/itg/file-exchanges/{exchange}/runs/{id}/file";
+            }
+
+            string[] asked =
+            [
+                $"/api/itg/exports/{pay}/download", $"/api/itg/portable-exports/{copy}/parts/1", $"/api/itg/imports/batches/{inputs}/errors.csv", $"/api/itg/imports/batches/{people}/errors.csv",
+                await KeptAsync(pay, null), await KeptAsync(null, inputs), "/api/aud/changes", "/api/aud/changes?entityType=hrm.pay_groups", "/api/aud/export",
+                // R-2683: the totals of a run have no field class and are asked for all the same.
+                $"/api/itg/exports/{runs}/download", "/api/aud/changes?entityType=hrm.pay_runs", $"/api/aud/history/hrm.pay_runs/{Guid.NewGuid()}", "/api/hrm/pay-runs/", $"/api/hrm/pay-runs/{Guid.NewGuid()}",
+                // R-2691: a journal event may be one person's loan.
+                "/api/itg/accounting-events/", $"/api/itg/accounting-events/{Guid.NewGuid()}", "/api/itg/journal-exports/", $"/api/itg/exports/{events}/download", $"/api/hrm/journals/waiting?companyId={company}",
+            ];
+            string[] free = [$"/api/itg/exports/{plain}/download", $"/api/itg/imports/batches/{holidays}/errors.csv", await KeptAsync(plain, null), await KeptAsync(null, holidays), "/api/aud/changes?entityType=org.branches", $"/api/itg/exports/{pay}"];
+            object Start(string source) => new { source, format = "csv", companyId = company, columns = new[] { new { field = "code", label = "Code" } } };
+
+            async Task AllAsync(string? refusal)
+            {
+                foreach (var path in asked)
+                {
+                    var answer = await h.GetAsync(C, path, phone, Ct);
+                    Assert.True(refusal is null ? answer.Status != HttpStatusCode.Forbidden : answer.Status == HttpStatusCode.Forbidden && answer.Text("title") == refusal, $"{path}: {answer.Status}");
+                    var web = await h.GetAsync(C, path, browser, Ct);
+                    Assert.True(web.Status != HttpStatusCode.Forbidden, $"{path}: {web.Status}"); // a browser is never asked (R-636)
+                }
+
+                foreach (var path in free)
+                {
+                    var answer = await h.GetAsync(C, path, phone, Ct);
+                    Assert.True(answer.Status != HttpStatusCode.Forbidden, $"{path}: {answer.Status}");
+                }
+
+                var before = await ScalarAsync<long>("select count(*) from itg.export_jobs where created_by = $1", user);
+                var start = await h.PostAsync(C, "/api/itg/exports", Start("hrm.pay_groups"), phone, Ct);
+                Assert.True(refusal is null ? start.Status == HttpStatusCode.Accepted : start.Status == HttpStatusCode.Forbidden && start.Text("title") == refusal, start.Body);
+                Assert.Equal(before + (refusal is null ? 1 : 0), await ScalarAsync<long>("select count(*) from itg.export_jobs where created_by = $1", user)); // refused before anything is stored
+                Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync(C, "/api/itg/exports", Start("org.branches"), phone, Ct)).Status);
+                Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync(C, "/api/itg/exports", Start("hrm.pay_groups"), browser, Ct)).Status);
+            }
+
+            await AllAsync("errors.iam.device.not_trusted");
+            Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{DeviceOf(phone)}/trust", new { reason = "known phone" }, h.AdminToken(C), Ct)).Status);
+            await AllAsync("errors.iam.step_up.required");
+            Assert.Equal(HttpStatusCode.OK, (await h.PostAsync(C, "/api/iam/step-up", new { currentPassword = IdentityHarness.Password }, phone, Ct)).Status);
+            await AllAsync(null);
+        }
+        finally
+        {
+            await restore();
+        }
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public async Task FR_HRM_MSEC_09_MOB_81_R2680_every_page_of_pay_is_closed_to_a_phone_that_has_not_passed_the_check_and_to_no_browser()
+    {
+        var (_, name) = await PersonAsync();
+        var phone = (await MobileSignInAsync(name, NewInstall())).Text("accessToken")!; // trusted as shipped, the password not proven again
+        var browser = (await h.SignInAsync(C, name, IdentityHarness.Password, Ct)).Text("accessToken")!;
+        var pages = Tenancy.Isolation.EndpointInventory.All.Where(e => !e.Generated && e.DeviceGate is not null && e.Pattern.StartsWith("/api/hrm/", StringComparison.Ordinal)).ToList();
+        Assert.True(pages.Count > 130, $"only {pages.Count} such addresses were found");
+        var wrong = new List<string>();
+        foreach (var page in pages)
+        {
+            var path = System.Text.RegularExpressions.Regex.Replace(page.Pattern, @"\{(\w+)(:\w+)?\}", m => m.Groups[2].Value switch { ":guid" => Guid.NewGuid().ToString(), ":int" => "2026", _ => "x" });
+            // A write needs a body it can read to reach the check; the letter's own pages ask only for a letter that states the salary, and there is none here.
+            var answer = await PageAsync(page.Method, path, phone);
+            if (!(answer.Status == HttpStatusCode.Forbidden && answer.Body.Contains("errors.iam.step_up.required", StringComparison.Ordinal)) && !page.Pattern.StartsWith("/api/hrm/letters/", StringComparison.Ordinal))
+            {
+                wrong.Add($"phone {page.Key}: {(int)answer.Status} {answer.Body[..Math.Min(120, answer.Body.Length)]}");
+            }
+
+            if (page.Method == "GET" && (await PageAsync(page.Method, path, browser)).Body.Contains("errors.iam.", StringComparison.Ordinal))
+            {
+                wrong.Add("browser " + page.Key);
+            }
+        }
+
+        Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
+
+        // What the phone app itself opens in the workspaces stays open, the executive figures included (S1.69d).
+        foreach (var path in new[] { "/api/hrm/me/functions", "/api/hrm/team/today", "/api/hrm/workspaces/hr", "/api/hrm/workspaces/hr/workforce", "/api/hrm/executive/dashboard", "/api/hrm/executive/definitions", "/api/hrm/executive/map", "/api/wf/inbox/summary" })
+        {
+            Assert.DoesNotContain("errors.iam.", (await PageAsync("GET", path, phone)).Body, StringComparison.Ordinal);
+        }
+    }
+
+    private async Task<Answer> PageAsync(string method, string path, string token)
+    {
+        using var client = TenancyFixture.Client(h.App, TenancyFixture.HostOf(C), token);
+        using var request = new HttpRequestMessage(new HttpMethod(method), new Uri(path, UriKind.Relative));
+        if (method != "GET")
+        {
+            request.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+        }
+
+        using var response = await client.SendAsync(request, Ct);
+        return new Answer(response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
     public void FR_HRM_MOB_61_MOB_81_every_reveal_and_payslip_route_asks_the_device_gate()
     {
         // Review S1.61a M1: a later route that reveals a number in full, or serves a payslip, cannot forget the gate (it is found by its endpoint metadata).
@@ -414,6 +602,166 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         var ok = await PhoneRefreshAsync(third.Text("refreshToken")!, install, version: "1.5.0");
         Assert.True(ok.Status == HttpStatusCode.OK, ok.Body);
         Assert.Equal("1.5.0", await ScalarAsync<string>("select app_version from iam.devices where id = $1", device));
+    }
+
+    [Theory]
+    [InlineData("idle")]
+    [InlineData("absolute")]
+    [InlineData("limit")]
+    public async Task FR_HRM_MOB_28_OFF_12_S199_the_last_session_of_a_removed_phone_hears_of_the_wipe_with_its_installation_and_nobody_else(string end)
+    {
+        var (_, name) = await PersonAsync();
+        var install = NewInstall();
+        if (end == "absolute")
+        {
+            h.Clock.Advance(TimeSpan.FromDays(-400)); // both sessions are over their whole life by now
+        }
+
+        var earlier = await MobileSignInAsync(name, install);
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var last = await MobileSignInAsync(name, install);
+        if (end == "absolute")
+        {
+            h.Clock.Advance(TimeSpan.FromDays(400));
+        }
+
+        var (token, session) = (last.Text("refreshToken")!, Guid.Parse(last.Text("sessionId")!));
+        var device = DeviceOf(last.Text("accessToken")!);
+        if (end == "idle")
+        {
+            await ExecAsync("update iam.sessions set last_seen_at = last_seen_at - interval '400 days' where id = $1", session);
+        }
+        else if (end == "limit")
+        {
+            await ExecAsync("update iam.sessions set revoked_at = issued_at, revoked_reason = 'concurrent_limit' where id = $1", session);
+        }
+
+        // The phone is not removed: a plain failure, as before; the session has ended for its own reason.
+        Assert.Equal("errors.auth.sign_in_failed", (await PhoneRefreshAsync(token, install)).Text("title"));
+        Assert.NotEqual("device_revoked", await ScalarAsync<string>("select revoked_reason from iam.sessions where id = $1", session));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{device}/revoke", new { reason = "lost" }, h.AdminToken(C), Ct)).Status);
+        async Task PlainAsync(string refresh, object? phone)
+        {
+            var answer = await h.PostAsync(C, "/api/iam/auth/refresh", new { refreshToken = refresh, device = phone }, ct: Ct);
+            Assert.Equal((HttpStatusCode.Unauthorized, "errors.auth.sign_in_failed"), (answer.Status, answer.Text("title")));
+        }
+
+        await PlainAsync(token, Phone(NewInstall()));                             // another installation
+        await PlainAsync(token, null);                                           // none named
+        await PlainAsync(token[..^4] + "AAAA", Phone(install));                  // another secret
+        await PlainAsync(earlier.Text("refreshToken")!, Phone(install));         // an earlier session of the phone
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = token }, ct: Ct)).Status); // nothing to confirm before the phone was told
+
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(token, install)).Text("title"));
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(token, install)).Text("title")); // an answer that was lost is given again
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = token }, ct: Ct)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = token }, ct: Ct)).Status);
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.devices where id = $1 and wipe_confirmed_at is not null", Ct, device));
+        await PlainAsync(token, Phone(install)); // confirmed: the token is worth nothing any more
+    }
+
+    /// <summary>
+    /// The first contact of a phone after the last day of the account brings the erase order, whatever that contact is (R-3181).
+    /// No job runs in this test.
+    /// </summary>
+    [Theory]
+    [InlineData("request")]
+    [InlineData("refresh")]
+    [InlineData("idle")]
+    [InlineData("absolute")]
+    [InlineData("limit")]
+    [InlineData("blocked")]
+    [InlineData("locked")]
+    public async Task S194b_R3181_FR_HRM_MOB_28_OFF_12_the_first_contact_of_a_phone_after_the_last_day_disables_the_account_and_wipes_the_phone(string contact)
+    {
+        var (user, name) = await PersonAsync();
+        var install = NewInstall();
+        if (contact == "absolute")
+        {
+            h.Clock.Advance(TimeSpan.FromDays(-400));
+        }
+
+        var signIn = await MobileSignInAsync(name, install);
+        var (token, refresh, session) = (signIn.Text("accessToken")!, signIn.Text("refreshToken")!, Guid.Parse(signIn.Text("sessionId")!));
+        var device = DeviceOf(token);
+        if (contact == "absolute")
+        {
+            h.Clock.Advance(TimeSpan.FromDays(400));
+        }
+
+        async Task LastDayAsync(int days) =>
+            await ExecAsync("update iam.users set access_valid_to = ($2::timestamptz at time zone 'Asia/Karachi')::date + $3 where id = $1", user, h.Clock.UtcNow, days);
+        await LastDayAsync(0);
+        if (contact == "request")
+        {
+            Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(C, "/api/iam/me/devices", token, Ct)).Status); // the day itself counts
+        }
+
+        switch (contact)
+        {
+            case "idle":
+                await ExecAsync("update iam.sessions set last_seen_at = last_seen_at - interval '400 days' where id = $1", session);
+                break;
+            case "limit":
+                await ExecAsync("update iam.sessions set revoked_at = issued_at, revoked_reason = 'concurrent_limit' where id = $1", session);
+                break;
+            case "blocked":
+                Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{device}/block", new { reason = "looked into" }, h.AdminToken(C), Ct)).Status);
+                break;
+            case "locked":
+                await ExecAsync("update iam.users set status = 'locked' where id = $1", user);
+                break;
+        }
+
+        // Yesterday was the last day: an administrator entered it now, or midnight passed.
+        await LastDayAsync(-1);
+
+        // A token that is not the phone's own changes nothing.
+        Assert.Equal("errors.auth.sign_in_failed", (await PhoneRefreshAsync(refresh[..^4] + "AAAA", install)).Text("title"));
+        Assert.NotEqual("disabled", await h.StatusAsync(C, user, Ct));
+
+        var first = contact == "request" ? await h.GetAsync(C, "/api/iam/me/devices", token, Ct) : await PhoneRefreshAsync(refresh, install);
+        Assert.Equal((HttpStatusCode.Unauthorized, "errors.iam.device.wipe_required"), (first.Status, first.Text("title")));
+        Assert.Equal("disabled", await h.StatusAsync(C, user, Ct));
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.outbox_messages where event_type = 'iam.user_status_changed' and aggregate_id = $1 and payload->>'reason' = 'access_end_date'", Ct, user));
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(refresh, install)).Text("title")); // an answer that was lost is given again
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = refresh }, ct: Ct)).Status);
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.devices where id = $1 and wipe_confirmed_at is not null", Ct, device));
+    }
+
+    [Fact]
+    public async Task S194b_R3181_FR_ADM_USR_03_a_date_moved_later_before_the_first_contact_leaves_the_phone_alone_and_the_last_administrator_is_refused_only()
+    {
+        var (user, name) = await PersonAsync();
+        var install = NewInstall();
+        var signIn = await MobileSignInAsync(name, install);
+        var token = signIn.Text("accessToken")!;
+        async Task LastDayAsync(int days) =>
+            await ExecAsync("update iam.users set access_valid_to = ($2::timestamptz at time zone 'Asia/Karachi')::date + $3 where id = $1", user, h.Clock.UtcNow, days);
+        await LastDayAsync(-1);
+        await LastDayAsync(3);
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(C, "/api/iam/me/devices", token, Ct)).Status);
+        var renewed = await PhoneRefreshAsync(signIn.Text("refreshToken")!, install);
+        Assert.Equal(HttpStatusCode.OK, renewed.Status);
+
+        // The only administrator, with a date that only the database lets stand: never disabled, never let in, and the phone keeps its data for when the date is corrected.
+        var others = await ScalarAsync<Guid[]>("select coalesce(array_agg(ur.id), '{}') from iam.user_roles ur join iam.roles r on r.id = ur.role_id where r.code = 'tenant_admin' and ur.valid_to is null");
+        await GrantRoleAsync(user, "tenant_admin");
+        await ExecAsync("update iam.user_roles set valid_to = valid_from + 1 where id = any($1)", (object)others);
+        try
+        {
+            await LastDayAsync(-1);
+            Assert.Equal("errors.iam.session.ended", (await h.GetAsync(C, "/api/iam/me/devices", renewed.Text("accessToken")!, Ct)).Text("title"));
+            Assert.Equal("errors.auth.sign_in_failed", (await PhoneRefreshAsync(renewed.Text("refreshToken")!, install)).Text("title"));
+            Assert.Equal("active", await h.StatusAsync(C, user, Ct));
+            await LastDayAsync(1);
+            Assert.Equal(HttpStatusCode.OK, (await PhoneRefreshAsync(renewed.Text("refreshToken")!, install)).Status);
+        }
+        finally
+        {
+            await ExecAsync("update iam.user_roles set valid_to = null where id = any($1)", (object)others);
+        }
     }
 
     [Fact]
@@ -695,6 +1043,8 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
 
         // Nothing is due before the reminder days; afterwards one reminder per phone, never twice.
         var admin = await AdminAsync(grantDevices: true);
+        // Phones other tests of this customer revoked and never confirmed are not counted here, whatever ran before.
+        await ExecAsync("update iam.devices set wipe_reminded_at = now() where wipe_requested_at is not null and wipe_confirmed_at is null and wipe_reminded_at is null and id <> all($1)", phones.ToArray());
         Assert.Contains(await RunReminderJobAsync(), l => l.Contains("0 unconfirmed wipe reminder", StringComparison.Ordinal));
         h.Clock.Advance(TimeSpan.FromDays(4));
         var log = await RunReminderJobAsync();

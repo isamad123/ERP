@@ -103,6 +103,12 @@ internal static class RosterEndpoints
 
         public string ReadPermission => "hrm.rosters.read";
 
+        public bool IsTable => true;
+
+        public bool HoldsPay => false;
+
+        public bool LimitsToCompany => true;
+
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);

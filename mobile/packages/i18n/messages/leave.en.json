@@ -168,5 +168,9 @@
   "lv.note.rejected": "Rejected",
   "lv.note.returned": "Returned for correction",
   "lv.note.other": "Decided",
-  "lv.note.no_comment": "No comment was written."
+  "lv.note.no_comment": "No comment was written.",
+  "lv.q.question": "Question: {text}",
+  "lv.q.answer": "Answer: {text}",
+  "lv.q.asked": "Your question was sent.",
+  "lv.q.need": "Write your question in the box first."
 }

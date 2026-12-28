@@ -10,6 +10,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Hrm.Infrastructure.Policies;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -50,7 +51,7 @@ internal sealed class BandService(
 
         var day = asOf ?? await applier.TodayAsync(companyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var probe = new SalaryBand { CompanyId = companyId, CurrencyCode = string.Empty };
-        if (!await scope.AllowsAsync(probe, SalaryBandAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsActionAsync(probe, SalaryBandAccess.Scope, CompensationPermissions.BandsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -58,7 +59,10 @@ internal sealed class BandService(
         var bands = await db.Set<SalaryBand>().AsNoTracking()
             .Where(b => b.CompanyId == companyId && b.ValidFrom <= day && (b.ValidTo == null || b.ValidTo > day)).OrderBy(b => b.GradeId).ThenBy(b => b.CurrencyCode)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var grades = await db.Set<Grade>().AsNoTracking().Where(g => g.CompanyId == companyId && g.IsActive && !g.IsDeleted).OrderBy(g => g.Rank).ThenBy(g => g.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // S1.97 (R-2941): the answer names its grades, because whoever keeps the ranges (payroll) holds no right to the list of grades; a range of a grade no longer used keeps its name.
+        var allGrades = await db.Set<Grade>().AsNoTracking().Where(g => g.CompanyId == companyId).OrderBy(g => g.Rank).ThenBy(g => g.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var gradeOf = allGrades.ToDictionary(g => g.Id);
+        var grades = allGrades.Where(g => g.IsActive && !g.IsDeleted).ToList();
         var plan = await fields.PlanAsync(SalaryBandAccess.Fields, SalaryBandAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var access = await plan.ResolveAsync(bands, Source, cancellationToken).ConfigureAwait(false);
         var rows = new List<Dictionary<string, object?>>();
@@ -66,14 +70,15 @@ internal sealed class BandService(
         {
             var b = bands[i];
             var row = new Dictionary<string, object?>(StringComparer.Ordinal) { ["id"] = b.Id, ["gradeId"] = b.GradeId, ["currencyCode"] = b.CurrencyCode, ["validFrom"] = b.ValidFrom, ["validTo"] = b.ValidTo };
-            if (access[i].Of("minimum") != FieldAccessLevel.Hidden) { row["minimum"] = b.Minimum; }
-            if (access[i].Of("midpoint") != FieldAccessLevel.Hidden) { row["midpoint"] = b.Midpoint; }
-            if (access[i].Of("maximum") != FieldAccessLevel.Hidden) { row["maximum"] = b.Maximum; }
+            if (gradeOf.TryGetValue(b.GradeId, out var grade)) { row["gradeCode"] = grade.Code; row["gradeName"] = PolicyAttributeReader.Names(grade.NameI18n); }
+            if (access[i].Shows("minimum")) { row["minimum"] = b.Minimum; }
+            if (access[i].Shows("midpoint")) { row["midpoint"] = b.Midpoint; }
+            if (access[i].Shows("maximum")) { row["maximum"] = b.Maximum; }
             rows.Add(row);
         }
 
         var withBand = bands.Select(b => b.GradeId).ToHashSet();
-        var gradesWithoutBand = grades.Where(g => !withBand.Contains(g.Id)).Select(g => new { id = g.Id, code = g.Code }).ToList();
+        var gradesWithoutBand = grades.Where(g => !withBand.Contains(g.Id)).Select(g => new { id = g.Id, code = g.Code, name = PolicyAttributeReader.Names(g.NameI18n) }).ToList();
         if (rows.Count > 0)
         {
             await accessLog.RecordAsync("hrm.salary_bands", companyId, ["minimum", "midpoint", "maximum"], "view", rows.Count, cancellationToken).ConfigureAwait(false);
@@ -188,7 +193,7 @@ internal sealed class BandService(
         }
 
         var probe = new SalaryBand { CompanyId = companyId, CurrencyCode = string.Empty };
-        if (!await scope.AllowsAsync(probe, SalaryBandAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (!await scope.AllowsActionAsync(probe, SalaryBandAccess.Scope, CompensationPermissions.BandsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -201,13 +206,16 @@ internal sealed class BandService(
 
         // Salary-class: the report is pay against a range, so the caller needs the field class of the amounts (GHR-06); the ranges themselves are policy data (CR-018).
         var lineMap = await fields.ForAsync(CompensationLineAccess.Fields, "read", companyId, cancellationToken).ConfigureAwait(false);
-        if (lineMap.Of("amount") == FieldAccessLevel.Hidden)
+        if (!lineMap.Shows("amount"))
         {
             return PeopleResult.Forbidden(NoSalaryAccess);
         }
 
         var day = asOf ?? await applier.TodayAsync(companyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var employments = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId), EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        // People whose pay the caller may read, as in the allowance report (S1.84b, R-2297).
+        employments = (await scope.ApplyActionAsync(employments, EmploymentAccess.Scope, PayPermissions.CompensationRead, Source, cancellationToken).ConfigureAwait(false))
+            .Where((await fields.PlanAsync(CompensationLineAccess.Fields, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false)).RowsWhere("amount", FieldAccessLevel.ReadOnly));
         var people = await (from e in employments
                             join a in db.Set<EmploymentAssignment>().AsNoTracking() on e.Id equals a.EmploymentId
                             where a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day) && (gradeId == null || a.GradeId == gradeId)
@@ -220,6 +228,10 @@ internal sealed class BandService(
                          where ids.Contains(c.EmploymentId) && c.ValidFrom <= day && (c.ValidTo == null || c.ValidTo > day) && l.ComponentId == basisComponentId
                          select new { c.EmploymentId, c.CurrencyCode, l.Amount }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var bands = await db.Set<SalaryBand>().AsNoTracking().Where(b => b.CompanyId == companyId && b.ValidFrom <= day && (b.ValidTo == null || b.ValidTo > day)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // R-3093: the range by its own field rules, as in the list of bands; either ratio gives the range away, so they go with it.
+        var plan = await fields.PlanAsync(SalaryBandAccess.Fields, SalaryBandAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var access = await plan.ResolveAsync(bands, Source, cancellationToken).ConfigureAwait(false);
+        var shown = bands.Where((_, i) => access[i].Shows("minimum") && access[i].Shows("midpoint") && access[i].Shows("maximum")).Select(b => b.Id).ToHashSet();
 
         var rows = new List<Dictionary<string, object?>>();
         foreach (var p in people)
@@ -241,11 +253,14 @@ internal sealed class BandService(
                 row["status"] = BandRules.Position(salary, band.Minimum, band.Maximum);
                 row["currencyCode"] = line.CurrencyCode;
                 row["salary"] = salary;
-                row["minimum"] = band.Minimum;
-                row["midpoint"] = band.Midpoint;
-                row["maximum"] = band.Maximum;
-                row["compaRatio"] = BandRules.CompaRatio(salary, band.Midpoint);
-                row["rangePenetration"] = BandRules.RangePenetration(salary, band.Minimum, band.Maximum);
+                if (shown.Contains(band.Id))
+                {
+                    row["minimum"] = band.Minimum;
+                    row["midpoint"] = band.Midpoint;
+                    row["maximum"] = band.Maximum;
+                    row["compaRatio"] = BandRules.CompaRatio(salary, band.Midpoint);
+                    row["rangePenetration"] = BandRules.RangePenetration(salary, band.Minimum, band.Maximum);
+                }
             }
 
             rows.Add(row);

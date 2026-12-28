@@ -62,7 +62,7 @@ internal sealed class CandidateTools(
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.applications where id = {applicationId} for update", cancellationToken).ConfigureAwait(false);
             var application = await db.Set<JobApplication>().FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken).ConfigureAwait(false);
-            if (application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+            if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -132,7 +132,7 @@ internal sealed class CandidateTools(
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.applications where id = {applicationId} for update", cancellationToken).ConfigureAwait(false);
             var application = await db.Set<JobApplication>().FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken).ConfigureAwait(false);
-            if (application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+            if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -268,6 +268,11 @@ internal sealed class CandidateTools(
             return PeopleResult.Forbidden();
         }
 
+        if (sourceId != targetId && !await MayMergeAsync(sourceId, targetId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
         var problem = await MergePlanner.PreviewAsync(db, scope, sourceId, targetId, cancellationToken).ConfigureAwait(false);
         return problem.Refusal is { } refusal
             ? refusal
@@ -297,6 +302,11 @@ internal sealed class CandidateTools(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [string.IsNullOrEmpty(reason) ? RecruitmentErrors.Required : RecruitmentErrors.TooLong] });
         }
 
+        if (source != target && !await MayMergeAsync(source, target, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
         var plan = await MergePlanner.PreviewAsync(db, scope, source, target, cancellationToken).ConfigureAwait(false);
         if (plan.Refusal is { } refusal)
         {
@@ -314,7 +324,14 @@ internal sealed class CandidateTools(
     // ------------------------------------------------------------------ helpers
 
     private async Task<IQueryable<JobApplication>> ApplicationsInViewAsync(CancellationToken ct) =>
-        await scope.ApplyAsync(db.Set<JobApplication>().AsNoTracking(), ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        await scope.ApplyActionAsync(db.Set<JobApplication>().AsNoTracking(), ApplicationAccess.Scope, RecruitmentPermissions.CandidatesRead, Source, ct).ConfigureAwait(false);
+
+    /// <summary>The caller may merge both candidates: the right counts for applications of its own company (S1.84c, R-2600).</summary>
+    private async Task<bool> MayMergeAsync(Guid sourceId, Guid targetId, CancellationToken ct)
+    {
+        var mine = await scope.HeldForAsync(db.Set<JobApplication>().AsNoTracking(), RecruitmentPermissions.CandidatesMerge, Source, ct).ConfigureAwait(false);
+        return await mine.AnyAsync(a => a.CandidateId == sourceId, ct).ConfigureAwait(false) && await mine.AnyAsync(a => a.CandidateId == targetId, ct).ConfigureAwait(false);
+    }
 
     private async Task<JsonObject?> ShapeNamesAsync(Candidate candidate, CancellationToken ct)
     {
@@ -465,7 +482,14 @@ internal sealed class CandidateMergeHandler(IServiceProvider services, IDataScop
         }
 
         await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
-        return (await MergePlanner.PreviewAsync(db, scope, payload.SourceId, payload.TargetId, cancellationToken).ConfigureAwait(false)).Refusal is not { Outcome: PeopleOutcome.NotFound };
+        if ((await MergePlanner.PreviewAsync(db, scope, payload.SourceId, payload.TargetId, cancellationToken).ConfigureAwait(false)).Refusal is { Outcome: PeopleOutcome.NotFound })
+        {
+            return false;
+        }
+
+        // The right to approve counts for applications of its own company only (S1.84b, R-2288).
+        var mine = await scope.ApplyActionAsync(db.Set<JobApplication>().AsNoTracking(), ApplicationAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return await mine.AnyAsync(a => a.CandidateId == payload.SourceId, cancellationToken).ConfigureAwait(false) && await mine.AnyAsync(a => a.CandidateId == payload.TargetId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)

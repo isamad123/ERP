@@ -23,8 +23,9 @@ public sealed record ResourceWrite(Guid? CompanyId, Guid? AssetTypeId, string? C
 /// <summary>A booking: the period and what for.</summary>
 public sealed record BookingWrite(DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, string? Purpose, Guid? EmploymentId);
 
-/// <summary>How much of a consumable an employee type is entitled to and how often.</summary>
-public sealed record EntitlementWrite(Guid? CompanyId, Guid? AssetTypeId, string? EmployeeType, int? Quantity, int? CycleMonths);
+/// <summary>How much of a consumable an employee type is entitled to and how often; <paramref name="Ended"/> (S1.99, optional) takes an entitlement back, whatever the numbers say.
+/// <paramref name="RowVersion"/> (S1.99, optional): the version the person read, 0 for "there was none"; when another one stands there now the answer is 409 and nothing is changed.</summary>
+public sealed record EntitlementWrite(Guid? CompanyId, Guid? AssetTypeId, string? EmployeeType, int? Quantity, int? CycleMonths, bool? Ended = null, long? RowVersion = null);
 
 /// <summary>Giving a consumable to an employment.</summary>
 public sealed record ConsumableIssueWrite(Guid? EmploymentId, Guid? AssetTypeId, int? Quantity);
@@ -38,7 +39,8 @@ public interface IAssetService
 
     Task<PeopleResult> RetireTypeAsync(Guid id, CancellationToken cancellationToken);
 
-    Task<PeopleResult> AssetsAsync(Guid? companyId, string? status, Guid? typeId, string? search, int? limit, int? offset, CancellationToken cancellationToken);
+    /// <summary>The register. <paramref name="waiting"/> (S1.89b): <c>unconfirmed</c>, <c>return_asked</c> or <c>overdue</c>, only the assets that wait for that.</summary>
+    Task<PeopleResult> AssetsAsync(Guid? companyId, string? status, Guid? typeId, string? search, string? waiting, int? limit, int? offset, CancellationToken cancellationToken);
 
     Task<PeopleResult> AssetAsync(Guid id, CancellationToken cancellationToken);
 

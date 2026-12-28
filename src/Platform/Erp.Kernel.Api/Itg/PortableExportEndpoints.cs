@@ -2,6 +2,7 @@ using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Api.Access;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Itg;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -31,6 +32,14 @@ public static class PortableExportEndpoints
             await s.RequireRequestAsync(requestId, ct).ConfigureAwait(false);
             return await AccessEndpoints.Answer(held.ApproveAsync(requestId, body.Reason, ct)).ConfigureAwait(false);
         })), "record_action");
+        // The general list of waiting changes is closed when the licence is locked; this one shows this kind only (S1.74d3, review H2).
+        Tag(g.MapGet("/waiting", (IPortableExportService s, IMakerCheckerService held, CancellationToken ct) => RunAsync(async () =>
+        {
+            await s.RequireReaderAsync(ct).ConfigureAwait(false);
+            var pending = await held.PendingAsync(PortableExportCodes.HeldKind, ct).ConfigureAwait(false);
+            PortableExportWaiting Of(ChangeRequestView c, bool mine) => new(c.Id, c.RequestedByName, c.Reason, c.RequestedAt, mine, !mine && c.CanApprove, mine ? null : c.ApproveProblem);
+            return Results.Ok(pending.ToDecide.Select(c => Of(c, false)).Concat(pending.Mine.Select(c => Of(c, true))).ToList());
+        })), "catalog");
         Tag(g.MapGet("/", (IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.ListAsync(ct).ConfigureAwait(false)))), "catalog");
         Tag(g.MapPost("/{id:guid}/start", (Guid id, IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Accepted(null, await s.StartAsync(id, ct).ConfigureAwait(false)))), "record_action");
         Tag(g.MapGet("/{id:guid}", (Guid id, IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.GetAsync(id, ct).ConfigureAwait(false)))), "record_action");
@@ -38,7 +47,7 @@ public static class PortableExportEndpoints
         {
             var file = await s.DownloadAsync(id, part, ct).ConfigureAwait(false);
             return Results.File(file.Content, "application/zip", file.FileName);
-        })), "record_action");
+        })).WithMetadata(new DeviceGateMetadata(MobileCodes.PayFunction)), "record_action"); // R-2626
         return app;
     }
 

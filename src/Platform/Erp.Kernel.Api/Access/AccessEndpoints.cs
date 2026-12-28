@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Identity;
 using Erp.Kernel.Api.Metadata;
 using Erp.Kernel.Application.Access;
 using Erp.Kernel.Contracts.Metadata;
@@ -62,17 +63,17 @@ public static class AccessEndpoints
             "catalog", "iam.permissions", "iam.permissions.read");
 
         var role = app.MapGroup("/api/iam/roles").WithTags(roles);
-        Tag(role.MapPost("/", (CreateRoleRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPost("/", (CreateRoleRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.CreateAsync(new CreateRole(body.Code, body.Name, body.Description, body.CopyFromRoleId, body.CopyFromBaseline), ct), created: "/api/iam/roles/")), "create", roles, manage);
-        Tag(role.MapPut("/{id:guid}", (Guid id, RenameRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPut("/{id:guid}", (Guid id, RenameRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.RenameAsync(id, body.Name, body.Description, body.RowVersion, ct))), "record_action", roles, manage);
-        Tag(role.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IRoleService s, CancellationToken ct) =>
             Answer(s.ArchiveAsync(id, body.Reason, ct))), "record_action", roles, manage);
-        Tag(role.MapPut("/{id:guid}/permissions", (Guid id, SetPermissionsRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPut("/{id:guid}/permissions", (Guid id, SetPermissionsRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.SetPermissionsAsync(id, body.Permissions, body.Reason, ct))), "record_action", roles, manage);
-        Tag(role.MapPut("/{id:guid}/data-scopes", (Guid id, SetScopesRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPut("/{id:guid}/data-scopes", (Guid id, SetScopesRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.SetDataScopesAsync(id, body.Scopes, body.Reason, ct))), "record_action", roles, manage);
-        Tag(role.MapPut("/{id:guid}/field-policies", (Guid id, SetFieldsRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(role.MapPut("/{id:guid}/field-policies", (Guid id, SetFieldsRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.SetFieldPoliciesAsync(id, body.Fields, body.Reason, ct))), "record_action", roles, manage);
         Tag(role.MapGet("/{id:guid}/summary", async (Guid id, IRoleService s, IPermissionChecker p, CancellationToken ct) =>
             !await p.HasPermissionAsync("iam.roles.read", ct).ConfigureAwait(false) ? ForbiddenResult()
@@ -97,17 +98,17 @@ public static class AccessEndpoints
         const string groups = "iam.user_groups";
         const string manageGroups = AccessControlPermissions.ManageGroups;
         var group = app.MapGroup("/api/iam/user-groups").WithTags(groups);
-        Tag(group.MapPost("/", (CreateGroupRequest body, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPost("/", (CreateGroupRequest body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.CreateGroupAsync(body.Code, body.Name, ct), created: "/api/iam/user-groups/")), "create", groups, manageGroups);
-        Tag(group.MapPut("/{id:guid}", (Guid id, RenameRequest body, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPut("/{id:guid}", (Guid id, RenameRequest body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.RenameGroupAsync(id, body.Name, body.RowVersion, ct))), "record_action", groups, manageGroups);
         Tag(group.MapGet("/{id:guid}/uses", (Guid id, IDependencies s, IPermissionChecker p, CancellationToken ct) =>
             DependencyAnswers.UsesAsync(DependencyKinds.UserGroup, "iam.user_groups.read", id, s, p, ct)), "record_action", groups, "iam.user_groups.read"); // S1.74d2 (FR-ADM-NAV-06)
-        Tag(group.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPost("/{id:guid}/archive", (Guid id, ReasonBody body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.ArchiveGroupAsync(id, body.Reason, ct))), "record_action", groups, manageGroups);
-        Tag(group.MapPost("/{id:guid}/members", (Guid id, MemberRequest body, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPost("/{id:guid}/members", (Guid id, MemberRequest body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.AddMemberAsync(id, body.UserId, ct))), "record_action", groups, manageGroups);
-        Tag(group.MapPost("/{id:guid}/members/{userId:guid}/remove", (Guid id, Guid userId, IAssignmentService s, CancellationToken ct) =>
+        Wide(group.MapPost("/{id:guid}/members/{userId:guid}/remove", (Guid id, Guid userId, IAssignmentService s, CancellationToken ct) =>
             Answer(s.RemoveMemberAsync(id, userId, ct))), "record_action", groups, manageGroups);
         Tag(group.MapPost("/{id:guid}/roles", (Guid id, GroupAssignRequest body, IAssignmentService s, CancellationToken ct) =>
             Answer(s.AssignGroupAsync(id, body.RoleId, body.CompanyId, body.ValidFrom, body.ValidTo, body.Reason, ct))), "record_action", groups, manageGroups);
@@ -123,15 +124,14 @@ public static class AccessEndpoints
         // Slice S1.12d (Build item 22): pending requests in plain words for the inbox; approvers see those of others they may
         // decide, everyone with access to the requests sees their own (FR-KRN-IAM-14).
         // Holders of a module's approval permission (S1.20a held changes, e.g. hrm.persons.merge) see the list too.
-        Tag(decisions.MapGet("/pending", async (IMakerCheckerService s, IPermissionChecker p, IEnumerable<IHeldChangeHandler> held, CancellationToken ct) =>
-            await p.HasPermissionAsync(AccessControlPermissions.ApproveChanges, ct).ConfigureAwait(false)
-            || await p.HasPermissionAsync(MakerCheckerRead, ct).ConfigureAwait(false)
-            || await HoldsAnyAsync(p, held.Select(h => h.ApprovePermission), ct).ConfigureAwait(false)
+        // R-2680: a waiting change may show what a person earned elsewhere, so a phone is asked as for pay.
+        Tag(decisions.MapGet("/pending", async (IMakerCheckerService s, IPermissionChecker p, HeldChangePermissions held, IServiceProvider request, CancellationToken ct) =>
+            await MaySeeChangesAsync(p, held, request, ct).ConfigureAwait(false)
                 ? Results.Ok(await s.PendingAsync(ct).ConfigureAwait(false))
-                : ForbiddenResult()), "catalog", requests, AccessControlPermissions.ApproveChanges);
+                : ForbiddenResult()).RequirePayGate(), "catalog", requests, AccessControlPermissions.ApproveChanges);
 
         // Data scopes are created here only; the generated create and update are closed (review S1.06 finding 2, CR-025).
-        Tag(app.MapPost("/api/iam/data-scopes", (CreateScopeRequest body, IRoleService s, CancellationToken ct) =>
+        Wide(app.MapPost("/api/iam/data-scopes", (CreateScopeRequest body, IRoleService s, CancellationToken ct) =>
             Answer(s.CreateDataScopeAsync(body.Code, body.Name, body.Kind, body.Definition, ct), created: "/api/iam/data-scopes/")).WithTags("iam.data_scopes"), "create", "iam.data_scopes", manage);
 
         // Identity and access settings (iam.*): recorded, and switching off maker-checker or privileged MFA can need a
@@ -149,6 +149,9 @@ public static class AccessEndpoints
 
     /// <summary>The generated read permission of iam.maker_checker_requests (own requests by data scope).</summary>
     private const string MakerCheckerRead = "iam.maker_checker_requests.read";
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, resource, permission));
@@ -176,6 +179,13 @@ public static class AccessEndpoints
     }
 
     private static IResult Invalid(string error) => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: error);
+
+    /// <summary>
+    /// Who sees the list of held changes: administrators who approve or read them, and holders of any kind's own approval permission (S1.20a).
+    /// The inbox counts say the same to the web page (<c>seesChanges</c>, S1.86 R-2419), so the page and the list never disagree.
+    /// </summary>
+    internal static async Task<bool> MaySeeChangesAsync(IPermissionChecker p, HeldChangePermissions held, IServiceProvider request, CancellationToken ct) =>
+        await HoldsAnyAsync(p, held.Of(request).Prepend(MakerCheckerRead).Prepend(AccessControlPermissions.ApproveChanges), ct).ConfigureAwait(false);
 
     private static async Task<bool> HoldsAnyAsync(IPermissionChecker p, IEnumerable<string> codes, CancellationToken ct)
     {

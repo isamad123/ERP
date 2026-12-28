@@ -7,6 +7,8 @@ import ur from '@erp/i18n/messages/helpdesk.ur.json';
 import { COMPANY, json, sent, serve, shell, show } from './leave-test-kit';
 import HelpdeskScreen from './helpdesk';
 import HelpdeskQueueScreen from './helpdesk-queue';
+import { articleHtml } from './helpdesk-articles';
+import RelatedTickets from './helpdesk-related';
 
 const ticket = (o: Record<string, unknown> = {}) => ({
   id: 't1', ticketNo: 'HD-2026-000001', status: 'open', priority: 'normal', subject: 'Salary certificate', categoryId: 'c1', channel: 'web', openedAt: '2026-12-01T05:00:00Z',
@@ -64,6 +66,72 @@ describe('FR-HRM-ERL-08 agents queue', () => {
     serveHelpdesk();
     show(<HelpdeskQueueScreen />, shell(['hrm.helpdesk.agent']));
     expect(await screen.findByText('Salary certificate')).toBeTruthy();
+  });
+});
+
+const queue = { id: 'q1', companyId: COMPANY, code: 'gen', name: { en: 'General' }, status: 'active', rowVersion: 1, members: ['u-1'] };
+const article = { id: 'a1', code: 'pay-day', status: 'draft', versionNo: 1, titles: { en: 'Pay day' }, helpfulYes: 0, helpfulNo: 0 };
+
+function serveSetup() {
+  serve((method, url) => {
+    if (url.includes('/helpdesk/queue-tickets')) return json({ total: 1, items: [ticket(), ticket({ id: 't9', ticketNo: 'HD-2026-000009', subject: 'Second' })] });
+    if (url.includes('/helpdesk/queues/q1/members/')) return json({}, method === 'DELETE' ? 200 : 201);
+    if (url.includes('/helpdesk/queues')) return json([queue]);
+    if (url.includes('/helpdesk/categories/c1') && method === 'PUT') return json({});
+    if (url.includes('/helpdesk/categories')) return json([category]);
+    if (url.includes('/helpdesk/canned')) return json(method === 'GET' ? [] : {});
+    if (url.includes('/helpdesk/kb/by-code/')) return json({ ...article, language: 'en', title: 'Pay day', body: '<p>On the last day <script>x()</script></p>', languages: ['en'], keywords: null });
+    if (url.includes('/helpdesk/kb')) return json(method === 'GET' ? [article] : {});
+    if (url.includes('/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-7', personId: 'p1', person: { firstName: 'Sana', lastName: 'Iqbal' } }], next: null });
+    if (url.includes('/helpdesk/tickets/t1/merge') || url.includes('/helpdesk/tickets/t1/links')) return json({});
+    if (url.includes('/helpdesk/tickets/t1')) return json({ ticket: ticket(), messages: [], rating: null, links: [], kb: [] });
+    return json({});
+  });
+}
+
+const open = async (name: string) => userEvent.click(await screen.findByRole('tab', { name }));
+
+describe('FR-HRM-ERL-05 helpdesk set-up (S1.96)', () => {
+  it('names a queue member by their employee and removes them', async () => {
+    serveSetup();
+    show(<HelpdeskQueueScreen />, shell(['hrm.helpdesk.manage']));
+    await open('Set-up');
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Sana Iqbal · E-7' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'DELETE' && c.url.endsWith('/helpdesk/queues/q1/members/u-1'))).toBe(true));
+  });
+
+  it('changes a category without asking for its code', async () => {
+    serveSetup();
+    show(<HelpdeskQueueScreen />, shell(['hrm.helpdesk.manage']));
+    await open('Set-up');
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Letters' }));
+    expect(screen.queryByRole('textbox', { name: /Code/ })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(sent.find((c) => c.method === 'PUT' && c.url.endsWith('/helpdesk/categories/c1'))?.body).toMatchObject({ queueId: 'q1', responseHours: 8, hoursBasis: 'working' }));
+  });
+
+  it('turns plain article text into escaped paragraphs and never runs a script on show', async () => {
+    expect(articleHtml('a < b\n\nsecond')).toBe('<p>a &lt; b</p><p>second</p>');
+    expect(articleHtml('<ul><li>x</li></ul>')).toBe('<ul><li>x</li></ul>');
+    serveSetup();
+    show(<HelpdeskQueueScreen />, shell(['hrm.kb.manage']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Read Pay day' }));
+    expect(await screen.findByText('On the last day')).toBeTruthy();
+    expect(document.querySelector('script')).toBeNull();
+    expect(sent.some((c) => c.url.includes(`/kb/by-code/pay-day?companyId=${COMPANY}`))).toBe(true); // the company chosen on the page (R-2928)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await userEvent.click(screen.getByRole('button', { name: 'Publish Pay day' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.url.endsWith('/helpdesk/kb/a1/publish'))).toBe(true));
+  });
+
+  it('merges a ticket into one chosen from the queue', async () => {
+    serveSetup();
+    window.history.pushState({}, '', '/helpdesk/t1');
+    show(<RelatedTickets id="t1" links={[]} live />, shell(['hrm.helpdesk.agent']));
+    await userEvent.click(await screen.findByRole('button', { name: /Another open request/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'HD-2026-000009: Second' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Merge this request into it' }));
+    await vi.waitFor(() => expect(sent.find((c) => c.url.endsWith('/helpdesk/tickets/t1/merge'))?.body).toEqual({ intoId: 't9' }));
   });
 });
 

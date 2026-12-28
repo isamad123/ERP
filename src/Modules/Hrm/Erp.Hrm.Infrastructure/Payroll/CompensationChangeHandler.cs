@@ -38,7 +38,7 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var source = new DbContextScopeSource(db);
         var probe = new CompensationAssignment { CompanyId = plan.CompanyId, EmploymentId = plan.EmploymentId, CurrencyCode = string.Empty };
-        return await scope.AllowsAsync(probe, CompensationAssignmentAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
+        return await scope.AllowsActionAsync(probe, CompensationAssignmentAccess.Scope, ApprovePermission, source, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
@@ -145,8 +145,10 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
             new("hrm.pay.change.detail.reason", "key", Text: "hrm.pay.reason." + plan.ReasonCode),
             new("hrm.pay.change.detail.lines", "items", Items: [.. plan.Lines.Select(l => showAmounts ? $"{codes.GetValueOrDefault(l.ComponentId, "–")}: " + Value(l) : codes.GetValueOrDefault(l.ComponentId, "–"))]),
         };
-        return new HeldChangeDescription(subject, details);
+        return new HeldChangeDescription(subject, details, Shown: showAmounts && plan.Lines.Count > 0 ? [new HeldChangeShown("hrm.compensation_assignments", plan.EmploymentId, AmountFields, plan.Lines.Count)] : null);
     }
+
+    private static readonly string[] AmountFields = ["amount", "percent"];
 
     private static string Value(CompensationLineDto l) =>
         l.Amount is { } a ? a.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)
@@ -156,12 +158,14 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
     private async Task<CompensationPlan?> ReadAsync(HeldChange change, CancellationToken ct) =>
         PayHeldChanges.Open<CompensationPlan>(await keys.GetAsync(ct).ConfigureAwait(false), change.Payload);
 
-    /// <summary>True when the signed-in approver may read amount and percent on this employment's lines (the row-by-row plan, not a company-wide merge).</summary>
+    /// <summary>
+    /// True when the signed-in approver may read amount and percent of this very person: judged by the person's salary arrangement, because a line itself has only a company (S1.92, R-2656).
+    /// </summary>
     private async Task<bool> CanSeeAmountsAsync(DbContextScopeSource source, CompensationPlan plan, CancellationToken ct)
     {
-        var probe = new CompensationLine { CompanyId = plan.CompanyId, AssignmentId = Guid.Empty, ComponentId = Guid.Empty };
-        var filled = await fields.PlanAsync(CompensationLineAccess.Fields, CompensationLineAccess.Scope, "read", source, ct).ConfigureAwait(false);
+        var probe = new CompensationAssignment { CompanyId = plan.CompanyId, EmploymentId = plan.EmploymentId, CurrencyCode = string.Empty };
+        var filled = await fields.PlanAsync(CompensationLineAccess.Fields, CompensationAssignmentAccess.Scope, "read", source, ct).ConfigureAwait(false);
         var access = (await filled.ResolveAsync([probe], source, ct).ConfigureAwait(false))[0];
-        return access.Of("amount") != FieldAccessLevel.Hidden && access.Of("percent") != FieldAccessLevel.Hidden;
+        return AmountFields.All(f => access.Of(f) >= FieldAccessLevel.ReadOnly);
     }
 }

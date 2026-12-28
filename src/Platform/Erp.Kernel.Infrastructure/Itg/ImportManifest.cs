@@ -37,6 +37,12 @@ public static class ImportManifest
                 }
 
                 var name = c["name"]!.GetValue<string>();
+                var decimals = c["decimals"]?.GetValue<int>();
+                if ((type == "number") != (decimals is not null))
+                {
+                    throw new InvalidDataException($"{code}: column {name}: a number column, and no other, says how many decimals its field keeps.");
+                }
+
                 columns.Add(new ImportColumnDefinition(
                     name,
                     c["field"]?.GetValue<string>() ?? name,
@@ -45,7 +51,8 @@ public static class ImportManifest
                     Names(c["label"]),
                     c["lookup"]?.GetValue<string>(),
                     (c["options"] as JsonArray)?.Select(o => o!.GetValue<string>()).ToList(),
-                    c["example"]?.GetValue<string>()));
+                    c["example"]?.GetValue<string>(),
+                    decimals));
             }
 
             var keys = (t["keyColumns"] as JsonArray)?.Select(k => k!.GetValue<string>()).ToList() ?? [];
@@ -66,6 +73,11 @@ public static class ImportManifest
                 }
             }
 
+            if (!t.ContainsKey("phoneGate"))
+            {
+                throw new InvalidDataException($"{code}: phoneGate is missing. Name the function a phone is asked for before it gets the problem file (pay, an identity number in full), or null.");
+            }
+
             types.Add(new ImportTypeDefinition(
                 code,
                 module,
@@ -82,7 +94,8 @@ public static class ImportManifest
                 Strings(t["uniqueColumns"]),
                 Strings(t["writes"]),
                 Strings(t["rollbackDependents"]),
-                Strings(t["commitReview"])));
+                Strings(t["commitReview"]),
+                t["phoneGate"]?.GetValue<string>()));
         }
 
         return types;

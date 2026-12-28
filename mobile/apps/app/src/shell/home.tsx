@@ -42,14 +42,15 @@ function CheckIn({ data, fetchedAt, runtime, state, now }: { data: Data | null; 
 
 function Waiting({ data, open, runtime, state }: { data: Data; open: number; runtime: ShellRuntime; state: RuntimeState }) {
   const { t, language } = useLook();
-  const d = data as unknown as { approvals: number; returned: number; requests: { title: Names; link: string }[]; tasks: number; overdue: number; next: { id: string; title: string; dueDate: string | null }[] };
+  const d = data as unknown as { approvals: number; returned: number; asked?: number; requests: { title: Names; link: string }[]; tasks: number; overdue: number; next: { id: string; title: string; dueDate: string | null }[] };
   const workspace = (['manager', 'hr'] as const).find((w) => runtime.may(w === 'hr' ? 'hrm.workspace.hr' : 'hrm.team.read', 'hrm.core', `workspace.${w}`));
   const tasks = runtime.may('hrm.tasks.update', 'hrm.tasks', 'tasks');
   return (
     <View style={styles.list}>
-      {d.approvals + d.returned + open + (tasks ? d.tasks : 0) === 0 ? <Body muted>{t('home.waiting.none')}</Body> : null}
+      {d.approvals + d.returned + (d.asked ?? 0) + open + (tasks ? d.tasks : 0) === 0 ? <Body muted>{t('home.waiting.none')}</Body> : null}
       {d.approvals > 0 ? <Body>{t('home.approvals', { count: d.approvals })}</Body> : null}
       {d.approvals > 0 ? (workspace ? <Button label={t('home.approvals.open')} secondary onPress={() => runtime.open(`erpmobile://workspace.${workspace}`)} /> : <Body muted>{t('home.approvals.web')}</Body>) : null}
+      {d.asked && runtime.screens.has('requests.sent') ? <Button label={`${t('req.q.title')} (${formatNumber(language, d.asked)})`} onPress={() => runtime.open('/sent-requests')} /> : null}
       {d.returned > 0 ? <Body>{t('home.returned', { count: d.returned })}</Body> : null}
       {d.requests.map((r, i) => <Button key={i} label={named(r.title, language) || t('nav.requests')} secondary onPress={() => runtime.open(r.link)} />)}
       {open > 0 ? <Button label={t('home.exceptions', { count: open })} secondary onPress={() => runtime.open('erpmobile://attendance')} /> : null}

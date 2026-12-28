@@ -83,7 +83,7 @@ internal sealed class SalaryHoldService(
         }
 
         var probe = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (probe is null || !await scope.AllowsAsync(probe, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (probe is null || !await scope.AllowsActionAsync(probe, PayRunAccess.Scope, OffCyclePermissions.HoldManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -185,7 +185,7 @@ internal sealed class SalaryHoldService(
         }
 
         var hold = await db.Set<SalaryHold>().AsNoTracking().FirstOrDefaultAsync(h => h.Id == holdId, cancellationToken).ConfigureAwait(false);
-        if (hold is null || !await scope.AllowsAsync(hold, SalaryHoldAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (hold is null || !await scope.AllowsActionAsync(hold, SalaryHoldAccess.Scope, OffCyclePermissions.HoldManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -467,7 +467,7 @@ internal sealed class SalaryHoldReleaseHandler(IServiceProvider services, IDataS
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var hold = await db.Set<SalaryHold>().AsNoTracking().FirstOrDefaultAsync(h => h.Id == plan.HoldId && h.CompanyId == plan.CompanyId, cancellationToken).ConfigureAwait(false);
-        return hold is not null && await scope.AllowsAsync(hold, SalaryHoldAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return hold is not null && await scope.AllowsActionAsync(hold, SalaryHoldAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, false, cancellationToken);

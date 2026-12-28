@@ -38,9 +38,12 @@ public sealed partial class TemplateService(
     IEnumerable<ITemplateDataProvider> providers,
     IAttachmentService attachments,
     IDocumentRenderer renderer,
-    IEnumerable<IRestrictedAuditEntities> restricted) : ITemplateService, ITemplateDocuments
+    IEnumerable<IRestrictedAuditEntities> restricted,
+    IEnumerable<IAttachmentOwner> owners,
+    Erp.Kernel.Contracts.Identity.IDeviceSessionGate? deviceGate = null) : ITemplateService, ITemplateDocuments
 {
     private const string TemplateColumns = "id, code, name_i18n::text, kind, entity_type, company_id, language, source, active_version_id, is_active, row_version";
+    private const string OwnPayFunction = Contracts.Identity.MobileCodes.PayFunction;
     private const string VersionColumns = "id, template_id, version, status, output_format, body, row_version";
 
     public async Task<TemplateView> CreateAsync(TemplateCreate create, CancellationToken cancellationToken)
@@ -277,7 +280,10 @@ public sealed partial class TemplateService(
         return new TemplatePreview(rendered, pdf, [.. TemplateSandbox.UsedFields(request.Body, fields).Select(f => f.Path)]);
     }
 
-    public async Task<GeneratedDocumentInfo> GenerateAsync(GenerateRequest request, CancellationToken cancellationToken)
+    public Task<GeneratedDocumentInfo> GenerateAsync(GenerateRequest request, CancellationToken cancellationToken) => GenerateAsync(request, asked: true, cancellationToken);
+
+    /// <summary><paramref name="asked"/>: a person asked for the document and may read it in the answer, so a phone passes the gate of the record's files first; not for a module's own step.</summary>
+    private async Task<GeneratedDocumentInfo> GenerateAsync(GenerateRequest request, bool asked, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         await RequireAsync(TemplatePermissions.GeneratedCreate, cancellationToken).ConfigureAwait(false);
@@ -296,6 +302,12 @@ public sealed partial class TemplateService(
             throw new DocumentException(TemplateErrors.NotFound, 404); // a company's own template is not used for another company's record
         }
 
+        // A person who asks for a document needs the right for the record's company; a module's own step was judged by the module (R-2605).
+        if (asked && !await access.CoversCompanyAsync(TemplatePermissions.GeneratedCreate, data.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DocumentException(TemplateErrors.NotFound, 404);
+        }
+
         if (version.OutputFormat == TemplateFormats.Xlsx)
         {
             throw new DocumentException(TemplateErrors.FormatNotSupported);
@@ -303,9 +315,16 @@ public sealed partial class TemplateService(
 
         var used = TemplateSandbox.UsedFields(version.Body, provider.Fields);
         var usesSalary = used.Any(f => f.FieldClass == TemplateFieldClasses.Salary);
-        if (usesSalary && !await permissions.HasPermissionAsync(TemplatePermissions.GenerateSalary, cancellationToken).ConfigureAwait(false))
+        if (usesSalary && !(asked
+            ? await access.CoversCompanyAsync(TemplatePermissions.GenerateSalary, data.CompanyId, cancellationToken).ConfigureAwait(false)
+            : await permissions.HasPermissionAsync(TemplatePermissions.GenerateSalary, cancellationToken).ConfigureAwait(false)))
         {
             throw new DocumentException(DocumentErrors.Forbidden, 403);
+        }
+
+        if (asked)
+        {
+            await AskDeviceGateAsync(template.EntityType, request.OwnerId, usesSalary, cancellationToken).ConfigureAwait(false);
         }
 
         var now = clock.UtcNow;
@@ -421,7 +440,7 @@ public sealed partial class TemplateService(
         Wrapped(() => RenderRecordAsync(templateId, ownerId, cancellationToken));
 
     Task<GeneratedDocumentInfo> ITemplateDocuments.GenerateAsync(GenerateRequest request, CancellationToken cancellationToken) =>
-        Wrapped(() => GenerateAsync(request, cancellationToken));
+        Wrapped(() => GenerateAsync(request, asked: false, cancellationToken));
 
     async Task<Guid?> ITemplateDocuments.FindStoredAsync(string ownerType, Guid ownerId, CancellationToken cancellationToken)
     {
@@ -448,6 +467,26 @@ public sealed partial class TemplateService(
         }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// A text document comes back in the answer itself, so it asks what the record's files ask on a phone (review S1.76b N6, R-2318): the gate of the owner type, and in any case the gate of
+    /// one's own pay when the template prints a salary.
+    /// </summary>
+    private async Task AskDeviceGateAsync(string ownerType, Guid ownerId, bool usesSalary, CancellationToken ct)
+    {
+        if (deviceGate is null)
+        {
+            return;
+        }
+
+        var function = owners.FirstOrDefault(o => string.Equals(o.OwnerType, ownerType, StringComparison.Ordinal)) is IDeviceGatedAttachmentOwner gated && await gated.AsksAsync(ownerId, ct).ConfigureAwait(false)
+            ? gated.DeviceFunction
+            : usesSalary ? OwnPayFunction : null;
+        if (function is not null && await deviceGate.CheckAsync(function, ct).ConfigureAwait(false) is { Allowed: false } refused)
+        {
+            throw new DocumentException(refused.ErrorKey!, 403);
+        }
+    }
+
     private static async Task<T> Wrapped<T>(Func<Task<T>> call)
     {
         try
@@ -464,13 +503,13 @@ public sealed partial class TemplateService(
     {
         await RequireAsync(TemplatePermissions.GeneratedRead, cancellationToken).ConfigureAwait(false);
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        var rows = await NotificationConsumer.ReadAsync(c, null, "select id, template_version_id, owner_type, owner_id, file_id, created_at from doc.generated_documents where owner_type = $1 and owner_id = $2 order by created_at desc, id",
-            r => new GeneratedDocumentInfo(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetGuid(3), r.GetGuid(4), TemplateFormats.Pdf, null, r.GetFieldValue<DateTimeOffset>(5)), cancellationToken, ownerType, ownerId).ConfigureAwait(false);
+        var rows = await NotificationConsumer.ReadAsync(c, null, "select id, template_version_id, owner_type, owner_id, file_id, created_at, company_id from doc.generated_documents where owner_type = $1 and owner_id = $2 order by created_at desc, id",
+            r => (Document: new GeneratedDocumentInfo(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetGuid(3), r.GetGuid(4), TemplateFormats.Pdf, null, r.GetFieldValue<DateTimeOffset>(5)), Company: r.GetGuid(6)), cancellationToken, ownerType, ownerId).ConfigureAwait(false);
         var visible = new List<GeneratedDocumentInfo>();
-        foreach (var row in rows)
+        foreach (var (row, company) in rows)
         {
-            // The record's own rules decide: a file the caller may not read (a sensitive one, or a record out of scope) is not listed.
-            if (row.FileId is { } file && await attachments.GetAsync(file, cancellationToken).ConfigureAwait(false) is not null)
+            // The record's own rules decide: a file the caller may not read (a sensitive one, or a record out of scope) is not listed; nor a document of a company the right does not cover.
+            if (await access.CoversCompanyAsync(TemplatePermissions.GeneratedRead, company, cancellationToken).ConfigureAwait(false) && row.FileId is { } file && await attachments.GetAsync(file, cancellationToken).ConfigureAwait(false) is not null)
             {
                 visible.Add(row);
             }

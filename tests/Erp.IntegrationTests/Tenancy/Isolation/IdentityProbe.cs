@@ -290,7 +290,24 @@ public sealed class IdentityProbe(IsolationFixture fx, WebApplication app)
                 var served = endpoint.Pattern.EndsWith("/confirm", StringComparison.Ordinal) ? reply.Status == HttpStatusCode.BadRequest : (int)reply.Status is >= 200 and < 300 || (endpoint.Pattern == "/api/iam/me/recovery-codes" && reply.Status == HttpStatusCode.BadRequest);
                 return served ? null : $"A was not served on its own host ({(int)reply.Status}). {Short(reply.Body)}";
             default:
-                reply = await SendAsync(fx.HostA, adminA, method, endpoint.Pattern.Replace("{id:guid}", a.UserId.ToString(), StringComparison.Ordinal), "{\"reason\":\"probe\",\"status\":\"disabled\"}", false, ct);
+                // S1.94 (R-2982): the account has a role with a sensitive permission for all companies, so whoever holds the right for other companies only is refused first.
+                await using (var admin = await fx.OpenAdminAsync(fx.CodeA, ct))
+                {
+                    await ExecAsync(admin, """
+                        insert into iam.user_roles (id, user_id, role_id, reason, valid_from, created_at, created_by, updated_at, updated_by)
+                        select $1, $2, id, 'probe', current_date - 1, now(), $3, now(), $3 from iam.roles where code = 'company_admin' and not is_deleted
+                        """, ct, Guid.CreateVersion7(), a.UserId, BaselineSeed.SystemUserId);
+                }
+
+                var missing = new List<string>();
+                reply = await RightsOfHolders.ServedAsync(endpoint, missing,
+                    () => SendAsync(fx.HostA, adminA, method, endpoint.Pattern.Replace("{id:guid}", a.UserId.ToString(), StringComparison.Ordinal), "{\"reason\":\"probe\",\"status\":\"disabled\"}", false, ct),
+                    r => (r.Status, r.Body));
+                if (missing.Count > 0)
+                {
+                    return string.Join(' ', missing);
+                }
+
                 return reply.Status is HttpStatusCode.OK or HttpStatusCode.NoContent or HttpStatusCode.BadRequest
                     ? null
                     : $"A's own user was not found or refused on A's host ({(int)reply.Status}). {Short(reply.Body)}";

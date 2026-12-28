@@ -405,6 +405,65 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    public void FR_HRM_MSEC_09_R2683_the_totals_of_a_pay_run_ask_the_phone_check_without_a_field_class()
+    {
+        var files = Generator.Generate(Root).Files;
+        var runs = files["src/Modules/Hrm/Erp.Hrm.Api/Generated/PayRunEndpoints.g.cs"];
+        var addresses = runs.Split("group.Map").Length - 1;
+        Assert.True(addresses >= 2, $"{addresses} addresses");
+        Assert.Equal(addresses, runs.Split(".RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView)").Length - 1);
+        Assert.DoesNotContain("RequireDeviceGate", files["src/Modules/Hrm/Erp.Hrm.Api/Generated/PayPeriodEndpoints.g.cs"], StringComparison.Ordinal);
+
+        // The totals have no class (CR-018 ruling B): who may see them, and how the change log keeps them, is as before.
+        var table = Generator.LoadModel(Root).DesignTables.Single(t => t.FullName == "hrm.pay_runs");
+        Assert.True(table.HoldsPay);
+        Assert.All(table.Columns, c => Assert.Null(c.FieldClass));
+
+        // The kernel has a gate of its own (R-2691).
+        Assert.Contains(".RequirePayGate()", files["src/Platform/Erp.Kernel.Api/Generated/Itg/AccountingEventEndpoints.g.cs"], StringComparison.Ordinal);
+        Assert.Equal(["hrm.company_contribution_shares", "hrm.company_contributions", "hrm.pay_runs", "itg.accounting_events", "itg.journal_exports"],
+            Generator.LoadModel(Root).DesignTables.Where(t => t.PayWithoutClass).Select(t => t.FullName).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("  holds_pay: true\n", "  holds_pay: yes please\n", "holds_pay must be true, or be left out")]
+    [InlineData("pay all the same.\n  holds_pay: true\n", "pay all the same.\n  holds_pay: true\n  field_class: {total_net: salary}\n", "holds_pay is for a table without a salary-class field")]
+    [InlineData("  holds_pay: true\n  api_actions: [read]\n", "  holds_pay: true\n  api_actions: [read]\n  holds_pay: true\n", "duplicate key")] // R-2685: two branches gave it, and the later one would win in silence
+    public void R2683_Validator_stops_on_a_holds_pay_that_says_nothing_or_the_same_twice(string from, string to, string message)
+    {
+        var root = CopyDesign();
+        try
+        {
+            var file = Path.Combine(root, "docs", "data-design", "hrm-pay.yaml");
+            var text = File.ReadAllText(file);
+            Assert.Contains(from, text, StringComparison.Ordinal);
+            File.WriteAllText(file, text.Replace(from, to, StringComparison.Ordinal));
+            Assert.Contains(message, Assert.Throws<DesignException>(() => Generator.LoadModel(root)).Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("ntf.outbound_messages", "Ntf/OutboundMessage", "payload")]
+    [InlineData("itg.webhook_deliveries", "Itg/WebhookDelivery", "payload")]
+    [InlineData("wf.workflow_tasks", "Wf/WorkflowTask", "comment")]
+    public void CR213_a_withheld_column_is_in_no_generated_answer_field_catalogue_or_web_type(string table, string entity, string column)
+    {
+        var files = Generator.Generate(Root).Files;
+        var name = entity[(entity.IndexOf('/', StringComparison.Ordinal) + 1)..];
+        var endpoints = files[$"src/Platform/Erp.Kernel.Api/Generated/{entity}Endpoints.g.cs"];
+        Assert.DoesNotContain($" {char.ToUpperInvariant(column[0])}{column[1..]} ", endpoints, StringComparison.Ordinal);
+        Assert.DoesNotContain($"\"{column}\"", files[$"src/Platform/Erp.Kernel.Application/Generated/{entity[..entity.IndexOf('/', StringComparison.Ordinal)]}/I{name}Repository.g.cs"], StringComparison.Ordinal);
+        Assert.DoesNotContain($"\"{column}\"", files[$"web/generated/metadata/{table}.json"], StringComparison.Ordinal);
+        var domain = files.Single(f => f.Key.EndsWith($"/{name}.g.cs", StringComparison.Ordinal) && f.Key.Contains("Domain", StringComparison.Ordinal)).Value; // the product itself still reads it
+        Assert.Contains($" {char.ToUpperInvariant(column[0])}{column[1..]} ", domain, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void S107_CR026_CR029_later_columns_index_and_control_plane_table_go_to_new_files_and_frozen_files_stay()
     {
         var files = Generator.Generate(Root).Files;

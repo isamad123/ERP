@@ -1,3 +1,4 @@
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Learning;
 using Erp.Hrm.Application.People;
@@ -27,8 +28,8 @@ internal sealed partial class LearningService
 
         var ids = list.Select(c => c.Id).ToList();
         var now = clock.UtcNow;
-        var manager = await permissions.HasPermissionAsync(LearningPermissions.Manage, cancellationToken).ConfigureAwait(false);
-        var sessions = await scope.ApplyAsync(db.Set<CourseSession>().AsNoTracking().Where(s => ids.Contains(s.CourseId) && s.EndAt > now && (s.Status == "open" || (manager && s.Status == "planned"))), CourseSessionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var managed = await ManagedSessionsAsync(cancellationToken).ConfigureAwait(false);
+        var sessions = await scope.ApplyAsync(db.Set<CourseSession>().AsNoTracking().Where(s => ids.Contains(s.CourseId) && s.EndAt > now && (s.Status == "open" || (s.Status == "planned" && managed.Any(m => m.Id == s.Id)))), CourseSessionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var upcoming = await sessions.OrderBy(s => s.StartAt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var counts = await CountsAsync(upcoming.Select(s => s.Id).ToList(), cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
@@ -53,6 +54,12 @@ internal sealed partial class LearningService
             }).ToList(),
         });
     }
+
+    /// <summary>The sessions the caller manages: the right counts for its own company (S1.84c, R-2600).</summary>
+    private async Task<IQueryable<CourseSession>> ManagedSessionsAsync(CancellationToken ct) =>
+        await permissions.HasPermissionAsync(LearningPermissions.Manage, ct).ConfigureAwait(false)
+            ? await scope.ApplyActionAsync(db.Set<CourseSession>().AsNoTracking(), CourseSessionAccess.Scope, LearningPermissions.Manage, Source, ct).ConfigureAwait(false)
+            : db.Set<CourseSession>().AsNoTracking().Where(s => false);
 
     private sealed record Counts(int Taken, int Waiting, int Pending);
 
@@ -94,10 +101,8 @@ internal sealed partial class LearningService
 
         var manager = await permissions.HasPermissionAsync(LearningPermissions.Manage, cancellationToken).ConfigureAwait(false);
         var query = db.Set<CourseSession>().AsNoTracking().AsQueryable();
-        if (!manager)
-        {
-            query = query.Where(s => s.Status == "open" || s.Status == "completed");
-        }
+        var managed = await ManagedSessionsAsync(cancellationToken).ConfigureAwait(false);
+        query = query.Where(s => s.Status == "open" || s.Status == "completed" || managed.Any(m => m.Id == s.Id));
 
         if (courseId is { } cid)
         {

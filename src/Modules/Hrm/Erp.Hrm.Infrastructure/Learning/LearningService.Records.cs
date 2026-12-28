@@ -324,7 +324,8 @@ internal sealed partial class LearningService
         var enrolments = new List<object>();
         if (await permissions.HasPermissionAsync(LearningPermissions.ReadEnrolments, cancellationToken).ConfigureAwait(false))
         {
-            var rows = await (from e in db.Set<SessionEnrollment>().AsNoTracking()
+            var covered = await scope.ApplyAsync(db.Set<SessionEnrollment>().AsNoTracking(), SessionEnrollmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false); // of this person (S1.84c, R-2600)
+            var rows = await (from e in covered
                               join s in db.Set<CourseSession>().AsNoTracking() on e.SessionId equals s.Id
                               join c in db.Set<Course>().AsNoTracking() on s.CourseId equals c.Id
                               where e.EmploymentId == employment.Id

@@ -32,6 +32,8 @@ public static class PrivacyEndpoints
             PersonEndpoints.Answer(await s.CompleteAsync(id, ct).ConfigureAwait(false))), "record_action");
         Tag(app.MapPost("/api/hrm/me/data-export", async (OwnDataExportInput body, IPrivacyService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateOwnAsync(body, ct).ConfigureAwait(false))), "create", PrivacyPermissions.RequestOwn);
+        Tag(app.MapGet("/api/hrm/me/data-export", async (IPrivacyService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.OwnRequestsAsync(ct).ConfigureAwait(false))), "catalog", PrivacyPermissions.RequestOwn); // S1.89b
         return app;
     }
 

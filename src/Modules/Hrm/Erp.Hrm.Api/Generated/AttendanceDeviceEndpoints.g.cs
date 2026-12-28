@@ -117,6 +117,12 @@ internal static class AttendanceDeviceEndpoints
 
         public string ReadPermission => "hrm.attendance_devices.read";
 
+        public bool IsTable => true;
+
+        public bool HoldsPay => false;
+
+        public bool LimitsToCompany => true;
+
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {
             var fields = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(services);

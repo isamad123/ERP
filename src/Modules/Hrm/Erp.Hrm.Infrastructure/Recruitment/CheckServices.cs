@@ -43,7 +43,7 @@ internal sealed class AssessmentService(
         }
 
         var application = await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken).ConfigureAwait(false);
-        if (application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (application is null || !await scope.AllowsActionAsync(application, ApplicationAccess.Scope, RecruitmentPermissions.AssessmentsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -132,7 +132,9 @@ internal sealed class AssessmentService(
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.applications where id = {applicationId} for update", ct).ConfigureAwait(false);
             var application = await db.Set<JobApplication>().FirstOrDefaultAsync(a => a.Id == applicationId, ct).ConfigureAwait(false);
-            if (application is null || (!connector && !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, ct).ConfigureAwait(false)))
+            if (application is null || !(connector
+                ? await scope.HoldsForAsync(application, RecruitmentPermissions.AssessmentsPush, Source, ct).ConfigureAwait(false) // the connector reads nothing
+                : await scope.WorksOnAsync(application, RecruitmentPermissions.AssessmentsManage, Source, ct).ConfigureAwait(false)))
             {
                 return PeopleResult.NotFound;
             }
@@ -196,7 +198,8 @@ internal sealed class ReferenceCheckService(
     IFieldAccess fields,
     ISensitiveAccessLog accessLog,
     IFieldEncryptorProvider encryptors,
-    ISettings settings) : IReferenceCheckService
+    ISettings settings,
+    CandidateRetention retention) : IReferenceCheckService
 {
     public const string ContactPurpose = "hrm.reference_checks.subject_contact";
     private static readonly string[] Open = ["requested", "in_progress"];
@@ -213,13 +216,19 @@ internal sealed class ReferenceCheckService(
         }
 
         var application = await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken).ConfigureAwait(false);
-        if (application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        manage = manage && application is not null && await scope.AllowsActionAsync(application, ApplicationAccess.Scope, RecruitmentPermissions.ReferenceChecksManage, Source, cancellationToken).ConfigureAwait(false);
+        results = results && application is not null && await scope.AllowsActionAsync(application, ApplicationAccess.Scope, RecruitmentPermissions.ReferenceChecksReadResult, Source, cancellationToken).ConfigureAwait(false);
+        if (application is null || (!manage && !results)) // each right for this application (S1.84c, R-2600)
         {
             return PeopleResult.NotFound;
         }
 
         var rows = await db.Set<ReferenceCheck>().AsNoTracking().Where(c => c.ApplicationId == applicationId).OrderByDescending(c => c.RequestedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var consents = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == application.CandidateId && c.Kind == "reference_check").OrderByDescending(c => c.GivenAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var consent = await LatestConsentAsync(application.CandidateId, cancellationToken).ConfigureAwait(false);
+        // The decision counts for the person, what somebody noted about it only where its application may be read (R-3160).
+        var noted = consent?.ApplicationId is not { } about || about == applicationId
+            || (await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == about, cancellationToken).ConfigureAwait(false) is { } its
+                && await scope.AllowsAsync(its, ApplicationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false));
         var items = new List<JsonObject>();
         var shownAny = false;
         if (rows.Count > 0)
@@ -248,9 +257,17 @@ internal sealed class ReferenceCheckService(
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
-            consent = consents.Count == 0 ? null : new { id = consents[0].Id, action = consents[0].Action, givenAt = consents[0].GivenAt, channel = consents[0].Channel, note = consents[0].Note },
+            consent = consent is null ? null : new { id = consent.Id, action = consent.Action, givenAt = consent.GivenAt, channel = consent.Channel, note = noted ? consent.Note : null },
             items,
         });
+    }
+
+    /// <summary>The candidate's latest decision about reference checks. Rows merged with the candidate count as the same person, as in the talent pools (R-936, R-3162).</summary>
+    private async Task<CandidateConsent?> LatestConsentAsync(Guid candidateId, CancellationToken ct)
+    {
+        var group = await retention.GroupAsync(candidateId, ct).ConfigureAwait(false);
+        return await db.Set<CandidateConsent>().AsNoTracking().Where(c => group.Contains(c.CandidateId) && c.Kind == "reference_check")
+            .OrderByDescending(c => c.GivenAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<PeopleResult> RecordConsentAsync(Guid applicationId, ConsentRecord record, CancellationToken cancellationToken)
@@ -283,7 +300,7 @@ internal sealed class ReferenceCheckService(
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.applications where id = {applicationId} for update", cancellationToken).ConfigureAwait(false);
             var application = await db.Set<JobApplication>().FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken).ConfigureAwait(false);
-            if (application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+            if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.ReferenceChecksManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -340,18 +357,14 @@ internal sealed class ReferenceCheckService(
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.applications where id = {applicationId} for update", cancellationToken).ConfigureAwait(false);
             var application = await db.Set<JobApplication>().FirstOrDefaultAsync(a => a.Id == applicationId, cancellationToken).ConfigureAwait(false);
-            if (application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+            if (application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.ReferenceChecksManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
 
-            var consentId = write.ConsentId;
-            if (consentId is null)
-            {
-                var latest = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == application.CandidateId && c.Kind == "reference_check").OrderByDescending(c => c.GivenAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-                consentId = latest is { Action: RecruitmentCodes.Given } ? latest.Id : null;
-            }
-
+            // The latest decision counts whichever consent the caller names (R-3162); the named one must be the candidate's (the database looks at that).
+            var latest = await LatestConsentAsync(application.CandidateId, cancellationToken).ConfigureAwait(false);
+            var consentId = latest is { Action: RecruitmentCodes.Given } ? write.ConsentId ?? latest.Id : (Guid?)null;
             if (consentId is null)
             {
                 return PeopleResult.Conflict(PipelineErrors.ConsentMissing); // the database refuses it as well (ck_reference_checks_rules)
@@ -412,7 +425,7 @@ internal sealed class ReferenceCheckService(
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.reference_checks where id = {id} for update", cancellationToken).ConfigureAwait(false);
             var row = await db.Set<ReferenceCheck>().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
             var application = row is null ? null : await db.Set<JobApplication>().FirstOrDefaultAsync(a => a.Id == row.ApplicationId, cancellationToken).ConfigureAwait(false);
-            if (row is null || application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+            if (row is null || application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.ReferenceChecksManage, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -454,7 +467,7 @@ internal sealed class ReferenceCheckService(
 
         var row = await db.Set<ReferenceCheck>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
         var application = row is null ? null : await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == row.ApplicationId, cancellationToken).ConfigureAwait(false);
-        if (row is null || application is null || !await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || application is null || !await scope.WorksOnAsync(application, RecruitmentPermissions.ReferenceChecksManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -471,8 +484,8 @@ internal sealed class ReferenceCheckService(
     }
 }
 
-/// <summary>Files attached to an assessment (owner type <c>hrm.assessments</c>): read by those who read assessments in scope, added by those who manage them; sensitive.</summary>
-internal sealed class AssessmentFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner
+/// <summary>Files attached to an assessment (owner type <c>hrm.assessments</c>): read by those who read assessments in scope and manage them or have a role that shows their personal fields (S1.84a, R-2280), added by those who manage them; sensitive.</summary>
+internal sealed class AssessmentFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => RecruitmentNames.AssessmentOwnerType;
 
@@ -487,15 +500,16 @@ internal sealed class AssessmentFileOwner(HrmDbContext db, IPermissionChecker pe
 
         var source = new DbContextScopeSource(db);
         var read = await permissions.HasPermissionAsync(RecruitmentPermissions.AssessmentsRead, cancellationToken).ConfigureAwait(false)
-            && await scope.AllowsAsync(application, ApplicationAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
+            && await scope.AllowsActionAsync(application, ApplicationAccess.Scope, RecruitmentPermissions.AssessmentsRead, source, cancellationToken).ConfigureAwait(false);
         var write = read && await permissions.HasPermissionAsync(RecruitmentPermissions.AssessmentsManage, cancellationToken).ConfigureAwait(false)
-            && await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", source, cancellationToken).ConfigureAwait(false);
-        return new AttachmentOwnerAccess(application.CompanyId, read, write, true);
+            && await scope.WorksOnAsync(application, RecruitmentPermissions.AssessmentsManage, source, cancellationToken).ConfigureAwait(false);
+        var shown = read && (write || await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.Assessments, ApplicationAccess.Scope, "read", application, cancellationToken).ConfigureAwait(false));
+        return new AttachmentOwnerAccess(application.CompanyId, shown, write, true);
     }
 }
 
-/// <summary>Files attached to a reference or background check (owner type <c>hrm.reference_checks</c>): read only with the result permission, added by those who manage checks; sensitive.</summary>
-internal sealed class ReferenceCheckFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope) : IAttachmentOwner
+/// <summary>Files attached to a reference or background check (owner type <c>hrm.reference_checks</c>): read only with the result permission through a role that shows restricted fields of a check (S1.84a, R-2280), added by those who manage checks; sensitive.</summary>
+internal sealed class ReferenceCheckFileOwner(HrmDbContext db, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields) : IAttachmentOwner
 {
     public string OwnerType => RecruitmentNames.ReferenceOwnerType;
 
@@ -510,8 +524,11 @@ internal sealed class ReferenceCheckFileOwner(HrmDbContext db, IPermissionChecke
 
         var source = new DbContextScopeSource(db);
         var inScope = await scope.AllowsAsync(application, ApplicationAccess.Scope, "manage", source, cancellationToken).ConfigureAwait(false);
-        var read = inScope && await permissions.HasPermissionAsync(RecruitmentPermissions.ReferenceChecksReadResult, cancellationToken).ConfigureAwait(false);
-        var write = inScope && await permissions.HasPermissionAsync(RecruitmentPermissions.ReferenceChecksManage, cancellationToken).ConfigureAwait(false);
+        var read = inScope && await permissions.HasPermissionAsync(RecruitmentPermissions.ReferenceChecksReadResult, cancellationToken).ConfigureAwait(false)
+            && await scope.HoldsForAsync(application, RecruitmentPermissions.ReferenceChecksReadResult, source, cancellationToken).ConfigureAwait(false)
+            && await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.ReferenceChecks, ApplicationAccess.Scope, "read_result", application, cancellationToken).ConfigureAwait(false);
+        var write = inScope && await permissions.HasPermissionAsync(RecruitmentPermissions.ReferenceChecksManage, cancellationToken).ConfigureAwait(false)
+            && await scope.HoldsForAsync(application, RecruitmentPermissions.ReferenceChecksManage, source, cancellationToken).ConfigureAwait(false);
         return new AttachmentOwnerAccess(application.CompanyId, read, write, true);
     }
 }

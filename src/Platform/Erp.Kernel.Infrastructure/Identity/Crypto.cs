@@ -587,10 +587,10 @@ public sealed class JwtAccessTokenIssuer(TokenSigningKeys keys, string issuer, s
         return (token, expires);
     }
 
-    public (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now, Guid? deviceId = null)
+    public (string Token, DateTimeOffset ExpiresAt) Issue(Guid userId, string tenantCode, Guid sessionId, DateTimeOffset now, Guid? deviceId = null, DateTimeOffset? notAfter = null)
     {
         ArgumentNullException.ThrowIfNull(keys);
-        var expires = now + Lifetime;
+        var expires = notAfter is { } end && end < now + Lifetime ? end : now + Lifetime;
         List<Claim> claims = [new Claim("sub", userId.ToString()), new Claim("tenant", tenantCode), new Claim("sid", sessionId.ToString())];
         if (deviceId is { } device)
         {

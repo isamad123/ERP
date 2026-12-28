@@ -10,11 +10,14 @@ import { ApiProblem } from '../../api/client';
 import { offersApi, type HireOut, type Offer, type OfferRow, type OfferStatus, type OfferWrite } from '../../api/recruitment-offers';
 import { recruitmentApi } from '../../api/recruitment';
 import { useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import './recruitment-messages';
 import './recruitment-offers-messages';
 
 const KEY = ['hrm', 'recruitment', 'offers'];
 const EMPLOYEE_TYPES = ['permanent', 'contract', 'probation', 'intern', 'daily_wage', 'consultant', 'part_time'];
+
+import { AddPoolMember } from './recruitment-changes';
 
 function useRefusal() {
   const { t, server } = useText();
@@ -46,7 +49,7 @@ export function OffersTab({ companyId }: { companyId: string }) {
   const { can, writable } = useShell();
   const day = useDay();
   const list = useQuery({ queryKey: [...KEY, 'list', companyId], queryFn: ({ signal }) => offersApi.list(null, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('offer'));
   const [making, setMaking] = useState(false);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
@@ -338,6 +341,7 @@ export function PoolsTab({ companyId }: { companyId: string }) {
             </fieldset>
           )}
           {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}
+          {manage && pool && can('hrm.candidates.read', companyId) && <AddPoolMember key={pool} companyId={companyId} poolId={pool} />}
         </>
       )}
       <form className="erp-careers-actions" onSubmit={(e) => { e.preventDefault(); setApplied({ skill: skill.trim(), role: role.trim(), location: place.trim() }); }} aria-label={t('off.pool.search')}>

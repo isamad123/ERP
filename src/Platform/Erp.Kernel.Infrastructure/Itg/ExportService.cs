@@ -38,7 +38,8 @@ public sealed class ExportService(
     ISettings settings,
     IHeldChanges held,
     IEnumerable<IExportRowReader> readers,
-    ExportFiles files) : IExportService
+    ExportFiles files,
+    Contracts.Identity.IDeviceSessionGate? deviceGate = null) : IExportService
 {
     public const int MaxColumns = 200;
     internal const int PageRows = 200;
@@ -72,6 +73,7 @@ public sealed class ExportService(
         ArgumentNullException.ThrowIfNull(request);
         var plan = await PlanAsync(request, cancellationToken).ConfigureAwait(false);
         var companyId = await CompanyAsync(request, cancellationToken).ConfigureAwait(false);
+        await AskPhoneAsync(plan.Reader, companyId, plan.SensitiveClasses, cancellationToken).ConfigureAwait(false);
         var format = (request.Format ?? string.Empty).Trim().ToLowerInvariant();
         if (!Formats.Contains(format))
         {
@@ -212,11 +214,22 @@ public sealed class ExportService(
             throw new ExportException("errors.access.forbidden", 403);
         }
 
+        await AskPhoneAsync(reader, row.CompanyId, row.Classes, cancellationToken).ConfigureAwait(false);
         var content = await files.ReadAsync(row.FileId ?? Guid.Empty, id, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await LogAsync(c, tx, id, row.CompanyId, "update", [("downloaded_at", null, now), ("downloaded_by", null, actor.UserId)], now, cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new ExportFile(content, string.Equals(row.Format, "xlsx", StringComparison.Ordinal) ? ExportWriters.XlsxType : ExportWriters.CsvType, row.FileName ?? "export." + row.Format);
+    }
+
+    /// <summary>A phone is asked for the payslip function before an export with pay starts and before its file is handed out (R-2626).</summary>
+    private async Task AskPhoneAsync(IExportRowReader reader, Guid companyId, IReadOnlyCollection<string> classes, CancellationToken ct)
+    {
+        if (deviceGate is not null && (classes.Contains("salary") || await PhoneGate.HoldsPayAsync(reader, companyId, ct).ConfigureAwait(false))
+            && await PhoneGate.RefusalAsync(deviceGate, Contracts.Identity.MobileCodes.PayFunction, ct).ConfigureAwait(false) is { } refused)
+        {
+            throw new ExportException(refused, 403);
+        }
     }
 
     // ------------------------------------------------------------------ planning
@@ -259,6 +272,13 @@ public sealed class ExportService(
 
             if (entry.Access == "hidden")
             {
+                if (entry.Column.FieldClass == "salary")
+                {
+                    // Hidden perhaps only because this phone has not passed the check. The caller may keep the columns as they were asked for (a schedule, a file exchange) and the worker reads them
+                    // without a phone, so the phone is asked before anything is judged by what it is shown (R-3196).
+                    await AskPhoneAsync(reader, companyId, ["salary"], cancellationToken).ConfigureAwait(false);
+                }
+
                 hidden.Add(field);
                 continue;
             }
@@ -303,9 +323,12 @@ public sealed class ExportService(
     }
 
     /// <summary>The company the export is filed under: the company in hand, which the person must hold the export right in.</summary>
-    private async Task<Guid> CompanyAsync(ExportRequest request, CancellationToken ct)
+    private Task<Guid> CompanyAsync(ExportRequest request, CancellationToken ct) => CompanyAsync(tenant, access, request.CompanyId, ct);
+
+    /// <summary>The company an export is of: one that is there and that the person may export for.</summary>
+    internal static async Task<Guid> CompanyAsync(ITenantConnectionProvider tenant, ICallerAccess access, Guid? companyId, CancellationToken ct)
     {
-        if (request.CompanyId is not { } company || company == Guid.Empty || !await access.CoversCompanyAsync(ExportPermissions.Run, company, ct).ConfigureAwait(false))
+        if (companyId is not { } company || company == Guid.Empty || !await access.CoversCompanyAsync(ExportPermissions.Run, company, ct).ConfigureAwait(false))
         {
             throw new ExportException("errors.export.company_required", 400);
         }

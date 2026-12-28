@@ -83,8 +83,9 @@ internal sealed class LiabilityService(
         // Periods with a locked regular run that hold no accrual yet, plus the newest such period of each pay group: working a period again writes only what changed, so a period that a failed run left
         // half done is finished and the newest one follows its inputs (review M1). Oldest first, so a later period is never measured against an earlier one that is still missing.
         var runs = db.Set<PayRun>().Where(r => r.Kind == "regular" && FinalRun.Contains(r.Status)).Select(r => r.PayPeriodId);
-        // A row a settlement released the balance with is no accrual of the month (S1.83b, R-2145): the settlement may lock before the month's regular run.
-        var done = db.Set<LiabilityAccrual>().Where(a => a.Basis.RootElement.GetProperty("status").GetString() != LiabilityRows.SettledStatus).Select(a => a.PayPeriodId);
+        // A row a settlement or a move to another company released the balance with is no accrual of the month (S1.83b, R-2145; S1.83e, R-2379): either may come before the month's regular run.
+        var done = db.Set<LiabilityAccrual>().Where(a => a.Basis.RootElement.GetProperty("status").GetString() != LiabilityRows.SettledStatus
+            && a.Basis.RootElement.GetProperty("status").GetString() != MovedLiability.MovedStatus).Select(a => a.PayPeriodId);
         var candidates = await db.Set<PayPeriod>().AsNoTracking().Where(p => runs.Contains(p.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var newest = candidates.GroupBy(p => p.PayGroupId).Select(g => g.OrderByDescending(p => p.EndDate).First().Id).ToHashSet();
         var withRows = (await done.Distinct().ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet();
@@ -162,7 +163,9 @@ internal sealed class LiabilityService(
             // Asked again under the lock: a settlement whose run was locked while the figures were worked out has released the balance (S1.83b, R-2145).
             await LiabilityRows.LockAsync(db, batch, ct).ConfigureAwait(false);
             var settled = (await LiabilityRows.Settled(db, kind).Where(id => batch.Contains(id)).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
-            foreach (var id in batch.Where(id => !settled.Contains(id)))
+            // The same for somebody whose employment ended meanwhile, by a move to another company for one (S1.83e, R-2379).
+            var ended = (await db.Set<Employment>().AsNoTracking().Where(e => batch.Contains(e.Id) && e.Status != "active" && e.Status != "on_notice").Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+            foreach (var id in batch.Where(id => !settled.Contains(id) && !ended.Contains(id)))
             {
                 var figure = figures[id];
                 if (!figure.IsFigure || figure.Amount is null)
@@ -240,8 +243,8 @@ internal sealed class LiabilityService(
                 ["id"] = r.Id, ["employmentId"] = r.EmploymentId, ["employeeNo"] = who?.EmployeeNo, ["name"] = who is null ? null : PersonService.DisplayName(who.Person), ["payPeriodId"] = r.PayPeriodId,
                 ["kind"] = r.Kind, ["seq"] = r.Seq, ["currencyCode"] = r.CurrencyCode, ["reversesAccrualId"] = r.ReversesAccrualId, ["live"] = r.ReversesAccrualId == null && !reversed.Contains(r.Id), ["createdAt"] = r.CreatedAt,
             };
-            if (access[i].Of("balance") != FieldAccessLevel.Hidden) { row["balance"] = r.Balance; shown++; }
-            if (access[i].Of("movement") != FieldAccessLevel.Hidden) { row["movement"] = r.Movement; shown++; }
+            if (access[i].Shows("balance")) { row["balance"] = r.Balance; shown++; }
+            if (access[i].Shows("movement")) { row["movement"] = r.Movement; shown++; }
             list.Add(row);
         }
 
@@ -270,7 +273,7 @@ internal sealed class LiabilityService(
         if (payPeriodId is { } p) { query = query.Where(a => a.PayPeriodId == p); }
         var plan = await fields.PlanAsync(LiabilityAccrualAccess.Fields, LiabilityAccrualAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var level = (await plan.ResolveAsync([new LiabilityAccrual { CompanyId = companyId, CurrencyCode = string.Empty }], Source, cancellationToken).ConfigureAwait(false))[0];
-        var money = level.Of("balance") != FieldAccessLevel.Hidden && level.Of("movement") != FieldAccessLevel.Hidden;
+        var money = level.Shows("balance") && level.Shows("movement");
         var groups = await query.GroupBy(a => new { a.PayPeriodId, a.Kind, a.CurrencyCode }).Select(g => new { g.Key.PayPeriodId, g.Key.Kind, g.Key.CurrencyCode, Movement = g.Sum(a => a.Movement), Rows = g.Count(), People = g.Select(a => a.EmploymentId).Distinct().Count() })
             .OrderBy(g => g.PayPeriodId).ThenBy(g => g.Kind).ToListAsync(cancellationToken).ConfigureAwait(false);
         var periodIds = groups.Select(g => g.PayPeriodId).Distinct().ToList();

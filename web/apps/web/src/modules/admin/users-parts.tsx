@@ -10,8 +10,10 @@ export const CLASH_RULE = 'ck_users_username_email_clash';
 
 const CHIP: Record<UserStatus, Status> = { invited: 'pending', active: 'active', locked: 'blocked', disabled: 'inactive', archived: 'draft' };
 
-export function UserStatusChip({ status }: { status: UserStatus }) {
+/** The status; an account whose last day is over says so, because it no longer signs in before the daily run has disabled it (S1.94b). */
+export function UserStatusChip({ status, ended = false }: { status: UserStatus; ended?: boolean }) {
   const { t } = useText();
+  if (ended && status !== 'disabled' && status !== 'archived') return <StatusChip status="inactive" label={t('users.status.ended')} />;
   return <StatusChip status={CHIP[status]} label={t(`users.status.${status}`)} />;
 }
 
@@ -39,13 +41,15 @@ export interface ReasonDialogProps {
   onClose: () => void;
   /** Runs the action; throws to keep the dialog open with the problem shown. */
   onConfirm: (reason: string) => Promise<void>;
+  /** Other words for what went wrong. */
+  problem?: (error: unknown) => string;
   /** Extra fields between the effect and the reason. */
   children?: ReactNode;
   reasonOptional?: boolean;
   isDisabled?: boolean;
 }
 
-export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onClose, onConfirm, children, reasonOptional, isDisabled }: ReasonDialogProps) {
+export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onClose, onConfirm, children, reasonOptional, isDisabled, problem }: ReasonDialogProps) {
   const { t } = useText();
   const problemText = useProblemText();
   const [reason, setReason] = useState('');
@@ -60,16 +64,16 @@ export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onCl
       setReason('');
       onClose();
     } catch (e) {
-      setError(problemText(e));
+      setError((problem ?? problemText)(e));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Dialog role="alertdialog" title={title} isOpen={isOpen} onOpenChange={(open) => { if (!open) finish(); }}
+    <Dialog role="alertdialog" title={title} isOpen={isOpen} onOpenChange={(open) => { if (!open && !busy) finish(); }}
       actions={() => (
         <>
-          <Button variant="secondary" onPress={finish}>{t('common.cancel')}</Button>
+          <Button variant="secondary" isDisabled={busy} onPress={finish}>{t('common.cancel')}</Button>
           <Button variant={danger ? 'danger' : 'primary'} isPending={busy} isDisabled={isDisabled || (!reasonOptional && reason.trim().length === 0)} onPress={() => { void run(); }}>{confirmLabel}</Button>
         </>
       )}>
@@ -83,19 +87,23 @@ export function ReasonDialog({ title, effect, confirmLabel, danger, isOpen, onCl
 }
 
 /** A person from the lookup: name and username, active people of the caller's companies only. */
-export function PersonPicker({ label, value, onChange, help, isRequired, exclude }: {
+export function PersonPicker({ label, value, onChange, help, isRequired, exclude, error, onUnchosen, find }: {
   label: string;
   value: Option | null;
   onChange: (option: Option | null) => void;
   help?: string;
   isRequired?: boolean;
   exclude?: string;
+  error?: string | null;
+  onUnchosen?: (unchosen: boolean) => void;
+  /** Another list of people to choose from. */
+  find?: (text: string, signal: AbortSignal) => Promise<Option[]>;
 }) {
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     const found = await users.people(text, signal);
     return found.filter((p) => p.id !== exclude).map((p) => ({ id: p.id, label: p.displayName, detail: p.username }));
   }, [exclude]);
-  return <ComboBoxField label={label} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} value={value} onChange={onChange} search={search} />;
+  return <ComboBoxField label={label} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} {...(onUnchosen ? { onUnchosen } : {})} error={error ?? null} value={value} onChange={onChange} search={find ?? search} />;
 }
 
 export const accessKey = (userId: string) => ['iam', 'user-access', userId] as const;

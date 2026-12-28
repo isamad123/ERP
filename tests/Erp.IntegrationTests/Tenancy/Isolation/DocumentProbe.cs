@@ -82,7 +82,7 @@ public sealed class DocumentProbe(IsolationFixture fx, WebApplication app)
             failures.Add($"{endpoint}: customer A's database changed during the cross-customer calls: {string.Join(", ", changed)}");
         }
 
-        var own = await SendAsync(fx.HostA, tokenA, method, plan.Path, plan.Content(), hints: false, ct);
+        var own = await RightsOfHolders.ServedAsync(endpoint, failures, () => SendAsync(fx.HostA, tokenA, method, plan.Path, plan.Content(), hints: false, ct), r => (r.Status, r.Body));
         if (own.Status != plan.ForOwn)
         {
             failures.Add($"{endpoint}: positive control failed: A on its own host expected {(int)plan.ForOwn}, got {(int)own.Status}. {Short(own.Body)}");
@@ -100,6 +100,8 @@ public sealed class DocumentProbe(IsolationFixture fx, WebApplication app)
             "POST /api/doc/attachments/" or "POST /api/doc/attachments" => new Plan("/api/doc/attachments", () => Form(Task, m.Task, "probe.pdf", Pdf("upload")), HttpStatusCode.NotFound, HttpStatusCode.Created),
             "GET /api/doc/attachments/" or "GET /api/doc/attachments" => new Plan($"/api/doc/attachments?ownerType={Task}&ownerId={m.Task}", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),
             "GET /api/doc/attachments/retention-review" => new Plan("/api/doc/attachments/retention-review", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
+            "GET /api/doc/attachments/legal-holds" => new Plan("/api/doc/attachments/legal-holds", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
+            "GET /api/doc/attachments/holdable" => new Plan("/api/doc/attachments/holdable?name=probe", () => null, HttpStatusCode.OK, HttpStatusCode.OK),
             "GET /api/doc/attachments/{id:guid}" => new Plan($"/api/doc/attachments/{m.V2}", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),
             "GET /api/doc/attachments/{id:guid}/versions" => new Plan($"/api/doc/attachments/{m.V2}/versions", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),
             "GET /api/doc/attachments/{id:guid}/content" => new Plan($"/api/doc/attachments/{m.V2}/content", () => null, HttpStatusCode.NotFound, HttpStatusCode.OK),

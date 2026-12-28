@@ -487,7 +487,7 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
             decimal Posted(string kind) => account.Where(e => e.Kind == kind && In(e.On, c.Month)).Sum(e => e.Amount);
             c.Same(s.Key, "fund account: own share posted", Line(Parts.FundEmployee), Posted("employee_contribution"));
             c.Same(s.Key, "fund account: company's share posted", Line(Parts.FundEmployer), Posted("employer_contribution"));
-            foreach (var (kind, name) in new[] { ("withdrawal", "withdrawn"), ("profit", "profit of the year") })
+            foreach (var (kind, name) in new[] { ("withdrawal", "withdrawn"), ("profit", "profit of the year"), ("transfer_out", "gone along to the second company"), ("transfer_in", "come from the first company") })
             {
                 var wanted = book.Fund.Where(e => e.Person == s.Key && e.Kind == kind && e.Month == c.Month).Sum(e => e.Amount);
                 var have = account.Where(e => In(e.On, c.Month) && e.Kind == kind).Sum(e => e.Amount);
@@ -606,6 +606,7 @@ internal sealed partial class YearInvariants(YearScript script, YearBook book, F
         "hrm.pay_run" or "hrm.pay_result_reversal" or "hrm.expense_claim.approved" => true, // every word is compared above
         "hrm.loan.disbursed" => word == "disbursement",
         "hrm.loan.transfer" => word is Offsets.LoanOut or Offsets.LoanIn,
+        "hrm.provident_fund.transfer" => word is Offsets.FundOut or Offsets.FundIn,
         "hrm.liability_accrual" => word is "gratuity" or "leave_encashment",
         "hrm.expense_claim.company_paid" => word == Offsets.Card,
         "hrm.travel_advance.recorded" => word is Offsets.AdvancePaid or Offsets.AdvanceUsed or Offsets.AdvanceReturned,

@@ -405,7 +405,7 @@ internal sealed partial class PerformanceService
         }
 
         var cycle = await db.Set<ReviewCycle>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cycleId, cancellationToken).ConfigureAwait(false);
-        if (cycle is null)
+        if (cycle is null || !await caller.CoversCompanyAsync(PerformancePermissions.ReadParticipants, cycle.CompanyId, cancellationToken).ConfigureAwait(false)) // R-2673
         {
             return PeopleResult.NotFound;
         }

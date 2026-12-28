@@ -119,7 +119,9 @@ internal sealed class FundService(
 
         var now = clock.UtcNow;
         var today = await applier.TodayAsync(employment.CompanyId, now, cancellationToken).ConfigureAwait(false);
-        var currency = (await db.Database.SqlQuery<string>($"select base_currency_code::text as \"Value\" from org.companies where id = {employment.CompanyId}").ToListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        // The currency the person is paid, and so contributes, in; the company's own without a pay group (S1.83f, R-2652: a contribution in another currency is refused).
+        var currency = await FundTransfers.PayCurrencyAsync(db, employment.Id, today < employment.JoiningDate ? employment.JoiningDate : today, cancellationToken).ConfigureAwait(false)
+            ?? (await db.Database.SqlQuery<string>($"select base_currency_code::text as \"Value\" from org.companies where id = {employment.CompanyId}").ToListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
         if (currency is null)
         {
             return PeopleResult.NotFound;
@@ -269,7 +271,7 @@ internal sealed class FundService(
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 await FundLedger.LockAsync(db, accountId, cancellationToken).ConfigureAwait(false);
                 var account = await db.Set<ProvidentFundAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken).ConfigureAwait(false);
-                if (account is null || !await scope.AllowsAsync(account, ProvidentFundAccountAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+                if (account is null || !await scope.AllowsActionAsync(account, ProvidentFundAccountAccess.Scope, FundPermissions.LedgerCreate, Source, cancellationToken).ConfigureAwait(false))
                 {
                     result = PeopleResult.NotFound;
                     return;
@@ -364,18 +366,36 @@ internal sealed class FundService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["date"] = [DateFuture] });
         }
 
-        var (shares, accountsUsed) = await FundProfit.SharesAsync(db, company, scheme!, request.RatePercent!.Value, request.Date.Value,
+        var (shares, accountsUsed, closedSince) = await FundProfit.SharesAsync(db, company, scheme!, request.RatePercent!.Value, request.Date.Value,
             async q => await scope.ApplyAsync(q, ProvidentFundAccountAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         if (shares.Problem is not null)
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["ratePercent"] = [shares.Problem] });
         }
 
-        var list = shares.Shares.Select(s => (object)new { accountId = s.AccountId, employmentId = s.EmploymentId, balance = s.Balance, amount = s.Amount }).ToList();
+        // Who asks sees a balance and a share only of the people whose amounts they may read, and the total only when that is everybody in it (S1.92, R-2656).
+        var shown = await FundAmounts.ShownAsync(fields, [.. accountsUsed, .. closedSince.Select(x => x.Account)], Source, cancellationToken).ConfigureAwait(false);
+        var list = shares.Shares.Select(s => new { accountId = s.AccountId, employmentId = s.EmploymentId, balance = shown.Contains(s.AccountId) ? s.Balance : (decimal?)null, amount = shown.Contains(s.AccountId) ? s.Amount : (decimal?)null }).ToList();
         var total = shares.Shares.Sum(s => s.Amount);
+        var totalShown = shares.Shares.All(s => shown.Contains(s.AccountId)) ? total : (decimal?)null;
+        var leftOut = closedSince.Select(x => new
+        {
+            accountId = x.Account.Id, employmentId = x.Account.EmploymentId, employeeNo = x.EmployeeNo, name = x.Name, balance = shown.Contains(x.Account.Id) ? x.Balance : (decimal?)null, currencyCode = x.CurrencyCode,
+        }).ToList(); // R-2650
+        async Task LogAsync(int rows)
+        {
+            if (rows > 0)
+            {
+                await accessLog.RecordAsync(FundAmounts.Resource, company, AmountFields, "view", rows, cancellationToken).ConfigureAwait(false); // before the answer that shows them
+            }
+        }
+
+        var left = leftOut.Count(x => x.balance is not null);
         if (request.Preview == true)
         {
-            return new PeopleResult(PeopleOutcome.Done, Body: new { companyId = company, schemeCode = scheme, ratePercent = request.RatePercent, date = request.Date, accounts = accountsUsed, shares = list, total });
+            await LogAsync(list.Count(s => s.amount is not null) + left).ConfigureAwait(false);
+            return new PeopleResult(PeopleOutcome.Done,
+                Body: new { companyId = company, schemeCode = scheme, ratePercent = request.RatePercent, date = request.Date, accounts = accountsUsed.Count, shares = list, total = totalShown, leftOut });
         }
 
         if (shares.Shares.Count == 0)
@@ -401,9 +421,14 @@ internal sealed class FundService(
                 var payload = PayHeldChanges.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), plan);
                 var requestId = await held.SubmitAsync(new HeldChangeRequest(FundEvents.EntryKind, "org.companies", company, payload, reason), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-                result = new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId, accounts = shares.Shares.Count, total });
+                result = new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId, accounts = shares.Shares.Count, total = totalShown, leftOut });
             }).ConfigureAwait(false);
-            return result!;
+            if (result!.Outcome == PeopleOutcome.Pending)
+            {
+                await LogAsync(left + (totalShown is null ? 0 : shares.Shares.Count)).ConfigureAwait(false);
+            }
+
+            return result;
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg)
         {
@@ -435,9 +460,8 @@ internal sealed class FundService(
                             join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                             where empIds.Contains(e.Id)
                             select new { e.Id, e.EmployeeNo, Person = p }).ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
-        var plan = await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, "read", Source, ct).ConfigureAwait(false);
-        var seeMoney = await permissions.HasPermissionAsync(FundPermissions.LedgerRead, ct).ConfigureAwait(false)
-            && (await plan.ResolveAsync([new ProvidentFundLedger { CompanyId = rows.Count == 0 ? Guid.Empty : rows[0].CompanyId }], Source, ct).ConfigureAwait(false))[0].Of("amount") != FieldAccessLevel.Hidden;
+        var money = await FundAmounts.ShownAsync(fields, rows, Source, ct).ConfigureAwait(false);
+        var moved = (await FundTransfers.Waiting(db).AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => a.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var list = new List<Dictionary<string, object?>>();
         foreach (var r in rows)
         {
@@ -447,13 +471,15 @@ internal sealed class FundService(
                 ["id"] = r.Id, ["companyId"] = r.CompanyId, ["employmentId"] = r.EmploymentId, ["employeeNo"] = who?.EmployeeNo, ["name"] = who is null ? null : PersonService.DisplayName(who.Person),
                 ["schemeCode"] = r.SchemeCode, ["openedOn"] = r.OpenedOn, ["closedOn"] = r.ClosedOn, ["currencyCode"] = r.CurrencyCode, ["status"] = r.Status, ["rowVersion"] = r.RowVersion,
             };
-            if (seeMoney) { row["balance"] = balances.GetValueOrDefault(r.Id); }
+            if (money.Contains(r.Id)) { row["balance"] = balances.GetValueOrDefault(r.Id); }
+            // S1.83f (R-2562): why the account of somebody who moved to another company is still open.
+            if (r.Status == "active" && moved.Contains(r.Id)) { row["transfer"] = (await FundTransfers.PlanAsync(db, held, r, await applier.TodayAsync(r.CompanyId, clock.UtcNow, ct).ConfigureAwait(false), ct).ConfigureAwait(false))?.State; }
             list.Add(row);
         }
 
-        if (seeMoney && list.Count > 0)
+        if (money.Count > 0)
         {
-            await accessLog.RecordAsync("hrm.provident_fund_ledger", rows[0].CompanyId, AmountFields, "view", list.Count, ct).ConfigureAwait(false);
+            await accessLog.RecordAsync("hrm.provident_fund_ledger", rows[0].CompanyId, AmountFields, "view", money.Count, ct).ConfigureAwait(false);
         }
 
         return list;

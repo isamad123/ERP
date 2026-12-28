@@ -10,10 +10,11 @@ import type { Breakdown, Clock, PayLine, PaySummary, PayslipRow } from '@erp/mob
 import { formatDay, formatMoney, formatNumber, formatTime } from '@erp/mobile-i18n';
 import type { Language, MessageKey } from '@erp/mobile-i18n';
 import { theme } from '@erp/mobile-theme';
-import { Body, Button, Card, Chip, Row, colours, useLook, TextInput } from '../shell/ui';
+import { Body, Button, Card, Chip, Row, useLook } from '../shell/ui';
 import type { Translate } from '../shell/ui';
 import { FileViewer } from '../files/viewer';
 import { holdSecureWindow } from '../files/secure';
+import { ProofForm as SharedProofForm } from '../work/proof';
 import { textOf } from '../leave/screens';
 import type { FileOutcome, PayController, PayLoad } from './controller';
 import { AmountMask } from './mask';
@@ -91,33 +92,8 @@ export function PayScreen({ controller, clock, initial }: { controller: PayContr
 
 // ------------------------------------------------------------------ the fresh proof (MOB-81, step-up)
 function ProofForm({ controller, onProved }: { controller: PayController; onProved: () => void }) {
-  const { t, themeName } = useLook();
-  const c = colours(themeName);
-  const [password, setPassword] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const send = async () => {
-    setBusy(true);
-    try {
-      const out = await controller.prove({ password });
-      setPassword('');
-      if (out.kind === 'ok') onProved();
-      else if (out.kind === 'failed') setMessage(t('py.proof.failed'));
-      else if (out.kind === 'offline') setMessage(t('py.needs_connection'));
-      else if (out.kind === 'refused') setMessage(reasonText(t, out.code));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Card title={t('py.proof.title')}>
-      <Body>{t('py.proof.why')}</Body>
-      <TextInput accessibilityLabel={t('py.proof.password')} placeholder={t('py.proof.password')} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false}
-        style={[styles.input, { borderColor: c.colorBorder, color: c.colorText }]} />
-      <Button label={t('py.proof.confirm')} busy={busy} onPress={() => void send()} />
-      {message ? <Body>{message}</Body> : null}
-    </Card>
-  );
+  const { t } = useLook();
+  return <SharedProofForm words="py" send={(proof) => controller.prove(proof)} onProved={onProved} reason={(code) => reasonText(t, code)} />;
 }
 
 // ------------------------------------------------------------------ the summary (item 18)
@@ -377,5 +353,4 @@ const styles = StyleSheet.create({
   gap: { gap: theme.scale.space3 },
   row: { flexDirection: 'row', gap: theme.scale.space2, flexWrap: 'wrap' },
   line: { gap: theme.scale.space1 },
-  input: { borderWidth: theme.scale.borderWidth, borderRadius: theme.scale.radiusControl, paddingHorizontal: theme.scale.space3, minHeight: theme.density.comfortable.touchTarget },
 });

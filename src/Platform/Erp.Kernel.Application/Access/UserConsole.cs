@@ -16,7 +16,11 @@ public sealed record UserOverviewItem(
     bool HasMfa,
     IReadOnlyList<RoleChip> Roles,
     IReadOnlyList<Guid> CompanyIds,
-    bool AllCompanies);
+    bool AllCompanies)
+{
+    /// <summary>The last day of the account is over (S1.94b): it no longer signs in, whatever its status says until the daily job has run.</summary>
+    public bool AccessEnded { get; init; }
+}
 
 /// <summary>A page of the user list; <see cref="Next"/> is the cursor of the next page (null on the last).</summary>
 public sealed record UserOverviewPage(IReadOnlyList<UserOverviewItem> Items, string? Next);
@@ -58,7 +62,11 @@ public sealed record UserAccessView(
     IReadOnlyList<UserScopeLine> Scopes,
     IReadOnlyList<UserDelegationLine> Delegations,
     IReadOnlyList<UserMfaLine> MfaDevices,
-    IReadOnlyList<UserDeviceLine> TrustedDevices);
+    IReadOnlyList<UserDeviceLine> TrustedDevices)
+{
+    /// <summary>The last day of the account is over (S1.94b); see <see cref="UserOverviewItem.AccessEnded"/>.</summary>
+    public bool AccessEnded { get; init; }
+}
 
 /// <summary>A person in a picker: name, username and id only (slice S1.13 ruling Q7).</summary>
 public sealed record PersonLookupItem(Guid Id, string DisplayName, string Username);

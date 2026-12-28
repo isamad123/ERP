@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Itg;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -31,13 +32,13 @@ public static class ImportEndpoints
             "catalog", Templates, ImportPermissions.Manage);
         Tag(g.MapGet("/templates", ([FromQuery] string? type, IImportService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.TemplatesAsync(type, ct).ConfigureAwait(false)))),
             "catalog", Templates, ImportPermissions.Manage);
-        Tag(g.MapPost("/templates", (ImportTemplateWrite body, IImportService s, CancellationToken ct) =>
+        Wide(g.MapPost("/templates", (ImportTemplateWrite body, IImportService s, CancellationToken ct) =>
             RunAsync(async () =>
             {
                 var created = await s.CreateTemplateAsync(body, ct).ConfigureAwait(false);
                 return Results.Created("/api/itg/imports/templates/" + created.Id, created);
             })), "create", Templates, ImportPermissions.Design);
-        Tag(g.MapPut("/templates/{id:guid}", (Guid id, ImportTemplateWrite body, IImportService s, CancellationToken ct) =>
+        Wide(g.MapPut("/templates/{id:guid}", (Guid id, ImportTemplateWrite body, IImportService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.UpdateTemplateAsync(id, body, ct).ConfigureAwait(false)))), "record_action", Templates, ImportPermissions.Design);
         Tag(g.MapGet("/templates/{id:guid}/file", (Guid id, [FromQuery] string? format, IImportService s, CancellationToken ct) =>
             RunAsync(async () =>
@@ -83,7 +84,7 @@ public static class ImportEndpoints
             {
                 var file = await s.ErrorFileAsync(id, ct).ConfigureAwait(false);
                 return Results.File(file.Content, file.ContentType, file.FileName);
-            })), "record_action", Batches, ImportPermissions.Manage);
+            })).WithMetadata(new DeviceGateMetadata(MobileCodes.PayFunction)), "record_action", Batches, ImportPermissions.Manage); // R-2626: the import type names what a phone is asked
         return app;
     }
 
@@ -153,6 +154,9 @@ public static class ImportEndpoints
             return Results.Problem(statusCode: e.Status, title: e.ErrorKey, detail: e.Detail);
         }
     }
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, resource, permission));

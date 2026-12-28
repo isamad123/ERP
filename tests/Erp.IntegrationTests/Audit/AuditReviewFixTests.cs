@@ -100,6 +100,47 @@ public sealed class AuditReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty(copied.Single().Mismatches);
     }
 
+    /// <summary>R-2408: without a customer's code the command asked for a database status that does not exist and copied nobody's anchors, without a word.</summary>
+    [Fact]
+    public async Task FR_KRN_AUD_03_R_2408_the_anchors_of_every_customer_are_copied_and_one_that_fails_is_named_without_stopping_the_others()
+    {
+        var ready = await _h.ProvisionAsync("ra", Ct);
+        var closed = await _h.ProvisionAsync("rb", Ct);
+        var lost = await _h.ProvisionAsync("rc", Ct);
+        foreach (var code in new[] { ready, closed })
+        {
+            await AppendAsync(code, _h.Clock.UtcNow.AddDays(-3));
+        }
+
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        const string Row = "update cp.tenant_databases d set {0} from cp.tenants t where t.id = d.tenant_id and t.code = $1";
+        await TenancyFixture.ExecAsync(cp, string.Format(System.Globalization.CultureInfo.InvariantCulture, Row, "status = 'maintenance'"), Ct, closed);
+        await TenancyFixture.ExecAsync(cp, string.Format(System.Globalization.CultureInfo.InvariantCulture, Row, "database_name = database_name || '_gone'"), Ct, lost);
+        IReadOnlyList<AnchorPublishResult> results;
+        try
+        {
+            results = await new AnchorPublisher(fx.Options, fx.Secrets, _h.Clock, fx.Migrations).PublishAsync(fx.Admin, null, Ct);
+        }
+        finally
+        {
+            await TenancyFixture.ExecAsync(cp, string.Format(System.Globalization.CultureInfo.InvariantCulture, Row, "status = 'ready'"), Ct, closed);
+            await TenancyFixture.ExecAsync(cp, string.Format(System.Globalization.CultureInfo.InvariantCulture, Row, "database_name = replace(database_name, '_gone', '')"), Ct, lost);
+        }
+
+        foreach (var code in new[] { ready, closed })
+        {
+            var one = Assert.Single(results, r => r.TenantCode == code);
+            Assert.Null(one.Error);
+            Assert.True(one.Copied >= 1, JsonSerializer.Serialize(one));
+            Assert.True(await TenancyFixture.CountAsync(cp, "select count(*) from cp.audit_anchors a join cp.tenants t on t.id = a.tenant_id where t.code = $1", Ct, code) >= 1);
+        }
+
+        var failed = Assert.Single(results, r => r.TenantCode == lost);
+        Assert.NotNull(failed.Error);
+        Assert.Equal(0, failed.Copied);
+        Assert.DoesNotContain("_gone", failed.Error, StringComparison.Ordinal);
+    }
+
     // ------------------------------------------------------------------ finding 3
 
     [Fact]

@@ -1,6 +1,8 @@
 // The role workspaces of the app's client layer (slice S1.69d items 21 and 22; FR-HRM-MUX-02, WSP-01, -02, -06 to -11, -15 to -23, -27 to -33): My team, the HR queues and the executive dashboard.
 // It holds NO business rule (MOB-02): every figure, queue, floor, scope and decision is the server's, the same endpoints the web workspaces call. The only thing kept on the phone is the last
 // executive dashboard (WSP-32), and only what the server marked `cacheable` (aggregated, no pay figure, no link to a person), for the company's hours, with its time.
+import { readQuestions } from './read.ts';
+import type { QuestionEntry } from './read.ts';
 import type { ApiClient } from './client.ts';
 import type { Clock, KeyValueStore } from './types.ts';
 
@@ -369,8 +371,15 @@ export interface InboxTaskDetail {
   documentType: string;
   requesterName: string | null;
   fields: { label: Record<string, string>; text: string }[];
+  /** What the request keeps back because it would tell one person's pay (R-2693): said in words, never as an empty field. */
+  leftOut: Record<string, string>[];
+  /** The amounts this phone gets only after the check of pay (S1.74d, R-2684), by their labels, with the refusal's code; null when nothing waits for it. */
+  phoneCheck: { error: string; fields: Record<string, string>[] } | null;
   actions: ('approve' | 'reject' | 'return')[];
   reasonRequired: ('approve' | 'reject' | 'return')[];
+  /** The server offers this person to ask the requester a question; what was asked and answered so far. */
+  canAsk: boolean;
+  questions: QuestionEntry[];
 }
 
 /** The task's own context fields (the document type's `workflow.json` fields) as the server shows them; nothing beyond them (R-891: no amount or sensitive data in a quick decision). */
@@ -388,7 +397,9 @@ export async function fetchInboxTaskDetail(api: ApiClient, taskId: string): Prom
   };
   return {
     taskId: str(task.id) ?? taskId, status: str(task.status) ?? '', title: names(request.title), documentType: str(request.documentType) ?? '', requesterName: str(context.requesterName),
-    fields: list(context.fields).map((f) => ({ label: names(f.label), text: text(f) })).filter((f) => f.text !== ''), actions: decisions(context.actions), reasonRequired: decisions(context.reasonRequired),
+    fields: list(context.fields).map((f) => ({ label: names(f.label), text: text(f) })).filter((f) => f.text !== ''), leftOut: list(context.leftOut).map(names),
+    phoneCheck: context.phoneCheck ? { error: str(obj(context.phoneCheck).error) ?? '', fields: list(obj(context.phoneCheck).fields).map(names) } : null, actions: decisions(context.actions), reasonRequired: decisions(context.reasonRequired),
+    canAsk: Array.isArray(context.actions) && context.actions.includes('ask'), questions: readQuestions(p.history),
   };
 }
 
@@ -407,6 +418,7 @@ export function workspaceReasonCode(code: string | null): string {
     'errors.access.sod_conflict': 'own_request',
     'errors.workflow.reason_required': 'reason_required',
     'errors.workflow.status_invalid': 'changed',
+    'errors.workflow.info_pending': 'changed',
     'errors.workflow.bulk_count_mismatch': 'bulk_count',
     'errors.workflow.bulk_empty': 'bulk_empty',
     'errors.workflow.bulk_too_many': 'bulk_too_many',

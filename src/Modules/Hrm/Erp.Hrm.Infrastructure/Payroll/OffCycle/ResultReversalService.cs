@@ -71,7 +71,7 @@ internal sealed class ResultReversalService(
         }
 
         var result = await db.Set<PayResult>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == resultId, cancellationToken).ConfigureAwait(false);
-        if (result is null || !await scope.AllowsAsync(result, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (result is null || !await scope.AllowsActionAsync(result, PayResultAccess.Scope, OffCyclePermissions.Reverse, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -106,7 +106,7 @@ internal sealed class ResultReversalService(
         }
 
         var results = db.Set<PayResult>().AsNoTracking().Where(r => runId == null || r.PayRunId == runId);
-        results = await scope.ApplyAsync(results, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        results = await scope.ApplyActionAsync(results, PayResultAccess.Scope, PayRunPermissions.ResultsRead, Source, cancellationToken).ConfigureAwait(false);
         var rows = await (from v in db.Set<PayResultReversal>().AsNoTracking()
                           join x in results on v.ResultId equals x.Id
                           join r in db.Set<PayRun>().AsNoTracking() on x.PayRunId equals r.Id
@@ -175,6 +175,11 @@ internal sealed class ResultReversalService(
         if (!Reversible.Contains(run.Status))
         {
             return run.Status is "paid" or "closed" ? Paid : RunNotFinal;
+        }
+
+        if (await Compensation.ProvidentFundPosting.WentAlongAsync(db, run.Id, result.EmploymentId, ct).ConfigureAwait(false))
+        {
+            return Compensation.FundRefusedException.Moved; // S1.83f (R-2651): its contributions are in another company's fund now
         }
 
         var recovered = await (from l in db.Set<PayResultLine>().AsNoTracking()
@@ -311,6 +316,10 @@ internal sealed class ResultReversalService(
         {
             return new HeldChangeProblem("errors.hrm.fund.reversal_withdrawn");
         }
+        catch (Compensation.FundRefusedException refusedByFund)
+        {
+            return new HeldChangeProblem(refusedByFund.ErrorKey);
+        }
 
         // S1.83b (R-2143): differences already worked out for the period compare with a result that no longer stands: they are taken back, for the correction run pays the month whole.
         if (run.Kind is PayRunKinds.Regular or PayRunKinds.Correction)
@@ -396,7 +405,7 @@ internal sealed class ResultReversalHandler(IServiceProvider services, IDataScop
 
         await using var db = await PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var result = await db.Set<PayResult>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == plan.ResultId && r.CompanyId == plan.CompanyId, cancellationToken).ConfigureAwait(false);
-        return result is not null && await scope.AllowsAsync(result, PayResultAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        return result is not null && await scope.AllowsActionAsync(result, PayResultAccess.Scope, ApprovePermission, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
     }
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => RunAsync(change, transaction, false, cancellationToken);

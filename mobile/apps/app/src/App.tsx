@@ -18,8 +18,8 @@ import { SessionVault } from './auth/vault';
 import { askErase } from './offline/askErase';
 import { DatabaseKeeper } from './offline/keeper';
 import { dropDatabase, openEncrypted } from './offline/sqlite';
+import { endsTrail, eraseTrail, trailWaits } from './offline/trail';
 import { linkOfResponse, preparePush, requestToken } from './push/platform';
-import { SpikeScreen } from './SpikeScreen';
 import { systemClock } from './clock';
 import { readBranding } from './shell/branding';
 import { readHelpUrl } from './shell/links';
@@ -28,7 +28,7 @@ import { phoneLocation } from './attendance/location';
 import { CaptureHost } from './files/camera';
 import { phoneFiles } from './files/phone';
 import { makeProof } from './files/makeProof';
-import { FEATURES, OFFLINE } from './features/chosen.g';
+import { FEATURES, OFFLINE, TechnologyCheck } from './features/chosen.g';
 import { Shell } from './shell/Shell';
 import { LookProvider } from './shell/ui';
 import { loadTexts } from './texts';
@@ -85,9 +85,9 @@ function AppBody() {
       DATABASE_NAME,
     );
     const platform = phonePlatform(version, {
-      unsynced: () => keeper.unsynced(),
-      erase: () => keeper.erase(),
-      mayErase: async () => !(await keeper.holdsUnsent()) || askErase(languageRef.current, schedule),
+      unsynced: async () => (await keeper.unsynced()) + trailWaits(),
+      erase: () => eraseTrail().finally(() => keeper.erase()), // both, whatever happens to the first; a step that failed runs again at the next start
+      mayErase: async () => (!(await keeper.holdsUnsent()) && trailWaits() === 0) || askErase(languageRef.current, schedule),
     });
     const vault = new SessionVault(secureKeyStore, gcmCipher((n) => Crypto.getRandomBytes(n)), (n) => Crypto.getRandomBytes(n), () => translate(deviceLanguage(), 'lock.title'));
     const session = new SessionController({
@@ -163,6 +163,11 @@ function AppBody() {
   const [helpUrl, setHelpUrl] = useState<string | null>(null);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
   const ready = screen.name === 'ready';
+  // S1.81e: a trail is never recorded without a session of the app.
+  const over = endsTrail(screen.name);
+  useEffect(() => {
+    if (over) runtime.sessionOver();
+  }, [over, runtime]);
 
   useEffect(() => {
     if (!ready) {
@@ -185,8 +190,8 @@ function AppBody() {
     if (ready) setBranding(readBranding(runtime.rawPolicyAnswer, themeName));
   }, [themeName, ready, runtime]);
 
-  if (spike) {
-    return <SpikeScreen onClose={() => setSpike(false)} />;
+  if (spike && TechnologyCheck) {
+    return <TechnologyCheck onClose={() => setSpike(false)} />;
   }
   return (
     <LookProvider language={language} themeName={themeName} primary={branding.primary}>
@@ -217,7 +222,7 @@ function AppBody() {
           }}
         />
       ) : (
-        <SessionScreens controller={controller} language={language} themeName={themeName} onTechnologyCheck={() => setSpike(true)} />
+        <SessionScreens controller={controller} language={language} themeName={themeName} onTechnologyCheck={TechnologyCheck ? () => setSpike(true) : undefined} />
       )}
       <CaptureHost />
     </LookProvider>

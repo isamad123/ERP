@@ -21,6 +21,9 @@ public static partial class PortableExportRules
     /// <summary>The requester's own field security or data scope does not let them read it (R-1604).</summary>
     public const string NotReadable = "not_readable_by_requester";
 
+    /// <summary>No permission of the product opens this table, so it is in nobody's copy, whatever roles the requester holds (S1.74d4, review S1.74d3 L9).</summary>
+    public const string NoPermission = "no_permission";
+
     /// <summary>A sealed value with no reviewed reveal right: nobody takes it out in this copy.</summary>
     public const string Sealed = "sealed";
 
@@ -58,10 +61,18 @@ public static partial class PortableExportRules
         ["hrm.trail_assignments"] = "hrm.trails.assign", ["hrm.trail_assignment_members"] = "hrm.trails.assign", ["hrm.trail_protected_members"] = "hrm.trails.configure",
         ["hrm.trail_policies"] = "hrm.trails.configure", ["hrm.trail_notices"] = "hrm.trails.configure", ["hrm.trail_acknowledgements"] = "hrm.trails.configure",
         ["hrm.trail_use_acknowledgements"] = "hrm.trails.configure",
+        // S1.90 (R-2735): weeks and entries are read with the right to read sent weeks; who may book on a project with the right to read projects.
+        ["hrm.timesheet_entries"] = "hrm.timesheets.read", ["hrm.timesheet_project_members"] = "hrm.timesheet_projects.read",
         ["hrm.task_templates"] = "hrm.task_templates.manage", ["hrm.task_types"] = "hrm.task_types.manage",
         ["hrm.headcount_plan_lines"] = "hrm.headcount_plans.read", ["iam.sod_rules"] = "iam.sod.read", ["iam.sod_findings"] = "iam.sod.read", ["iam.support_grant_mirrors"] = "iam.support_grants.read",
         ["iam.user_group_members"] = "iam.user_groups.read", ["iam.role_permissions"] = "iam.roles.read", ["iam.role_data_scopes"] = "iam.roles.read",
         ["cfg.status_model_rules"] = "cfg.status_models.read",
+        // S1.74d4 (review L6): company data the product already shows to the holder of this one right. What a requester wrote after closing a ticket (the comment of a rating) is shown to nobody and stays sealed.
+        ["hrm.helpdesk_tickets"] = "hrm.helpdesk.manage", ["hrm.helpdesk_messages"] = "hrm.helpdesk.manage", ["hrm.helpdesk_ticket_links"] = "hrm.helpdesk.manage", ["hrm.helpdesk_ratings"] = "hrm.helpdesk.manage",
+        ["hrm.resources"] = "hrm.assets.manage", ["hrm.resource_assignments"] = "hrm.assets.manage",
+        ["iam.security_alert_rules"] = "iam.security_alerts.read", ["iam.api_client_usage"] = "iam.api_clients.read", ["itg.accounting_event_exports"] = "itg.accounting_events.read",
+        // S1.82b follow-up (review #436 L10, R-2620): early salary amounts are read with the right of the early-releases list.
+        ["hrm.early_salary_releases"] = "hrm.pay.results.read", ["hrm.early_salary_transactions"] = "hrm.pay.results.read",
     };
 
     /// <summary>Set-up tables with no resource of their own and nothing about a person's life in them: the export permission is enough.</summary>
@@ -75,6 +86,12 @@ public static partial class PortableExportRules
     /// <summary>The permission that governs a resource without its own <c>read</c>, or null.</summary>
     public static string? Governing(string table) => GovernedBy.GetValueOrDefault(table);
 
+    /// <summary>
+    /// A table whose screen reads its amounts under the salary rules of another resource (R-2620): beside its own permission and field rules, the requester must read
+    /// that resource's salary class for every row, or the table is left out whole.
+    /// </summary>
+    public static string? SalaryAlsoOf(string table) => table is "hrm.early_salary_releases" or "hrm.early_salary_transactions" ? "hrm.pay_results" : null;
+
     /// <summary>A table with no resource at all that holds restricted pay: the permission needed, and the salary-class resource the requester must also read.</summary>
     public static (string Permission, string SalaryOf)? PayTable(string table) => table == "hrm.pay_traces" ? ("hrm.pay.trace.read", "hrm.pay_results") : null;
 
@@ -85,7 +102,7 @@ public static partial class PortableExportRules
         ["hrm.candidates.national_id"] = "hrm.candidates.reveal_id", ["hrm.employee_bank_accounts.account_number"] = "hrm.employee_bank_accounts.reveal",
         ["hrm.employee_bank_accounts.iban"] = "hrm.employee_bank_accounts.reveal", ["hrm.payment_lines.account_number"] = "hrm.payment_lines.reveal",
         ["hrm.payment_lines.iban"] = "hrm.payment_lines.reveal", ["hrm.employment_statutory_registrations.registration_no"] = "hrm.employment_statutory_registrations.reveal",
-        ["hrm.assets.serial"] = "hrm.assets.read_value",
+        ["hrm.assets.serial"] = "hrm.assets.read_value", ["hrm.helpdesk_messages.body"] = "hrm.helpdesk.manage",
     };
 
     public static string? RevealPermission(string column) => Reveal.GetValueOrDefault(column);
@@ -103,7 +120,7 @@ public static partial class PortableExportRules
         ["iam.login_attempts"] = Security, ["iam.one_time_tokens"] = Security, ["iam.trusted_devices"] = Security, ["iam.field_key_hosts"] = Security,
         ["ntf.push_tokens"] = Security, ["ntf.outbound_messages"] = Security, ["hrm.payslip_passwords"] = Security, ["hrm.candidate_verifications"] = Security, ["hrm.public_rate_windows"] = Machinery,
         ["iam.maker_checker_requests"] = Machinery, ["cfg.form_drafts"] = Machinery, ["ntf.in_app_items"] = Machinery, ["itg.client_actions"] = Machinery, ["itg.upload_sessions"] = Machinery,
-        ["itg.portable_exports"] = Machinery, ["itg.file_exchange_runs"] = Machinery, ["itg.connector_events"] = Machinery, ["doc.print_jobs"] = Machinery, ["iam.devices"] = Security,
+        ["itg.portable_exports"] = Machinery, ["itg.file_exchange_runs"] = Machinery, ["itg.connector_events"] = Machinery, ["iam.api_client_windows"] = Machinery, ["doc.print_jobs"] = Machinery, ["iam.devices"] = Security,
         ["hrm.case_members"] = Confidential, ["hrm.case_notes"] = Confidential, ["hrm.case_stage_log"] = Confidential, ["hrm.case_actions"] = Confidential, ["hrm.case_exports"] = Confidential,
         ["hrm.cases"] = Confidential, ["hrm.case_anonymous_reporters"] = Anonymous, ["hrm.survey_responses"] = Anonymous, ["hrm.poll_votes"] = Anonymous, ["hrm.review_assignments"] = Anonymous, ["hrm.survey_holds"] = Anonymous, ["hrm.poll_holds"] = Anonymous,
     };
@@ -116,7 +133,9 @@ public static partial class PortableExportRules
         ["hrm.attendance_events.distance_band"] = Location, ["hrm.attendance_exceptions.distance_m"] = Location, ["hrm.tasks.assigned_point"] = Location, ["hrm.task_activity.details"] = Location,
         ["hrm.field_duty_assignments.area_point"] = Location,
         ["hrm.id_cards.verify_code"] = Security, ["iam.support_grant_mirrors.instruction"] = Security,
-        ["itg.webhook_deliveries.payload"] = CopiedValues, ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
+        // S1.93 (R-2844): older plans say how many records of a confidential category a person has.
+        ["hrm.privacy_requests.plan"] = Confidential, ["hrm.privacy_requests.outcome"] = Confidential,
+        ["itg.webhook_deliveries.payload"] = CopiedValues, ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_instances.route_values"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
     };
 
     /// <summary>
@@ -156,6 +175,9 @@ public static partial class PortableExportRules
         // Rows a service hides from readers of the table (review R1): the same rule for everybody, the stricter reading of it.
         ["hrm.feedback_entries"] = ("visibility = 'shared' or kind = 'recognition'", Confidential),
         ["hrm.task_activity"] = ("visibility = 'all'", Confidential),
+        // S1.90 (R-2732): a week that was not sent, or a correction given up, is seen by its person only.
+        ["hrm.timesheets"] = ("status not in ('draft', 'cancelled')", Confidential),
+        ["hrm.timesheet_entries"] = ("timesheet_id in (select id from hrm.timesheets where status not in ('draft', 'cancelled'))", Confidential),
         // A custom object may restrict its records to named roles (R-1718): only unrestricted, live records leave, the stricter reading (R-1251).
         ["cfg.custom_records"] = ("not is_deleted and object_id in (select id from cfg.custom_objects where read_roles = '[]'::jsonb)", Confidential),
         ["hrm.scorecards"] = ("status = 'submitted'", Confidential),

@@ -25,8 +25,6 @@ public static class PayServices
         services.AddSingleton(new PayReadinessRegistry(ReadinessManifest));
         services.AddScoped<IPayGroupService, PayGroupService>();
         services.AddScoped<IPayCalendarService, PayCalendarService>();
-        // S1.34b names and cycles; S1.35a completes the grammar and knows the named inputs of every registered provider (R-282).
-        services.AddSingleton<IFormulaValidator>(sp => new FormulaValidator(sp.GetServices<PayInputNameSet>()));
         Engine.PayEngineServices.AddHrmPayrollEngine(services); // S1.35a runs, calculation, inputs
         services.AddScoped<IPayComponentService, PayComponentService>();
         services.AddScoped<ISalaryStructureService, SalaryStructureService>();
@@ -132,6 +130,7 @@ public static class PayServices
         services.AddScoped<ILoanReportService, LoanReportService>();
         services.AddScoped<IPayReadinessCheck, LoansUpdatedCheck>(); // the readiness item loans_updated
         services.AddScoped<IWorkflowOutcomeHandler, LoanApplicationHandler>();
+        services.AddPayRequestAmounts(); // S1.93: who reads the amounts of a request besides its approver
         services.AddScoped<ILoanChangeService, LoanChangeService>(); // S1.75c loan changes: the employee's request and HR's hold, release and move
         services.AddScoped<IWorkflowOutcomeHandler, LoanChangeHandler>();
         services.AddScoped<ILoanTransferService, LoanTransfer.LoanTransferService>(); // S1.75b (FR-XM-30): a loan moves with its borrower to another company

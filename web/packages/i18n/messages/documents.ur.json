@@ -28,7 +28,6 @@
   "docs.overdue": "تاخیر",
   "docs.expiresIn": "{days, plural, =0 {آج} one {# دن میں} other {# دنوں میں}}",
   "docs.act.files": "فائل کھولیں",
-  "docs.act.download": "{name} کی فائل کھولیں",
   "docs.act.verify": "تصدیق کریں",
   "docs.act.reject": "مسترد کریں",
   "docs.act.remove": "ہٹائیں",
@@ -42,7 +41,6 @@
   "docs.reject.reason": "ملازم کو دکھائی جانے والی وجہ",
   "docs.reject.confirm": "کاغذ مسترد کریں",
   "docs.dialog.cancel": "منسوخ",
-  "docs.dialog.close": "بند کریں",
   "docs.request.title": "کاغذات طلب کریں",
   "docs.request.company": "کمپنی",
   "docs.request.numbers": "ملازم نمبر",
@@ -98,7 +96,6 @@
   "docs.my.issue": "اجرا کی تاریخ",
   "docs.my.expiry": "میعاد ختم ہونے کی تاریخ",
   "docs.my.file": "فائل",
-  "docs.my.file.choose": "فائل منتخب کریں",
   "docs.my.file.help": "زیادہ سے زیادہ 10 MB کی PDF، JPEG یا PNG فائل۔",
   "docs.my.file.none": "کوئی فائل منتخب نہیں۔",
   "docs.my.send": "جمع کرائیں",
@@ -108,7 +105,11 @@
   "docs.my.dueBy": "مقررہ تاریخ {date}",
   "docs.my.note": "ایچ آر نے لکھا: {note}",
   "docs.my.remove": "یہ اندراج ہٹائیں",
-  "docs.my.fileCurrent": "جمع شدہ: {name}",
   "docs.error.network": "سرور سے رابطہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
-  "docs.error.generic": "یہ کام نہیں ہو سکا۔"
+  "docs.error.generic": "یہ کام نہیں ہو سکا۔",
+  "docs.act.versions": "فائل کے ورژن",
+  "docs.act.versions.of": "فائل کے ورژن: {type}، {number}",
+  "docs.versions.handIn": "پھر دستاویز دوبارہ جمع کرانی ہو گی۔",
+  "docs.my.file.waiting": "موجود ہے مگر ابھی جمع نہیں کرائی گئی: {name}۔ اسے یوں ہی بھیجیں یا دوسری فائل چنیں۔",
+  "docs.my.unsure": "واضح جواب نہیں آیا، اس لیے معلوم نہیں کہ کاغذ جمع ہوا یا نہیں۔ اس کے پیچھے کا صفحہ دوبارہ پڑھا جاتا ہے: دوبارہ کوشش سے پہلے وہاں دیکھیں۔"
 }

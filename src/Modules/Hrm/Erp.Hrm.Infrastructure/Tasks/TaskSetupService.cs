@@ -25,7 +25,8 @@ internal sealed class TaskSetupService(
     IClock clock,
     ICurrentActor actor,
     IPermissionChecker permissions,
-    IDataScopeFilter scope) : ITaskSetupService
+    IDataScopeFilter scope,
+    ICallerAccess caller) : ITaskSetupService
 {
     public const string CodeTaken = "errors.hrm.task_setup.code_taken";
     public const string NotActive = "errors.hrm.task_setup.not_active";
@@ -52,7 +53,7 @@ internal sealed class TaskSetupService(
 
     public async Task<PeopleResult> TypesAsync(Guid? companyId, bool includeRetired, CancellationToken cancellationToken)
     {
-        if (!await MayReadAsync(cancellationToken).ConfigureAwait(false))
+        if (!await MayReadAsync(null, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
@@ -62,6 +63,11 @@ internal sealed class TaskSetupService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["companyId"] = ["errors.data.required"] });
         }
 
+        if (!await MayReadAsync(company, cancellationToken).ConfigureAwait(false))
+        {
+            return new PeopleResult(PeopleOutcome.Done, Body: new { items = Array.Empty<object>() });
+        }
+
         var rows = await db.Set<TaskType>().AsNoTracking().Where(t => t.CompanyId == company && (t.Status == "active" || (includeRetired && t.Status == "retired")))
             .OrderBy(t => t.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { items = rows.Select(TypeBody) });
@@ -69,13 +75,13 @@ internal sealed class TaskSetupService(
 
     public async Task<PeopleResult> TypeAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!await MayReadAsync(cancellationToken).ConfigureAwait(false))
+        if (!await MayReadAsync(null, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
 
         var row = await db.Set<TaskType>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await MayReadAsync(row.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -116,7 +122,7 @@ internal sealed class TaskSetupService(
 
     public async Task<PeopleResult> TemplatesAsync(Guid? companyId, bool includeRetired, CancellationToken cancellationToken)
     {
-        if (!await MayReadAsync(cancellationToken).ConfigureAwait(false))
+        if (!await MayReadAsync(null, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
@@ -126,6 +132,11 @@ internal sealed class TaskSetupService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["companyId"] = ["errors.data.required"] });
         }
 
+        if (!await MayReadAsync(company, cancellationToken).ConfigureAwait(false))
+        {
+            return new PeopleResult(PeopleOutcome.Done, Body: new { items = Array.Empty<object>() });
+        }
+
         var rows = await db.Set<TaskTemplate>().AsNoTracking().Where(t => t.CompanyId == company && (t.Status == "active" || (includeRetired && t.Status == "retired")))
             .OrderBy(t => t.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { items = rows.Select(TemplateBody) });
@@ -133,13 +144,13 @@ internal sealed class TaskSetupService(
 
     public async Task<PeopleResult> TemplateAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (!await MayReadAsync(cancellationToken).ConfigureAwait(false))
+        if (!await MayReadAsync(null, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
 
         var row = await db.Set<TaskTemplate>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken).ConfigureAwait(false);
-        return row is null ? PeopleResult.NotFound : new PeopleResult(PeopleOutcome.Done, Body: TemplateBody(row));
+        return row is null || !await MayReadAsync(row.CompanyId, cancellationToken).ConfigureAwait(false) ? PeopleResult.NotFound : new PeopleResult(PeopleOutcome.Done, Body: TemplateBody(row));
     }
 
     public Task<PeopleResult> CreateTemplateAsync(TaskTemplateWrite write, CancellationToken cancellationToken) => SaveTemplateAsync(null, write, cancellationToken);
@@ -578,11 +589,12 @@ internal sealed class TaskSetupService(
 
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    private async Task<bool> MayReadAsync(CancellationToken ct)
+    /// <summary>Whether the caller works with tasks: of this company (S1.84c, R-2600), or anywhere when none is named (the first refusal).</summary>
+    private async Task<bool> MayReadAsync(Guid? company, CancellationToken ct)
     {
         foreach (var p in new[] { TaskPermissions.TypesManage, TaskPermissions.TemplatesManage, TaskPermissions.Create, TaskPermissions.Read })
         {
-            if (await permissions.HasPermissionAsync(p, ct).ConfigureAwait(false))
+            if (company is null ? await permissions.HasPermissionAsync(p, ct).ConfigureAwait(false) : await caller.CoversCompanyAsync(p, company, ct).ConfigureAwait(false))
             {
                 return true;
             }

@@ -184,7 +184,7 @@ internal sealed class PaymentStatusService(
         }
 
         var probe = await db.Set<PaymentLine>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == lineId, cancellationToken).ConfigureAwait(false);
-        if (probe is null || !await scope.AllowsAsync(probe, PaymentLineAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (probe is null || !await scope.AllowsActionAsync(probe, PaymentLineAccess.Scope, PaymentPermissions.StatusImport, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -512,6 +512,6 @@ internal sealed class PaymentStatusService(
         }
 
         var batch = await db.Set<PaymentBatch>().AsNoTracking().FirstOrDefaultAsync(b => b.Id == batchId, ct).ConfigureAwait(false);
-        return batch is null || !await scope.AllowsAsync(batch, PaymentBatchAccess.Scope, "read", Source, ct).ConfigureAwait(false) ? (null, PeopleResult.NotFound) : (batch, null);
+        return batch is null || !await scope.AllowsActionAsync(batch, PaymentBatchAccess.Scope, permission, Source, ct).ConfigureAwait(false) ? (null, PeopleResult.NotFound) : (batch, null);
     }
 }

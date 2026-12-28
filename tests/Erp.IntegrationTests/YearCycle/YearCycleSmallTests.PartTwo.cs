@@ -77,9 +77,14 @@ public sealed partial class YearCycleSmallTests
 
         // Three whole years on 31 March, all of them owed by the second company; the first owes nothing from the last day on.
         Assert.Equal((0m, 217_500m), (first.SetAside(YearScript.Mover, "gratuity", february), second.SetAside(YearScript.Mover, "gratuity", march)));
+
+        // The fund (S1.83f): a tenth of 68,000 from each side for eight months = 108,800, all of it goes along; there a tenth of 72,500 from each side is added every month.
+        Assert.Equal(108_800m, first.FundTaken(YearScript.Mover));
+        Assert.Equal(0m, first.Fund.Where(e => e.Person == YearScript.Mover).Sum(e => e.Amount));
+        Assert.Equal((108_800m, 14_500m), (second.Fund.Single(e => e.Person == YearScript.Mover && e.Kind == "transfer_in").Amount, second.Fund.Where(e => e.Person == YearScript.Mover && e.Month == march && e.Kind != "transfer_in").Sum(e => e.Amount)));
     }
 
-    /// <summary>Early salary, prepared for pull request #392 (R-2377): what is paid early, what the month's payroll takes back and what is carried on.</summary>
+    /// <summary>Early salary (R-2377): what is paid early, what the month's payroll takes back and what is carried on.</summary>
     [Fact]
     public void FR_KRN_QAS_01_early_salary_agrees_with_figures_worked_by_hand()
     {

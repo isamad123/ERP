@@ -129,7 +129,8 @@ public sealed class IdentityEmailService(
     IPasswordHasher hasher,
     IFieldEncryptorProvider encryptors,
     NotificationCatalog catalog,
-    TimeProvider time) : IIdentityEmailService
+    TimeProvider time,
+    ICallerAccess caller) : IIdentityEmailService
 {
     public const string ResetLinkPath = "/reset-password?token=";
     public const string ActivationLinkPath = "/activate?token=";
@@ -155,7 +156,7 @@ public sealed class IdentityEmailService(
             await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
             await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             var account = await IdentityDb.FindForSignInAsync(c, tx, login.Trim(), cancellationToken).ConfigureAwait(false);
-            if (account is null || !MayReset(account))
+            if (account is null || !await MayResetAsync(c, tx, account, now, cancellationToken).ConfigureAwait(false))
             {
                 return;
             }
@@ -192,7 +193,7 @@ public sealed class IdentityEmailService(
         var owner = await IdentityDb.TokenOwnerAsync(c, tx, token, IdentityDb.PasswordReset, now, cancellationToken).ConfigureAwait(false);
         var account = owner is { } id ? await IdentityDb.GetAccountAsync(c, tx, id, cancellationToken).ConfigureAwait(false) : null;
         var link = account is null ? null : await IdentityDb.FindTokenAsync(c, tx, token, IdentityDb.PasswordReset, now, cancellationToken).ConfigureAwait(false);
-        if (link is null || account is null || link.UserId != account.Id || !MayReset(account))
+        if (link is null || account is null || link.UserId != account.Id || !await MayResetAsync(c, tx, account, now, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -228,7 +229,7 @@ public sealed class IdentityEmailService(
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var challenge = await IdentityDb.FindTokenAsync(c, tx, challengeToken, IdentityDb.MfaChallenge, now, cancellationToken).ConfigureAwait(false);
         var account = challenge is null ? null : await IdentityDb.GetAccountAsync(c, tx, challenge.UserId, cancellationToken).ConfigureAwait(false);
-        if (challenge is null || account is not { Status: UserStatuses.Active })
+        if (challenge is null || account is not { Status: UserStatuses.Active } || await AccountEnd.HasPassedAsync(c, tx, account, now, cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
@@ -249,6 +250,10 @@ public sealed class IdentityEmailService(
         return true;
     }
 
+    /// <summary>Whether the caller's right covers every company the account's roles reach (S1.94, R-2982): a link or an address gives the account away.</summary>
+    private async Task<bool> CoveredAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string permission, DateTimeOffset now, CancellationToken ct) =>
+        await (await Access.AccountReach.OfAsync(c, tx, userId, DateOnly.FromDateTime(now.UtcDateTime), ct).ConfigureAwait(false)).CoveredByAsync(caller, permission, ct).ConfigureAwait(false);
+
     public async Task<AdminResult> SendInvitationAsync(Guid userId, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
@@ -260,9 +265,19 @@ public sealed class IdentityEmailService(
             return AdminResult.NotFound;
         }
 
+        if (!await CoveredAsync(c, tx, userId, Contracts.Identity.IdentityPermissions.SendInvitation, now, cancellationToken).ConfigureAwait(false))
+        {
+            return new AdminResult(AdminOutcome.Forbidden, Access.AccountReach.NotCovered);
+        }
+
         if (account.Status != UserStatuses.Invited)
         {
             return new AdminResult(AdminOutcome.Invalid, NotInvited);
+        }
+
+        if (await AccountEnd.HasPassedAsync(c, tx, account, now, cancellationToken).ConfigureAwait(false))
+        {
+            return new AdminResult(AdminOutcome.Invalid, AccountEnd.Ended); // S1.94b: the link would not work
         }
 
         var policy = await IdentitySettings.ReadAsync(c, tx, userId, now, cancellationToken).ConfigureAwait(false);
@@ -287,7 +302,12 @@ public sealed class IdentityEmailService(
             return AdminResult.NotFound;
         }
 
-        if (!MayReset(account))
+        if (!await CoveredAsync(c, tx, userId, Contracts.Identity.IdentityPermissions.SendPasswordReset, now, cancellationToken).ConfigureAwait(false))
+        {
+            return new AdminResult(AdminOutcome.Forbidden, Access.AccountReach.NotCovered);
+        }
+
+        if (!await MayResetAsync(c, tx, account, now, cancellationToken).ConfigureAwait(false))
         {
             return new AdminResult(AdminOutcome.Invalid, NoResetPossible);
         }
@@ -316,6 +336,11 @@ public sealed class IdentityEmailService(
             return new EmailChangeResult(AdminOutcome.NotFound);
         }
 
+        if (!await CoveredAsync(c, tx, userId, Contracts.Identity.IdentityPermissions.ChangeEmail, now, cancellationToken).ConfigureAwait(false))
+        {
+            return new EmailChangeResult(AdminOutcome.Forbidden, Access.AccountReach.NotCovered);
+        }
+
         if (string.IsNullOrWhiteSpace(reason))
         {
             return new EmailChangeResult(AdminOutcome.Invalid, ReasonRequired);
@@ -340,6 +365,11 @@ public sealed class IdentityEmailService(
                 Reason = reason.Trim(),
             };
             var pending = await Access.AccessAdministrationService.SubmitChangeAsync(c, tx, change, now, actor.UserId, cancellationToken).ConfigureAwait(false);
+            if (pending.Outcome != Application.Access.AccessOutcome.Pending)
+            {
+                return new EmailChangeResult(AdminOutcome.Invalid, pending.Error); // nobody else could decide it (R-2980)
+            }
+
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             return new EmailChangeResult(AdminOutcome.Done, null, pending.RequestId);
         }
@@ -439,8 +469,9 @@ public sealed class IdentityEmailService(
     /// Who may reset a password by e-mail (plan point P9): an active account with a password, or one under an automatic
     /// lock (it has an end time). An administrator's lock, a disabled, archived or invited account: never.
     /// </summary>
-    private static bool MayReset(UserAccount account) =>
-        account.HasCredential && (account.Status == UserStatuses.Active || (account.Status == UserStatuses.Locked && account.LockedUntil is not null));
+    private static async Task<bool> MayResetAsync(NpgsqlConnection c, NpgsqlTransaction tx, UserAccount account, DateTimeOffset now, CancellationToken ct) =>
+        account.HasCredential && (account.Status == UserStatuses.Active || (account.Status == UserStatuses.Locked && account.LockedUntil is not null))
+        && !await AccountEnd.HasPassedAsync(c, tx, account, now, ct).ConfigureAwait(false);
 
     private async Task SendResetAsync(NpgsqlConnection c, NpgsqlTransaction tx, UserAccount account, IdentityPolicy policy, Guid by, string source, string? reason, DateTimeOffset now, CancellationToken ct)
     {

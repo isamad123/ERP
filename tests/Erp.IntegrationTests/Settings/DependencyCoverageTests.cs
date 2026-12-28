@@ -40,6 +40,7 @@ public sealed partial class DependencyCoverageTests(TenancyFixture fx) : IAsyncL
 
     /// <summary>What was done, or one person's record: it keeps what it was made with and breaks nothing when the object is retired.</summary>
     private const string Records = """
+        cfg.home_layouts.tiles cfg.home_layouts.cards cfg.home_layouts.links cfg.home_layouts.welcome
         cfg.custom_records.data cfg.setting_value_history.old_value cfg.setting_value_history.new_value doc.generated_documents.signature hrm.application_answers.value hrm.application_stage_history.rule
         hrm.applications.knockout hrm.applications.parsed hrm.applications.score_summary hrm.attendance_adjustments.old_summary hrm.attendance_adjustments.new_summary hrm.attendance_adjustments.status_history
         hrm.attendance_days.explanation hrm.attendance_penalties.explanation hrm.bulk_updates.selection hrm.candidates.profile hrm.case_members.role hrm.case_notes.file_ids hrm.change_requests.proposed
@@ -53,7 +54,7 @@ public sealed partial class DependencyCoverageTests(TenancyFixture fx) : IAsyncL
         hrm.statutory_returns.template_code hrm.statutory_returns.figures hrm.survey_responses.answers hrm.survey_responses.segment hrm.task_activity.details hrm.task_submissions.answers hrm.task_submissions.file_ids
         hrm.tasks.location_policy hrm.tasks.evidence_rules hrm.tasks.depends_on hrm.trail_notices.who_sees iam.api_client_usage.latency_histogram iam.devices.risk_signals iam.maker_checker_requests.payload
         iam.sod_findings.detail itg.accounting_events.lines itg.export_jobs.filter itg.export_jobs.sensitive_classes itg.import_batches.mapping itg.portable_exports.manifest itg.portable_exports.parts
-        itg.upload_sessions.chunk_hashes itg.webhook_deliveries.payload job.runs.checkpoint job.runs.parameters ntf.outbound_messages.payload wf.workflow_history.details wf.workflow_instances.context
+        itg.upload_sessions.chunk_hashes itg.webhook_deliveries.payload job.runs.checkpoint job.runs.parameters ntf.outbound_messages.payload wf.workflow_history.details wf.workflow_instances.context wf.workflow_instances.route_values
         """;
 
     /// <summary>Set-up whose content names none of the six kinds: amounts, days, people, places, forms, stages, codes of its own or items of an option list.</summary>

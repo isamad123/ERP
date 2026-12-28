@@ -72,6 +72,11 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     // S1.68c item 17: the links of the change-request, document and letter notices (no id of a person or a file travels beyond the record's own id)
     expect(parseDeepLink('/me/requests')).toEqual({ destination: 'profile', id: null });
     expect(parseDeepLink('/me/assets')).toEqual({ destination: 'assets', id: null });
+    // S1.74d (R-2694): the corrected links of approval requests; the phone has no page for a pay run, a loan or a hiring request, so those open Home.
+    for (const link of ['/payroll/runs/0192a000-0000-7000-8000-000000000001', '/payroll/loans/0192a000-0000-7000-8000-000000000001', '/recruitment?offer=0192a000-0000-7000-8000-000000000001', '/people/employees/0192a000-0000-7000-8000-000000000001?tab=timeline']) {
+      expect(parseDeepLink(link)?.destination).toBe('home');
+    }
+    expect(parseDeepLink('/learning/my?employmentId=0192a000-0000-7000-8000-000000000001')).toEqual({ destination: 'learning', id: null });
     expect(parseDeepLink('/me/separation')).toEqual({ destination: 'exit', id: null });
     // S1.71c review L6: the leaver's own acceptance notice carries the record's web address
     expect(parseDeepLink('/people/separations/0197a0a0-0000-7000-8000-000000000001')).toEqual({ destination: 'exit', id: '0197a0a0-0000-7000-8000-000000000001' });
@@ -123,6 +128,8 @@ describe('home widgets (FR-HRM-MOB-30 to -33, SSP-06)', () => {
     expect(visibleWidgets(registry, all, permissions, ['last_synced', 'notifications']).map((w) => w.code)).toEqual(['last_synced', 'notifications', 'payslip_notice', 'pending_sync']);
     expect(widgetOrderOf({ widgetOrder: ['a', 7, 'b'] })).toEqual(['a', 'b']);
     expect(widgetOrderOf(null)).toEqual([]);
+    // FR-HRM-SSP-11 (S1.91): a card the set-up of the person's role hides is not shown.
+    expect(visibleWidgets(registry, all, permissions, [], undefined, widgetOrderOf({ hiddenWidgets: ['notifications'] }, 'hiddenWidgets')).map((w) => w.code)).toEqual(['payslip_notice', 'pending_sync', 'last_synced']);
   });
 
   it('MOB-33: the home reads the cache first, then refreshes; a failing widget keeps its cached copy and says why', async () => {

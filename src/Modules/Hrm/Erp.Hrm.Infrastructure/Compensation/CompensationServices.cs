@@ -32,6 +32,7 @@ public static class CompensationServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddSingleton<Erp.Kernel.Contracts.Jobs.IJobHandler, LiabilityAccrualJob>();
+        services.AddSingleton<Erp.Kernel.Contracts.Jobs.IJobHandler, FundTransferJob>(); // S1.83f: the fund accounts of people who moved to another company
         return services;
     }
 }

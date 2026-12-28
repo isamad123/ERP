@@ -209,7 +209,7 @@ public static class HrmSettingKeys
     /// <summary>A document or letter is always opened inside the app. Only the file types listed here may also be saved or shared with another app on the phone; empty means none.</summary>
     public const string HrmMobileDownloadAllowedTypes = "hrm.mobile.download_allowed_types";
 
-    /// <summary>After the person proves it is them again, the full account number shows for this many seconds and then masks itself; it is never copied to the clipboard by the app.</summary>
+    /// <summary>A person's own full account number, in the phone app and on My profile on the web, shows for this many seconds and then masks itself; it is never copied to the clipboard by the app.</summary>
     public const string HrmMobileBankRevealSeconds = "hrm.mobile.bank_reveal_seconds";
 
     /// <summary>Shows the manager workspace (My team) in the phone app's My view / workspace switch.</summary>
@@ -268,6 +268,15 @@ public static class HrmSettingKeys
 
     /// <summary>An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
     public const string HrmAttJourneyApprovalAbove = "hrm.att.journey_approval_above";
+
+    /// <summary>On: employees enter each week how many hours they worked on which project, and their line manager approves the week. Off: the page does not exist and nothing can be entered.</summary>
+    public const string HrmAttTimesheetsEnabled = "hrm.att.timesheets_enabled";
+
+    /// <summary>A day with more hours than this cannot be saved; 0 means not set (a day still has 24 hours at most).</summary>
+    public const string HrmAttTimesheetMaxDayHours = "hrm.att.timesheet_max_day_hours";
+
+    /// <summary>A week with more hours than this cannot be saved; 0 means not set (no limit).</summary>
+    public const string HrmAttTimesheetMaxWeekHours = "hrm.att.timesheet_max_week_hours";
 
     /// <summary>Outside services that handle location data for you (for example a map tile or address service), one per line: name, what they do, country.</summary>
     public const string HrmAttSubProcessors = "hrm.att.sub_processors";

@@ -8,6 +8,7 @@ import { useText } from '@erp/i18n';
 import type { AssignmentRow, PolicyType } from '../../api/policies';
 import type { RuleCondition } from '../../api/sites';
 import { trailsApi, type TrailAssignment, type TrailPreview, type TrailNumber, type TrailTarget, type TrailAssignmentWrite } from '../../api/trails';
+import { ApiProblem } from '../../api/client';
 import { useShell } from '../../shell/context';
 import { RuleEditor } from '../hr/policy-assignments';
 import { useTypes } from '../hr/policies-common';
@@ -107,6 +108,8 @@ function AssignmentDialog({ company, earliest, row, named, onClose }: { company:
   const [conditions, setConditions] = useState<DraftCondition[]>(() => (row?.rule ? draftOf([{ policyId: '', precedence: 1, rule: row.rule } as AssignmentRow])[0]?.conditions ?? [] : []));
   const [from, setFrom] = useState<CalendarDate | null>(parseDate(earliest));
   const [last, setLast] = useState<CalendarDate | null>(row ? parseDate(row.validTo).subtract({ days: 1 }) : null);
+  const [fromTyping, setFromTyping] = useState(false);
+  const [lastTyping, setLastTyping] = useState(false);
   const [reason, setReason] = useState(row?.reason ?? '');
   const [preview, setPreview] = useState<TrailPreview | null>(null);
   const held = row?.employmentIds ?? [];
@@ -129,7 +132,9 @@ function AssignmentDialog({ company, earliest, row, named, onClose }: { company:
   });
   const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPreview(null); };
   const failed = save.error ?? look.error;
-  const incomplete = !from || !last || reason.trim() === '' || (kind === 'employees' ? typed.length + kept.length === 0 || unknown.length > 0 || lookup.pending || lookup.error !== null : kind === 'unit' ? unit === '' : conditions.length === 0);
+  // Whose number is in the way, as far as the viewer may read them (R-2335).
+  const inTheWay = (failed instanceof ApiProblem ? failed.extensions.employees ?? [] : []) as string[];
+  const incomplete = !from || !last || fromTyping || lastTyping || reason.trim() === '' || (kind === 'employees' ? typed.length + kept.length === 0 || unknown.length > 0 || lookup.pending || lookup.error !== null : kind === 'unit' ? unit === '' : conditions.length === 0);
   return (
     <Dialog title={t(row ? 'trail.who.change' : 'trail.who.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>
@@ -138,7 +143,7 @@ function AssignmentDialog({ company, earliest, row, named, onClose }: { company:
         <Button variant="primary" isDisabled={incomplete || preview === null || preview.includesYou || preview.total === 0} isPending={save.isPending} onPress={() => save.mutate()}>{t(preview?.needsSecondPerson ? 'trail.send' : 'trail.save')}</Button>
       </>)}>
       <div className="erp-stack">
-        {failed && <Banner tone="danger" title={refusal(failed)}>{null}</Banner>}
+        {failed && <Banner tone="danger" title={refusal(failed)}>{inTheWay.length > 0 ? <p data-customer-data><bdi>{inTheWay.join(', ')}</bdi></p> : null}</Banner>}
         <SelectField label={t('trail.target')} value={kind} onChange={changed((v: string) => setKind(v as TrailTarget))}
           options={(['employees', 'rule', 'unit'] as const).map((k) => ({ id: k, label: t(`trail.target.${k}`) }))} />
         {kind === 'employees' && <TextField label={t('trail.numbers')} help={t('trail.numbers.help')} value={numbers} onChange={changed(setNumbers)} isRequired={kept.length === 0}
@@ -148,8 +153,8 @@ function AssignmentDialog({ company, earliest, row, named, onClose }: { company:
         {kind === 'unit' && <CheckboxField label={t('trail.who.below')} isSelected={below} onChange={changed(setBelow)} />}
         {kind === 'rule' && <RuleEditor type={{ attributes: ATTRIBUTES } as PolicyType} companyId={company} names={{ records: {}, customFields: [], employeeTypes: types.data?.employeeTypes ?? [] }}
           conditions={conditions} error={conditions.length === 0 ? t('trail.rule.need') : null} onChange={changed(setConditions)} />}
-        <DateField label={t('trail.who.first')} help={t('trail.who.first.help', { day: f.day(earliest) })} isRequired value={from} onChange={changed((v: unknown) => setFrom(toDay(v)))} />
-        <DateField label={t('trail.who.last')} isRequired value={last} onChange={changed((v: unknown) => setLast(toDay(v)))} />
+        <DateField label={t('trail.who.first')} help={t('trail.who.first.help', { day: f.day(earliest) })} isRequired value={from} onChange={changed((v: unknown) => setFrom(toDay(v)))} onUnfinished={setFromTyping} />
+        <DateField label={t('trail.who.last')} isRequired value={last} onChange={changed((v: unknown) => setLast(toDay(v)))} onUnfinished={setLastTyping} />
         <TextAreaField label={t('trail.who.reason')} isRequired value={reason} onChange={setReason} maxLength={500} />
         {preview && (
           <Banner tone={preview.includesYou || preview.total === 0 ? 'warning' : 'info'} title={t('trail.reaches', { count: preview.total })}>

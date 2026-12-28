@@ -29,9 +29,9 @@ internal sealed class OfferHandler(IServiceProvider services, IClock clock) : IW
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.offers where id = {outcome.DocumentId} for update", cancellationToken).ConfigureAwait(false);
         var row = await db.Set<Offer>().FirstOrDefaultAsync(o => o.Id == outcome.DocumentId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.data.not_found");
-        if (row.Status != OfferCodes.Pending)
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == OfferCodes.Pending, row.Status == OfferCodes.Draft && row.WorkflowInstanceId == outcome.InstanceId, NotPending))
         {
-            throw new WorkflowException(NotPending);
+            return;
         }
 
         var now = clock.UtcNow;

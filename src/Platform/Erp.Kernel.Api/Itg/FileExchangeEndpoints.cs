@@ -1,4 +1,5 @@
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Itg;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -9,7 +10,7 @@ namespace Erp.Kernel.Api.Itg;
 
 /// <summary>
 /// The file exchange API (slice S1.74d, FR-KRN-INT-06), under <c>/api/itg/file-exchanges</c>. All of it needs <see cref="FileExchangePermissions.Manage"/> for all companies; the customer comes from the
-/// host. There is no screen: the file exchange manager screen is FR-ADM-INT-05 (Later). Error titles are localization keys.
+/// host. Screen: <c>/admin/file-exchanges</c> (FR-ADM-INT-05). Error titles are localization keys.
 /// </summary>
 public static class FileExchangeEndpoints
 {
@@ -31,7 +32,7 @@ public static class FileExchangeEndpoints
         {
             var file = await s.ArchivedFileAsync(id, runId, ct).ConfigureAwait(false);
             return Results.File(file.Content, "application/octet-stream", file.FileName);
-        })), "record_action");
+        })).WithMetadata(new DeviceGateMetadata(MobileCodes.PayFunction)), "record_action"); // R-2626: the service asks a phone what the file holds
         return app;
     }
 

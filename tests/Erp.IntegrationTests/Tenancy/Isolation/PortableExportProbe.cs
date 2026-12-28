@@ -73,7 +73,7 @@ public sealed class PortableExportProbe(IsolationFixture fx, WebApplication app)
             failures.Add($"{endpoint}: customer A's database changed during the cross-customer calls: {string.Join(", ", changed)}");
         }
 
-        var own = await SendAsync(fx.HostA, tokenA, method, plan.Path, plan.Content(), hints: false, ct);
+        var own = await RightsOfHolders.ServedAsync(endpoint, failures, () => SendAsync(fx.HostA, tokenA, method, plan.Path, plan.Content(), hints: false, ct), r => (r.Status, r.Body));
         if (own.Status != plan.ForOwn)
         {
             failures.Add($"{endpoint}: positive control failed: A on its own host expected {(int)plan.ForOwn}, got {(int)own.Status}. {Short(own.Body)}");
@@ -90,6 +90,7 @@ public sealed class PortableExportProbe(IsolationFixture fx, WebApplication app)
         const HttpStatusCode None = HttpStatusCode.NotFound;
         return key switch
         {
+            "GET /api/itg/portable-exports/waiting" => new Plan(Base + "/waiting", () => null, Ok, Ok),
             "GET /api/itg/portable-exports" => new Plan(Base, () => null, Ok, Ok),
             // A blank reason reaches the handler in either customer and asks for nothing.
             "POST /api/itg/portable-exports" => new Plan(Base, () => Json(new { reason = " " }), HttpStatusCode.BadRequest, HttpStatusCode.BadRequest),

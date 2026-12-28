@@ -21,14 +21,32 @@ internal sealed record InstanceRow(
     DateTimeOffset? CompletedAt,
     string ContextJson,
     string Status,
-    long RowVersion)
+    long RowVersion,
+    string? RouteValuesJson = null)
 {
     /// <summary>The frozen values (<c>context.values</c>).</summary>
     public IReadOnlyDictionary<string, JsonElement> Values()
     {
         using var doc = JsonDocument.Parse(ContextJson);
+        return doc.RootElement.TryGetProperty("values", out var values) ? Members(values) : Members(default);
+    }
+
+    /// <summary>The values only the route's conditions test (<c>route_values</c>, R-2690): for its conditions, never for an answer.</summary>
+    public IReadOnlyDictionary<string, JsonElement> RouteOnlyValues()
+    {
+        if (RouteValuesJson is null)
+        {
+            return Members(default);
+        }
+
+        using var doc = JsonDocument.Parse(RouteValuesJson);
+        return Members(doc.RootElement);
+    }
+
+    private static Dictionary<string, JsonElement> Members(JsonElement values)
+    {
         var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        if (doc.RootElement.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Object)
+        if (values.ValueKind == JsonValueKind.Object)
         {
             foreach (var p in values.EnumerateObject())
             {
@@ -93,12 +111,18 @@ internal sealed class WorkflowWork(NpgsqlConnection connection, NpgsqlTransactio
 
     public Guid NewId() => Guid.CreateVersion7(Now);
 
+    private DateOnly? _customerToday;
+
+    /// <summary>The customer's date, for the last day of an account (<see cref="AccountEnd.OpenSql"/>; S1.94b); read once in this unit.</summary>
+    public async Task<DateOnly> CustomerTodayAsync(CancellationToken ct) =>
+        _customerToday ??= await AccountEnd.TodayAsync(Connection, Transaction, Now, ct).ConfigureAwait(false);
+
     /// <summary>Working calendars of companies read in this unit (time limits, S1.10b).</summary>
     public Dictionary<Guid, CompanyCalendar> Calendars { get; } = [];
 
     // ------------------------------------------------------------------ rows
 
-    private const string InstanceColumns = "id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids, started_at, completed_at, context::text, status, row_version";
+    private const string InstanceColumns = "id, company_id, version_id, document_type, document_id, requester_user_id, subject_user_ids, started_at, completed_at, context::text, status, row_version, route_values::text";
 
     private const string TaskColumns = "id, instance_id, step_key, assignee_user_id, assignee_role_id, acting_for_user_id, due_at, acted_by, acted_at, comment, status, info_requested_at, info_requested_by, claimed_at, created_at, row_version, escalation_level, escalated_at";
 
@@ -123,7 +147,7 @@ internal sealed class WorkflowWork(NpgsqlConnection connection, NpgsqlTransactio
         while (await r.ReadAsync(ct).ConfigureAwait(false))
         {
             list.Add(new InstanceRow(r.GetGuid(0), r.GetGuid(1), r.GetGuid(2), r.GetString(3), r.GetGuid(4), r.GetGuid(5), r.GetFieldValue<Guid[]>(6),
-                r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetString(9), r.GetString(10), r.GetInt64(11)));
+                r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetString(9), r.GetString(10), r.GetInt64(11), r.IsDBNull(12) ? null : r.GetString(12)));
         }
 
         return list;

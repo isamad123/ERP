@@ -20,6 +20,20 @@ public sealed class PayRunStageUnitTests
     // ------------------------------------------------------------------ flags (PAY-11, BR-10)
 
     [Fact]
+    public void S187_FR_HRM_PAY_11_the_acceptance_of_an_unpaid_month_falls_away_when_another_month_is_named()
+    {
+        var (one, two) = (Guid.NewGuid(), Guid.NewGuid());
+        string[] accepted = [PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(one), PayFlags.LockedMonth(two), PayFlags.AcceptedPrefix + PayFlags.LockedMonthUnpaid];
+        Assert.Equal([one, two], PayFlags.LockedMonthsOf(accepted));
+        Assert.Equal(accepted, PayFlags.Merge(accepted[..3], accepted));
+        Assert.Equal([PayFlags.LockedMonthUnpaid], PayFlags.AcceptedOf(PayFlags.Merge([PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(two)], accepted))); // fewer months: nothing unseen
+        var other = PayFlags.Merge([PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(one), PayFlags.LockedMonth(Guid.NewGuid())], accepted);
+        Assert.Equal([PayFlags.LockedMonthUnpaid], PayFlags.Open(other));
+        Assert.Equal(3, other.Length);
+        Assert.Empty(PayFlags.Merge([], accepted));
+    }
+
+    [Fact]
     public void FR_HRM_PAY_11_BR_10_negative_net_missing_bank_duplicate_and_incomplete_block_and_the_other_flags_are_warnings()
     {
         // S1.54b: the deduction limit and the minimum wage block when the company's setting says block.
@@ -27,7 +41,7 @@ public sealed class PayRunStageUnitTests
         Assert.Equal(
             [PayFlags.VarianceAboveThreshold, PayFlags.NoAttendance, PayFlags.MissingTaxId, PayFlags.MissingStatutoryId, PayFlags.ContributionComponentMissing, PayFlags.ContributionNotRegistered, PayFlags.RetroWaiting,
                 PayFlags.DeductionAboveLimit, PayFlags.BelowMinimumWage, PayFlags.MinimumWageUnknown,
-                PayFlags.EarlyOtherCurrency, PayFlags.EarlyMonthOpen], // S1.82a (R-2171, R-2172)
+                PayFlags.EarlyOtherCurrency, PayFlags.EarlyMonthOpen, PayFlags.EarlyAfterMove, PayFlags.LockedMonthUnpaid], // S1.82a (R-2171, R-2172), S1.92 (R-2353), S1.87 (R-2547)
             PayFlags.Warnings); // S1.39b: retro_waiting; S1.54b: the limits' warnings
         Assert.Equal([PayFlags.AbsentDeduction], PayFlags.Approvals); // S1.54b G1
         Assert.Empty(PayFlags.Approvals.Intersect(PayFlags.Blocking.Concat(PayFlags.Warnings)));
@@ -94,6 +108,19 @@ public sealed class PayRunStageUnitTests
         Assert.False(PayVarianceRules.DualRequired(500m, null, 100m, 0m)); // variance setting not set
         Assert.False(PayVarianceRules.DualRequired(500m, null, null, 20m)); // no comparison run: no variance
     }
+
+    [Theory]
+    [InlineData(1, null, 0, "total_net")]
+    [InlineData(0, null, 0, "total_net")]
+    [InlineData(1, 40, 0, "total_net,variance_percent")]
+    [InlineData(1, 1, 1, "total_net,previous_total_net,already_paid,variance_percent")]
+    [InlineData(2, 1, 0, "previous_total_net,variance_percent")]
+    [InlineData(40, 41, 1, "already_paid,variance_percent")]
+    [InlineData(40, null, 1, "already_paid")]
+    [InlineData(2, 2, 2, "")]
+    [InlineData(2, null, 0, "")]
+    public void FR_HRM_PAY_13_FR_HRM_MSEC_09_R2690_a_total_behind_which_fewer_than_two_people_stand_is_left_out(int paid, int? previouslyPaid, int paidEarly, string left) =>
+        Assert.Equal(left, string.Join(',', PayVarianceRules.LeftOut(paid, previouslyPaid, paidEarly)));
 
     // ------------------------------------------------------------------ two people (PAY-13, FR-XM-32)
 

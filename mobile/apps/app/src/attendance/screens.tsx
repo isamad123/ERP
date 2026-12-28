@@ -18,6 +18,8 @@ export interface AttendanceScreenProps {
   controller: AttendanceController;
   /** The company's time zone (`GET /api/kernel/me`). */
   timeZone: () => string;
+  /** The company allows offline time (the policy the phone holds): only then may a text promise that something is sent later (R-2279 c). */
+  sendsLater: () => boolean;
   /** Proof files on a correction and the answer to a returned review (S1.68c, R-1020); without it those blocks are not shown. */
   proof?: ProofController;
 }
@@ -31,15 +33,15 @@ export function textOf(t: Translate, key: string, fallback: MessageKey, values?:
 
 const time = (language: Language, iso: string | null, zone: string) => (iso ? formatTime(language, new Date(iso), zone) : '');
 
-export function AttendanceScreen({ controller, timeZone, proof }: AttendanceScreenProps) {
+export function AttendanceScreen({ controller, timeZone, sendsLater, proof }: AttendanceScreenProps) {
   const { t } = useLook();
   const [view, setView] = useState<View_>({ kind: 'today' });
   let content;
   if (view.kind === 'month') content = <MonthScreen controller={controller} timeZone={timeZone()} start={view.month} onDay={(date) => setView({ kind: 'day', date })} />;
   else if (view.kind === 'day') content = <DayScreen controller={controller} timeZone={timeZone()} date={view.date} onCorrect={(date, exception) => setView({ kind: 'correct', date, exception })} proof={proof} />;
-  else if (view.kind === 'correct') content = <CorrectionForm controller={controller} date={view.date} exception={view.exception} onDone={() => setView({ kind: 'today' })} />;
+  else if (view.kind === 'correct') content = <CorrectionForm controller={controller} date={view.date} exception={view.exception} later={sendsLater()} onDone={() => setView({ kind: 'today' })} />;
   else if (view.kind === 'exceptions') content = <ExceptionsScreen controller={controller} proof={proof} onExplain={(exception) => setView({ kind: 'correct', date: exception.workDate, exception })} />;
-  else content = <TodayScreen controller={controller} timeZone={timeZone()} />;
+  else content = <TodayScreen controller={controller} timeZone={timeZone()} later={sendsLater()} />;
   const tabs: [View_['kind'], MessageKey][] = [['today', 'att.tab.today'], ['month', 'att.tab.month'], ['exceptions', 'att.tab.exceptions'], ['correct', 'att.tab.correct']];
   return (
     <View style={styles.gap}>
@@ -55,7 +57,7 @@ export function AttendanceScreen({ controller, timeZone, proof }: AttendanceScre
 }
 
 // ------------------------------------------------------------------ today: punch buttons, the notice, the punches on this phone
-function TodayScreen({ controller, timeZone }: { controller: AttendanceController; timeZone: string }) {
+function TodayScreen({ controller, timeZone, later }: { controller: AttendanceController; timeZone: string; later: boolean }) {
   const { t, language, themeName } = useLook();
   const [notice, setNotice] = useState<NoticeView | null>(null);
   const [pendingDirection, setPendingDirection] = useState<PunchDirection | null>(null);
@@ -135,7 +137,7 @@ function TodayScreen({ controller, timeZone }: { controller: AttendanceControlle
         {busy ? <Body muted>{t('att.punch.locating')}</Body> : null}
         {message ? <Body>{t(message)}</Body> : null}
       </Card>
-      {last ? <LastPunch view={last.view} location={last.location} timeZone={timeZone} onSettings={() => controller.openLocationSettings()} /> : null}
+      {last ? <LastPunch view={last.view} location={last.location} timeZone={timeZone} later={later} onSettings={() => controller.openLocationSettings()} /> : null}
       <Card title={t('att.punches.title')}>
         {recent.length === 0 ? <Body muted>{t('att.punches.empty')}</Body> : recent.map((p) => (
           <PunchRow key={p.key} view={p} timeZone={timeZone} language={language} onDiscard={p.state === 'rejected' ? async () => { await controller.discard(p.key); await refresh(); } : undefined} />
@@ -160,17 +162,23 @@ const STATE_KEY: Record<PunchView['state'], MessageKey> = {
   captured: 'att.state.captured', uploading: 'att.state.uploading', accepted: 'att.state.accepted', flagged: 'att.state.flagged', in_review: 'att.state.in_review', rejected: 'att.state.rejected',
 };
 
+/** Why a punch was refused. One refused only for coming late is lost: the person must know that, and what to do (S1.81e, review M4). */
+const punchReason = (t: Translate, reason: string | null) => {
+  const code = reasonCode(reason);
+  return textOf(t, `att.reason.${['online_only', 'too_old', 'offline_not_allowed'].includes(code) ? 'late_punch' : code}`, 'att.reason.generic');
+};
+
 /** What the server said about the last punch, in plain words, with the next step (MUX-08). */
-function LastPunch({ view, location, timeZone, onSettings }: { view: PunchView; location: NoFix | null; timeZone: string; onSettings: () => void }) {
+function LastPunch({ view, location, timeZone, later, onSettings }: { view: PunchView; location: NoFix | null; timeZone: string; later: boolean; onSettings: () => void }) {
   const { t, language } = useLook();
   const lines: string[] = [];
   if (view.result) lines.push(textOf(t, `att.result.${view.result}`, 'att.result.other'));
   if (view.distanceM !== null && view.result !== 'inside') lines.push(t('att.result.distance', { metres: formatNumber(language, Math.round(view.distanceM)) }));
   if (view.accuracyM !== null) lines.push(t('att.result.accuracy', { metres: formatNumber(language, Math.max(1, Math.round(view.accuracyM))) }));
-  if (view.state === 'rejected') lines.push(textOf(t, `att.reason.${reasonCode(view.reason)}`, 'att.reason.generic'));
+  if (view.state === 'rejected') lines.push(punchReason(t, view.reason));
   if (view.exceptionKind) lines.push(textOf(t, `att.flag.${view.exceptionKind}`, 'att.flag.other'));
   if (view.review) lines.push(textOf(t, `att.review.${view.review}`, 'att.review.other'));
-  if (view.state === 'captured' || view.state === 'uploading') lines.push(t('att.punch.kept_on_phone'));
+  if (view.state === 'captured' || view.state === 'uploading') lines.push(t(later ? 'att.punch.kept_on_phone' : 'att.punch.connect_now'));
   if (view.clockFlagged) lines.push(t('att.clock.flagged', { minutes: formatNumber(language, Math.round(Math.abs(view.skewSeconds ?? 0) / 60)) }));
   if (view.duplicate) lines.push(t('att.punch.duplicate'));
   return (
@@ -196,7 +204,7 @@ function PunchRow({ view, timeZone, language, onDiscard }: { view: PunchView; ti
         <Body muted>{both}</Body>
         <Chip label={t(STATE_KEY[view.state])} tone={view.tone} />
       </Row>
-      {view.state === 'rejected' ? <Body muted>{textOf(t, `att.reason.${reasonCode(view.reason)}`, 'att.reason.generic')}</Body> : null}
+      {view.state === 'rejected' ? <Body muted>{punchReason(t, view.reason)}</Body> : null}
       {onDiscard ? <Button label={t('att.punches.discard')} secondary onPress={() => void onDiscard()} /> : null}
     </View>
   );
@@ -394,7 +402,7 @@ function ReturnedReviews({ controller, proof }: { controller: AttendanceControll
 }
 
 // ------------------------------------------------------------------ the correction form (Build item 3; ATT-56, ATT-63)
-function CorrectionForm({ controller, date, exception, onDone }: { controller: AttendanceController; date: string | null; exception: ExceptionRow | null; onDone: () => void }) {
+function CorrectionForm({ controller, date, exception, later, onDone }: { controller: AttendanceController; date: string | null; exception: ExceptionRow | null; later: boolean; onDone: () => void }) {
   const { t, themeName } = useLook();
   const border = colours(themeName).colorBorder;
   const ink = colours(themeName).colorText;
@@ -414,7 +422,7 @@ function CorrectionForm({ controller, date, exception, onDone }: { controller: A
     else if (answer.kind === 'unavailable') setResult(t('att.unavailable'));
     else {
       const item = answer.item;
-      setResult(item.state === 'rejected' ? textOf(t, `att.reason.${reasonCode(item.reason)}`, 'att.reason.generic') : t(item.state === 'accepted' ? 'att.correct.sent' : 'att.correct.queued'));
+      setResult(item.state === 'rejected' ? textOf(t, `att.reason.${reasonCode(item.reason)}`, 'att.reason.generic') : t(item.state === 'accepted' ? 'att.correct.sent' : later ? 'att.correct.queued' : 'att.correct.connect_now'));
     }
   };
   return (
@@ -425,7 +433,7 @@ function CorrectionForm({ controller, date, exception, onDone }: { controller: A
       <TextInput accessibilityLabel={t('att.correct.out')} placeholder={t('att.correct.time_hint')} value={outTime} onChangeText={setOutTime} style={[styles.input, { borderColor: border, color: ink }]} />
       <Button label={nextDay ? t('att.correct.next_day_on') : t('att.correct.next_day_off')} secondary onPress={() => setNextDay(!nextDay)} />
       <TextInput accessibilityLabel={t('att.correct.reason')} value={reason} onChangeText={setReason} multiline maxLength={500} style={[styles.input, { borderColor: border, color: ink }]} />
-      <Body muted>{t('att.correct.note')}</Body>
+      <Body muted>{later ? `${t('att.correct.note')} ${t('att.correct.later')}` : t('att.correct.note')}</Body>
       <Button label={t('att.correct.send')} busy={sending} onPress={() => void submit()} />
       {result ? <Body>{result}</Body> : null}
       <Button label={t('att.correct.back')} secondary onPress={onDone} />

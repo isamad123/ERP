@@ -55,6 +55,12 @@ public static class PayFlags
     /// <summary>S1.82a (R-2172): an early payment of an earlier month is left out because that month is not final yet; its own run takes it off first.</summary>
     public const string EarlyMonthOpen = "early_month_open";
 
+    /// <summary>S1.92 (R-2353): the person has moved to another company and this run leaves a part of an early payment open; no later run takes it off, so HR collects it by hand.</summary>
+    public const string EarlyAfterMove = "early_after_move";
+
+    /// <summary>S1.87 (R-2547): payroll locked an earlier month without this employee, although their employment, pay group and salary covered it; nothing pays it by itself (R-2421).</summary>
+    public const string LockedMonthUnpaid = "locked_month_unpaid";
+
     /// <summary>S1.75b (R-2064): the period's approved rate is another than the one the employee was calculated with; blocking: recalculate with a fresh snapshot.</summary>
     public const string ExchangeRateChanged = "exchange_rate_changed";
 
@@ -67,6 +73,12 @@ public static class PayFlags
     /// <summary>The prefix of an accepted warning: <c>accepted:variance_above_threshold</c>.</summary>
     public const string AcceptedPrefix = "accepted:";
 
+    /// <summary>
+    /// The prefix that keeps a month behind <see cref="LockedMonthUnpaid"/> beside the flag (<c>locked_month:&lt;id of the month's locked run&gt;</c>; review S1.87 M1): an acceptance is given for exactly the
+    /// months the validation named, so another month of the same person is asked again.
+    /// </summary>
+    private const string LockedMonthPrefix = "locked_month:";
+
     /// <summary>Blocking flags, in display order: never accepted (BR-10 for a negative net).</summary>
     public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate, DeductionAboveLimitBlocking, BelowMinimumWageBlocking, ExchangeRateChanged];
 
@@ -75,7 +87,7 @@ public static class PayFlags
 
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
     public static IReadOnlyList<string> Warnings { get; } =
-        [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen];
+        [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen, EarlyAfterMove, LockedMonthUnpaid];
 
     /// <summary>Every validation flag, blocking first, then approvals, then warnings.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Approvals, .. Warnings];
@@ -117,16 +129,29 @@ public static class PayFlags
         return [.. Warnings.Where(f => list.Contains(f, StringComparer.Ordinal) && list.Contains(AcceptedPrefix + f, StringComparer.Ordinal))];
     }
 
+    /// <summary>What the validation stores beside <see cref="LockedMonthUnpaid"/> for one month: the month's locked run.</summary>
+    public static string LockedMonth(Guid monthRunId) => LockedMonthPrefix + monthRunId.ToString("N");
+
+    /// <summary>The months (their locked runs) the last validation named for the employee.</summary>
+    public static IReadOnlyList<Guid> LockedMonthsOf(IEnumerable<string> stored) =>
+        [.. (stored ?? []).Where(f => f.StartsWith(LockedMonthPrefix, StringComparison.Ordinal)).Select(f => Guid.ParseExact(f[LockedMonthPrefix.Length..], "N"))];
+
+    /// <summary>The stored flags and acceptances without the months behind them, for a report.</summary>
+    public static IReadOnlyList<string> WithoutMonths(IEnumerable<string> stored) => [.. (stored ?? []).Where(f => !f.StartsWith(LockedMonthPrefix, StringComparison.Ordinal))];
+
     /// <summary>
-    /// The stored value after a validation found <paramref name="computed"/>: the flags found, in display order, and the acceptance of each warning that is still
-    /// raised (an acceptance of a flag that is no longer raised falls away, so a warning raised again later must be accepted again).
+    /// The stored value after a validation found <paramref name="computed"/>: the flags found, in display order, the months behind <see cref="LockedMonthUnpaid"/>, and the acceptance of each warning that is still
+    /// raised (an acceptance of a flag that is no longer raised falls away, so a warning raised again later must be accepted again; so does one that did not cover every month named now, review S1.87 M1).
     /// </summary>
     public static string[] Merge(IEnumerable<string> computed, IEnumerable<string> stored)
     {
-        var found = Raised(computed);
+        var now = (computed ?? []).ToList();
+        var found = Raised(now);
         var before = (stored ?? []).ToList();
-        var kept = found.Where(f => (IsWarning(f) || IsApproval(f)) && before.Contains(AcceptedPrefix + f, StringComparer.Ordinal)).Select(f => AcceptedPrefix + f);
-        return [.. found, .. kept];
+        var months = now.Where(f => f.StartsWith(LockedMonthPrefix, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToList();
+        var kept = found.Where(f => (IsWarning(f) || IsApproval(f)) && before.Contains(AcceptedPrefix + f, StringComparer.Ordinal)
+            && (f != LockedMonthUnpaid || months.TrueForAll(m => before.Contains(m, StringComparer.Ordinal)))).Select(f => AcceptedPrefix + f);
+        return [.. found, .. months, .. kept];
     }
 }
 
@@ -175,6 +200,39 @@ public static class PayVarianceRules
         }
 
         return previous == 0m || Math.Abs(difference) * 100m > threshold * Math.Abs(previous);
+    }
+
+    /// <summary>
+    /// The totals the approval request of a run leaves out, because fewer than two people stand behind them and a total of one person is that person's pay (R-2690, WSP-33). The approver reads them on
+    /// the run's page; the route still tests them. With a total goes the change in percent, which would give it away.
+    /// </summary>
+    /// <param name="paid">People with an amount in the run.</param>
+    /// <param name="previouslyPaid">People with an amount in the comparison run, or null without one.</param>
+    /// <param name="paidEarly">People whose pay the run lowers by an early payment.</param>
+    public static IReadOnlyList<string> LeftOut(int paid, int? previouslyPaid, int paidEarly)
+    {
+        var left = new List<string>();
+        if (paid < 2)
+        {
+            left.Add("total_net");
+        }
+
+        if (previouslyPaid < 2)
+        {
+            left.Add("previous_total_net");
+        }
+
+        if (paidEarly > 0 && (paid < 2 || paidEarly < 2))
+        {
+            left.Add("already_paid");
+        }
+
+        if (left.Count > 0 && previouslyPaid is not null)
+        {
+            left.Add("variance_percent");
+        }
+
+        return left;
     }
 
     /// <summary>

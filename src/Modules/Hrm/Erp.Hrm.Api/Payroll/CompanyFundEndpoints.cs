@@ -23,45 +23,45 @@ public static class CompanyFundEndpoints
         ArgumentNullException.ThrowIfNull(app);
         const string Funds = "hrm.company_contributions";
         Tag(app.MapGet("/api/hrm/company-funds", async (Guid? companyId, string? status, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(companyId, status, ct).ConfigureAwait(false))), "catalog", Funds, CompanyFundPermissions.Read);
+            PersonEndpoints.Answer(await s.ListAsync(companyId, status, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Funds, CompanyFundPermissions.Read);
         Tag(app.MapGet("/api/hrm/company-funds/payable", async (Guid? companyId, DateOnly? endFrom, DateOnly? endTo, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.PayableAsync(companyId, endFrom, endTo, ct).ConfigureAwait(false))), "catalog", Funds, CompanyFundPermissions.Read);
+            PersonEndpoints.Answer(await s.PayableAsync(companyId, endFrom, endTo, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Funds, CompanyFundPermissions.Read);
         Tag(app.MapGet("/api/hrm/company-funds/{id:guid}", async (Guid id, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Funds, CompanyFundPermissions.Read);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Funds, CompanyFundPermissions.Read);
         Tag(app.MapGet("/api/hrm/company-funds/{id:guid}/workers", async (Guid id, bool? eligibleOnly, int? page, int? pageSize, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.WorkersAsync(id, eligibleOnly ?? false, page ?? 1, pageSize ?? 50, ct).ConfigureAwait(false))), "record_action", Funds, CompanyFundPermissions.WorkersRead);
+            PersonEndpoints.Answer(await s.WorkersAsync(id, eligibleOnly ?? false, page ?? 1, pageSize ?? 50, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Funds, CompanyFundPermissions.WorkersRead);
         Tag(app.MapPost("/api/hrm/company-funds", async (CompanyFundInput body, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", Funds, CompanyFundPermissions.Manage);
+            PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", Funds, CompanyFundPermissions.Manage);
         Tag(app.MapPut("/api/hrm/company-funds/{id:guid}", async (Guid id, CompanyFundInput body, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ChangeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Funds, CompanyFundPermissions.Manage);
+            PersonEndpoints.Answer(await s.ChangeAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Funds, CompanyFundPermissions.Manage);
         Tag(app.MapPost("/api/hrm/company-funds/{id:guid}/approve", async (Guid id, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ApproveAsync(id, ct).ConfigureAwait(false))), "record_action", Funds, CompanyFundPermissions.Approve);
+            PersonEndpoints.Answer(await s.ApproveAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Funds, CompanyFundPermissions.Approve);
         Tag(app.MapPost("/api/hrm/company-funds/{id:guid}/recalculate", async (Guid id, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RecalculateAsync(id, ct).ConfigureAwait(false))), "record_action", Funds, CompanyFundPermissions.Approve);
+            PersonEndpoints.Answer(await s.RecalculateAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Funds, CompanyFundPermissions.Approve);
         Tag(app.MapPost("/api/hrm/company-funds/{id:guid}/return", async (Guid id, CompanyFundReason body, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ReturnAsync(id, body, ct).ConfigureAwait(false))), "record_action", Funds, CompanyFundPermissions.Manage);
+            PersonEndpoints.Answer(await s.ReturnAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Funds, CompanyFundPermissions.Manage);
         Tag(app.MapPost("/api/hrm/company-funds/{id:guid}/lock", async (Guid id, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.LockAsync(id, ct).ConfigureAwait(false))), "record_action", Funds, CompanyFundPermissions.Approve);
+            PersonEndpoints.Answer(await s.LockAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Funds, CompanyFundPermissions.Approve);
         Tag(app.MapPost("/api/hrm/company-funds/{id:guid}/reverse", async (Guid id, CompanyFundReason body, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ReverseAsync(id, body, ct).ConfigureAwait(false))), "record_action", Funds, CompanyFundPermissions.Approve);
+            PersonEndpoints.Answer(await s.ReverseAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Funds, CompanyFundPermissions.Approve);
         Tag(app.MapPost("/api/hrm/company-funds/{id:guid}/cancel", async (Guid id, CompanyFundReason body, ICompanyFundService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CancelAsync(id, body, ct).ConfigureAwait(false))), "record_action", Funds, CompanyFundPermissions.Manage);
+            PersonEndpoints.Answer(await s.CancelAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Funds, CompanyFundPermissions.Manage);
 
         const string Elections = "hrm.tax_elections";
         Tag(app.MapGet("/api/hrm/tax-election-queue", async (Guid? companyId, int? taxYear, string? status, ITaxElectionService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(companyId, taxYear, status, ct).ConfigureAwait(false))), "catalog", Elections, TaxElectionPermissions.Read);
+            PersonEndpoints.Answer(await s.ListAsync(companyId, taxYear, status, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Elections, TaxElectionPermissions.Read);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/tax-elections", async (Guid id, ITaxElectionService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ForEmploymentAsync(id, ct).ConfigureAwait(false))), "record_action", Elections, TaxElectionPermissions.Read);
+            PersonEndpoints.Answer(await s.ForEmploymentAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Elections, TaxElectionPermissions.Read);
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/tax-elections", async (Guid id, TaxElectionInput body, ITaxElectionService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RecordAsync(id, body, ct).ConfigureAwait(false))), "record_action", Elections, TaxElectionPermissions.Record);
+            PersonEndpoints.Answer(await s.RecordAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Elections, TaxElectionPermissions.Record);
         Tag(app.MapPost("/api/hrm/tax-elections/{id:guid}/decide", async (Guid id, TaxElectionDecision body, ITaxElectionService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.DecideAsync(id, body, ct).ConfigureAwait(false))), "record_action", Elections, TaxPermissions.Verify);
+            PersonEndpoints.Answer(await s.DecideAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Elections, TaxPermissions.Verify);
         Tag(app.MapPost("/api/hrm/tax-elections/{id:guid}/withdraw", async (Guid id, ITaxElectionService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.WithdrawAsync(id, ct).ConfigureAwait(false))), "record_action", Elections, TaxElectionPermissions.Record);
+            PersonEndpoints.Answer(await s.WithdrawAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Elections, TaxElectionPermissions.Record);
 
         const string Classes = "hrm.taxpayer_class_records";
         Tag(app.MapGet("/api/hrm/pay/tax/classes", async (Guid? companyId, int? taxYear, Guid? employmentId, ITaxElectionService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ClassesAsync(companyId, taxYear, employmentId, ct).ConfigureAwait(false))), "catalog", Classes, TaxElectionPermissions.ClassRead);
+            PersonEndpoints.Answer(await s.ClassesAsync(companyId, taxYear, employmentId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Classes, TaxElectionPermissions.ClassRead);
         Tag(app.MapPost("/api/hrm/pay/tax/classes/evaluate", async (TaxClassEvaluateInput body, ITaxElectionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.EvaluateClassesAsync(body, ct).ConfigureAwait(false))), "create", Classes, TaxElectionPermissions.ClassEvaluate);
         return app;

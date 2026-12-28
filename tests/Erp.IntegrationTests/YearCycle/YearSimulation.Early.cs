@@ -2,7 +2,7 @@ using System.Net;
 
 namespace Erp.IntegrationTests.YearCycle;
 
-/// <summary>The actions of an early salary (CR-201, pull request #392; R-2377): not carried out until the story is in the script.</summary>
+/// <summary>The actions of an early salary (CR-201, S1.82a; R-2377).</summary>
 internal sealed partial class YearSimulation
 {
     private async Task EarlyAsync(Story s, EarlyPay early)

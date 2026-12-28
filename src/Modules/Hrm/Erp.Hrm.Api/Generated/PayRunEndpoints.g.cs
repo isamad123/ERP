@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Generated;
 
-/// <summary>API view of hrm.pay_runs. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of hrm.pay_runs. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: stage_log (CR-213).</summary>
 public sealed class PayRunResponse
 {
     public global::System.Guid Id { get; init; }
@@ -26,7 +26,6 @@ public sealed class PayRunResponse
     public decimal? TotalNet { get; init; }
     public decimal? TotalEmployer { get; init; }
     public int? EmployeeCount { get; init; }
-    public global::System.Text.Json.JsonElement StageLog { get; init; }
     public string? ReopenedReason { get; init; }
     public global::System.Guid? WorkflowInstanceId { get; init; }
     public string Status { get; init; } = null!;
@@ -68,8 +67,8 @@ internal static class PayRunEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/hrm/pay-runs").WithTags(Resource);
-        group.MapGet("/", ListAsync).WithName("hrm.pay_runs.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.pay_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
-        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.pay_runs.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.pay_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm"));
+        group.MapGet("/", ListAsync).WithName("hrm.pay_runs.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.pay_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
+        group.MapGet("/{id:guid}", GetAsync).WithName("hrm.pay_runs.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "hrm.pay_runs.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("hrm.payroll", "hrm")).RequireDeviceGate(global::Erp.Hrm.Api.DeviceGate.PayslipView);
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] PayRunListQuery query, global::Erp.Hrm.Application.Generated.IPayRunRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -103,7 +102,6 @@ internal static class PayRunEndpoints
         TotalNet = row.TotalNet,
         TotalEmployer = row.TotalEmployer,
         EmployeeCount = row.EmployeeCount,
-        StageLog = row.StageLog.RootElement.Clone(),
         ReopenedReason = row.ReopenedReason,
         WorkflowInstanceId = row.WorkflowInstanceId,
         Status = row.Status,
@@ -120,6 +118,12 @@ internal static class PayRunEndpoints
         public string Code => "hrm.pay_runs";
 
         public string ReadPermission => "hrm.pay_runs.read";
+
+        public bool IsTable => true;
+
+        public bool HoldsPay => true;
+
+        public bool LimitsToCompany => true;
 
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {

@@ -6,14 +6,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { interviewCalendar, flowApi, STAGE_ACTIONS, type BoardCard, type BoardColumn, type Interview, type Names, type Pipeline, type RejectReason, type StageIn, type Template } from '../../api/recruitment-flow';
+import { flowApi, STAGE_ACTIONS, type BoardCard, type BoardColumn, type Interview, type Names, type Pipeline, type RejectReason, type StageIn, type Template } from '../../api/recruitment-flow';
 import { recruitmentApi } from '../../api/recruitment';
 import { useShell } from '../../shell/context';
 import { EmployeePicker } from '../hr/employee-pickers';
 import { zonedToIso } from '../zoned-time';
+import { CalendarButton } from './recruitment-flow-calendar';
 import './recruitment-flow-messages';
 
 const KEY = ['hrm', 'recruitment', 'flow'];
+
+import { decimalText, wholeNumber } from '../payroll/salary-model';
+import { Availability } from './recruitment-changes';
 
 function useRefusal() {
   const { t, server } = useText();
@@ -266,23 +270,6 @@ function InterviewsPanel({ applicationId, companyId, active }: { applicationId: 
   );
 }
 
-function CalendarButton({ id }: { id: string }) {
-  const { t } = useText();
-  const [error, setError] = useState(false);
-  const save = async () => {
-    try {
-      const blob = await interviewCalendar(id);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'interview.ics';
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch { setError(true); }
-  };
-  return <><Button variant="quiet" onPress={() => { void save(); }}>{t('flow.iv.calendar')}</Button>{error && <Banner tone="danger">{t('flow.err.other')}</Banner>}</>;
-}
-
 function WhenFields({ date, time, endTime, setDate, setTime, setEndTime }: { date: string; time: string; endTime: string; setDate: (v: string) => void; setTime: (v: string) => void; setEndTime: (v: string) => void }) {
   const { t } = useText();
   return (
@@ -325,6 +312,7 @@ function ScheduleDialog({ applicationId, companyId, onClose }: { applicationId: 
         <SelectField label={t('flow.iv.template')} options={(templates.data?.items ?? []).map((x): Option => ({ id: x.id, label: nameOf(x.name, locale) || x.code }))} value={template} onChange={setTemplate} placeholder={t('flow.iv.noTemplate')} />
         <EmployeePicker label={t('flow.iv.addPanel')} mode="employment" value={picking} onChange={(o) => { if (o && !panel.some((p) => p.id === o.id)) setPanel([...panel, o]); setPicking(null); }} />
         <ul>{panel.map((p) => <li key={p.id}>{p.label}<Button variant="quiet" onPress={() => setPanel(panel.filter((x) => x.id !== p.id))}>{t('flow.remove')}</Button></li>)}</ul>
+        <Availability applicationId={applicationId} panel={panel} from={startsAt} to={endsAt} />
         {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}
       </div>
     </Dialog>
@@ -425,7 +413,7 @@ function AssessmentsPanel({ applicationId, onChanged }: { applicationId: string;
           <TextField label={t('flow.as.kind')} isRequired value={kind} onChange={setKind} maxLength={40} />
           <TextField label={t('flow.as.provider')} value={provider} onChange={setProvider} maxLength={100} />
           <TextField label={t('flow.as.score')} inputMode="numeric" value={score} onChange={setScore} />
-          <TextField label={t('flow.as.max')} inputMode="numeric" value={max} onChange={setMax} />
+          <TextField label={t('flow.as.max')} inputMode="numeric" value={max} onChange={setMax} error={wholeNumber(max) === null ? t('flow.err.scale') : null} />
           <TextAreaField label={t('flow.as.summary')} value={summary} onChange={setSummary} maxLength={2000} />
           <div><Button variant="primary" isPending={add.isPending} isDisabled={!kind.trim()} onPress={() => add.mutate()}>{t('flow.as.add')}</Button></div>
           {add.isError && <Banner tone="danger">{refusal(add.error)}</Banner>}
@@ -622,6 +610,13 @@ function Pipelines({ companyId }: { companyId: string }) {
   const { locale } = useLocaleSettings();
   const list = useQuery({ queryKey: [...KEY, 'pipelines', companyId], queryFn: ({ signal }) => flowApi.pipelines(companyId, signal) });
   const [editing, setEditing] = useState<Pipeline | 'new' | null>(null);
+  const [archiving, setArchiving] = useState<Pipeline | null>(null);
+  const client = useQueryClient();
+  const refusal = useRefusal();
+  const archive = useMutation({
+    mutationFn: (p: Pipeline) => flowApi.archivePipeline(p.id, p.rowVersion),
+    onSuccess: async () => { setArchiving(null); await client.invalidateQueries({ queryKey: [...KEY, 'pipelines', companyId] }); },
+  });
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
   const may = writable && can('hrm.pipelines.manage', companyId);
@@ -634,10 +629,18 @@ function Pipelines({ companyId }: { companyId: string }) {
             <li key={p.id} className="erp-board-card">
               <strong>{nameOf(p.name, locale)}</strong> ({p.code}){p.isDefault ? ` · ${t('flow.pl.default')}` : ''}{p.autoRejectEnabled ? ` · ${t('flow.pl.autoOn')}` : ''}{p.blindScoring ? ` · ${t('flow.pl.blind')}` : ''}
               <div>{p.stages.filter((s) => s.active).map((s) => nameOf(s.name, locale)).join(' → ')}</div>
-              {may && <Button variant="quiet" onPress={() => setEditing(p)}>{t('flow.edit')}</Button>}
+              {may && <><Button variant="quiet" aria-label={t('flow.pl.editNamed', { name: nameOf(p.name, locale) })} onPress={() => setEditing(p)}>{t('flow.edit')}</Button>
+                <Button variant="quiet" aria-label={t('flow.pl.archiveNamed', { name: nameOf(p.name, locale) })} onPress={() => { archive.reset(); setArchiving(p); }}>{t('flow.pl.archive')}</Button></>}
             </li>
           ))}
         </ul>
+      )}
+      {archiving && (
+        <Dialog title={t('flow.pl.archiveNamed', { name: nameOf(archiving.name, locale) })} isOpen onOpenChange={(o) => { if (!o) setArchiving(null); }}
+          actions={() => <Button variant="danger" isPending={archive.isPending} onPress={() => archive.mutate(archiving)}>{t('flow.pl.archive')}</Button>}>
+          <p>{t('flow.pl.archiveHelp')}</p>
+          {archive.isError && <Banner tone="danger">{refusal(archive.error)}</Banner>}
+        </Dialog>
       )}
       {editing && <PipelineDialog companyId={companyId} pipeline={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </div>
@@ -723,50 +726,62 @@ function Templates({ companyId }: { companyId: string }) {
   const { locale } = useLocaleSettings();
   const list = useQuery({ queryKey: [...KEY, 'templates', companyId], queryFn: ({ signal }) => flowApi.templates(companyId, signal) });
   const [creating, setCreating] = useState(false);
+  const [changing, setChanging] = useState<Template | null>(null);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
+  const mayChange = writable && can('hrm.scorecard_templates.manage', companyId);
   return (
     <div className="erp-stack">
-      {writable && can('hrm.scorecard_templates.manage', companyId) && <div><Button variant="primary" onPress={() => setCreating(true)}>{t('flow.tp.new')}</Button></div>}
+      {mayChange && <div><Button variant="primary" onPress={() => setCreating(true)}>{t('flow.tp.new')}</Button></div>}
       {list.data.items.length === 0 ? <EmptyState title={t('flow.tp.empty')} /> : (
         <ul className="erp-board-cards">
           {list.data.items.map((x: Template) => (
-            <li key={x.id} className="erp-board-card"><strong>{nameOf(x.name, locale)}</strong> ({x.code}) · {x.scaleMin}–{x.scaleMax}<div>{x.competencies.map((c) => `${nameOf(c.label, locale)} ×${c.weight}`).join(' · ')}</div></li>
+            <li key={x.id} className="erp-board-card"><strong>{nameOf(x.name, locale)}</strong> ({x.code}) · {x.scaleMin}–{x.scaleMax}<div>{x.competencies.map((c) => `${nameOf(c.label, locale)} ×${c.weight}`).join(' · ')}</div>
+              {mayChange && <Button variant="quiet" aria-label={t('flow.tp.changeNamed', { name: nameOf(x.name, locale) })} onPress={() => setChanging(x)}>{t('flow.edit')}</Button>}</li>
           ))}
         </ul>
       )}
       {creating && <TemplateDialog companyId={companyId} onClose={() => setCreating(false)} />}
+      {changing && <TemplateDialog companyId={companyId} template={changing} onClose={() => setChanging(null)} />}
     </div>
   );
 }
 
-function TemplateDialog({ companyId, onClose }: { companyId: string; onClose: () => void }) {
+/** A weight is a positive plain number; "1,5" has two readings and is not one. */
+const isWeight = (typed: string) => Number(decimalText(typed) ?? 0) > 0;
+
+function TemplateDialog({ companyId, template, onClose }: { companyId: string; template?: Template; onClose: () => void }) {
   const { t } = useText();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [min, setMin] = useState('1');
-  const [max, setMax] = useState('5');
-  const [rows, setRows] = useState<{ code: string; label: string; weight: string }[]>([{ code: '', label: '', weight: '1' }]);
+  const [code, setCode] = useState(template?.code ?? '');
+  const [name, setName] = useState(template?.name.en ?? '');
+  const [min, setMin] = useState(String(template?.scaleMin ?? 1));
+  const [max, setMax] = useState(String(template?.scaleMax ?? 5));
+  const [rows, setRows] = useState<{ code: string; label: string; weight: string }[]>(template ? template.competencies.map((c) => ({ code: c.code, label: c.label.en ?? '', weight: String(c.weight) })) : [{ code: '', label: '', weight: '1' }]);
   const save = useMutation({
-    mutationFn: () => flowApi.createTemplate({ companyId, code, name: { en: name }, scaleMin: Number(min), scaleMax: Number(max), competencies: rows.map((r) => ({ code: r.code, weight: Number(r.weight), label: { en: r.label } })) }),
+    mutationFn: () => {
+      // What the dialog does not show (another language of a name or a label) is sent back as it was.
+      const competencies = rows.map((r) => ({ code: r.code, weight: Number(decimalText(r.weight)), label: { ...template?.competencies.find((c) => c.code === r.code)?.label, en: r.label } }));
+      const scale = { scaleMin: wholeNumber(min, 0) ?? 0, scaleMax: wholeNumber(max) ?? 0 };
+      return template ? flowApi.updateTemplate(template.id, { name: { ...template.name, en: name }, ...scale, competencies, rowVersion: template.rowVersion }) : flowApi.createTemplate({ companyId, code, name: { en: name }, ...scale, competencies });
+    },
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: [...KEY, 'templates', companyId] }); onClose(); },
   });
   const patch = (i: number, p: Partial<(typeof rows)[number]>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...p } : r)));
   return (
-    <Dialog title={t('flow.tp.new')} isOpen onOpenChange={(o) => { if (!o) onClose(); }} drawer actions={() => <Button variant="primary" isPending={save.isPending} isDisabled={!code.trim() || !name.trim() || rows.some((r) => !r.code.trim() || !r.label.trim())} onPress={() => save.mutate()}>{t('flow.save')}</Button>}>
+    <Dialog title={template ? t('flow.tp.change') : t('flow.tp.new')} isOpen onOpenChange={(o) => { if (!o) onClose(); }} drawer actions={() => <Button variant="primary" isPending={save.isPending} isDisabled={!code.trim() || !name.trim() || wholeNumber(min, 0) === null || wholeNumber(max) === null || rows.some((r) => !r.code.trim() || !r.label.trim() || !isWeight(r.weight))} onPress={() => save.mutate()}>{t('flow.save')}</Button>}>
       <div className="erp-stack">
-        <TextField label={t('flow.pl.code')} isRequired value={code} onChange={setCode} maxLength={40} />
+        {!template && <TextField label={t('flow.pl.code')} isRequired value={code} onChange={setCode} maxLength={40} />}
         <TextField label={t('flow.pl.name')} isRequired value={name} onChange={setName} maxLength={100} />
-        <TextField label={t('flow.tp.min')} inputMode="numeric" value={min} onChange={setMin} />
+        <TextField label={t('flow.tp.min')} inputMode="numeric" value={min} onChange={setMin} error={wholeNumber(min, 0) === null ? t('flow.err.scale') : null} />
         <TextField label={t('flow.tp.max')} inputMode="numeric" value={max} onChange={setMax} />
         {rows.map((r, i) => (
           <fieldset key={i} className="erp-board-card">
             <legend>{t('flow.tp.competency', { n: i + 1 })}</legend>
             <TextField label={t('flow.pl.code')} isRequired value={r.code} onChange={(v) => patch(i, { code: v })} maxLength={40} />
             <TextField label={t('flow.tp.label')} isRequired value={r.label} onChange={(v) => patch(i, { label: v })} maxLength={100} />
-            <TextField label={t('flow.tp.weight')} inputMode="numeric" value={r.weight} onChange={(v) => patch(i, { weight: v })} />
+            <TextField label={t('flow.tp.weight')} inputMode="numeric" value={r.weight} onChange={(v) => patch(i, { weight: v })} error={isWeight(r.weight) ? null : t('flow.err.weight')} />
             {rows.length > 1 && <Button variant="quiet" onPress={() => setRows(rows.filter((_, n) => n !== i))}>{t('flow.remove')}</Button>}
           </fieldset>
         ))}

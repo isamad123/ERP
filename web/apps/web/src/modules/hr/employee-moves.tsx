@@ -5,13 +5,13 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, RadioGroupField, SelectField, TextAreaField, useToast } from '@erp/ui';
-import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type CarryOver, type EmploymentAsOf, type RehireBody, type TransferBody, type TransferCheck } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import { AssignmentFields, emptyAssignment, fieldError, ImpactPanel, ProblemBanner, toAssignment, type AssignmentDraft } from './employee-change-parts';
-import { CatalogueSelect, IsoDateField } from './employee-pickers';
-import { EMPLOYEES_PATH, useRefusal } from './employees-common';
+import { CatalogueSelect, IsoDateField, usePayGroups } from './employee-pickers';
+import { EMPLOYEES_PATH, useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
 
 const CARRY = {
@@ -25,7 +25,7 @@ type Step = (typeof STEPS)[number];
 export function TransferWizard({ employment, onClose }: { employment: EmploymentAsOf; onClose: () => void }) {
   const { t, server } = useText();
   const { me } = useShell();
-  const { locale, timeZone, numbers } = useLocaleSettings();
+  const { locale } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const toast = useToast();
   const navigate = useNavigate();
@@ -66,9 +66,10 @@ export function TransferWizard({ employment, onClose }: { employment: Employment
     if (step === 'job' && need({ unit: draft.orgUnitId === '', branch: draft.branchId === '', title: draft.title.trim() === '' })) check.mutate({ withCarry: false, next: 'carry' });
     if (step === 'carry') check.mutate({ withCarry: true, next: 'summary' });
   };
-  const day = (d: string) => formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers);
+  const day = useDay();
   const err = (name: string) => (missing[name] ? t('emp.error.required') : fieldError(problem, name, server));
   const open = (checked?.impact.openItems?.length ?? 0) > 0;
+  const groups = usePayGroups(toCompanyId);
   const index = STEPS.indexOf(step);
   return (
     <Dialog title={t('chg.transfer.title')} drawer isOpen onOpenChange={(o) => { if (!o) onClose(); }}
@@ -88,7 +89,7 @@ export function TransferWizard({ employment, onClose }: { employment: Employment
         <ProblemBanner problem={problem} />
         {step === 'where' && (
           <div className="erp-emp-grid">
-            <SelectField label={t('chg.transfer.company')} isRequired options={companies} value={toCompanyId} onChange={setToCompanyId} error={err('company') ?? fieldError(problem, 'toCompanyId', server)} help={companies.length === 0 ? t('chg.transfer.noCompany') : undefined} />
+            <SelectField label={t('chg.transfer.company')} isRequired options={companies} value={toCompanyId} onChange={(v) => { if (v !== toCompanyId) setDraft(emptyAssignment()); setToCompanyId(v); }} error={err('company') ?? fieldError(problem, 'toCompanyId', server)} help={companies.length === 0 ? t('chg.transfer.noCompany') : undefined} />
             <IsoDateField label={t('chg.transfer.date')} isRequired value={date} onChange={setDate} error={err('date') ?? fieldError(problem, 'effectiveDate', server)} />
             <CatalogueSelect label={t('emp.field.employeeType')} items={catalogue.data?.employeeTypes ?? []} value={employeeType} onChange={setEmployeeType} error={fieldError(problem, 'employeeType', server)} />
           </div>
@@ -124,6 +125,7 @@ export function TransferWizard({ employment, onClose }: { employment: Employment
                   <div><dt>{t('chg.transfer.date')}</dt><dd>{day(date)}</dd></div>
                   <div><dt>{t('chg.transfer.serviceStart')}</dt><dd>{day(checked.serviceStartDate)}</dd></div>
                   <div><dt>{t('emp.field.title')}</dt><dd>{draft.title}</dd></div>
+                  {groups.may && <div><dt>{t('emp.field.payGroup')}</dt><dd>{draft.payGroupId ? groups.nameOfGroup(draft.payGroupId) : t('emp.payGroup.warning')}</dd></div>}
                 </dl>
               </section>
             </div>

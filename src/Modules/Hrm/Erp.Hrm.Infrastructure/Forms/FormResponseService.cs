@@ -77,7 +77,7 @@ internal sealed class FormResponseService(
         }
 
         var row = await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == responseId, cancellationToken).ConfigureAwait(false);
-        if (row is null || row.ContextType == FormValues.ContextExit || !await scope.AllowsAsync(row, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false) || await IsReviewAnswerAsync(row, cancellationToken).ConfigureAwait(false))
+        if (row is null || row.ContextType == FormValues.ContextExit || !await DesignsAsync(row, cancellationToken).ConfigureAwait(false) || !await scope.AllowsAsync(row, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false) || await IsReviewAnswerAsync(row, cancellationToken).ConfigureAwait(false))
         {
             db.ChangeTracker.Clear();
             return FormResponseResult.Refused("errors.data.not_found");
@@ -211,7 +211,7 @@ internal sealed class FormResponseService(
         }
 
         // Only the respondent starts their own response; HR (who designs forms) may start one for someone else.
-        if (!await IsRespondentOrHrAsync(respondent, ct).ConfigureAwait(false))
+        if (!await IsRespondentOrHrAsync(respondent, subject, ct).ConfigureAwait(false))
         {
             return (PeopleResult.Forbidden(), null);
         }
@@ -420,11 +420,11 @@ internal sealed class FormResponseService(
 
         query = await scope.ApplyAsync(query, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false);
         var rows = await query.OrderByDescending(r => r.CreatedAt).Take(200).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var hr = await permissions.HasPermissionAsync(FormPermissions.Design, cancellationToken).ConfigureAwait(false);
+        var hrIds = await DesignedAsync(rows, cancellationToken).ConfigureAwait(false);
         var mine = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         var respondentUsers = await UsersAsync(rows.Select(r => r.RespondentEmploymentId).OfType<Guid>().Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         // A person reviewed by someone else sees that response only once it is signed off (locked); the respondent and HR always see theirs.
-        var visible = rows.Where(r => hr || (r.RespondentEmploymentId is { } rid && respondentUsers.GetValueOrDefault(rid) == actor.UserId) || !mine.Contains(r.SubjectEmploymentId) || r.Status == "locked").ToList();
+        var visible = rows.Where(r => hrIds.Contains(r.Id) || (r.RespondentEmploymentId is { } rid && respondentUsers.GetValueOrDefault(rid) == actor.UserId) || !mine.Contains(r.SubjectEmploymentId) || r.Status == "locked").ToList();
         var exits = visible.Where(r => r.ContextType == FormValues.ContextExit).ToList();
         if (exits.Count > 0)
         {
@@ -528,7 +528,7 @@ internal sealed class FormResponseService(
                 : (null, PeopleResult.NotFound, [], false);
         }
 
-        var hr = await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false);
+        var hr = await DesignsAsync(row, ct).ConfigureAwait(false);
         var subjectIsMe = await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.SubjectEmploymentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
         var respondentIsMe = row.RespondentEmploymentId is { } rid && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == rid && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
         if (!hr && subjectIsMe && !respondentIsMe && row.Status != "locked")
@@ -584,16 +584,35 @@ internal sealed class FormResponseService(
             return [FormRoles.Employee];
         }
 
-        return await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false) ? [FormRoles.Manager, FormRoles.Hr] : [FormRoles.Manager];
+        return await DesignsAsync(row, ct).ConfigureAwait(false) ? [FormRoles.Manager, FormRoles.Hr] : [FormRoles.Manager];
     }
 
     private async Task<bool> CanWriteAsync(FormResponse row, CancellationToken ct) => row.ContextType == FormValues.ContextExit
         ? await IsMineAsync(row.SubjectEmploymentId, ct).ConfigureAwait(false)
-        : await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false)
+        : await DesignsAsync(row, ct).ConfigureAwait(false)
         || (row.RespondentEmploymentId is { } rid && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == rid && e.UserRef == actor.UserId, ct).ConfigureAwait(false));
 
-    private async Task<bool> IsRespondentOrHrAsync(Guid respondent, CancellationToken ct) =>
+    /// <summary>Whether the caller is HR (designs forms) for the person of this response: the right of a role for another company does not count (S1.84c, R-2600).</summary>
+    private async Task<bool> DesignsAsync(FormResponse row, CancellationToken ct) =>
         await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false)
+        && await scope.AllowsAsync(row, FormResponseAccess.Scope.AskedBy(FormPermissions.Design), "design", Source, ct).ConfigureAwait(false);
+
+    private async Task<HashSet<Guid>> DesignedAsync(IReadOnlyList<FormResponse> rows, CancellationToken ct)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var row in rows)
+        {
+            if (await DesignsAsync(row, ct).ConfigureAwait(false))
+            {
+                ids.Add(row.Id);
+            }
+        }
+
+        return ids;
+    }
+
+    private async Task<bool> IsRespondentOrHrAsync(Guid respondent, Employment subject, CancellationToken ct) =>
+        await DesignsAsync(new FormResponse { CompanyId = subject.CompanyId, SubjectEmploymentId = subject.Id }, ct).ConfigureAwait(false)
         || await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == respondent && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
 
     private async Task<Dictionary<Guid, Guid?>> UsersAsync(List<Guid> employmentIds, CancellationToken ct) =>
@@ -682,9 +701,9 @@ internal sealed class FormResponseHandler(IServiceProvider services, IClock cloc
         await using var db = await Payroll.PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == outcome.DocumentId && r.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.data.not_found");
-        if (row.Status != "submitted")
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == "submitted", false, FormResponseService.NotSubmitted))
         {
-            throw new WorkflowException(FormResponseService.NotSubmitted);
+            return;
         }
 
         row.Status = outcome.Outcome == WorkflowOutcomes.Approved ? "locked" : "draft";

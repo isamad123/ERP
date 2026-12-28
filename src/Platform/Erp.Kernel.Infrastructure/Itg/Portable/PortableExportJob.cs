@@ -155,6 +155,15 @@ public sealed class PortableExportJob : IJobHandler
                 return await HoldsAsync("hrm.pay.compensation.read", "hrm.compensation_assignments").ConfigureAwait(false) ? null : ("not contains_salary", PortableExportRules.NotReadable);
             }
 
+            if (table == "hrm.loan_adjustments")
+            {
+                // As in the list of the application (design key not_own, R-3161): not the rows about the requester's own loans.
+                return ($"""
+                    loan_id not in (select l.id from hrm.loans l join hrm.employments e on e.id = l.employment_id
+                      where e.person_id in (select m.person_id from hrm.employments m where m.user_ref = '{requester:D}'))
+                    """, PortableExportRules.NotReadable);
+            }
+
             if (table == "hrm.employee_documents")
             {
                 var papers = new FieldCatalog("hrm.employee_documents",
@@ -180,6 +189,16 @@ public sealed class PortableExportJob : IJobHandler
             var fileId = await files.StoreAsync(bytes, name, "application/zip", companyId, id, null, ct, PortableExportCodes.OwnerType, "portable_export").ConfigureAwait(false);
             parts.Add(new PortablePart(fileId, name, bytes.LongLength, Convert.ToHexStringLower(SHA256.HashData(bytes))));
         });
+
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        await using (var codes = new NpgsqlCommand("select code from iam.permissions", c, tx))
+        await using (var reader = await codes.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                known.Add(reader.GetString(0));
+            }
+        }
 
         foreach (var (table, columns, key) in tables)
         {
@@ -213,9 +232,16 @@ public sealed class PortableExportJob : IJobHandler
                 mayRead = PortableExportRules.IsOpen(table) || (governing is not null && await HoldsAsync(governing, ResourceOf(governing)).ConfigureAwait(false));
             }
 
+            if (mayRead && PortableExportRules.SalaryAlsoOf(table) is { } salaryOf)
+            {
+                mayRead = await ReadsSalaryAsync(salaryOf).ConfigureAwait(false);
+            }
+
             if (!mayRead)
             {
-                omittedTables.Add(new JsonObject { ["table"] = table, ["reason"] = PortableExportRules.NotReadable });
+                // A table no role can open says so, else even the fullest copy would look as if its requester lacked a right (review S1.74d3 L9).
+                var opens = payTable?.Permission ?? governing ?? (resource is null ? null : table + ".read");
+                omittedTables.Add(new JsonObject { ["table"] = table, ["reason"] = opens is not null && known.Contains(opens) ? PortableExportRules.NotReadable : PortableExportRules.NoPermission });
                 continue;
             }
 

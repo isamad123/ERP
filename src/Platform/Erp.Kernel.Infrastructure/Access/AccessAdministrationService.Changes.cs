@@ -14,6 +14,12 @@ public sealed partial class AccessAdministrationService
     /// <summary>Stores the change as a pending request instead of applying it (ruling Q6).</summary>
     private static async Task<AccessResult> SubmitAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateTimeOffset now, Guid by, CancellationToken ct)
     {
+        if (await SecondPerson.NeededAsync(c, tx, change, Today(now), ct).ConfigureAwait(false) is { } needed
+            && (await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), now, ct).ConfigureAwait(false)).Count == 0)
+        {
+            return AccessResult.Invalid(SecondPerson.Missing); // nobody could decide it: refused now, never left waiting (R-2980)
+        }
+
         var (type, subject) = change.Subject();
         var id = Guid.CreateVersion7(now);
         await IdentityDb.ExecuteAsync(c, tx, """
@@ -152,6 +158,11 @@ public sealed partial class AccessAdministrationService
                 return AccessResult.Forbidden(OwnRequest);
             }
 
+            if (AccessChange.TryFromJson(request.Payload) is { } change && !await MayDecideForAsync(c, tx, change, allCompanies: false, cancellationToken).ConfigureAwait(false))
+            {
+                return AccessResult.Forbidden(CompanyNotCovered);
+            }
+
             await IdentityDb.ExecuteAsync(c, tx, """
                 update iam.maker_checker_requests set status = 'rejected', decided_by = $2, decided_at = $3, reason = $4, updated_at = $3, updated_by = $2,
                     row_version = row_version + 1 where id = $1
@@ -162,14 +173,41 @@ public sealed partial class AccessAdministrationService
     }
 
     /// <summary>
+    /// Whether the right to decide changes counts for the company this change is about (R-2605). One that counts for all companies, or belongs to the whole customer (S1.94, R-2860), needs the
+    /// right for all of them to be decided, and is shown (<paramref name="allCompanies"/>) to every approver. A change of an account needs the right for every company its roles reach (R-2982).
+    /// </summary>
+    private async Task<bool> MayDecideForAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, bool allCompanies, CancellationToken ct)
+    {
+        if (change is { Kind: AccessChange.ChangeUserEmail, UserId: { } account })
+        {
+            var reach = await AccountReach.OfAsync(c, tx, account, Today(clock.UtcNow), ct).ConfigureAwait(false);
+            return (reach.All && allCompanies) || await reach.CoveredByAsync(caller, AccessControlPermissions.ApproveChanges, ct).ConfigureAwait(false);
+        }
+
+        var (named, company) = change.Kind switch
+        {
+            AccessChange.Assign or AccessChange.AssignGroup or AccessChange.EndAssignment or AccessChange.EndGroupRole => (true, change.CompanyId),
+            AccessChange.ChangeSetting => (true, change.SettingLayer == "company" ? change.SettingScopeId : null),
+            AccessChange.SaveBankAccount or AccessChange.DeleteBankAccount => (change.BankAccount is not null, change.BankAccount?.CompanyId),
+            _ => (true, (Guid?)null), // roles, groups, routes, rules and access settings belong to the whole customer (S1.94, R-2860)
+        };
+        return !named || (company is null && allCompanies) || await caller.CoversCompanyAsync(AccessControlPermissions.ApproveChanges, company, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Review S1.06 finding 6 (CR-025): an approver of an assignment change must cover its company, like the requester
     /// (ruling A), and nobody approves a change that gives themselves a role (FR-XM-32: no approval of one's own gain).
     /// </summary>
     private async Task<AccessResult?> ApproverProblemAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, Guid approver, CancellationToken ct)
     {
+        // First of all the right to decide itself, for the company of the change (R-2605): the list, the approval and the rejection follow this one rule.
+        if (!await MayDecideForAsync(c, tx, change, allCompanies: false, ct).ConfigureAwait(false))
+        {
+            return AccessResult.Forbidden(CompanyNotCovered);
+        }
+
         if (change.Kind is AccessChange.Assign or AccessChange.AssignGroup or AccessChange.EndAssignment or AccessChange.EndGroupRole
-            && !(await caller.CoversCompanyAsync(AccessControlPermissions.ApproveChanges, change.CompanyId, ct).ConfigureAwait(false)
-                 && await caller.CoversCompanyAsync(AccessControlPermissions.AssignRoles, change.CompanyId, ct).ConfigureAwait(false)))
+            && !await caller.CoversCompanyAsync(AccessControlPermissions.AssignRoles, change.CompanyId, ct).ConfigureAwait(false))
         {
             return AccessResult.Forbidden(CompanyNotCovered);
         }
@@ -206,9 +244,18 @@ public sealed partial class AccessAdministrationService
         }
 
         // A held e-mail change (S1.11b2 review finding 2, CR-062): the approver may change addresses themselves.
-        if (change.Kind is AccessChange.ChangeUserEmail && !await permissions.HasPermissionAsync(Contracts.Identity.IdentityPermissions.ChangeEmail, ct).ConfigureAwait(false))
+        if (change is { Kind: AccessChange.ChangeUserEmail, UserId: { } account })
         {
-            return AccessResult.Forbidden(Forbidden);
+            const string changeEmail = Contracts.Identity.IdentityPermissions.ChangeEmail;
+            if (!await permissions.HasPermissionAsync(changeEmail, ct).ConfigureAwait(false))
+            {
+                return AccessResult.Forbidden(Forbidden);
+            }
+
+            if (!await (await AccountReach.OfAsync(c, tx, account, Today(clock.UtcNow), ct).ConfigureAwait(false)).CoveredByAsync(caller, changeEmail, ct).ConfigureAwait(false))
+            {
+                return AccessResult.Forbidden(AccountReach.NotCovered); // R-2982
+            }
         }
 
         var ownGain = change.Kind switch

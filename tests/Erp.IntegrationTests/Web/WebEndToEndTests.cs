@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Documents;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
@@ -12,6 +13,7 @@ using Erp.IntegrationTests.Workflow;
 using Erp.Kernel.Domain.Identity;
 using Erp.Kernel.Infrastructure.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Erp.Kernel.Infrastructure.Documents.Templates;
 using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Workflow;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -39,6 +41,9 @@ namespace Erp.IntegrationTests.Web;
 [Trait("Suite", "WebE2E")]
 public sealed class WebEndToEndTests(TenancyFixture fx)
 {
+    /// <summary>The file store of the API host and of the worker passes.</summary>
+    private readonly string _files = Path.Combine(Path.GetTempPath(), "erp-e2e-files-" + Guid.NewGuid().ToString("N"));
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static int _seedBase = 700_000;
@@ -79,13 +84,14 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
         }
 
         var clock = new TestClock();
+        var files = _files;
         using var certificate = SelfSigned(host);
         var api = await fx.StartAppAsync(WorkflowRig.MapModule, Ct,
             services =>
             {
                 WorkflowRig.RegisterTestModule(services);
                 // S1.15a: the login logo is a stored file; the browser tests use a folder store and a scanner that finds nothing.
-                DocumentTestServices.Register(services, Path.Combine(Path.GetTempPath(), "erp-e2e-files-" + Guid.NewGuid().ToString("N")));
+                DocumentTestServices.Register(services, files);
                 services.RemoveAll<IClock>();
                 services.AddSingleton<IClock>(clock);
                 // Access tokens are checked against the same test clock (the real time is also accepted, for the
@@ -97,7 +103,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             // S1.17a: the vendor console answers on a host name of its own (a loopback name like the customer's), never on the customer's.
             settings: new Dictionary<string, string?> { ["Web:Root"] = webRoot, ["Platform:HostNames"] = $"{TenancyFixture.ConsoleHost},{ConsoleHostOf(code)}" },
             realServer: web => web.UseKestrel(o => o.Listen(IPAddress.Loopback, 0, l => l.UseHttps(certificate))));
-        var control = await StartControlAsync(code, host, api, clock);
+        var control = await StartControlAsync(code, host, api, clock, files);
         try
         {
             var apiPort = new Uri(api.Urls.Single()).Port;
@@ -124,7 +130,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
         (notBefore is null || notBefore.Value <= now.UtcDateTime) && expires is { } e && e > now.UtcDateTime;
 
     /// <summary>The control server of the browser tests (loopback only, test process only).</summary>
-    private async Task<WebApplication> StartControlAsync(string code, string host, WebApplication api, TestClock clock)
+    private async Task<WebApplication> StartControlAsync(string code, string host, WebApplication api, TestClock clock, string files)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
@@ -338,6 +344,11 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 await fx.SetClaimAsync(code, "features", new System.Text.Json.Nodes.JsonArray([.. features.Select(f => (System.Text.Json.Nodes.JsonNode?)f)]), Ct);
             }
 
+            if (body.Addons is { } addons)
+            {
+                await fx.SetClaimAsync(code, "addons", new System.Text.Json.Nodes.JsonArray([.. addons.Select(a => (System.Text.Json.Nodes.JsonNode?)a)]), Ct); // S1.99: the phone app's add-on
+            }
+
             if (body.CompaniesLimit is { } limit)
             {
                 await fx.SetClaimAsync(code, "limits,companies", limit, Ct);
@@ -517,6 +528,16 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             return held.StatusCode == HttpStatusCode.Accepted
                 ? Results.Ok(new { key, requestId = System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("requestId").GetGuid() })
                 : Results.Problem($"setting {(int)held.StatusCode} {text}");
+        });
+        // S1.74d3: runs what the screens queued, as the worker would (the browser tests have no worker of their own), over the same files.
+        app.MapPost("/jobs/run", async () =>
+        {
+            await using var jobs = await JobRig.ForExistingAsync(fx, code, clock, Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(extra: s => DocumentTestServices.Register(s, files)), Ct);
+            // No worker serves this customer: the health page of a later scenario must go on saying so.
+            await using var owner = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+            await IdentityHarness.ExecAsync(owner, "update job.runs set started_at = started_at - interval '1 day' where started_at is not null", Ct);
+            return Results.NoContent();
         });
         // Removes the customer-level value of a setting (back to the inherited or standard value); scenarios call it to restore what they changed.
         app.MapDelete("/settings", async (string key) =>
@@ -771,10 +792,196 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             }
         });
 
+        // S1.89b: the named person as a current employee, and somebody who left 400 days ago with a contact row and no user: what a privacy request finds, and what may go once a period is set.
+        app.MapPost("/privacy/seed", async (PeopleSeedBody body) =>
+        {
+            try
+            {
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+                var mark = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+                var user = await UserIdAsync(code, body.Username);
+                await using var tx = await c.BeginTransactionAsync(Ct);
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
+                    (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
+                var unit = await Row("org.org_units");
+                async Task<Guid> PersonAsync(string first, string number, Guid? signIn, DateOnly joined, DateOnly? left)
+                {
+                    var person = await Row("hrm.persons", ("first_name", first), ("middle_name", null), ("last_name", "Seed"), ("merged_into_person_id", null), ("anonymised_at", null));
+                    var employment = await Row("hrm.employments", ("company_id", company), ("person_id", person), ("employee_no", number), ("user_ref", signIn), ("status", left is null ? "active" : "separated"),
+                        ("employee_type", "permanent"), ("is_primary", true), ("joining_date", joined), ("service_start_date", joined), ("separation_date", left), ("previous_employment_id", null));
+                    var change = await Row("hrm.employment_events", ("company_id", company), ("employment_id", employment));
+                    await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("org_unit_id", unit), ("branch_id", branch),
+                        ("valid_from", joined), ("valid_to", null), ("location_id", null), ("manager_employment_id", null), ("pay_group_id", null));
+                    await Row("hrm.person_contacts", ("person_id", person));
+                    return person;
+                }
+
+                await PersonAsync("Nida" + mark, "NOW-" + mark, user, today.AddDays(-400), null);
+                var leaver = await PersonAsync("Laila" + mark, "LEFT-" + mark, null, today.AddDays(-900), today.AddDays(-400));
+                await tx.CommitAsync(Ct);
+                return Results.Ok(new { name = "Nida" + mark, number = "NOW-" + mark, leaver = "Laila" + mark, leaverId = leaver });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+        // S1.98: somebody who applied for a published job, as the careers page stores it; and what is left of them (the proof that erasing did what the page says).
+        app.MapPost("/candidate/seed", async () =>
+        {
+            try
+            {
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var mark = Guid.NewGuid().ToString("N")[..6];
+                var posting = await Erp.IntegrationTests.Recruitment.CareersSupport.PostingAsync(c, company, Ct, "published", "TEST clerk " + mark);
+                var id = Guid.CreateVersion7();
+                var email = $"cand-{mark}@probe.test";
+                var by = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId;
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'Khan', $3, $4, 'careers_page', now(), now(), $5, now(), $5, 1)
+                    """, Ct, id, "Zara" + mark, email, Guid.NewGuid().ToByteArray(), by);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, p.company_id, $2, p.id, p.requisition_id, r.org_unit_id, 'careers_page', now(), false, 'active', now(), $3, now(), $3, 1 from hrm.job_postings p join hrm.requisitions r on r.id = p.requisition_id where p.id = $4
+                    """, Ct, Guid.CreateVersion7(), id, by, posting.Posting);
+                return Results.Ok(new { id, name = $"Zara{mark} Khan", email });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+        app.MapGet("/candidate", async (Guid id) =>
+        {
+            await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+            await using var command = new NpgsqlCommand("select c.first_name, c.email, c.anonymised_at is not null, (select string_agg(a.status, ',') from hrm.applications a where a.candidate_id = c.id) from hrm.candidates c where c.id = $1", c) { Parameters = { new NpgsqlParameter { Value = id } } };
+            await using var r = await command.ExecuteReaderAsync(Ct);
+            await r.ReadAsync(Ct);
+            return Results.Ok(new { firstName = r.GetString(0), email = r.GetString(1), erased = r.GetBoolean(2), applications = r.IsDBNull(3) ? null : r.GetString(3) });
+        });
+
+        // S1.95: an open internal job of the customer's first company, with a question and a privacy notice in force, and a work e-mail address for the named employee (made by `/privacy/seed`).
+        app.MapPost("/internal-jobs/seed", async (PeopleSeedBody body) =>
+        {
+            try
+            {
+                var user = await UserIdAsync(code, body.Username);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_version", "\"test-notice-1\"", Ct); // the careers page itself stays closed
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_en", "\"We keep your application to consider you for the job. TEST notice.\"", Ct);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_ur", "\"ہم آپ کی درخواست ملازمت پر غور کے لیے رکھتے ہیں۔\"", Ct);
+                var company = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select company_id::text from hrm.employments where user_ref = $1", Ct, user))!);
+                var posting = await Erp.IntegrationTests.Recruitment.CareersSupport.PostingAsync(c, company, Ct, "published", "Internal buyer " + Guid.NewGuid().ToString("N")[..5]);
+                await TenancyFixture.ExecAsync(c, "update hrm.job_postings set internal_only = true, published_at = $2 where id = $1", Ct, posting.Posting, clock.UtcNow.AddMinutes(-1));
+                await TenancyFixture.ExecAsync(c, """
+                    insert into hrm.person_contacts (id, person_id, kind, value, is_primary, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, person_id, 'email_work', $3, true, now(), $4, now(), $4, 1 from hrm.employments where user_ref = $2
+                    """, Ct, Guid.CreateVersion7(), user, body.Username.ToLowerInvariant() + "@work.test", BaselineSeed.SystemUserId);
+                return Results.Ok(new { title = posting.Title, id = posting.Posting });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+        // S1.100: for the named employee (made by `/privacy/seed`) a sealed bank account and an active loan of three installments; and a candidate of the customer's company with consents, one withdrawn.
+        app.MapPost("/last-functions/seed", async (PeopleSeedBody body) =>
+        {
+            try
+            {
+                const string number = "01123456702", iban = "PK36SCBL0000001123456702"; // the example of the public IBAN registry
+                var by = BaselineSeed.SystemUserId;
+                var user = await UserIdAsync(code, body.Username);
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                var month = new DateOnly(today.Year, today.Month, 1);
+                var mark = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+                var keys = await TenantFieldKeys.LoadAsync(fx.Secrets, code, Ct);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select company_id::text from hrm.employments where user_ref = $1", Ct, user))!);
+                var employment = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select id::text from hrm.employments where user_ref = $1", Ct, user))!);
+                var posting = await Erp.IntegrationTests.Recruitment.CareersSupport.PostingAsync(c, company, Ct, "published", "Storekeeper " + mark);
+                var loan = Guid.CreateVersion7();
+                await using (var tx = await c.BeginTransactionAsync(Ct))
+                {
+                    var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                    async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
+                        (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
+                    var bank = await Row("ref.banks", ("name_i18n", "{\"en\":\"Harbour Bank " + mark + "\",\"ur\":\"ہاربر بینک\"}"), ("is_active", true));
+                    await Row("hrm.employee_bank_accounts", ("company_id", company), ("employment_id", employment), ("payment_mode", "bank_transfer"), ("bank_id", bank), ("account_title", "Test Title"),
+                        ("account_number", keys.Encrypt(System.Text.Encoding.UTF8.GetBytes(number), "hrm.employee_bank_accounts.account_number")), ("iban", keys.Encrypt(System.Text.Encoding.UTF8.GetBytes(iban), "hrm.employee_bank_accounts.iban")),
+                        ("account_number_hmac", keys.BlindIndex(System.Text.Encoding.UTF8.GetBytes(number), "hrm.employee_bank_accounts.account_number")), ("iban_hmac", keys.BlindIndex(System.Text.Encoding.UTF8.GetBytes(iban), "hrm.employee_bank_accounts.iban")),
+                        ("split_kind", "remainder"), ("split_value", null), ("priority", 1), ("valid_from", today.AddDays(-60)), ("valid_to", null));
+                    var group = await Row("hrm.pay_groups", ("company_id", company), ("frequency", "monthly"), ("is_active", true));
+                    var type = await Row("hrm.loan_types", ("company_id", company), ("is_active", true));
+                    await using (var add = new NpgsqlCommand("""
+                        insert into hrm.loans (id, company_id, loan_no, employment_id, loan_type_id, principal, currency_code, interest_rate, installments, interest_method, status, created_at, created_by, updated_at, updated_by, row_version)
+                        select $1, $2, $3, $4, $5, 6000, g.currency_code, 0, 3, 'none', 'applied', now(), $6, now(), $6, 1 from hrm.pay_groups g where g.id = $7
+                        """, c, tx) { Parameters = { new() { Value = loan }, new() { Value = company }, new() { Value = "LN-" + mark }, new() { Value = employment }, new() { Value = type }, new() { Value = by }, new() { Value = group } } })
+                    {
+                        await add.ExecuteNonQueryAsync(Ct);
+                    }
+
+                    for (var i = 1; i <= 3; i++)
+                    {
+                        var start = month.AddMonths(i - 1);
+                        var end = start.AddMonths(1).AddDays(-1);
+                        var period = await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", i == 1 ? "open" : "future"), ("start_date", start), ("end_date", end), ("cut_off_date", end), ("payment_date", end));
+                        await Row("hrm.loan_installments", ("company_id", company), ("loan_id", loan), ("seq", i), ("pay_period_id", period), ("principal_amount", 2000m), ("interest_amount", 0m), ("status", "scheduled"), ("pay_result_line_id", null));
+                    }
+
+                    await tx.CommitAsync(Ct);
+                }
+
+                await TenancyFixture.ExecAsync(c, "update hrm.loans set status = 'approved' where id = $1", Ct, loan);
+                await TenancyFixture.ExecAsync(c, "update hrm.loans set status = 'active', disbursed_on = $2 where id = $1", Ct, loan, today.AddDays(-1));
+                await TenancyFixture.ExecAsync(c, """
+                    insert into hrm.loan_transactions (id, company_id, loan_id, kind, amount, txn_date, source_type, source_id, reference, created_at, created_by)
+                    values ($1, $2, $3, 'disbursement', 6000, $4, 'hrm.loans', $3, 'TEST', now(), $5)
+                    """, Ct, Guid.CreateVersion7(), company, loan, today.AddDays(-1), by);
+
+                var candidate = Guid.CreateVersion7();
+                await TenancyFixture.ExecAsync(c, """
+                    insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, 'Kiran', $2, $3, $4, 'careers_page', $5, now(), $6, now(), $6, 1)
+                    """, Ct, candidate, mark, mark.ToLowerInvariant() + "@candidate.test", Guid.NewGuid().ToByteArray(), clock.UtcNow, by);
+                await TenancyFixture.ExecAsync(c, """
+                    insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, p.company_id, $2, p.id, p.requisition_id, p.org_unit_id, 'careers_page', $3, false, 'active', now(), $4, now(), $4, 1 from hrm.job_postings p where p.id = $5
+                    """, Ct, Guid.CreateVersion7(), candidate, clock.UtcNow, by, posting.Posting);
+                foreach (var (kind, action, version, days) in new[] { ("process_application", "given", "notice-1", 20), ("talent_pool", "given", "notice-1", 20), ("talent_pool", "withdrawn", "notice-2", 5) })
+                {
+                    await TenancyFixture.ExecAsync(c, """
+                        insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, given_at, expires_at, channel, created_at, created_by)
+                        values ($1, $2, $3, $4, $5, $6, $7, 'careers_page', now(), $8)
+                        """, Ct, Guid.CreateVersion7(), candidate, kind, action, version, clock.UtcNow.AddDays(-days), kind == "talent_pool" && action == "given" ? clock.UtcNow.AddDays(300) : DBNull.Value, by);
+                }
+
+                return Results.Ok(new { loan, loanNo = "LN-" + mark, candidate = "Kiran " + mark, bank = "Harbour Bank " + mark, iban, number });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+        // S1.89b: how many contact rows a person still has (the proof that an erasure did what the page says).
+        app.MapGet("/privacy/contacts", async (Guid person) =>
+        {
+            await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+            return Results.Ok(new { count = await new NpgsqlCommand("select count(*) from hrm.person_contacts where person_id = $1", c) { Parameters = { new NpgsqlParameter { Value = person } } }.ExecuteScalarAsync(Ct) });
+        });
+
         // S1.38c: a pay group, an open pay period and a regular run of it already calculated (no employees: the stages, not the arithmetic, are on show; the arithmetic is
         // proved by the integration tests of S1.35 and S1.38). With `foreign` (S1.75b) the group pays in PKR, one of its people has pay agreed in USD, and the company's rate list
-        // holds one made-up TEST rate. Answers the ids the browser tests open.
-        app.MapPost("/payroll/seed", async (bool? foreign) =>
+        // holds one made-up TEST rate. With `kind` (S1.82b) the run is of that kind. Answers the ids the browser tests open.
+        app.MapPost("/payroll/seed", async (bool? foreign, string? kind) =>
         {
             try
             {
@@ -818,10 +1025,80 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
                 var period = (Guid)(await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", "open"), ("start_date", start), ("end_date", start.AddMonths(1).AddDays(-1)),
                     ("cut_off_date", start.AddMonths(1).AddDays(-1)), ("payment_date", start.AddMonths(1).AddDays(-1))))["id"]!;
-                var run = (Guid)(await Row("hrm.pay_runs", ("company_id", company), ("pay_group_id", group), ("pay_period_id", period), ("kind", "regular"), ("status", "calculated"),
+                var run = (Guid)(await Row("hrm.pay_runs", ("company_id", company), ("pay_group_id", group), ("pay_period_id", period), ("kind", kind ?? "regular"), ("status", "calculated"),
                     ("employee_count", 0), ("total_gross", 0m), ("total_net", 0m), ("total_employer", 0m)))["id"]!;
                 await tx.CommitAsync(Ct);
                 return Results.Ok(new { company, group, period, run });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+
+        // S1.86: a monthly pay group with this month's open period and one employee in it, so the browser scenario can set up the salary itself; and one pass of the real worker over what the
+        // screens queued (the browser host runs no worker), with every schedule off for its time so nothing else starts. Answers what the scenario looks for on the screens.
+        app.MapPost("/salary/seed", async () =>
+        {
+            try
+            {
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-1); // last month: a run is calculated only after the period's cut-off date
+                var end = start.AddMonths(1).AddDays(-1);
+                var joined = start.AddMonths(-6);
+                var mark = Guid.NewGuid().ToString("N")[..6];
+                await using var tx = await c.BeginTransactionAsync(Ct);
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
+                    (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
+                var group = await Row("hrm.pay_groups", ("company_id", company), ("code", "PG" + mark.ToUpperInvariant()), ("frequency", "monthly"), ("is_active", true), ("currency_code", "PKR"), ("rounding_mode", "half_even"));
+                var payPeriod = await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", "open"), ("start_date", start), ("end_date", end), ("cut_off_date", end), ("payment_date", end));
+                var unit = await Row("org.org_units");
+                var person = await Row("hrm.persons", ("first_name", "Zara" + mark), ("middle_name", null), ("last_name", "Paid"), ("merged_into_person_id", null), ("anonymised_at", null));
+                var employment = await Row("hrm.employments", ("company_id", company), ("person_id", person), ("user_ref", null), ("status", "active"), ("employee_type", "permanent"), ("is_primary", true),
+                    ("joining_date", joined), ("service_start_date", joined), ("separation_date", null), ("previous_employment_id", null));
+                var change = await Row("hrm.employment_events", ("company_id", company), ("employment_id", employment));
+                await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("org_unit_id", unit), ("branch_id", branch),
+                    ("valid_from", joined), ("valid_to", null), ("location_id", null), ("manager_employment_id", null), ("pay_group_id", group));
+                var month = await Row("hrm.attendance_periods", ("company_id", company), ("pay_group_id", group), ("pay_period_id", payPeriod), ("period_start", start), ("period_end", end), ("status", "open"));
+                await using (var days = new NpgsqlCommand("""
+                    insert into hrm.attendance_days (id, company_id, employment_id, work_date, day_type, result, worked_minutes, late_minutes, early_minutes, overtime_minutes, explanation, period_id, processed_at,
+                                                     created_at, created_by, updated_at, updated_by)
+                    select gen_random_uuid(), $1, $2, d::date, 'working', 'present', 480, 0, 0, 0, '{}'::jsonb, $7, $5, $5, $6, $5, $6 from generate_series($3::date, $4::date, interval '1 day') d
+                    """, c, tx) // every day of the month is worked and processed: the calculation locks the attendance
+                { Parameters = { new() { Value = company }, new() { Value = employment }, new() { Value = start }, new() { Value = end }, new() { Value = clock.UtcNow }, new() { Value = BaselineSeed.SystemUserId }, new() { Value = month } } })
+                {
+                    await days.ExecuteNonQueryAsync(Ct);
+                }
+
+                await tx.CommitAsync(Ct);
+                return Results.Ok(new { employment, name = "Zara" + mark, group = "PG" + mark.ToUpperInvariant(), start, today });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+        app.MapPost("/worker/pass", async () =>
+        {
+            try
+            {
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var enabled = (string[])(await new NpgsqlCommand("select coalesce(array_agg(code), '{}') from job.definitions where is_enabled", c).ExecuteScalarAsync(Ct))!;
+                await using var jobs = await Erp.IntegrationTests.Jobs.JobRig.ForExistingAsync(fx, code, clock, Ct);
+                await jobs.RunUntilIdleAsync(jobs.Worker(extra: s =>
+                {
+                    // S1.86b: the same files as the API host and a printing browser, so a pass also checks an uploaded file and makes payslips.
+                    DocumentTestServices.Register(s, _files);
+                    s.RemoveAll<PdfRendererOptions>();
+                    s.AddSingleton(new PdfRendererOptions(null, NoSandbox: true, TimeoutSeconds: 90, Parallel: 2));
+                }), Ct);
+                await TenancyFixture.ExecAsync(c, "update job.definitions set is_enabled = true where code = any($1)", Ct, (object)enabled);
+                return Results.NoContent();
             }
             catch (Exception ex)
             {
@@ -1115,7 +1392,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
     private sealed record ClaimsBody(string Claims);
 
-    private sealed record LicenceBody(bool SetEnd, int? DaysAfterEnd, string[]? Features, int? CompaniesLimit, int? UsersLimit = null);
+    private sealed record LicenceBody(bool SetEnd, int? DaysAfterEnd, string[]? Features, int? CompaniesLimit, int? UsersLimit = null, string[]? Addons = null);
 
     private sealed record NotificationsBody(string Username, NotificationBody[] Items);
 
@@ -1132,6 +1409,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
     private sealed record AttendanceSeedBody(string Username);
 
     private sealed record LeaveSeedBody(string Username);
+
+    private sealed record PeopleSeedBody(string Username);
 
     private sealed record CasesSeedBody(string Opener, string[] Usernames);
 

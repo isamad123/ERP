@@ -138,6 +138,18 @@ public static class Validator
         {
             yield return $"{table}.{column.Name}: api_read_only on a required column needs a database default";
         }
+
+        if (table.PayWithoutClass && table.Columns.Exists(c => c.FieldClass == "salary"))
+        {
+            yield return $"{table}: holds_pay is for a table without a salary-class field; a table with one holds pay in any case";
+        }
+
+        // A withheld column is shown by nothing generated, so a class, a name mark or a filter on it would promise a rule that nobody applies (CR-213). With field_view a hand-written view applies the class (S1.93).
+        foreach (var column in table.Columns.Where(c => c.ApiWithheld && ((c.FieldClass is not null && !c.InFieldCatalogue) || c.IsName || c.IsSensitive || c.Name is "id" or "status" or "company_id" or "is_active"
+            || table.ForeignKeys.Exists(f => f.Columns.Contains(c.Name)))))
+        {
+            yield return $"{table}.{column.Name}: api_withheld is for a plain column without a name mark or a foreign key, and with a field class only when field_view names it too";
+        }
     }
 
     /// <summary>
@@ -174,9 +186,9 @@ public static class Validator
 
         foreach (var column in table.Columns.Where(c => c.FieldClass is "personal" or "restricted"))
         {
-            if (!table.ScopeLocators.ContainsKey("person") && !table.ScopeLocators.ContainsKey("employment"))
+            if (!column.HasNoSubject && !table.ScopeLocators.ContainsKey("person") && !table.ScopeLocators.ContainsKey("employment"))
             {
-                yield return $"{table}.{column.Name}: field class {column.FieldClass} needs a person or employment scope locator (the data subject whose key encrypts it, R-21)";
+                yield return $"{table}.{column.Name}: field class {column.FieldClass} needs a person or employment scope locator (the data subject whose key encrypts it, R-21), or field_class_no_subject";
             }
         }
     }

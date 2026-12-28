@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.Privacy;
 using Erp.Hrm.Domain.Generated;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -15,6 +17,7 @@ public sealed partial class HrmDbContext
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
         configurationBuilder.Conventions.Add(_ => new DayExplanationStorageConvention());
+        configurationBuilder.Conventions.Add(_ => new PrivacyPlanConvention());
     }
 }
 
@@ -38,4 +41,28 @@ internal sealed class DayExplanationStorageConvention : IModelFinalizingConventi
 
     private static JsonDocument Full(JsonDocument stored) =>
         DayExplanationStorage.IsCompact(stored.RootElement) ? JsonDocument.Parse(DayExplanationStorage.Expand(stored.RootElement).GetRawText()) : stored;
+}
+
+/// <summary>
+/// S1.93 (CR-219, R-2844): the plan and the outcome of a privacy request are read without what they say about a confidential category (<see cref="PrivacyPlanText"/>), for every reader through this context:
+/// the request's page, the generated list, record and export, and the completion.
+/// </summary>
+internal sealed class PrivacyPlanConvention : IModelFinalizingConvention
+{
+    public static readonly ValueConverter<JsonDocument, JsonDocument> Converter = new(made => Neutral(made), stored => Neutral(stored));
+
+    public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> context)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+        var request = modelBuilder.Metadata.FindEntityType(typeof(PrivacyRequest));
+        request?.FindProperty(nameof(PrivacyRequest.Plan))?.Builder.HasConversion(Converter);
+        request?.FindProperty(nameof(PrivacyRequest.Outcome))?.Builder.HasConversion(Converter);
+    }
+
+    private static JsonDocument Neutral(JsonDocument document)
+    {
+        var node = JsonNode.Parse(document.RootElement.GetRawText());
+        PrivacyPlanText.Neutral(node);
+        return JsonDocument.Parse(node?.ToJsonString() ?? "null");
+    }
 }

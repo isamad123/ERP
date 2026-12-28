@@ -106,10 +106,12 @@ internal sealed class DocumentVaultService(
         if (!inMemory)
         {
             var hidden = types.Values.Where(t => plan.Uniform!.Of(t.Restricted ? VaultAccess.RestrictedKey : VaultAccess.PersonalKey) < FieldAccessLevel.ReadOnly).Select(t => t.Code).ToList();
-            var hr = await permissions.HasPermissionAsync(VaultPermissions.Verify, cancellationToken).ConfigureAwait(false);
-            var hrOnly = hr ? new List<string>() : types.Values.Where(t => t.HrOnly).Select(t => t.Code).ToList();
+            var hrOnly = types.Values.Where(t => t.HrOnly).Select(t => t.Code).ToList();
+            var verified = await permissions.HasPermissionAsync(VaultPermissions.Verify, cancellationToken).ConfigureAwait(false)
+                ? await scope.ApplyActionAsync(db.Set<EmployeeDocument>().AsNoTracking(), EmployeeDocumentAccess.Scope, VaultPermissions.Verify, Source, cancellationToken).ConfigureAwait(false) // of the paper's company (S1.84c, R-2600)
+                : db.Set<EmployeeDocument>().AsNoTracking().Where(d => false);
             var visible = order.Where(d => !hidden.Contains(d.DocumentType)
-                && !(hrOnly.Contains(d.DocumentType) && db.Set<Employment>().Any(e => e.Id == d.EmploymentId && e.UserRef == user)));
+                && !(hrOnly.Contains(d.DocumentType) && db.Set<Employment>().Any(e => e.Id == d.EmploymentId && e.UserRef == user) && !verified.Any(v => v.Id == d.Id)));
             total = await visible.CountAsync(cancellationToken).ConfigureAwait(false);
             rows = await visible.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -370,7 +372,7 @@ internal sealed class DocumentVaultService(
         }
 
         // HR may remove any entry; an employee only a paper they filed themselves, and not one HR has verified.
-        var hr = await permissions.HasPermissionAsync(VaultPermissions.Verify, cancellationToken).ConfigureAwait(false);
+        var hr = await access.VerifiesAsync(row, cancellationToken).ConfigureAwait(false);
         if (!hr && (row.RequestedBy is not null || row.CreatedBy != actor.UserId || row.Status == VaultStatuses.Verified)) // only a paper the employee filed themselves (review M4)
         {
             db.ChangeTracker.Clear();

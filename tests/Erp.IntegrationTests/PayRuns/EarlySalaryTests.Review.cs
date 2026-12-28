@@ -268,7 +268,9 @@ public sealed partial class EarlySalaryTests
         Assert.Contains("Early payment, provisional", text, StringComparison.Ordinal);
         Assert.Contains("40,000.00", text, StringComparison.Ordinal);
         Assert.DoesNotContain("50,000", text, StringComparison.Ordinal); // the projected gross and net
-        Assert.DoesNotContain("80", text.Replace(view.GetProperty("runNo").GetString()!, string.Empty, StringComparison.Ordinal), StringComparison.Ordinal); // nor the share, which gives the net away
+        // Nor the share, which gives the net away. The run's number and the names the test's own data makes up ("t" and six digits) are left out: they may hold any digits (R-2885).
+        var words = System.Text.RegularExpressions.Regex.Replace(text.Replace(view.GetProperty("runNo").GetString()!, string.Empty, StringComparison.Ordinal), @"\bt[0-9]{6}\b", string.Empty);
+        Assert.DoesNotContain("80", words, StringComparison.Ordinal);
         Assert.DoesNotContain("Projected", text, StringComparison.Ordinal);
 
         // Month end after three unpaid days: 2,000 x (days − 3) taken off, 6,000 carried; the shipped slip says both (review M4). Somebody never paid early sees no such lines.
@@ -707,6 +709,21 @@ public sealed partial class EarlySalaryTests
         var moved = await MoveOutAsync(paid, month.End.AddDays(1), "carry");
         Assert.True(moved.Status == HttpStatusCode.Created, moved.Body);
 
+        // S1.92 (R-2353): the month is reopened after the move and comes out 10,000 lower: no later run holds the person, so the run says so before it is locked. Nobody else is named.
+        var reopen = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"{Runs}/{regular}/reopen", new { reason = "A deduction was forgotten" }, Ct);
+        Assert.True(reopen.Status == HttpStatusCode.Accepted, reopen.Body);
+        await ApproveAsync(await _h.UserAsync(Ct, null, "payroll_manager"), reopen);
+        await rig.AskAsync(regular, "recalculate", new { freshSnapshot = true, acceptOpenItems = true });
+        await rig.RunJobsAsync();
+        Assert.DoesNotContain("early_after_move", await FlagsAsync(rig, regular, paid)); // the same month again takes all of it off
+        await _h.ExecAsync("update hrm.compensation_lines set amount = 50000 where assignment_id in (select id from hrm.compensation_assignments where employment_id = $1)", Ct, paid);
+        await rig.AskAsync(regular, "recalculate", new { freshSnapshot = true, acceptOpenItems = true });
+        await rig.RunJobsAsync();
+        Assert.Contains("early_after_move", await FlagsAsync(rig, regular, paid));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_run_employees where pay_run_id = $1 and 'early_after_move' = any(validation_flags)", Ct, regular));
+        await LockAsync(rig, regular);
+        Assert.Equal(10_000m, await BalanceAsync(early));
+
         async Task RefusedMoveAsync(Guid employment, DateOnly day, string loans)
         {
             var refused = await MoveOutAsync(employment, day, loans);
@@ -715,6 +732,101 @@ public sealed partial class EarlySalaryTests
         }
 
         async Task<Answer> MoveOutAsync(Guid employment, DateOnly day, string loans) => await MoveToAsync(rig, other, employment, day, loans);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-XM-30")]
+    public async Task S192_R_2780_FR_XM_30_a_part_left_open_by_a_reopened_month_is_not_to_be_collected_by_hand_while_the_first_company_still_pays_a_month()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var (rig, month) = (p.Rig, p.Rig.Period);
+        var other = await PayRunRig.CreateAsync(_h, fx);
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select currency_code from hrm.pay_groups where id = $1) where id = $2", Ct, rig.Group, other.Group);
+        var employee = await p.EmployeeAsync(60_000m, p.Offline("cash"));
+        var parts = await PartsAsync(rig);
+        await SwitchAsync(rig.Group, on: true);
+        var early = await CreatedAsync(rig, month.Id, rig.Today, parts, employmentIds: [employee], share: 100m);
+        await CalculatedAsync(rig, early);
+        await LockAsync(rig, early);
+        var later = await LaterPeriodAsync(rig);
+        AfterMonth(month);
+        var first = await rig.RunAsync(month.Id);
+        await CalculatedAsync(rig, first);
+        await LockAsync(rig, first);
+
+        // The move is recorded for the day after the second month: the first company still pays all of it. The first month is reopened and comes out 10,000 lower.
+        var moved = await MoveToAsync(rig, other, employee, later.End.AddDays(1), "carry");
+        Assert.True(moved.Status == HttpStatusCode.Created, moved.Body);
+        var reopen = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"{Runs}/{first}/reopen", new { reason = "A deduction was forgotten" }, Ct);
+        Assert.True(reopen.Status == HttpStatusCode.Accepted, reopen.Body);
+        await ApproveAsync(await _h.UserAsync(Ct, null, "payroll_manager"), reopen);
+        await _h.ExecAsync("update hrm.compensation_lines set amount = 50000 where assignment_id in (select id from hrm.compensation_assignments where employment_id = $1)", Ct, employee);
+        await rig.AskAsync(first, "recalculate", new { freshSnapshot = true, acceptOpenItems = true });
+        await rig.RunJobsAsync();
+        Assert.DoesNotContain("early_after_move", await FlagsAsync(rig, first, employee));
+        await LockAsync(rig, first);
+        Assert.Equal(10_000m, await BalanceAsync(early));
+
+        // The second month takes the rest off by itself; collected by hand as well, it would be paid back twice.
+        AfterMonth(later);
+        var second = await rig.RunAsync(later.Id);
+        await CalculatedAsync(rig, second);
+        Assert.Equal((50_000m, 10_000m, 40_000m), await FiguresAsync(second, employee));
+        Assert.DoesNotContain("early_after_move", await FlagsAsync(rig, second, employee));
+        await LockAsync(rig, second);
+        Assert.Equal(0m, await BalanceAsync(early));
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-XM-30")]
+    public async Task S193_R_2781_FR_XM_30_whether_a_month_is_still_to_be_paid_is_asked_of_the_pay_group_the_person_is_in_by_then()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var (rig, month) = (p.Rig, p.Rig.Period);
+        var elsewhere = await PayRunRig.CreateAsync(_h, fx);
+        await _h.ExecAsync("update hrm.pay_groups set currency_code = (select currency_code from hrm.pay_groups where id = $1) where id = $2", Ct, rig.Group, elsewhere.Group);
+        var employee = await p.EmployeeAsync(60_000m, p.Offline("cash"));
+        await p.EmployeeAsync(30_000m, p.Offline("cash")); // stays in group A, so that its second month has a run
+        var parts = await PartsAsync(rig);
+        await SwitchAsync(rig.Group, on: true);
+        var later = await LaterPeriodAsync(rig);
+        var other = await OtherGroupAsync(rig, null);
+        await _h.PostAsync(rig.Manager, $"/api/hrm/pay-groups/{other.Group}/periods/generate", new { taxYear = later.Start.Month >= 7 ? later.Start.Year : later.Start.Year - 1 }, Ct); // already there when the year is the same
+        var secondOfB = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, other.Group, later.Start);
+
+        // 60,000 paid early and taken off by the first month of group A. The person moves to another company after the second month, and is in group B from its first day.
+        var early = await CreatedAsync(rig, month.Id, rig.Today, parts, employmentIds: [employee], share: 100m);
+        await CalculatedAsync(rig, early);
+        await LockAsync(rig, early);
+        AfterMonth(month);
+        var first = await rig.RunAsync(month.Id);
+        await CalculatedAsync(rig, first);
+        await LockAsync(rig, first);
+        var moved = await MoveToAsync(rig, elsewhere, employee, later.End.AddDays(1), "carry");
+        Assert.True(moved.Status == HttpStatusCode.Created, moved.Body);
+        await _h.ExecAsync("update hrm.employment_assignments set valid_to = $2, row_version = row_version + 1 where employment_id = $1", Ct, employee, later.Start);
+        await _h.ExecAsync("""
+            insert into hrm.employment_assignments
+            select (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid(), 'pay_group_id', $3::uuid, 'valid_from', $2::date, 'valid_to', $4::date))).*
+            from hrm.employment_assignments a where a.employment_id = $1
+            """, Ct, employee, later.Start, other.Group, later.End.AddDays(1));
+
+        // Group A's second month is locked without the person; the first month is reopened and comes out 10,000 lower: group B's second month takes the rest off, so nobody is asked to collect it.
+        AfterMonth(later);
+        var secondOfA = await rig.RunAsync(later.Id);
+        await CalculatedAsync(rig, secondOfA);
+        await LockAsync(rig, secondOfA);
+        var reopen = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"{Runs}/{first}/reopen", new { reason = "A deduction was forgotten" }, Ct);
+        Assert.True(reopen.Status == HttpStatusCode.Accepted, reopen.Body);
+        await ApproveAsync(await _h.UserAsync(Ct, null, "payroll_manager"), reopen);
+        await _h.ExecAsync("update hrm.compensation_lines set amount = 50000 where assignment_id in (select id from hrm.compensation_assignments where employment_id = $1)", Ct, employee);
+        await rig.AskAsync(first, "recalculate", new { freshSnapshot = true, acceptOpenItems = true });
+        await rig.RunJobsAsync();
+        Assert.DoesNotContain("early_after_move", await FlagsAsync(rig, first, employee));
+
+        // Were group B's month locked too, nobody would take it off any more, and the run says so.
+        await _h.ExecAsync("update hrm.pay_periods set status = 'closed' where id = $1", Ct, secondOfB);
+        Assert.Contains("early_after_move", await FlagsAsync(rig, first, employee));
     }
 
     [Theory]

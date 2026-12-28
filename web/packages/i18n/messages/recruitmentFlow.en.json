@@ -213,5 +213,13 @@
   "flow.my.saveDraft": "Save the draft",
   "flow.my.saved": "The draft was saved.",
   "flow.my.submit": "Submit",
-  "flow.my.submitted": "Submitted. Weighted result: {overall}"
+  "flow.my.submitted": "Submitted. Weighted result: {overall}",
+  "flow.pl.editNamed": "Edit {name}",
+  "flow.pl.archive": "Archive",
+  "flow.pl.archiveNamed": "Archive {name}",
+  "flow.pl.archiveHelp": "The pipeline disappears from this list and is no longer offered. It cannot be brought back here.",
+  "flow.tp.change": "Change scorecard template",
+  "flow.tp.changeNamed": "Edit {name}",
+  "flow.err.scale": "Write a whole number, in digits only.",
+  "flow.err.weight": "Write a number above 0, with a point for decimals (1.5)."
 }

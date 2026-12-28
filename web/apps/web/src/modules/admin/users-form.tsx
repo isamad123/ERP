@@ -12,7 +12,7 @@ import { ApiProblem } from '../../api/client';
 import { seatsOf, users, type UserRecord, type UserWrite } from '../../api/users';
 import { nameOf } from '../../api/workflow';
 import { companyName, useShell } from '../../shell/context';
-import { CLASH_RULE, listKey, recordKey, useProblemText } from './users-parts';
+import { CLASH_RULE, accessKey, listKey, recordKey, useProblemText } from './users-parts';
 
 const USERS_PATH = '/admin/users';
 export const DEFAULT_ZONE = 'Asia/Karachi';
@@ -185,6 +185,7 @@ export function ProfileForm({ record, canEdit }: { record: UserRecord; canEdit: 
       const saved = await users.update(record.id, body);
       queryClient.setQueryData(recordKey(record.id), saved);
       void queryClient.invalidateQueries({ queryKey: listKey });
+      void queryClient.invalidateQueries({ queryKey: accessKey(record.id) });
       toast.success(t('users.saved', { name: saved.displayName }));
     } catch (e) {
       fail(e);

@@ -98,6 +98,12 @@ internal sealed class PayRunFinalizeService(
         {
             return await LockOnceAsync(runId, cancellationToken).ConfigureAwait(false);
         }
+        catch (Compensation.FundRefusedException e)
+        {
+            // S1.83f (R-2651, R-2652): a contribution its fund cannot take is never left out in silence. Nothing of this lock was saved; the answer names the employees.
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(e.ErrorKey, new Dictionary<string, object?> { ["employees"] = e.Employees });
+        }
         catch (DbUpdateException e) when (EarlySalary.EarlySalaryLedger.BalanceChanged(e))
         {
             // S1.82a (R-2176): another run took the same early payment off, or it was written off, between this lock's check and its ledger entry. Nothing of this lock was saved; asked again, it
@@ -616,7 +622,7 @@ internal sealed class PayRunFinalizeService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, permission, Source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
         }

@@ -12,12 +12,14 @@ import { sendText } from '../../api/client';
 import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import { IsoDateField, nameOf, personName } from './employee-pickers';
-import { DRAFTS_KEY, EMPLOYEES_PATH, EMPLOYMENT_STATUSES, EmploymentStatus, UNFINISHED_PATH, useRefusal } from './employees-common';
+import { BULK_PATH, DRAFTS_KEY, EMPLOYEES_PATH, EMPLOYMENT_STATUSES, EmploymentStatus, UNFINISHED_PATH, useRefusal } from './employees-common';
 import './employees-messages';
 import './employees.css';
 
 const api: EngineApi = { send: sendText };
 const Hire = lazy(() => import('./employee-hire'));
+const SalaryStep = lazy(() => import('../payroll/salary-hire'));
+const Bulk = lazy(() => import('./employee-bulk'));
 const Profile = lazy(() => import('./employee-profile'));
 const Lazy = ({ children }: { children: React.ReactNode }) => <Suspense fallback={<div className="erp-page"><Skeleton /></div>}>{children}</Suspense>;
 
@@ -27,6 +29,8 @@ export default function EmployeesScreen() {
       <Routes>
         <Route index element={<EmployeeList />} />
         <Route path="new" element={<Lazy><Hire /></Lazy>} />
+        <Route path="new/salary/:id" element={<Lazy><SalaryStep /></Lazy>} />
+        <Route path="bulk/*" element={<Lazy><Bulk /></Lazy>} />
         <Route path=":id" element={<Lazy><Profile /></Lazy>} />
       </Routes>
     </EngineProvider>
@@ -85,6 +89,7 @@ function EmployeeList() {
           {can('itg.exports.run') && <ExportButton source="hrm.employments" title={t('emp.title')} companyId={activeCompany?.id ?? null} search={text.trim() || null} sort={sort}
             query={{ companyId: companyId !== 'all' ? companyId : undefined, status: status !== 'all' ? status : undefined }}
             columns={[{ field: 'employeeNo', label: t('emp.col.number') }, { field: 'companyId', label: t('emp.col.company') }, { field: 'joiningDate', label: t('emp.col.joined') }, { field: 'status', label: t('emp.col.status') }]} />}
+          {can('hrm.bulk_updates.create') && can('hrm.pay_groups.read') && <Button variant="secondary" onPress={() => { void navigate(BULK_PATH); }}>{t('emp.act.payGroup')}</Button>}
           {can('hrm.employments.create') && can('itg.imports.manage') && <Button variant="secondary" onPress={() => { void navigate('/people/import'); }}>{t('emp.act.import')}</Button>}
           {can('hrm.employments.create') && <Button variant="primary" isDisabled={!writable} onPress={() => { void navigate(`${EMPLOYEES_PATH}/new`); }}>{t('emp.act.hire')}</Button>}
         </>} />

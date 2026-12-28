@@ -219,6 +219,31 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task S197_FR_HRM_CMP_02_the_shipped_HR_administrator_is_offered_the_components_makes_a_cycle_and_corrects_it()
+    {
+        var rig = await RigAsync(secondPersonOnPay: false);
+        var list = await _h.GetAsync(rig.Hr, $"{Cycles}?companyId={rig.Company}", Ct);
+        Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(rig.Hr, $"/api/hrm/pay-components?companyId={rig.Company}", Ct)).Status); // HR may not read the set-up of pay
+        var basis = list.Json.GetProperty("basisComponents").EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == rig.Basic);
+        Assert.Equal(2, basis.EnumerateObject().Count()); // the id and the code, nothing of its rules
+        var made = await _h.PostAsync(rig.Hr, Cycles, new { companyId = rig.Company, name = "First", effectiveDate = Iso(Today), basisComponentId = rig.Basic, budgetAmount = 100.5m, eligibilityRule = new { conditions = Array.Empty<object>() } }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var path = $"{Cycles}/{made.Json.GetProperty("id").GetGuid()}";
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(rig.Hr, path, new { name = "Second", effectiveDate = Iso(Today.AddDays(5)), budgetAmount = 200.1234m }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, path + "/move", new { action = "open" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(rig.Hr, path, new { name = "Third" }, Ct)).Status); // once open: the name and the budget only
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(rig.Hr, path, new { effectiveDate = Iso(Today) }, Ct)).Status);
+        var now = await _h.GetAsync(rig.Hr, path, Ct);
+        Assert.Equal("Third", now.Json.GetProperty("name").GetString());
+        Assert.Equal(Iso(Today.AddDays(5)), now.Json.GetProperty("effectiveDate").GetString());
+        Assert.Equal(200.1234m, now.Json.GetProperty("budget").GetProperty("amount").GetDecimal());
+
+        // The payroll manager reads and applies cycles but makes none: no choices for them.
+        Assert.Empty((await _h.GetAsync(rig.Approver, $"{Cycles}?companyId={rig.Company}", Ct)).Json.GetProperty("basisComponents").EnumerateArray());
+    }
+
+    [Fact]
     public async Task FR_HRM_CMP_02_a_cycle_with_budget_100_and_raises_of_110_shows_the_overrun_and_blocks_approval_beyond_it_unless_an_exception_is_recorded()
     {
         var rig = await RigAsync(secondPersonOnPay: false);
@@ -335,6 +360,38 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("hr_reviewed", await StatusAsync(mine));
     }
 
+    /// <summary>R-614, R-2281 (S1.84a): the rating on a proposal is a copy of the review's final rating and as private: the line manager who wrote the review keeps it, the auditor does not see it, on the list and in the generated read.</summary>
+    [Fact]
+    public async Task R614_FR_HRM_PRF_FR_KRN_IAM_13_S184a_the_rating_on_a_proposal_follows_the_class_of_the_final_rating()
+    {
+        var rig = await RigAsync(secondPersonOnPay: false);
+        var managerUser = await _h.UserAsync(Ct, null, "line_manager");
+        var manager = await HireAsync(rig, 90_000m, managerUser);
+        var employee = await HireAsync(rig, 50_000m);
+        await _h.ExecAsync("update hrm.employment_assignments set manager_employment_id = $1 where employment_id = $2", Ct, manager, employee);
+        var cycle = await CycleAsync(rig, null);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(rig.Officer, $"{Cycles}/{cycle}/generate", new { }, Ct)).Status);
+        var proposal = await ProposalOfAsync(cycle, employee);
+        await _h.ExecAsync("update hrm.increment_proposals set rating = 'Outstanding' where id = $1", Ct, proposal);
+
+        async Task<string?> RatingAsync(Guid user)
+        {
+            var list = await _h.GetAsync(user, $"{Cycles}/{cycle}/proposals", Ct);
+            Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+            return list.Json.GetProperty("proposals").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == proposal).GetProperty("rating").GetString();
+        }
+
+        var auditor = await _h.UserAsync(Ct, null, "auditor");
+        Assert.Equal("Outstanding", await RatingAsync(rig.Hr));
+        Assert.Null(await RatingAsync(auditor));
+        var managers = await _h.GetAsync(managerUser, $"/api/hrm/increment-proposals/{proposal}", Ct); // the manager reads the team's proposals, not the cycle's list
+        Assert.True(managers.Status == HttpStatusCode.OK, managers.Body);
+        Assert.Equal("Outstanding", managers.Json.GetProperty("rating").GetString());
+        var generated = await _h.GetAsync(auditor, $"/api/hrm/increment-proposals/{proposal}", Ct);
+        Assert.True(generated.Status == HttpStatusCode.OK, generated.Body);
+        Assert.False(generated.Json.TryGetProperty("rating", out _), generated.Body);
+    }
+
     [Fact]
     public async Task GHR_06_without_the_salary_class_no_amount_is_shown_and_without_the_permission_nothing_is_reached()
     {
@@ -348,15 +405,18 @@ public sealed class IncrementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(100_000m, fullRow.GetProperty("currentAmount").GetDecimal());
         Assert.True((await _h.GetAsync(rig.Officer, $"{Cycles}/{cycle}", Ct)).Json.TryGetProperty("budget", out _));
 
-        var plain = await _h.GetAsync(rig.Plain, $"{Cycles}/{cycle}/proposals", Ct);
-        Assert.Equal(HttpStatusCode.OK, plain.Status);
-        var plainRow = plain.Json.GetProperty("proposals").EnumerateArray().Single(r => r.GetProperty("employmentId").GetGuid() == employment);
-        Assert.False(plainRow.TryGetProperty("currentAmount", out _));
-        Assert.False(plainRow.TryGetProperty("proposedAmount", out _));
-        Assert.False(plain.Body.Contains("100000", StringComparison.Ordinal));
-        Assert.False((await _h.GetAsync(rig.Plain, $"{Cycles}/{cycle}", Ct)).Json.TryGetProperty("budget", out _));
-        var denied = await _h.PostAsync(rig.Plain, $"{Cycles}/{cycle}/generate", new { }, Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, denied.Status); // a person who cannot edit salary data does not make the proposals
+        foreach (var reader in new[] { rig.Plain, await _h.MaskedAsync(rig.Plain, Ct) }) // S1.93 (R-2840): a masked amount is not shown either
+        {
+            var plain = await _h.GetAsync(reader, $"{Cycles}/{cycle}/proposals", Ct);
+            Assert.Equal(HttpStatusCode.OK, plain.Status);
+            var plainRow = plain.Json.GetProperty("proposals").EnumerateArray().Single(r => r.GetProperty("employmentId").GetGuid() == employment);
+            Assert.False(plainRow.TryGetProperty("currentAmount", out _));
+            Assert.False(plainRow.TryGetProperty("proposedAmount", out _));
+            Assert.False(plain.Body.Contains("100000", StringComparison.Ordinal));
+            Assert.False((await _h.GetAsync(reader, $"{Cycles}/{cycle}", Ct)).Json.TryGetProperty("budget", out _));
+            var denied = await _h.PostAsync(reader, $"{Cycles}/{cycle}/generate", new { }, Ct);
+            Assert.Equal(HttpStatusCode.Forbidden, denied.Status); // a person who cannot edit salary data does not make the proposals
+        }
 
         var nobody = await _h.UserAsync(Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, $"{Cycles}?companyId={rig.Company}", Ct)).Status);

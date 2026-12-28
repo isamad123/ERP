@@ -72,9 +72,9 @@ public static class LocationEndpoints
             PersonEndpoints.Answer(await s.AcknowledgeUseAsync(body, ct).ConfigureAwait(false))), "create", "hrm.location_use_acknowledgements", LocationPermissions.EvidenceRead);
         Tag(app.MapGet(Base + "/location-purposes/register", async (ILocationPurposeService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RegisterAsync(ct).ConfigureAwait(false))), "catalog", "hrm.location_purposes", LocationPermissions.PurposesRead);
-        Tag(app.MapPost(Base + "/location-purposes/suggested", async (ILocationPurposeService s, CancellationToken ct) =>
+        Wide(app.MapPost(Base + "/location-purposes/suggested", async (ILocationPurposeService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AddSuggestedAsync(ct).ConfigureAwait(false))), "create", "hrm.location_purposes", LocationPermissions.PurposesManage);
-        Tag(app.MapPut(Base + "/location-purposes/{id:guid}", async (Guid id, LocationPurposeWrite body, ILocationPurposeService s, CancellationToken ct) =>
+        Wide(app.MapPut(Base + "/location-purposes/{id:guid}", async (Guid id, LocationPurposeWrite body, ILocationPurposeService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.UpdateAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.location_purposes", LocationPermissions.PurposesManage);
         Tag(app.MapGet(Base + "/location-purposes/dpia", async ([FromQuery] Guid? companyId, [FromQuery] string? language, ILocationPurposeService s, CancellationToken ct) =>
         {
@@ -124,6 +124,9 @@ public static class LocationEndpoints
 
         public string? Purpose { get; init; }
     }
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission);
 
     private static RouteHandlerBuilder Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithTags(resource).WithMetadata(new HrmEndpointMetadata(kind, resource, permission), Core);

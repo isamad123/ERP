@@ -28,7 +28,6 @@
   "docs.overdue": "Overdue",
   "docs.expiresIn": "{days, plural, =0 {today} one {in # day} other {in # days}}",
   "docs.act.files": "Open file",
-  "docs.act.download": "Open the file of {name}",
   "docs.act.verify": "Verify",
   "docs.act.reject": "Reject",
   "docs.act.remove": "Remove",
@@ -42,7 +41,6 @@
   "docs.reject.reason": "Reason shown to the employee",
   "docs.reject.confirm": "Reject the paper",
   "docs.dialog.cancel": "Cancel",
-  "docs.dialog.close": "Close",
   "docs.request.title": "Ask for papers",
   "docs.request.company": "Company",
   "docs.request.numbers": "Employee numbers",
@@ -98,7 +96,6 @@
   "docs.my.issue": "Issue date",
   "docs.my.expiry": "Expiry date",
   "docs.my.file": "File",
-  "docs.my.file.choose": "Choose a file",
   "docs.my.file.help": "A PDF, JPEG or PNG file of at most 10 MB.",
   "docs.my.file.none": "No file chosen.",
   "docs.my.send": "Hand in",
@@ -108,7 +105,11 @@
   "docs.my.dueBy": "Due by {date}",
   "docs.my.note": "HR writes: {note}",
   "docs.my.remove": "Remove this entry",
-  "docs.my.fileCurrent": "Handed in: {name}",
   "docs.error.network": "The server could not be reached. Try again.",
-  "docs.error.generic": "This could not be done."
+  "docs.error.generic": "This could not be done.",
+  "docs.act.versions": "Versions of the file",
+  "docs.act.versions.of": "Versions of the file: {type}, {number}",
+  "docs.versions.handIn": "The paper then has to be handed in again.",
+  "docs.my.file.waiting": "On file and not handed in yet: {name}. Send it as it is, or choose another file.",
+  "docs.my.unsure": "No clear answer came, so it is not known whether the paper was handed in. The page behind this window is read again: look there before you try again."
 }

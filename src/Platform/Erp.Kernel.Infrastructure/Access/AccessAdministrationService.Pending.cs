@@ -17,7 +17,11 @@ public sealed partial class AccessAdministrationService
     /// <summary>At most this many requests in each list (oldest first): more waiting is a matter for the administrators.</summary>
     public const int PendingMaxItems = 200;
 
-    public async Task<PendingChanges> PendingAsync(CancellationToken cancellationToken)
+    public Task<PendingChanges> PendingAsync(CancellationToken cancellationToken) => ListPendingAsync(null, cancellationToken);
+
+    public Task<PendingChanges> PendingAsync(string kind, CancellationToken cancellationToken) => ListPendingAsync(kind, cancellationToken);
+
+    private async Task<PendingChanges> ListPendingAsync(string? kind, CancellationToken cancellationToken)
     {
         var mayDecide = await permissions.HasPermissionAsync(AccessControlPermissions.ApproveChanges, cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
@@ -33,9 +37,9 @@ public sealed partial class AccessAdministrationService
             select r.id, r.action_type, r.requested_by, u.display_name, r.created_at, r.reason, r.payload::text
             from iam.maker_checker_requests r left join iam.users u on u.id = r.requested_by
             where r.status = 'pending' and r.created_at > $1
-              and (r.requested_by = $2 or ($3 and not r.action_type = any($4)) or r.action_type = any($5))
+              and (r.requested_by = $2 or ($3 and not r.action_type = any($4)) or r.action_type = any($5)) and ($6::text is null or r.action_type = $6)
             order by r.created_at, r.id
-            """, now.AddDays(-days), me, mayDecide, allHeld, decidableHeld))
+            """, now.AddDays(-days), me, mayDecide, allHeld, decidableHeld, kind))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -47,6 +51,7 @@ public sealed partial class AccessAdministrationService
 
         var toDecide = new List<ChangeRequestView>();
         var mine = new List<ChangeRequestView>();
+        var shown = new List<HeldChangeShown>(); // what the descriptions show of protected values (S1.92, R-2656)
         foreach (var row in rows)
         {
             var own = row.By == me;
@@ -62,7 +67,8 @@ public sealed partial class AccessAdministrationService
                     continue; // outside the caller's data scope: not offered (review S1.20a finding 2)
                 }
 
-                var (heldSubject, heldDetails, heldProblem, heldVersion) = held;
+                var (heldSubject, heldDetails, heldProblem, heldVersion, heldShown) = held;
+                shown.AddRange(heldShown);
 
                 (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, heldSubject, heldDetails, heldProblem is null, heldProblem, heldVersion));
                 continue;
@@ -78,12 +84,22 @@ public sealed partial class AccessAdministrationService
                 change = null; // a request not written by these services: listed, never approvable
             }
 
+            if (!own && change is not null && !await MayDecideForAsync(c, tx, change, allCompanies: true, cancellationToken).ConfigureAwait(false))
+            {
+                continue; // a change of a company the caller does not approve for is not offered, like a module's change outside the data scope (review S1.20a finding 2)
+            }
+
             var (subject, details) = change is null ? (null, []) : await DescribeAsync(c, tx, change, Today(clock.UtcNow), cancellationToken).ConfigureAwait(false);
             string? problem = own ? OwnRequest : change is null ? InvalidRequest : await ApproveProblemAsync(c, tx, change, me, row.By, row.Id, cancellationToken).ConfigureAwait(false);
             (own ? mine : toDecide).Add(new ChangeRequestView(row.Id, row.Kind, row.By, row.ByName, row.At, row.At.AddDays(days), row.Reason, subject, details, problem is null, problem, change?.WorkflowVersionId));
         }
 
         await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var x in shown)
+        {
+            await accessLog.RecordAsync(x.Resource, x.EntityId, x.Fields, "view", x.Rows, cancellationToken).ConfigureAwait(false); // before the answer: no entry, no amount
+        }
+
         return new PendingChanges(toDecide, mine);
     }
 

@@ -1,7 +1,7 @@
 // The home widget host (S1.65c item 13; FR-HRM-MOB-30 to -33, SSP-06, SSP-11). A widget declares its permission, feature and offline behaviour; the home shows what is in the
 // encrypted cache at once and refreshes in the background with a freshness line (MOB-33). Widget content that belongs to a function is registered by the slice that owns it
 // (S1.68, S1.70, S1.71): this file holds the host and the widgets of the home (S1.65c, S1.79e, R-2203). They read existing endpoints only; no widget shows an amount of pay.
-import { fetchInboxSummary, fetchLeaveHistory, fetchLeaveSummary, fetchMonth, fetchMyTasks, offers, taskIsOpen } from '@erp/mobile-api-client';
+import { fetchAskedRequests, fetchInboxSummary, fetchLeaveHistory, fetchLeaveSummary, fetchMonth, fetchMyTasks, offers, taskIsOpen } from '@erp/mobile-api-client';
 import type { ApiClient, Clock, KeyValueStore, PolicyView, SyncStatus } from '@erp/mobile-api-client';
 import type { MessageKey } from '@erp/mobile-i18n';
 
@@ -45,11 +45,11 @@ export class WidgetRegistry {
 }
 
 /**
- * The widgets this person sees, in order: licensed, permitted, trusted where the function needs it. The tenant's per-role order is the policy answer's optional `widgetOrder`
- * (MOB-32); widgets it does not name follow in registration order. Without that key the registration order stands.
+ * The widgets this person sees, in order: licensed, permitted, trusted where the function needs it. The set-up of the person's role (S1.91) is the policy answer's optional
+ * `widgetOrder` and `hiddenWidgets` (SSP-11); widgets it does not name follow in registration order. Without those keys the registration order stands.
  */
-export function visibleWidgets(registry: WidgetRegistry, policy: PolicyView, permissions: ReadonlySet<string>, order: readonly string[] = [], may: WidgetContext['may'] = (p) => permissions.has(p)): MobileWidget[] {
-  const shown = registry.all().filter((w) => offers(policy, w.feature, w.trustedFunction) && (w.permission === null || permissions.has(w.permission))
+export function visibleWidgets(registry: WidgetRegistry, policy: PolicyView, permissions: ReadonlySet<string>, order: readonly string[] = [], may: WidgetContext['may'] = (p) => permissions.has(p), hidden: readonly string[] = []): MobileWidget[] {
+  const shown = registry.all().filter((w) => !hidden.includes(w.code) && offers(policy, w.feature, w.trustedFunction) && (w.permission === null || permissions.has(w.permission))
     && (w.screen === undefined || may('', undefined, w.screen)) && (w.applies === undefined || w.applies(may)));
   const rank = (code: string) => {
     const i = order.indexOf(code);
@@ -58,8 +58,8 @@ export function visibleWidgets(registry: WidgetRegistry, policy: PolicyView, per
   return shown.map((w, i) => ({ w, i })).sort((a, b) => rank(a.w.code) - rank(b.w.code) || a.i - b.i).map((x) => x.w);
 }
 
-export function widgetOrderOf(raw: unknown): string[] {
-  const order = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).widgetOrder : null;
+export function widgetOrderOf(raw: unknown, key = 'widgetOrder'): string[] {
+  const order = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>)[key] : null;
   return Array.isArray(order) ? order.filter((x): x is string => typeof x === 'string').slice(0, 50) : [];
 }
 
@@ -224,12 +224,15 @@ export const waitingWidget: MobileWidget = {
   applies: (may) => may(APPROVE) || may(MINE) || may(TASKS, 'hrm.tasks', 'tasks'),
   async load({ api, may }) {
     const approvals = may(APPROVE) ? (await fetchInboxSummary(api)).total : 0;
+    // Two narrow reads: each list ends at the newest 200, so one unfiltered read would lose an older returned request (S1.71d).
     const returned = may(MINE) ? list((await api.json('GET', '/api/wf/my-requests?status=returned')).body) as { title?: Record<string, string>; link?: string }[] : [];
+    const asked = may(MINE) ? (await fetchAskedRequests(api)).length : 0;
     const tasks = may(TASKS, 'hrm.tasks', 'tasks') ? (await fetchMyTasks(api)).items.filter((x) => taskIsOpen(x.status)) : [];
     const next = [...tasks].sort((a, b) => (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9')).slice(0, 3);
     return {
       approvals,
       returned: returned.length,
+      asked,
       requests: returned.slice(0, 3).map((r) => ({ title: r.title ?? {}, link: r.link ?? '' })),
       tasks: tasks.length,
       overdue: tasks.filter((x) => x.overdue).length,

@@ -250,6 +250,15 @@ public sealed class EarlySalaryUnitTests
     }
 
     [Fact]
+    public void CR_201_R_2528_a_cap_larger_than_an_amount_column_holds_is_refused_in_words()
+    {
+        var day = new DateOnly(2031, 3, 10);
+        var input = new EarlySalaryInput(day, null, 10_000_000_000_000_000m, "TEST", Guid.NewGuid(), Guid.NewGuid());
+        var errors = EarlySalaryRules.Validate(input, true, day, new DateOnly(2031, 3, 1), new DateOnly(2031, 3, 31), 2);
+        Assert.Equal(EarlySalaryRules.CapPositive, Assert.Single(errors["earlySalary.capAmount"]));
+    }
+
+    [Fact]
     [Trait("Requirement", "FR-HRM-PAY-13")]
     public void R_2177_comparisons_are_made_before_already_paid_and_an_early_payment_is_no_cause_of_a_change()
     {
@@ -356,5 +365,20 @@ public sealed class EarlySalaryUnitTests
         Both("Payroll", "settlement", ["errors.hrm.settlement.early_salary_changed", "errors.hrm.settlement.writeoff_grew"]);
         Both("Separations", "separations", ["hrm.separation.open.early_salary"]);
         Both("Compliance", "compliance", [Erp.Hrm.Application.Compliance.ReturnErrors.RunEarlySalary]);
+    }
+
+    [Fact]
+    public void S192_R_2780_FR_HRM_PAY_15_a_later_payroll_of_the_first_company_can_pay_only_a_day_before_the_move_that_nobody_paid_or_closed()
+    {
+        var may = (new DateOnly(2027, 5, 1), new DateOnly(2027, 5, 31));
+        var june = (new DateOnly(2027, 6, 1), new DateOnly(2027, 6, 30));
+        Assert.False(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 4, 16), [])); // gone during the month
+        Assert.False(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 5, 1), [])); // gone with the month
+        Assert.True(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 5, 2), [])); // one day of May is left
+        Assert.True(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 6, 1), [])); // May is still to be paid
+        Assert.False(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 6, 1), [may])); // May is locked
+        Assert.True(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 7, 1), [may])); // June is left
+        Assert.True(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 7, 1), [june])); // May is left, although June is locked
+        Assert.False(EarlySalaryRules.DayLeft(End, new DateOnly(2027, 7, 1), [june, may]));
     }
 }

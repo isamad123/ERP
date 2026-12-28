@@ -10,14 +10,13 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Generated;
 
-/// <summary>API view of hrm.id_cards. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of hrm.id_cards. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: verify_code (CR-213).</summary>
 public sealed class IdCardResponse
 {
     public global::System.Guid Id { get; init; }
     public global::System.Guid CompanyId { get; init; }
     public global::System.Guid EmploymentId { get; init; }
     public string CardNo { get; init; } = null!;
-    public string VerifyCode { get; init; } = null!;
     public global::System.DateOnly IssuedOn { get; init; }
     public global::System.DateOnly? ValidTo { get; init; }
     public string Language { get; init; } = null!;
@@ -49,7 +48,7 @@ public sealed class IdCardListQuery
 
     public string? Status { get; init; }
 
-    /// <summary>Sort key: cardNo, verifyCode; a leading minus sorts descending. Empty: by id (creation order).</summary>
+    /// <summary>Sort key: cardNo; a leading minus sorts descending. Empty: by id (creation order).</summary>
     public string? Sort { get; init; }
 }
 
@@ -87,7 +86,6 @@ internal static class IdCardEndpoints
         CompanyId = row.CompanyId,
         EmploymentId = row.EmploymentId,
         CardNo = row.CardNo,
-        VerifyCode = row.VerifyCode,
         IssuedOn = row.IssuedOn,
         ValidTo = row.ValidTo,
         Language = row.Language,
@@ -110,6 +108,12 @@ internal static class IdCardEndpoints
         public string Code => "hrm.id_cards";
 
         public string ReadPermission => "hrm.id_cards.read";
+
+        public bool IsTable => true;
+
+        public bool HoldsPay => false;
+
+        public bool LimitsToCompany => true;
 
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {

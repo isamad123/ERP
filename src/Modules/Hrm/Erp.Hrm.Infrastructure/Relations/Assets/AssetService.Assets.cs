@@ -10,8 +10,7 @@ namespace Erp.Hrm.Infrastructure.Relations.Assets;
 
 internal sealed partial class AssetService
 {
-    private async Task<bool> SeesValueAsync(CancellationToken ct) =>
-        await MayAsync(AssetPermissions.ReadValue, ct).ConfigureAwait(false);
+    private Task<bool> SeesValueAsync(Guid company, CancellationToken ct) => MayInAsync(company, ct, AssetPermissions.ReadValue);
 
     private static object View(Asset a, bool value, string? serial, string? typeCode) => new
     {
@@ -22,14 +21,14 @@ internal sealed partial class AssetService
     private async Task<string?> OpenSerialAsync(Asset a, CancellationToken ct) =>
         a.Serial is null ? null : CaseSeal.Open(await keys.GetAsync(ct).ConfigureAwait(false), a.Serial, AssetNames.SerialPurpose);
 
-    public async Task<PeopleResult> AssetsAsync(Guid? companyId, string? status, Guid? typeId, string? search, int? limit, int? offset, CancellationToken cancellationToken)
+    public async Task<PeopleResult> AssetsAsync(Guid? companyId, string? status, Guid? typeId, string? search, string? waiting, int? limit, int? offset, CancellationToken cancellationToken)
     {
         if (!await StaffAsync(cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
 
-        if (await CompanyAsync(companyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(companyId, cancellationToken, Staff).ConfigureAwait(false) is not { } company)
         {
             return Done(new { total = 0, assets = Array.Empty<object>() });
         }
@@ -50,10 +49,15 @@ internal sealed partial class AssetService
             q = q.Where(a => a.Tag == term || (a.Description != null && EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(a.Description), global::Erp.BuildingBlocks.Infrastructure.Persistence.ListSearch.Pattern(term))));
         }
 
+        if (waiting?.Trim() is { Length: > 0 } matter)
+        {
+            q = WaitingFor(q, matter, await TodayAsync(company, cancellationToken).ConfigureAwait(false)); // S1.89b
+        }
+
         var total = await q.CountAsync(cancellationToken).ConfigureAwait(false);
         var rows = await q.OrderBy(a => a.Tag).Skip(Math.Max(0, offset ?? 0)).Take(Math.Clamp(limit ?? 50, 1, 200)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var codes = await db.Set<AssetType>().AsNoTracking().Where(x => x.CompanyId == company).ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken).ConfigureAwait(false);
-        var value = await SeesValueAsync(cancellationToken).ConfigureAwait(false);
+        var value = await SeesValueAsync(company, cancellationToken).ConfigureAwait(false);
         var shown = new List<object>();
         foreach (var a in rows)
         {
@@ -65,7 +69,7 @@ internal sealed partial class AssetService
             await accessLog.RecordAsync("hrm.assets", null, ["serial", "recovery_value"], "view", rows.Count, cancellationToken).ConfigureAwait(false);
         }
 
-        return Done(new { total, assets = shown });
+        return Done(new { total, assets = shown, holders = await HoldersAsync(rows, cancellationToken).ConfigureAwait(false) });
     }
 
     public async Task<PeopleResult> AssetAsync(Guid id, CancellationToken cancellationToken)
@@ -76,12 +80,12 @@ internal sealed partial class AssetService
         }
 
         var a = await db.Set<Asset>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken).ConfigureAwait(false);
-        if (a is null)
+        if (a is null || !await MayInAsync(a.CompanyId, cancellationToken, Staff).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
 
-        var value = await SeesValueAsync(cancellationToken).ConfigureAwait(false);
+        var value = await SeesValueAsync(a.CompanyId, cancellationToken).ConfigureAwait(false);
         var issues = await db.Set<AssetIssue>().AsNoTracking().Where(i => i.AssetId == id).OrderByDescending(i => i.IssuedOn).ThenByDescending(i => i.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = issues.Select(i => i.Id).ToList();
         var returns = await db.Set<AssetReturn>().AsNoTracking().Where(r => ids.Contains(r.AssetIssueId)).ToDictionaryAsync(r => r.AssetIssueId, cancellationToken).ConfigureAwait(false);
@@ -99,6 +103,7 @@ internal sealed partial class AssetService
             {
                 i.Id, i.EmploymentId, employeeNo = numbers.GetValueOrDefault(i.EmploymentId), i.IssuedOn, i.ExpectedReturnOn, i.ConditionOut, i.AcknowledgedAt, i.Status, i.ReturnRequestedAt, i.ReturnRequestNote,
                 returnedOn = returns.GetValueOrDefault(i.Id)?.ReturnedOn, conditionIn = returns.GetValueOrDefault(i.Id)?.ConditionIn,
+                returnNote = returns.GetValueOrDefault(i.Id)?.Note, // S1.89b: what was written at the return
             }),
         });
     }
@@ -169,7 +174,7 @@ internal sealed partial class AssetService
             return PeopleResult.Forbidden();
         }
 
-        if (await CompanyAsync(write.CompanyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(write.CompanyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false) is not { } company)
         {
             return PeopleResult.NotFound;
         }
@@ -199,7 +204,7 @@ internal sealed partial class AssetService
         }
 
         var row = await db.Set<Asset>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await MayInAsync(row.CompanyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -211,7 +216,7 @@ internal sealed partial class AssetService
 
         if (write.RecoveryValue is not null || write.Serial is not null)
         {
-            if (!await SeesValueAsync(cancellationToken).ConfigureAwait(false))
+            if (!await SeesValueAsync(row.CompanyId, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden(); // changing the value or the serial takes the right to read them
             }
@@ -224,7 +229,11 @@ internal sealed partial class AssetService
         }
 
         EmploymentApplier.Bump(row, Now(), actor.UserId);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await SavedAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(ChangedMeanwhile);
+        }
+
         return Done(new { row.Id, row.Tag, row.Status, row.RowVersion });
     }
 
@@ -236,7 +245,7 @@ internal sealed partial class AssetService
         }
 
         var row = await db.Set<Asset>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null)
+        if (row is null || !await MayInAsync(row.CompanyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -250,7 +259,10 @@ internal sealed partial class AssetService
         {
             row.Status = "retired";
             EmploymentApplier.Bump(row, Now(), actor.UserId);
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            if (!await SavedAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Conflict(ChangedMeanwhile);
+            }
         }
 
         return Done(new { row.Id, row.Status });
@@ -258,7 +270,7 @@ internal sealed partial class AssetService
 
     public async Task<PeopleResult> ImportAsync(Guid? companyId, IReadOnlyList<AssetWrite>? rows, CancellationToken cancellationToken)
     {
-        if (!await MayAsync(AssetPermissions.Manage, cancellationToken).ConfigureAwait(false) || !await SeesValueAsync(cancellationToken).ConfigureAwait(false))
+        if (!await MayAsync(AssetPermissions.Manage, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }
@@ -268,9 +280,14 @@ internal sealed partial class AssetService
             return PeopleResult.Invalid(ImportInvalid);
         }
 
-        if (await CompanyAsync(companyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(companyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false) is not { } company)
         {
             return PeopleResult.NotFound;
+        }
+
+        if (!await SeesValueAsync(company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
         }
 
         var errors = new Dictionary<string, string[]>();
@@ -311,7 +328,7 @@ internal sealed partial class AssetService
             return PeopleResult.Forbidden();
         }
 
-        var all = await AssetsAsync(companyId, null, null, null, 200, 0, cancellationToken).ConfigureAwait(false);
+        var all = await AssetsAsync(companyId, null, null, null, null, 200, 0, cancellationToken).ConfigureAwait(false);
         return all;
     }
 }

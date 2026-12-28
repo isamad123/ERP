@@ -40,6 +40,11 @@
  "fund.currency": "Currency",
  "fund.source": "Where the figure comes from",
  "fund.proof": "Attach proof",
+ "fund.proofs": "Proof files",
+ "fund.proofNo": "File {n}",
+ "fund.proofRemove": "Take out {file}",
+ "fund.proofRemove.short": "Take out",
+ "fund.proofFailed": "{file} could not be attached. Try again.",
  "fund.proofCount": "{count, plural, one {# file attached} other {# files attached}}",
  "fund.created": "The draft is saved. A second person approves it.",
  "fund.open": "Open {fund}",
@@ -122,5 +127,8 @@
  "tel.earlierYear": "Earlier tax year {n}",
  "tel.income": "Taxable income",
  "tel.tax": "Tax",
- "tel.addYear": "Add a year"
+ "tel.addYear": "Add a year",
+ "fund.edit": "Correct the base",
+ "fund.edit.help": "Only a draft can be corrected. Whoever corrects it becomes the person who entered it, so another person must approve it.",
+ "fund.edit.done": "The base was corrected."
 }

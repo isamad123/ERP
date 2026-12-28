@@ -56,9 +56,9 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
         var claim = (await db.Set<ExpenseClaim>().FromSqlInterpolated($"select * from hrm.expense_claims where id = {id} for update").ToListAsync(cancellationToken).ConfigureAwait(false))
                 .SingleOrDefault(x => x.CompanyId == outcome.CompanyId)
             ?? throw new WorkflowException("errors.hrm.expense.not_found");
-        if (claim.Status != "submitted")
+        if (!ReturnedRequests.GoesOn(outcome, claim.Status == "submitted", claim.Status == "draft" && claim.WorkflowInstanceId == outcome.InstanceId, "errors.hrm.expense.not_waiting"))
         {
-            throw new WorkflowException("errors.hrm.expense.not_waiting");
+            return;
         }
 
         var now = clock.UtcNow;
@@ -189,12 +189,16 @@ internal sealed class ExpenseClaimHandler(IServiceProvider services, IClock cloc
 /// <summary>
 /// Receipt files of an expense claim (slice S1.42 Build item 2; FR-HRM-EXP-02, FR-KRN-DOC-01; owner type <c>hrm.expense_claims</c>, CR-114). The files
 /// follow the claim: the person it is for and the person who made it, the people with an open approval task of it, and readers of claims whose data scope
-/// covers it may read; the parties and the people who may make claims for this person (data scope) may add or delete while the claim is a draft; sensitive
-/// files are for the same people. Nobody else, and nothing in another company's scope.
+/// covers it may read; the parties and the people who may make claims for this person (data scope) may add or delete while the claim is a draft; a receipt
+/// marked sensitive is for the same people, of the readers only those whose role shows personal fields of a claim (S1.84a, R-2280; an ordinary receipt is a paper of the
+/// company's spending, which an auditor checks). Nobody else, and nothing in another company's scope.
 /// </summary>
-internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals) : IAttachmentOwner
+internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IFieldAccess fields) : IAttachmentOwner, ISensitiveFilesOwner
 {
     public string OwnerType => ExpenseEvents.OwnerType;
+
+    /// <summary>A proof may show an illness or a family matter, and nobody marks one when uploading: every one is sensitive (S1.84b, R-2295).</summary>
+    public bool FilesAreSensitive => true;
 
     public async Task<AttachmentOwnerAccess?> AccessAsync(Guid ownerId, CancellationToken cancellationToken)
     {
@@ -211,8 +215,10 @@ internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor
             && await scope.AllowsAsync(claim, Erp.Hrm.Application.Generated.ExpenseClaimAccess.Scope, "create", source, cancellationToken).ConfigureAwait(false);
         var employee = await db.Set<Employment>().AsNoTracking().Where(x => x.Id == claim.EmploymentId).Select(x => x.UserRef).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         var party = employee == actor.UserId || claim.CreatedBy == actor.UserId;
-        var approver = !party && await ExpenseApprovers.IsApproverAsync(claim, actor.UserId, permissions, scope, approvals, source, cancellationToken).ConfigureAwait(false);
-        return new AttachmentOwnerAccess(claim.CompanyId, party || reader || approver, (party || maker) && claim.Status == "draft", party || approver || maker || reader);
+        var approver = !party && await ExpenseApprovers.IsApproverAsync(claim, actor.UserId, scope, approvals, source, cancellationToken).ConfigureAwait(false);
+        var sensitive = party || approver || maker
+            || (reader && await Documents.RecordFileRules.ShownAsync(fields, Documents.RecordFileRules.ExpenseClaims, Erp.Hrm.Application.Generated.ExpenseClaimAccess.Scope, "read", claim, cancellationToken).ConfigureAwait(false));
+        return new AttachmentOwnerAccess(claim.CompanyId, party || reader || approver, (party || maker) && claim.Status == "draft", sensitive);
     }
 }
 
@@ -223,7 +229,7 @@ internal sealed class ExpenseClaimAttachmentOwner(HrmDbContext db, ICurrentActor
 /// </summary>
 internal static class ExpenseApprovers
 {
-    public static async Task<bool> IsApproverAsync(ExpenseClaim claim, Guid userId, IPermissionChecker permissions, IDataScopeFilter scope, IWorkflowQueries approvals, IScopeQuerySource source, CancellationToken ct)
+    public static async Task<bool> IsApproverAsync(ExpenseClaim claim, Guid userId, IDataScopeFilter scope, IWorkflowQueries approvals, IScopeQuerySource source, CancellationToken ct)
     {
         if (claim.Status != "submitted")
         {
@@ -235,7 +241,6 @@ internal static class ExpenseApprovers
             return true;
         }
 
-        return await permissions.HasPermissionAsync(ExpensePermissions.Decide, ct).ConfigureAwait(false)
-            && await scope.AllowsAsync(claim, Erp.Hrm.Application.Generated.ExpenseClaimAccess.Scope, "read", source, ct).ConfigureAwait(false);
+        return await scope.AllowsActionAsync(claim, Erp.Hrm.Application.Generated.ExpenseClaimAccess.Scope, ExpensePermissions.Decide, source, ct).ConfigureAwait(false);
     }
 }

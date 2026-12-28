@@ -7,6 +7,8 @@ namespace Erp.Kernel.Application.Itg;
 /// columns of its template, how an existing record is found ("create or update"), the permission it needs and the writer
 /// that applies a row. <see cref="PostCommit"/> names a step done after a chunk is saved (<c>invite</c>: the invitation e-mail of a new user). A writer is the generated one of the table (the same code as manual entry) unless the type names its
 /// own <see cref="Writer"/> (<see cref="CommitReview"/>: messages of a check-run error after which the row is offered to the writer again in the commit, which keeps what the writer keeps for such a row, CR-123; org units: the unit and its place in the hierarchy; users: the invitation).
+/// <see cref="PhoneGate"/> is the function a phone is asked for before it gets the problem file, which repeats the rows (R-2626): pay, or an identity number in full. Every type of a manifest has to say it,
+/// with null when its rows hold neither.
 /// </summary>
 public sealed record ImportTypeDefinition(
     string Code,
@@ -24,7 +26,8 @@ public sealed record ImportTypeDefinition(
     IReadOnlyList<string>? UniqueColumns = null,
     IReadOnlyList<string>? Writes = null,
     IReadOnlyList<string>? RollbackDependents = null,
-    IReadOnlyList<string>? CommitReview = null)
+    IReadOnlyList<string>? CommitReview = null,
+    string? PhoneGate = null)
 {
     /// <summary>The tables a row of this type may write: the type's table and the tables its writer reports besides (org units: their links). A rollback deletes nothing outside this list (S1.16a review finding 1).</summary>
     public IReadOnlyList<string> WrittenTables => Writes is { Count: > 0 } ? Writes : [Table];
@@ -40,6 +43,7 @@ public sealed record ImportTypeDefinition(
 /// One column of an import type. <see cref="Type"/> is text, number, date, bool or option. <see cref="Lookup"/> names the
 /// table whose <c>code</c> the cell holds (the engine turns it into the id in <see cref="Field"/>, for example
 /// <c>org.companies</c> into <c>companyId</c>); <see cref="Options"/> lists the allowed values of an option column.
+/// <see cref="Decimals"/> is how many decimals the field of a number column keeps: a number with more is refused, never rounded (review S1.86 M3).
 /// </summary>
 public sealed record ImportColumnDefinition(
     string Name,
@@ -49,10 +53,11 @@ public sealed record ImportColumnDefinition(
     IReadOnlyDictionary<string, string> Label,
     string? Lookup,
     IReadOnlyList<string>? Options,
-    string? Example);
+    string? Example,
+    int? Decimals = null);
 
-/// <summary>A row as the engine hands it to a writer (<see cref="DryRun"/>: the validation run, whose transaction is rolled back and restarted every few hundred rows; <see cref="KnownKeys"/>: the keys of rows that were fine earlier in the run, which a dry run no longer sees in the database): field values by the write request's property names (camelCase), after mapping, transformation and lookups.</summary>
-public sealed record ImportRow(int RowNumber, JsonObject Values, bool DryRun = false, IReadOnlySet<string>? KnownKeys = null)
+/// <summary>A row as the engine hands it to a writer (<see cref="DryRun"/>: the validation run, whose transaction is rolled back and restarted every few hundred rows; <see cref="KnownKeys"/>: the keys of rows that were fine earlier in the run, which a dry run no longer sees in the database; <see cref="BatchId"/>: the batch, null in the test of a template): field values by the write request's property names (camelCase), after mapping, transformation and lookups.</summary>
+public sealed record ImportRow(int RowNumber, JsonObject Values, bool DryRun = false, IReadOnlySet<string>? KnownKeys = null, Guid? BatchId = null)
 {
     /// <summary>The key text of a record as <see cref="KnownKeys"/> holds it: each part as lower-case JSON, joined with <c>|</c>.</summary>
     public static string Key(params string[] parts) =>
@@ -128,7 +133,8 @@ public sealed record ImportBatchView(
     DateTimeOffset? RolledBackAt,
     bool CanCommit,
     bool CanRollback,
-    string? RollbackBlockedKey);
+    string? RollbackBlockedKey,
+    IReadOnlyList<string> UnreadColumns);
 
 public sealed record ImportErrorView(int RowNo, string? Field, string Message, string Phase);
 

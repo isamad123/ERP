@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
@@ -133,7 +134,7 @@ internal sealed class PayRunService(
 
         var group = await db.Set<PayGroup>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == request.PayGroupId && !g.IsDeleted, cancellationToken).ConfigureAwait(false);
         var probe = group is null ? null : new PayRun { CompanyId = group.CompanyId, RunNo = string.Empty, Kind = "regular", CurrencyCode = group.CurrencyCode, Status = "created", StageLog = JsonDocument.Parse("[]") };
-        if (group is null || !await scope.AllowsAsync(probe!, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (group is null || !await scope.AllowsActionAsync(probe!, PayRunAccess.Scope, PayRunPermissions.Run, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["payGroupId"] = ["errors.hrm.pay.run.group_not_found"] });
         }
@@ -251,7 +252,7 @@ internal sealed class PayRunService(
     public async Task<PeopleResult> CalculateAsync(Guid runId, PayRunCalculateRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var (run, refusal, lockView) = await PrepareAsync(runId, request.AcceptOpenItems, Calculable, cancellationToken).ConfigureAwait(false);
+        var (run, refusal, lockView) = await PrepareAsync(runId, request.AcceptOpenItems, request.Reason, Calculable, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
@@ -264,7 +265,7 @@ internal sealed class PayRunService(
     public async Task<PeopleResult> RecalculateAsync(Guid runId, PayRunRecalculateRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var (run, refusal, lockView) = await PrepareAsync(runId, request.AcceptOpenItems, Recalculable, cancellationToken).ConfigureAwait(false);
+        var (run, refusal, lockView) = await PrepareAsync(runId, request.AcceptOpenItems, request.Reason, Recalculable, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
@@ -291,7 +292,7 @@ internal sealed class PayRunService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayRunPermissions.Run, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -317,7 +318,7 @@ internal sealed class PayRunService(
     }
 
     /// <summary>Permission, scope, stage, cut-off and the attendance lock (FR-XM-26) before a calculation or a recalculation is queued.</summary>
-    private async Task<(PayRun? Run, PeopleResult? Refusal, Dictionary<string, object?>? Lock)> PrepareAsync(Guid runId, bool acceptOpenItems, string[] statuses, CancellationToken ct)
+    private async Task<(PayRun? Run, PeopleResult? Refusal, Dictionary<string, object?>? Lock)> PrepareAsync(Guid runId, bool acceptOpenItems, string? reason, string[] statuses, CancellationToken ct)
     {
         if (!await permissions.HasPermissionAsync(PayRunPermissions.Run, ct).ConfigureAwait(false))
         {
@@ -325,7 +326,7 @@ internal sealed class PayRunService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayRunPermissions.Run, Source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound, null);
         }
@@ -333,6 +334,12 @@ internal sealed class PayRunService(
         if (!statuses.Contains(run.Status))
         {
             return (null, PeopleResult.Conflict(NotCalculable, new Dictionary<string, object?> { ["status"] = run.Status }), null);
+        }
+
+        reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (reason?.Length > 1000)
+        {
+            return (null, PeopleResult.Fields(new Dictionary<string, string[]> { ["reason"] = [AttendanceLockRules.ReasonTooLong] }), null);
         }
 
         // S1.39b ruling Q4: bonus, advance and correction runs pay no attendance: no cut-off wait and no lock (the period's regular run is untouched).
@@ -349,7 +356,7 @@ internal sealed class PayRunService(
         }
 
         // FR-XM-26: the period's attendance and leave lock first; nothing is queued when they cannot (a recalculation finds them locked already).
-        var locked = await locks.LockAsync(new PeriodLockRequest(run.PayPeriodId, run.Id, acceptOpenItems, actor.UserId), null, ct).ConfigureAwait(false);
+        var locked = await locks.LockAsync(new PeriodLockRequest(run.PayPeriodId, run.Id, acceptOpenItems, actor.UserId, reason), null, ct).ConfigureAwait(false);
         var lockView = new Dictionary<string, object?>
         {
             ["outcome"] = locked.Outcome.ToString(),
@@ -590,7 +597,7 @@ internal sealed class PayRunService(
             return PeopleResult.Forbidden();
         }
 
-        var query = await scope.ApplyAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.Id == resultId), PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var query = await scope.ApplyActionAsync(db.Set<PayResult>().AsNoTracking().Where(r => r.Id == resultId), PayResultAccess.Scope, PayRunPermissions.TraceRead, Source, cancellationToken).ConfigureAwait(false);
         var result = await query.FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (result is null)
         {
@@ -603,6 +610,12 @@ internal sealed class PayRunService(
         if (access.Of("gross") < FieldAccessLevel.ReadOnly)
         {
             return PeopleResult.Forbidden(TraceSalaryClass);
+        }
+
+        // The trace is a restricted field of its own (S1.84a, R-2282): a role that hides restricted fields shows it only by a rule that names it.
+        if ((await fields.PlanAsync(Access.HrmFieldResources.PayTrace, PayResultAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false)).OfCovered(result).Of(Access.HrmFieldResources.PayTraceField) < FieldAccessLevel.ReadOnly)
+        {
+            return PeopleResult.Forbidden();
         }
 
         var trace = await db.Set<PayTrace>().AsNoTracking().FirstOrDefaultAsync(t => t.ResultId == resultId, cancellationToken).ConfigureAwait(false);
@@ -636,7 +649,7 @@ internal sealed class PayRunService(
         }
 
         var run = await db.Set<PayRun>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
-        if (run is null || !await scope.AllowsAsync(run, PayRunAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (run is null || !await scope.AllowsActionAsync(run, PayRunAccess.Scope, PayRunPermissions.ResultsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -779,7 +792,7 @@ internal sealed class PayRunService(
             ["status"] = run.Status,
             ["snapshotTakenAt"] = run.SnapshotTakenAt,
             ["employeeCount"] = run.EmployeeCount,
-            ["stageLog"] = JsonSerializer.Deserialize<JsonElement>(run.StageLog.RootElement.GetRawText()),
+            ["stageLog"] = PayRunAmounts.Stages(run, access?.Shows("total_net") == true),
             ["rowVersion"] = run.RowVersion,
         };
         if (access is not null)

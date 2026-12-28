@@ -6,6 +6,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -346,6 +347,21 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_change_of_an_employment_that_was_sent_back_is_ended_by_a_cancel()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var checker = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync();
+        var (id, _, _) = await HireAsync(hr, company, place, Iso(Today.AddDays(-100)));
+        var asked = await ChangeAsync(hr, id, new { kind = "promotion", reasonCode = "merit", effectiveDate = Iso(Today), assignment = new { title = "Manager" }, rowVersion = await VersionAsync(id) });
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, checker, asked.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", await _h.ScalarAsync<string>("select status from hrm.employment_events where id = $1", Ct, asked.Json.GetProperty("eventId").GetGuid()));
+        Assert.Equal("Officer", await TitleOnAsync(hr, id, Today));
+    }
+
+    [Fact]
     public async Task FR_XM_32_Q11_a_promotion_of_a_kind_set_to_need_approval_waits_the_requester_cannot_approve_and_it_applies_on_approval()
     {
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
@@ -365,6 +381,13 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
         var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending' order by created_at limit 1", Ct, instance);
         var own = await _h.PostAsync(hr, $"/api/wf/tasks/{task}/approve", new { comment = "mine" }, Ct);
         Assert.NotEqual(HttpStatusCode.OK, own.Status);
+
+        // R-2694, R-2696: the request opens the employee's page and does not list the internal id that takes it there.
+        var page = (await _h.GetAsync(checker, $"/api/wf/tasks/{task}", Ct)).Json;
+        Assert.Equal($"/people/employees/{id}?tab=timeline", page.GetProperty("request").GetProperty("link").GetString());
+        var names = page.GetProperty("context").GetProperty("fields").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToList();
+        Assert.Contains("employee_no", names);
+        Assert.DoesNotContain("employment", names);
         Assert.Equal("pending_approval", await _h.ScalarAsync<string>("select status from hrm.employment_events where id = $1", Ct, eventId));
         var approved = await _h.PostAsync(checker, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
@@ -637,6 +660,24 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(guessed.Status == HttpStatusCode.BadRequest, $"{guess}: {guessed.Body}");
             Assert.Equal("errors.access.field_not_editable", guessed.Json.GetProperty("errors").GetProperty("cost_allocation")[0].GetString());
         }
+
+        // Nor by a change that reaches rows of another unit (R-2466): this user sees one unit, and the person moved on to another one later. Every guess about the split is refused alike.
+        var local = await _h.UserAsync(Ct);
+        var oneUnit = await _h.ScopeAsync("org_units", new { org_unit_ids = new[] { place.OrgUnit } }, Ct);
+        await _h.AssignAsync(local, await _h.RoleAsync(Ct, ["hrm.employments.read", "hrm.employment_assignments.read", "hrm.employment_events.create"],
+            [("hrm.employments", "all"), ("hrm.employment_assignments", oneUnit), ("hrm.employment_events", "all")], [("hrm.employment_assignments", "cost_allocation", "hidden")]), null, _h.Today.AddDays(-1), null, Ct);
+        var early = joining.AddDays(20);
+        var (watched, _, _) = await HireAsync(hr, company, place, Iso(joining), "Clerk");
+        Assert.True((await MoveAsync(hr, watched, joining.AddDays(5), new { costAllocation = new[] { new { department = place.OrgUnit, percent = 75 }, new { department = second, percent = 25 } } })).Status == HttpStatusCode.Created);
+        Assert.True((await MoveAsync(hr, watched, moved, new { orgUnitId = second })).Status == HttpStatusCode.Created);
+        var answers = new List<string>();
+        foreach (var guess in new[] { 75, 60 })
+        {
+            var guessed = await MoveAsync(local, watched, early, new { costAllocation = new[] { new { department = place.OrgUnit, percent = guess }, new { department = second, percent = 100 - guess } } });
+            answers.Add($"{(int)guessed.Status} {guessed.Json.GetProperty("title").GetString()}");
+        }
+
+        Assert.Equal(["400 errors.access.field_not_editable", "400 errors.access.field_not_editable"], answers);
 
         // The same user hires somebody and moves them to another company, where the first split is filled in for them; naming one is refused there too (review L1).
         var (hired, _, _) = await HireAsync(mover, company, place, Iso(joining));

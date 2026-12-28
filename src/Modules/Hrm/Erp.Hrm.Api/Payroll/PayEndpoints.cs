@@ -34,9 +34,9 @@ public static class PayEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         Tag(app.MapPost("/api/hrm/pay-groups", async (JsonElement body, IPayGroupService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CreateAsync(PayGroupRequest.Parse(body), ct).ConfigureAwait(false))), "create", Groups, PayPermissions.GroupsCreate);
+            PersonEndpoints.Answer(await s.CreateAsync(PayGroupRequest.Parse(body), ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", Groups, PayPermissions.GroupsCreate);
         Tag(app.MapPut("/api/hrm/pay-groups/{id:guid}", async (Guid id, JsonElement body, IPayGroupService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.UpdateAsync(id, PayGroupRequest.Parse(body), ct).ConfigureAwait(false))), "record_action", Groups, PayPermissions.GroupsUpdate);
+            PersonEndpoints.Answer(await s.UpdateAsync(id, PayGroupRequest.Parse(body), ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Groups, PayPermissions.GroupsUpdate);
         Tag(app.MapPost("/api/hrm/pay-groups/{id:guid}/periods/generate", async (Guid id, GeneratePeriodsRequest body, IPayCalendarService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GenerateAsync(id, body, ct).ConfigureAwait(false))), "record_action", Groups, PayPermissions.PeriodsGenerate);
         Tag(app.MapPut("/api/hrm/pay-periods/{id:guid}", async (Guid id, ChangePeriodRequest body, IPayCalendarService s, CancellationToken ct) =>
@@ -55,7 +55,7 @@ public static class PayEndpoints
             PersonEndpoints.Answer(await s.RequestAsync(id, body, ct).ConfigureAwait(false))), "record_action", Periods, PayPermissions.RatesManage);
 
         Tag(app.MapGet("/api/hrm/pay/companies", async ([FromQuery] DateOnly? day, IPayCompaniesService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.OverviewAsync(day, ct).ConfigureAwait(false))), "catalog", "hrm.pay_runs", PayRunPermissions.RunsRead); // S1.75b (R-2069)
+            PersonEndpoints.Answer(await s.OverviewAsync(day, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.pay_runs", PayRunPermissions.RunsRead); // S1.75b (R-2069)
 
         // S1.34b: components and versions, structures, compensation and revisions.
         Tag(app.MapPost("/api/hrm/pay-components", async (JsonElement body, IPayComponentService s, CancellationToken ct) =>
@@ -69,15 +69,15 @@ public static class PayEndpoints
         Tag(app.MapPost("/api/hrm/pay-formulas/check", async (FormulaCheckRequest body, IPayComponentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CheckFormulaAsync(body.CompanyId, body.Formula, ct).ConfigureAwait(false))), "catalog", Components, PayPermissions.ComponentsRead);
         Tag(app.MapPost("/api/hrm/salary-structures", async (JsonElement body, ISalaryStructureService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CreateAsync(SalaryStructureRequest.Parse(body), ct).ConfigureAwait(false))), "create", Structures, PayPermissions.StructuresCreate);
+            PersonEndpoints.Answer(await s.CreateAsync(SalaryStructureRequest.Parse(body), ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", Structures, PayPermissions.StructuresCreate);
         Tag(app.MapPut("/api/hrm/salary-structures/{id:guid}", async (Guid id, JsonElement body, ISalaryStructureService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.UpdateAsync(id, SalaryStructureRequest.Parse(body), ct).ConfigureAwait(false))), "record_action", Structures, PayPermissions.StructuresUpdate);
+            PersonEndpoints.Answer(await s.UpdateAsync(id, SalaryStructureRequest.Parse(body), ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Structures, PayPermissions.StructuresUpdate);
         Tag(app.MapGet("/api/hrm/salary-structures/{id:guid}/detail", async (Guid id, [FromQuery] DateOnly? asOf, ISalaryStructureService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, asOf, ct).ConfigureAwait(false))), "record_action", Structures, PayPermissions.StructuresRead);
+            PersonEndpoints.Answer(await s.GetAsync(id, asOf, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Structures, PayPermissions.StructuresRead);
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/compensation", async (Guid id, JsonElement body, ICompensationService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AssignAsync(id, CompensationRequest.Parse(body), ct).ConfigureAwait(false))), "record_action", Compensation, PayPermissions.CompensationCreate);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/compensation", async (Guid id, [FromQuery] DateOnly? asOf, ICompensationService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, asOf, ct).ConfigureAwait(false))), "record_action", Compensation, PayPermissions.CompensationRead);
+            PersonEndpoints.Answer(await s.GetAsync(id, asOf, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Compensation, PayPermissions.CompensationRead);
 
         // S1.35a: runs, their calculation (lock first, snapshot, results) and one-time inputs. Reads of the rows stay generated.
         Tag(app.MapPost("/api/hrm/pay-runs", async (PayRunCreateRequest body, IPayRunService s, CancellationToken ct) =>
@@ -90,21 +90,21 @@ public static class PayEndpoints
         Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/cancel-calculation", async (Guid id, IPayRunService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CancelCalculationAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Run);
         Tag(app.MapGet("/api/hrm/pay-results/{id:guid}/trace", async (Guid id, IPayRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.TraceAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.pay_results", PayRunPermissions.TraceRead);
+            PersonEndpoints.Answer(await s.TraceAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.pay_results", PayRunPermissions.TraceRead);
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/summary", async (Guid id, IPayRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.RunsRead);
+            PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Runs, PayRunPermissions.RunsRead);
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/results", async (Guid id, [FromQuery] Guid? employmentId, [FromQuery] int? limit, [FromQuery] int? offset, [FromQuery] string? search, IPayRunService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ResultsAsync(id, employmentId, limit, offset, search, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.ResultsRead);
+            PersonEndpoints.Answer(await s.ResultsAsync(id, employmentId, limit, offset, search, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Runs, PayRunPermissions.ResultsRead);
         // S1.37a (slice S1.37 Build items 2 and 6): contribution totals of a run per scheme and region with a page of employees, and who may be missing a registration.
         Tag(app.MapGet("/api/hrm/pay/contributions", async ([FromQuery] Guid? run, [FromQuery] string? scheme, [FromQuery] int? page, [FromQuery] int? pageSize, IContributionService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.SummaryAsync(run, scheme, page, pageSize, ct).ConfigureAwait(false))), "record_action", "hrm.pay_results", PayRunPermissions.ResultsRead);
+            PersonEndpoints.Answer(await s.SummaryAsync(run, scheme, page, pageSize, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.pay_results", PayRunPermissions.ResultsRead);
         Tag(app.MapGet("/api/hrm/pay/contributions/missing", async ([FromQuery] Guid? companyId, [FromQuery] string? scheme, [FromQuery] Guid? employmentId, [FromQuery] DateOnly? asOf, IContributionService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MissingAsync(companyId, scheme, employmentId, asOf, ct).ConfigureAwait(false))), "record_action", "hrm.employment_statutory_registrations", EmploymentPermissions.RegistrationsRead);
         Tag(app.MapPost("/api/hrm/pay/contributions/preview", async (ContributionPreviewInput body, IContributionPreviewService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))), "record_action", "hrm.pay_results", PayRunPermissions.ResultsRead);
+            PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.pay_results", PayRunPermissions.ResultsRead);
         // S1.37b (slice S1.37 Build items 7, 9 and 10): the gratuity a person has earned on a date, optionally under a named policy version (the preview).
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/gratuity", async (Guid id, [FromQuery] DateOnly? asOf, [FromQuery] Guid? policyVersionId, IGratuityService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.AmountAsync(id, asOf, policyVersionId, ct).ConfigureAwait(false))), "record_action", "hrm.employments", GratuityPermissions.Read);
+            PersonEndpoints.Answer(await s.AmountAsync(id, asOf, policyVersionId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.employments", GratuityPermissions.Read);
         Tag(app.MapPost("/api/hrm/pay-inputs", async (PayInputsRequest body, IPayInputService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AddAsync(body, null, ct).ConfigureAwait(false))), "create", Inputs, PayRunPermissions.InputsCreate);
         Tag(app.MapPost("/api/hrm/pay-inputs/{id:guid}/cancel", async (Guid id, IPayInputService s, CancellationToken ct) =>
@@ -120,11 +120,11 @@ public static class PayEndpoints
         Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/flags/resolve", async (Guid id, PayFlagResolveRequest body, IPayRunStageService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ResolveAsync(id, body, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Run);
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/variance", async (Guid id, [FromQuery] Guid? compareTo, [FromQuery] Guid? employmentId, [FromQuery] int? limit, IPayRunStageService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.VarianceAsync(id, compareTo, employmentId, limit, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.ResultsRead);
+            PersonEndpoints.Answer(await s.VarianceAsync(id, compareTo, employmentId, limit, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Runs, PayRunPermissions.ResultsRead);
         Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/review", async (Guid id, PayRunReviewRequest? body, IPayRunStageService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReviewAsync(id, body ?? new PayRunReviewRequest(), ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.Run);
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/review", async (Guid id, IPayRunStageService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ReviewDocumentAsync(id, ct).ConfigureAwait(false))), "record_action", Runs, PayRunPermissions.RunsRead);
+            PersonEndpoints.Answer(await s.ReviewDocumentAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Runs, PayRunPermissions.RunsRead);
 
         // S1.38b: lock and finalize (Build item 6), the reopen request held for a second person (item 7) and close (item 8); paid and posted are the IPayRunStages
         // contract of S1.40 and S1.45, with no endpoint.

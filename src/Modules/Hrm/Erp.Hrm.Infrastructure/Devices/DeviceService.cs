@@ -159,7 +159,7 @@ internal sealed class DeviceService(
         }
 
         var row = await db.Set<AttendanceDevice>().FirstOrDefaultAsync(d => d.Id == deviceId && !d.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, AttendanceDeviceAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, AttendanceDeviceAccess.Scope, DevicePermissions.DevicesUpdate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -268,7 +268,7 @@ internal sealed class DeviceService(
         }
 
         var row = await db.Set<AttendanceDevice>().AsNoTracking().FirstOrDefaultAsync(d => d.Id == deviceId && !d.IsDeleted, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, AttendanceDeviceAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, AttendanceDeviceAccess.Scope, DevicePermissions.DevicesSync, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -375,7 +375,7 @@ internal sealed class DeviceService(
             query = query.Where(e => e.EventAt < afterAt || (e.EventAt == afterAt && e.Id.CompareTo(afterId) < 0));
         }
 
-        query = await scope.ApplyAsync(query, AttendanceEventAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        query = await scope.ApplyActionAsync(query, AttendanceEventAccess.Scope, DevicePermissions.DevicesRead, Source, cancellationToken).ConfigureAwait(false);
         var limit = Math.Clamp(q.Limit ?? 100, 1, MaxLog);
         var page = await query.OrderByDescending(e => e.EventAt).ThenByDescending(e => e.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
         var more = page.Count > limit;

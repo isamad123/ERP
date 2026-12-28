@@ -44,6 +44,7 @@
   "errors.hrm.employment.after_end": "ملازمت اس تاریخ سے پہلے ختم ہو جاتی ہے، اس لیے اس سے کوئی تبدیلی نہیں ہو سکتی۔",
   "errors.hrm.employment.already_confirmed": "یہ ملازمت پہلے ہی مستقل ہو چکی ہے۔ اس کے بجائے تصدیق کی درستی کریں۔",
   "errors.hrm.employment.already_employed": "اس شخص کی پہلے ہی ایک موجودہ بنیادی ملازمت ہے۔",
+  "errors.hrm.employment.too_many_ids": "ایک وقت میں زیادہ سے زیادہ 100 ملازمین شناخت کے ذریعے مانگیں۔",
   "errors.hrm.employment.before_joining": "تبدیلی شمولیت کی تاریخ سے پہلے نافذ نہیں ہو سکتی۔",
   "errors.hrm.employment.confirmation_before_joining": "تصدیق کی تاریخ شمولیت کی تاریخ سے پہلے نہیں ہو سکتی۔",
   "errors.hrm.employment.confirmation_before_new_joining": "تصدیق کی تاریخ شمولیت کی تاریخ سے پہلے ہو جائے گی۔ پہلے تصدیق کی درستی کریں۔",
@@ -170,10 +171,12 @@
   "errors.hrm.bulk.item_no_assignment": "مؤثر تاریخ پر اس شخص کی ملازمتی تفصیلات نہیں۔",
   "errors.hrm.bulk.item_waiting_approval": "تبدیلی درج ہو گئی مگر اپنی منظوری کی منتظر ہے۔",
   "errors.hrm.bulk.changed_since": "اس اجتماعی تبدیلی کے بعد خانہ دوبارہ بدلا گیا، اس لیے اسے چھوڑ دیا گیا۔",
+  "errors.hrm.bulk.changed_since_draft": "یہ تبدیلی تیار ہونے کے بعد قدر بدل دی گئی، اس لیے اسے چھوڑ دیا گیا۔ اگر اب بھی ضرورت ہو تو نئی تبدیلی تیار کریں۔",
   "errors.hrm.bulk.no_old_value": "واپس جانے کے لیے کوئی پچھلی قدر نہیں۔",
   "errors.hrm.bulk.rollback_before_effective": "واپسی اجتماعی تبدیلی کی مؤثر تاریخ سے پہلے شروع نہیں ہو سکتی۔",
   "errors.hrm.bulk.not_found": "اجتماعی تبدیلی نہیں ملی۔",
   "errors.hrm.bulk.not_pending": "اجتماعی تبدیلی منظوری کی منتظر نہیں۔",
   "errors.hrm.id_card.no_verify_address": "شناختی کارڈ جاری کرنے سے پہلے صارف کا عوامی https پتہ (ترتیب hrm.idcard.verify_base_url) درج کریں: کارڈ کا QR کوڈ جانچ وہیں کھولتا ہے۔",
+  "errors.hrm.bulk.rollback_day_fixed": "واپسی کسی اور دن کے لیے منظور ہوئی تھی، اور صرف وہی دن معتبر ہے۔ جاری رکھنے کے لیے دن نہ دیں۔",
   "errors.hrm.bulk.rollback_waiting": "اس اجتماعی تبدیلی کی واپسی منظوری کی منتظر ہے۔"
 }

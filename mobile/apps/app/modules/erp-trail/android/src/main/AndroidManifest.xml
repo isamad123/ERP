@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Slice S1.81e (CR-199 Part B2, R-2260): the named exception to R-1015. A visible foreground service while a trail session is open; background location is never declared. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <application>
+    <service android:name="expo.modules.erptrail.TrailService" android:exported="false" android:foregroundServiceType="location" />
+  </application>
+</manifest>

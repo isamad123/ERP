@@ -105,6 +105,22 @@ public sealed class SeparationTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R2600_FR_HRM_ONB_05_FR_KRN_IAM_12_exit_data_needs_its_right_for_the_person_who_left()
+    {
+        var o = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var (employment, _) = await o.HireAsync();
+        var id = await RecordAsync(o, employment, "termination", 10, "relocation");
+        var exit = await _h.PutAsync(o.Hr, $"{Separations}/{id}/exit-data", new { isRehireEligible = true, rehireNote = "Welcome back" }, Ct);
+        Assert.True(exit.Status == HttpStatusCode.OK, exit.Body);
+        var reader = await _h.UserAsync(Ct);
+        await _h.GiveAsync(reader, null, Ct, "hrm.separations.read", "hrm.employments.read");
+        await _h.GiveElsewhereAsync(reader, "hr_admin", Ct);
+        Assert.Equal(JsonValueKind.Null, (await DetailAsync(reader, id)).GetProperty("separation").GetProperty("rehireNote").ValueKind);
+        await _h.GiveAsync(reader, o.Company, Ct, "hrm.separations.exit_data");
+        Assert.Equal("Welcome back", (await DetailAsync(reader, id)).GetProperty("separation").GetProperty("rehireNote").GetString());
+    }
+
+    [Fact]
     public async Task S125b_FR_HRM_ONB_03_an_employee_resigns_with_a_thirty_day_notice_and_asks_to_go_after_twenty_the_route_is_manager_then_HR_and_nobody_accepts_their_own()
     {
         var o = await ReportOrg.CreateAsync(_h, withPolicy: false);

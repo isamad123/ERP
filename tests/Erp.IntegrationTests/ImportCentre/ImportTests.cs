@@ -22,13 +22,14 @@ public sealed class ImportTests(TenancyFixture fx) : IAsyncLifetime
     {
         // 500 rows, 12 of them bad: the check finds exactly those and saves nothing.
         var before = await _rig.ScalarAsync<long>("select count(*) from iam.users", Ct);
+        var logged = await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'iam.users' and source = 'import'", Ct); // other tests of this customer import users too
         var bad = new[] { 3, 40, 77, 120, 150, 201, 250, 299, 333, 400, 450, 499 };
         var (id, batch) = await _rig.UploadAndValidateAsync("users", "users.csv", ImportRig.UsersCsv("imp", 500, bad), Ct);
         Assert.True(batch.GetProperty("status").GetString() == "validated", batch.ToString() + await _rig.Jobs.DumpAsync(Ct, _rig.Code));
         Assert.True(488 == batch.GetProperty("okRows").GetInt32(), (await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors?limit=5", Ct)).Text + await _rig.Jobs.DumpAsync(Ct, _rig.Code));
         Assert.Equal(12, batch.GetProperty("errorRows").GetInt32());
         Assert.Equal(before, await _rig.ScalarAsync<long>("select count(*) from iam.users", Ct));
-        Assert.Equal(0, await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'iam.users' and source = 'import'", Ct));
+        Assert.Equal(logged, await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'iam.users' and source = 'import'", Ct));
         var errors = await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors?limit=100", Ct);
         Assert.Equal(12, errors.Json.GetProperty("items").GetArrayLength());
         var file = await _rig.GetAsync($"/api/itg/imports/batches/{id}/errors.csv", Ct);
@@ -53,7 +54,7 @@ public sealed class ImportTests(TenancyFixture fx) : IAsyncLifetime
         await _rig.DispatchEventsAsync(Ct);
         var queued = await _rig.ScalarAsync<long>("select count(*) from ntf.outbound_messages m join iam.users u on u.id = m.user_id where u.username like 'imq%' and m.event_code = 'identity.invitation'", Ct);
         Assert.True(queued == 500, queued + " " + await _rig.Jobs.DumpAsync(Ct, _rig.Code));
-        Assert.Equal(500, await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'iam.users' and source = 'import'", Ct));
+        Assert.Equal(logged + 500, await _rig.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'iam.users' and source = 'import'", Ct));
         Assert.True(committed.GetProperty("canRollback").GetBoolean());
 
         // One of them activates: the batch can no longer be rolled back.

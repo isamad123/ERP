@@ -60,14 +60,14 @@ internal sealed class RewardsStatementReader(
 
         var source = new DbContextScopeSource(db);
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, ct).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", source, ct).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, FundPermissions.RewardsRead, source, ct).ConfigureAwait(false)) // the right for this person (S1.84b, R-2297)
         {
             return (null, PeopleResult.NotFound);
         }
 
         var plan = await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", source, ct).ConfigureAwait(false);
         var access = (await plan.ResolveAsync([new PayResult { CompanyId = employment.CompanyId, EmploymentId = employment.Id }], source, ct).ConfigureAwait(false))[0];
-        if (access.Of("gross") == FieldAccessLevel.Hidden || access.Of("net") == FieldAccessLevel.Hidden)
+        if (!access.Shows("gross") || !access.Shows("net"))
         {
             return (null, PeopleResult.Forbidden(NoSalaryAccess));
         }
@@ -83,10 +83,11 @@ internal sealed class RewardsStatementReader(
             }
 
             var one = (await (await fields.PlanAsync(catalog, target, "read", source, ct).ConfigureAwait(false)).ResolveAsync([probe], source, ct).ConfigureAwait(false))[0];
-            return one.Of(field) != FieldAccessLevel.Hidden;
+            return one.Shows(field);
         }
 
         var fundVisible = await permissions.HasPermissionAsync(FundPermissions.AccountsRead, ct).ConfigureAwait(false)
+            && await scope.AllowsAsync(new ProvidentFundAccount { CompanyId = employment.CompanyId, EmploymentId = employment.Id }, ProvidentFundAccountAccess.Scope, "read", source, ct).ConfigureAwait(false)
             && await MayAsync(FundPermissions.LedgerRead, ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, new ProvidentFundLedger { CompanyId = employment.CompanyId }, "amount").ConfigureAwait(false);
         var liabilitiesVisible = await MayAsync(FundPermissions.AccrualsRead, LiabilityAccrualAccess.Fields, LiabilityAccrualAccess.Scope, new LiabilityAccrual { CompanyId = employment.CompanyId, EmploymentId = employment.Id, CurrencyCode = string.Empty }, "balance").ConfigureAwait(false);
         var benefitsVisible = await MayAsync(CompensationPermissions.EnrollmentsRead, BenefitEnrollmentAccess.Fields, BenefitEnrollmentAccess.Scope, new BenefitEnrollment { CompanyId = employment.CompanyId, EmploymentId = employment.Id }, "employer_premium").ConfigureAwait(false);
@@ -277,7 +278,7 @@ internal sealed class RewardsService(
             return PeopleResult.Forbidden();
         }
 
-        var query = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId), EmploymentAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        var query = await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId), EmploymentAccess.Scope, FundPermissions.RewardsRead, new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
         var rows = await query.OrderBy(e => e.EmployeeNo).Select(e => new { e.Id, e.EmployeeNo, e.CompanyId }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var years = await (from r in db.Set<PayResult>().AsNoTracking()
                            join e in db.Set<Employment>().AsNoTracking() on r.EmploymentId equals e.Id

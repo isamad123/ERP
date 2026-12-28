@@ -48,7 +48,17 @@ public sealed record FileExchangeRequest(string Name, Guid? CompanyId, string Di
 
 public sealed record FileExchangeView(Guid Id, string Name, Guid CompanyId, string Direction, string Transport, Guid? ConnectorId, string Folder, Guid OwnerId, string? OwnerName,
     string? FilePattern, Guid? TemplateId, bool AutoCommit, string? FileName, string? Source, string? Format, JsonElement? Definition,
-    string Frequency, string RunTime, string TimeZone, int? Weekday, int? MonthDay, string Status, string? PausedReason, int ConsecutiveFailures, DateTimeOffset NextRunAt, DateTimeOffset? LastRunAt, long RowVersion, string Content);
+    string Frequency, string RunTime, string TimeZone, int? Weekday, int? MonthDay, string Status, string? PausedReason, int ConsecutiveFailures, DateTimeOffset NextRunAt, DateTimeOffset? LastRunAt, long RowVersion, string Content)
+{
+    /// <summary>An outgoing list without a company filter: its file holds the rows of every company the owner may see, whatever company the exchange is filed under (S1.74d4, R-2572, additive).</summary>
+    public bool AllCompanies { get; init; }
+
+    /// <summary>Why the last run failed, while the runs since the last good one have failed (R-2576, additive): an exchange that a new rule stops says so before it is paused.</summary>
+    public string? LastErrorKey { get; init; }
+
+    /// <summary>The name of the import template, by language (S1.74d4, additive).</summary>
+    public IReadOnlyDictionary<string, string>? TemplateName { get; init; }
+}
 
 /// <summary>
 /// One file of an exchange, or a run that failed before a file. <see cref="Status"/>: <c>checking</c> and <c>committing</c> (the import centre works on it), <c>attention</c> (it waits there for a person),
@@ -99,6 +109,12 @@ public sealed class FileExchangeException(int status, string errorKey) : Excepti
     public const string RatesForbidden = "errors.file_exchange.rates_forbidden";
     public const string NeedsApproval = "errors.file_exchange.needs_approval";
     public const string NeedsReason = "errors.file_exchange.needs_reason";
+
+    /// <summary>The company filter names a list that has none, or another company than the exchange's (R-2570).</summary>
+    public const string CompanyFilter = "errors.file_exchange.company_filter";
+
+    /// <summary>The list, or a column of it, never leaves by itself (R-2573).</summary>
+    public const string KeptIn = "errors.file_exchange.kept_in";
     public const string NotPaused = "errors.file_exchange.not_paused";
     public const string NotActive = "errors.file_exchange.not_active";
     public const string NotYours = "errors.file_exchange.not_yours";

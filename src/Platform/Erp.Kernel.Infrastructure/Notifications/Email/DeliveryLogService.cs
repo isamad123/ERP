@@ -5,6 +5,7 @@ using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Notifications;
 using Erp.Kernel.Contracts.Notifications;
 using Erp.Kernel.Domain.Notifications;
+using Erp.Kernel.Domain.Entitlements;
 using Erp.Kernel.Infrastructure.Identity;
 using Npgsql;
 
@@ -105,15 +106,22 @@ public sealed class DeliveryLogService(
         var count = Math.Clamp(days ?? 14, 1, 31);
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         var setting = (await settings.GetAsync("org.time_zone", Erp.Kernel.Contracts.Settings.SettingContext.Customer, cancellationToken).ConfigureAwait(false)).Value;
-        var zone = setting.ValueKind == JsonValueKind.String && TimeZoneInfo.TryFindSystemTimeZoneById(setting.GetString()!, out _) ? setting.GetString()! : "Asia/Karachi";
+        var zone = LicenceStates.Zone(setting.ValueKind == JsonValueKind.String ? setting.GetString() : null);
         var since = clock.UtcNow.AddDays(-count);
+
+        // The customer's days as moments: the time zone may have a name the database does not know (S1.94b, R-3180).
+        var (first, last) = (LicenceStates.Today(since, zone), LicenceStates.Today(clock.UtcNow, zone));
+        var dates = Enumerable.Range(0, last.DayNumber - first.DayNumber + 1).Select(first.AddDays).ToArray();
+        var ends = dates.Select(d => Identity.AccountEnd.Moment(d, zone)).ToArray();
         return await NotificationConsumer.ReadAsync(c, null, """
-            select (m.updated_at at time zone $1)::date as day,
+            select d.day,
                    count(*) filter (where m.status = 'sent'), count(*) filter (where m.status = 'failed'), count(*) filter (where m.status = 'dead'),
                    count(*) filter (where m.status = 'queued')
-            from ntf.outbound_messages m where m.updated_at >= $2 group by 1 order by 1 desc
+            from unnest($1::date[], $2::timestamptz[], $3::timestamptz[]) as d(day, begins, ends)
+            join ntf.outbound_messages m on m.updated_at >= d.begins and m.updated_at < d.ends
+            group by d.day order by d.day desc
             """, r => new DeliveryDay(DateOnly.FromDateTime(r.GetDateTime(0)), (int)r.GetInt64(1), (int)r.GetInt64(2), (int)r.GetInt64(3), (int)r.GetInt64(4)),
-            cancellationToken, zone, since).ConfigureAwait(false);
+            cancellationToken, dates, new[] { since }.Concat(ends.SkipLast(1)).ToArray(), ends).ConfigureAwait(false);
     }
 
     public async Task<DeliveryView> TestSendAsync(TestSendRequest request, CancellationToken cancellationToken)

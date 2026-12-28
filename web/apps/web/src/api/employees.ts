@@ -6,7 +6,7 @@ import { ApiError } from '@erp/generated/api/http';
 import { ApiProblem, requestJson } from './client';
 
 /** The generated client throws its own error type; the screens handle one kind of refusal, so it becomes an ApiProblem with the same key and field errors. */
-async function viaGenerated<T>(call: Promise<T>): Promise<T> {
+export async function viaGenerated<T>(call: Promise<T>): Promise<T> {
   try { return await call; } catch (e) {
     if (e instanceof ApiError) throw new ApiProblem(e.problem.status, e.problem.title, [], e.problem.errors ?? {}, null, e.problem.detail ?? null);
     throw e;
@@ -39,7 +39,7 @@ export interface HirePerson {
 }
 export interface HireBody {
   personId?: string; person?: HirePerson; companyId: string; employeeType: string; joiningDate: string; employeeNo?: string; reasonCode?: string; notes?: string;
-  assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string };
+  assignment?: { orgUnitId?: string; branchId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string };
 }
 export interface HireResult { person?: { id: string; personNo: string }; employment?: { id: string; employeeNo: string }; id?: string; employeeNo?: string }
 
@@ -67,7 +67,7 @@ export interface AffectedPeriod { kind: string; from: string; to: string; locked
 export interface ImpactAnswer { module: string; periods: AffectedPeriod[]; lastAttendanceDate?: string | null; notes: string[]; openItems?: string[] | null }
 export interface ImpactReport { backdated: boolean; earliestDate: string; answers: ImpactAnswer[]; flagged: AffectedPeriod[]; terminationNeedsOverride: boolean; summary: string; openItems?: string[] | null }
 export interface ChangeAssignment {
-  orgUnitId?: string; branchId?: string; locationId?: string; positionId?: string; gradeId?: string; title?: string; managerEmploymentId?: string; fte?: number; workSchedule?: string; isActing?: boolean; clear?: string[];
+  orgUnitId?: string; branchId?: string; locationId?: string; positionId?: string; gradeId?: string; title?: string; managerEmploymentId?: string; payGroupId?: string; fte?: number; workSchedule?: string; isActing?: boolean; clear?: string[];
 }
 export interface ChangeBody { kind: string; reasonCode: string; effectiveDate: string; notes?: string; correctsEventId?: string; assignment?: ChangeAssignment; employment?: { employeeType?: string; expectedEndDate?: string; clear?: string[] }; rowVersion?: number }
 export interface ChangeCheck { valid: boolean; needsApproval: boolean; status: string; impact: ImpactReport }
@@ -81,6 +81,9 @@ export interface DuplicatePerson { id: string; personNo: string; name: string; m
 export interface DuplicateCase { id: string; matchKind: string; source: string; status: string; createdAt: string; decidedAt?: string | null; decisionNote?: string | null; rowVersion: number; person: DuplicatePerson | null; other: DuplicatePerson | null }
 export interface EmploymentRecord { id: string; companyId: string; personId: string; employeeNo: string; status: string; previousEmploymentId: string | null; userRef: string | null; rowVersion: number; joiningDate: string; separationDate: string | null }
 
+/** A bulk update of one field for the people a filter finds (S1.73a; the pay group since S1.87b). */
+export interface BulkBody { companyId: string; field: string; value: string; kind: string; reasonCode: string; effectiveDate: string; reason?: string; selection: { mode: 'filter'; filter: { orgUnitId?: string; withoutPayGroup?: boolean } } }
+
 const query = (values: Record<string, string | number | boolean | undefined>) => {
   const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== '' && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
   return q ? `?${q}` : '';
@@ -88,6 +91,9 @@ const query = (values: Record<string, string | number | boolean | undefined>) =>
 
 export const employeesApi = {
   list: (q: EmployeeQuery, signal?: AbortSignal) => requestJson<EmployeePage>('GET', '/api/hrm/employee-list' + query({ ...q }), { signal }),
+  byIds: (ids: string[], signal?: AbortSignal) => requestJson<EmployeePage>('GET', `/api/hrm/employee-list?limit=100&${ids.map((id) => `ids=${encodeURIComponent(id)}`).join('&')}`, { signal }),
+  bulkCreate: (body: BulkBody) => requestJson<{ id: string }>('POST', '/api/hrm/bulk-updates', { body }),
+  bulkAction: (id: string, action: 'submit' | 'cancel' | 'apply' | 'rollback', body: { limit?: number; reasonCode?: string; effectiveDate?: string } = {}) => requestJson<{ status: string; remaining?: number }>('POST', `/api/hrm/bulk-updates/${id}/${action}`, { body }),
   hire: (body: HireBody) => requestJson<HireResult>('POST', '/api/hrm/employments', { body }),
   personCatalogue: (signal?: AbortSignal) => requestJson<PersonCatalogue>('GET', '/api/hrm/person-catalogue', { signal }),
   employmentCatalogue: (signal?: AbortSignal) => requestJson<EmploymentCatalogue>('GET', '/api/hrm/employment-catalogue', { signal }),

@@ -4,20 +4,21 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Banner, Button, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip } from '@erp/ui';
-import { formatDate, formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type TimelineEvent } from '../../api/employees';
 import { dayIn } from '../../shell/licence';
 import { systemClock } from '../../session/clock';
 import { useShell } from '../../shell/context';
 import { kindsOf, plainValue, REFERENCE_FIELDS, timelineRows, type ChangedField } from './employee-timeline-model';
-import { nameOf, useCompanyOptions } from './employee-pickers';
-import { useRefusal } from './employees-common';
+import { nameOf, useCompanyOptions, usePayGroups } from './employee-pickers';
+import { useDay, useRefusal } from './employees-common';
 import './employee-changes-messages';
 import './employees.css';
 
 const ChangeDialog = lazy(() => import('./employee-change'));
 const Moves = lazy(() => import('./employee-moves-lazy'));
+const EventLetter = lazy(() => import('../hrm/letters-from-event')); // S1.99
 
 /** The company's calendar day, from the person's time zone and the application clock. */
 export function useToday(): string {
@@ -39,18 +40,20 @@ export default function TimelineTab({ employmentId, companyId }: { employmentId:
   const current = useQuery({ queryKey: ['hrm', 'as-of', employmentId, ''], queryFn: ({ signal }) => employeesApi.asOf(employmentId, undefined, signal) });
   const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000 });
   const units = useCompanyOptions('units', companyId);
+  const groups = usePayGroups(companyId);
   const branches = useCompanyOptions('branches', companyId);
   const rows = useMemo(() => timelineRows(timeline.data?.items ?? [], today), [timeline.data, today]);
   // The old value of a field is worked out over every event, so a filter by kind never changes what an event says.
   const allRows = useMemo(() => new Map(timelineRows(all.data?.items ?? [], today).map((r) => [r.event.id, r])), [all.data, today]);
   const kindName = (code: string) => nameOf(catalogue.data?.kinds.find((k) => k.code === code)?.name, lang, code);
   const reasonName = (k: string, code: string) => nameOf(catalogue.data?.kinds.find((x) => x.code === k)?.reasons.find((r) => r.code === code)?.name, lang, code);
-  const day = (d: string) => formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers);
+  const day = useDay();
   const value = (f: ChangedField, v: unknown): string => {
     if (v === null || v === undefined || v === '') return t('chg.timeline.none');
     const ref = REFERENCE_FIELDS[f.field];
     if (ref === 'unit') return units.options.find((o) => o.id === v)?.label ?? String(v);
     if (ref === 'branch') return branches.options.find((o) => o.id === v)?.label ?? String(v);
+    if (ref === 'payGroup') return groups.may ? groups.nameOfGroup(String(v)) : t('chg.timeline.payGroup');
     if (ref === 'employment') return t('chg.timeline.manager');
     if (f.field === 'employee_type') return nameOf(catalogue.data?.employeeTypes.find((x) => x.code === v)?.name, lang, String(v));
     return plainValue(v);
@@ -99,6 +102,7 @@ export default function TimelineTab({ employmentId, companyId }: { employmentId:
                   {e.notes && <p className="erp-muted">{e.notes}</p>}
                   <p className="erp-muted">{t('chg.timeline.recorded', { when: formatDateTime(e.createdAt, lang, timeZone, numbers) })}{e.correctsEventId ? ` · ${t('chg.timeline.corrects')}` : ''}</p>
                   {canChange && (e.status === 'effective' || e.status === 'approved') && !e.replacedBy && !['separation', 'salary_revision'].includes(e.kind) && <Button variant="quiet" onPress={() => setDialog({ type: 'correct', event: e })}>{t('chg.correct.open')}</Button>}
+                  {can('hrm.employee_letters.create', companyId) && <Suspense fallback={null}><EventLetter event={e} employmentId={employmentId} companyId={companyId} /></Suspense>}
                 </li>
               );
             })}

@@ -10,22 +10,23 @@
 | Does a customer survive the upgrade with all data? | **Yes**: in no table was anything of the customer's changed or lost, 19 totals and all 24 payslips are the same afterwards, and the customer can go on working |
 | Can we go back? | **Yes, since the repair after the review**: also after an upgrade that failed, and the next upgrade takes the customer again |
 | Does an installed phone app go on working? | **Yes** for every function; the app of 2026-12-25 keeps faults that were cured in it a day later |
-| Can a customer start with it? | **No.** There is no screen for salaries yet (R-2396; being built as S1.86), statutory values are unchecked, and the outside steps of `go-live-checklist-1.md` are open |
+| Can a customer start with it? | **Not yet.** In this round no screen took a salary (R-2396); the pages have been built since (S1.86, S1.87) and the final round tries them. Statutory values are unchecked, and the outside steps of `go-live-checklist-1.md` are open |
 
 **This report was corrected after the review of 2026-12-26** (`docs/reviews/S1.76d-review.md`). The first version tried the way back only after an upgrade that succeeded. The reviewer let one fail: the customer stayed offline (R-2404). That and
 the other findings are repaired, and everything in sections 1 and 2 was run again with the repairs.
 
 ## 1. Package and install
-| Check | By hand, second time (`2a9630ac`, `1.0.0-rehearsal.2`) | On GitHub's machines (workflow `release`, run 51927751199, `40ab4c88`, `1.0.0-rehearsal.1`) |
+| Check | By hand, second time (`2a9630ac`, `1.0.0-rehearsal.2`) | On GitHub's machines (workflow `release`, run 51977358080, `24c6eff2`, `1.0.0-rehearsal.2`) |
 | --- | --- | --- |
-| Two packages from two clones | identical; SHA-256 `b040297e…2ff` | identical |
+| Two packages from two clones | identical; SHA-256 `b040297e…2ff` | identical; SHA-256 `d1613442…fb86` (another commit, so another package) |
 | Install test on-premises (test licence key) | passed, 15 smoke checks, `0 check(s) failed` | passed |
 | Install test SaaS (signature made with a throw-away key) | passed, `0 check(s) failed` | passed |
-| Running servers hold no administrator password; a lost key is not replaced | passed | not in that version yet |
+| Running servers hold no administrator password; a lost key is not replaced | passed | passed |
 | Container images | not built | built; the api image was started only to list its tools. **No image has run as a server** |
-| Upgrade with data, both ways of hosting | passed (section 2) | passed, in its first form (without the failed upgrade) |
+| Upgrade with data, both ways of hosting | passed (section 2) | passed, with the failed upgrade and the way back |
 
-The commit after `2a9630ac` changes documents only.
+The commits after `2a9630ac` change documents only. An earlier run (51927751199, `40ab4c88`, `1.0.0-rehearsal.1`) passed with the first form of the rehearsal.
+After the merge of #422 a small follow-up repaired R-2408, R-2409 and R-2500 to R-2502; the final round runs with it.
 
 ## 2. Upgrade with data
 **The old side:** the files of 1.0 (commit `6d591913`, 2026-12-10), packaged and installed as they were. A fictional customer with the Pakistan pack was filled only through the installed program: 9 people signed up from their
@@ -78,14 +79,15 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 ## 4. Problems found
 | No. | What | State |
 | --- | --- | --- |
-| R-2396 | **No screen to enter salaries, pay components or one-time payments** | **Open.** The product owner ruled on 2026-12-26 that they are built for Release 1: slice S1.86 (#426, in review), FR-HRM-PAY-02 to -07. The final round checks it (section 7, step 5) |
+| R-2396 | **No screen to enter salaries, pay components or one-time payments** | **Built since** (S1.86, S1.87, merged with #454 on the ruling of 2026-12-26), FR-HRM-PAY-02 to -07. The final round checks it (section 7, step 5) |
 | R-2392 | New servers cannot serve a customer that is not upgraded; the runbook said they can; `install.sh` upgraded everybody at once | Runbook and `install.sh` corrected; the friendly page instead of an error is product code, reported |
 | R-2394, R-2404 | No way to put a restored backup in service; the first script for it left the customer offline after a **failed** upgrade | Repaired and rehearsed; a command with two people is proposed |
 | R-2405 | The comparison did not look inside 14 tables, nor at the number series | Repaired; nothing had been lost |
 | R-2406 | The installer: settings of running old servers overwritten, administrator passwords handed to the servers, a lost key silently replaced | Repaired |
-| R-2408 | The command that copies the change log's seals for every customer finds nobody (the nightly job is not affected) | Reported: product |
+| R-2408 | The command that copies the change log's seals for every customer finds nobody (the nightly job is not affected) | Fixed after the merge |
+| R-2409, R-2500 to R-2502 | Small points of the re-check: a connection lost during the way back, two ways back within a second, an apostrophe in a setting, the settings folder in two documents | Fixed after the merge |
 | R-2393 | The backup scripts could not work and were not in the package | Fixed |
-| R-2397 | Requirements that are not built and that nobody ruled out | List for the product owner |
+| R-2397 | Requirements that are not built and that nobody ruled out | **Ruled on 2026-12-27 (R-2305, R-2503):** two are built now, the others are Release 1.3 |
 | R-2400 | The Pakistan pack's rules start on the day of installation | Known (R-962); way round in the checklist |
 | R-2401 | The release's own date and notes in the program are old | For the final round |
 | R-2395 | The package carried internal papers | Fixed |
@@ -94,12 +96,12 @@ What it means: an old app loses nothing because of the new server, but it keeps 
 | R-2399 | The pinned previous client is too old to prove much | Replaced after the tag |
 
 ## 5. The scope
-869 requirements are Release 1. 678 are built and an automated test checks at least part of each; 1 is built without a test; 140 are partly built; 18 wait for data or a check from outside; 8 are in open pull requests; 19 are
-not built; 5 can only be done by a person. The list was made by a search, not by trying every function: a gap that nobody wrote down can be missing from it.
+State on 2026-12-27, after #473 and the rulings of the product owner: the monthly tie-out page (FR-KRN-QAS-02), seven requirements nobody had ruled on and nine ruled out earlier are Release 1.3 (R-2641, R-2305, R-2503). 852 requirements are Release 1. 700 are built and an automated test checks at least part of each; 11 work and are tested on the server, and their web page, or a part of it, is Release 1.3 (R-2308); 1 is built without a test; 116 are partly built;
+18 wait for data or a check from outside; 1 is not built, a rule for an AI assistant that has nothing to apply to; 5 can only be done by a person. The list was made by a search, not by trying every function: a gap that nobody wrote down can be missing from it.
 Lists: `release-1-missing.md` (plain words), `release-1-requirements.csv` (each with its proof).
 
 ## 6. What this round did not do
-The repaired rehearsal on GitHub's machines, container images running as servers, emulator and real phone, the load test (S1.76c), the security review (S1.76b), a large customer's upgrade, an upgrade with location data, tasks or recruitment (1.0 had none), a customer with
+Container images running as servers, emulator and real phone, the load test (S1.76c), a large customer's upgrade, an upgrade with location data, tasks or recruitment (1.0 had none), a customer with
 test copies, going back days after the backup (the daily check of the change log then reports those days: R-2404), a customer whose people write while their database is upgraded (tried by the reviewer, not part of the script).
 
 ## 7. For the final round
@@ -107,5 +109,5 @@ test copies, going back days after the backup (the daily check of the change log
 2. Look at every line `upgrade-test.sh` reports as unexpected: either a fault, or a new line in `EXPECTED` with its reason.
 3. `cd mobile && pnpm assurance`, and once with `--client` of the oldest app that may still connect. Then `pnpm contract:record --release 1.1` on the released commit (R-1974), and the tag.
 4. Go through `release-1-findings.csv` line by line, run `scope-ledger.py`, then the checklist, part J first.
-5. **Give a salary through the web pages only** (S1.86): pay components, a structure, an employee's salary, a raise, a one-time payment, then a payroll month with them. In this round `customer.py` entered them through the programming interface, so this round says nothing about the pages.
-6. Close the three low findings of the review's re-check first: R-2500 (`put-in-service.sh`), R-2501 (`install.sh`), R-2502 (two documents).
+5. **Give a salary through the web pages only** (S1.86, S1.87): pay components, a structure, an employee's salary, a raise, a one-time payment, then a payroll month with them. In this round `customer.py` entered them through the programming interface, so this round says nothing about the pages.
+6. **Walk through the daily tasks of each role** on the pages, with the shipped roles only: `role-walk-1.md`. It comes after the last part is merged and before the load test and the signing.

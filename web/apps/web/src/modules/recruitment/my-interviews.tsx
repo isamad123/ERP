@@ -6,7 +6,8 @@ import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegio
 import { useDocumentTitle } from '@erp/engine';
 import { formatDateTime, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { flowApi, interviewCalendar, type MyCard, type Names } from '../../api/recruitment-flow';
+import { flowApi, type MyCard, type Names } from '../../api/recruitment-flow';
+import { CalendarButton } from './recruitment-flow-calendar';
 import './recruitment-flow-messages';
 
 const KEY = ['hrm', 'recruitment', 'mine'];
@@ -69,7 +70,7 @@ function MyInterviews() {
                 </div>
               )}
               <div className="erp-careers-actions">
-                <CalendarLink id={i.id} />
+                <CalendarButton id={i.id} />
                 {i.status === 'scheduled' && mine && (
                   <>
                     <Button variant="quiet" isDisabled={mine.response === 'accepted'} onPress={() => answer.mutate({ id: i.id, response: 'accepted' })}>{t('flow.my.accept')}</Button>
@@ -93,22 +94,6 @@ function ProfileLines({ profile }: { profile: { education?: string[]; experience
       {(['education', 'experience', 'skills'] as const).filter((k) => (profile[k]?.length ?? 0) > 0).map((k) => <div key={k}><dt>{t(`flow.pr.field.${k}` as 'flow.pr.field.skills')}</dt><dd>{(profile[k] ?? []).join(' · ')}</dd></div>)}
     </dl>
   );
-}
-
-function CalendarLink({ id }: { id: string }) {
-  const { t } = useText();
-  const [failed, setFailed] = useState(false);
-  const save = async () => {
-    try {
-      const url = URL.createObjectURL(await interviewCalendar(id));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'interview.ics';
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch { setFailed(true); }
-  };
-  return <><Button variant="quiet" onPress={() => { void save(); }}>{t('flow.iv.calendar')}</Button>{failed && <Banner tone="danger">{t('flow.err.other')}</Banner>}</>;
 }
 
 function MyCards() {

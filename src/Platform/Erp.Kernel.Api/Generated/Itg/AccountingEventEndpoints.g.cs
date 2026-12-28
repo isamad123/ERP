@@ -7,10 +7,11 @@
 using global::Microsoft.AspNetCore.Builder;
 using global::Microsoft.AspNetCore.Http;
 using global::Microsoft.AspNetCore.Routing;
+using global::Erp.Kernel.Api.Identity;
 
 namespace Erp.Kernel.Api.Generated.Itg;
 
-/// <summary>API view of itg.accounting_events. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of itg.accounting_events. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: lines, total_debit, total_credit (CR-213).</summary>
 public sealed class AccountingEventResponse
 {
     public global::System.Guid Id { get; init; }
@@ -21,9 +22,6 @@ public sealed class AccountingEventResponse
     public int PostingVersion { get; init; }
     public global::System.DateOnly EventDate { get; init; }
     public string CurrencyCode { get; init; } = null!;
-    public global::System.Text.Json.JsonElement Lines { get; init; }
-    public decimal TotalDebit { get; init; }
-    public decimal TotalCredit { get; init; }
     public global::System.Guid? SupersedesEventId { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -52,8 +50,8 @@ internal static class AccountingEventEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/itg/accounting-events").WithTags(Resource);
-        group.MapGet("/", ListAsync).WithName("itg.accounting_events.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.accounting_events.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
-        group.MapGet("/{id:guid}", GetAsync).WithName("itg.accounting_events.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.accounting_events.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
+        group.MapGet("/", ListAsync).WithName("itg.accounting_events.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.accounting_events.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel")).RequirePayGate();
+        group.MapGet("/{id:guid}", GetAsync).WithName("itg.accounting_events.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.accounting_events.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel")).RequirePayGate();
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] AccountingEventListQuery query, global::Erp.Kernel.Application.Generated.Itg.IAccountingEventRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -82,9 +80,6 @@ internal static class AccountingEventEndpoints
         PostingVersion = row.PostingVersion,
         EventDate = row.EventDate,
         CurrencyCode = row.CurrencyCode,
-        Lines = row.Lines.RootElement.Clone(),
-        TotalDebit = row.TotalDebit,
-        TotalCredit = row.TotalCredit,
         SupersedesEventId = row.SupersedesEventId,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -96,6 +91,12 @@ internal static class AccountingEventEndpoints
         public string Code => "itg.accounting_events";
 
         public string ReadPermission => "itg.accounting_events.read";
+
+        public bool IsTable => true;
+
+        public bool HoldsPay => true;
+
+        public bool LimitsToCompany => true;
 
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {

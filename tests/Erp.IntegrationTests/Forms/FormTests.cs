@@ -5,6 +5,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -123,6 +124,20 @@ public sealed class FormTests(TenancyFixture fx) : IAsyncLifetime
         a.Json.TryGetProperty("errors", out var e) && e.TryGetProperty(field, out var f) ? f.ToString() : a.Body;
 
     [Fact]
+    public async Task R2600_GHR_06_FR_KRN_IAM_12_HR_of_another_company_reads_a_response_as_the_manager_they_are_here()
+    {
+        var rig = await RigAsync();
+        var form = await PublishedAsync(rig);
+        var (response, _) = await StartAsync(rig.ManagerUser, form, rig.Employee, null);
+        var before = await _h.GetAsync(rig.ManagerUser, $"{Responses}/{response}/detail", Ct);
+        Assert.True(before.Status == HttpStatusCode.OK, before.Body);
+        Assert.DoesNotContain("hr_ok", before.Body, StringComparison.Ordinal);
+        await _h.GiveElsewhereAsync(rig.ManagerUser, "hr_admin", Ct);
+        Assert.Equal(before.Body, (await _h.GetAsync(rig.ManagerUser, $"{Responses}/{response}/detail", Ct)).Body);
+        Assert.Contains("hr_ok", (await _h.GetAsync(rig.Hr, $"{Responses}/{response}/detail", Ct)).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FR_HRM_PRF_03_a_published_version_never_changes_and_an_edit_makes_version_2_while_old_responses_keep_version_1()
     {
         var rig = await RigAsync();
@@ -220,6 +235,27 @@ public sealed class FormTests(TenancyFixture fx) : IAsyncLifetime
         // Nor can the employee ask for the manager's view in the designer's preview.
         var asked = await _h.GetAsync(rig.EmployeeUser, $"/api/hrm/form-versions/{form.Version}/preview?roles=manager,hr", Ct);
         Assert.DoesNotContain("c_quality", asked.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_form_whose_returned_sign_off_was_cancelled_is_a_draft_that_can_be_sent_anew()
+    {
+        var rig = await RigAsync();
+        var form = await PublishedAsync(rig);
+        var (own, row) = await StartAsync(rig.EmployeeUser, form, rig.Employee, null);
+        Assert.Equal(HttpStatusCode.OK, (await SaveAsync(rig.EmployeeUser, own, row, new { self_notes = "Settled in well" })).Status);
+        async Task<Guid> SendAsync()
+        {
+            var sent = await _h.PostAsync(rig.EmployeeUser, $"{Responses}/{own}/submit", null, Ct);
+            Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+            return await _h.ScalarAsync<Guid>("select id from wf.workflow_instances where document_id = $1 and status = 'running'", Ct, own);
+        }
+
+        var first = await SendAsync();
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, rig.ManagerUser, first, Ct);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.form_responses where id = $1", Ct, own));
+        Assert.NotEqual(first, await SendAsync());
     }
 
     [Fact]

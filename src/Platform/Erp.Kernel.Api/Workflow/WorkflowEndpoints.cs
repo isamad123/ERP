@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Contracts.Api;
+using Erp.Kernel.Api.Access;
 using Erp.Kernel.Application.Workflow;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.AspNetCore.Builder;
@@ -79,8 +80,11 @@ public static class WorkflowEndpoints
         // Inbox and decisions (build items 5 and 8).
         Tag(g.MapGet("/inbox", ([AsParameters] InboxParameters q, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.InboxAsync(q.ToQuery(), ct).ConfigureAwait(false)), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
-        Tag(g.MapGet("/inbox/counts", (IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.CountsAsync(ct).ConfigureAwait(false)), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
+        Tag(g.MapGet("/inbox/counts", (IWorkflowInbox s, IPermissionChecker p, HeldChangePermissions held, IServiceProvider request, CancellationToken ct) =>
+            RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.CountsAsync(ct).ConfigureAwait(false) with
+            {
+                SeesChanges = await AccessEndpoints.MaySeeChangesAsync(p, held, request, ct).ConfigureAwait(false),
+            }), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
         Tag(g.MapGet("/inbox/summary", ([AsParameters] InboxSummaryParameters q, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.TasksRead, async () => Results.Ok(await s.SummaryAsync(q.ToQuery(), ct).ConfigureAwait(false)), ct)), "catalog", Tasks, WorkflowPermissions.TasksRead);
         Tag(g.MapPost("/tasks/bulk-check", (BulkCheckRequest body, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
@@ -107,7 +111,7 @@ public static class WorkflowEndpoints
 
         // The requester's side (ruling Q7, Q12): my requests, answer a question, withdraw the request.
         Tag(g.MapGet("/my-requests", ([AsParameters] MyRequestsParameters q, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
-            RunAsync(p, WorkflowPermissions.RequestsRead, async () => Results.Ok(await s.MyRequestsAsync(new MyRequestsQuery(q.Status, q.Limit), ct).ConfigureAwait(false)), ct)),
+            RunAsync(p, WorkflowPermissions.RequestsRead, async () => Results.Ok(await s.MyRequestsAsync(new MyRequestsQuery(q.Status, q.Limit, q.OpenQuestion ?? false), ct).ConfigureAwait(false)), ct)),
             "catalog", Instances, WorkflowPermissions.RequestsRead);
         Tag(g.MapPost("/instances/{id:guid}/answer", (Guid id, AnswerRequest body, IWorkflowInbox s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, WorkflowPermissions.RequestsRead, async () => Results.Ok(await s.AnswerAsync(id, body, ct).ConfigureAwait(false)), ct)), "record_action", Instances, WorkflowPermissions.RequestsRead);
@@ -255,6 +259,9 @@ public static class WorkflowEndpoints
         public string? Status { get; init; }
 
         public int? Limit { get; init; }
+
+        /// <summary>Only the requests with a question waiting for the requester (S1.95).</summary>
+        public bool? OpenQuestion { get; init; }
     }
 
     /// <summary>Query string of <c>GET /api/wf/instances</c> (ruling Q13).</summary>

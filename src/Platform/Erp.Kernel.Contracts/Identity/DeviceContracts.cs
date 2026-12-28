@@ -33,6 +33,12 @@ public static class MobileCodes
     /// <summary>The daily job that tells administrators about wipes the phone has not confirmed.</summary>
     public const string WipeReminderJob = "kernel.device_wipe_reminders";
 
+    /// <summary>
+    /// The function a phone is asked for before it shows or hands out pay, the same one for a payslip, a pay result and every file that holds such data (R-2626); it is on the shipped lists of
+    /// <c>iam.device.trusted_functions</c> and <c>iam.step_up.actions</c>.
+    /// </summary>
+    public const string PayFunction = "hrm.payslip.view";
+
     public const string ErrorNotTrusted = "errors.iam.device.not_trusted";
     public const string ErrorStepUpRequired = "errors.iam.step_up.required";
 }
@@ -61,6 +67,18 @@ public interface IDeviceSessionGate
 /// route by it, so a later route serving the same data cannot forget the gate.
 /// </summary>
 public sealed record DeviceGateMetadata(string FunctionCode);
+
+/// <summary>
+/// Endpoint metadata of an address written by hand that shows fields of these tables as they are stored, without asking the field rules (R-3190). When a customer makes a field of one of them pay
+/// (FR-ADM-SEC-05), a phone passes the check of pay first, because no rule leaves the field out there.
+/// </summary>
+public sealed record PlainTablesMetadata(IReadOnlyList<PlainTable> Tables);
+
+/// <summary>One such table; <paramref name="Columns"/>: only these are shown (none named: any of its fields may be).</summary>
+public sealed record PlainTable(string Table, params string[] Columns)
+{
+    public bool Shows(string column) => Columns.Length == 0 || Columns.Contains(column, StringComparer.Ordinal);
+}
 
 /// <summary>
 /// What the registry knows about the phone of the signed-in device-bound session (slice S1.64b Build item 7; FR-HRM-ATT-46, -65): its id, platform and app version as

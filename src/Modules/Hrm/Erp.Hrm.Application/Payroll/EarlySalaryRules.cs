@@ -38,6 +38,7 @@ public static class EarlySalaryRules
     public const string ShareOrCap = P + "share_or_cap";
     public const string ShareRange = P + "share_range";
     public const string CapPositive = P + "cap_positive";
+    private const decimal MaxAmount = 999_999_999_999_999.9999m; // numeric(19,4)
     public const string ReasonLong = P + "reason_long";
     public const string PaymentComponent = P + "payment_component";
     public const string RecoveryComponent = P + "recovery_component";
@@ -74,7 +75,7 @@ public static class EarlySalaryRules
         {
             Fail("sharePercent", ShareRange);
         }
-        else if (input.CapAmount is { } cap && (cap <= 0m || decimal.Round(cap, decimals) != cap))
+        else if (input.CapAmount is { } cap && (cap <= 0m || cap > MaxAmount || decimal.Round(cap, decimals) != cap))
         {
             Fail("capAmount", CapPositive);
         }
@@ -159,5 +160,27 @@ public static class EarlySalaryRules
         decimal Sum(string flag) => projection.Lines.Where(l => l.Statutory && l.Kind == "deduction" && flags.GetValueOrDefault(l.ComponentId) is { } f && f.TryGetValue(flag, out var on) && on)
             .Sum(l => l.Amount);
         return (Sum(TaxCalculation.IncomeTaxFlag), Sum(ContributionCalculation.ContributionFlag));
+    }
+
+    /// <summary>
+    /// Whether a day after <paramref name="end"/> and before the first day in the other company can still be paid by the first one (review S1.92 M1, R-2780): it lies in none of the <paramref name="paid"/> spans, whose
+    /// ends are both included.
+    /// </summary>
+    public static bool DayLeft(DateOnly end, DateOnly firstDayElsewhere, IReadOnlyCollection<(DateOnly Start, DateOnly End)> paid)
+    {
+        ArgumentNullException.ThrowIfNull(paid);
+        var day = end.AddDays(1);
+        while (day < firstDayElsewhere)
+        {
+            var over = paid.Where(s => s.Start <= day && s.End >= day).Select(s => s.End).DefaultIfEmpty(end).Max();
+            if (over < day)
+            {
+                return true;
+            }
+
+            day = over.AddDays(1);
+        }
+
+        return false;
     }
 }

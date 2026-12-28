@@ -107,7 +107,7 @@ internal sealed class AllowanceReportService(
         }
 
         // The amounts are salary-class: without access to the field the report is refused, never shown with blanks.
-        if ((await fields.ForAsync(CompensationLineAccess.Fields, "read", company, ct).ConfigureAwait(false)).Of("amount") == FieldAccessLevel.Hidden)
+        if (!(await fields.ForAsync(CompensationLineAccess.Fields, "read", company, ct).ConfigureAwait(false)).Shows("amount"))
         {
             return new Read(PeopleResult.Forbidden(NoSalaryAccess), company, default, null);
         }
@@ -118,7 +118,10 @@ internal sealed class AllowanceReportService(
         }
 
         var day = q.AsOf ?? await applier.TodayAsync(company, clock.UtcNow, ct).ConfigureAwait(false);
-        var employments = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && (e.Status == "active" || e.Status == "on_notice")), EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var employments = await scope.ApplyActionAsync(db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company && (e.Status == "active" || e.Status == "on_notice")), EmploymentAccess.Scope, CompensationPermissions.AllowancesRead, Source, ct).ConfigureAwait(false);
+        // People whose pay the caller may read: a role that reads pay and shows its amounts covers them (S1.84b, R-2297), not only the right to read their employment.
+        employments = (await scope.ApplyActionAsync(employments, EmploymentAccess.Scope, PayPermissions.CompensationRead, Source, ct).ConfigureAwait(false))
+            .Where((await fields.PlanAsync(CompensationLineAccess.Fields, EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false)).RowsWhere("amount", FieldAccessLevel.ReadOnly));
         var kinds = q.Kind is { Length: > 0 } one ? new[] { one } : Kinds;
         var query = from e in employments
                     join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
@@ -148,6 +151,12 @@ internal sealed class AllowanceExportReader(IServiceProvider services) : Erp.Ker
     public string Code => ExportType;
 
     public string ReadPermission => CompensationPermissions.AllowancesRead;
+
+    /// <summary>Pay of people (R-2626).</summary>
+    public bool HoldsPay => true;
+
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => true;
 
     private static readonly (string Key, string Name)[] Columns =
     [

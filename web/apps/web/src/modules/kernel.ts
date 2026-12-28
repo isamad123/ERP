@@ -11,6 +11,9 @@ const NotificationsPage = lazy(() => import('../pages/notifications'));
 const BranchesScreen = lazy(() => import('./kernel/branches'));
 // S1.12d: the approval inbox (workflow tasks and approvals of changes), loaded with its route.
 const ApprovalsScreen = lazy(() => import('./kernel/approvals'));
+// S1.95: the requests a person sent (with the questions of their approvers) and their own account.
+const SentRequestsScreen = lazy(() => import('./kernel/self-requests'));
+const AccountScreen = lazy(() => import('./kernel/self-account'));
 // S1.14a: companies, locations and holiday calendars (the units and the org chart follow in S1.14b).
 const CompaniesScreen = lazy(() => import('./organization/companies'));
 const LocationsScreen = lazy(() => import('./organization/locations'));
@@ -28,16 +31,33 @@ const FieldsScreen = lazy(() => import('./admin/fields'));
 const DelegationsScreen = lazy(() => import('./admin/delegations'));
 const ReportsScreen = lazy(() => import('./admin/reports'));
 const AuditScreen = lazy(() => import('./admin/audit'));
+// S1.98 (FR-ADM-SEC-01, -03, -05, FR-ADM-ROL-05): the security pages.
+const SecurityScreen = lazy(() => import('./admin/security'));
+const SecurityAlertsScreen = lazy(() => import('./admin/security-alerts'));
+const AccessCheckScreen = lazy(() => import('./admin/security-access'));
+const SensitiveFieldsScreen = lazy(() => import('./admin/security-fields'));
 // S1.15a: the settings centre, the feature flags and the sign-in page (login branding); numbering, routes and templates follow in S1.15c and d.
 const SettingsScreen = lazy(() => import('./admin/settings'));
 const FlagsScreen = lazy(() => import('./admin/flags'));
 const BrandingScreen = lazy(() => import('./admin/branding'));
+// S1.91: the home page set-up per role (FR-HRM-SSP-06).
+const HomeSetupScreen = lazy(() => import('./admin/home-setup'));
 // S1.15b: labels, option lists and custom field definitions.
 const LabelsScreen = lazy(() => import('./admin/labels'));
 const OptionListsScreen = lazy(() => import('./admin/option-lists'));
 const CustomFieldsScreen = lazy(() => import('./admin/custom-fields'));
 const ConnectorsScreen = lazy(() => import('./admin/connectors'));
+// S1.74d3: keys, scheduled reports and the copy of all data.
+const KeysScreen = lazy(() => import('./admin/access-keys'));
+const SchedulesScreen = lazy(() => import('./admin/exports-schedules'));
+const FileExchangesScreen = lazy(() => import('./admin/connectors-files')); // S1.74d4 (FR-ADM-INT-05)
+const PortableScreen = lazy(() => import('./admin/exports-portable'));
 const AdminHelpScreen = lazy(() => import('./admin/admin-help'));
+// S1.97 (FR-KRN-ORG-05, ORG-07, DOC-04): financial years, ownership of companies, banks and the keeping of files.
+const FinancialYearsScreen = lazy(() => import('./organization/company-years'));
+const OwnershipScreen = lazy(() => import('./organization/company-ownership'));
+const BanksScreen = lazy(() => import('./organization/company-banks'));
+const FilesKeptScreen = lazy(() => import('./admin/company-files'));
 const CurrenciesScreen = lazy(() => import('./admin/currencies'));
 // S1.15c: numbering schemes and the approval route editor.
 // S1.16a: the import centre and the template designer.
@@ -52,6 +72,8 @@ const SupportAccessScreen = lazy(() => import('./admin/support-access'));
 const SodScreen = lazy(() => import('./admin/sod'));
 const NumberingScreen = lazy(() => import('./admin/numbering'));
 const RoutesScreen = lazy(() => import('./admin/routes'));
+// S1.99 (FR-ADM-USR-03): the administrators' overview of all requests.
+const ApprovalRequestsScreen = lazy(() => import('./admin/approvals-monitor'));
 // S1.15d: notification texts and rules, document templates.
 const NotifyScreen = lazy(() => import('./admin/notify'));
 const DocumentTemplatesScreen = lazy(() => import('./admin/doctemplates'));
@@ -76,6 +98,8 @@ export const kernelComponents: ScreenComponents = {
   setup: SetupScreen,
   notifications: NotificationsPage,
   approvals: ApprovalsScreen,
+  'sent-requests': SentRequestsScreen,
+  account: AccountScreen,
   // S1.14a (ruling Q1: menu group Administration; each entry needs the permission to read what it shows).
   companies: CompaniesScreen,
   // S1.12c (FR-KRN-ORG-02): branches; `tables` lists what the screen shows, for the Urdu label check (Build item 15).
@@ -93,6 +117,7 @@ export const kernelComponents: ScreenComponents = {
   'data-scopes': ScopesScreen,
   'field-security': FieldsScreen,
   delegations: DelegationsScreen,
+  'home-setup': HomeSetupScreen,
   'access-reports': ReportsScreen,
   // S1.15a (ruling Q1: "Settings", "Feature flags" and "Sign-in page" in the Administration group; each needs the permission to read what it shows).
   settings: SettingsScreen,
@@ -106,10 +131,19 @@ export const kernelComponents: ScreenComponents = {
   // S1.74d2 (FR-ADM-INT-03, FR-ADM-LOC-03).
   connectors: ConnectorsScreen,
   currencies: CurrenciesScreen,
+  'financial-years': FinancialYearsScreen,
+  ownership: OwnershipScreen,
+  banks: BanksScreen,
+  'files-kept': FilesKeptScreen,
+  keys: KeysScreen,
+  'scheduled-reports': SchedulesScreen,
+  'portable-export': PortableScreen,
+  'file-exchanges': FileExchangesScreen,
   'admin-help': AdminHelpScreen,
   // S1.15c (ruling Q1): "Numbering" and "Approval routes" after "Custom fields".
   numbering: NumberingScreen,
   'approval-routes': RoutesScreen,
+  'approval-requests': ApprovalRequestsScreen,
   // S1.16a (ruling Q1): "Imports" in the Administration group; the template designer is a route of it for people who may design templates.
   imports: ImportsScreen,
   packs: PacksScreen,
@@ -128,6 +162,10 @@ export const kernelComponents: ScreenComponents = {
   'system-health': HealthScreen,
   jobs: JobsScreen,
   audit: AuditScreen,
+  security: SecurityScreen,
+  'security-alerts': SecurityAlertsScreen,
+  'access-check': AccessCheckScreen,
+  'sensitive-fields': SensitiveFieldsScreen,
   exports: ExportsScreen,
   // S1.27c: the keys of connected systems, next to Exports in the Administration group.
   'api-clients': ApiClientsScreen,

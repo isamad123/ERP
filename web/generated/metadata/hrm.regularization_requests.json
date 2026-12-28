@@ -131,7 +131,8 @@
       "readOnly": false,
       "system": false,
       "filter": false,
-      "labelKey": "fields.hrm.regularization_requests.file_ids"
+      "labelKey": "fields.hrm.regularization_requests.file_ids",
+      "fieldClass": "personal"
     },
     {
       "column": "workflow_instance_id",

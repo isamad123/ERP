@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace Erp.Kernel.Contracts.Itg;
 
-/// <summary>A row as the import engine hands it to a module's writer (CR-123): field values by the write request's property names (camelCase) after mapping, transformation and lookups. <see cref="DryRun"/> is the validation run, whose transaction is rolled back; <see cref="KnownKeys"/> the keys of rows that were fine earlier in that run.</summary>
-public sealed record ModuleImportRow(int RowNumber, JsonObject Values, bool DryRun, IReadOnlySet<string>? KnownKeys);
+/// <summary>A row as the import engine hands it to a module's writer (CR-123): field values by the write request's property names (camelCase) after mapping, transformation and lookups. <see cref="DryRun"/> is the validation run, whose transaction is rolled back; <see cref="KnownKeys"/> the keys of rows that were fine earlier in that run; <see cref="BatchId"/> the import batch the row belongs to (<c>itg.import_batches</c>; additive, S1.86, CR-212), for a module that keeps where a record came from.</summary>
+public sealed record ModuleImportRow(int RowNumber, JsonObject Values, bool DryRun, IReadOnlySet<string>? KnownKeys, Guid? BatchId = null);
 
 /// <summary>One problem of a row; <see cref="Message"/> is a localization key.</summary>
 public sealed record ModuleImportError(string? Field, string Message);
@@ -40,4 +40,23 @@ public interface IModuleImportWriter
     string Code { get; }
 
     Task<ModuleImportOutcome> WriteAsync(ModuleImportRow row, Guid? existingId, DbTransaction transaction, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Who reads the rows of an uploaded file again (review S1.86 M2): the problem file of a batch repeats them, amounts included. A type whose rows hold sensitive values registers one, in the API host.
+/// The person who uploaded the file reads all of it; anybody else a row only when this check allows it, by the permission, data scope and field rules of the module's own page. Every problem file of
+/// such a type is written to the access log. A type without one follows the engine's rule alone (the read permission of the type and the batch's company).
+/// </summary>
+public interface IModuleImportRowAccess
+{
+    /// <summary>The code of the import type.</summary>
+    string Code { get; }
+
+    /// <summary>The table and the sensitive fields the access log names.</summary>
+    string Resource { get; }
+
+    IReadOnlyList<string> Fields { get; }
+
+    /// <summary>For each row (cell texts by column name of the type, after the template's transformations) whether the caller may read it. A row whose record cannot be found is not readable.</summary>
+    Task<IReadOnlyList<bool>> MayReadAsync(IReadOnlyList<IReadOnlyDictionary<string, string?>> rows, CancellationToken cancellationToken);
 }

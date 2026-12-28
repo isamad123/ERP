@@ -33,8 +33,8 @@ test('FR-KRN-ENT-03 the menu shows only what is licensed and permitted; an unlic
     expect(await mainText(page)).toBe(unlicensed); // nothing tells an unlicensed screen from an unknown one
 
     // A screen of a later slice opens "not available yet" by its address (it is no longer in the menu, E2E-F1); the menu marks the current page.
-    await page.goto('/time/attendance');
-    await expect(page.getByRole('heading', { name: 'Attendance', level: 1 })).toBeVisible();
+    await page.goto('/admin/documents/quarantine');
+    await expect(page.getByRole('heading', { name: 'Quarantined files', level: 1 })).toBeVisible();
     await expect(page.getByText('This screen is not available yet.')).toBeVisible();
     await menu(page).getByRole('link', { name: 'Notifications', exact: true }).click();
     await expect(menu(page).getByRole('link', { name: 'Notifications', exact: true })).toHaveAttribute('aria-current', 'page');
@@ -47,7 +47,7 @@ test('FR-KRN-ENT-03 the menu shows only what is licensed and permitted; an unlic
     // A person without the permissions sees no such entries, and the address says what is missing.
     const basic = await person(browser);
     const plain = await menuEntries(basic.page);
-    expect(plain).toEqual(['Home', 'Notifications', 'Approvals', 'Out of office', 'Companies', 'Branches', 'Locations', 'Organization units', 'Holiday calendars', 'Currencies and rates', 'Exports']); // S1.74d2: Business User reads currencies (ref.currencies.read), so the new screen is in the menu; S1.16b: Business User may export what it reads; S1.14b: and the units it may read; S1.12c: Business User reads branches (org.branches.read); S1.14a: and the organization lists it may read
+    expect(plain).toEqual(['Home', 'Notifications', 'Approvals', 'Sent for approval', 'Out of office', 'Companies', 'Branches', 'Locations', 'Organization units', 'Holiday calendars', 'Currencies and rates', 'Exports']); // S1.95: and follows their own requests (wf.workflow_instances.read); S1.74d2: Business User reads currencies (ref.currencies.read), so the new screen is in the menu; S1.16b: Business User may export what it reads; S1.14b: and the units it may read; S1.12c: Business User reads branches (org.branches.read); S1.14a: and the organization lists it may read
     await basic.page.goto('/settings/licence');
     await expect(basic.page.getByRole('heading', { name: 'You cannot open this page', level: 1 })).toBeVisible();
     await expect(basic.page.getByText('Permission needed: See the licence page and the usage statements')).toBeVisible();

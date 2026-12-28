@@ -132,7 +132,9 @@ public sealed record MobilePolicy(
     bool TrustRequired,
     IReadOnlyList<string> Features,
     DateTimeOffset ServerTime,
-    MobileSyncLimits? Sync = null);
+    MobileSyncLimits? Sync = null,
+    IReadOnlyList<string>? WidgetOrder = null,
+    IReadOnlyList<string>? HiddenWidgets = null);
 
 /// <summary>
 /// The sync limits of the app (slice S1.61b; FR-KRN-SYN-11, FR-HRM-OFF-08): rows per page, oldest token, upload piece size and what an action older than the
@@ -180,6 +182,15 @@ public interface IDeviceRequestChecker
     Task<DeviceRequestCheck> CheckAsync(Guid userId, Guid sessionId, Guid deviceId, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Every request of a signed-in person without a phone's session (a browser) is refused once the last day of the account is over (S1.94b, R-3110); a phone's request asks it in
+/// <see cref="IDeviceRequestChecker"/>.
+/// </summary>
+public interface IAccountRequestChecker
+{
+    Task<bool> HasEndedAsync(Guid userId, CancellationToken cancellationToken);
+}
+
 /// <summary>The signed-in request's device-bound session, set by the per-request check (scoped); empty for a browser session.</summary>
 public sealed class CurrentDeviceSession
 {
@@ -203,4 +214,31 @@ public sealed class CurrentDeviceSession
         TrustState = trustState;
         StepUpAt = stepUpAt;
     }
+}
+
+/// <summary>
+/// Records in the customer's security events that one caller address reached the limit of a sign-in step (slice S1.76b, review L2): the step, the limit and the address, once per address,
+/// step and minute. Sign-in failures have their own events; the other steps and the refused requests have only this one.
+/// </summary>
+public interface ISignInLimitLog
+{
+    Task RecordAsync(string signInStep, int limit, string? address, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The phones and browsers a person has signed in from before (slice S1.76b, R-2321, product owner 2026-12-26: "Let known devices through"). They may still try to sign in while their address
+/// is stopped (R-1801), against a count of their own. The proof is something only that device holds: a phone's random installation identifier, whose hash the registry keeps, or a browser's
+/// sealed mark, which nobody can make without the customer's key. A proof is worth something only for the account it was earned with, and it opens nothing: password, second factor and the
+/// lockout of the account stay exactly as they are.
+/// </summary>
+public interface IKnownDevices
+{
+    /// <summary>
+    /// The person whose device this provably is, or null. With <paramref name="login"/> only when it is that person's own user name or e-mail; a proof of somebody else's account answers like
+    /// no proof at all. A browser's mark ends with a new password, with "sign out everywhere", with a disabled user and when its session was ended as not wanted; an ordinary sign-out keeps it.
+    /// </summary>
+    Task<Guid?> OwnerAsync(string? browserMark, string? installId, string? login, CancellationToken cancellationToken);
+
+    /// <summary>The browser's mark after a completed sign-in: this session first, then those of other people the earlier mark named (a shared computer).</summary>
+    Task<string?> MarkAsync(string? earlierMark, Guid sessionId, CancellationToken cancellationToken);
 }

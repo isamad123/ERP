@@ -31,9 +31,9 @@ internal sealed class LetterWorkflowHandler(IServiceProvider services, IClock cl
         await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<EmployeeLetter>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException(LetterErrors.WrongStatus);
-        if (row.Status != LetterStatuses.PendingApproval)
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == LetterStatuses.PendingApproval, row.Status == LetterStatuses.Draft && row.WorkflowInstanceId == outcome.InstanceId, LetterErrors.WrongStatus))
         {
-            throw new WorkflowException(LetterErrors.WrongStatus);
+            return;
         }
 
         var now = clock.UtcNow;

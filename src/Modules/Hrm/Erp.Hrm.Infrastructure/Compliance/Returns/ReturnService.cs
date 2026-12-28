@@ -78,7 +78,7 @@ internal sealed class ReturnService(
         }
 
         var template = await db.Set<StatutoryReturnTemplate>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == request.TemplateId, cancellationToken).ConfigureAwait(false);
-        if (template is null || !await scope.AllowsAsync(template, StatutoryReturnTemplateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (template is null || !await scope.AllowsActionAsync(template, StatutoryReturnTemplateAccess.Scope, ReturnPermissions.Generate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -264,7 +264,7 @@ internal sealed class ReturnService(
         }
         catch (AttachmentUploadException e)
         {
-            return PeopleResult.Conflict(e.ErrorKey);
+            return e.Status == 404 ? PeopleResult.NotFound : PeopleResult.Conflict(e.ErrorKey); // refused and unknown read alike (review S1.84 L1)
         }
 
         await accessLog.RecordAsync(ReturnEvents.OwnerType, row.Id, ["file"], "export", 1, cancellationToken).ConfigureAwait(false);

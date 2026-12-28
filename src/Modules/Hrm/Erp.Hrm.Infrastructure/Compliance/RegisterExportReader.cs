@@ -18,6 +18,12 @@ internal sealed class RegisterExportReader(IServiceProvider services, string reg
 
     public string ReadPermission => CompliancePermissions.RegistersRun;
 
+    /// <summary>Only the wage register (R-2626).</summary>
+    public bool HoldsPay => registerKind == ComplianceRules.WageRegister;
+
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => true;
+
     public async Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken)
     {
         var keys = await services.GetRequiredService<IRegisterService>().ColumnKeysAsync(registerKind, companyId, cancellationToken).ConfigureAwait(false);

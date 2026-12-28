@@ -25,6 +25,7 @@ const LocationMapScreen = lazy(() => import('./hrm/location-map'));
 const FieldJourneysScreen = lazy(() => import('./hrm/location-journeys'));
 const MyLocationsScreen = lazy(() => import('./hrm/my-locations'));
 // S1.81d (CR-199 Part B3): the work trails.
+const FieldDutyScreen = lazy(() => import('./hrm/tasks-field-duty'));
 const TrailsScreen = lazy(() => import('./hrm/trails'));
 const MyTrailsScreen = lazy(() => import('./hrm/my-trails'));
 const LocationPurposesScreen = lazy(() => import('./hrm/location-purposes'));
@@ -33,6 +34,10 @@ const LocationNoticesScreen = lazy(() => import('./hrm/location-notices'));
 const ShiftsScreen = lazy(() => import('./hrm/shifts'));
 const RostersScreen = lazy(() => import('./hrm/rosters'));
 const OptionalHolidaysScreen = lazy(() => import('./hrm/optional-holidays'));
+// S1.89a (FR-HRM-ATT-10, -12, -13): a person's days with why, overtime and late or early deductions.
+const AttendanceDaysScreen = lazy(() => import('./hrm/attendance-days'));
+const OvertimeScreen = lazy(() => import('./hrm/attendance-overtime'));
+const PenaltiesScreen = lazy(() => import('./hrm/attendance-penalties'));
 // S1.30a: attendance requests (corrections and duty) and the exception queue, loaded with their routes.
 const RequestsScreen = lazy(() => import('./hrm/requests'));
 const ExceptionsScreen = lazy(() => import('./hrm/exceptions'));
@@ -69,6 +74,7 @@ const PreboardingScreen = lazy(() => import('./hrm/preboarding'));
 // S1.26a (FR-HRM-SSP-01, -07, -12, FR-HRM-EMP-08; slice S1.26 Build items 1 to 5): the employee portal (my profile with change requests, my requests, out of office) and its home page tiles, loaded with their routes.
 const MyProfileScreen = lazy(() => import('./hrm/me-profile'));
 const MyRequestsScreen = lazy(() => import('./hrm/me-requests'));
+const InternalJobsScreen = lazy(() => import('./recruitment/self-jobs')); // S1.95 (FR-HRM-REC-15)
 const MyDelegationScreen = lazy(() => import('./hrm/me-delegation'));
 registerHomeWidget({ id: 'my-requests', permission: 'hrm.service_requests.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.MyRequestsWidget }))) });
 registerHomeWidget({ id: 'team-contract-ends', permission: 'hrm.employments.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.TeamEndsWidget }))) });
@@ -85,6 +91,15 @@ registerHomeWidget({ id: 'compliance', permission: 'hrm.compliance_tasks.read', 
 const AnnouncementsScreen = lazy(() => import('./hrm/announcements'));
 const PollsScreen = lazy(() => import('./hrm/polls'));
 const SurveysScreen = lazy(() => import('./hrm/surveys'));
+// S1.89b (FR-HRM-AST-01, -06; FR-ADM-SEC-06, FR-HRM-PRV-04, FR-HRM-EMP-19): the asset register, one's own company things, the privacy requests with their approval card, and the copy of one's own data.
+const AssetsScreen = lazy(() => import('./hrm/assets'));
+const MyAssetsScreen = lazy(() => import('./hrm/assets-mine'));
+const PrivacyScreen = lazy(() => import('./hrm/privacy'));
+const MyDataScreen = lazy(() => import('./hrm/privacy-mine'));
+const MyPhonesScreen = lazy(() => import('./admin/phones-mine')); // S1.99 (FR-KRN-SYN-01)
+const PrivacyApprovalCard = lazy(() => import('./hrm/privacy-approval-card'));
+registerApprovalCard('hrm.privacy_request', PrivacyApprovalCard);
+registerApprovalCard('hrm.erasure_approval', PrivacyApprovalCard);
 const DirectoryScreen = lazy(() => import('./hrm/directory'));
 const HelpdeskScreen = lazy(() => import('./hrm/helpdesk'));
 const HelpdeskQueueScreen = lazy(() => import('./hrm/helpdesk-queue'));
@@ -104,6 +119,8 @@ const TaskSetupScreen = lazy(() => import('./hrm/task-setup'));
 const TaskMapScreen = lazy(() => import('./hrm/task-map'));
 const TaskReportsScreen = lazy(() => import('./hrm/task-reports'));
 registerHomeWidget({ id: 'my-field-tasks', permission: 'hrm.tasks.update', component: lazy(() => import('./hrm/tasks-widgets').then((m) => ({ default: m.MyTasksWidget }))) });
+registerApprovalCard('hrm.bulk_update', lazy(() => import('./hr/employee-bulk-card')));
+registerApprovalCard('hrm.bulk_update_rollback', lazy(() => import('./hr/employee-bulk-card')));
 registerApprovalCard('hrm.task_review', lazy(() => import('./hrm/task-approval-card')));
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
@@ -113,6 +130,11 @@ registerApprovalCard('hrm.leave_cancellation', LeaveApprovalCard);
 const PayGroupsScreen = lazy(() => import('./payroll/pay-groups'));
 const PayCalendarScreen = lazy(() => import('./payroll/calendar'));
 const PayCompaniesScreen = lazy(() => import('./payroll/pay-companies')); // S1.75b: every company's payroll on one screen
+// S1.86: pay components, salary structures and one-time pay inputs, loaded with their routes.
+const SalaryComponentsScreen = lazy(() => import('./payroll/salary-components'));
+const SalaryBandsScreen = lazy(() => import('./payroll/salary-bands')); // S1.97 (FR-HRM-CMP-01)
+const SalaryStructuresScreen = lazy(() => import('./payroll/salary-structures'));
+const PayInputsScreen = lazy(() => import('./payroll/salary-inputs'));
 // S1.38c: the payroll runs list and the run page (stages, flags, variance, review, lock, reopen, close), loaded with their routes.
 const PayRunsScreen = lazy(() => import('./payroll/runs'));
 // S1.45: payroll journals (waiting events, preview, export, account mapping, export history), loaded with their route.
@@ -154,6 +176,9 @@ registerApprovalCard('hrm.expense_claim', ExpenseApprovalCard);
 const TripsScreen = lazy(() => import('./hrm/trips'));
 const CardStatementsScreen = lazy(() => import('./hrm/card-statements'));
 registerApprovalCard('hrm.travel_request', lazy(() => import('./hrm/trip-approval-card')));
+// S1.90: project timesheets (my week, sent weeks, reports, projects) and the week in the approvals inbox.
+const TimesheetsScreen = lazy(() => import('./hrm/timesheets'));
+registerApprovalCard('hrm.timesheet', lazy(() => import('./hrm/timesheets-approval-card')));
 // S1.73e: calibration with the 9-box grid, feedback, one-on-ones, improvement plans, headcount plans and succession, loaded with their routes.
 const CalibrationScreen = lazy(() => import('./hrm/calibration'));
 const FeedbackScreen = lazy(() => import('./hrm/feedback'));
@@ -259,6 +284,7 @@ export const hrmComponents: ScreenComponents = {
   // S1.26a: the employee portal under Me.
   'my-profile': MyProfileScreen,
   'my-requests': MyRequestsScreen,
+  'internal-jobs': InternalJobsScreen,
   'my-delegation': MyDelegationScreen,
   'my-team': ManagerScreen,
   'hr-workspace': HrWorkspaceScreen,
@@ -280,6 +306,9 @@ export const hrmComponents: ScreenComponents = {
   'position-chart': PositionChartScreen,
   // S1.30a (FR-HRM-ATT-11, ATT-14; slice S1.30 Build item 4): the more specific routes win over the attendance placeholder above, which S1.30b replaces.
   'attendance-exceptions': ExceptionsScreen,
+  attendance: AttendanceDaysScreen,
+  'attendance-overtime': OvertimeScreen,
+  'attendance-penalties': PenaltiesScreen,
   // S1.30b (FR-HRM-ATT-18, ATT-19, SSP-02, RPT-05): live attendance, reports and the team view.
   'attendance-dashboard': DashboardScreen,
   'attendance-team': TeamScreen,
@@ -296,6 +325,7 @@ export const hrmComponents: ScreenComponents = {
   sites: SitesScreen,
   'location-map': LocationMapScreen,
   'field-journeys': FieldJourneysScreen,
+  'field-duty': FieldDutyScreen,
   trails: TrailsScreen,
   'my-trails': MyTrailsScreen,
   'location-purposes': LocationPurposesScreen,
@@ -303,6 +333,7 @@ export const hrmComponents: ScreenComponents = {
   shifts: ShiftsScreen,
   rosters: RostersScreen,
   'optional-holidays': OptionalHolidaysScreen,
+  timesheets: TimesheetsScreen,
   leave: LeaveScreen,
   'leave-team': LeaveTeamScreen,
   // S1.33b (FR-HRM-LVE-01, -03, -10, -11, -14): HR's leave screens; each needs the permission to read what it shows.
@@ -319,6 +350,10 @@ export const hrmComponents: ScreenComponents = {
   // S1.34a (FR-HRM-PAY-01, FR-HRM-PAY-38): the more specific routes win over the placeholder below, which S1.35 replaces.
   'pay-groups': PayGroupsScreen,
   'pay-calendar': PayCalendarScreen,
+  'pay-components': SalaryComponentsScreen, // S1.86
+  'salary-structures': SalaryStructuresScreen,
+  'salary-bands': SalaryBandsScreen,
+  'pay-inputs': PayInputsScreen,
   'pay-companies': PayCompaniesScreen, // S1.75b
   // S1.42 (FR-HRM-EXP-01 to -03, -05): claims, payments and the master data behind them; the more specific routes win over the placeholder below.
   expenses: ExpensesScreen,
@@ -334,7 +369,7 @@ export const hrmComponents: ScreenComponents = {
   'learning-sessions': LearningSessionsScreen,
   // S1.50b (FR-HRM-LND-04 to LND-07): required training, certifications and learning reports.
   'learning-compliance': TrainingComplianceScreen,
-  // The approvals inbox links an enrolment to /learning/enrolments/<id>: it opens the person's learning (a link target only, not in the menu).
+  // Approval requests linked an enrolment to /learning/enrolments/<id> before S1.74d (R-2694); notices already sent still do, so it opens the person's own learning (not in the menu).
   'learning-enrolment': MyLearningScreen,
   'learning-courses': LearningCoursesScreen,
   // S1.49a (FR-HRM-PRF-01, FR-HRM-PRF-02): performance; each entry needs the read permission of what it shows. The approvals inbox links a goal to /performance/goals/<id>.
@@ -405,6 +440,11 @@ export const hrmComponents: ScreenComponents = {
   surveys: SurveysScreen,
   'survey-page': SurveysScreen,
   directory: DirectoryScreen,
+  assets: AssetsScreen,
+  'my-assets': MyAssetsScreen,
+  privacy: PrivacyScreen,
+  'my-data': MyDataScreen,
+  'my-phones': MyPhonesScreen,
   helpdesk: HelpdeskScreen,
   'helpdesk-queue': HelpdeskQueueScreen,
   'helpdesk-ticket': HelpdeskTicketScreen,

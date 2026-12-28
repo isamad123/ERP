@@ -152,6 +152,34 @@ public sealed class CareersTests(TenancyFixture fx) : IAsyncLifetime
     private static readonly Guid SystemUser = Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId;
 
     [Fact]
+    public async Task FR_HRM_REC_03_a_number_answer_that_reads_two_ways_is_refused_and_nothing_is_stored()
+    {
+        var p = await PostingAsync();
+        var question = Guid.CreateVersion7();
+        await using var c = await _h.OwnerAsync(ct: Ct);
+        await CareersSupport.ExecAsync(c, """
+            insert into hrm.posting_questions (id, posting_id, sort_order, kind, required, text_i18n, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, 2, 'number', false, '{"en":"Expected salary","ur":"متوقع تنخواہ"}'::jsonb, now(), $3, now(), $3, 1)
+            """, Ct, question, p.Posting, SystemUser);
+        var email = Email();
+        var (token, code) = await PrepareAsync(p, email);
+        object With(string typed) => new
+        {
+            firstName = "Ayesha", lastName = "Khan", email, profile = new { education = Array.Empty<string>(), experience = Array.Empty<string>(), skills = Array.Empty<string>() },
+            answers = new Dictionary<string, object> { [p.Question.ToString()] = true, [question.ToString()] = typed },
+            consentProcess = true, consentPool = false, noticeVersion = CareersSupport.NoticeVersion, code, formToken = token,
+        };
+        var refused = await Send(HttpMethod.Post, $"{B}/postings/{p.PublicId}/applications", content: CareersSupport.Form(With("1,5"), ("resume", "cv.pdf", CareersSupport.Pdf())));
+        Assert.True(refused.Status == HttpStatusCode.BadRequest, refused.Body);
+        Assert.Contains("answers." + question, refused.Body, StringComparison.Ordinal);
+        Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(c, "select count(*) from hrm.applications where posting_id = $1", Ct, p.Posting));
+
+        var taken = await Send(HttpMethod.Post, $"{B}/postings/{p.PublicId}/applications", content: CareersSupport.Form(With("1.5"), ("resume", "cv.pdf", CareersSupport.Pdf())));
+        Assert.True(taken.Status == HttpStatusCode.Accepted, taken.Body);
+        Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(c, "select count(*) from hrm.applications where posting_id = $1", Ct, p.Posting));
+    }
+
+    [Fact]
     public async Task FR_HRM_REC_03_every_posting_the_page_does_not_show_answers_the_same_not_found()
     {
         var draft = await PostingAsync("draft");

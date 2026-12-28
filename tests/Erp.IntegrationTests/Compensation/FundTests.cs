@@ -23,7 +23,7 @@ namespace Erp.IntegrationTests.Compensation;
 /// dates come from the harness clock in Asia/Karachi.</para>
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Runs = PayRunRig.Runs;
     private static readonly string[] BaseFlag = ["test_base"];
@@ -455,6 +455,14 @@ public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
         await _h.AssignAsync(plain, await _h.RoleAsync(Ct, NoSalaryRights, [("*", "all")]), null, DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime).AddDays(-1), null, Ct);
         var hidden = await _h.GetAsync(plain, $"/api/hrm/liabilities?companyId={s.Rig.Company}", Ct);
         Assert.DoesNotContain("\"balance\"", hidden.Body, StringComparison.Ordinal);
+        var masked = await _h.MaskedAsync(plain, Ct); // S1.93 (R-2840): a masked amount is not shown either
+        foreach (var answer in new[] { await _h.GetAsync(masked, $"/api/hrm/liabilities?companyId={s.Rig.Company}", Ct), await _h.GetAsync(masked, $"/api/hrm/liabilities/summary?companyId={s.Rig.Company}", Ct) })
+        {
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            Assert.DoesNotContain("\"balance\"", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("120000", answer.Body, StringComparison.Ordinal);
+        }
+
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(plain, "/api/hrm/liabilities/accrue", new { payPeriodId = period }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(manager, "/api/hrm/liabilities/accrue", new { payPeriodId = (await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and id <> $2 limit 1", Ct, s.Rig.Group, period)) }, Ct)).Status); // no locked run in that period
     }
@@ -543,6 +551,7 @@ public sealed class FundTests(TenancyFixture fx) : IAsyncLifetime
         var plain = await _h.UserAsync(Ct);
         await _h.AssignAsync(plain, await _h.RoleAsync(Ct, NoSalaryRights, [("*", "all")]), null, DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime).AddDays(-1), null, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(plain, $"/api/hrm/rewards/{a}/{year}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(await _h.MaskedAsync(plain, Ct), $"/api/hrm/rewards/{a}/{year}", Ct)).Status); // S1.93 (R-2840)
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(manager, $"/api/hrm/rewards/{a}/1800", Ct)).Status);
         var employee = await _h.UserAsync(Ct, null, "employee");
         await _h.ExecAsync("update hrm.employments set user_ref = $2, row_version = row_version + 1 where id = $1", Ct, a, employee);

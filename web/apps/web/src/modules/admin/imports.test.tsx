@@ -7,7 +7,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { I18nRoot } from '@erp/i18n';
+import { I18nRoot, serverTextsReady } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
 import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
@@ -152,6 +152,16 @@ describe('FR-KRN-INT-03 validation summary, problems and commit', () => {
     await waitFor(() => expect(calls.some((c) => c.endsWith('/errors.csv'))).toBe(true));
   });
 
+  it('S1.86 review M6 FR-KRN-INT-03 says the problem of a row in words, a module\'s own refusals too', async () => {
+    await serverTextsReady;
+    serve((path) => (path === '/api/itg/imports/batches/b1' ? json(batch())
+      : path === '/api/itg/imports/batches/b1/errors' ? json({ items: [{ rowNo: 7, field: 'employee_no', message: 'errors.hrm.pay.input.own_pay', phase: 'validate' }, { rowNo: 8, field: 'amount', message: 'errors.import.number_ambiguous', phase: 'validate' }], next: null }) : undefined));
+    show('/admin/imports/batches/b1');
+    expect(await screen.findByText('You cannot enter inputs to your own pay.')).toBeTruthy();
+    expect(screen.getByText(/can be read in two ways/)).toBeTruthy();
+    expect(screen.queryByText(/errors\./)).toBeNull();
+  });
+
   it('keeps commit off until the file is checked, then commits only after a good validation', async () => {
     serve((path, method) => {
       if (path === '/api/itg/imports/batches/b1/commit' && method === 'POST') return json(batch({ status: 'committing', progressPct: 0, canCommit: false }), 202);
@@ -165,6 +175,14 @@ describe('FR-KRN-INT-03 validation summary, problems and commit', () => {
     await userEvent.click(commit);
     await waitFor(() => expect(sent.some((s) => s.path === '/api/itg/imports/batches/b1/commit')).toBe(true));
     expect(await screen.findByText('Saving the records: 0%')).toBeTruthy();
+  });
+
+  it('S1.87 FR-KRN-INT-03 says which columns of the file the template does not read, also when every row is good', async () => {
+    serve((path) => (path === '/api/itg/imports/batches/b1' ? json(batch({ errorRows: 0, okRows: 50, canCommit: true, unreadColumns: ['pay_group'] })) : undefined));
+    show('/admin/imports/batches/b1');
+    expect(await screen.findByText('Some columns of the file are not read')).toBeTruthy();
+    expect(screen.getByText(/The template does not read pay_group/)).toBeTruthy();
+    expect(screen.getByText('The file is ready')).toBeTruthy();
   });
 
   it('does not offer commit for an uploaded file that was never checked', async () => {

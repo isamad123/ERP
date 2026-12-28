@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, EmptyState, ErrorPanel, Skeleton, useToast } from '@erp/ui';
 import { formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { decisionsFor, phones as phoneApi, type DeviceDecision, type DeviceLine } from '../../api/phones';
+import { useShell } from '../../shell/context';
 import { ReasonDialog } from './users-parts';
 import './phones-messages';
 
@@ -15,6 +16,8 @@ export const phonesKey = (userId: string) => ['iam', 'user', userId, 'phones'] a
 export function UserPhones({ userId, userName, canManage }: { userId: string; userName: string; canManage: boolean }) {
   const { t } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
+  const { capabilities, me, writable } = useShell();
+  const may = canManage && capabilities.state !== 'locked' && !me.support; // a phone can be blocked or revoked while the licence is read-only too; trusted, only when it is not
   const toast = useToast();
   const queryClient = useQueryClient();
   const phones = useQuery({ queryKey: phonesKey(userId), queryFn: () => phoneApi.ofUser(userId), refetchOnMount: 'always' });
@@ -46,9 +49,9 @@ export function UserPhones({ userId, userName, canManage }: { userId: string; us
               {d.wipeRequestedAt && !d.wipeConfirmedAt && <span>{t('phones.wipe.pending', { when: when(d.wipeRequestedAt) })}</span>}
               {d.wipeConfirmedAt && <span className="erp-muted">{t('phones.wipe.done', { when: when(d.wipeConfirmedAt) })}</span>}
               {d.pendingTrustRequestId && <span>{t('phones.waiting')}</span>}
-              {canManage && (
+              {may && (
                 <div className="erp-row erp-wrap" role="group" aria-label={t('phones.title')}>
-                  {decisionsFor(d.trustState).filter((x) => !(x === 'trust' && d.pendingTrustRequestId)).map((x) => (
+                  {decisionsFor(d.trustState).filter((x) => x !== 'trust' || (writable && !d.pendingTrustRequestId)).map((x) => (
                     <Button key={x} variant={x === 'revoke' ? 'secondary' : 'quiet'} onPress={() => setTarget({ device: d, decision: x })}>{t(`phones.${x}` as MessageKey)}</Button>
                   ))}
                 </div>

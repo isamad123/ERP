@@ -79,7 +79,7 @@ internal sealed class EmployeeBankAccountService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, EmploymentPermissions.BankAccountsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -172,7 +172,7 @@ internal sealed class EmployeeBankAccountService(
         }
 
         var row = await db.Set<EmployeeBankAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, EmployeeBankAccountAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (row is null || !await scope.AllowsActionAsync(row, EmployeeBankAccountAccess.Scope, EmploymentPermissions.BankAccountsReveal, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -235,6 +235,8 @@ internal sealed class EmployeeBankAccountService(
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             employmentId = employment.Id,
+            // S1.100 (R-3141): how long a page shows a full number, the same for the phone and the web.
+            revealSeconds = await RevealSecondsAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false),
             items = rows.Select(r => new
             {
                 id = r.Id,
@@ -246,6 +248,12 @@ internal sealed class EmployeeBankAccountService(
                 validFrom = r.ValidFrom,
             }),
         });
+    }
+
+    private async Task<int> RevealSecondsAsync(Guid companyId, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(HrmSettingKeys.HrmMobileBankRevealSeconds, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var seconds) ? seconds : 15; // the setting's own default
     }
 
     public async Task<PeopleResult> RevealOwnAsync(Guid accountId, CancellationToken cancellationToken)
@@ -351,14 +359,14 @@ internal sealed class EmployeeBankAccountService(
             return PeopleResult.Fields(errors);
         }
 
-        foreach (var action in inputs.Select(x => x.Action).Distinct())
+        var asked = inputs.Select(x => x.Action switch
         {
-            var permission = action switch
-            {
-                "add" => EmploymentPermissions.BankAccountsCreate,
-                "remove" => EmploymentPermissions.BankAccountsDelete,
-                _ => EmploymentPermissions.BankAccountsUpdate,
-            };
+            "add" => EmploymentPermissions.BankAccountsCreate,
+            "remove" => EmploymentPermissions.BankAccountsDelete,
+            _ => EmploymentPermissions.BankAccountsUpdate,
+        }).Distinct().ToList();
+        foreach (var permission in asked)
+        {
             if (!await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Forbidden();
@@ -372,9 +380,23 @@ internal sealed class EmployeeBankAccountService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null)
         {
             return PeopleResult.NotFound;
+        }
+
+        foreach (var permission in asked)
+        {
+            if (!await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, permission, Source, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.NotFound;
+            }
+        }
+
+        if (request.Duplicates == "distinct"
+            && !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PeoplePermissions.DuplicatesUpdate, Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
         }
 
         if (!CurrentStatuses.Contains(employment.Status))

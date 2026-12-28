@@ -282,6 +282,18 @@ public sealed class PackManager(
                 || await UnvalidatedNeedsApprovalAsync(plan, cancellationToken).ConfigureAwait(false);
             await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            if (plan.ItemId is { } waitingFor)
+            {
+                // One decision at a time for an object (review S1.74d3 M5): the installer's own lock, so two requests at the same moment see each other.
+                // A request about a value the pack no longer offers can only be refused, so it stands in nobody's way.
+                await PackInstaller.LockAsync(c, tx, cancellationToken).ConfigureAwait(false);
+                if (await Sql.ScalarAsync<bool>(c, tx, "select exists (select 1 from iam.maker_checker_requests where action_type = $1 and status = 'pending' and payload ->> 'itemId' = $2 and payload ->> 'valueHash' is not distinct from $3)", cancellationToken,
+                        HeldKind, waitingFor.ToString("D"), plan.ValueHash).ConfigureAwait(false))
+                {
+                    return new PackActionResult(409, ErrorKey: PackErrors.Waiting);
+                }
+            }
+
             if (approval)
             {
                 plan = await CheckAsync(c, tx, plan, cancellationToken).ConfigureAwait(false);
@@ -475,14 +487,18 @@ public sealed class PackManager(
     {
         var result = new List<PendingPackChange>();
         await using var command = Sql.Command(c, tx, """
-            select id, payload::text, created_at, requested_by from iam.maker_checker_requests where action_type = $1 and status = 'pending' order by created_at, id
+            select r.id, r.payload::text, r.created_at, r.requested_by, coalesce(i.conflict_value, i.pack_value)::text from iam.maker_checker_requests r
+            left join cfg.pack_items i on i.id = (r.payload ->> 'itemId')::uuid
+            where r.action_type = $1 and r.status = 'pending' order by r.created_at, r.id
             """, [HeldKind]);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             if (ReadPlan(reader.GetString(1)) is { } plan)
             {
-                result.Add(new PendingPackChange(reader.GetGuid(0), plan.Action, plan.PackId, plan.Version, plan.ItemId, reader.GetFieldValue<DateTimeOffset>(2), reader.GetGuid(3) == actor.UserId));
+                result.Add(new PendingPackChange(reader.GetGuid(0), plan.Action, plan.PackId, plan.Version, plan.ItemId, reader.GetFieldValue<DateTimeOffset>(2), reader.GetGuid(3) == actor.UserId,
+                    plan.Type, plan.Key, plan.CompanyId, plan.Action == ActionTake ? plan.Resolution ?? ResolveTake : null,
+                    plan.Action == ActionTake && plan.ValueHash != (reader.IsDBNull(4) ? null : PackArchive.Hash(JsonNode.Parse(reader.GetString(4))))));
             }
         }
 
@@ -494,8 +510,11 @@ public sealed class PackManager(
 /// Approval of a held pack action (kind <see cref="PackManager.HeldKind"/>): the approver needs <see cref="PackPermissions.Approve"/>; the
 /// kernel refuses the requester (FR-XM-32). The action is checked again on the newest data and applied as the approver.
 /// </summary>
-public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor actor) : IHeldChangeHandler
+public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor actor) : IHeldChangeHandler, Access.ICustomerWideHeldChange
 {
+    /// <summary>An approver reads Urdu as letters, not as codes (review S1.74d3 N5). The text goes out as a value of a JSON answer and is shown as text, never as markup.</summary>
+    private static readonly JsonSerializerOptions Readable = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     // Resolved when used: the manager needs IHeldChanges, which needs every handler (a circle at construction).
     private PackManager Manager => services.GetRequiredService<PackManager>();
 
@@ -503,7 +522,13 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
 
     public string ApprovePermission => PackPermissions.Approve;
 
-    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(true);
+    // It belongs to the whole customer: somebody else must be able to decide it for all companies (R-2980).
+    Task<IReadOnlyList<string>?> Access.ICustomerWideHeldChange.NeededForAllCompaniesAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>?>([ApprovePermission]);
+
+    // It belongs to the whole customer, so only an approver for all companies sees or decides it (S1.94, R-2860).
+    public Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
+        services.GetRequiredService<ICallerAccess>().CoversCompanyAsync(ApprovePermission, null, cancellationToken).AsTask();
 
     public Task<HeldChangeProblem?> CheckAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken) =>
         RunAsync(change, transaction, apply: false, cancellationToken);
@@ -553,7 +578,7 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
         var plan = PackManager.ReadPlan(change.Payload);
         var details = new List<HeldChangeDetail>
         {
-            new("packs.held.detail.action", "key", Text: "packs.held.action." + (plan?.Action ?? "unknown")),
+            new("packs.held.detail.action", "key", Text: "packs.held.action." + (plan is { Action: PackManager.ActionTake, Resolution: not null } ? "settle" : plan?.Action ?? "unknown")),
             new("packs.held.detail.pack", "text", Text: plan?.PackId),
         };
         if (plan?.Version is { } version)
@@ -565,7 +590,16 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
         if (plan is { Action: PackManager.ActionTake, ItemId: { } itemId } && transaction is NpgsqlTransaction tx && tx.Connection is { } c)
         {
             details.Add(new HeldChangeDetail("packs.held.detail.object", "text", Text: $"{plan.Type} {plan.Key}"));
-            details.Add(new HeldChangeDetail("packs.held.detail.resolution", "text", Text: plan.Resolution ?? PackManager.ResolveTake));
+            details.Add(new HeldChangeDetail("packs.held.detail.resolution", "key", Text: "packs.held.resolution." + (plan.Resolution ?? PackManager.ResolveTake)));
+            foreach (var side in plan.Fields is null ? [] : new[] { "tenant", "pack" })
+            {
+                // The approver decides on the choice of every field, not on the word "merge" (review S1.74d3 M5).
+                if (plan.Fields!.Where(f => f.Value == side).Select(f => f.Key).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } names)
+                {
+                    details.Add(new HeldChangeDetail("packs.held.detail.fields_" + side, "text", Text: string.Join(", ", names)));
+                }
+            }
+
             if (plan.CompanyId is { } company)
             {
                 details.Add(new HeldChangeDetail("packs.held.detail.company", "text",
@@ -576,8 +610,8 @@ public sealed class PackChangeHandler(IServiceProvider services, ICurrentActor a
             var country = await Sql.ScalarAsync<string?>(c, tx, "select manifest->>'country' from cfg.installed_packs where pack_id = $1", cancellationToken, plan.PackId).ConfigureAwait(false);
             var current = plan.Type is null ? null : await services.GetRequiredService<PackInstaller>().CurrentAsync(c, tx, plan.Type,
                 plan.CompanyId is { } id ? plan.Key + "@" + id.ToString("D") : plan.Key!, country, services.GetRequiredService<IClock>().UtcNow, cancellationToken).ConfigureAwait(false);
-            details.Add(new HeldChangeDetail("packs.held.detail.customer_value", "text", Text: current?.Value.ToJsonString()));
-            details.Add(new HeldChangeDetail("packs.held.detail.pack_value", "text", Text: item));
+            details.Add(new HeldChangeDetail("packs.held.detail.customer_value", "text", Text: current?.Value.ToJsonString(Readable)));
+            details.Add(new HeldChangeDetail("packs.held.detail.pack_value", "text", Text: item is null ? null : JsonNode.Parse(item)!.ToJsonString(Readable)));
         }
 
         return new HeldChangeDescription(plan is null ? null : new Dictionary<string, string> { ["en"] = plan.PackId, ["ur"] = plan.PackId }, details);

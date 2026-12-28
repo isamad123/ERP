@@ -293,6 +293,16 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
         Assert.DoesNotContain(fromBob.ToString(), (await _w.GetAsync(alice, "/api/wf/my-requests", Ct)).Body, StringComparison.Ordinal);
         Assert.Equal(2, (await _w.GetAsync(alice, "/api/wf/my-requests", Ct)).Json.GetArrayLength());
         Assert.Equal(0, (await _w.GetAsync(alice, "/api/wf/my-requests?status=approved", Ct)).Json.GetArrayLength());
+
+        // S1.95 (R-3008): only the requests with a question that waits, whatever else is newer; none once it is answered, and nobody else's.
+        _w.H.Clock.Advance(TimeSpan.FromMinutes(1));
+        _ = InstanceOf(await _w.StartAsync(bob, Expense, await CompanyAsync(), new { amount = "3" }, ct: Ct));
+        Assert.Equal(2, (await _w.GetAsync(bob, "/api/wf/my-requests", Ct)).Json.GetArrayLength());
+        Assert.NotEqual(fromBob, (await _w.GetAsync(bob, "/api/wf/my-requests?limit=1", Ct)).Json[0].GetProperty("id").GetGuid());
+        Assert.Equal(fromBob, Assert.Single((await _w.GetAsync(bob, "/api/wf/my-requests?openQuestion=true&limit=1", Ct)).Json.EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(0, (await _w.GetAsync(alice, "/api/wf/my-requests?openQuestion=true", Ct)).Json.GetArrayLength());
+        Assert.Equal(HttpStatusCode.OK, (await _w.PostAsync(bob, $"/api/wf/instances/{fromBob}/answer", new { answer = "Acme" }, Ct)).Status);
+        Assert.Equal(0, (await _w.GetAsync(bob, "/api/wf/my-requests?openQuestion=true", Ct)).Json.GetArrayLength());
     }
 
     [Fact]
@@ -423,6 +433,21 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
         Assert.True(detail.Status == HttpStatusCode.OK, detail.Body);
         Assert.Single(detail.Json.GetProperty("tasks").EnumerateArray());
 
+        // S1.99 (R-3042): the list says who sent it and who it waits for, to an administrator of the company; the button to cancel follows the right to cancel, the company and the person's own part in it.
+        async Task<System.Text.Json.JsonElement> RowAsync(Guid user, Guid instance) => (await _w.GetAsync(user, "/api/wf/instances?limit=500", Ct)).Json.EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == instance);
+        var seen = await RowAsync(admin, inHome);
+        Assert.True(seen.GetProperty("canCancel").GetBoolean());
+        Assert.False(seen.GetProperty("confidential").GetBoolean());
+        Assert.False(string.IsNullOrEmpty(seen.GetProperty("typeName").GetProperty("en").GetString()));
+        Assert.Equal(await _w.H.ScalarAsync<string>("select display_name from iam.users where id = $1", Ct, requester), seen.GetProperty("requesterName").GetString());
+        Assert.Equal(await _w.H.ScalarAsync<string>("select display_name from iam.users where id = $1", Ct, approver), Assert.Single(seen.GetProperty("waitingFor").EnumerateArray()).GetProperty("person").GetString());
+        Assert.All(new[] { await RowAsync(companyAdmin, inHome), await RowAsync(auditor, inHome) }, r => { Assert.False(r.GetProperty("canCancel").GetBoolean()); Assert.Equal(1, r.GetProperty("waitingFor").GetArrayLength()); });
+        var own = await RowAsync(requester, inHome);
+        Assert.False(own.GetProperty("canCancel").GetBoolean());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, own.GetProperty("waitingFor").ValueKind); // the requester administers no company
+        var byAdmin = InstanceOf(await _w.StartAsync(admin, Expense, home, new { amount = "3" }, ct: Ct));
+        Assert.False((await RowAsync(admin, byAdmin)).GetProperty("canCancel").GetBoolean()); // one's own is withdrawn, never cancelled
+
         // Reassign: the Company Admin within its company only; the Auditor never.
         var homeTask = Assert.Single(await _w.OpenTasksAsync(inHome, Ct));
         var otherTask = Assert.Single(await _w.OpenTasksAsync(inOther, Ct));
@@ -442,6 +467,8 @@ public sealed class InboxAndAdministrationTests(TenancyFixture fx) : IAsyncLifet
         Assert.Equal("cancelled", await _w.StatusAsync(inOther, Ct));
         Assert.Equal(WorkflowOutcomes.Cancelled, Assert.Single(_w.Outcomes.For(inOther)).Outcome.Outcome);
         Assert.Empty(await _w.OpenTasksAsync(inOther, Ct));
+        var ended = Assert.Single((await _w.GetAsync(admin, "/api/wf/instances?status=cancelled&limit=500", Ct)).Json.EnumerateArray(), i => i.GetProperty("id").GetGuid() == inOther);
+        Assert.False(ended.GetProperty("canCancel").GetBoolean());
         Assert.Equal(HttpStatusCode.Conflict, (await _w.PostAsync(admin, $"/api/wf/instances/{inOther}/cancel", new { reason = "again" }, Ct)).Status);
     }
 

@@ -348,7 +348,8 @@
   added_in: {S1.64b: [event_id, event_date, severity, route, distance_m, reason, file_ids, workflow_instance_id, decided_at]}
   optional_added_in: {S1.64b: [attendance_day_id]}
   indexes_added_in: {S1.64b: [[event_id]]}
-  field_class: {reason: personal}
+  # S1.84a (R-2281, R-2284): the distance follows the grid cell of the evidence (R-973, R-1929), whose copy it is.
+  field_class: {reason: personal, distance_m: personal, file_ids: personal}
   api_actions: [read]
 
 - table: hrm.regularization_requests
@@ -364,6 +365,8 @@
     - [file_ids, "uuid[]", req]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
+  # S1.84a (R-2280): the files of the record are one field of it.
+  field_class: {file_ids: personal}
   scope: {company: company_id, employment: employment_id}
   # S1.30a (CR-090; slice S1.30 Build items 1 and 3, FR-HRM-ATT-11, GHR-09): requests are made, approved and cancelled by the HR attendance
   # request service (the acting user is created_by, the person it is for is the employment); generated writes closed.
@@ -383,6 +386,8 @@
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
     - [file_ids, "uuid[]", opt, "proof files of the request, kept when it is decided (S1.30b, R-161; the files are owned through IAttachmentOwner, type hrm.duty_requests)"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
+  # S1.84a (R-2280): the files of the record are one field of it.
+  field_class: {file_ids: personal}
   scope: {company: company_id, employment: employment_id}
   # S1.30a (CR-090; slice S1.30 Build items 2 and 3, FR-HRM-ATT-14, GHR-09): field duty is a fourth kind; requests are made, approved and
   # cancelled by the HR attendance request service (the acting user is created_by); generated writes closed.
@@ -559,6 +564,8 @@
     - [file_ids, "uuid[]", req]
     - [modifies_request_id, uuid, opt, fk hrm.leave_requests]
     - [workflow_instance_id, uuid, opt, fk wf.workflow_instances]
+  # S1.84a (R-2280): the files of the record are one field of it.
+  field_class: {file_ids: personal}
   unique: [[company_id, request_no]]
   indexes: [[employment_id, start_date], [company_id, status]]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
@@ -923,3 +930,109 @@
   audit: false
   audit_reason: "append-only: the row itself is the record of who was covered and is never changed (S1.81a)"
   reqs: [ATT-67, ATT-72]
+
+# S1.90 (CR-216; slice docs/slices/S1.90-timesheets.md, R-2720 to R-2739; FR-HRM-ATT-22; data design D-35, expand only): project timesheets. Three small lists of the customer (clients, projects,
+# project tasks) with who may book on a project, and the weeks people enter. The lists are HR lists of their own: no link to field tasks (hrm.tasks) and no project accounting. A week is stored in
+# versions: an approved version never changes, a correction is the next version and replaces it when it is approved (FR-XM-05). Hours are whole minutes. No rate, price or amount stands in any
+# table, and neither payroll nor attendance reads one (D-43, FR-HRM-USL-06 is Later). Weeks and entries have no generated API (codegen-settings.yaml api_excluded): a draft is seen by its
+# person only, which a generated list cannot apply. No column is classed (R-2735, as R-998): the free text is work communication; the masking profile replaces it in a test copy.
+- table: hrm.timesheet_clients
+  purpose: "A client the company works for, as named in project timesheets (FR-HRM-ATT-22); not a party or customer record"
+  traits: [std, co, name]
+  added_in: S1.90
+  never_deleted: true
+  unique: [[company_id, lower(code)]]
+  scope: {company: company_id}
+  api_actions: [read, create, update]
+  reqs: [ATT-22]
+
+- table: hrm.timesheet_projects
+  purpose: "A project hours are booked on, with its optional client, its days and who may book on it (FR-HRM-ATT-22); is_active false means closed"
+  traits: [std, co, name]
+  added_in: S1.90
+  never_deleted: true
+  columns:
+    - [client_id, uuid, opt, "fk hrm.timesheet_clients; empty: work of the company's own; fixed once hours are booked (rule hrm.tg_timesheet_projects_rules, R-2721)"]
+    - [first_day, date, opt, "the first day hours may be booked on; empty: no first day"]
+    - [last_day, date, opt, "the last day hours may be booked on; empty: no last day"]
+    - [open_to, "enum(everyone,members)", req, "who may book: every employee of the company, or the people in hrm.timesheet_project_members"]
+    - [billable_default, bool, req, "whether a new row of the grid starts as billable; the person decides per entry"]
+  unique: [[company_id, lower(code)]]
+  checks: ["first_day is null or last_day is null or last_day >= first_day"]
+  scope: {company: company_id}
+  api_actions: [read, create, update]
+  reqs: [ATT-22]
+
+- table: hrm.timesheet_project_tasks
+  purpose: "A part of a project hours can be booked on (FR-HRM-ATT-22); nothing to do with field tasks (hrm.tasks)"
+  traits: [std, co, name]
+  added_in: S1.90
+  never_deleted: true
+  columns:
+    - [project_id, uuid, req, "fk hrm.timesheet_projects; never changes"]
+  unique: [[project_id, lower(code)]]
+  scope: {company: company_id}
+  api_actions: [read, create, update]
+  reqs: [ATT-22]
+
+- table: hrm.timesheet_project_members
+  purpose: "An employee who may book on a project that is not open to everyone (FR-HRM-ATT-22); taking a person off the list leaves the hours they booked"
+  traits: [std, co]
+  added_in: S1.90
+  columns:
+    - [project_id, uuid, req, fk hrm.timesheet_projects]
+    - [employment_id, uuid, req, fk hrm.employments]
+  unique: [[project_id, employment_id]]
+  scope: {company: company_id, employment: employment_id}
+  reqs: [ATT-22]
+
+- table: hrm.timesheets
+  purpose: "One version of one person's week of project hours: entered by the person, approved by the line manager, then locked (FR-HRM-ATT-22, FR-XM-05, FR-XM-32)"
+  traits: [std, co]
+  added_in: S1.90
+  never_deleted: true
+  status: [draft, submitted, approved, superseded, cancelled]
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [week_start, date, req, "the first day of the week, by the company's first day of the week when the week was opened"]
+    - [week_end, date, req, "the last day; earlier than the seventh day only in the week after the company changed its first day of the week (R-2726)"]
+    - [version_no, int, req, "1, then one more per correction"]
+    - [previous_id, uuid, opt, "fk hrm.timesheets; the approved version a correction replaces when it is approved"]
+    - [correction_reason, text, opt, "why an approved week is corrected, in the person's words"]
+    - [submitted_at, ts, opt, "when it was last sent"]
+    - [approved_at, ts, opt]
+    - [approved_by, uuid, opt, "who gave the last approval (never the person, FR-XM-32)"]
+    - [return_note, text, opt, "what the approver wrote when the week was given back last"]
+    - [superseded_at, ts, opt, "when an approved correction replaced this version"]
+    - [workflow_instance_id, uuid, opt, "fk wf.workflow_instances; the request that waits or was returned, or approved it"]
+  unique: [[employment_id, week_start, version_no]]
+  checks:
+    - "version_no >= 1 and (version_no = 1) = (previous_id is null) and (version_no = 1) = (correction_reason is null)"
+    - "week_end between week_start and week_start + 6"
+    - "(status in ('approved', 'superseded')) = (approved_at is not null) and (approved_at is null) = (approved_by is null) and approved_by is distinct from created_by"
+    - "(status = 'superseded') = (superseded_at is not null)"
+    - "status <> 'submitted' or submitted_at is not null"
+    - "exclusion: (employment_id with =, daterange(week_start, week_end, '[]') with &&) where status in ('draft', 'submitted')"
+    - "exclusion: (employment_id with =, daterange(week_start, week_end, '[]') with &&) where status = 'approved'"
+  indexes: [[company_id, week_start, status]]
+  scope: {company: company_id, employment: employment_id}
+  reqs: [ATT-22]
+
+- table: hrm.timesheet_entries
+  purpose: "Minutes a person worked on one day on one project, optionally on one of its tasks, billable or not (FR-HRM-ATT-22)"
+  traits: [std, co]
+  added_in: S1.90
+  columns:
+    - [timesheet_id, uuid, req, fk hrm.timesheets]
+    - [employment_id, uuid, req, "fk hrm.employments; the person of the timesheet"]
+    - [work_date, date, req]
+    - [project_id, uuid, req, fk hrm.timesheet_projects]
+    - [task_id, uuid, opt, "fk hrm.timesheet_project_tasks; a task of the same project"]
+    - [billable, bool, req]
+    - [minutes, int, req, "whole minutes (R-2734)"]
+    - [note, text, opt, "what was done, in the person's words"]
+  unique: [[timesheet_id, work_date, project_id, task_id, billable]]
+  checks: ["minutes between 1 and 1440"]
+  indexes: [[company_id, work_date], [employment_id, work_date], [project_id, work_date]]
+  scope: {company: company_id, employment: employment_id}
+  reqs: [ATT-22]

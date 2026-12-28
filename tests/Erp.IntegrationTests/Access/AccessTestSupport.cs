@@ -50,6 +50,13 @@ public sealed class AccessHarness
     public static Task<AccessHarness> ForAsync(TenancyFixture fx) =>
         Instances.GetOrAdd(fx, f => new Lazy<Task<AccessHarness>>(() => StartAsync(f, "s"))).Value;
 
+    /// <summary>The same helpers over the customer and host of another rig (S1.74d review part d4 R1: people and requests in the customer whose data are copied).</summary>
+    public static AccessHarness Over(TenancyFixture fx, Documents.DocumentRig rig)
+    {
+        ArgumentNullException.ThrowIfNull(rig);
+        return new AccessHarness(fx, rig.App, rig.Clock, rig.Code);
+    }
+
     private static readonly ConcurrentDictionary<TenancyFixture, Lazy<Task<AccessHarness>>> LoadInstances = new();
 
     /// <summary>
@@ -132,6 +139,28 @@ public sealed class AccessHarness
     /// <summary>A read that names the client in a request header (the answer must not depend on it: one set of services for every client, GHR-12).</summary>
     public Task<Answer> GetAsClientAsync(Guid user, string path, string client, CancellationToken ct) => SendAsync(HttpMethod.Get, user, path, null, null, ct, ("X-Client", client));
 
+    /// <summary>A registered phone of the user with a session of its own, the password not proven again (S1.74d, R-2684): its id, its session and a read as that phone.</summary>
+    public async Task<(Guid Device, Guid Session, Func<string, Task<Answer>> GetAsync, Func<HttpMethod, string, object?, Task<Answer>> SendAsync)> PhoneAsync(Guid user, CancellationToken ct)
+    {
+        var (device, session, now) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Clock.UtcNow);
+        await ExecAsync("""
+            insert into iam.devices (id, user_id, install_id_hash, platform, app_version, label, trust_state, risk_signals, registered_at, last_seen_at, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, 'android', '1.4.0', 'Test phone', 'trusted', '{}'::jsonb, $4, $4, $4, $2, $4, $2)
+            """, ct, device, user, "h-" + Guid.NewGuid().ToString("N"), now);
+        await ExecAsync("""
+            insert into iam.sessions (id, user_id, issued_at, last_seen_at, expires_at, refresh_token_hash, device_id, created_at, created_by) values ($1, $2, $3, $3, $4, $5, $6, $3, $2)
+            """, ct, session, user, now, now.AddDays(30), "r-" + Guid.NewGuid().ToString("N"), device);
+        return (device, session, path => AsPhoneAsync(HttpMethod.Get, path, null), AsPhoneAsync);
+
+        async Task<Answer> AsPhoneAsync(HttpMethod method, string path, object? body)
+        {
+            using var client = TenancyFixture.Client(App, TenancyFixture.HostOf(Code), _fx.SessionToken(Code, user, session, device));
+            using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative)) { Content = body is null ? null : JsonContent.Create(body, options: JsonSerializerOptions.Web) };
+            using var response = await client.SendAsync(request, ct);
+            return new Answer(response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+        }
+    }
+
     private async Task<Answer> SendAsync(HttpMethod method, Guid user, string path, object? body, string? code, CancellationToken ct, (string Name, string Value)? header = null)
     {
         using var client = TenancyFixture.Client(App, TenancyFixture.HostOf(code ?? Code), Token(user, code));
@@ -212,6 +241,20 @@ public sealed class AccessHarness
         return id;
     }
 #pragma warning restore CA1068
+
+    /// <summary>
+    /// Somebody who may do what <paramref name="like"/> may, for every record, and whose role shows the salary class as masked (S1.93, R-2840): a masked amount is not shown, so every answer to them is as to
+    /// somebody it is hidden from.
+    /// </summary>
+    public async Task<Guid> MaskedAsync(Guid like, CancellationToken ct)
+    {
+        var codes = await ScalarAsync<string[]>("""
+            select array_agg(distinct p.code) from iam.user_roles ur join iam.role_permissions rp on rp.role_id = ur.role_id join iam.permissions p on p.id = rp.permission_id where ur.user_id = $1
+            """, ct, like);
+        var user = await UserAsync(ct);
+        await AssignAsync(user, await RoleAsync(ct, codes, [("*", "all")], [("*", "class:salary", "masked")]), null, Today.AddDays(-1), null, ct);
+        return user;
+    }
 
     /// <summary>A data scope of a kind with parameters (definition JSON), as the scope designer (S1.13) will store it.</summary>
     public async Task<Guid> ScopeAsync(string kind, object definition, CancellationToken ct)

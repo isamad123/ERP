@@ -2358,6 +2358,31 @@ tables:
     notes:
       - text: "Rule hrm.tg_travel_advance_entries_balance: paid never exceeds the approved advance and the open balance is never below zero."
         comment: true
+  # S1.90 (CR-216; FR-HRM-ATT-22): the literal checks of project timesheets. The two exclusions keep one open and one approved version per person and day, also after the company changed its first day of the week.
+  hrm.timesheet_projects:
+    checks:
+      - text: "first_day is null or last_day is null or last_day >= first_day"
+        check: { name: ck_timesheet_projects_days, sql: "first_day is null or last_day is null or last_day >= first_day" }
+  hrm.timesheets:
+    checks:
+      - text: "version_no >= 1 and (version_no = 1) = (previous_id is null) and (version_no = 1) = (correction_reason is null)"
+        check: { name: ck_timesheets_version, sql: "version_no >= 1 and (version_no = 1) = (previous_id is null) and (version_no = 1) = (correction_reason is null)" }
+      - text: "week_end between week_start and week_start + 6"
+        check: { name: ck_timesheets_week, sql: "week_end between week_start and week_start + 6" }
+      - text: "(status in ('approved', 'superseded')) = (approved_at is not null) and (approved_at is null) = (approved_by is null) and approved_by is distinct from created_by"
+        check: { name: ck_timesheets_approval, sql: "(status in ('approved', 'superseded')) = (approved_at is not null) and (approved_at is null) = (approved_by is null) and approved_by is distinct from created_by" }
+      - text: "(status = 'superseded') = (superseded_at is not null)"
+        check: { name: ck_timesheets_superseded, sql: "(status = 'superseded') = (superseded_at is not null)" }
+      - text: "status <> 'submitted' or submitted_at is not null"
+        check: { name: ck_timesheets_submitted, sql: "status <> 'submitted' or submitted_at is not null" }
+      - text: "exclusion: (employment_id with =, daterange(week_start, week_end, '[]') with &&) where status in ('draft', 'submitted')"
+        exclusion: { name: ex_timesheets_one_open, elements: ["employment_id with =", "daterange(week_start, week_end, '[]') with &&"], where: "status in ('draft', 'submitted')" }
+      - text: "exclusion: (employment_id with =, daterange(week_start, week_end, '[]') with &&) where status = 'approved'"
+        exclusion: { name: ex_timesheets_one_approved, elements: ["employment_id with =", "daterange(week_start, week_end, '[]') with &&"], where: "status = 'approved'" }
+  hrm.timesheet_entries:
+    checks:
+      - text: "minutes between 1 and 1440"
+        check: { name: ck_timesheet_entries_minutes, sql: "minutes between 1 and 1440" }
   # S1.82a (CR-201): the literal checks of an early salary release.
   hrm.early_salary_releases:
     checks:
@@ -9713,3 +9738,245 @@ functions:
           return new;
       end
       $fn$;
+
+  # S1.90 (CR-216, R-2723 to R-2725; FR-HRM-ATT-22, FR-XM-05): a version of a week starts as a draft, moves only draft > submitted > approved > superseded (or back from submitted to draft; a draft
+  # correction may be given up), keeps its person, week and version, and is never deleted. A correction names the approved version of the same person and week. Refused with constraint ck_timesheets_rules.
+  - slice: S1.90
+    name: hrm.tg_timesheets_rules
+    purpose: "A version of a person's week: starts as a draft, moves only forward (or back from submitted to draft), never changes whose it is or once approved, holds at most 24 hours a day when sent, and is never deleted; refused with constraint ck_timesheets_rules."
+    triggers:
+      - [hrm.timesheets, tg_timesheets_rules]
+    sql: |
+      create or replace function hrm.tg_timesheets_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'timesheet %: a version is never deleted', old.id
+                  using errcode = '23514', constraint = 'ck_timesheets_rules';
+          end if;
+          if tg_op = 'INSERT' then
+              if new.status <> 'draft' then
+                  raise exception 'timesheet: a new version is a draft'
+                      using errcode = '23514', constraint = 'ck_timesheets_rules';
+              end if;
+              if new.previous_id is not null and not exists (
+                  select 1 from hrm.timesheets p where p.id = new.previous_id and p.employment_id = new.employment_id and p.company_id = new.company_id
+                      and p.week_start = new.week_start and p.week_end = new.week_end and p.status = 'approved' and p.version_no < new.version_no) then
+                  raise exception 'timesheet: a correction follows the approved version of the same person and week'
+                      using errcode = '23514', constraint = 'ck_timesheets_rules';
+              end if;
+              if new.previous_id is null and exists (
+                  select 1 from hrm.timesheets t where t.employment_id = new.employment_id and t.status <> 'cancelled' and t.week_start <= new.week_end and t.week_end >= new.week_start) then
+                  raise exception 'timesheet: a day of this week already stands in another week of the person'
+                      using errcode = '23514', constraint = 'ck_timesheets_rules';
+              end if;
+              return new;
+          end if;
+          if (new.company_id, new.employment_id, new.week_start, new.week_end, new.version_no, new.previous_id, new.correction_reason, new.created_by, new.created_at)
+             is distinct from (old.company_id, old.employment_id, old.week_start, old.week_end, old.version_no, old.previous_id, old.correction_reason, old.created_by, old.created_at) then
+              raise exception 'timesheet %: its person, week and version never change', old.id
+                  using errcode = '23514', constraint = 'ck_timesheets_rules';
+          end if;
+          if new.status <> old.status and not (
+              (old.status = 'draft' and new.status = 'submitted') or (old.status = 'draft' and new.status = 'cancelled' and old.version_no > 1)
+              or (old.status = 'submitted' and new.status in ('draft', 'approved')) or (old.status = 'approved' and new.status = 'superseded')) then
+              raise exception 'timesheet %: % does not become %', old.id, old.status, new.status
+                  using errcode = '23514', constraint = 'ck_timesheets_rules';
+          end if;
+          if (old.status in ('approved', 'superseded', 'cancelled')
+                  and (new.submitted_at, new.approved_at, new.approved_by, new.return_note, new.workflow_instance_id)
+                      is distinct from (old.submitted_at, old.approved_at, old.approved_by, old.return_note, old.workflow_instance_id))
+             or (new.superseded_at is distinct from old.superseded_at and not (old.status = 'approved' and new.status = 'superseded')) then
+              raise exception 'timesheet %: a finished version never changes; correct it with a new version', old.id
+                  using errcode = '23514', constraint = 'ck_timesheets_rules';
+          end if;
+          if old.status = 'draft' and new.status = 'submitted' and exists (
+              select 1 from hrm.timesheet_entries e where e.timesheet_id = new.id group by e.work_date having sum(e.minutes) > 1440) then
+              raise exception 'timesheet %: a day has more than 24 hours', old.id
+                  using errcode = '23514', constraint = 'ck_timesheets_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_timesheets_rules on hrm.timesheets;
+      create trigger tg_timesheets_rules before insert or update or delete on hrm.timesheets
+          for each row execute function hrm.tg_timesheets_rules();
+
+  # S1.90 (CR-216, R-2790; FR-HRM-ATT-22, FR-XM-05): an approved week gives way only to the approved correction that follows it, so its hours never leave the reports without others in their place.
+  # Checked at the end of the transaction, because the old version steps back before the new one is approved. Refused with constraint ck_timesheets_replaced.
+  - slice: S1.90
+    name: hrm.tg_timesheets_replaced
+    purpose: "A version becomes superseded only when the version that follows it is approved in the same transaction; refused with constraint ck_timesheets_replaced."
+    triggers:
+      - [hrm.timesheets, tg_timesheets_replaced]
+    sql: |
+      create or replace function hrm.tg_timesheets_replaced() returns trigger
+      language plpgsql as $fn$
+      begin
+          if new.status = 'superseded' and old.status <> 'superseded' and not exists (
+              select 1 from hrm.timesheets w where w.company_id = new.company_id and w.previous_id = new.id and w.status in ('approved', 'superseded')) then
+              raise exception 'timesheet %: an approved week is replaced only by its approved correction', new.id
+                  using errcode = '23514', constraint = 'ck_timesheets_replaced';
+          end if;
+          return null;
+      end
+      $fn$;
+      drop trigger if exists tg_timesheets_replaced on hrm.timesheets;
+      create constraint trigger tg_timesheets_replaced after update of status on hrm.timesheets
+          deferrable initially deferred for each row execute function hrm.tg_timesheets_replaced();
+
+  # S1.90 (CR-216, R-2725; FR-HRM-ATT-22, FR-XM-05): the lock of a sent and of an approved week. The version is held (for share) while its entries change, so an entry never slips in beside the sending
+  # or the approval. Refused with constraint ck_timesheet_entries_rules.
+  - slice: S1.90
+    name: hrm.tg_timesheet_entries_rules
+    purpose: "Entries change only while their version is a draft, stay in its week and with its person, and name a task of their own project; refused with constraint ck_timesheet_entries_rules."
+    triggers:
+      - [hrm.timesheet_entries, tg_timesheet_entries_rules]
+    sql: |
+      create or replace function hrm.tg_timesheet_entries_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_sheet hrm.timesheets%rowtype;
+      begin
+          if tg_op = 'UPDATE' and (new.timesheet_id <> old.timesheet_id or new.company_id <> old.company_id or new.employment_id <> old.employment_id) then
+              raise exception 'timesheet entry %: it never moves to another week or person', old.id
+                  using errcode = '23514', constraint = 'ck_timesheet_entries_rules';
+          end if;
+          select * into v_sheet from hrm.timesheets t where t.id = case when tg_op = 'DELETE' then old.timesheet_id else new.timesheet_id end for share;
+          if v_sheet.id is null or v_sheet.status <> 'draft' then
+              raise exception 'timesheet %: the hours of a sent or approved week never change', v_sheet.id
+                  using errcode = '23514', constraint = 'ck_timesheet_entries_rules';
+          end if;
+          if tg_op = 'DELETE' then
+              return old;
+          end if;
+          if new.employment_id <> v_sheet.employment_id or new.company_id <> v_sheet.company_id or new.work_date not between v_sheet.week_start and v_sheet.week_end then
+              raise exception 'timesheet %: the entry is not of this person and week', v_sheet.id
+                  using errcode = '23514', constraint = 'ck_timesheet_entries_rules';
+          end if;
+          if new.task_id is not null and not exists (select 1 from hrm.timesheet_project_tasks k where k.id = new.task_id and k.project_id = new.project_id) then
+              raise exception 'timesheet %: the task belongs to another project', v_sheet.id
+                  using errcode = '23514', constraint = 'ck_timesheet_entries_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_timesheet_entries_rules on hrm.timesheet_entries;
+      create trigger tg_timesheet_entries_rules before insert or update or delete on hrm.timesheet_entries
+          for each row execute function hrm.tg_timesheet_entries_rules();
+
+  # S1.90 (CR-216, R-2721; FR-HRM-ATT-22, FR-XM-05): the lists behind approved hours. Once hours are booked on a project its client stays, else a report of last year would change by itself (an
+  # entry of a draft that is being saved at the same instant is not seen; it is in no report). Nothing of the lists is deleted. Refused with ck_timesheet_lists_rules.
+  - slice: S1.90
+    name: hrm.tg_timesheet_lists_rules
+    purpose: "Clients, projects and project tasks of timesheets are closed, never deleted, and stay in their company; a project keeps its client once hours are booked and a task its project; refused with constraint ck_timesheet_lists_rules."
+    triggers:
+      - [hrm.timesheet_clients, tg_timesheet_clients_rules]
+      - [hrm.timesheet_projects, tg_timesheet_projects_rules]
+      - [hrm.timesheet_project_tasks, tg_timesheet_project_tasks_rules]
+    sql: |
+      create or replace function hrm.tg_timesheet_lists_rules() returns trigger
+      language plpgsql as $fn$
+      begin
+          if tg_op = 'DELETE' then
+              raise exception '% %: it is closed, never deleted', tg_table_name, old.id
+                  using errcode = '23514', constraint = 'ck_timesheet_lists_rules';
+          end if;
+          if new.company_id <> old.company_id then
+              raise exception '% %: it stays in its company', tg_table_name, old.id
+                  using errcode = '23514', constraint = 'ck_timesheet_lists_rules';
+          end if;
+          if tg_table_name = 'timesheet_projects' then
+              if new.client_id is distinct from old.client_id and exists (select 1 from hrm.timesheet_entries e where e.project_id = old.id) then
+                  raise exception 'timesheet project %: hours are booked on it, so its client stays', old.id
+                      using errcode = '23514', constraint = 'ck_timesheet_lists_rules';
+              end if;
+          elsif tg_table_name = 'timesheet_project_tasks' then
+              if new.project_id <> old.project_id then
+                  raise exception 'timesheet task %: it never moves to another project', old.id
+                      using errcode = '23514', constraint = 'ck_timesheet_lists_rules';
+              end if;
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_timesheet_clients_rules on hrm.timesheet_clients;
+      create trigger tg_timesheet_clients_rules before update or delete on hrm.timesheet_clients
+          for each row execute function hrm.tg_timesheet_lists_rules();
+      drop trigger if exists tg_timesheet_projects_rules on hrm.timesheet_projects;
+      create trigger tg_timesheet_projects_rules before update or delete on hrm.timesheet_projects
+          for each row execute function hrm.tg_timesheet_lists_rules();
+      drop trigger if exists tg_timesheet_project_tasks_rules on hrm.timesheet_project_tasks;
+      create trigger tg_timesheet_project_tasks_rules before update or delete on hrm.timesheet_project_tasks
+          for each row execute function hrm.tg_timesheet_lists_rules();
+
+  # S1.90 (CR-216, R-2733; FR-HRM-ATT-22): what the timesheet reports read: entries of sent and approved weeks. approved = the version in force; latest = the newest version sent of the week (a correction
+  # that waits stands in place of the approved version it would replace). Drafts are not in the view, so no report can show one. HR tables only, rights of the reader.
+  - slice: S1.90
+    name: hrm.rpt_att_timesheet_entries
+    purpose: "Entries of sent and approved timesheets (FR-HRM-ATT-22): one row per entry with its week, project, client and task and whether it counts as approved or as the newest sent version; no draft, no superseded version."
+    sql: |
+      create or replace view hrm.rpt_att_timesheet_entries with (security_invoker = true) as
+      select n.id, n.company_id, n.timesheet_id, t.week_start, t.week_end, t.status = 'approved' as approved,
+             t.status = 'submitted' or not exists (select 1 from hrm.timesheets w where w.company_id = t.company_id and w.previous_id = t.id and w.status = 'submitted') as latest,
+             n.employment_id, e.employee_no, n.work_date, n.project_id, p.client_id, n.task_id, n.billable, n.minutes, n.note
+      from hrm.timesheet_entries n
+      join hrm.timesheets t on t.id = n.timesheet_id
+      join hrm.employments e on e.id = n.employment_id
+      join hrm.timesheet_projects p on p.id = n.project_id
+      where t.status in ('submitted', 'approved');
+      grant select on hrm.rpt_att_timesheet_entries to app_rw, app_ro, backup;
+
+  # S1.100 (CR-228, R-3162; FR-HRM-REC-09, BR-12; replaces S1.66b's rule, expand only, a new file): rows merged with a candidate count as the same person (R-936), so the consent may have been given by any
+  # of them and a later withdrawal by any of them ends it. Everything else of S1.66b stands. Refused with constraint ck_reference_checks_rules.
+  - slice: S1.100
+    name: hrm.tg_reference_checks_rules
+    purpose: "A reference or background check needs the candidate's reference_check consent, given and not withdrawn since, by the candidate or a row merged with them; it keeps its application and consent and is never deleted; refused with constraint ck_reference_checks_rules."
+    triggers:
+      - [hrm.reference_checks, tg_reference_checks_rules]
+    sql: |
+      create or replace function hrm.tg_reference_checks_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_group uuid[];
+          v_consent hrm.candidate_consents%rowtype;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'reference check %: a check is never deleted; cancel it', old.id
+                  using errcode = '23514', constraint = 'ck_reference_checks_rules';
+          end if;
+          if tg_op = 'UPDATE' then
+              if new.application_id <> old.application_id or new.consent_id <> old.consent_id or new.kind <> old.kind then
+                  raise exception 'reference check %: its application, kind and consent never change', old.id
+                      using errcode = '23514', constraint = 'ck_reference_checks_rules';
+              end if;
+              return new;
+          end if;
+          -- Up to the row that was kept, then down to every row merged into it (union, not union all: a row is visited once).
+          with recursive up as (
+              select c.id, c.merged_into_id from hrm.applications a join hrm.candidates c on c.id = a.candidate_id where a.id = new.application_id
+              union
+              select c.id, c.merged_into_id from hrm.candidates c join up on c.id = up.merged_into_id
+          ), ring as (
+              select up.id from up where up.merged_into_id is null
+              union
+              select c.id from hrm.candidates c join ring on c.merged_into_id = ring.id
+          )
+          select array_agg(ring.id) into v_group from ring;
+          select * into v_consent from hrm.candidate_consents c where c.id = new.consent_id;
+          if v_group is null or v_consent.id is null or not (v_consent.candidate_id = any (v_group))
+             or v_consent.kind <> 'reference_check' or v_consent.action <> 'given' then
+              raise exception 'reference check: the candidate has not given consent to reference checks'
+                  using errcode = '23514', constraint = 'ck_reference_checks_rules';
+          end if;
+          if exists (select 1 from hrm.candidate_consents w
+                      where w.candidate_id = any (v_group) and w.kind = 'reference_check' and w.action = 'withdrawn' and w.given_at >= v_consent.given_at) then
+              raise exception 'reference check: the candidate has withdrawn consent to reference checks'
+                  using errcode = '23514', constraint = 'ck_reference_checks_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_reference_checks_rules on hrm.reference_checks;
+      create trigger tg_reference_checks_rules before insert or update or delete on hrm.reference_checks
+          for each row execute function hrm.tg_reference_checks_rules();

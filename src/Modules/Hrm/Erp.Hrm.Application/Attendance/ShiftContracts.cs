@@ -82,6 +82,9 @@ public sealed class RosterRequest
 
     public Guid? OrgUnitId { get; init; }
 
+    /// <summary>For a change only: true makes the roster one for the whole company; an absent <see cref="OrgUnitId"/> alone keeps the unit (S1.100).</summary>
+    public bool? WholeCompany { get; init; }
+
     public DateOnly? PeriodStart { get; init; }
 
     public DateOnly? PeriodEnd { get; init; }

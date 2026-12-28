@@ -16,7 +16,7 @@ internal sealed partial class AssetService
             return PeopleResult.NotFound;
         }
 
-        if (await CompanyAsync(companyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(companyId, cancellationToken, Staff).ConfigureAwait(false) is not { } company)
         {
             return Done(Array.Empty<object>());
         }
@@ -34,9 +34,14 @@ internal sealed partial class AssetService
             return PeopleResult.Forbidden();
         }
 
-        if (await CompanyAsync(write.CompanyId, cancellationToken).ConfigureAwait(false) is not { } company)
+        if (await CompanyAsync(write.CompanyId, cancellationToken, AssetPermissions.Manage).ConfigureAwait(false) is not { } company)
         {
             return PeopleResult.NotFound;
+        }
+
+        if (write.Ended == true)
+        {
+            return await EndEntitlementAsync(company, write, cancellationToken).ConfigureAwait(false);
         }
 
         var type = write.AssetTypeId is { } tid ? await db.Set<AssetType>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == tid && t.CompanyId == company && t.Status == "active" && t.Kind == "consumable", cancellationToken).ConfigureAwait(false) : null;
@@ -55,6 +60,11 @@ internal sealed partial class AssetService
 
         var now = Now();
         var row = await db.Set<ConsumableEntitlement>().FirstOrDefaultAsync(e => e.CompanyId == company && e.AssetTypeId == type.Id && e.EmployeeType == employeeType, cancellationToken).ConfigureAwait(false);
+        if (Stale(write, row))
+        {
+            return PeopleResult.Conflict(ReadBefore);
+        }
+
         if (row is null)
         {
             row = new ConsumableEntitlement
@@ -73,7 +83,38 @@ internal sealed partial class AssetService
         }
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return Done(new { row.Id, row.EmployeeType, row.Quantity, row.CycleMonths });
+        return Done(new { row.Id, row.EmployeeType, row.Quantity, row.CycleMonths, row.RowVersion });
+    }
+
+    private const string ReadBefore = "errors.data.concurrency";
+
+    /// <summary>Whether somebody else changed the entitlement since the person read it (S1.99, R-3127); 0 is the word of a person who saw none.</summary>
+    private static bool Stale(EntitlementWrite write, ConsumableEntitlement? row) =>
+        write.RowVersion is { } read && (read == 0 ? row is { Status: "active" } : row?.RowVersion != read);
+
+    /// <summary>Takes an entitlement back (S1.99, R-3046), also one of a retired type; what was handed out stays recorded. Setting it again switches it on.</summary>
+    private async Task<PeopleResult> EndEntitlementAsync(Guid company, EntitlementWrite write, CancellationToken cancellationToken)
+    {
+        var employeeType = Code(write.EmployeeType);
+        var row = await db.Set<ConsumableEntitlement>().FirstOrDefaultAsync(e => e.CompanyId == company && e.AssetTypeId == write.AssetTypeId && e.EmployeeType == employeeType, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (row.Status != "retired")
+        {
+            if (Stale(write, row))
+            {
+                return PeopleResult.Conflict(ReadBefore);
+            }
+
+            row.Status = "retired";
+            EmploymentApplier.Bump(row, Now(), actor.UserId);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return Done(new { row.Id, row.EmployeeType, row.Quantity, row.CycleMonths, row.Status });
     }
 
     public async Task<PeopleResult> IssueConsumableAsync(ConsumableIssueWrite write, CancellationToken cancellationToken)
@@ -85,7 +126,7 @@ internal sealed partial class AssetService
         }
 
         var employment = write.EmploymentId is { } eid ? await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == eid && Current.Contains(e.Status), cancellationToken).ConfigureAwait(false) : null;
-        if (employment is null)
+        if (employment is null || !await MayInAsync(employment.CompanyId, cancellationToken, AssetPermissions.Issue).ConfigureAwait(false))
         {
             return PeopleResult.Invalid(EmploymentInvalid);
         }
@@ -108,7 +149,11 @@ internal sealed partial class AssetService
             return PeopleResult.Invalid(QuantityInvalid);
         }
 
+        // A person gets the share of a cycle once, also when two people give it at the same moment (S1.93, R-2859): each waits for the one before and then sees it.
         var today = await TodayAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
+        var one = $"hrm.consumable_issue:{employment.Id:N}:{type.Id:N}";
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({one}, 0))", cancellationToken).ConfigureAwait(false);
         var last = await db.Set<ConsumableIssue>().AsNoTracking().Where(i => i.EmploymentId == employment.Id && i.AssetTypeId == type.Id).OrderByDescending(i => i.IssuedOn).Select(i => (DateOnly?)i.IssuedOn).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         if (last is { } l && l.AddMonths(entitlement.CycleMonths) > today)
         {
@@ -118,6 +163,7 @@ internal sealed partial class AssetService
         var now = Now();
         db.Add(new ConsumableIssue { Id = Guid.CreateVersion7(now), CompanyId = employment.CompanyId, AssetTypeId = type.Id, EmploymentId = employment.Id, Quantity = quantity, IssuedOn = today, IssuedBy = actor.UserId, CreatedAt = now, CreatedBy = actor.UserId });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return Created(new { employmentId = employment.Id, assetTypeId = type.Id, quantity, issuedOn = today, nextDue = today.AddMonths(entitlement.CycleMonths) });
     }
 
@@ -131,7 +177,7 @@ internal sealed partial class AssetService
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null)
+        if (employment is null || (!mine && !await MayInAsync(employment.CompanyId, cancellationToken, Staff).ConfigureAwait(false)))
         {
             return PeopleResult.NotFound;
         }

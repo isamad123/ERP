@@ -98,5 +98,14 @@
  "inc.err.errors.hrm.comp.current_changed": "The pay changed after the proposal was made.",
  "inc.err.errors.hrm.comp.increment_percent_or_amount": "Give a percent or an amount, not both.",
  "inc.err.errors.data.required": "A value is required.",
- "inc.err.other": "The request was refused."
+ "inc.err.other": "The request was refused.",
+ "inc.edit": "Change",
+ "inc.edit.of": "Change {name}",
+ "inc.edit.save": "Save the change",
+ "inc.edit.done": "The cycle was changed.",
+ "inc.edit.open": "The cycle is open: its date and pay component are what the proposals were made from, so only the name and the budget can still be changed.",
+ "inc.edit.budget": "Budget",
+ "inc.edit.budgetEmpty": "A budget that was set cannot be removed; enter another amount.",
+ "inc.edit.needName": "Give the cycle a name.",
+ "inc.edit.sameComponent": "The component chosen before"
 }

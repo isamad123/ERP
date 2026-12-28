@@ -47,6 +47,9 @@ const id = (value: string) => encodeURIComponent(value);
 
 export const phones = {
   ofUser: (userId: string) => requestJson<DevicePage>('GET', `/api/iam/devices?userId=${id(userId)}&limit=200`),
+  /** The signed-in person's own phones (S1.61a; page S1.99); removing one ends its sign-in and tells the app to erase its data. */
+  mine: () => requestJson<DeviceLine[]>('GET', '/api/iam/me/devices'),
+  removeMine: (deviceId: string) => requestJson<unknown>('POST', `/api/iam/me/devices/${id(deviceId)}/revoke`, { body: { reason: null } }),
   decide: (deviceId: string, decision: DeviceDecision, reason: string) =>
     requestJson<DeviceDecisionAnswer | undefined>('POST', `/api/iam/devices/${id(deviceId)}/${decision}`, { body: { reason } }),
 };

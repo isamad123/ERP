@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Kernel.Application.Access;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Infrastructure.ControlPlane;
@@ -65,7 +67,7 @@ public sealed class EventDispatcher(ControlPlaneOptions controlPlane, ITenantDat
 
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, mode, dataSource, licence);
-        await Erp.Kernel.Application.Access.FieldClassBinding.BindFieldClassesAsync(scope.ServiceProvider, ct).ConfigureAwait(false); // review S1.74a1 L5
+        FieldClassOverlay.Current = await FieldClassBinding.FieldClassesOfCustomerAsync(scope.ServiceProvider, ct).ConfigureAwait(false); // review S1.74a1 L5
         var consumers = scope.ServiceProvider.GetServices<IEventConsumer>().ToList();
         List<string> schemas;
         await using (var c = (NpgsqlConnection)await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false))

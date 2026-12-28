@@ -79,7 +79,7 @@ public static class WorkerHost
         services.AddErpTenancy(options, secretStore);
         services.AddKernelAudit([.. KernelAuditCatalog.All, .. HrmAuditCatalog.All]);
         services.AddDbContext<KernelDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).UseErpAudit(sp)
-            .AddInterceptors(sp.GetRequiredService<CompanyLimitInterceptor>(), sp.GetRequiredService<OrgUnitUseInterceptor>()));
+            .AddInterceptors(sp.GetRequiredService<CompanyLimitInterceptor>(), sp.GetRequiredService<OrgUnitUseInterceptor>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.Access.AccountChangeInterceptor>()));
         services.AddDbContext<HrmDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<ITenantConnectionProvider>().DataSource).UseErpAudit(sp));
         services.AddKernelGeneratedRepositories().AddHrmGeneratedRepositories();
         services.AddKernelImportEngine().AddKernelImportWriters();
@@ -103,7 +103,7 @@ public static class WorkerHost
         services.AddScoped<Erp.Kernel.Application.Identity.IIdentityEmailService, IdentityEmailService>();
         services.AddKernelAccess();
         services.AddHrmAccess();
-        services.AddSingleton(new ResourceCatalog([.. KernelResourceCatalog.All, .. HrmResourceCatalog.All]));
+        services.AddSingleton(new ResourceCatalog([.. KernelResourceCatalog.All, .. HrmResourceCatalog.All, .. Erp.Hrm.Infrastructure.Access.HrmFieldResources.All], Erp.Hrm.Infrastructure.Access.HrmFieldResources.HandWritten));
         services.AddScoped<AccessAdministrationService>();
 
         services.AddSingleton(new SettingsCacheOptions(TimeSpan.FromMilliseconds(config.GetValue("Settings:RefreshMilliseconds", 1000))));
@@ -119,6 +119,7 @@ public static class WorkerHost
         services.AddScoped<ILimitGuard, LimitGuard>();
         services.AddSingleton<CompanyLimitInterceptor>();
         services.AddSingleton<OrgUnitUseInterceptor>();
+        services.AddSingleton<Erp.Kernel.Infrastructure.Access.AccountChangeInterceptor>(); // S1.94, R-2988; S1.94b, R-3111
         services.AddScoped<SettingsService>();
         services.AddScoped<ISettings>(sp => sp.GetRequiredService<SettingsService>());
         services.AddScoped<IFeatureFlags>(sp => sp.GetRequiredService<SettingsService>());

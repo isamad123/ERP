@@ -205,9 +205,14 @@
    "group": "my_requests",
    "mandatory": false,
    "audited": true,
-   "link": "link",
+   "link_template": "/sent-requests/{instance_id}",
    "company": "company_id",
    "fields": [
+    {
+     "name": "instance_id",
+     "type": "text",
+     "class": "general"
+    },
     {
      "name": "document_type",
      "type": "text",
@@ -356,7 +361,7 @@
   {
    "code": "workflow.request_cancelled",
    "source": "kernel.workflow.instance_completed",
-   "group": "my_requests",
+   "group": "approvals",
    "mandatory": false,
    "audited": false,
    "when": {
@@ -378,7 +383,7 @@
    ],
    "audience": {
     "users": [
-     "recipients"
+     "approvers"
     ]
    },
    "texts": {
@@ -389,6 +394,91 @@
     "ur": {
      "title": "ایک درخواست منسوخ کر دی گئی",
      "body": "جو درخواست آپ کی منتظر تھی وہ منسوخ کر دی گئی ہے۔ مزید کچھ درکار نہیں۔"
+    }
+   }
+  },
+  {
+   "code": "workflow.own_request_cancelled",
+   "source": "kernel.workflow.instance_completed",
+   "group": "my_requests",
+   "mandatory": false,
+   "audited": false,
+   "when": {
+    "outcome": "cancelled",
+    "cancel_notice": "general"
+   },
+   "link_template": "/sent-requests/{instance_id}",
+   "company": "company_id",
+   "fields": [
+    {
+     "name": "instance_id",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "document_type",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "company_id",
+     "type": "company",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "sender"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "Your request was cancelled",
+     "body": "An administrator cancelled your request, so nobody decides it any more. Open it to see the reason."
+    },
+    "ur": {
+     "title": "آپ کی درخواست منسوخ کر دی گئی",
+     "body": "ایک منتظم نے آپ کی درخواست منسوخ کر دی ہے، اس لیے اب اس پر کوئی فیصلہ نہیں ہوگا۔ وجہ دیکھنے کے لیے اسے کھولیں۔"
+    }
+   }
+  },
+  {
+   "code": "workflow.request_about_cancelled",
+   "source": "kernel.workflow.instance_completed",
+   "group": "my_requests",
+   "mandatory": false,
+   "audited": false,
+   "when": {
+    "outcome": "cancelled",
+    "cancel_notice": "general"
+   },
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {
+     "name": "document_type",
+     "type": "text",
+     "class": "general"
+    },
+    {
+     "name": "company_id",
+     "type": "company",
+     "class": "general"
+    }
+   ],
+   "audience": {
+    "users": [
+     "about"
+    ]
+   },
+   "texts": {
+    "en": {
+     "title": "A request about you was cancelled",
+     "body": "A request that somebody made for you or about you was cancelled, so nobody decides it any more."
+    },
+    "ur": {
+     "title": "آپ کے بارے میں ایک درخواست منسوخ کر دی گئی",
+     "body": "جو درخواست کسی نے آپ کے لیے یا آپ کے بارے میں دی تھی وہ منسوخ کر دی گئی ہے، اس لیے اب اس پر کوئی فیصلہ نہیں ہوگا۔"
     }
    }
   },
@@ -1729,7 +1819,7 @@
    "group": "system",
    "mandatory": true,
    "audited": false,
-   "link_template": "/admin/security",
+   "link_template": "/admin/audit",
    "fields": [
     {
      "name": "rule",
@@ -1769,7 +1859,7 @@
    "group": "system",
    "mandatory": true,
    "audited": false,
-   "link_template": "/admin/security",
+   "link_template": "/admin/audit",
    "fields": [
     {
      "name": "rule",

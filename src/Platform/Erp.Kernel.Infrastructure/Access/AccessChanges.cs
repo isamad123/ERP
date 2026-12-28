@@ -128,6 +128,19 @@ internal sealed record AccessChange
 
     public static AccessChange FromJson(string json) => JsonSerializer.Deserialize<AccessChange>(json, Json) ?? throw new InvalidDataException("empty change");
 
+    /// <summary>The change, or null when the text was not written by these services.</summary>
+    public static AccessChange? TryFromJson(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<AccessChange>(json, Json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Subject of the maker-checker request: the role, or the assignment, group or user it changes.</summary>
     public (string Type, Guid Id) Subject() => Kind switch
     {
@@ -168,7 +181,7 @@ internal sealed record SodRuleEdit(
 
 /// <summary>
 /// The protected Tenant Admin role (product-owner ruling on R-008, CR-024): through tenant administration it can never
-/// lose Manage Roles or Assign Roles, and it cannot be archived (it can be renamed). A platform Super Admin repairs it
+/// lose Manage Roles or Assign Roles, nor the rights that switch the second person for role changes off and decide a waiting change (R-2987: the way out of R-2980 needs both), and it cannot be archived (it can be renamed). A platform Super Admin repairs it
 /// with the migrator's <c>tenant admin-role-repair</c>; nobody removes the mandatory permissions.
 /// </summary>
 internal static class ProtectedRoles
@@ -178,7 +191,11 @@ internal static class ProtectedRoles
 
     public static string TenantAdmin => ControlPlane.Provisioning.BaselineSeed.Current.AdminRole;
 
-    public static IReadOnlyList<string> Mandatory { get; } = [Contracts.Access.AccessControlPermissions.ManageRoles, Contracts.Access.AccessControlPermissions.AssignRoles];
+    public static IReadOnlyList<string> Mandatory { get; } =
+    [
+        Contracts.Access.AccessControlPermissions.ManageRoles, Contracts.Access.AccessControlPermissions.AssignRoles,
+        Contracts.Access.AccessControlPermissions.ApproveChanges, Contracts.Settings.SettingsPermissions.Update,
+    ];
 
     public static bool IsProtected(string roleCode) => string.Equals(roleCode, TenantAdmin, StringComparison.OrdinalIgnoreCase);
 
@@ -191,6 +208,9 @@ internal static class ProtectedRoles
 internal static class AccessDb
 {
     public const string SystemRoleTenantAdmin = "tenant_admin";
+
+    /// <summary>The customer's company while exactly one exists, archived ones included, else null (R-2981, R-2986: archiving a company never widens a role; the same rule as <see cref="AccessSnapshot.Covers"/>).</summary>
+    public const string SoleCompanySql = "(select (array_agg(id))[1] from org.companies having count(*) = 1)";
 
     /// <summary>The event in the outbox and, in the same transaction, its audit rows (slice S1.07, <see cref="Audit.AuditTrail"/>).</summary>
     public static async Task RaiseAsync(NpgsqlConnection c, NpgsqlTransaction tx, string eventType, string aggregateType, Guid aggregateId, Guid actor, DateTimeOffset now, object payload, CancellationToken ct)
@@ -222,6 +242,34 @@ internal static class AccessDb
         }
 
         return scopes;
+    }
+
+    /// <summary>A role's field rules (slice S1.84b), without its permissions and scopes: enough to ask how openly it shows a field.</summary>
+    public static async Task<RoleRules> RoleFieldRulesAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid roleId, CancellationToken ct)
+    {
+        await using var command = IdentityDb.Command(c, tx, "select resource_type, field_key, access from iam.field_policies where role_id = $1", roleId);
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var rules = new RoleRules();
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            rules.Fields[(reader.GetString(0), reader.GetString(1))] = AccessSnapshot.ParseLevel(reader.GetString(2));
+        }
+
+        return rules;
+    }
+
+    /// <summary>The custom fields any role has a rule for: one role's rule for a field can differ from another's rule for all custom fields (slice S1.84b).</summary>
+    public static async Task<ILookup<string, string>> CustomFieldRulesAsync(NpgsqlConnection c, NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        await using var command = IdentityDb.Command(c, tx, "select distinct resource_type, field_key from iam.field_policies where field_key like 'custom.%'");
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var keys = new List<(string Resource, string Key)>();
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            keys.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        return keys.ToLookup(k => k.Resource, k => k.Key, StringComparer.Ordinal);
     }
 
     /// <summary>True when the role holds a (not retired) permission flagged sensitive: a privileged role (Q10).</summary>

@@ -21,7 +21,7 @@ namespace Erp.Hrm.Infrastructure.Employments;
 /// scope (read and update). Everything is checked again on the approval's transaction: the employment is still current, no account
 /// changed since the request (else the request is void: "changed meanwhile"), and the split rule holds on every date.
 /// </summary>
-internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor) : IHeldChangeHandler
+internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor, IFieldAccess fields) : IHeldChangeHandler
 {
     public const string OwnAccount = "errors.hrm.bank_account.own_account";
 
@@ -42,7 +42,7 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
         await using var db = await OnAsync(transaction, cancellationToken).ConfigureAwait(false);
         var source = new DbContextScopeSource(db);
         var probe = new EmployeeBankAccount { CompanyId = plan.CompanyId, EmploymentId = plan.EmploymentId, PaymentMode = string.Empty, SplitKind = string.Empty };
-        return await scope.AllowsAsync(probe, EmployeeBankAccountAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false)
+        return await scope.AllowsActionAsync(probe, EmployeeBankAccountAccess.Scope, ApprovePermission, source, cancellationToken).ConfigureAwait(false)
             && await scope.AllowsAsync(probe, EmployeeBankAccountAccess.Scope, "update", source, cancellationToken).ConfigureAwait(false);
     }
 
@@ -152,6 +152,12 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
             ["en"] = $"{who.EmployeeNo} {PersonService.DisplayName(who.Person)}",
             ["ur"] = $"{who.EmployeeNo} {who.Person.NameLocal ?? PersonService.DisplayName(who.Person)}",
         };
+        // The account's title is personal data: as the approver's field rules show it for this very person, and named for the access log (S1.92, R-2656).
+        var probe = new EmployeeBankAccount { CompanyId = plan.CompanyId, EmploymentId = plan.EmploymentId, PaymentMode = string.Empty, SplitKind = string.Empty };
+        var readable = new DbContextScopeSource(db);
+        var access = (await (await fields.PlanAsync(EmployeeBankAccountAccess.Fields, EmployeeBankAccountAccess.Scope, "read", readable, cancellationToken).ConfigureAwait(false))
+            .ResolveAsync([probe], readable, cancellationToken).ConfigureAwait(false))[0];
+        var shown = new SortedSet<string>(StringComparer.Ordinal);
         var details = new List<HeldChangeDetail>();
         foreach (var op in plan.Ops)
         {
@@ -173,9 +179,9 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
                 }
             }
 
-            if (op.AccountTitle is not null)
+            if (PersonNames.Part(access, "account_title", op.AccountTitle, shown) is { } title)
             {
-                details.Add(new HeldChangeDetail("changes.detail.accountTitle", "text", Text: op.AccountTitle));
+                details.Add(new HeldChangeDetail("changes.detail.accountTitle", "text", Text: title));
             }
 
             if (op.AccountNumberLast4 is not null)
@@ -218,7 +224,7 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
             details.Add(new HeldChangeDetail("hrm.bank_account.detail.answer", "key", Text: "hrm.bank_account.answer." + (plan.Answer ?? "review")));
         }
 
-        return new HeldChangeDescription(subject, details);
+        return new HeldChangeDescription(subject, details, Shown: shown.Count == 0 ? null : [new HeldChangeShown(EmployeeBankAccountAccess.Scope.Resource, plan.EmploymentId, [.. shown])]);
     }
 
     /// <summary>An HR context on the approval's connection and transaction, so the rows and their audit entries commit with the decision.</summary>

@@ -21,6 +21,9 @@ internal static class PayHeldChanges
     public const string EarlyReleaseKind = "hrm.pay_group.early_release_change";
     public const string ApproverCannotSee = "errors.hrm.pay.approver_cannot_see_amounts";
 
+    /// <summary>Shown in place of an amount the reader of a held change may not see (S1.92, R-2656).</summary>
+    public const string AmountHidden = "hrm.pay.change.detail.amount_hidden";
+
     private const string SealPurpose = "hrm.pay.held_change";
 
     /// <summary>

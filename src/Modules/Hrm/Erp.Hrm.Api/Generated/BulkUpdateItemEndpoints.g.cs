@@ -24,6 +24,7 @@ public sealed class BulkUpdateItemResponse
     public global::System.Guid? RollbackEventId { get; init; }
     public string? ReplacedValue { get; init; }
     public global::System.DateTimeOffset? ReplacedAt { get; init; }
+    public global::System.DateOnly? PossibleFrom { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -89,6 +90,7 @@ internal static class BulkUpdateItemEndpoints
         RollbackEventId = row.RollbackEventId,
         ReplacedValue = row.ReplacedValue,
         ReplacedAt = row.ReplacedAt,
+        PossibleFrom = row.PossibleFrom,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
@@ -103,6 +105,12 @@ internal static class BulkUpdateItemEndpoints
         public string Code => "hrm.bulk_update_items";
 
         public string ReadPermission => "hrm.bulk_update_items.read";
+
+        public bool IsTable => true;
+
+        public bool HoldsPay => false;
+
+        public bool LimitsToCompany => true;
 
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {

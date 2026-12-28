@@ -40,6 +40,11 @@
  "fund.currency": "کرنسی",
  "fund.source": "یہ عدد کہاں سے آیا",
  "fund.proof": "ثبوت منسلک کریں",
+ "fund.proofs": "ثبوت کی فائلیں",
+ "fund.proofNo": "فائل {n}",
+ "fund.proofRemove": "{file} نکالیں",
+ "fund.proofRemove.short": "نکالیں",
+ "fund.proofFailed": "{file} منسلک نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
  "fund.proofCount": "{count, plural, one {# فائل منسلک} other {# فائلیں منسلک}}",
  "fund.created": "مسودہ محفوظ ہو گیا۔ دوسرا شخص اسے منظور کرے گا۔",
  "fund.open": "{fund} کھولیں",
@@ -122,5 +127,8 @@
  "tel.earlierYear": "سابقہ ٹیکس سال {n}",
  "tel.income": "قابل ٹیکس آمدنی",
  "tel.tax": "ٹیکس",
- "tel.addYear": "سال شامل کریں"
+ "tel.addYear": "سال شامل کریں",
+ "fund.edit": "بنیاد درست کریں",
+ "fund.edit.help": "صرف مسودہ درست کیا جا سکتا ہے۔ جو درست کرتا ہے وہی اسے درج کرنے والا بن جاتا ہے، اس لیے منظوری کوئی دوسرا شخص دے گا۔",
+ "fund.edit.done": "بنیاد درست ہو گئی۔"
 }

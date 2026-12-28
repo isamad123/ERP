@@ -115,7 +115,7 @@ internal sealed class PostingService(
         }
 
         var requisition = await db.Set<Requisition>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == write.RequisitionId, cancellationToken).ConfigureAwait(false);
-        if (requisition is null || !await scope.AllowsAsync(requisition, RequisitionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (requisition is null || !await scope.AllowsActionAsync(requisition, RequisitionAccess.Scope, RecruitmentPermissions.PostingsManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["requisitionId"] = [RecruitmentErrors.NotInCompany] });
         }

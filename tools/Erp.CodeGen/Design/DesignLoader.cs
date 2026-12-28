@@ -13,7 +13,7 @@ public static partial class DesignLoader
 
     private static readonly string[] KnownKeys =
         ["table", "purpose", "traits", "status", "columns", "unique", "indexes", "eff_key", "key", "checks", "notes", "partition", "reqs",
-         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "scope", "field_class", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "indexes_added_in",
+         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "api_withheld", "audit_withheld", "scope", "field_class", "field_class_no_subject", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "holds_pay", "not_own", "indexes_added_in",
          "numbering", "optional_added_in", "enum_added_in", "enum_restated_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in"];
 
     /// <summary>Keys of a design file's <c>defaults</c> entry (slice S1.09b): values every table of the file takes unless it overrides them.</summary>
@@ -170,6 +170,7 @@ public static partial class DesignLoader
     /// <c>added_in: S1.05</c> (whole table) or <c>added_in: {S1.05: [column, ...]}</c> (new nullable columns);
     /// <c>updatable_added_in: {S1.05: {columns: [...], note: "..."}}</c> (more columns an append-only table may update);
     /// <c>api_read_only: [column, ...]</c> (generated API returns the column but never accepts it, CR-012);
+    /// <c>api_withheld: [column, ...]</c> (the generated API never answers the column, in no list, record or export, CR-213);
     /// <c>api_create_only: [column, ...]</c> (accepted on create only; an update that changes it is refused; CR-062).
     /// </summary>
     private static void ReadLaterChanges(Table table, IReadOnlyDictionary<string, object?> map)
@@ -232,6 +233,16 @@ public static partial class DesignLoader
         foreach (var name in YamlNode.Texts(map.GetValueOrDefault("api_read_only"), table.FullName + ".api_read_only"))
         {
             table.Column(name).ApiReadOnly = true;
+        }
+
+        foreach (var name in YamlNode.Texts(map.GetValueOrDefault("api_withheld"), table.FullName + ".api_withheld"))
+        {
+            table.Column(name).ApiWithheld = true;
+        }
+
+        foreach (var name in YamlNode.Texts(map.GetValueOrDefault("audit_withheld"), table.FullName + ".audit_withheld"))
+        {
+            table.Column(name).AuditWithheld = true;
         }
 
         foreach (var name in YamlNode.Texts(map.GetValueOrDefault("api_create_only"), table.FullName + ".api_create_only"))
@@ -538,6 +549,21 @@ public static partial class DesignLoader
         }
 
         table.AuditReason = reason;
+        if (map.GetValueOrDefault("holds_pay") is { } pay)
+        {
+            // Only "true" is a statement: anything else would leave the table open by a slip of the pen.
+            table.PayWithoutClass = pay is true || (pay is string word && bool.TryParse(word, out var holds) && holds)
+                ? true
+                : throw new DesignException(table.FullName, "holds_pay must be true, or be left out");
+        }
+
+        if (map.GetValueOrDefault("not_own") is { } notOwn)
+        {
+            table.NotOwn = notOwn is true || (notOwn is string text && bool.TryParse(text, out var set) && set)
+                ? true
+                : throw new DesignException(table.FullName, "not_own must be true, or be left out");
+        }
+
         if (map.GetValueOrDefault("never_deleted") is { } never)
         {
             table.NeverDeleted = never is true || (never is string text && bool.TryParse(text, out var parsed) && parsed);
@@ -609,6 +635,19 @@ public static partial class DesignLoader
             table.Column(name).FieldClass = fieldClass;
         }
 
+        // S1.84a (R-2281): a copy of somebody's details on a table that names no person. Field rules, the access log and exports follow the class; the change log, which has no person whose key
+        // could protect the value (R-21), keeps that the field changed, without the value.
+        foreach (var name in map.ContainsKey("field_class_no_subject") ? YamlNode.Texts(map["field_class_no_subject"], table.FullName + ".field_class_no_subject") : [])
+        {
+            var column = table.Column(name);
+            if (column.FieldClass is not ("personal" or "restricted") || table.ScopeLocators.ContainsKey("person") || table.ScopeLocators.ContainsKey("employment"))
+            {
+                throw new DesignException(table.FullName, $"field_class_no_subject lists {name}: only a personal or restricted field of a table without a person or employment locator belongs there");
+            }
+
+            column.HasNoSubject = true;
+        }
+
         // R-533 (ruling of 2026-12-08, R-600): the columns that name the person. They must be classed personal; the access log
         // records a list that shows nothing else of the table classed once per user, table and day (SensitiveAccessLog).
         foreach (var name in map.ContainsKey("names") ? YamlNode.Texts(map["names"], table.FullName + ".names") : [])
@@ -626,9 +665,9 @@ public static partial class DesignLoader
         foreach (var name in map.ContainsKey("field_view") ? YamlNode.Texts(map["field_view"], table.FullName + ".field_view") : [])
         {
             var column = table.Column(name);
-            if (column.Kind is not ColumnKind.Encrypted)
+            if (column.Kind is not ColumnKind.Encrypted && !column.ApiWithheld)
             {
-                throw new DesignException(table.FullName, $"field_view names {name}, which is not an encrypted column (other columns are in the field catalogue already)");
+                throw new DesignException(table.FullName, $"field_view names {name}, which is neither an encrypted nor a withheld column (other columns are in the field catalogue already)");
             }
 
             column.InFieldCatalogue = true;

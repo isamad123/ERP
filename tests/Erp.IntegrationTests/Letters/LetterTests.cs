@@ -1,8 +1,10 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 
 namespace Erp.IntegrationTests.Letters;
 
@@ -25,7 +27,33 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         ReportOrg.AvoidMidnight(_h);
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    /// <summary>The user and the fields the salary certificate had before a test made it state the salary.</summary>
+    private (Guid User, string[] Fields)? _certificateBefore;
+
+    /// <summary>The letter types are the whole class's: a changed one is put back, else a later test is refused its letter (the order of the tests is not ours).</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_certificateBefore is { } before)
+        {
+            await SetCertificateFieldsAsync(before.User, before.Fields);
+        }
+    }
+
+    /// <summary>Lets the salary certificate state the salary until the test ends.</summary>
+    private async Task StateSalaryAsync(Guid hr)
+    {
+        var types = await _h.GetAsync(hr, "/api/hrm/letter-types", Ct);
+        var type = types.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == "salary_certificate");
+        _certificateBefore = (hr, [.. type.GetProperty("fields").EnumerateArray().Select(x => x.GetString()!)]);
+        Assert.DoesNotContain(TestLetterSalarySource.Path, _certificateBefore.Value.Fields);
+        await SetCertificateFieldsAsync(hr, ["company.name", "employee.full_name", "employee.employee_no", "employee.designation", TestLetterSalarySource.Path]);
+    }
+
+    private async Task SetCertificateFieldsAsync(Guid hr, string[] fields)
+    {
+        var set = await _h.PutAsync(hr, "/api/hrm/letter-types/salary_certificate", new { fields, rowVersion = await TypeVersionAsync(hr, "salary_certificate") }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+    }
 
     private sealed record Rig(ReportOrg Org, Guid Hr, Guid Approver, Guid Employment, Guid User);
 
@@ -60,6 +88,27 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R2600_FR_HRM_DOC_08_FR_KRN_IAM_12_a_right_over_letters_or_salaries_of_another_company_opens_no_letter_here()
+    {
+        var r = await SetUpAsync();
+        var id = (await DraftAsync(r, "confirmation")).GetProperty("id").GetGuid();
+        var reader = await _h.UserAsync(Ct);
+        await _h.GiveAsync(reader, null, Ct, "hrm.employee_letters.read", "hrm.employments.read");
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(reader, $"{Letters}/{id}", Ct)).Status); // a draft is for HR
+        await _h.GiveElsewhereAsync(reader, "hr_admin", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(reader, $"{Letters}/{id}", Ct)).Status);
+        Assert.DoesNotContain(id.ToString(), (await _h.GetAsync(reader, $"{Letters}?employmentId={r.Employment}", Ct)).Body, StringComparison.Ordinal);
+
+        // A letter that names a salary needs the salary right for this person.
+        await _h.ExecAsync("update hrm.employee_letters set contains_salary = true where id = $1", Ct, id);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct)).Status);
+        await _h.GiveElsewhereAsync(r.Hr, "payroll_manager", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct)).Status);
+        await _h.AssignAsync(r.Hr, await _h.RoleIdAsync("payroll_manager", Ct), r.Org.Company, _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.Hr, $"{Letters}/{id}", Ct)).Status);
+    }
+
+    [Fact]
     public async Task FR_KRN_DOC_07_S174c_review_M1_a_document_of_a_letter_not_yet_issued_says_draft()
     {
         var r = await SetUpAsync();
@@ -70,6 +119,18 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         var made = await _h.PostAsync(both, "/api/doc/templates/generate", new { templateId = template, ownerId = id }, Ct);
         Assert.True(made.Status == HttpStatusCode.Created, made.Body);
         Assert.Equal("draft", await _h.ScalarAsync<string>("select mark from doc.generated_documents where id = $1", Ct, made.Json.GetProperty("id").GetGuid()));
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_letter_that_was_sent_back_is_ended_by_a_cancel()
+    {
+        var r = await SetUpAsync();
+        var draft = await DraftAsync(r, "confirmation", "en");
+        var id = draft.GetProperty("id").GetGuid();
+        var sent = await _h.PostAsync(r.Hr, $"{Letters}/{id}/submit", new { rowVersion = draft.GetProperty("rowVersion").GetInt64() }, Ct);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, r.Approver, sent.Json.GetProperty("workflowInstanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", (await GetAsync(r.Hr, id)).GetProperty("status").GetString());
     }
 
     [Fact]
@@ -161,9 +222,7 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
     {
         var r = await SetUpAsync();
         var payroll = await _h.UserAsync(Ct, null, "payroll_manager");
-        var admin = r.Hr;
-        var set = await _h.PutAsync(admin, "/api/hrm/letter-types/salary_certificate", new { fields = new[] { "company.name", "employee.full_name", "employee.employee_no", "employee.designation", TestLetterSalarySource.Path }, rowVersion = await TypeVersionAsync(admin, "salary_certificate") }, Ct);
-        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        await StateSalaryAsync(r.Hr);
 
         // HR without the salary right is refused; the type is not offered to an employee, and payroll sees it.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.Hr, Letters, new { employmentId = r.Employment, letterType = "salary_certificate" }, Ct)).Status);
@@ -182,6 +241,74 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(r.Hr, $"{Letters}/{id}/preview", Ct)).Status);
         Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(payroll, $"{Letters}/{id}", Ct)).Status);
         Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where entity_type = 'hrm.employee_letters' and entity_id = $1 and action = 'view'", Ct, id) >= 1);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-MSEC-09")]
+    [Trait("Requirement", "FR-HRM-MOB-81")]
+    public async Task FR_HRM_MSEC_09_S176b_M4_a_letter_that_states_the_salary_opens_on_a_phone_only_after_the_password_is_proven_and_every_other_letter_at_once()
+    {
+        await Location.LocationRig.LicenseAsync(fx, _h.Code); // the add-on mobile.apps
+        var r = await SetUpAsync();
+        var payroll = await _h.UserAsync(Ct, null, "payroll_manager");
+        await StateSalaryAsync(r.Hr);
+        var salary = (await IssueAsync(payroll, await DraftAsync(r, "salary_certificate", as_: payroll))).GetProperty("id").GetGuid();
+        var plain = (await _h.PostAsync(r.User, $"{Letters}/requests", new { letterType = "experience", language = "en" }, Ct)).Json.GetProperty("id").GetGuid();
+
+        var (device, session, now) = (Guid.CreateVersion7(), Guid.CreateVersion7(), _h.Clock.UtcNow);
+        await _h.ExecAsync("""
+            insert into iam.devices (id, user_id, install_id_hash, platform, app_version, label, trust_state, risk_signals, registered_at, last_seen_at, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, 'android', '1.4.0', 'Test phone', 'trusted', '{}'::jsonb, $4, $4, $4, $2, $4, $2)
+            """, Ct, device, r.User, "h-" + Guid.NewGuid().ToString("N"), now);
+        await _h.ExecAsync("""
+            insert into iam.sessions (id, user_id, issued_at, last_seen_at, expires_at, refresh_token_hash, device_id, created_at, created_by)
+            values ($1, $2, $3, $3, $4, $5, $6, $3, $2)
+            """, Ct, session, r.User, now, now.AddDays(30), "r-" + Guid.NewGuid().ToString("N"), device);
+        using var phone = TenancyFixture.Client(_h.App, TenancyFixture.HostOf(_h.Code), fx.SessionToken(_h.Code, r.User, session, device));
+        async Task<(HttpStatusCode Status, string Body)> ReadAsync(string path)
+        {
+            using var response = await phone.GetAsync(new Uri(path, UriKind.Relative), Ct);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+        }
+
+        string[] Doors(Guid id) => [$"{Letters}/{id}", $"{Letters}/{id}/preview", $"/api/doc/attachments?ownerType=hrm.employee_letters&ownerId={id}"];
+        foreach (var path in Doors(salary))
+        {
+            var refused = await ReadAsync(path);
+            Assert.True(refused.Status == HttpStatusCode.Forbidden && refused.Body.Contains("errors.iam.step_up.required", StringComparison.Ordinal), path + ": " + refused.Body);
+            Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(r.User, path, Ct)).Status); // the same person in a browser
+        }
+
+        Assert.All(await Task.WhenAll(Doors(plain).Select(ReadAsync)), a => Assert.Equal(HttpStatusCode.OK, a.Status));
+        Assert.Equal(HttpStatusCode.NotFound, (await ReadAsync($"{Letters}/{Guid.NewGuid()}")).Status); // no gate for what is not there: the answer says nothing
+
+        // The customer's own page template prints into the answer itself: the same letter, the same gate (review N6), also when the template names no salary field.
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var template = await _h.PostAsync(admin, "/api/doc/templates", new
+        {
+            code = "own_page_" + Guid.NewGuid().ToString("N")[..8], name = new { en = "Own page" }, kind = "letter", entityType = "hrm.employee_letters", language = "en", outputFormat = "html",
+            body = "<p>{{ employee.full_name }}</p>",
+        }, Ct);
+        Assert.True(template.Status == HttpStatusCode.Created, template.Body);
+        var templateId = template.Json.GetProperty("id").GetGuid();
+        var version = (await _h.GetAsync(admin, $"/api/doc/templates/{templateId}/versions", Ct)).Json.EnumerateArray().Single();
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(admin, $"/api/doc/templates/versions/{version.GetProperty("id").GetGuid()}/activate", new { rowVersion = version.GetProperty("rowVersion").GetInt64() }, Ct)).Status);
+        async Task<(HttpStatusCode Status, string Body)> PrintAsync(Guid id)
+        {
+            using var response = await phone.PostAsJsonAsync("/api/doc/templates/generate", new { templateId, ownerId = id }, Ct);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+        }
+
+        var page = await PrintAsync(salary);
+        Assert.True(page.Status == HttpStatusCode.Forbidden && page.Body.Contains("errors.iam.step_up.required", StringComparison.Ordinal), page.Body);
+        page = await PrintAsync(plain);
+        Assert.True(page.Status == HttpStatusCode.Created && page.Body.Contains("content", StringComparison.Ordinal), page.Body);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(r.User, "/api/doc/templates/generate", new { templateId, ownerId = salary }, Ct)).Status); // a browser
+
+        await _h.ExecAsync("update iam.sessions set step_up_at = $2 where id = $1", Ct, session, now);
+        page = await PrintAsync(salary);
+        Assert.True(page.Status == HttpStatusCode.Created, page.Body);
+        Assert.All(await Task.WhenAll(Doors(salary).Select(ReadAsync)), a => Assert.Equal(HttpStatusCode.OK, a.Status));
     }
 
     private async Task<long> TypeVersionAsync(Guid user, string code)

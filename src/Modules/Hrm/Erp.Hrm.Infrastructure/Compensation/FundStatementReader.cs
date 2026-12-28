@@ -63,7 +63,7 @@ internal sealed class FundStatementReader(
 
         var source = new DbContextScopeSource(db);
         var account = await db.Set<ProvidentFundAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, ct).ConfigureAwait(false);
-        if (account is null || !await scope.AllowsAsync(account, ProvidentFundAccountAccess.Scope, "read", source, ct).ConfigureAwait(false))
+        if (account is null || !await scope.AllowsActionAsync(account, ProvidentFundAccountAccess.Scope, FundPermissions.LedgerRead, source, ct).ConfigureAwait(false))
         {
             return (null, PeopleResult.NotFound);
         }
@@ -80,9 +80,8 @@ internal sealed class FundStatementReader(
                          join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                          where e.Id == account.EmploymentId
                          select new { e.EmployeeNo, Person = p }).FirstAsync(ct).ConfigureAwait(false);
-        var plan = await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, "read", source, ct).ConfigureAwait(false);
-        var level = (await plan.ResolveAsync([new ProvidentFundLedger { CompanyId = account.CompanyId }], source, ct).ConfigureAwait(false))[0].Of("amount");
-        var visible = level != FieldAccessLevel.Hidden;
+        var level = await fields.LevelAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundAccountAccess.Scope, account, "amount", source, ct).ConfigureAwait(false); // by the person's account (S1.84b, R-2297)
+        var visible = level >= FieldAccessLevel.ReadOnly;
         FundStatement? statement = null;
         if (visible)
         {

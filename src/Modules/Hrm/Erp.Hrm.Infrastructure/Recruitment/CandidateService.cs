@@ -33,7 +33,8 @@ internal sealed class CandidateService(
     IFieldAccess fields,
     ISensitiveAccessLog accessLog,
     IFieldEncryptorProvider encryptors,
-    IRecordFiles files) : ICandidateService
+    IRecordFiles files,
+    CandidateRetention retention) : ICandidateService
 {
     public const string NationalIdPurpose = "hrm.candidates.national_id";
     private const int ReasonLength = 500;
@@ -48,7 +49,7 @@ internal sealed class CandidateService(
             return PeopleResult.Forbidden();
         }
 
-        var applications = await ScopedApplicationsAsync(query.CompanyId, query.PostingId, null, null, cancellationToken).ConfigureAwait(false);
+        var applications = await ScopedApplicationsAsync(query.CompanyId, query.PostingId, null, null, cancellationToken, RecruitmentPermissions.CandidatesRead).ConfigureAwait(false);
         var candidates = db.Set<Candidate>().AsNoTracking().Where(c => applications.Any(a => a.CandidateId == c.Id));
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -87,7 +88,7 @@ internal sealed class CandidateService(
             return PeopleResult.Forbidden();
         }
 
-        var applications = await (await ScopedApplicationsAsync(null, null, null, null, cancellationToken).ConfigureAwait(false))
+        var applications = await (await ScopedApplicationsAsync(null, null, null, null, cancellationToken, RecruitmentPermissions.CandidatesRead).ConfigureAwait(false))
             .Where(a => a.CandidateId == id).OrderByDescending(a => a.SubmittedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var candidate = applications.Count == 0 ? null : await db.Set<Candidate>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
         if (candidate is null)
@@ -100,7 +101,12 @@ internal sealed class CandidateService(
         await LogAsync(CandidateAccess.Fields, [shaped], [access], candidate.Id, cancellationToken).ConfigureAwait(false);
         var postingIds = applications.Select(a => a.PostingId).ToList();
         var titles = await db.Set<JobPosting>().AsNoTracking().Where(p => postingIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, cancellationToken).ConfigureAwait(false);
-        var consents = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == id).OrderBy(c => c.GivenAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Rows merged with this one count as the same person (R-936): their consents and withdrawals are told too, as the candidate's own copy does (S1.100, R-3143).
+        // A consent given with an application follows that application's scope; a withdrawal is always told, because it ends every earlier consent of its kind (R-3160).
+        var group = await retention.GroupAsync(id, cancellationToken).ConfigureAwait(false);
+        var seen = applications.Select(a => (Guid?)a.Id).ToList();
+        var consents = await db.Set<CandidateConsent>().AsNoTracking()
+            .Where(c => group.Contains(c.CandidateId) && (c.ApplicationId == null || c.Action == RecruitmentCodes.WithdrawnAction || seen.Contains(c.ApplicationId))).OrderBy(c => c.GivenAt).ThenBy(c => c.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         shaped["applicationsInView"] = new JsonArray([.. applications.Select(a => (JsonNode)new JsonObject
         {
             ["id"] = a.Id, ["postingId"] = a.PostingId, ["postingTitle"] = titles.GetValueOrDefault(a.PostingId), ["status"] = a.Status, ["submittedAt"] = a.SubmittedAt, ["reviewNeeded"] = a.ReviewNeeded && a.ReviewedAt == null,
@@ -120,7 +126,7 @@ internal sealed class CandidateService(
             return PeopleResult.Forbidden();
         }
 
-        var inView = await (await ScopedApplicationsAsync(null, null, null, null, cancellationToken).ConfigureAwait(false))
+        var inView = await (await ScopedApplicationsAsync(null, null, null, null, cancellationToken, RecruitmentPermissions.CandidatesRead, RecruitmentPermissions.CandidatesRevealId).ConfigureAwait(false))
             .Where(a => a.CandidateId == id).ToListAsync(cancellationToken).ConfigureAwait(false);
         var candidate = inView.Count == 0 ? null : await db.Set<Candidate>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
         if (candidate is null)
@@ -162,15 +168,18 @@ internal sealed class CandidateService(
                           orderby a.SubmittedAt descending, a.Id
                           select new { a, c, p.Title }).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
         var canNames = await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false);
+        var named = canNames ? await scope.CoveredAsync(db.Set<JobApplication>().AsNoTracking(), list.Select(x => x.a.Id), RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false) : [];
         var access = canNames ? await MapsAsync(CandidateAccess.Fields, [.. list.Select(x => x.a)], cancellationToken).ConfigureAwait(false) : null;
         var shapedCandidates = new List<JsonObject>();
+        var shapedAccess = new List<FieldAccessMap>();
         var items = list.Select((x, i) =>
         {
             var o = ApplicationJson(x.a, x.Title);
-            if (access is not null)
+            if (access is not null && named.Contains(x.a.Id))
             {
                 var person = FieldShaping.Shape(new JsonObject { ["id"] = x.c.Id, ["firstName"] = x.c.FirstName, ["lastName"] = x.c.LastName }, CandidateAccess.Fields, access[i]);
                 shapedCandidates.Add(person);
+                shapedAccess.Add(access[i]);
                 o["candidate"] = person;
             }
 
@@ -178,7 +187,7 @@ internal sealed class CandidateService(
         }).ToList();
         if (access is not null)
         {
-            await LogAsync(CandidateAccess.Fields, shapedCandidates, access, null, cancellationToken).ConfigureAwait(false);
+            await LogAsync(CandidateAccess.Fields, shapedCandidates, shapedAccess, null, cancellationToken).ConfigureAwait(false);
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new { total, page, pageSize = size, items });
@@ -199,7 +208,8 @@ internal sealed class CandidateService(
 
         var posting = await db.Set<JobPosting>().AsNoTracking().FirstAsync(p => p.Id == row.PostingId, cancellationToken).ConfigureAwait(false);
         var body = ApplicationJson(row, posting.Title);
-        if (await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false))
+        if (await permissions.HasPermissionAsync(RecruitmentPermissions.CandidatesRead, cancellationToken).ConfigureAwait(false)
+            && await scope.AllowsActionAsync(row, ApplicationAccess.Scope, RecruitmentPermissions.CandidatesRead, Source, cancellationToken).ConfigureAwait(false))
         {
             var candidate = await db.Set<Candidate>().AsNoTracking().FirstAsync(c => c.Id == row.CandidateId, cancellationToken).ConfigureAwait(false);
             var access = (await MapsAsync(CandidateAccess.Fields, [row], cancellationToken).ConfigureAwait(false))[0];
@@ -306,7 +316,7 @@ internal sealed class CandidateService(
 
     // ------------------------------------------------------------------ helpers
 
-    private async Task<IQueryable<JobApplication>> ScopedApplicationsAsync(Guid? company, Guid? posting, string? status, bool? review, CancellationToken ct)
+    private async Task<IQueryable<JobApplication>> ScopedApplicationsAsync(Guid? company, Guid? posting, string? status, bool? review, CancellationToken ct, params string[] rights)
     {
         var rows = db.Set<JobApplication>().AsNoTracking();
         if (company is { } c)
@@ -329,7 +339,13 @@ internal sealed class CandidateService(
             rows = rows.Where(a => a.ReviewNeeded && a.ReviewedAt == null && a.Status == RecruitmentCodes.Active);
         }
 
-        return await scope.ApplyAsync(rows, ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        rows = await scope.ApplyAsync(rows, ApplicationAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        foreach (var right in rights) // for these applications, not in any company (S1.84c, R-2600)
+        {
+            rows = await scope.ApplyActionAsync(rows, ApplicationAccess.Scope, right, Source, ct).ConfigureAwait(false);
+        }
+
+        return rows;
     }
 
     /// <summary>

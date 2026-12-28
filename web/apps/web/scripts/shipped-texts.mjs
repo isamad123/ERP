@@ -30,6 +30,10 @@ for (const lang of ['en', 'ur']) {
 }
 for (const file of files(join(web, 'generated', 'labels'), /\.en\.json$/)) merge(result.label.en, read(file), file);
 for (const file of files(join(i18n, 'labels'), /\.ur\.json$/)) merge(result.label.ur, read(file), file);
+// A column every table has stands once in the Urdu file, as columns.<name>: here it is the shipped text of each table's own key (S1.99, as in packages/engine/src/labels.ts).
+const { en: english, ur: urdu } = result.label;
+for (const key of Object.keys(english)) if (key.startsWith('fields.') && !(key in urdu)) { const common = urdu[`columns.${key.slice(key.lastIndexOf('.') + 1)}`]; if (common) urdu[key] = common; }
+result.label.ur = Object.fromEntries(Object.entries(urdu).filter(([k]) => !k.startsWith('columns.')));
 
 writeFileSync(join(out, 'shipped-texts.json'), JSON.stringify(result));
 const counts = Object.entries(result).map(([c, l]) => `${c} ${Object.keys(l.en).length}/${Object.keys(l.ur).length}`).join(', ');

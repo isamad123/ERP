@@ -28,19 +28,19 @@ public static class SecurityAdminEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
         var g = app.MapGroup("/api/iam").WithTags("iam");
-        Tag(g.MapGet("/security-alert-rules", async (ISecurityAlertRules s, CancellationToken ct) =>
+        Wide(g.MapGet("/security-alert-rules", async (ISecurityAlertRules s, CancellationToken ct) =>
             await s.ListAsync(ct).ConfigureAwait(false) is { } items ? Results.Ok(new { items }) : Forbidden()),
             "catalog", AlertRules, SecurityAdminPermissions.AlertsRead);
-        Tag(g.MapPost("/security-alert-rules", (SecurityAlertRuleBody body, ISecurityAlertRules s, CancellationToken ct) =>
+        Wide(g.MapPost("/security-alert-rules", (SecurityAlertRuleBody body, ISecurityAlertRules s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.AddAsync(Request(body), ct), created: "/api/iam/security-alert-rules/")),
             "create", AlertRules, SecurityAdminPermissions.AlertsManage);
-        Tag(g.MapPut("/security-alert-rules/{id:guid}", (Guid id, SecurityAlertRuleBody body, ISecurityAlertRules s, CancellationToken ct) =>
+        Wide(g.MapPut("/security-alert-rules/{id:guid}", (Guid id, SecurityAlertRuleBody body, ISecurityAlertRules s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.ChangeAsync(id, Request(body), ct))),
             "record_action", AlertRules, SecurityAdminPermissions.AlertsManage);
-        Tag(g.MapPost("/security-alert-rules/{id:guid}/end", (Guid id, ISecurityAlertRules s, CancellationToken ct) =>
+        Wide(g.MapPost("/security-alert-rules/{id:guid}/end", (Guid id, ISecurityAlertRules s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.EndAsync(id, ct))),
             "record_action", AlertRules, SecurityAdminPermissions.AlertsManage);
-        Tag(g.MapGet("/security-dashboard", async (ISecurityDashboard s, CancellationToken ct) =>
+        Wide(g.MapGet("/security-dashboard", async (ISecurityDashboard s, CancellationToken ct) =>
             await s.ReadAsync(ct).ConfigureAwait(false) is { } dashboard ? Results.Ok(dashboard) : Forbidden()),
             "query", Dashboard, SecurityAdminPermissions.DashboardRead);
         Tag(g.MapGet("/access-explain", async ([Microsoft.AspNetCore.Mvc.FromQuery] Guid? userId, [Microsoft.AspNetCore.Mvc.FromQuery] string? permission,
@@ -59,17 +59,17 @@ public static class SecurityAdminEndpoints
             await s.ReadAsync(ct).ConfigureAwait(false) is { } keys ? Results.Ok(keys) : Forbidden()),
             "query", Dashboard, SecurityAdminPermissions.KeysRead);
         // S1.74a2 (FR-ADM-SEC-04, R-1380): on premises, ask for a field-key rotation; a second person approves it in the approvals inbox.
-        Tag(g.MapPost("/keys/field-key/rotation", (ReasonBody body, IFieldKeyRotation s, CancellationToken ct) =>
+        Wide(g.MapPost("/keys/field-key/rotation", (ReasonBody body, IFieldKeyRotation s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.RequestAsync(body.Reason, ct))),
             "create", Dashboard, SecurityAdminPermissions.KeysRotate);
         var cfg = app.MapGroup("/api/cfg").WithTags("cfg");
-        Tag(cfg.MapGet("/field-classifications", async (IFieldClassifications s, CancellationToken ct) =>
+        Wide(cfg.MapGet("/field-classifications", async (IFieldClassifications s, CancellationToken ct) =>
             await s.ListAsync(ct).ConfigureAwait(false) is { } items ? Results.Ok(new { items }) : Forbidden()),
             "catalog", Classifications, SecurityAdminPermissions.ClassificationsRead);
-        Tag(cfg.MapPost("/field-classifications", (FieldClassificationBody body, IFieldClassifications s, CancellationToken ct) =>
+        Wide(cfg.MapPost("/field-classifications", (FieldClassificationBody body, IFieldClassifications s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.AddAsync(new FieldClassificationRequest(body.Resource, body.FieldKey, body.FieldClass, body.Reason), ct), created: "/api/cfg/field-classifications/")),
             "create", Classifications, SecurityAdminPermissions.ClassificationsManage);
-        Tag(cfg.MapPost("/field-classifications/{id:guid}/end", (Guid id, ReasonBody body, IFieldClassifications s, CancellationToken ct) =>
+        Wide(cfg.MapPost("/field-classifications/{id:guid}/end", (Guid id, ReasonBody body, IFieldClassifications s, CancellationToken ct) =>
             AccessEndpoints.Answer(s.EndAsync(id, body.Reason, ct))),
             "record_action", Classifications, SecurityAdminPermissions.ClassificationsManage);
         return app;
@@ -77,6 +77,9 @@ public static class SecurityAdminEndpoints
 
     private static SecurityAlertRuleRequest Request(SecurityAlertRuleBody b) =>
         new(b.Code, b.Name, b.Kind, b.Threshold, b.WindowMinutes, b.RecipientUserIds, b.RecipientRoleCodes, b.Active, b.RowVersion);
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string resource, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, resource, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithMetadata(new AccessEndpointMetadata(kind, resource, permission));

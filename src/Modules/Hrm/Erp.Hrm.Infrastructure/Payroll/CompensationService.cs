@@ -37,8 +37,11 @@ internal sealed class CompensationService(
     ISettings settings,
     IHeldChanges held,
     IFieldEncryptorProvider keys,
+    ISensitiveAccessLog accessLog,
     EmploymentApplier applier) : ICompensationService
 {
+    private static readonly string[] AmountFields = ["amount", "percent"];
+
     private DbContextScopeSource Source => new(db);
 
     public async Task<PeopleResult> AssignAsync(Guid employmentId, CompensationRequest request, CancellationToken cancellationToken)
@@ -51,7 +54,7 @@ internal sealed class CompensationService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -102,8 +105,7 @@ internal sealed class CompensationService(
 
         // Every new row writes amount and percent (empty is a value too), so both need edit access whatever the lines carry: a revision
         // with units only would otherwise wipe the amounts of someone who cannot edit them (review S1.34b M1).
-        string[] touched = ["amount", "percent"];
-        if (touched.Where(k => !map.CanEdit(k)).ToList() is { Count: > 0 } denied)
+        if (AmountFields.Where(k => !map.CanEdit(k)).ToList() is { Count: > 0 } denied)
         {
             return new PeopleResult(PeopleOutcome.Invalid, FieldShaping.NotEditable, FieldErrors: denied.ToDictionary(f => f, _ => new[] { FieldShaping.NotEditable }, StringComparer.Ordinal));
         }
@@ -175,7 +177,14 @@ internal sealed class CompensationService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationRead, Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        // The right to read salaries must cover this very employee: without this check the field plan answers for a row outside every payroll role from all the caller's roles together (review S1.86 H1).
+        var salary = new CompensationAssignment { CompanyId = employment.CompanyId, EmploymentId = employment.Id, CurrencyCode = string.Empty };
+        if (!await scope.AllowsAsync(salary, CompensationAssignmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -212,7 +221,7 @@ internal sealed class CompensationService(
                 ["reasonCode"] = events.GetValueOrDefault(a.EventId)?.ReasonCode,
                 ["revision"] = events.GetValueOrDefault(a.EventId)?.Changes is { } changes ? JsonSerializer.Deserialize<JsonElement>(changes.RootElement.GetRawText()) : null,
             };
-            if (assignmentAccess[i].Of("gross_amount") != FieldAccessLevel.Hidden)
+            if (assignmentAccess[i].Shows("gross_amount"))
             {
                 view["grossAmount"] = a.GrossAmount;
             }
@@ -227,12 +236,12 @@ internal sealed class CompensationService(
                     ["kind"] = x.l.Kind,
                     ["units"] = x.l.Line.Units,
                 };
-                if (lineAccess[x.j].Of("amount") != FieldAccessLevel.Hidden)
+                if (lineAccess[x.j].Shows("amount"))
                 {
                     line["amount"] = x.l.Line.Amount;
                 }
 
-                if (lineAccess[x.j].Of("percent") != FieldAccessLevel.Hidden)
+                if (lineAccess[x.j].Shows("percent"))
                 {
                     line["percent"] = x.l.Line.Percent;
                 }
@@ -242,8 +251,54 @@ internal sealed class CompensationService(
             views.Add(view);
         }
 
+        // Reading a person's salary is written to the access log, as every other read of salary-class data is (S1.86, R-2413).
+        List<string> shown = [];
+        if (assignmentAccess.Any(m => m.Shows("gross_amount")))
+        {
+            shown.Add("gross_amount");
+        }
+
+        shown.AddRange(AmountFields.Where(f => lineAccess.Any(m => m.Shows(f))));
+        if (shown.Count > 0)
+        {
+            await accessLog.RecordAsync("hrm.compensation_assignments", employmentId, shown, "view", assignments.Count, cancellationToken).ConfigureAwait(false);
+        }
+
         var waiting = await held.PendingAsync(PayHeldChanges.CompensationKind, employmentId, cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { employmentId, asOf = day, current = views.FirstOrDefault(v => (bool)v["current"]!), history = views, pending = waiting.Count });
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            employmentId,
+            asOf = day,
+            current = views.FirstOrDefault(v => (bool)v["current"]!),
+            history = views,
+            pending = waiting.Count,
+            lockedUntil = await LockedMonths.WithoutResultAsync(db, employmentId, cancellationToken).ConfigureAwait(false), // a salary from this day or before is not paid for the locked months (review S1.86 M7)
+            mayChange = await MayChangeAsync(employment, cancellationToken).ConfigureAwait(false),
+        });
+    }
+
+    /// <summary>
+    /// Whether <see cref="AssignAsync"/> would let this caller change this employee's salary at all, so a page offers the action only then (S1.86, R-2412): the two permissions,
+    /// never one's own pay, the company in scope, and edit access to the amounts. The change asks all of it again.
+    /// </summary>
+    private async Task<bool> MayChangeAsync(Employment employment, CancellationToken ct)
+    {
+        if ((employment.UserRef is { } own && own == actor.UserId)
+            || !await permissions.HasPermissionAsync(PayPermissions.CompensationCreate, ct).ConfigureAwait(false)
+            || !await permissions.HasPermissionAsync(PayPermissions.CompensationLinesCreate, ct).ConfigureAwait(false)
+            || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PayPermissions.CompensationCreate, Source, ct).ConfigureAwait(false)) // for this employee, as the change asks (S1.84c)
+        {
+            return false;
+        }
+
+        var probe = new CompensationAssignment { CompanyId = employment.CompanyId, EmploymentId = employment.Id, CurrencyCode = string.Empty };
+        if (!await scope.AllowsAsync(probe, CompensationAssignmentAccess.Scope, "create", Source, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        var map = await fields.ForAsync(CompensationLineAccess.Fields, "create", employment.CompanyId, ct).ConfigureAwait(false);
+        return map.CanEdit("amount") && map.CanEdit("percent");
     }
 
     internal static PeopleResult Refusal(PostgresException pg) => pg.ConstraintName switch

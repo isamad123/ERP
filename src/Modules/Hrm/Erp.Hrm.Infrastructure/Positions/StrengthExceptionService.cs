@@ -1,3 +1,4 @@
+using Erp.Hrm.Infrastructure.Employments;
 using System.Data.Common;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
@@ -76,7 +77,7 @@ internal sealed class StrengthExceptionService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == request.EmploymentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null || !await scope.AllowsAsync(employment, EmploymentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (employment is null || !await scope.AllowsActionAsync(employment, EmploymentAccess.Scope, PositionPermissions.ExceptionsCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -182,9 +183,9 @@ internal sealed class StrengthExceptionHandler(IServiceProvider services, IClock
         await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<StrengthException>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.strength_exception.not_found");
-        if (row.Status != "pending_approval")
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == "pending_approval", false, "errors.hrm.strength_exception.not_pending"))
         {
-            throw new WorkflowException("errors.hrm.strength_exception.not_pending");
+            return;
         }
 
         row.Status = outcome.Outcome switch

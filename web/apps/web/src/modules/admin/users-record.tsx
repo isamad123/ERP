@@ -23,6 +23,8 @@ import { PersonPicker, ReasonDialog, UserStatusChip, accessKey, listKey, recordK
 const UserEmployeeLink = lazy(() => import('../hr/employee-userlink').then((m) => ({ default: m.UserEmployeeLink })));
 // S1.61a (FR-KRN-SYN-01, FR-HRM-MOB-28): the person's phones of the mobile app, shown with the mobile licence to people who may read them.
 const UserPhones = lazy(() => import('./users-phones').then((m) => ({ default: m.UserPhones })));
+// S1.98 (FR-ADM-ROL-05): what this person may do, and why.
+const AccessCheck = lazy(() => import('./security-access').then((m) => ({ default: m.AccessCheck })));
 const metadata = usersMetadata as unknown as TableMetadata;
 const USERS_PATH = '/admin/users';
 
@@ -56,10 +58,11 @@ function Record({ user, writable, can, mobile }: { user: UserRecord; writable: b
     { id: 'roles', title: t('users.tab.roles'), content: tab === 'roles' ? <RolesTab user={user} access={access} canAssign={writable && can('iam.roles.assign')} /> : null },
     { id: 'groups', title: t('users.tab.groups'), content: tab === 'groups' ? <GroupsTab access={access} /> : null },
     { id: 'scopes', title: t('users.tab.scopes'), content: tab === 'scopes' ? <ScopesTab access={access} /> : null },
+    ...(can('iam.access.explain') ? [{ id: 'may', title: t('nav.accessCheck'), content: tab === 'may' ? <Suspense fallback={<Skeleton />}><AccessCheck user={{ id: user.id, name: user.displayName }} /></Suspense> : null }] : []),
     { id: 'delegations', title: t('users.tab.delegations'), content: tab === 'delegations' ? <DelegationsTab access={access} userId={user.id} /> : null },
     ...(can('iam.users.read_sessions') ? [{ id: 'sessions', title: t('users.tab.sessions'), content: tab === 'sessions' ? <SessionsTab user={user} access={access} canRevoke={writable && can('iam.users.revoke_sessions')} /> : null }] : []),
     ...(mobile && can('iam.devices.read') ? [{ id: 'phones', title: t('users.tab.phones'), content: tab === 'phones'
-      ? <Suspense fallback={<Skeleton />}><UserPhones userId={user.id} userName={user.displayName} canManage={writable && can('iam.devices.manage')} /></Suspense> : null }] : []),
+      ? <Suspense fallback={<Skeleton />}><UserPhones userId={user.id} userName={user.displayName} canManage={can('iam.devices.manage')} /></Suspense> : null }] : []),
     ...(can('hrm.employments.read') ? [{ id: 'employee', title: t('chg.user.employee'), content: tab === 'employee' ? <Suspense fallback={<Skeleton />}><UserEmployeeLink userId={user.id} /></Suspense> : null }] : []),
     { id: 'factors', title: t('users.tab.factors'), content: tab === 'factors' ? <FactorsTab access={access} /> : null },
     ...(can('aud.security_events.view') ? [{ id: 'signins', title: t('users.tab.signIns'), content: tab === 'signins' ? <SignIns user={user} /> : null }] : []),
@@ -69,7 +72,7 @@ function Record({ user, writable, can, mobile }: { user: UserRecord; writable: b
   return (
     <div className="erp-page">
       <PageHeader title={user.displayName} breadcrumbs={[{ label: t('users.title'), href: USERS_PATH }, { label: user.displayName }]}
-        description={<span className="erp-row"><UserStatusChip status={user.status} /><bdi className="erp-code">{user.username}</bdi></span>}
+        description={<span className="erp-row"><UserStatusChip status={user.status} ended={access.data?.accessEnded} /><bdi className="erp-code">{user.username}</bdi></span>}
         actions={writable && !user.isSystem ? <AccountActions user={user} can={can} /> : undefined} />
       <Tabs label={t('users.tabs')} selectedKey={tab} onSelectionChange={setTab} tabs={tabs} />
     </div>

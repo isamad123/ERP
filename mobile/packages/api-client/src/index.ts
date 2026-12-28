@@ -39,7 +39,8 @@ export type { AnswerValue as JobAnswerValue, Question as JobQuestion } from './j
 export * from './benefits.ts';
 export type { Declaration as TaxDeclaration, DeclarationLine as TaxDeclarationLine } from './benefits.ts';
 export * from './workspace.ts';
-export { reasonOf } from './read.ts';
+export { reasonOf, readQuestions, askQuestion, fetchAskedRequests, answerQuestion, fetchQuestions } from './read.ts';
+export type { AskedRequest, QuestionEntry } from './read.ts';
 export * from './requests.ts';
 export * from './news.ts';
 export type { Question as SurveyQuestion } from './news.ts';
@@ -47,3 +48,4 @@ export * from './directory.ts';
 export * from './exit.ts';
 export * from './cases.ts';
 export * from './assets.ts';
+export * from './trails.ts';

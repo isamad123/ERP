@@ -30,6 +30,7 @@ public sealed class AuditQueryService(
     IDataScopeFilter scopes,
     IFieldAccess fields,
     IPermissionChecker permissions,
+    ICallerAccess caller,
     IFieldEncryptorProvider encryptors,
     ITenantConnectionProvider tenant,
     IAuditContext audit,
@@ -114,6 +115,18 @@ public sealed class AuditQueryService(
             .Where(e => e.EntityType == entityType && e.EntityId == entityId)
             .OrderByDescending(e => e.OccurredAt).Take(AuditLimits.ExportRows)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var company in rows.Select(r => r.CompanyId).OfType<Guid>().Distinct().ToList())
+        {
+            if (!await caller.CoversCompanyAsync(AuditPermissions.ViewHistory, company, cancellationToken).ConfigureAwait(false))
+            {
+                rows = [.. rows.Where(r => r.CompanyId != company)]; // the right to read histories, for the company of the change
+                if (rows.Count == 0)
+                {
+                    return null;
+                }
+            }
+        }
+
         var (items, shown) = await PresentAsync(rows, recordAccess, cancellationToken).ConfigureAwait(false);
         await LogShownAsync(entityType, entityId, shown, "view", items.Count, cancellationToken).ConfigureAwait(false);
         return items;
@@ -147,7 +160,10 @@ public sealed class AuditQueryService(
         }
 
         var rows = await q.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id).Take(limit + 1).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var page = rows.Take(limit).Select(e => new AccessLogItem(e.Id, e.OccurredAt, e.ActorUserId, e.EntityType, e.EntityId, e.Fields, e.Action, e.RowCount, e.CorrelationId)).ToList();
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        var lookers = await LookersAsync(connection, rows.Select(r => r.ActorUserId), cancellationToken).ConfigureAwait(false);
+        var page = rows.Take(limit).Select(e => new AccessLogItem(e.Id, e.OccurredAt, e.ActorUserId, e.EntityType, e.EntityId, e.Fields, e.Action, e.RowCount, e.CorrelationId,
+            lookers.GetValueOrDefault(e.ActorUserId).Name, lookers.GetValueOrDefault(e.ActorUserId).Kind ?? LookActors.Unknown)).ToList();
         return new AuditPage<AccessLogItem>(page, rows.Count > limit ? Cursor(page[^1].OccurredAt, page[^1].Id) : null);
     }
 
@@ -229,7 +245,11 @@ public sealed class AuditQueryService(
     private async Task<List<ChangeLog>> ChangeRowsAsync(ChangeQuery query, int take, CancellationToken cancellationToken)
     {
         var hidden = await HiddenTypesAsync(cancellationToken).ConfigureAwait(false);
-        var q = await scopes.ApplyAsync(db.Set<ChangeLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType)), ChangesScope, "view",
+        // An entry about a request or a task is listed when the plain lists of the engine would answer the row (ConfidentialRequests).
+        var listed = db.Set<ChangeLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType)
+            && (e.EntityType != "wf.workflow_instances" || db.Set<Domain.Generated.Wf.WorkflowInstance>().Any(i => i.Id == e.EntityId))
+            && (e.EntityType != "wf.workflow_tasks" || db.Set<Domain.Generated.Wf.WorkflowTask>().Any(t => t.Id == e.EntityId)));
+        var q = await scopes.ApplyAsync(listed, ChangesScope, "view",
             new BuildingBlocks.Infrastructure.Persistence.DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
         if (query.UserId is { } user)
         {
@@ -295,13 +315,14 @@ public sealed class AuditQueryService(
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var reader = new AuditValueReader(connection, key);
         var maps = new Dictionary<(string, Guid?), FieldAccessMap?>();
-        var actorNames = await ActorNamesAsync(connection, rows, cancellationToken).ConfigureAwait(false);
+        var actorNames = await ActorNamesAsync(connection, rows.Select(r => r.ActorUserId), cancellationToken).ConfigureAwait(false);
         var withheld = new Dictionary<string, IReadOnlySet<Guid>>(StringComparer.Ordinal);
         foreach (var type in rows.Select(r => r.EntityType).Distinct(StringComparer.Ordinal))
         {
             withheld[type] = await RefusedRecordsAsync(type, [.. rows.Where(r => r.EntityType == type).Select(r => r.EntityId).Distinct()], cancellationToken).ConfigureAwait(false);
         }
 
+        var tables = services.GetService<AuditCatalog>();
         foreach (var row in rows)
         {
             var resource = resources.Find(row.EntityType);
@@ -328,7 +349,8 @@ public sealed class AuditQueryService(
                 var known = resource?.Fields.Find(field);
                 // A classed value whose field security cannot be decided here (a table without its own API, or a field the
                 // catalogue does not know) stays hidden (review S1.07 finding 4); unclassed values of such entries are shown.
-                if (withheld[row.EntityType].Contains(row.EntityId))
+                // What only a view of its own may show (api_withheld, R-2625) is not shown here either; the log itself keeps it.
+                if (withheld[row.EntityType].Contains(row.EntityId) || tables?.Find(row.EntityType)?.Withheld?.Contains(field) == true)
                 {
                     changes.Add(new JsonObject { ["field"] = field, ["hidden"] = true });
                     continue;
@@ -399,10 +421,10 @@ public sealed class AuditQueryService(
         return refused;
     }
 
-    /// <summary>Display names of the people who made the changes (S1.12c: "who" in the record-history panel).</summary>
-    private static async Task<Dictionary<Guid, string>> ActorNamesAsync(NpgsqlConnection connection, List<ChangeLog> rows, CancellationToken cancellationToken)
+    /// <summary>Display names of the people who made the changes (S1.12c: "who" in the record-history panel) or looked (S1.98).</summary>
+    private static async Task<Dictionary<Guid, string>> ActorNamesAsync(NpgsqlConnection connection, IEnumerable<Guid?> actors, CancellationToken cancellationToken)
     {
-        var ids = rows.Where(r => r.ActorUserId is not null).Select(r => r.ActorUserId!.Value).Distinct().ToArray();
+        var ids = actors.OfType<Guid>().Distinct().ToArray();
         var names = new Dictionary<Guid, string>();
         if (ids.Length == 0)
         {
@@ -418,6 +440,30 @@ public sealed class AuditQueryService(
         }
 
         return names;
+    }
+
+    /// <summary>Who stands behind a look: a user, the system, the vendor's support person (the number of the grant is the actor) or a connected system (review S1.98 M1, R-3020).</summary>
+    private static async Task<Dictionary<Guid, (string? Name, string? Kind)>> LookersAsync(NpgsqlConnection connection, IEnumerable<Guid> actors, CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<Guid, (string? Name, string? Kind)>();
+        await using var command = new NpgsqlCommand("""
+            select id, case when is_system then null else display_name end, case when is_system then $2 else $3 end from iam.users where id = any($1)
+            union all select grant_ref, platform_user_name, $4 from iam.support_grant_mirrors where grant_ref = any($1)
+            union all select id, name, $5 from iam.api_clients where id = any($1)
+            """, connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = actors.Distinct().ToArray() });
+        foreach (var kind in new[] { LookActors.SystemItself, LookActors.User, LookActors.Support, LookActors.ApiClient })
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = kind });
+        }
+
+        await using var result = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await result.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            found[result.GetGuid(0)] = (result.IsDBNull(1) ? null : result.GetString(1), result.GetString(2));
+        }
+
+        return found;
     }
 
     private async Task LogShownAsync(string entityType, Guid? entityId, List<string> shown, string action, int rows, CancellationToken cancellationToken, bool always = false)

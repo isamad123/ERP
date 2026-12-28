@@ -53,7 +53,7 @@ function shell(writable = true, permissions: string[] = ['wf.workflow_tasks.read
   };
 }
 
-interface Server { inbox?: InboxItem[]; task?: TaskDetail; changes?: PendingChanges; posted: { url: string; body: unknown }[]; bulkEnabled?: boolean; refuse?: string[] }
+interface Server { inbox?: InboxItem[]; task?: TaskDetail; changes?: PendingChanges; posted: { url: string; body: unknown }[]; bulkEnabled?: boolean; refuse?: string[]; seesChanges?: boolean }
 
 function serve(server: Server) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -70,7 +70,7 @@ function serve(server: Server) {
       }
       return json({ instanceId: 'i-t1', status: 'running', openTaskIds: ['t9'] });
     }
-    if (path === '/api/wf/inbox/counts') return json({ total: server.inbox?.length ?? 0, overdue: 0, documentTypes: [{ documentType: 'test.expense', module: 'test', name: { en: 'Expense claim' }, count: server.inbox?.length ?? 0, overdue: 0 }], changeApprovals: server.changes?.toDecide.length ?? 0 });
+    if (path === '/api/wf/inbox/counts') return json({ seesChanges: server.seesChanges ?? false, total: server.inbox?.length ?? 0, overdue: 0, documentTypes: [{ documentType: 'test.expense', module: 'test', name: { en: 'Expense claim' }, count: server.inbox?.length ?? 0, overdue: 0 }], changeApprovals: server.changes?.toDecide.length ?? 0 });
     if (path === '/api/wf/inbox/summary') return json({ total: server.inbox?.length ?? 0, overdue: 0, escalated: 0, delegated: 0, bulkEnabled: server.bulkEnabled ?? true, documentTypes: [], ages: [{ bucket: '0_1', count: server.inbox?.length ?? 0 }, { bucket: '2_3', count: 0 }, { bucket: '4_7', count: 0 }, { bucket: '8_plus', count: 0 }] });
     if (path === '/api/wf/inbox') return json(server.inbox ?? []);
     if (path?.startsWith('/api/wf/tasks/')) return server.task ? json(server.task) : json({ status: 404, title: 'errors.workflow.task_not_found' }, 404);
@@ -122,6 +122,17 @@ describe('FR-KRN-WFL-08 FR-XM-32 approval inbox', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reject' }));
     await waitFor(() => expect(server.posted).toEqual([{ url: '/api/wf/tasks/t1/reject', body: { comment: 'Missing receipt' } }]));
     expect(await screen.findByText('Rejected. Expense claim of 1250 is closed.')).toBeTruthy();
+  });
+
+  it('R-2693 says in words what the request keeps back, and its link opens the page that has it', async () => {
+    const task = detail(['approve']);
+    task.request.link = '/payroll/runs/d-t1';
+    task.context.leftOut = [{ en: 'Total net pay', ur: 'کل خالص تنخواہ' }, { en: 'Change of total net pay (percent)' }];
+    serve({ inbox: [item('t1', 'Payroll run approval', false)], task, posted: [] });
+    show('/approvals/tasks/t1');
+    const panel = await screen.findByRole('complementary', { name: 'Request details' });
+    expect(await within(panel).findByText(/^Not shown here: Total net pay, Change of total net pay \(percent\)\. .*Open the document before you decide\.$/)).toBeTruthy();
+    expect(within(panel).getByRole('link', { name: 'Open the document' }).getAttribute('href')).toBe('/payroll/runs/d-t1');
   });
 
   it('shows no decision button when the server allows none, nor in read-only', async () => {
@@ -218,6 +229,19 @@ describe('FR-KRN-IAM-14 approvals of changes', () => {
     expect(within(card as HTMLElement).getByText('Bank transfer')).toBeTruthy();
     expect(within(card as HTMLElement).getByText('Same account as')).toBeTruthy();
     expect(within(card as HTMLElement).queryByText('hrm.bank_account.mode.bank_transfer')).toBeNull();
+  });
+
+  it('S1.86 FR-KRN-IAM-14 FR-HRM-PAY-06 somebody who approves one kind of change only, a salary for example, finds the list; nobody else sees the tab', async () => {
+    const approver = ['wf.workflow_tasks.read', 'hrm.pay.change.approve'];
+    serve({ changes: { toDecide: [change('c1', true, null)], mine: [] }, posted: [], seesChanges: true });
+    show('/approvals', shell(true, approver));
+    await userEvent.click(await screen.findByRole('tab', { name: /Approvals of changes/ }));
+    expect(await screen.findAllByRole('listitem')).toHaveLength(1);
+    cleanup();
+    serve({ posted: [] });
+    show('/approvals', shell(true, approver));
+    expect(await screen.findByText('Nothing is waiting for you')).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
   });
 
   it('shows the second person what a held activation changes, as the first one saw it (FR-ADM-NAV-07, review S1.74d2 L9)', async () => {

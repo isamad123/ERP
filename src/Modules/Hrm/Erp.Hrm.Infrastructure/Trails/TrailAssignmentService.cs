@@ -58,8 +58,7 @@ internal sealed class TrailAssignmentWriter(HrmDbContext db, IOrgStructure org)
     {
         ArgumentNullException.ThrowIfNull(plan);
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        if (plan.TargetKind == TrailTargets.Employees
-            && await db.Set<Employment>().CountAsync(e => plan.EmploymentIds.Contains(e.Id) && e.CompanyId == plan.CompanyId && TrailRows.Current.Contains(e.Status), ct).ConfigureAwait(false) != plan.EmploymentIds.Count)
+        if (plan.TargetKind == TrailTargets.Employees && (await CurrentAsync(plan.CompanyId, plan.EmploymentIds, ct).ConfigureAwait(false)).Count != plan.EmploymentIds.Count)
         {
             errors["employmentIds"] = [TrailErrors.EmployeeUnknown];
         }
@@ -75,6 +74,13 @@ internal sealed class TrailAssignmentWriter(HrmDbContext db, IOrgStructure org)
         }
 
         return errors;
+    }
+
+    /// <summary>The ones of the given people who work for the company now.</summary>
+    public async Task<List<Guid>> CurrentAsync(Guid companyId, IReadOnlyCollection<Guid> people, CancellationToken ct)
+    {
+        var ids = people.ToList();
+        return await db.Set<Employment>().Where(e => ids.Contains(e.Id) && e.CompanyId == companyId && TrailRows.Current.Contains(e.Status)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>The whole series a version belongs to, locked; the refusal when the version is not the newest one, was changed meanwhile or is over.</summary>
@@ -459,10 +465,21 @@ internal sealed class TrailAssignmentService(
         var plan = new TrailAssignmentPlan(basedOn?.SeriesId ?? Guid.CreateVersion7(now), company, basedOn?.Id, basedOn?.RowVersion, write.TargetKind!, employees, rule, write.OrgUnitId,
             write.TargetKind == TrailTargets.Unit && write.IncludeSubUnits == true, write.ValidFrom!.Value, write.ValidTo!.Value, reason);
         errors = await _writer.TargetAsync(plan, ct).ConfigureAwait(false);
-        if (errors.Count == 0 && employees.Count > 0
-            && await (await _people.ReadableAsync(employees, permissions, ct).ConfigureAwait(false)).CountAsync(ct).ConfigureAwait(false) != employees.Count)
+        if (employees.Count > 0)
         {
-            errors["employmentIds"] = [TrailErrors.EmployeeUnknown]; // somebody the maker may not read is answered like somebody who does not exist
+            var readable = await (await _people.ReadableAsync(employees, permissions, ct).ConfigureAwait(false)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
+            if (readable.Count != employees.Count)
+            {
+                errors["employmentIds"] = [TrailErrors.EmployeeUnknown]; // somebody the maker may not read is answered like somebody who does not exist
+            }
+
+            if (errors.ContainsKey("employmentIds"))
+            {
+                // Whose number is in the way, as far as the maker may read them (R-2335), as for the protected list (R-2333).
+                var inTheWay = readable.Except(await _writer.CurrentAsync(company, employees, ct).ConfigureAwait(false)).ToList();
+                var numbers = await TrailPeople.NumbersAsync(db, scope, inTheWay, permissions, ct).ConfigureAwait(false);
+                return (null, PeopleResult.Fields(errors) with { Extensions = new Dictionary<string, object?> { ["employees"] = numbers.Select(n => n.EmployeeNo) } });
+            }
         }
 
         return errors.Count > 0 ? (null, PeopleResult.Fields(errors)) : (plan, null);

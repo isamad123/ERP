@@ -20,7 +20,8 @@ internal sealed record UserAccount(
     DateTimeOffset? PasswordChangedAt,
     bool MustChange,
     int FailedAttempts,
-    DateTimeOffset? LockedUntil);
+    DateTimeOffset? LockedUntil,
+    DateOnly? AccessValidTo);
 
 /// <remarks>Slice S1.61a: <see cref="DeviceId"/> names the phone of a device-bound session (null for a browser).</remarks>
 internal sealed record SessionRow(Guid Id, Guid UserId, DateTimeOffset IssuedAt, DateTimeOffset LastSeenAt, DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt, string? RefreshTokenHash, string? PreviousRefreshHash, Guid? DeviceId = null);
@@ -78,7 +79,7 @@ internal static class IdentityDb
 
     private const string AccountColumns = """
         u.id, u.username, u.email, u.status, c.user_id is not null, c.password_hash, c.hash_algorithm, c.password_changed_at,
-        coalesce(c.must_change, false), coalesce(c.failed_attempts, 0), c.locked_until
+        coalesce(c.must_change, false), coalesce(c.failed_attempts, 0), c.locked_until, u.access_valid_to
         """;
 
     /// <summary>
@@ -119,7 +120,7 @@ internal static class IdentityDb
             reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4),
             reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
             reader.IsDBNull(7) ? null : reader.GetFieldValue<DateTimeOffset>(7), reader.GetBoolean(8), reader.GetInt32(9),
-            reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10));
+            reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10), reader.IsDBNull(11) ? null : reader.GetFieldValue<DateOnly>(11));
     }
 
     public static Task SetStatusAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string status, Guid actor, DateTimeOffset now, CancellationToken ct) =>
@@ -264,9 +265,26 @@ internal static class IdentityDb
         ExecuteAsync(c, tx, "update iam.sessions set revoked_at = $3, revoked_reason = $4 where id = $1 and ($2::uuid is null or user_id = $2) and revoked_at is null",
             ct, sessionId, userId, now, reason);
 
-    /// <summary>Revokes every open session of the user; returns how many.</summary>
-    public static Task<int> RevokeAllSessionsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string reason, DateTimeOffset now, CancellationToken ct) =>
-        ExecuteAsync(c, tx, "update iam.sessions set revoked_at = $2, revoked_reason = $3 where user_id = $1 and revoked_at is null and expires_at > $2", ct, userId, now, reason);
+    /// <summary>How a session ends when nobody meant to shut the person or the browser out: these ends leave a browser known (<see cref="KnownDevices"/>).</summary>
+    internal const string OrdinaryEnds = "'sign_out', 'concurrent_limit', 'idle_timeout', 'absolute_timeout'";
+
+    /// <summary>
+    /// Revokes every open session of the user; returns how many. When none was open, the last one that ended in the ordinary way gets the reason (its time stays): so there is always a session
+    /// that says "everything up to here was ended", and a browser's mark from before it is worth nothing (R-2321). The security event tells what happened and when.
+    /// </summary>
+    public static async Task<int> RevokeAllSessionsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string reason, DateTimeOffset now, CancellationToken ct)
+    {
+        var ended = await ExecuteAsync(c, tx, "update iam.sessions set revoked_at = $2, revoked_reason = $3 where user_id = $1 and revoked_at is null and expires_at > $2", ct, userId, now, reason).ConfigureAwait(false);
+        if (ended == 0)
+        {
+            await ExecuteAsync(c, tx, $"""
+                update iam.sessions set revoked_at = coalesce(revoked_at, $2), revoked_reason = $3
+                where id = (select id from iam.sessions where user_id = $1 and (revoked_reason is null or revoked_reason in ({OrdinaryEnds})) order by issued_at desc, id desc limit 1)
+                """, ct, userId, now, reason).ConfigureAwait(false);
+        }
+
+        return ended;
+    }
 
     /// <summary>Revokes every open session of the user except <paramref name="keep"/> (after a self-service password change).</summary>
     public static Task<int> RevokeOtherSessionsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, Guid keep, string reason, DateTimeOffset now, CancellationToken ct) =>

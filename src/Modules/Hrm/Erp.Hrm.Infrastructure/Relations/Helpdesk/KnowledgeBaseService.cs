@@ -24,6 +24,7 @@ internal sealed class KnowledgeBaseService(
     IClock clock,
     ICurrentActor actor,
     IPermissionChecker permissions,
+    ICallerAccess caller,
     EmploymentApplier applier,
     IOrgStructure org) : IKnowledgeBaseService
 {
@@ -44,6 +45,9 @@ internal sealed class KnowledgeBaseService(
     private static PeopleResult Done(object body) => new(PeopleOutcome.Done, Body: body);
 
     private async Task<bool> ManagerAsync(CancellationToken ct) => await permissions.HasPermissionAsync(HelpdeskPermissions.KbManage, ct).ConfigureAwait(false);
+
+    /// <summary>Whether the caller writes the articles of this company: a right given for another company does not count here (S1.84c, R-2600).</summary>
+    private async Task<bool> ManagerOfAsync(Guid company, CancellationToken ct) => await caller.CoversCompanyAsync(HelpdeskPermissions.KbManage, company, ct).ConfigureAwait(false);
 
     private async Task<bool> ReaderAsync(CancellationToken ct) => await permissions.HasPermissionAsync(HelpdeskPermissions.KbRead, ct).ConfigureAwait(false);
 
@@ -76,9 +80,14 @@ internal sealed class KnowledgeBaseService(
 
         var person = await OwnAsync(cancellationToken).ConfigureAwait(false);
         var company = manager ? companyId ?? person?.CompanyId : person?.CompanyId;
-        if (company is null)
+        if (company is not { } of)
         {
             return PeopleResult.NotFound;
+        }
+
+        if (manager && !await ManagerOfAsync(of, cancellationToken).ConfigureAwait(false))
+        {
+            return Done(Array.Empty<object>());
         }
 
         var articles = await db.Set<KbArticle>().AsNoTracking().Where(a => a.CompanyId == company && (manager || a.Status == "published")).OrderBy(a => a.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -106,7 +115,7 @@ internal sealed class KnowledgeBaseService(
         return Done(result);
     }
 
-    public async Task<PeopleResult> GetAsync(string code, string? language, CancellationToken cancellationToken)
+    public async Task<PeopleResult> GetAsync(string code, string? language, Guid? companyId, CancellationToken cancellationToken)
     {
         var manager = await ManagerAsync(cancellationToken).ConfigureAwait(false);
         if (!manager && !await ReaderAsync(cancellationToken).ConfigureAwait(false))
@@ -115,8 +124,22 @@ internal sealed class KnowledgeBaseService(
         }
 
         var person = await OwnAsync(cancellationToken).ConfigureAwait(false);
-        var company = person?.CompanyId;
-        var article = await db.Set<KbArticle>().AsNoTracking().FirstOrDefaultAsync(a => a.Code == code && (company == null ? manager : a.CompanyId == company) && (manager || a.Status == "published"), cancellationToken).ConfigureAwait(false);
+        var own = person?.CompanyId;
+        var company = companyId ?? own; // a named company is looked into whatever one's own is; only its writers find anything there (R-2928)
+        var named = await db.Set<KbArticle>().AsNoTracking().Where(a => a.Code == code && (company == null || a.CompanyId == company)).OrderBy(a => a.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        KbArticle? article = null;
+        var writes = false;
+        foreach (var a in named)
+        {
+            writes = manager && await ManagerOfAsync(a.CompanyId, cancellationToken).ConfigureAwait(false);
+            if (writes || (a.CompanyId == own && a.Status == "published"))
+            {
+                article = a;
+                break;
+            }
+        }
+
+        manager = writes;
         if (article is null)
         {
             return PeopleResult.NotFound;
@@ -182,7 +205,7 @@ internal sealed class KnowledgeBaseService(
             return PeopleResult.Invalid(CodeInvalid);
         }
 
-        if (!await CaseTypeService.CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
+        if (!await ManagerOfAsync(company, cancellationToken).ConfigureAwait(false) || !await CaseTypeService.CompanyExistsAsync(db, company, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -219,7 +242,7 @@ internal sealed class KnowledgeBaseService(
         }
 
         var article = await db.Set<KbArticle>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-        if (article is null)
+        if (article is null || !await ManagerOfAsync(article.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -255,7 +278,7 @@ internal sealed class KnowledgeBaseService(
         }
 
         var article = await db.Set<KbArticle>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-        if (article is null)
+        if (article is null || !await ManagerOfAsync(article.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -283,7 +306,7 @@ internal sealed class KnowledgeBaseService(
         }
 
         var article = await db.Set<KbArticle>().FirstOrDefaultAsync(a => a.Id == id, cancellationToken).ConfigureAwait(false);
-        if (article is null)
+        if (article is null || !await ManagerOfAsync(article.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }

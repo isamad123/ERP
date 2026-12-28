@@ -174,7 +174,11 @@ public sealed record InboxTypeCount(string DocumentType, string Module, IReadOnl
 /// Counts for menus and badges (ruling Q12). <see cref="ChangeApprovals"/> is the number of pending maker-checker
 /// requests of other people the caller may be asked to decide (S1.06; decided on their own endpoints).
 /// </summary>
-public sealed record InboxCounts(int Total, int Overdue, IReadOnlyList<InboxTypeCount> DocumentTypes, int ChangeApprovals);
+public sealed record InboxCounts(int Total, int Overdue, IReadOnlyList<InboxTypeCount> DocumentTypes, int ChangeApprovals)
+{
+    /// <summary>Whether the caller sees the list of changes waiting for a second person: the answer of that list's own check (S1.86, R-2419).</summary>
+    public bool SeesChanges { get; init; }
+}
 
 /// <summary>
 /// Approve several tasks at once (ruling Q12): each is checked and decided on its own. <see cref="ConfirmedCount"/> is the number the user was shown and confirmed
@@ -229,8 +233,9 @@ public sealed record MyRequestView(
     IReadOnlyList<MyRequestTask> CurrentTasks,
     IReadOnlyList<WaitingQuestion> Questions);
 
-/// <summary><see cref="Status"/>: running, returned, approved, rejected, cancelled (default: running and returned). <see cref="Limit"/> 1 to 200.</summary>
-public sealed record MyRequestsQuery(string? Status = null, int? Limit = null);
+/// <summary><see cref="Status"/>: running, returned, approved, rejected, cancelled (default: running and returned). <see cref="Limit"/> 1 to 200. <see cref="OpenQuestion"/>: only requests with a question
+/// waiting for the requester, however old they are (S1.95, R-3008).</summary>
+public sealed record MyRequestsQuery(string? Status = null, int? Limit = null, bool OpenQuestion = false);
 
 public sealed record WorkflowTaskView(
     Guid Id,
@@ -258,7 +263,7 @@ public sealed record WorkflowInstanceView(
     Guid DocumentId,
     Guid CompanyId,
     string Status,
-    Guid RequesterUserId,
+    Guid? RequesterUserId,
     IReadOnlyList<Guid> SubjectUserIds,
     DateTimeOffset StartedAt,
     DateTimeOffset? CompletedAt,
@@ -285,7 +290,9 @@ public sealed record WorkflowFieldValue(string Name, string Type, IReadOnlyDicti
 /// What the inbox screen shows beside a task (slice S1.12d Build items 20 and 21; FR-XM-32): the document type, the
 /// requester and the person acted for by name, the declared fields, and the actions the engine would accept from the caller
 /// on this task now (<c>approve</c>, <c>reject</c>, <c>return</c>, <c>ask</c>, <c>reassign</c>, <c>claim</c>, <c>release</c>);
-/// the server still checks every decision. <see cref="ReasonRequired"/> lists the actions that need a reason.
+/// the server still checks every decision. <see cref="ReasonRequired"/> lists the actions that need a reason;
+/// <see cref="LeftOut"/> the labels of the fields the request keeps from everybody because they would tell one person's pay (R-2690, R-2693): the document's own page has them.
+/// <see cref="PhoneCheck"/> is set on a phone that has not passed the check of pay: the amounts it does not get although its owner may see them (S1.74d, R-2684).
 /// </summary>
 public sealed record WorkflowTaskContext(
     string Module,
@@ -296,7 +303,12 @@ public sealed record WorkflowTaskContext(
     bool BulkApproval,
     IReadOnlyList<WorkflowFieldValue> Fields,
     IReadOnlyList<string> Actions,
-    IReadOnlyList<string> ReasonRequired);
+    IReadOnlyList<string> ReasonRequired,
+    IReadOnlyList<IReadOnlyDictionary<string, string>> LeftOut,
+    WorkflowPhoneCheck? PhoneCheck = null);
+
+/// <summary>What a phone must pass before it gets the amounts named in <see cref="Fields"/> (their labels in each language): the function asked and the refusal it would get, as the pages of pay answer them.</summary>
+public sealed record WorkflowPhoneCheck(string Function, string Error, IReadOnlyList<IReadOnlyDictionary<string, string>> Fields);
 
 public sealed record WorkflowTaskDetail(WorkflowTaskView Task, WorkflowInstanceView Request, IReadOnlyList<WorkflowHistoryView> History, WorkflowTaskContext? Context = null);
 
@@ -370,21 +382,32 @@ public sealed record MonitorQuery(
     Guid? After = null,
     int? Limit = null);
 
-/// <summary>A request as the monitor lists it.</summary>
+/// <summary>Who a request waits for (S1.99): a person's name, or the role whose queue holds it.</summary>
+public sealed record WaitingFor(string? Person, IReadOnlyDictionary<string, string>? Role);
+
+/// <summary>
+/// A request as the monitor lists it. S1.99 (additive): the name of its type and of who sent it, whether it is confidential (then it names nobody), whether this person may cancel it now, and, for an administrator
+/// of its company, who it waits for.
+/// </summary>
 public sealed record MonitorItem(
     Guid Id,
     string DocumentType,
     Guid DocumentId,
     Guid CompanyId,
     string Status,
-    Guid RequesterUserId,
+    Guid? RequesterUserId,
     DateTimeOffset StartedAt,
     DateTimeOffset? CompletedAt,
     IReadOnlyDictionary<string, string> Title,
     string Link,
     int OpenTasks,
     bool Overdue,
-    bool CannotAssign);
+    bool CannotAssign,
+    IReadOnlyDictionary<string, string>? TypeName = null,
+    string? RequesterName = null,
+    bool Confidential = false,
+    bool CanCancel = false,
+    IReadOnlyList<WaitingFor>? WaitingFor = null);
 
 /// <summary>A request with all its tasks and its decision history.</summary>
 public sealed record RequestDetail(WorkflowInstanceView Request, IReadOnlyList<WorkflowTaskView> Tasks, IReadOnlyList<WorkflowHistoryView> History);

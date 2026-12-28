@@ -169,7 +169,7 @@ internal sealed class PositionService(
         return await InTransactionAsync(async () =>
         {
             var old = await LockedAsync(positionId, cancellationToken).ConfigureAwait(false);
-            if (old is null || !await scope.AllowsAsync(old, PositionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (old is null || !await scope.AllowsActionAsync(old, PositionAccess.Scope, PositionPermissions.PositionsUpdate, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }
@@ -308,7 +308,7 @@ internal sealed class PositionService(
         return await InTransactionAsync(async () =>
         {
             var row = await LockedAsync(positionId, cancellationToken).ConfigureAwait(false);
-            if (row is null || !await scope.AllowsAsync(row, PositionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+            if (row is null || !await scope.AllowsActionAsync(row, PositionAccess.Scope, PositionPermissions.PositionsClose, Source, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.NotFound;
             }

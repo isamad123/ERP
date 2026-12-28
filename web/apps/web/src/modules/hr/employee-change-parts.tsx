@@ -3,15 +3,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { grades as gradeApi } from '@erp/generated/api/hrm';
 import { Banner, SelectField, TextField, type Option } from '@erp/ui';
-import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
+import { useLocaleSettings, useText } from '@erp/i18n';
 import type { ApiProblem } from '../../api/client';
 import type { ChangeAssignment, ImpactReport } from '../../api/employees';
-import { EmployeePicker, nameOf, useCompanyOptions } from './employee-pickers';
+import { EmployeePicker, nameOf, PayGroupField, useCompanyOptions } from './employee-pickers';
+import { useDay } from './employees-common';
 import { PositionPicker } from './position-picker';
 import './employee-changes-messages';
 
-export interface AssignmentDraft { orgUnitId: string; branchId: string; title: string; manager: Option | null; gradeId: string; positionId: string | null; fte: string }
-export const emptyAssignment = (): AssignmentDraft => ({ orgUnitId: '', branchId: '', title: '', manager: null, gradeId: '', positionId: null, fte: '' });
+export interface AssignmentDraft { orgUnitId: string; branchId: string; title: string; manager: Option | null; gradeId: string; positionId: string | null; payGroupId: string; fte: string }
+export const emptyAssignment = (): AssignmentDraft => ({ orgUnitId: '', branchId: '', title: '', manager: null, gradeId: '', positionId: null, payGroupId: '', fte: '' });
 
 /** The request's job details: only what was filled in (a change leaves the rest as it is). */
 export function toAssignment(d: AssignmentDraft, extra: Partial<ChangeAssignment> = {}): ChangeAssignment {
@@ -22,6 +23,7 @@ export function toAssignment(d: AssignmentDraft, extra: Partial<ChangeAssignment
   if (d.manager) out.managerEmploymentId = d.manager.id;
   if (d.gradeId) out.gradeId = d.gradeId;
   if (d.positionId) out.positionId = d.positionId;
+  if (d.payGroupId) out.payGroupId = d.payGroupId;
   if (d.fte.trim() !== '' && !Number.isNaN(Number(d.fte))) out.fte = Number(d.fte);
   return out;
 }
@@ -38,13 +40,16 @@ export function fieldError(problem: ApiProblem | null, name: string, server: (ke
 
 export function ProblemBanner({ problem }: { problem: ApiProblem | null }) {
   const { t, server } = useText();
+  const day = useDay();
   if (!problem) return null;
-  if (Object.keys(problem.fieldErrors).length > 0) return <Banner tone="danger" title={t('chg.error.fields')}>{null}</Banner>;
+  const from = problem.extensions['possibleFrom']; // the first day another pay group can pay (R-2632)
+  if (Object.keys(problem.fieldErrors).length > 0) return <Banner tone="danger" title={t('chg.error.fields')}>{typeof from === 'string' ? t('chg.possibleFrom', { day: day(from) }) : null}</Banner>;
   return <Banner tone="danger" title={problem.status === 0 ? t('emp.error.network') : server(problem.key) ?? t('emp.error.generic')}>{null}</Banner>;
 }
 
-export function AssignmentFields({ companyId, draft, onChange, problem, asOf, only }: {
-  companyId: string; draft: AssignmentDraft; onChange: (next: AssignmentDraft) => void; problem: ApiProblem | null; asOf: string; only?: readonly (keyof AssignmentDraft)[];
+/** `present`: the assignment a change starts from; without it the fields are those of a new employment (a transfer or a rehire). */
+export function AssignmentFields({ companyId, draft, onChange, problem, asOf, only, present, recorded }: {
+  companyId: string; draft: AssignmentDraft; onChange: (next: AssignmentDraft) => void; problem: ApiProblem | null; asOf: string; only?: readonly (keyof AssignmentDraft)[]; present?: { payGroupId?: string | null }; recorded?: string | undefined;
 }) {
   const { t, server } = useText();
   const { locale } = useLocaleSettings();
@@ -64,6 +69,7 @@ export function AssignmentFields({ companyId, draft, onChange, problem, asOf, on
       {show('manager') && <EmployeePicker label={t('emp.col.manager')} mode="employment" value={draft.manager} onChange={(o) => set({ manager: o })} error={err('managerEmploymentId')} />}
       {show('gradeId') && <SelectField label={t('chg.field.grade')} options={gradeOptions} value={draft.gradeId} onChange={(v) => set({ gradeId: v })} error={err('gradeId')} isDisabled={grades.isPending} />}
       {show('positionId') && <PositionPicker companyId={companyId} asOf={asOf || '2000-01-01'} value={draft.positionId} onChange={(v) => set({ positionId: v })} />}
+      {show('payGroupId') && <PayGroupField companyId={companyId} value={draft.payGroupId} onChange={(v) => set({ payGroupId: v })} error={err('payGroupId')} fresh={!present} present={present?.payGroupId} recorded={recorded} />}
       {show('fte') && <TextField label={t('emp.field.fte')} help={t('chg.field.fte.help')} value={draft.fte} onChange={(v) => set({ fte: v })} error={err('fte')} inputMode="numeric" />}
     </div>
   );
@@ -72,9 +78,7 @@ export function AssignmentFields({ companyId, draft, onChange, problem, asOf, on
 /** What a backdated date disturbs, as the modules answered (GHR-04): the periods to be recalculated (a locked one becomes an adjustment in the next open payroll), the notes and the open items of a transfer. */
 export function ImpactPanel({ impact }: { impact: ImpactReport }) {
   const { t, server } = useText();
-  const { locale, timeZone, numbers } = useLocaleSettings();
-  const lang = locale === 'ur' ? 'ur' : 'en';
-  const day = (d: string) => formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers);
+  const day = useDay();
   const notes = impact.answers.flatMap((a) => a.notes.map((n) => ({ module: a.module, note: n })));
   return (
     <section className="erp-stack" aria-label={t('chg.impact.title')}>

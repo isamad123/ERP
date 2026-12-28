@@ -6,13 +6,16 @@ import { parseDate } from '@internationalized/date';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useDocumentTitle } from '@erp/engine';
-import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
+import { formatDate, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { applicationFile, recruitmentApi, type ApplicationRow, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
+import { applicationFile, recruitmentApi, type ApplicationRow, type Candidate, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
 import { companyName, useShell } from '../../shell/context';
+import { linked } from '../../shell/linked';
 import { UnitPicker } from '../hrm/performance-pickers';
 import { EmployeePicker } from '../hr/employee-pickers';
+import { wholeNumber } from '../payroll/salary-model';
 import './recruitment-messages';
+import { ChangeRequisition } from './recruitment-changes';
 import './recruitment-flow-messages';
 import './recruitment-offers-messages';
 import './recruitment-reports-messages';
@@ -27,6 +30,11 @@ const OffersTab = lazy(() => import('./recruitment-offers').then((m) => ({ defau
 const PoolsTab = lazy(() => import('./recruitment-offers').then((m) => ({ default: m.PoolsTab })));
 // The reports and the typed costs of hiring of part d load with their tab (slice S1.66d).
 const ReportsTab = lazy(() => import('./recruitment-reports').then((m) => ({ default: m.ReportsTab })));
+
+// One candidate with their consents loads when it is opened (slice S1.100).
+const CandidateDialog = lazy(() => import('./recruitment-candidate'));
+// Erasing a candidate loads when it is asked for (S1.98).
+const EraseCandidate = lazy(() => import('./candidate-erase'));
 
 const KEY = ['hrm', 'recruitment'];
 
@@ -47,7 +55,7 @@ export default function RecruitmentScreen() {
   useDocumentTitle(t('rec.title'));
   const readable = useMemo(() => me.companies.filter((c) => can('hrm.requisitions.read', c.id) || can('hrm.applications.read', c.id)), [me.companies, can]);
   const [picked, setPicked] = useState<string | null>(null);
-  const [tab, setTab] = useState('requisitions');
+  const [tab, setTab] = useState(() => (linked('offer') ? 'offers' : linked('application') ? 'applications' : 'requisitions'));
   const companyId = picked ?? readable.find((c) => c.id === activeCompany?.id)?.id ?? readable[0]?.id ?? null;
   if (!companyId) return <div className="erp-page"><PageHeader title={t('rec.title')} /><ErrorPanel level={1} message={t('rec.denied')} /></div>;
   const tabs = [
@@ -88,7 +96,7 @@ function Requisitions({ companyId }: { companyId: string }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const list = useQuery({ queryKey: [...KEY, 'requisitions', companyId], queryFn: ({ signal }) => recruitmentApi.requisitions(companyId, null, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('requisition'));
   const mayWrite = writable && can('hrm.requisitions.manage', companyId);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
@@ -128,18 +136,18 @@ function NewRequisition({ companyId, onCreated }: { companyId: string; onCreated
   const [justification, setJustification] = useState('');
   const [manager, setManager] = useState<Option | null>(null);
   const create = useMutation({
-    mutationFn: () => recruitmentApi.createRequisition({ companyId, orgUnitId: unit, jobTitle: title, headcount: Number(headcount), justification: justification || null, ...(manager ? { hiringManagerEmploymentId: manager.id } as never : {}) }),
+    mutationFn: () => recruitmentApi.createRequisition({ companyId, orgUnitId: unit, jobTitle: title, headcount: wholeNumber(headcount) ?? 0, justification: justification || null, ...(manager ? { hiringManagerEmploymentId: manager.id } as never : {}) }),
     onSuccess: async (r) => { setOpen(false); await queryClient.invalidateQueries({ queryKey: [...KEY, 'requisitions'] }); onCreated(r.id); },
   });
   return (
     <>
     <Button variant="primary" onPress={() => setOpen(true)}>{t('rec.req.new')}</Button>
     <Dialog title={t('rec.req.new')} isOpen={isOpen} onOpenChange={setOpen}
-      actions={() => <Button variant="primary" isPending={create.isPending} isDisabled={!unit || !title.trim()} onPress={() => create.mutate()}>{t('rec.save')}</Button>}>
+      actions={() => <Button variant="primary" isPending={create.isPending} isDisabled={!unit || !title.trim() || wholeNumber(headcount) === null} onPress={() => create.mutate()}>{t('rec.save')}</Button>}>
       <div className="erp-stack">
         <UnitPicker companyId={companyId} label={t('rec.req.unit')} value={unit} onChange={setUnit} />
         <TextField label={t('rec.req.jobTitle')} isRequired value={title} onChange={setTitle} maxLength={200} />
-        <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} />
+        <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} error={wholeNumber(headcount) === null ? t('rec.err.whole') : null} />
         <EmployeePicker label={t('rec.req.manager')} mode="employment" value={manager} onChange={setManager} />
         <TextAreaField label={t('rec.req.justification')} value={justification} onChange={setJustification} maxLength={2000} />
         {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}
@@ -190,6 +198,7 @@ function RequisitionDialog({ id, companyId, onClose }: { id: string; companyId: 
             {post.isError && <Banner tone="danger">{refusal(post.error)}</Banner>}
             {mayWrite && r.status === 'draft' && (
               <>
+                <div><ChangeRequisition key={r.rowVersion} row={r} /></div>
                 {exceptionNeeded && <TextAreaField label={t('rec.req.exception')} help={t('rec.req.exceptionHelp')} value={reason} onChange={setReason} maxLength={2000} />}
                 <div className="erp-careers-actions">
                   <Button variant="primary" isPending={act.isPending} isDisabled={exceptionNeeded && !reason.trim()} onPress={() => act.mutate((x) => recruitmentApi.submit(x.id, x.rowVersion, exceptionNeeded ? reason : null))}>{t('rec.req.submit')}</Button>
@@ -351,7 +360,7 @@ function Applications({ companyId }: { companyId: string }) {
   const day = useDay();
   const [review, setReview] = useState(true);
   const list = useQuery({ queryKey: [...KEY, 'applications', companyId, review], queryFn: ({ signal }) => recruitmentApi.applications(companyId, review, signal) });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => linked('application'));
   return (
     <div className="erp-stack">
       <CheckboxField label={t('rec.app.reviewOnly')} isSelected={review} onChange={setReview} />
@@ -475,6 +484,11 @@ function Candidates({ companyId }: { companyId: string }) {
   const day = useDay();
   const [search, setSearch] = useState('');
   const [applied, setApplied] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const { can, writable } = useShell();
+  const client = useQueryClient();
+  const mayErase = writable && can('hrm.candidates.erase', companyId);
+  const [erasing, setErasing] = useState<Candidate | null>(null);
   const list = useQuery({ queryKey: [...KEY, 'candidates', companyId, applied], queryFn: ({ signal }) => recruitmentApi.candidates(companyId, applied, signal) });
   return (
     <div className="erp-stack">
@@ -488,15 +502,19 @@ function Candidates({ companyId }: { companyId: string }) {
         <ScrollRegion label={t('rec.cand.table')}>
           <table className="erp-table erp-run-table">
             <caption className="erp-visually-hidden">{t('rec.cand.table')}</caption>
-            <thead><tr><th scope="col">{t('rec.app.candidate')}</th><th scope="col">{t('car.email')}</th><th scope="col">{t('rec.cand.applications')}</th><th scope="col">{t('rec.cand.last')}</th></tr></thead>
+            <thead><tr><th scope="col">{t('rec.app.candidate')}</th><th scope="col">{t('car.email')}</th><th scope="col">{t('rec.cand.applications')}</th><th scope="col">{t('rec.cand.last')}</th><th scope="col"><span className="erp-visually-hidden">{t('rec.actions')}</span></th></tr></thead>
             <tbody>
               {list.data.items.map((c) => (
-                <tr key={c.id}><td>{nameOf(c) || t('rec.app.hidden')}</td><td>{c.email ?? ''}</td><td>{c.applications ?? 0}</td><td>{day(c.lastAppliedAt)}</td></tr>
+                <tr key={c.id}><td>{nameOf(c) || t('rec.app.hidden')}</td><td>{c.email ?? ''}</td><td>{c.applications ?? 0}</td><td>{day(c.lastAppliedAt)}</td>
+                  <td><Button variant="quiet" aria-label={t('rec.cand.openOne', { name: isolate(nameOf(c) || t('rec.app.hidden')) })} onPress={() => setOpen(c.id)}>{t('rec.open')}</Button>
+                    {mayErase && !c.anonymisedAt && <Button variant="quiet" aria-label={t('rec.cand.erase.for', { name: nameOf(c) || t('rec.app.hidden') })} onPress={() => setErasing(c)}>{t('rec.cand.erase')}</Button>}</td></tr>
               ))}
             </tbody>
           </table>
         </ScrollRegion>
       ))}
+      {open && <Suspense fallback={null}><CandidateDialog id={open} onClose={() => setOpen(null)} /></Suspense>}
+      {erasing && <Suspense fallback={<Loading />}><EraseCandidate candidate={erasing} name={nameOf(erasing) || t('rec.app.hidden')} onClose={() => setErasing(null)} onDone={() => { void client.invalidateQueries({ queryKey: KEY }); }} /></Suspense>}
     </div>
   );
 }

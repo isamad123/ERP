@@ -4,6 +4,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 
 namespace Erp.IntegrationTests.Positions;
 
@@ -111,6 +112,22 @@ public sealed class RestructureTests(TenancyFixture fx) : IAsyncLifetime
         select count(*) from hrm.employment_assignments a join hrm.positions p on p.id = a.position_id
         where a.company_id = $1 and p.position_code_lower = lower($2) and a.valid_from <= $3 and (a.valid_to is null or a.valid_to > $3)
         """, Ct, company, code, Today);
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_reorganisation_that_was_sent_back_is_ended_by_a_cancel()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var approver = await _h.UserAsync(Ct, null, "hr_admin");
+        var o = await OrgAsync();
+        await PositionAsync(hr, o, "SB-A", 1m);
+        await PositionAsync(hr, o, "SB-B", 1m);
+        var id = await DraftAsync(hr, o, [Step("merge", new { from = "SB-A", into = "SB-B", addBudget = true })]);
+        var sent = await _h.PostAsync(hr, $"{Restructures}/{id}/submit", new { }, Ct);
+        Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, approver, sent.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", await StatusAsync(id));
+    }
 
     [Fact]
     public async Task FR_HRM_POS_05_a_merge_with_a_move_shows_its_impact_is_approved_by_somebody_else_and_publishes_atomically()

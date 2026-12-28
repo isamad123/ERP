@@ -7,11 +7,11 @@ import { parseDate, type CalendarDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, type Status } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, CANCELLED, unclear } from '../../api/client';
 import { VAULT_ACCEPT, vaultApi, vaultFilesApi, type DocumentTypeRow, type VaultEntry } from '../../api/vault';
 import { useShell } from '../../shell/context';
 import { typeName, useRefusal, VAULT_KEY } from './documents-forms';
-import { openFile } from './documents';
+import { openFile, VersionsOf } from './documents';
 import './documents-messages';
 
 const TONE: Record<string, Status> = { requested: 'pending', submitted: 'on_hold', verified: 'approved', rejected: 'rejected', expired: 'blocked' };
@@ -28,6 +28,7 @@ export default function MyDocumentsScreen() {
   useDocumentTitle(t('docs.my.title'));
   const [handing, setHanding] = useState<VaultEntry | null>(null);
   const [adding, setAdding] = useState(false);
+  const [versions, setVersions] = useState<VaultEntry | null>(null);
   const types = useQuery({ queryKey: ['hrm', 'vault-types'], queryFn: ({ signal }) => vaultApi.types(signal) });
   const list = useQuery({ queryKey: MINE, queryFn: ({ signal }) => vaultApi.list({ mine: true }, signal) });
   const remove = useMutation({
@@ -60,12 +61,14 @@ export default function MyDocumentsScreen() {
             {e.expiryDate && <span>{t('docs.col.expiry')}: <bdi>{date(e.expiryDate)}</bdi>{e.expiresInDays !== null && e.expiresInDays >= 0 && e.expiresInDays <= 60 ? <> · {t('docs.expiresIn', { days: e.expiresInDays })}</> : null}</span>}
             <div className="erp-row erp-wrap">
               {e.fileId && <Button variant="quiet" onPress={() => { void openFile(e.fileId as string).catch((x: unknown) => toast.error(refusal(x))); }}>{t('docs.act.files')}</Button>}
+              {e.fileId && <Button variant="quiet" onPress={() => setVersions(e)}>{t('docs.act.versions')}</Button>}
               {(e.status === 'requested' || e.status === 'rejected') && <Button variant="secondary" isDisabled={!writable} onPress={() => setHanding(e)}>{e.fileId ? t('docs.my.replace') : t('docs.my.handIn')}</Button>}
               {e.status !== 'verified' && !e.requestedDueDate && <Button variant="quiet" isDisabled={!writable || remove.isPending} onPress={() => remove.mutate(e)}>{t('docs.my.remove')}</Button>}
             </div>
           </section>))}
       </div>
-      {handing && <HandInDialog entry={handing} onOpenChange={(open) => { if (!open) setHanding(null); }} />}
+      {versions?.fileId && <VersionsOf entry={versions} lang={lang} onClose={() => setVersions(null)} />}
+      {handing && <HandInDialog entry={list.data?.items.find((e) => e.id === handing.id) ?? handing} onOpenChange={(open) => { if (!open) setHanding(null); }} />}
       {adding && types.data && <AddDialog types={types.data} onOpenChange={(open) => { if (!open) setAdding(false); }} onCreated={(e) => { setAdding(false); setHanding(e); }} />}
     </div>
   );
@@ -112,27 +115,34 @@ function HandInDialog({ entry, onOpenChange }: { entry: VaultEntry; onOpenChange
   const [file, setFile] = useState<File | null>(null);
   const [issue, setIssue] = useState<CalendarDate | null>(entry.issueDate ? parseDate(entry.issueDate) : null);
   const [expiry, setExpiry] = useState<CalendarDate | null>(entry.expiryDate ? parseDate(entry.expiryDate) : null);
+  // The newest version of the file: the one before, one that was brought back (S1.99), or one whose hand-in did not go through. A new file follows it, and one that is not handed in yet can be sent as it is.
+  const files = useQuery({ queryKey: [...VAULT_KEY, 'files', entry.id], queryFn: ({ signal }) => vaultFilesApi.list(entry.id, signal), gcTime: 0, retry: false, refetchOnMount: 'always' });
+  const [sent, setSent] = useState<string | null>(null);
+  const newest = sent ?? files.data?.[0]?.id ?? entry.fileId;
+  const waiting = sent === null && files.data?.[0] && files.data[0].id !== entry.fileId ? files.data[0] : null;
   const [uploaded, setUploaded] = useState(false);
-  const [problem, setProblem] = useState<ApiProblem | null>(null);
+  const [problem, setProblem] = useState<unknown>(null);
   const send = useMutation({
     mutationFn: async () => {
       if (!uploaded && file) {
-        await vaultFilesApi.upload(entry.id, file, entry.fileId);
+        setSent((await vaultFilesApi.upload(entry.id, file, newest)).id);
         setUploaded(true);
       }
 
       return vaultApi.submit(entry.id, { rowVersion: entry.rowVersion, ...(issue ? { issueDate: issue.toString() } : {}), ...(expiry ? { expiryDate: expiry.toString() } : {}) });
     },
     onSuccess: async () => { toast.success(t('docs.my.sent')); await queryClient.invalidateQueries({ queryKey: VAULT_KEY }); onOpenChange(false); },
-    onError: (e) => setProblem(e instanceof ApiProblem ? e : null),
+    onError: (e) => { setProblem(e); setSent(null); void files.refetch(); void queryClient.invalidateQueries({ queryKey: MINE }); }, // the file may have arrived although the answer did not, or the paper changed: what was typed stays
   });
-  const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
-  const general = problem && !Object.keys(problem.fieldErrors).length ? refusal(problem) : null;
+  const fields = problem instanceof ApiProblem ? problem.fieldErrors : {};
+  const field = (name: string) => { const e = fields[name]?.[0]; return e ? server(e) ?? e : null; };
+  const shown = Object.keys(fields).length > 0 && Object.keys(fields).every((name) => ['file', 'issueDate', 'expiryDate'].includes(name)); // said at the field itself
+  const general = !problem || shown ? null : problem instanceof ApiProblem && problem.key === CANCELLED ? t(CANCELLED) : unclear(problem) ? t('docs.my.unsure') : refusal(problem);
   return (
-    <Dialog title={entry.fileId ? t('docs.my.replace') : t('docs.my.handIn')} isOpen onOpenChange={onOpenChange}
+    <Dialog title={entry.fileId ? t('docs.my.replace') : t('docs.my.handIn')} isOpen onOpenChange={(open) => { if (open || !send.isPending) onOpenChange(open); }}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('docs.dialog.cancel')}</Button>
-        <Button variant="primary" isPending={send.isPending} isDisabled={!writable || (!file && !uploaded)} onPress={() => send.mutate()}>{t('docs.my.send')}</Button>
+        <Button variant="quiet" isDisabled={send.isPending} onPress={close}>{t('docs.dialog.cancel')}</Button>
+        <Button variant="primary" isPending={send.isPending} isDisabled={!writable || files.isPending || (!file && !uploaded && !waiting)} onPress={() => send.mutate()}>{t('docs.my.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
       <div className="erp-field">
@@ -140,7 +150,7 @@ function HandInDialog({ entry, onOpenChange }: { entry: VaultEntry; onOpenChange
         <input id={`file-${entry.id}`} type="file" accept={VAULT_ACCEPT} aria-describedby={`file-help-${entry.id}`} data-testid="vault-file"
           onChange={(e) => { setFile(e.target.files?.[0] ?? null); setUploaded(false); }} />
         <span id={`file-help-${entry.id}`} className="erp-help">{t('docs.my.file.help')}</span>
-        <span className="erp-muted">{file ? <bdi>{file.name}</bdi> : t('docs.my.file.none')}</span>
+        <span className="erp-muted">{file ? <bdi>{file.name}</bdi> : waiting ? t('docs.my.file.waiting', { name: waiting.fileName }) : t('docs.my.file.none')}</span>
         {field('file') && <span className="erp-error" role="alert">{field('file')}</span>}
       </div>
       <DateField label={t('docs.my.issue')} value={issue} onChange={(v) => setIssue(v ? parseDate(v.toString()) : null)} error={field('issueDate')} />

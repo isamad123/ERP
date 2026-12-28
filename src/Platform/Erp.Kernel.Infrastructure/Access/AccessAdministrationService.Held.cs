@@ -105,7 +105,7 @@ public sealed partial class AccessAdministrationService
     /// on one request leaves the others listed: its work is rolled back to a savepoint and the request is shown as not decidable
     /// now (review S1.20a finding 11).
     /// </summary>
-    private static async Task<(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<ChangeDetail> Details, string? Problem, Guid? VersionId)?> DescribeHeldAsync(
+    private static async Task<(IReadOnlyDictionary<string, string>? Subject, IReadOnlyList<ChangeDetail> Details, string? Problem, Guid? VersionId, IReadOnlyList<HeldChangeShown> Shown)?> DescribeHeldAsync(
         IHeldChangeHandler handler, NpgsqlTransaction tx, Guid id, string kind, Guid by, string payload, string? reason, bool own, CancellationToken ct)
     {
         var change = new HeldChange(id, kind, by, payload, reason);
@@ -120,12 +120,12 @@ public sealed partial class AccessAdministrationService
             var description = await handler.DescribeAsync(change, tx, ct).ConfigureAwait(false);
             var details = description.Details.Select(d => new ChangeDetail(d.Label, d.Type, d.Text, d.Date, d.Names, d.Items)).ToList();
             var problem = own ? OwnRequest : (await handler.CheckAsync(change, tx, ct).ConfigureAwait(false))?.ErrorKey;
-            return (description.Subject, details, problem, description.VersionId);
+            return (description.Subject, details, problem, description.VersionId, description.Shown ?? []);
         }
         catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or System.Text.Json.JsonException or System.Data.Common.DbException)
         {
             await tx.RollbackAsync("held_change", ct).ConfigureAwait(false);
-            return (null, [], InvalidRequest, null);
+            return (null, [], InvalidRequest, null, []);
         }
     }
 }
@@ -145,16 +145,21 @@ internal sealed class HeldChangeService(IClock clock, ICurrentActor actor, IEnum
     public async Task<Guid> SubmitAsync(HeldChangeRequest request, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!handlers.Any(h => string.Equals(h.Kind, request.Kind, StringComparison.Ordinal)))
-        {
-            throw new InvalidOperationException($"No held-change handler is registered for {request.Kind}.");
-        }
+        var handler = handlers.FirstOrDefault(h => string.Equals(h.Kind, request.Kind, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"No held-change handler is registered for {request.Kind}.");
 
         var tx = (NpgsqlTransaction)transaction;
         var c = tx.Connection ?? throw new InvalidOperationException("The transaction has no connection.");
         var now = clock.UtcNow;
         var by = actor.UserId;
         var id = Guid.CreateVersion7(now);
+        if (handler is ICustomerWideHeldChange wide
+            && await wide.NeededForAllCompaniesAsync(new HeldChange(id, request.Kind, by, request.Payload, request.Reason), tx, cancellationToken).ConfigureAwait(false) is { } needed
+            && (await SecondPerson.OthersAsync(c, tx, by, needed, [], now, cancellationToken).ConfigureAwait(false)).Count == 0)
+        {
+            throw new NobodyElseDecidesException(SecondPerson.Missing); // nothing is stored: the caller's transaction ends without a commit (R-2980)
+        }
+
         await IdentityDb.ExecuteAsync(c, tx, """
             insert into iam.maker_checker_requests (id, action_type, subject_type, subject_id, payload, requested_by, status, reason, created_at, created_by, updated_at, updated_by)
             values ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $6, $8, $6)

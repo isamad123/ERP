@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Itg;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -30,9 +31,14 @@ public static class ExportEndpoints
             {
                 var view = await s.StartAsync(body, ct).ConfigureAwait(false);
                 return Results.Accepted("/api/itg/exports/" + view.Id, view);
-            })), "create");
+            })).WithMetadata(new DeviceGateMetadata(MobileCodes.PayFunction)), "create"); // R-2626: the service asks a phone when the list holds pay
         Tag(g.MapGet("/", ([FromQuery] bool? all, [FromQuery] string? status, [FromQuery] string? cursor, [FromQuery] int? limit, IExportService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.ListAsync(all ?? false, status, cursor, limit ?? 0, ct).ConfigureAwait(false)))), "catalog");
+        // S1.74d4 (FR-ADM-INT-05, R-2208): what can be exported, for the form of an outgoing file exchange.
+        Tag(g.MapGet("/sources", (IExportSources s, CancellationToken ct) =>
+            RunAsync(async () => Results.Ok(await s.SourcesAsync(ct).ConfigureAwait(false)))), "catalog");
+        Tag(g.MapGet("/sources/{code}/columns", (string code, [FromQuery] Guid? companyId, IExportSources s, CancellationToken ct) =>
+            RunAsync(async () => Results.Ok(await s.ColumnsAsync(code, companyId, ct).ConfigureAwait(false)))), "catalog");
         Tag(g.MapGet("/{id:guid}", (Guid id, IExportService s, CancellationToken ct) =>
             RunAsync(async () => Results.Ok(await s.GetAsync(id, ct).ConfigureAwait(false)))), "record_action");
         Tag(g.MapGet("/{id:guid}/download", (Guid id, IExportService s, CancellationToken ct) =>
@@ -40,7 +46,7 @@ public static class ExportEndpoints
             {
                 var file = await s.DownloadAsync(id, ct).ConfigureAwait(false);
                 return Results.File(file.Content, file.ContentType, file.FileName);
-            })), "record_action");
+            })).WithMetadata(new DeviceGateMetadata(MobileCodes.PayFunction)), "record_action");
         return app;
     }
 

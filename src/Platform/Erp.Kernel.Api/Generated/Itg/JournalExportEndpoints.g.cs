@@ -7,10 +7,11 @@
 using global::Microsoft.AspNetCore.Builder;
 using global::Microsoft.AspNetCore.Http;
 using global::Microsoft.AspNetCore.Routing;
+using global::Erp.Kernel.Api.Identity;
 
 namespace Erp.Kernel.Api.Generated.Itg;
 
-/// <summary>API view of itg.journal_exports. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of itg.journal_exports. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: total_debit (CR-213).</summary>
 public sealed class JournalExportResponse
 {
     public global::System.Guid Id { get; init; }
@@ -22,7 +23,6 @@ public sealed class JournalExportResponse
     public global::System.Guid FileId { get; init; }
     public string? Checksum { get; init; }
     public int? LineCount { get; init; }
-    public decimal? TotalDebit { get; init; }
     public string? CurrencyCode { get; init; }
     public string? EventSetKey { get; init; }
     public string Status { get; init; } = null!;
@@ -55,8 +55,8 @@ internal static class JournalExportEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/itg/journal-exports").WithTags(Resource);
-        group.MapGet("/", ListAsync).WithName("itg.journal_exports.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
-        group.MapGet("/{id:guid}", GetAsync).WithName("itg.journal_exports.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
+        group.MapGet("/", ListAsync).WithName("itg.journal_exports.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel")).RequirePayGate();
+        group.MapGet("/{id:guid}", GetAsync).WithName("itg.journal_exports.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel")).RequirePayGate();
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] JournalExportListQuery query, global::Erp.Kernel.Application.Generated.Itg.IJournalExportRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -86,7 +86,6 @@ internal static class JournalExportEndpoints
         FileId = row.FileId,
         Checksum = row.Checksum,
         LineCount = row.LineCount,
-        TotalDebit = row.TotalDebit,
         CurrencyCode = row.CurrencyCode,
         EventSetKey = row.EventSetKey,
         Status = row.Status,
@@ -103,6 +102,12 @@ internal static class JournalExportEndpoints
         public string Code => "itg.journal_exports";
 
         public string ReadPermission => "itg.journal_exports.read";
+
+        public bool IsTable => true;
+
+        public bool HoldsPay => true;
+
+        public bool LimitsToCompany => true;
 
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {

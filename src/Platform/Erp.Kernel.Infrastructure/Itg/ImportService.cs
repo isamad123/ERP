@@ -8,6 +8,7 @@ using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Kernel.Application.Itg;
+using Erp.Kernel.Application.Texts;
 using Erp.Kernel.Contracts.Generated;
 using Erp.Kernel.Contracts.Itg;
 using Erp.Kernel.Contracts.Jobs;
@@ -37,13 +38,19 @@ public sealed class ImportService(
     ImportCatalog catalog,
     ImportFiles files,
     ICallerAccess access,
-    IServiceProvider services) : IImportService
+    ResourceCatalog resources,
+    IServiceProvider services,
+    Contracts.Identity.IDeviceSessionGate? deviceGate = null) : IImportService
 {
     private const int MaxTestRows = 200;
     private const int MaxTestRead = 1000;
-    private const string BatchSelect = """
+    /// <summary>The notice of the check run about a column of the file the import type knows and the template does not read (review S1.87 M2); it stands beside the problems and is no wrong row.</summary>
+    public const string ColumnNotRead = "errors.import.column_not_read";
+
+    private const string BatchSelect = $"""
         select b.id, b.template_id, t.name_i18n::text, t.entity_type, coalesce(b.file_name, ''), b.status, b.mode, b.total_rows, b.ok_rows, b.error_rows, b.created_rows, b.updated_rows,
-               r.progress_pct, b.job_run_id, b.created_at, b.created_by, b.validated_at, b.committed_at, b.rolled_back_at, b.company_id, b.updated_at
+               r.progress_pct, b.job_run_id, b.created_at, b.created_by, b.validated_at, b.committed_at, b.rolled_back_at, b.company_id, b.updated_at,
+               array(select distinct e.field from itg.import_batch_errors e where e.batch_id = b.id and e.row_no = 1 and e.message = '{ColumnNotRead}' order by e.field)
         from itg.import_batches b
         join itg.import_templates t on t.id = b.template_id
         left join job.runs r on r.id = b.job_run_id
@@ -254,12 +261,14 @@ public sealed class ImportService(
                 return new ImportTestResult(0, 0, errors, []);
             }
 
+            errors.AddRange(ImportRowPipeline.UnreadHeaders(type, mapping, sheet.Headers).Select(h => new ImportErrorView(1, h, ColumnNotRead, "validate")));
+
             var db = services.GetRequiredService<KernelDbContext>();
             await db.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                var pipeline = new ImportRowPipeline(type, mapping, template.Mode, sheet.Headers, ImportWriterFor(type), db, services.GetRequiredService<ICallerAccess>());
+                var pipeline = new ImportRowPipeline(type, mapping, template.Mode, sheet.Headers, ImportWriterFor(type), db, services.GetRequiredService<ICallerAccess>(), commaMayBeDecimal: sheet.CommaMayBeDecimal);
                 foreach (var (rowNo, cells) in sheet.Rows())
                 {
                     total++;
@@ -316,7 +325,8 @@ public sealed class ImportService(
         var mapping = TemplateMapping.Parse(JsonSerializer.SerializeToElement(template.Mapping));
         var now = clock.UtcNow;
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        var company = companyId ?? await DefaultCompanyAsync(c, cancellationToken).ConfigureAwait(false);
+        var company = companyId ?? await CompanyToImportAsync(c, type, cancellationToken).ConfigureAwait(false);
+        await RequireInCompanyAsync(type, company, cancellationToken).ConfigureAwait(false);
         var batchId = Guid.CreateVersion7(now);
         Guid fileId;
         string format;
@@ -534,6 +544,15 @@ public sealed class ImportService(
     public async Task<ImportFileContent> ErrorFileAsync(Guid batchId, CancellationToken cancellationToken)
     {
         var batch = await GetAsync(batchId, cancellationToken).ConfigureAwait(false);
+        // The file repeats the rows, so a phone is asked what the page with such values asks (R-2626).
+        var asked = catalog.Find(batch.EntityType);
+        var pay = asked?.WrittenTables.Any(t => services.GetService<ResourceCatalog>()?.Find(t) is { HoldsPay: true }) == true; // by the classes in force (R-2698)
+        if ((await PhoneGate.RefusalAsync(deviceGate, asked?.PhoneGate, cancellationToken).ConfigureAwait(false)
+            ?? await PhoneGate.RefusalAsync(deviceGate, pay ? Contracts.Identity.MobileCodes.PayFunction : null, cancellationToken).ConfigureAwait(false)) is { } refused)
+        {
+            throw new ImportException(refused, 403);
+        }
+
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         var (fileId, batchMapping) = (await OpsAlerts.ReadAsync(c, "select file_id, mapping::text from itg.import_batches where id = $1", r => (File: r.GetGuid(0), Mapping: r.IsDBNull(1) ? null : r.GetString(1)), cancellationToken, batchId).ConfigureAwait(false)).Single();
         var template = (await OpsAlerts.ReadAsync(c, TemplateSelect + " where t.id = $1", ReadTemplate, cancellationToken, batch.TemplateId).ConfigureAwait(false)).Single();
@@ -541,7 +560,7 @@ public sealed class ImportService(
         var mapping = TemplateMapping.Parse(batchMapping is null ? JsonSerializer.SerializeToElement(template.Mapping) : JsonDocument.Parse(batchMapping).RootElement);
         var language = await IdentityDb.ScalarAsync<string?>(c, null, "select language from iam.users where id = $1", cancellationToken, actor.UserId).ConfigureAwait(false) ?? "en";
         var errors = (await OpsAlerts.ReadAsync(c, "select row_no, coalesce(field, ''), message from itg.import_batch_errors where batch_id = $1 order by row_no, created_at, id", r => (Row: r.GetInt32(0), Field: r.GetString(1), Message: r.GetString(2)), cancellationToken, batchId).ConfigureAwait(false))
-            .GroupBy(e => e.Row).ToDictionary(g => g.Key, g => string.Join("; ", g.Select(e => (e.Field.Length > 0 ? e.Field + ": " : string.Empty) + ImportTexts.Text(e.Message, language))));
+            .GroupBy(e => e.Row).ToDictionary(g => g.Key, g => string.Join("; ", g.Select(e => (e.Field.Length > 0 ? e.Field + ": " : string.Empty) + Words(e.Message, language))));
         byte[] content;
         ImportLimits limits;
         try
@@ -558,12 +577,28 @@ public sealed class ImportService(
         var text = new StringBuilder();
         using var sheet = ImportFileReader.Open(content, format, mapping, limits);
         text.Append(string.Join(',', sheet.Headers.Select(h => CsvCell(h, ',')))).Append(",message\r\n");
-        foreach (var (rowNo, cells) in sheet.Rows())
+        var bad = sheet.Rows().Where(r => errors.ContainsKey(r.RowNo)).ToList();
+
+        // Rows with sensitive values (pay): the uploader reads the file back, anybody else only the rows the module's own page would show them, and every reading is logged (review S1.86 M2).
+        var guard = services.GetServices<IModuleImportRowAccess>().FirstOrDefault(g => g.Code == batch.EntityType);
+        IReadOnlyList<bool>? readable = null;
+        if (guard is not null && batch.CreatedBy != actor.UserId && catalog.Find(batch.EntityType) is { } type)
         {
-            if (errors.TryGetValue(rowNo, out var message))
-            {
-                text.Append(string.Join(',', cells.Select(x => CsvCell(x ?? string.Empty, ',')))).Append(',').Append(CsvCell(message, ',')).Append("\r\n");
-            }
+            var texts = ImportRowPipeline.Texts(type, mapping, sheet.Headers);
+            readable = await guard.MayReadAsync([.. bad.Select(r => texts(r.Cells))], cancellationToken).ConfigureAwait(false);
+        }
+
+        for (var i = 0; i < bad.Count; i++)
+        {
+            var shown = readable is null || readable[i];
+            text.Append(string.Join(',', bad[i].Cells.Select(x => shown ? CsvCell(x ?? string.Empty, ',') : string.Empty))).Append(',')
+                .Append(CsvCell(shown ? errors[bad[i].RowNo] : Words("errors.import.row_not_shown", language), ',')).Append("\r\n");
+        }
+
+        var rowsShown = readable?.Count(r => r) ?? bad.Count;
+        if (guard is not null && rowsShown > 0)
+        {
+            await services.GetRequiredService<ISensitiveAccessLog>().RecordAsync(guard.Resource, batchId, guard.Fields, "export", rowsShown, cancellationToken).ConfigureAwait(false);
         }
 
         return new ImportFileContent("errors-" + batch.FileName.Replace('.', '-') + ".csv", "text/csv; charset=utf-8", new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(text.ToString())).ToArray());
@@ -577,6 +612,14 @@ public sealed class ImportService(
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>The words of a problem: the import centre's own texts, else the product's server texts (a module's writer answers with its own keys; review S1.86 M6), else the key.</summary>
+    private string Words(string key, string language)
+    {
+        var own = ImportTexts.Text(key, language);
+        return own != key || services.GetService<Texts.ShippedTexts>()?.Catalogue() is not { } shipped ? own
+            : shipped.Text(TextCatalogues.Server, language.StartsWith("ur", StringComparison.OrdinalIgnoreCase) ? "ur" : "en", key) ?? shipped.Text(TextCatalogues.Server, "en", key) ?? key;
+    }
 
     /// <summary>The HTTP status of a refusal the file reader raised: a file that is too big or has too many rows is 413, any other unreadable file 400.</summary>
     private static int FileStatus(string key) => key is "errors.import.too_large" or "errors.import.too_many_rows" ? 413 : 400;
@@ -606,7 +649,7 @@ public sealed class ImportService(
             throw new ImportException("errors.import.not_found", 404);
         }
 
-        await RequireTypeAsync(catalog.Find(batch.EntityType) ?? throw new ImportException("errors.import.type_unknown", 400), cancellationToken).ConfigureAwait(false);
+        await RequireInCompanyAsync(catalog.Find(batch.EntityType) ?? throw new ImportException("errors.import.type_unknown", 400), batch.CompanyId, cancellationToken).ConfigureAwait(false);
         return batch;
     }
 
@@ -624,7 +667,42 @@ public sealed class ImportService(
         return catalog.Find(batch.EntityType) is { } type
             && await permissions.HasPermissionAsync("itg.import_batches.read", ct).ConfigureAwait(false)
             && await permissions.HasPermissionAsync(type.ReadRight, ct).ConfigureAwait(false)
-            && await access.CoversCompanyAsync("itg.import_batches.read", batch.CompanyId, ct).ConfigureAwait(false);
+            && await access.CoversCompanyAsync("itg.import_batches.read", batch.CompanyId, ct).ConfigureAwait(false)
+            && await access.CoversCompanyAsync(type.ReadRight, batch.CompanyId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The right to import and the right of the type, both for the batch's company (R-2672).</summary>
+    private async Task RequireInCompanyAsync(ImportTypeDefinition type, Guid company, CancellationToken ct)
+    {
+        await RequireTypeAsync(type, ct).ConfigureAwait(false);
+        if (!await MayImportAsync(type, company, ct).ConfigureAwait(false))
+        {
+            throw new ImportException("errors.import.type_forbidden", 403);
+        }
+
+        // Rows that belong to no company, such as holidays, change something of the whole customer (S1.94, R-2860).
+        if (resources.Find(type.Table) is { IsScoped: false } && !await access.CoversCompanyAsync(type.Permission, null, ct).ConfigureAwait(false))
+        {
+            throw new ImportException(AccessDeniedException.AllCompanies, 403);
+        }
+    }
+
+    private async Task<bool> MayImportAsync(ImportTypeDefinition type, Guid company, CancellationToken ct) =>
+        await access.CoversCompanyAsync(ImportPermissions.Manage, company, ct).ConfigureAwait(false) && await access.CoversCompanyAsync(type.Permission, company, ct).ConfigureAwait(false);
+
+    /// <summary>The company of a file nobody named one for: the person's own, else the first in which they may import it.</summary>
+    private async Task<Guid> CompanyToImportAsync(NpgsqlConnection c, ImportTypeDefinition type, CancellationToken ct)
+    {
+        var first = await DefaultCompanyAsync(c, ct).ConfigureAwait(false);
+        foreach (var company in (Guid[])[first, .. await OpsAlerts.ReadAsync(c, "select id from org.companies where not is_deleted order by created_at, id", r => r.GetGuid(0), ct).ConfigureAwait(false)])
+        {
+            if (await MayImportAsync(type, company, ct).ConfigureAwait(false))
+            {
+                return company;
+            }
+        }
+
+        return first;
     }
 
     private async Task<Guid> DefaultCompanyAsync(NpgsqlConnection c, CancellationToken ct) =>
@@ -835,7 +913,7 @@ public sealed class ImportService(
         }
 
         return new ImportBatchView(b.Id, b.TemplateId, b.TemplateName, b.EntityType, b.FileName, b.Status, b.Mode, b.TotalRows, b.OkRows, b.ErrorRows, b.CreatedRows, b.UpdatedRows, b.Progress, b.JobRunId,
-            b.CreatedAt, b.CreatedBy, b.ValidatedAt, b.CommittedAt, b.RolledBackAt, b.Status == "validated" && (b.OkRows ?? 0) > 0, canRollback, blocked);
+            b.CreatedAt, b.CreatedBy, b.ValidatedAt, b.CommittedAt, b.RolledBackAt, b.Status == "validated" && (b.OkRows ?? 0) > 0, canRollback, blocked, b.UnreadColumns);
     }
 
     private static async Task<int> RollbackDaysAsync(NpgsqlConnection c, DateTimeOffset now, CancellationToken ct)
@@ -926,11 +1004,11 @@ public sealed class ImportService(
     private static ImportTemplateView ReadTemplate(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(2)) ?? [], r.GetString(3), r.GetString(4), r.GetString(5), r.GetBoolean(6), r.GetInt32(7), r.GetBoolean(8), r.GetInt64(9), JsonNode.Parse(r.GetString(10)));
 
     internal sealed record BatchRead(Guid Id, Guid TemplateId, IReadOnlyDictionary<string, string> TemplateName, string EntityType, string FileName, string Status, string Mode, int? TotalRows, int? OkRows, int? ErrorRows, int? CreatedRows,
-        int? UpdatedRows, decimal? Progress, Guid? JobRunId, DateTimeOffset CreatedAt, Guid CreatedBy, DateTimeOffset? ValidatedAt, DateTimeOffset? CommittedAt, DateTimeOffset? RolledBackAt, Guid CompanyId, DateTimeOffset UpdatedAt);
+        int? UpdatedRows, decimal? Progress, Guid? JobRunId, DateTimeOffset CreatedAt, Guid CreatedBy, DateTimeOffset? ValidatedAt, DateTimeOffset? CommittedAt, DateTimeOffset? RolledBackAt, Guid CompanyId, DateTimeOffset UpdatedAt, IReadOnlyList<string> UnreadColumns);
 
     private static BatchRead ReadBatch(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetGuid(1), JsonSerializer.Deserialize<Dictionary<string, string>>(r.GetString(2)) ?? [], r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6),
         Int(r, 7), Int(r, 8), Int(r, 9), Int(r, 10), Int(r, 11), r.IsDBNull(12) ? null : r.GetDecimal(12), r.IsDBNull(13) ? null : r.GetGuid(13), r.GetFieldValue<DateTimeOffset>(14), r.GetGuid(15),
-        Time(r, 16), Time(r, 17), Time(r, 18), r.GetGuid(19), r.GetFieldValue<DateTimeOffset>(20));
+        Time(r, 16), Time(r, 17), Time(r, 18), r.GetGuid(19), r.GetFieldValue<DateTimeOffset>(20), r.GetFieldValue<string[]>(21));
 
     private static int? Int(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt32(i);
 

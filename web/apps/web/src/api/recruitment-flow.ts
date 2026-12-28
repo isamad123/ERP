@@ -1,6 +1,7 @@
 // Hand-written client of recruitment part b (slice S1.66b; FR-HRM-REC-04 to -09, BR-13): pipelines and the board, stage moves, interviews, scorecards, assessments, reference checks,
 // resume suggestions, duplicates and merges. Every rule (required actions, blind scoring, consent first, the held merge) is the server's; these screens send and show.
 import { requestJson } from './client';
+import { saveFile } from './exports';
 
 const base = '/api/hrm/recruitment';
 const enc = encodeURIComponent;
@@ -72,6 +73,8 @@ export const flowApi = {
   completeInterview: (id: string, rowVersion: number) => requestJson<unknown>('POST', `${base}/interviews/${enc(id)}/complete`, { body: { rowVersion } }),
   respond: (id: string, response: 'accepted' | 'declined') => requestJson<unknown>('POST', `${base}/interviews/${enc(id)}/respond`, { body: { response } }),
 
+  availability: (applicationId: string, employments: string[], from: string, to: string, signal?: AbortSignal) =>
+    requestJson<{ items: { employmentId: string; employeeNo: string; conflicts: { kind: string; date?: string }[] }[] }>('GET', `${base}/interviews/availability?${q({ applicationId, from, to })}&${employments.map((e) => `employments=${enc(e)}`).join('&')}`, { ...(signal ? { signal } : {}) }),
   templates: (companyId: string, signal?: AbortSignal) => requestJson<{ items: Template[] }>('GET', `${base}/scorecard-templates?${q({ companyId })}`, { ...(signal ? { signal } : {}) }),
   createTemplate: (body: { companyId: string; code: string; name: Names; competencies: Competency[]; scaleMin: number; scaleMax: number }) => requestJson<Template>('POST', `${base}/scorecard-templates`, { body }),
   updateTemplate: (id: string, body: { name?: Names; competencies?: Competency[]; scaleMin?: number; scaleMax?: number; rowVersion: number }) => requestJson<Template>('PUT', `${base}/scorecard-templates/${enc(id)}`, { body }),
@@ -98,10 +101,5 @@ export const flowApi = {
   requestMerge: (sourceId: string, targetId: string, reason: string) => requestJson<{ requestId: string }>('POST', `${base}/candidate-merges`, { body: { sourceId, targetId, reason } }),
 };
 
-/** The calendar file of an interview, for saving (a panel member or a recruiter). */
-export async function interviewCalendar(id: string): Promise<Blob> {
-  const { send, problemOf } = await import('./client');
-  const response = await send('GET', `${base}/interviews/${enc(id)}/calendar`);
-  if (!response.ok) throw await problemOf(response);
-  return await response.blob();
-}
+/** Saves the calendar file of an interview (a panel member or a recruiter). */
+export const interviewCalendar = (id: string): Promise<void> => saveFile(`${base}/interviews/${enc(id)}/calendar`, 'interview.ics');

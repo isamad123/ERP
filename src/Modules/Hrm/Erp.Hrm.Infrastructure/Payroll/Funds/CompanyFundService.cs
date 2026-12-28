@@ -97,7 +97,8 @@ internal sealed class CompanyFundService(
             return PeopleResult.Forbidden();
         }
 
-        if (await ReadableAsync(id, ct).ConfigureAwait(false) is not { } row)
+        if (await ReadableAsync(id, ct).ConfigureAwait(false) is not { } row
+            || !await scope.AllowsActionAsync(row, CompanyContributionAccess.Scope, CompanyFundPermissions.WorkersRead, Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -919,6 +920,12 @@ internal sealed class CompanyFundExportReader(IServiceProvider services, bool wo
     public string Code => workers ? CompanyFundRules.ExportWorkers : CompanyFundRules.ExportPayable;
 
     public string ReadPermission => workers ? CompanyFundPermissions.WorkersRead : CompanyFundPermissions.Read;
+
+    /// <summary>The worker list states wages and shares (R-2626); what a fund with one eligible worker pays out is that worker's (R-2691).</summary>
+    public bool HoldsPay => true;
+
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => !workers;
 
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(ExportColumn Column, string Access)>>(

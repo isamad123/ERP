@@ -143,7 +143,7 @@ public sealed class ReportScheduleRunJob : IJobHandler
             return;
         }
 
-        var userActive = await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from iam.users where id = $1 and status = 'active' and not is_system)", cancellationToken, row.User).ConfigureAwait(false);
+        var userActive = await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from iam.users u where id = $1 and status = 'active' and not is_system and " + AccountEnd.OpenSql("u", "$2") + ")", cancellationToken, row.User, await AccountEnd.TodayAsync(c, null, now, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
         if (row.ScheduleStatus != "active" || !row.Recipients.Contains(row.User) || !userActive)
         {
             error = userActive ? "errors.report_schedule.not_active" : "errors.report_schedule.recipient_inactive";
@@ -154,7 +154,8 @@ public sealed class ReportScheduleRunJob : IJobHandler
             {
                 using var doc = JsonDocument.Parse(row.Definition);
                 var d = doc.RootElement;
-                var columns = d.TryGetProperty("columns", out var cols) && cols.ValueKind == JsonValueKind.Array ? cols.EnumerateArray().Select(x => new ExportColumnRequest(x.GetString(), null)).ToList() : null;
+                string? Heading(string? field) => field is not null && d.TryGetProperty("labels", out var labels) && labels.ValueKind == JsonValueKind.Object && labels.TryGetProperty(field, out var h) ? h.GetString() : null;
+                var columns = d.TryGetProperty("columns", out var cols) && cols.ValueKind == JsonValueKind.Array ? cols.EnumerateArray().Select(x => new ExportColumnRequest(x.GetString(), Heading(x.GetString()))).ToList() : null;
                 var request = new ExportRequest(row.Source, d.TryGetProperty("query", out var q) ? q.Clone() : null, d.TryGetProperty("search", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null,
                     d.TryGetProperty("sort", out var so) && so.ValueKind == JsonValueKind.String ? so.GetString() : null, columns, row.Format, null, row.Company,
                     d.TryGetProperty("language", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : "en");

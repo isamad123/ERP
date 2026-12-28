@@ -233,6 +233,23 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(exact.ApiKey, ip: "203.0.113.8")).Status);
     }
 
+    /// <summary>Review S1.98 M1 (R-3020): a look by a connected system stands in the auditor's list under the system's name, never as "System".</summary>
+    [Fact]
+    public async Task S198_FR_KRN_AUD_02_a_look_by_a_connected_system_is_told_as_one()
+    {
+        var made = await CreateAsync();
+        await using var owner = await _h.OwnerAsync(null, Ct);
+        await AccessHarness.ExecAsync(owner, """
+            insert into aud.access_log (id, occurred_at, actor_user_id, entity_type, fields, action, row_count, created_at, created_by)
+            values (gen_random_uuid(), now(), $1, 'hrm.persons', array['cnic'], 'view', 1, now(), $1)
+            """, Ct, made.Id);
+        var answer = await _h.GetAsync(await _h.UserAsync(Ct, null, "auditor"), $"/api/aud/access-log?userId={made.Id}", Ct);
+        Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+        var look = Assert.Single(answer.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal("api_client", look.GetProperty("actorKind").GetString());
+        Assert.Equal(await AccessHarness.ScalarAsync<string>(owner, "select name from iam.api_clients where id = $1", Ct, made.Id), look.GetProperty("actorName").GetString());
+    }
+
     [Fact]
     public async Task S127c_FR_ADM_SEC_02_a_key_of_one_customer_is_refused_on_another_customers_host()
     {
@@ -304,8 +321,10 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(rotated.Text("apiKey"))).Status);
     }
 
-    [Fact]
-    public async Task S127c_FR_ADM_SEC_02_the_caller_address_is_taken_from_x_forwarded_for_only_when_the_request_comes_from_a_listed_proxy()
+    [Theory]
+    [InlineData("Network:TrustedProxies:0", "172.16.0.0/16")]
+    [InlineData("Network:TrustedProxies", "192.0.2.1, 172.16.0.0/16")] // S1.76b (R-2311): one value with commas, as deploy/install.sh writes it; it was silently ignored
+    public async Task S127c_FR_ADM_SEC_02_the_caller_address_is_taken_from_x_forwarded_for_only_when_the_request_comes_from_a_listed_proxy(string setting, string value)
     {
         var made = await CreateAsync();
         await using var behind = await fx.StartAppAsync(null, Ct, services =>
@@ -313,7 +332,7 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
             services.RemoveAll<IClock>();
             services.AddSingleton<IClock>(_h.Clock);
             services.AddTransient<IStartupFilter, TestRemoteAddressFilter>();
-        }, realAccess: true, settings: new Dictionary<string, string?> { ["Network:TrustedProxies:0"] = "172.16.0.0/16" });
+        }, realAccess: true, settings: new Dictionary<string, string?> { [setting] = value });
 
         async Task<HttpStatusCode> CallBehindAsync(string remote, string? forwarded)
         {
@@ -335,6 +354,29 @@ public sealed class ApiClientTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, await CallBehindAsync("172.16.0.5", null)); // no forwarded address: the proxy's own, which is not in the list
         Assert.Equal(HttpStatusCode.NotFound, await CallBehindAsync("10.1.2.77", "8.8.8.8")); // not a listed proxy: the header is ignored, the real address counts
         Assert.Equal(HttpStatusCode.Forbidden, await CallBehindAsync("10.9.9.9", "10.1.2.9")); // a forged header from anywhere else does not help
+    }
+
+    [Theory]
+    [InlineData("10.0.0.5,127.0.0.1,::1", "10.1.2.9, 10.0.0.5", HttpStatusCode.NotFound)] // both listed: the real caller behind them
+    [InlineData("10.0.0.5,127.0.0.1,::1", "10.9.9.9, 10.0.0.5", HttpStatusCode.Forbidden)]
+    [InlineData("10.0.0.5,127.0.0.1,::1", "10.1.2.9, 10.9.9.9, 10.0.0.5", HttpStatusCode.Forbidden)] // what the caller wrote itself (the first entry) is never reached
+    [InlineData("127.0.0.1,::1", "10.1.2.9, 10.0.0.5", HttpStatusCode.Forbidden)] // the load balancer is not listed: its own address counts, for everybody (the runbook says to name it)
+    public async Task S176b_M2_FR_ADM_SEC_02_with_a_load_balancer_in_front_of_the_machines_own_proxy_the_real_callers_address_counts(string trusted, string forwarded, HttpStatusCode expected)
+    {
+        var made = await CreateAsync();
+        await using var behind = await fx.StartAppAsync(null, Ct, services =>
+        {
+            services.RemoveAll<IClock>();
+            services.AddSingleton<IClock>(_h.Clock);
+            services.AddTransient<IStartupFilter, TestRemoteAddressFilter>();
+        }, realAccess: true, settings: new Dictionary<string, string?> { ["Network:TrustedProxies"] = trusted });
+        using var client = TenancyFixture.Client(behind, TenancyFixture.HostOf(_h.Code));
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/hrm/attendance/devices/{Guid.NewGuid()}/push") { Content = new StringContent("""{"records":[]}""", Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Authorization", "ApiKey " + made.ApiKey);
+        request.Headers.Add("X-Test-Remote-Address", "127.0.0.1");
+        request.Headers.Add("X-Forwarded-For", forwarded);
+        using var response = await client.SendAsync(request, Ct);
+        Assert.Equal(expected, response.StatusCode);
     }
 
     // ------------------------------------------------------------------ scopes (SEC-02)

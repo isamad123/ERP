@@ -386,6 +386,51 @@ describe('Work trails: re-check findings', () => {
     }
   });
 
+  it('CR_199_L11 asks nothing for a day typed only in part, on both tabs: it is neither today nor another day', async () => {
+    server();
+    const user = userEvent.setup();
+    const part = (group: string, name: string) => within(screen.getByRole('group', { name: group })).getByRole('spinbutton', { name: new RegExp(`^${name},`, 'i') });
+    for (const [permission, group] of [['hrm.trails.read_person', 'Day'], ['hrm.trails.read_team', 'From'], ['hrm.trails.read_team', 'To']] as const) {
+      sent.length = 0;
+      show_(permission);
+      await choose(user);
+      if (group === 'Day') await user.type(screen.getByRole('textbox', { name: 'Why are you looking?' }), 'x');
+      // the day and the month without a year are not today
+      for (const [name, text] of [['month', '02'], ['day', '15']] as const) {
+        await user.click(part(group, name));
+        await user.keyboard(text);
+      }
+      expect(disabled('Show')).toBe(true);
+      expect(screen.queryByText(/today/i)).toBeNull();
+      await user.click(part(group, 'year'));
+      await user.keyboard('2027');
+      await waitFor(() => expect(disabled('Show')).toBe(false));
+      // the day taken out again is not the first of the month
+      await user.click(part(group, 'day'));
+      await user.keyboard('{Backspace}{Backspace}');
+      expect(disabled('Show')).toBe(true);
+      // 30 February is no day: the last whole one must not be asked in its place
+      await user.keyboard('30');
+      expect(disabled('Show')).toBe(true);
+      expect(looks()).toHaveLength(0);
+      cleanup();
+    }
+  });
+
+  it('CR_199_L11 does not check an assignment whose last day is typed only in part', async () => {
+    server({ assignments: [assignment()] });
+    const user = userEvent.setup();
+    show_('hrm.trails.assign');
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    const last = await screen.findByRole('group', { name: /Last day/ });
+    await waitFor(() => expect(disabled('Check who this covers')).toBe(false));
+    await user.click(within(last).getByRole('spinbutton', { name: /^day,/i }));
+    await user.keyboard('{Backspace}{Backspace}');
+    expect(disabled('Check who this covers')).toBe(true);
+    await user.keyboard('20');
+    expect(disabled('Check who this covers')).toBe(false);
+  });
+
   it('CR_199_L9_L10 keeps one person named: a number empties the choice, two numbers name nobody, the answer is dropped when the number changes, and only a whole number matches', async () => {
     server({ people: () => json({ date: '2027-03-10', total: 250, people: [PERSON] }) });
     const user = userEvent.setup();
@@ -464,6 +509,24 @@ describe('Work trails: re-check findings', () => {
     await user.type(within(dialog).getByRole('textbox', { name: 'Employee numbers' }), ' E-102');
     await waitFor(() => expect(check().hasAttribute('disabled')).toBe(false));
     expect(within(dialog).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('S192_R_2335 says who of the named people has left when the server refuses an assignment', async () => {
+    serve((method, url) => {
+      if (url.includes('/trails/assignments/preview')) {
+        return json({ title: 'errors.data.invalid_request', status: 400, errors: { employmentIds: ['errors.hrm.trail.employee_unknown'] }, employees: ['E-0777'] }, 400);
+      }
+      if (url.includes('/trails/assignments') && method === 'GET') return json({ items: [assignment()], numbers: [{ employmentId: 'e1', employeeNo: 'E-101' }], earliest: '2027-03-11' });
+      return json({ items: [] });
+    });
+    const user = userEvent.setup();
+    show_('hrm.trails.assign');
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog');
+    const check = within(dialog).getByRole('button', { name: 'Check who this covers' });
+    await waitFor(() => expect(check.hasAttribute('disabled')).toBe(false));
+    await user.click(check);
+    expect(await within(dialog).findByText('E-0777')).toBeTruthy();
   });
 
   it('CR_199_L5 does not break the route at the edge of a gap, as the server', () => {

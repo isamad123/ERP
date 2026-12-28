@@ -5,7 +5,7 @@ import { problemOf, requestJson, send } from './client';
 export interface ExceptionRow {
   id: string; companyId: string; employmentId: string; employeeNo: string | null; workDate: string; kind: string; status: string; attendanceDayId: string | null; createdAt: string; ageDays: number; rowVersion: number;
   /** S1.64b: a location exception names its punch, severity, review route, distance from the site and the review's instance. */
-  eventId?: string | null; severity?: string | null; review?: string | null; distanceM?: number | null; instanceId?: string | null;
+  eventId?: string | null; severity?: string | null; review?: string | null; distanceM?: number | null; distanceBand?: string | null; instanceId?: string | null;
 }
 export interface UnmappedItem { id: string; companyId: string; deviceId: string; deviceUserNo: string; punchedAt: string; direction: string; kind: 'unmapped' }
 export interface ExceptionQueue { status: string; items: ExceptionRow[]; more: boolean; unmapped: { count: number; items: UnmappedItem[] } | null }
@@ -32,7 +32,7 @@ export const attendanceRequestsApi = {
 // Proof files of a request (S1.30b, R-161; FR-KRN-DOC-01): the file belongs to the request as its owner, through the kernel's attachment service.
 export const PROOF_OWNER = { correction: 'hrm.regularization_requests', duty: 'hrm.duty_requests', leave: 'hrm.leave_requests', expense: 'hrm.expense_claims', learning: 'hrm.learning_uploads', goals: 'hrm.goals', compliance: 'hrm.compliance_tasks', tax: 'hrm.tax_declarations', previousEmployer: 'hrm.previous_employer_income', companyFund: 'hrm.company_contributions', taxElection: 'hrm.tax_elections' } as const;
 export type ProofOwner = (typeof PROOF_OWNER)[keyof typeof PROOF_OWNER];
-export interface ProofFile { id: string; fileName: string; contentType?: string; sizeBytes?: number }
+export interface ProofFile { id: string; fileName: string; contentType?: string; sizeBytes?: number; versionNo?: number }
 export const PROOF_ACCEPT = 'image/png,image/jpeg,application/pdf';
 
 export const proofFilesApi = {

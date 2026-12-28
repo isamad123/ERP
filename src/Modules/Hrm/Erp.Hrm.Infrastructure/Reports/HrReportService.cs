@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations.Schema;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json;
@@ -80,8 +79,8 @@ internal sealed partial class HrReportService(
             .Where(p => p.GetCustomAttribute<JsonIgnoreAttribute>() is null)
             .Select(p =>
             {
-                var key = p.GetCustomAttribute<ColumnAttribute>()?.Name ?? ToSnake(p.Name);
-                return (key, char.ToLowerInvariant(p.Name[0]) + p.Name[1..], key is "date_of_birth" or "first_name" or "last_name" ? "personal" : (string?)null);
+                var key = ColumnOf(p);
+                return (key, char.ToLowerInvariant(p.Name[0]) + p.Name[1..], key is "date_of_birth" or "first_name" or "last_name" ? "personal" : JobFieldOf(key) is { } job ? JobClass(job) : null);
             }),
     ];
 
@@ -175,6 +174,7 @@ internal sealed partial class HrReportService(
             shown.Add("date_of_birth");
         }
 
+        shown.UnionWith(_jobShown.SelectMany(f => JobColumns[f]));
         return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null, [.. shown]);
     }
 
@@ -323,6 +323,11 @@ internal sealed partial class HrReportService(
         {
             await services.GetRequiredService<ISensitiveAccessLog>().RecordAsync(PersonAccess.Fields.Resource, null, [.. shown], "view", rows, ct).ConfigureAwait(false);
         }
+
+        if (_jobShown.Count > 0)
+        {
+            await services.GetRequiredService<ISensitiveAccessLog>().RecordAsync(EmploymentAssignmentAccess.Fields.Resource, null, [.. _jobShown], "view", rows, ct).ConfigureAwait(false); // R-3197
+        }
     }
 
     private async Task<bool> MayRunAsync(string code, CancellationToken ct)
@@ -417,11 +422,12 @@ internal sealed partial class HrReportService(
 
     /// <summary>
     /// The rows whose date of birth the caller may read, as a predicate the database applies (R-534, R-611): the field plan of <c>hrm.persons</c> read over the
-    /// report rows, located by their employment, so each row gets the level of the roles whose scope covers it (<see cref="FieldAccessPlans.RowsWhere{T}"/>).
+    /// report rows, located by their employment, so each row gets the level of the roles whose scope covers it (<see cref="FieldAccessPlans.RowsWhere{T}"/>). A row the caller sees through employments but no
+    /// persons right covers is not readable (S1.84a, R-2285; R-614 N2): the employee role, which covers one's own record, never answers for somebody else's.
     /// </summary>
     private async Task<Expression<Func<T, bool>>> BirthDateReadableAsync<T>(ScopeTarget<T> target, CancellationToken ct)
         where T : class =>
-        (await fields.PlanAsync(PersonAccess.Fields, target, "read", Source, ct).ConfigureAwait(false)).RowsWhere("date_of_birth", FieldAccessLevel.ReadOnly);
+        (await fields.PlanAsync(PersonAccess.Fields, target, "read", Source, ct).ConfigureAwait(false)).RowsWhere("date_of_birth", FieldAccessLevel.ReadOnly, coveredOnly: true);
 
     private async Task<IQueryable<EmployeeRow>> EmployeesAsync(HrFilters f, CancellationToken ct, string resource = "hrm.employments")
     {
@@ -439,6 +445,7 @@ internal sealed partial class HrReportService(
         var q = scoped.Where(r => r.JoiningDate <= asOf && (r.SeparationDate == null || r.SeparationDate >= asOf) && r.AssignedFrom <= asOf && (r.AssignedTo == null || r.AssignedTo > asOf))
             .Place(b, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
             .Maybe(f.GradeId is { } g ? (Expression<Func<EmployeeRow, bool>>)(r => r.GradeId == g) : null)
+            .Maybe(f.GradeId is null ? null : await GradeReadableAsync(ct).ConfigureAwait(false)) // R-3197: a filter does not find through a grade the caller may not read
             .Maybe(b.Status is { Length: > 0 } s ? (Expression<Func<EmployeeRow, bool>>)(r => r.Status == s) : null)
             .Maybe(b.Kind is { Length: > 0 } k ? (Expression<Func<EmployeeRow, bool>>)(r => r.EmployeeType == k) : null)
             .Maybe(f.Gender is { } gender ? (Expression<Func<EmployeeRow, bool>>)(r => r.Gender == gender) : null)
@@ -462,6 +469,7 @@ internal sealed partial class HrReportService(
         await NamesAsync(rows, ct).ConfigureAwait(false);
         await ShapeNamesAsync(rows, ct).ConfigureAwait(false);
         await BlankBirthDatesAsync(rows, ct).ConfigureAwait(false);
+        await ShapeJobAsync(rows, ct).ConfigureAwait(false);
         long total = 0;
         Dictionary<string, long>? sums = null;
         if (summary)
@@ -477,6 +485,11 @@ internal sealed partial class HrReportService(
     private async Task<ReportPage> StrengthAsync(HrFilters f, int skip, int take, CancellationToken ct)
     {
         var q = await EmployeesAsync(f, ct).ConfigureAwait(false);
+        if (f.GroupBy == HrReportKinds.ByGrade)
+        {
+            q = q.Maybe(await GradeReadableAsync(ct).ConfigureAwait(false));
+        }
+
         Expression<Func<EmployeeRow, Guid?>> key = f.GroupBy switch
         {
             HrReportKinds.ByGrade => r => r.GradeId,
@@ -528,6 +541,7 @@ internal sealed partial class HrReportService(
 
         await NamesAsync(rows, ct).ConfigureAwait(false);
         await ShapeNamesAsync(rows, ct).ConfigureAwait(false);
+        await ShapeJobAsync(rows, ct).ConfigureAwait(false);
         long total = 0;
         Dictionary<string, long>? sums = null;
         if (summary)
@@ -571,6 +585,7 @@ internal sealed partial class HrReportService(
         var page = ordered.Skip(skip).Take(take).ToList();
         await NamesAsync(page, ct).ConfigureAwait(false);
         await ShapeNamesAsync(page, ct).ConfigureAwait(false);
+        await ShapeJobAsync(page, ct).ConfigureAwait(false);
         var sums = summary ? ordered.GroupBy(r => r.Kind).ToDictionary(g => "kind." + g.Key, g => (long)g.Count()) : null;
         return new ReportPage([.. page.Cast<object>()], skip + take < ordered.Count, ordered.Count, sums);
     }
@@ -610,6 +625,7 @@ internal sealed partial class HrReportService(
         var page = shown.Skip(skip).Take(take).ToList();
         await NamesAsync(page, ct).ConfigureAwait(false);
         await ShapeNamesAsync(page, ct).ConfigureAwait(false);
+        await ShapeJobAsync(page, ct).ConfigureAwait(false);
         var sums = summary ? shown.GroupBy(r => r.Status).ToDictionary(g => "status." + g.Key, g => (long)g.Count()) : null;
         return new ReportPage([.. page.Cast<object>()], skip + take < shown.Count, shown.Count, sums);
     }

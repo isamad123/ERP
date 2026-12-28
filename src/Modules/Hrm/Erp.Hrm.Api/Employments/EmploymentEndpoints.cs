@@ -35,11 +35,11 @@ public static class EmploymentEndpoints
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/events/check", async (Guid id, EmploymentChangeRequest body, IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CheckChangeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.EventsCreate);
         Tag(app.MapGet("/api/hrm/employee-list", async ([AsParameters] EmployeeListParameters q, IEmploymentService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.EmployeeListAsync(new EmployeeListQuery(q.Search, q.EmployeeNo, q.CompanyId, q.OrgUnitId, q.Title, q.ManagerEmploymentId, q.Status, q.EmployeeType, q.JoinedFrom, q.JoinedTo, q.AsOf, q.Sort, q.After, q.Limit, q.UserId), ct).ConfigureAwait(false))), "catalog", Employments, EmploymentPermissions.EmploymentsRead);
+            PersonEndpoints.Answer(await s.EmployeeListAsync(new EmployeeListQuery(q.Search, q.EmployeeNo, q.CompanyId, q.OrgUnitId, q.Title, q.ManagerEmploymentId, q.Status, q.EmployeeType, q.JoinedFrom, q.JoinedTo, q.AsOf, q.Sort, q.After, q.Limit, q.UserId, q.Ids), ct).ConfigureAwait(false))), "catalog", Employments, EmploymentPermissions.EmploymentsRead);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/as-of", async (Guid id, [FromQuery] DateOnly? date, IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.AsOfAsync(id, date, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.EmploymentsRead);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/timeline", async (Guid id, [FromQuery] string? kind, IEmploymentService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.TimelineAsync(id, kind, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.EventsRead);
+            PersonEndpoints.Answer(await s.TimelineAsync(id, kind, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Employments, EmploymentPermissions.EventsRead);
         Tag(app.MapPut("/api/hrm/employments/{id:guid}/user", async (Guid id, UserLinkRequest body, IEmploymentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.LinkUserAsync(id, body, ct).ConfigureAwait(false))), "record_action", Employments, EmploymentPermissions.UserLink);
         Tag(app.MapDelete("/api/hrm/employments/{id:guid}/user", async (Guid id, [FromQuery] long? rowVersion, IEmploymentService s, CancellationToken ct) =>
@@ -132,5 +132,8 @@ public static class EmploymentEndpoints
         public int? Limit { get; init; }
 
         public Guid? UserId { get; init; }
+
+        /// <summary>Only these employments (repeat the parameter, at most 100; S1.86, R-2412): the names behind a list that holds employment ids.</summary>
+        public Guid[]? Ids { get; init; }
     }
 }

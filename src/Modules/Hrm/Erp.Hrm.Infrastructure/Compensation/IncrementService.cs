@@ -88,8 +88,22 @@ internal sealed class IncrementService(
             rows.Add(await CycleBodyAsync(c, withBudget: true, cancellationToken).ConfigureAwait(false));
         }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, cycles = rows });
+        return new PeopleResult(PeopleOutcome.Done, Body: new { companyId, cycles = rows, basisComponents = await BasisChoicesAsync(companyId, cancellationToken).ConfigureAwait(false) });
     }
+
+    /// <summary>
+    /// The pay components a cycle may raise, by code (S1.97, R-2944): for whoever may make or change a cycle of the company, who must name one and (HR) holds no right to the list of pay components. No
+    /// amount and nothing of the component's rules; empty for everybody else.
+    /// </summary>
+    private async Task<List<BasisChoice>> BasisChoicesAsync(Guid companyId, CancellationToken ct)
+    {
+        var probe = new IncrementCycle { CompanyId = companyId, CurrencyCode = string.Empty };
+        return await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "create", Source, ct).ConfigureAwait(false) || await scope.AllowsAsync(probe, IncrementCycleAccess.Scope, "update", Source, ct).ConfigureAwait(false)
+            ? await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == companyId && c.IsActive && c.Kind == "earning").OrderBy(c => c.Code).Select(c => new BasisChoice(c.Id, c.Code)).ToListAsync(ct).ConfigureAwait(false)
+            : [];
+    }
+
+    private sealed record BasisChoice(Guid Id, string Code);
 
     public async Task<PeopleResult> GetCycleAsync(Guid cycleId, CancellationToken cancellationToken)
     {
@@ -436,7 +450,7 @@ internal sealed class IncrementService(
         }
 
         var cycle = await db.Set<IncrementCycle>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cycleId, cancellationToken).ConfigureAwait(false);
-        if (cycle is null || !await scope.AllowsAsync(cycle, IncrementCycleAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (cycle is null || !await scope.AllowsActionAsync(cycle, IncrementCycleAccess.Scope, CompensationPermissions.ProposalsRead, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -463,14 +477,15 @@ internal sealed class IncrementService(
             var row = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["id"] = r.Id, ["cycleId"] = r.CycleId, ["employmentId"] = r.EmploymentId, ["employeeNo"] = who?.EmployeeNo, ["name"] = who is null ? null : PersonService.DisplayName(who.Person),
-                ["status"] = r.Status, ["rating"] = r.Rating, ["promotionGradeId"] = r.PromotionGradeId, ["notes"] = r.Notes, ["recommendedBy"] = r.RecommendedBy, ["hrReviewedBy"] = r.HrReviewedBy,
+                ["status"] = r.Status, ["promotionGradeId"] = r.PromotionGradeId, ["notes"] = r.Notes, ["recommendedBy"] = r.RecommendedBy, ["hrReviewedBy"] = r.HrReviewedBy,
                 ["hrReviewedAt"] = r.HrReviewedAt, ["appliedAssignmentId"] = r.AppliedAssignmentId, ["appliedAt"] = r.AppliedAt, ["rowVersion"] = r.RowVersion,
             };
-            if (access[i].Of("current_amount") != FieldAccessLevel.Hidden) { row["currentAmount"] = r.CurrentAmount; }
-            if (access[i].Of("proposed_amount") != FieldAccessLevel.Hidden) { row["proposedAmount"] = r.ProposedAmount; row["raise"] = IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount); }
-            if (access[i].Of("proposed_percent") != FieldAccessLevel.Hidden) { row["proposedPercent"] = r.ProposedPercent; }
-            if (access[i].Of("compa_ratio") != FieldAccessLevel.Hidden) { row["compaRatio"] = r.CompaRatio; }
-            if (access[i].Of("suggested_percent") != FieldAccessLevel.Hidden) { row["suggestedPercent"] = r.SuggestedPercent; }
+            row["rating"] = access[i].Of("rating") >= FieldAccessLevel.ReadOnly ? r.Rating : null; // a copy of the review's final rating (S1.84a, R-2281): masking would give it away
+            if (access[i].Shows("current_amount")) { row["currentAmount"] = r.CurrentAmount; }
+            if (access[i].Shows("proposed_amount")) { row["proposedAmount"] = r.ProposedAmount; row["raise"] = IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount); }
+            if (access[i].Shows("proposed_percent")) { row["proposedPercent"] = r.ProposedPercent; }
+            if (access[i].Shows("compa_ratio")) { row["compaRatio"] = r.CompaRatio; }
+            if (access[i].Shows("suggested_percent")) { row["suggestedPercent"] = r.SuggestedPercent; }
             list.Add(row);
         }
 
@@ -769,7 +784,7 @@ internal sealed class IncrementService(
         {
             var plan = await fields.PlanAsync(IncrementCycleAccess.Fields, IncrementCycleAccess.Scope, "read", Source, ct).ConfigureAwait(false);
             var access = (await plan.ResolveAsync([c], Source, ct).ConfigureAwait(false))[0];
-            if (access.Of("budget_amount") != FieldAccessLevel.Hidden)
+            if (access.Shows("budget_amount"))
             {
                 var position = IncrementRules.Position(c.BudgetAmount, raises.Select(r => (r.Status, IncrementRules.Raise(r.CurrentAmount, r.ProposedAmount))));
                 body["budget"] = new { amount = position.Budget, committed = position.Committed, inApproval = position.InApproval, recommended = position.Recommended, left = position.Left, over = position.Over };

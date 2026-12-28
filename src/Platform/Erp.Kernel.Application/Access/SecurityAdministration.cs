@@ -2,7 +2,7 @@ using Erp.Kernel.Contracts.Access;
 
 namespace Erp.Kernel.Application.Access;
 
-/// <summary>One security alert rule as the rules page shows it (FR-ADM-SEC-03; slice S1.74a).</summary>
+/// <summary>One security alert rule as the rules page shows it (FR-ADM-SEC-03; slice S1.74a). <see cref="Reaches"/> (S1.98, R-3030): how many active people it tells today, by the job's own rule; null for an ended rule.</summary>
 public sealed record SecurityAlertRuleView(
     Guid Id,
     string Code,
@@ -15,7 +15,8 @@ public sealed record SecurityAlertRuleView(
     bool Active,
     DateTimeOffset? EndedAt,
     DateTimeOffset? CheckedUntil,
-    long RowVersion);
+    long RowVersion,
+    int? Reaches = null);
 
 /// <summary>A new rule, or the new values of a rule (its code and kind never change: end it and add another).</summary>
 public sealed record SecurityAlertRuleRequest(
@@ -160,15 +161,19 @@ public interface IFieldClassOverlaySource
     Task<Erp.BuildingBlocks.Application.Security.FieldClassOverlay?> CurrentAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Puts the bound customer's field classes in force for the current flow (FR-ADM-SEC-05); every place that binds a customer calls it after the binding.</summary>
+/// <summary>
+/// The field classes of the customer a scope is bound to (FR-ADM-SEC-05). Every place that binds a customer puts the answer in force <b>itself</b>, null included, in the method that then does the work:
+/// <c>FieldClassOverlay.Current = await services.FieldClassesOfCustomerAsync(ct)</c>. The value belongs to the flow of the method that sets it and is gone when an awaited method returns, so a helper that
+/// sets it for its caller does nothing (R-3195; test <c>FieldClassBindingTests</c>).
+/// </summary>
 public static class FieldClassBinding
 {
-    public static async Task BindFieldClassesAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    public static Task<Erp.BuildingBlocks.Application.Security.FieldClassOverlay?> FieldClassesOfCustomerAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(services);
-        Erp.BuildingBlocks.Application.Security.FieldClassOverlay.Current = services.GetService(typeof(IFieldClassOverlaySource)) is IFieldClassOverlaySource classes
-            ? await classes.CurrentAsync(cancellationToken).ConfigureAwait(false)
-            : null;
+        return services.GetService(typeof(IFieldClassOverlaySource)) is IFieldClassOverlaySource classes
+            ? classes.CurrentAsync(cancellationToken)
+            : throw new InvalidOperationException("The host that binds a customer registers IFieldClassOverlaySource: without it the customer's field classes would be ignored in silence.");
     }
 }
 
@@ -212,10 +217,12 @@ public sealed record KeysPage(DateTimeOffset At, int RotationDays, IReadOnlyList
 /// <summary>
 /// A field-key rotation as the keys page shows it (S1.74a2, R-1380): the held request (pending, approved or rejected), the job's state and progress, the versions
 /// and, when finished, how many values were re-encrypted and how many stay under an older version and why (a locked record refused the change, or the value
-/// did not open with its column's purpose). The older versions stay readable.
+/// did not open with its column's purpose). The older versions stay readable. <paramref name="ErrorKey"/> and <paramref name="NextTryAt"/> (S1.74d3, additive): why the last
+/// attempt stopped, and when the next one starts (null: none is planned).
 /// </summary>
 public sealed record FieldKeyRotationView(Guid RequestId, string RequestStatus, Guid RequestedBy, Guid? DecidedBy, DateTimeOffset RequestedAt, string? JobStatus, decimal? ProgressPct,
-    int? FromVersion, int? ToVersion, long? Reencrypted, long? KeptLocked, long? KeptUnreadable, IReadOnlyList<string> ColumnsNotCovered);
+    int? FromVersion, int? ToVersion, long? Reencrypted, long? KeptLocked, long? KeptUnreadable, IReadOnlyList<string> ColumnsNotCovered,
+    string? ErrorKey = null, DateTimeOffset? NextTryAt = null);
 
 /// <summary>Asks for a field-key rotation (S1.74a2, FR-ADM-SEC-04, R-1380).</summary>
 public interface IFieldKeyRotation
@@ -241,16 +248,20 @@ public interface IKeyStatus
 /// <param name="Scope">The role's data scope on the resource (<c>all</c>, <c>own</c>, <c>direct_team</c>, <c>subtree</c>, <c>org_units</c>, <c>branches</c>, <c>companies</c>), or null: none, so the role reaches no record.</param>
 /// <param name="ReachesRecord">With a record: the role's scope (and the company of the assignment) reaches it; null without a record.</param>
 /// <param name="FieldLevel">With a field: the role's access to it (<c>hidden</c>, <c>masked</c>, <c>read_only</c>, <c>editable</c>).</param>
+/// <param name="ChangesField">With a field (S1.98, R-3021): whether the role can really change it: its rule leaves the field open, it holds the resource's right <c>update</c>, and it reaches the record; null when the
+/// resource has no such right and other functions change its records.</param>
 /// <param name="FieldRule">Which rule gave the field level: the field's own rule, the rule of its class (<c>class:personal</c>) or <c>default</c>.</param>
 public sealed record AccessExplainRole(
-    Guid RoleId, string RoleCode, string Source, Guid? CompanyId, DateOnly ValidFrom, DateOnly? ValidTo, bool HoldsPermission, string? Scope, bool? ReachesRecord, string? FieldLevel, string? FieldRule);
+    Guid RoleId, string RoleCode, string Source, Guid? CompanyId, DateOnly ValidFrom, DateOnly? ValidTo, bool HoldsPermission, string? Scope, bool? ReachesRecord, string? FieldLevel, string? FieldRule,
+    bool? ChangesField = null);
 
 /// <summary>
 /// The answer of the effective-access viewer (FR-ADM-ROL-05; slice S1.74a, R-1262): whether the user may do the action, on the record when one is named, the field's
-/// resulting level when one is named, its class (with an administrator's class, FR-ADM-SEC-05), and every role with its part in the answer.
+/// resulting level when one is named, its class (with an administrator's class, FR-ADM-SEC-05), and every role with its part in the answer. The roles of an account that is not
+/// active give nothing today, because the person cannot sign in: <c>AccountActive</c> says so (S1.98, R-3021).
 /// </summary>
 public sealed record AccessExplanation(Guid UserId, string Permission, string Resource, Guid? RecordId, bool Allowed, string? Field, string? FieldClass, string? FieldLevel,
-    IReadOnlyList<AccessExplainRole> Roles);
+    IReadOnlyList<AccessExplainRole> Roles, bool AccountActive = true, bool? ChangesField = null);
 
 public interface IAccessExplainer
 {

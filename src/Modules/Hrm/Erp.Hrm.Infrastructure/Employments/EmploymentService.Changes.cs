@@ -3,9 +3,11 @@ using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Hrm.Infrastructure.Positions;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
@@ -161,7 +163,7 @@ internal sealed partial class EmploymentService
             errors.Add("employment.serviceStartDate", TransferStartCorrection);
         }
 
-        var delta = r.Assignment is { } input ? AssignmentDelta(input, errors, hire: false) : [];
+        var delta = r.Assignment is { } input ? AssignmentDelta(input, errors, hire: false, batch: kind is not null && batchApproval.Covering(kind, employment.Id, r.CorrectsEventId) is not null) : [];
         if (kind == "acting" && !delta.ContainsKey(AssignmentKeys.IsActing))
         {
             delta[AssignmentKeys.IsActing] = true;
@@ -316,8 +318,29 @@ internal sealed partial class EmploymentService
             return openRun;
         }
 
+        // Not on days another pay group's run already covers: the new group's run of those days could not be calculated for anybody (R-2632).
+        if (await PaidMonths.FirstPossibleAsync(db, employment.Id, stored, planned, ct).ConfigureAwait(false) is { } possibleFrom)
+        {
+            return Field("assignment.payGroupId", PayGroupMoveRules.PaidElsewhere) with { Extensions = new Dictionary<string, object?> { [PayGroupMoveRules.PossibleFrom] = possibleFrom } };
+        }
+
         // A cost split that only follows the unit is nobody's change of the split: whoever may move the person need not hold the right to edit it. Whether it follows is part of the split: naming one, also the
-        // one in force, or taking one away is a change of it (R-2207). A split the caller names themselves asks for the right whatever its value, below: another answer for the right guess would tell it.
+        // one in force, or taking one away is a change of it (R-2207). A split the caller names themselves asks for the right first, whatever its value: another answer for the
+        // right guess, also one about another row the change touches, would tell it (R-2460, R-2466).
+        if (delta.ContainsKey(AssignmentKeys.CostAllocation)
+            && (stored.LastOrDefault(a => a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date)) ?? stored.OrderBy(a => a.ValidFrom).FirstOrDefault()) is { } inForce)
+        {
+            if (!await AllowsAsync(inForce, EmploymentAssignmentAccess.Scope, "read", ct).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
+            }
+
+            if (await NotEditableAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope, inForce, [AssignmentKeys.CostAllocation], ct).ConfigureAwait(false) is { Count: > 0 } closed)
+            {
+                return NotEditable(closed);
+            }
+        }
+
         var before = EmploymentTimeline.Plan([.. events.Select(EmploymentApplier.ToTimeline)], out _);
         List<string> Changed(EmploymentAssignment row, PlannedRow plan)
         {
@@ -367,12 +390,6 @@ internal sealed partial class EmploymentService
             {
                 denied.AddRange(await NotEditableAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope, covering, Changed(covering, plan), ct).ConfigureAwait(false));
             }
-        }
-
-        if (delta.ContainsKey(AssignmentKeys.CostAllocation)
-            && (stored.LastOrDefault(a => a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date)) ?? stored.OrderBy(a => a.ValidFrom).FirstOrDefault()) is { } inForce)
-        {
-            denied.AddRange(await NotEditableAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope, inForce, [AssignmentKeys.CostAllocation], ct).ConfigureAwait(false));
         }
 
         denied.AddRange(await NotEditableAsync(EmploymentAccess.Fields, EmploymentAccess.Scope, employment, employmentDelta.Select(d => d.Key).Where(k => k != "confirmation_date"), ct).ConfigureAwait(false));
@@ -631,6 +648,7 @@ internal sealed partial class EmploymentService
             ["company"] = JsonSerializer.SerializeToElement(employment.CompanyId.ToString()),
             ["kind"] = JsonSerializer.SerializeToElement(e.Kind),
             ["effective_date"] = JsonSerializer.SerializeToElement(Iso(e.EffectiveDate)),
+            ["employment"] = JsonSerializer.SerializeToElement(employment.Id.ToString()), // the link of the request opens the employee's page (R-2694)
             ["employee_no"] = JsonSerializer.SerializeToElement(employment.EmployeeNo),
         };
         if (employment.UserRef is { } user)

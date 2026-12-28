@@ -48,6 +48,7 @@ public static class DocumentErrors
     public const string NotReady = "errors.document.not_ready";
     public const string StorageFull = "errors.document.storage_full";
     public const string Held = "errors.document.legal_hold";
+    public const string HeldByProduct = "errors.document.held_by_product";
 }
 
 /// <summary>Events and security events of the file mechanism.</summary>
@@ -101,6 +102,15 @@ public sealed record AttachmentContent(string FileName, string ContentType, byte
 /// <summary>A file past its retention that an administrator reviews.</summary>
 public sealed record RetentionReviewItem(Guid FileId, string OwnerType, Guid OwnerId, string FileName, string DocumentType, DateOnly DueOn);
 
+/// <summary>A file somebody put under legal hold by hand, with the words given (S1.97, R-2947): what a person may release again.</summary>
+public sealed record LegalHoldItem(Guid FileId, string OwnerType, Guid OwnerId, string FileName, string? DocumentType, string Reason);
+
+/// <summary>A file that can be put under legal hold (S1.97, R-3089).</summary>
+public sealed record HoldableFile(Guid FileId, string OwnerType, Guid OwnerId, string FileName, string? DocumentType);
+
+/// <summary>What the search for a file to hold found, newest first; <paramref name="More"/> says that a longer text would find less.</summary>
+public sealed record HoldableFiles(IReadOnlyList<HoldableFile> Files, bool More);
+
 /// <summary>
 /// What the signed-in person may do with the files of one record (ruling Q23): read it and its files, change them, and read
 /// files of a sensitive kind. The owner (a module, or the kernel for workflow tasks) decides, including data scopes.
@@ -131,7 +141,8 @@ public interface IImageMetadataStrippingOwner
 
 /// <summary>
 /// An attachment owner every file of which is sensitive whatever the uploader said (slice S1.67a, CR-151; FR-HRM-TFA-29, -46): the attachment service stores the file
-/// with <c>is_sensitive</c> set, so every read of its content is written to the access log and needs the owner's sensitive read. Additive.
+/// with <c>is_sensitive</c> set, so every read of its content is written to the access log and needs the owner's sensitive read. A file stored before its owner became one is judged the same way
+/// (S1.84b, R-2295). Additive.
 /// </summary>
 public interface ISensitiveFilesOwner
 {
@@ -147,6 +158,9 @@ public interface ISensitiveFilesOwner
 public interface IDeviceGatedAttachmentOwner
 {
     string DeviceFunction { get; }
+
+    /// <summary>Whether the files of this record are such a function (S1.76b, additive): an owner that says nothing means all of them; a letter means only one that states the salary.</summary>
+    Task<bool> AsksAsync(Guid ownerId, CancellationToken cancellationToken) => Task.FromResult(true);
 }
 
 /// <summary>
@@ -175,8 +189,9 @@ public interface IRecordFiles
     /// <summary>
     /// Puts every version of each named file on legal hold with the reason given, on the caller's transaction (slice S1.36b, review finding 3, CR-109 S1.36b
     /// detail n): for a module whose decided record relies on a file, so the file can no longer be deleted (a newer version may still be added; it inherits the hold
-    /// and the older version the record names stays). Versions already held keep their own reason. Each change is in the change log and the security events like
-    /// a hold set by hand, with the acting user. Releasing stays the legal-hold permission's (<c>/api/doc/attachments/{id}/legal-hold</c>). No access check: the caller has its own.
+    /// and the older version the record names stays). A hold a person set stays beside it, each with its own reason and released by itself (S1.97); a version the product holds already keeps that reason. Each change is in the change log and the security events like
+    /// a hold set by hand, with the acting user. The reason starts with the owner type and <c>:</c> or <c>/</c> (<c>hrm.cases:…</c>, <c>hrm.tasks/…</c>): that tells it from a hold a person
+    /// set, so the list of holds leaves it out and nobody releases it by hand (S1.97, R-2947, R-3094); the module releases its own (<see cref="ReleaseHoldAsync"/>). No access check: the caller has its own.
     /// </summary>
     Task HoldAsync(IReadOnlyCollection<Guid> fileIds, string reason, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken);
 

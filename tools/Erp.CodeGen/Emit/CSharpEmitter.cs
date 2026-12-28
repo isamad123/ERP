@@ -26,7 +26,7 @@ public static class CSharpEmitter
         HasRepository(t) && t.Database == DatabaseKind.Tenant && !model.Settings.ApiExcluded.Contains(t.FullName);
 
     /// <summary>Create and update endpoints need every required column; encrypted values need the key service (S1.06/S1.07).</summary>
-    private static bool Writable(Table t) => !t.Columns.Exists(c => c.IsSensitive && c.Required);
+    private static bool Writable(Table t) => !t.Columns.Exists(c => !c.IsAnswered && c.Required);
 
     public static bool CanCreate(Table t) => Writable(t) && t.AllowsApi("create");
 
@@ -39,12 +39,12 @@ public static class CSharpEmitter
 
     /// <summary>
     /// Actions with a permission code: the generated API's, plus create and update for a table whose encrypted columns a
-    /// hand-written service writes and shows (design key field_view, S1.14a): the generated API cannot write them.
+    /// hand-written service writes and shows (design key field_view, S1.14a): the generated API cannot write them. A withheld column it names is only shown (S1.93).
     /// </summary>
     public static IEnumerable<string> PermissionActions(Table t)
     {
         var generated = Actions(t).ToList();
-        if (t.Columns.Exists(c => c.InFieldCatalogue))
+        if (t.Columns.Exists(c => c.InFieldCatalogue && c.IsSensitive))
         {
             void Add(string action)
             {
@@ -88,9 +88,9 @@ public static class CSharpEmitter
     }
 
     public static IReadOnlyList<Column> WritableColumns(Table t, bool update) =>
-        t.Columns.Where(c => !AuditColumns.Contains(c.Name) && !c.IsGenerated && !c.IsSensitive && !c.ApiReadOnly && !(update && c.Name == "company_id")).ToList();
+        t.Columns.Where(c => !AuditColumns.Contains(c.Name) && !c.IsGenerated && c.IsAnswered && !c.ApiReadOnly && !(update && c.Name == "company_id")).ToList();
 
-    public static IReadOnlyList<Column> ResponseColumns(Table t) => t.Columns.Where(c => !c.IsSensitive).ToList();
+    public static IReadOnlyList<Column> ResponseColumns(Table t) => t.Columns.Where(c => c.IsAnswered).ToList();
 
     /// <summary>Equality filters on list endpoints: foreign-key columns, status and (S1.12c, the list engine's "Active" filter) is_active.</summary>
     public static IReadOnlyList<Column> FilterColumns(Table t)
@@ -118,7 +118,7 @@ public static class CSharpEmitter
     {
         var items = t.Uniques.SelectMany(u => u.Items).Concat(t.Indexes.SelectMany(i => i.Items)).ToHashSet(StringComparer.Ordinal);
         return t.Columns
-            .Where(c => c.Required && c.OptionalIn is null && !c.IsSensitive && !c.IsGenerated && c.Name != "id" && SortableKinds.Contains(c.Kind))
+            .Where(c => c.Required && c.OptionalIn is null && c.IsAnswered && !c.IsGenerated && c.Name != "id" && SortableKinds.Contains(c.Kind))
             .Where(c => items.Contains(c.Name) || items.Contains($"lower({c.Name})"))
             .Select(c => (c, items.Contains($"lower({c.Name})") && c.Kind is ColumnKind.Code or ColumnKind.Text))
             .ToList();
@@ -195,6 +195,10 @@ public static class CSharpEmitter
             {
                 output.Add($"{infraRoot}/{N.ModuleProject(sample)}ResourceCatalog.g.cs", ResourceCatalog(module.Key, tables.Where(HasRepository).ToList()));
                 output.Add($"{infraRoot}/{N.ModuleProject(sample)}AuditCatalog.g.cs", AuditCatalog(module.Key, tables));
+                if (module.Key == "hrm")
+                {
+                    output.Add($"{infraRoot}/{N.ModuleProject(sample)}DataAreas.g.cs", DataAreas(N.ModuleProject(sample), tables));
+                }
             }
             if (module.Key == "controlplane")
             {
@@ -381,6 +385,14 @@ public static class CSharpEmitter
             w.Line("    global::Erp.BuildingBlocks.Application.Security.IDataScopeFilter scope)");
             w.Line($"    : global::Erp.BuildingBlocks.Infrastructure.Persistence.{baseClass}<{e}>(context, clock, actor, scope, {AccessFull(t)}.Scope),");
             w.Open($"    {N.RepositoryInterfaceFull(t)}");
+            if (t.NotOwn)
+            {
+                var module = N.Namespace(t, "Infrastructure");
+                w.Line("/// <summary>Nobody reads the rows about themselves here (design key not_own).</summary>");
+                w.Line($"protected override global::System.Linq.IQueryable<{e}> Shown(global::System.Linq.IQueryable<{e}> rows) => global::{module[..(module.IndexOf(".Infrastructure", StringComparison.Ordinal) + ".Infrastructure".Length)]}.Access.OwnRows.LeaveOut(rows, Context, Actor);");
+                w.Line();
+            }
+
             w.Open($"public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<{e}>> ListAsync({N.FilterFull(t)} filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken)");
             w.Line("global::System.ArgumentNullException.ThrowIfNull(filter);");
             w.Line("var query = await QueryAsync(cancellationToken).ConfigureAwait(false);");
@@ -609,8 +621,8 @@ public static class CSharpEmitter
         w.Line();
     }
 
-    /// <summary>Fields the API shows (and field rules address): every returned column; custom fields by key; an encrypted column named in design key field_view (S1.14a: shown by hand-written views, masked by field security).</summary>
-    public static IReadOnlyList<Column> FieldColumns(Table t) => t.Columns.Where(c => !c.IsSensitive || c.InFieldCatalogue).ToList();
+    /// <summary>Fields the API shows (and field rules address): every returned column; custom fields by key; an encrypted or withheld column named in design key field_view (S1.14a, S1.93: shown by hand-written views, masked by field security).</summary>
+    public static IReadOnlyList<Column> FieldColumns(Table t) => t.Columns.Where(c => c.IsAnswered || c.InFieldCatalogue).ToList();
 
     /// <summary>Data-scope locators (design key scope, CR-018) and the field catalogue (field_class) of one table (S1.06).</summary>
     private static void Access(CodeWriter w, Table t)
@@ -685,13 +697,18 @@ public static class CSharpEmitter
         w.Line(Header)
             .Line("using global::Microsoft.AspNetCore.Builder;")
             .Line("using global::Microsoft.AspNetCore.Http;")
-            .Line("using global::Microsoft.AspNetCore.Routing;")
-            .Line()
+            .Line("using global::Microsoft.AspNetCore.Routing;");
+        if (PayGate(t).Contains("RequirePayGate", StringComparison.Ordinal))
+        {
+            w.Line("using global::Erp.Kernel.Api.Identity;");
+        }
+
+        w.Line()
             .Line($"namespace {N.Namespace(t, "Api")};")
             .Line();
 
         // Response
-        w.Line($"/// <summary>API view of {CodeWriter.Xml(t.FullName)}. Encrypted and blind-index columns are never returned.</summary>");
+        w.Line($"/// <summary>API view of {CodeWriter.Xml(t.FullName)}. Encrypted and blind-index columns are never returned{(t.Columns.Exists(c => c.ApiWithheld) ? ", nor is what only a view of its own may show: " + string.Join(", ", t.Columns.Where(c => c.ApiWithheld).Select(c => c.Name)) + " (CR-213)" : string.Empty)}.</summary>");
         w.Open($"public sealed class {entity}Response");
         foreach (var c in ResponseColumns(t))
         {
@@ -1077,6 +1094,23 @@ public static class CSharpEmitter
         w.Line();
         w.Line($"public string ReadPermission => {CodeWriter.CSharpString(N.Permission(t, "read"))};");
         w.Line();
+        w.Line("public bool IsTable => true;");
+        w.Line();
+        w.Line($"public bool HoldsPay => {(t.HoldsPay ? "true" : "false")};");
+        w.Line();
+        if (FilterColumns(t).Any(c => c.Name == "company_id"))
+        {
+            w.Line("public bool LimitsToCompany => true;");
+            w.Line();
+        }
+
+        if (t.Columns.Where(c => c.IsSensitive).ToList() is { Count: > 0 } sealedColumns)
+        {
+            var names = string.Join(", ", sealedColumns.Select(c => CodeWriter.CSharpString(System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(N.Property(t, c)))));
+            w.Line($"public global::System.Collections.Generic.IReadOnlyCollection<string> NeverReturned => [{names}];");
+            w.Line();
+        }
+
         w.Open($"public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<({itg}.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken {ct})");
         w.Line($"var fields = {svc}.GetRequiredService<{sec}.IFieldAccess>(services);");
         w.Line($"var map = await fields.ForAsync({access}.Fields, \"read\", companyId, {ct}).ConfigureAwait(false);");
@@ -1170,7 +1204,19 @@ public static class CSharpEmitter
     }
 
     private static void Map(CodeWriter w, string method, string pattern, string handler, string name, string action, Table t) =>
-        w.Line($"group.{method}({pattern}, {handler}).WithName({CodeWriter.CSharpString(t.FullName + "." + name)}).WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, {CodeWriter.CSharpString(action)}, {CodeWriter.CSharpString(N.Permission(t, action))}), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata({CodeWriter.CSharpString(t.Entitlement!)}, {CodeWriter.CSharpString(t.Module)}));");
+        w.Line($"group.{method}({pattern}, {handler}).WithName({CodeWriter.CSharpString(t.FullName + "." + name)}).WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, {CodeWriter.CSharpString(action)}, {CodeWriter.CSharpString(N.Permission(t, action))}), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata({CodeWriter.CSharpString(t.Entitlement!)}, {CodeWriter.CSharpString(t.Module)})){PayGate(t)}{AllCompanies(t, action)};");
+
+    /// <summary>S1.94 (R-2860): a table without a data scope belongs to the whole customer, so only a right that covers all companies changes it.</summary>
+    private static string AllCompanies(Table t, string action) =>
+        action == "read" || t.IsDataScoped ? string.Empty : $".ForAllCompanies({CodeWriter.CSharpString(N.Permission(t, action))})";
+
+    /// <summary>
+    /// S1.76b (FR-HRM-MSEC-09, R-2318): the endpoints of a table with a salary-class field, or with the design key holds_pay (R-2683), ask the phone gate of payslips, so a phone that is not trusted, or a person who has not proven the
+    /// password again, reads no pay through the generated API either. A browser passes the gate untouched. A module with such a table has a <c>DeviceGate</c> in its Api project; the kernel has <c>PayGate</c>.
+    /// </summary>
+    private static string PayGate(Table t) => !t.HoldsPay ? string.Empty
+        : N.ModuleProject(t) == "Kernel" ? ".RequirePayGate()"
+        : $".RequireDeviceGate(global::Erp.{N.ModuleProject(t)}.Api.DeviceGate.PayslipView)";
 
     private static string ResponseType(Column c)
     {
@@ -1217,8 +1263,10 @@ public static class CSharpEmitter
     {
         var w = new CodeWriter();
         w.Line(Header)
+            .Line("using global::Microsoft.AspNetCore.Builder;")
             .Line("using global::Microsoft.AspNetCore.Http;")
             .Line("using global::Microsoft.AspNetCore.Routing;")
+            .Line("using global::Microsoft.Extensions.DependencyInjection;")
             .Line()
             .Line($"namespace Erp.{project}.Api.Generated;")
             .Line();
@@ -1235,6 +1283,19 @@ public static class CSharpEmitter
 
         w.Line("/// <summary>Permission check, error mapping and JSON helpers shared by the generated endpoints. Titles are localization keys.</summary>");
         w.Open("internal static class GeneratedEndpointSupport");
+        w.Line("/// <summary>");
+        w.Line("/// A write of something that belongs to the whole customer (S1.94, R-2860): whoever holds the permission for some companies only is refused. Without the permission the endpoint's own");
+        w.Line("/// check answers as before.");
+        w.Line("/// </summary>");
+        w.Open("public static global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder ForAllCompanies(this global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint, string permission)");
+        w.Open("return endpoint.WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.CustomerWideMetadata(permission)).AddEndpointFilter(async (context, next) =>");
+        w.Line("var http = context.HttpContext;");
+        w.Line("return await http.RequestServices.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IPermissionChecker>().HasPermissionAsync(permission, http.RequestAborted).ConfigureAwait(false)");
+        w.Line("    && !await http.RequestServices.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.ICallerAccess>().CoversCompanyAsync(permission, null, http.RequestAborted).ConfigureAwait(false)");
+        w.Line("    ? TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: global::Erp.BuildingBlocks.Application.Security.AccessDeniedException.AllCompanies)");
+        w.Line("    : await next(context).ConfigureAwait(false);");
+        w.Close(");");
+        w.Close().Line();
         w.Open("public static async global::System.Threading.Tasks.Task<IResult> RunAsync(global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, string permission, global::System.Func<global::System.Threading.Tasks.Task<IResult>> action, global::System.Threading.CancellationToken cancellationToken)");
         w.Open("if (!await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false))");
         w.Line("return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: \"errors.access.forbidden\");");
@@ -1398,7 +1459,7 @@ public static class CSharpEmitter
         {
             var access = AccessFull(t);
             w.Line($"    new({CodeWriter.CSharpString(N.Resource(t))}, {access}.Fields, {(t.IsDataScoped ? "true" : "false")}, (sp, filter, limit, ct) => global::Erp.BuildingBlocks.Infrastructure.Persistence.ScopePreviewQuery.RunAsync(sp.GetRequiredService<{N.DbContextName(t)}>(), filter, {access}.Scope, limit, ct),");
-            w.Line($"        (sp, id, ct) => global::Erp.BuildingBlocks.Infrastructure.Persistence.RecordReadAccess.ForAsync(sp.GetRequiredService<{N.DbContextName(t)}>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IDataScopeFilter>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(), {access}.Scope, {access}.Fields, id, ct)),");
+            w.Line($"        (sp, id, ct) => global::Erp.BuildingBlocks.Infrastructure.Persistence.RecordReadAccess.ForAsync(sp.GetRequiredService<{N.DbContextName(t)}>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IDataScopeFilter>(), sp.GetRequiredService<global::Erp.BuildingBlocks.Application.Security.IFieldAccess>(), {access}.Scope, {access}.Fields, id, ct){(t.PayWithoutClass ? ", PayWithoutClass: true" : string.Empty)}),");
         }
 
         w.Line("];");
@@ -1427,10 +1488,33 @@ public static class CSharpEmitter
             var company = t.HasColumn("company_id") ? "company_id" : t.ScopeLocators.GetValueOrDefault("company");
             var classes = t.Columns.Where(c => c.FieldClass is not null).Select(c => $"[{CodeWriter.CSharpString(c.Name)}] = {CodeWriter.CSharpString(c.FieldClass!)}").ToList();
             var classMap = classes.Count == 0 ? "null" : $"new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal) {{ {string.Join(", ", classes)} }}";
-            w.Line($"    new(typeof({N.EntityFull(t)}), {CodeWriter.CSharpString(t.FullName)}, {(t.Audited ? "true" : "false")}, {Text(t.AuditReason)}, {Text(t.AuditKeyColumn)}, {Text(company)}, {Text(t.ScopeLocators.GetValueOrDefault("person"))}, {Text(t.ScopeLocators.GetValueOrDefault("employment"))}, {classMap}{(t.NeverDeleted ? ", true" : string.Empty)}),");
+            var kept = t.Columns.Where(c => c.ApiWithheld || c.AuditWithheld).Select(c => CodeWriter.CSharpString(c.Name)).ToList();
+            var withheld = kept.Count == 0 ? string.Empty : $", Withheld: [{string.Join(", ", kept)}]";
+            w.Line($"    new(typeof({N.EntityFull(t)}), {CodeWriter.CSharpString(t.FullName)}, {(t.Audited ? "true" : "false")}, {Text(t.AuditReason)}, {Text(t.AuditKeyColumn)}, {Text(company)}, {Text(t.ScopeLocators.GetValueOrDefault("person"))}, {Text(t.ScopeLocators.GetValueOrDefault("employment"))}, {classMap}{(t.NeverDeleted ? ", true" : string.Empty)}{withheld}),");
         }
 
         w.Line("];");
+        w.Close();
+        return w.ToString();
+    }
+
+    /// <summary>The part of the data design each table comes from (S1.74d3, FR-ADM-DAT-09): how a copy of all data names what it left out, instead of naming every table.</summary>
+    private static string DataAreas(string project, List<Table> tables)
+    {
+        var w = new CodeWriter();
+        w.Line(Header).Line($"namespace Erp.{project}.Infrastructure.Generated;").Line();
+        w.Line("/// <summary>The part of the data design each table comes from, for example <c>hrm.pay</c> (slice S1.74d3).</summary>");
+        w.Open($"public static class {project}DataAreas");
+        w.Line("public static global::System.Collections.Generic.IReadOnlyDictionary<string, string> All { get; } = new global::System.Collections.Generic.Dictionary<string, string>(global::System.StringComparer.Ordinal)");
+        w.Line("{");
+        foreach (var t in tables)
+        {
+            // A table every module has (its message tables) comes from no part of the design: it belongs to the module as a whole.
+            var part = Path.GetFileNameWithoutExtension(t.SourceFile);
+            w.Line($"    [{CodeWriter.CSharpString(t.FullName)}] = {CodeWriter.CSharpString(part.StartsWith(t.Schema + "-", StringComparison.Ordinal) ? part.Replace('-', '.') : t.Schema)},");
+        }
+
+        w.Line("};");
         w.Close();
         return w.ToString();
     }

@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Payroll;
+using Erp.Hrm.Contracts.Compensation;
 using Erp.Hrm.Contracts.Expenses;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Kernel.Contracts.Itg;
@@ -21,7 +22,7 @@ public sealed class PayJournalConsumer(IAccountingEvents accounting, IOrgStructu
     public string Name => JournalCodesHrm.Consumer;
 
     public bool Accepts(string eventType) =>
-        eventType is PayRunEvents.Finalized or PayRunEvents.Reopened or LoanEvents.Disbursed or LoanEvents.InstallmentRecovered or LoanEvents.Transferred or ExpenseEvents.ClaimApproved or ExpenseEvents.ClaimCompanyPaid or ExpenseEvents.TravelAdvanceRecorded
+        eventType is PayRunEvents.Finalized or PayRunEvents.Reopened or LoanEvents.Disbursed or LoanEvents.InstallmentRecovered or LoanEvents.Transferred or FundEvents.Transferred or ExpenseEvents.ClaimApproved or ExpenseEvents.ClaimCompanyPaid or ExpenseEvents.TravelAdvanceRecorded
             or OffCycleEvents.ResultReversed or Erp.Hrm.Contracts.Compensation.FundEvents.LiabilityAccrued;
 
     public async Task HandleAsync(OutboxEvent message, DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
@@ -56,6 +57,9 @@ public sealed class PayJournalConsumer(IAccountingEvents accounting, IOrgStructu
                 break;
             case LoanEvents.Transferred:
                 draft = JournalFactRules.FromLoanTransferred(p, message.Id);
+                break;
+            case FundEvents.Transferred:
+                draft = JournalFactRules.FromFundTransferred(p, message.Id);
                 break;
             case ExpenseEvents.ClaimCompanyPaid:
             case ExpenseEvents.TravelAdvanceRecorded:

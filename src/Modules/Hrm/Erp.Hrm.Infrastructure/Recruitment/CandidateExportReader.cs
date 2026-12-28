@@ -29,6 +29,12 @@ internal sealed class CandidateExportReader(HrmDbContext db, IDataScopeFilter sc
 
     public string ReadPermission => RecruitmentPermissions.CandidatesRead;
 
+    /// <summary>No pay in it (R-2626).</summary>
+    public bool HoldsPay => false;
+
+    /// <summary>The filter knows <c>companyId</c> (S1.74d4, R-2570).</summary>
+    public bool LimitsToCompany => true;
+
     public Task<IReadOnlyList<(ExportColumn Column, string Access)>> ColumnsAsync(Guid? companyId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(ExportColumn, string)>>([.. Keys.Select(k => (new ExportColumn(k, k, Personal.Contains(k) ? "personal" : null, false), "visible"))]);
 
@@ -55,7 +61,7 @@ internal sealed class CandidateExportReader(HrmDbContext db, IDataScopeFilter sc
             }
         }
 
-        var scoped = await scope.ApplyAsync(rows, ApplicationAccess.Scope, "read", source, cancellationToken).ConfigureAwait(false);
+        var scoped = await scope.ApplyActionAsync(rows, ApplicationAccess.Scope, RecruitmentPermissions.CandidatesRead, source, cancellationToken).ConfigureAwait(false);
         var offset = int.TryParse(after, NumberStyles.None, CultureInfo.InvariantCulture, out var o) ? o : 0;
         var take = Math.Clamp(limit, 1, 500);
         var page = await (from a in scoped

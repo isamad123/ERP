@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Kernel.Api.Generated.Wf;
 
-/// <summary>API view of wf.workflow_history. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of wf.workflow_history. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: details (CR-213).</summary>
 public sealed class WorkflowHistoryResponse
 {
     public global::System.Guid Id { get; init; }
@@ -19,7 +19,6 @@ public sealed class WorkflowHistoryResponse
     public string Event { get; init; } = null!;
     public global::System.Guid? ActorId { get; init; }
     public global::System.Guid? ActingForUserId { get; init; }
-    public global::System.Text.Json.JsonElement Details { get; init; }
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
 }
@@ -75,7 +74,6 @@ internal static class WorkflowHistoryEndpoints
         Event = row.Event,
         ActorId = row.ActorId,
         ActingForUserId = row.ActingForUserId,
-        Details = row.Details.RootElement.Clone(),
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,
     };
@@ -86,6 +84,10 @@ internal static class WorkflowHistoryEndpoints
         public string Code => "wf.workflow_history";
 
         public string ReadPermission => "wf.workflow_history.read";
+
+        public bool IsTable => true;
+
+        public bool HoldsPay => false;
 
         public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<(global::Erp.Kernel.Contracts.Itg.ExportColumn Column, string Access)>> ColumnsAsync(global::System.Guid? companyId, global::System.Threading.CancellationToken cancellationToken)
         {

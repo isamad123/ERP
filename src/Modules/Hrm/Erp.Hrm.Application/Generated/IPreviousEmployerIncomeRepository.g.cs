@@ -48,7 +48,7 @@ public static class PreviousEmployerIncomeAccess
         new("employer_name", "EmployerName", null),
         new("taxable_income", "TaxableIncome", "salary"),
         new("tax_deducted", "TaxDeducted", "salary"),
-        new("file_id", "FileId", null),
+        new("file_id", "FileId", "personal"),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
         new("updated_at", "UpdatedAt", null),

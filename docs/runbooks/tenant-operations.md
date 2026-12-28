@@ -72,7 +72,7 @@ refuses to start when no key exists. `Auth__SigningPublicKeys__0` may add a furt
 
 ## HTTPS is required for browser sign-in (S1.12a review finding 6, R-070)
 Serve every customer host over HTTPS, with a certificate the browsers trust. Reasons:
-- The browser sign-in keeps its refresh token in a `Secure` cookie (`__Secure-erp_rt`, and `__Secure-erp_td` for a remembered browser).
+- The browser sign-in keeps its refresh token in a `Secure` cookie (`__Secure-erp_rt`, `__Secure-erp_td` for a remembered browser, and `__Secure-erp_kb`, the sealed mark of a browser used before).
   A browser drops a `Secure` cookie that arrives over plain HTTP (only `localhost` is exempt), so over plain HTTP a person can sign in
   but is signed out again after 5 minutes, when the first access token runs out.
 - The host sends `Strict-Transport-Security` only on a request it sees as HTTPS. The host does not yet read forwarded headers, so when a
@@ -116,19 +116,26 @@ administrator retired is never re-created.
 **Who maintains roles needs the business role for all companies (CR-210).** Adding permissions to a role, setting its data scopes or copying it is refused ("You cannot give access that you do not have yourself.")
 to somebody who holds those permissions company by company, even for every company: give them the role once, for all companies.
 
+**The same fields too (S1.84b).** An administrator whose own role hides or masks a field cannot make, copy, give or open a role that shows it for the same people. To make a masked role, set its field rules first, then its permissions, or copy a masked role.
+
 **Then: two administrators, then the HR and payroll people (CR-210).** The first administrator invites a second person, who activates their account; the
 vendor then runs `tenant admin-grant` (below) to make them an administrator. From then on one administrator gives a standard role (HR Admin, Payroll Manager,
 Employee and so on) to somebody else and the other approves it in Approvals. Administrators never give such a role to themselves; an administrator who is also an
 employee may be given `employee` by the other one, and sees their own records with it.
 Without the vendor: while they are the only administrator, they can switch **Approval of sensitive role changes** (`iam.maker_checker.sensitive_roles`) off, give the
 Tenant Admin role, and **switch it on again at once**: until then every other sensitive role change applies without a second person. Check that it is on before go-live.
+**For all companies (S1.94).** Both administrators need the role for all companies: only they change and approve what the companies share. While the customer has one company, the role for that company counts as well; before a
+second company is added somebody must have it for all, else the company is refused. `migrate` prints `REVIEW administrators` for a customer with several companies and nobody for all: use `tenant admin-grant`.
+A change nobody else could approve is refused when it is asked for, with this way out in the message.
+**Accounts with an end date (S1.94b).** `migrate` prints `REVIEW account <name> (<date>)` for every open account whose "Access ends on" date has passed: it no longer signs in, and the next daily run (`kernel.account_end`, 00:05), or the next contact of the person's phone, disables it; the phone then erases its data.
+An administrator gives a later date first to whoever still needs the account. `REVIEW administrators: the access of every active tenant administrator has ended` means nobody there can sign in as one: `tenant admin-grant` removes the date. `REVIEW administrators: every active tenant administrator (or every one for all companies) has an end date` comes earlier, while they still work: the customer lets one of them stay without a date, or `tenant admin-grant` does it.
 Every `employee` role needs the second administrator too, one request each, and a request expires after 7 days (`iam.maker_checker.expiry_days`): plan a large roll-out.
 
 Customer codes are 2 to 30 lower-case letters or digits, starting with a letter (they become host, database and login names).
 
 ## Tenant admin recovery and override (S1.06-r1, CR-024)
 Inside a customer, the Tenant Admin role always keeps Manage Roles and Assign Roles, cannot be archived, and the last
-active tenant admin cannot lose it. When a customer is locked out anyway (or an administrator account is compromised),
+active tenant admin of all companies cannot lose it. When a customer is locked out anyway (or an administrator account is compromised),
 a **platform Super Admin** (platform user with role `platform_admin`, named with `--as` and their authenticator's `--otp`) can act.
 A reason is mandatory. Every run is recorded in `cp.platform_audit` and as an `iam.platform_admin_*` event in the
 customer's database.
@@ -158,7 +165,9 @@ dotnet run --project src/Host/Erp.Host.Migrator -- audit anchors-publish --tenan
 ```
 
 A copy is written once and never changed. Exit code 3 and a line starting `CRITICAL` mean a customer's anchor differs
-from the copy taken earlier: someone with database owner rights rewrote that day. It is also a critical security event
+from the copy taken earlier: someone with database owner rights rewrote that day (or the customer went back to an older
+backup, `tenant-backup-restore.md`). Exit code 4 and a line `NOT DONE` mean that customer's database could not be read; the
+others were still copied. It is also a critical security event
 in the customer's database (`aud.anchor_copy_mismatch`) and an entry in the platform audit. Treat it as a security
 incident: keep the database as it is, take a backup for evidence, and check the PostgreSQL server log.
 
@@ -386,3 +395,17 @@ restart or remove them, then the job resumes where it stopped. The re-encryption
 events carry the counts. Values it must leave (rows a table refuses
 to change, case notes, values sealed inside documents, push tokens, upload chunks) are counted and stay readable: **never remove an older `field-key-v<n>` entry from the
 secret store**. Back up the secret store after a rotation. In SaaS the vendor's operators rotate keys; the page shows status only.
+
+## Failed sign-ins per address (S1.76b, R-1801)
+- An address (an IPv6 /64) that gets 60 refused answers on one sign-in step within a minute of a customer is answered 429 "too many attempts" there until the next minute, **the right password included**. Who is signed in goes on working. It covers
+  customers, the vendor console and `/api/iam/oauth/token`. Counted per API host. Attempts sent at the same moment hold a place each, so the limit is not passed by a burst; more right passwords than places wait a moment.
+- **Who still gets in (R-2321, product owner 2026-12-26):** the people of every other customer, and a phone or browser the person has signed in from before, for that person's own account and up to 60 failures a minute of its
+  own. So only **new** devices wait, for as long as somebody behind the same address (an office, a hotel, a mobile network) goes on failing. Find the address (below) and block it at the front proxy; an office's own address:
+  find the machine. A phone reported lost is revoked or blocked and is not known any more. The browser's proof is the cookie `__Secure-erp_kb`; clearing the browser's data makes it a new device, and so do a new password, "sign out everywhere", a disabled user and
+  ending that session as not wanted: after any of these the person signs in there once from an address that is not stopped, or in the next free minute. The vendor console has its own
+  count and no such pass.
+- Requests for a password link always answer the same, so each one counts: 20 a minute per address.
+- Host settings `SignIn__FailuresPerAddressPerMinute` (default 60) and `SignIn__PasswordLinksPerAddressPerMinute` (default 20); 0 = off, only when the front proxy limits these paths itself.
+- **The host must see the caller's address, not the proxy's** (R-2311, R-2320): see "The proxy in front" in `docs/runbooks/release-and-install.md`. Without it one attacker stops everybody's sign-in.
+- **Who it was:** Audit, security events, `iam.sign_in.limit_reached`: one per address, step and minute, with the address. The sign-in log (`iam.login_attempts`) keeps each checked password with its address, but not wrong second
+  factors, links or codes, and not the requests answered 429. The host's own log has one warning (event 6111) without the address; for the vendor console that is all there is.

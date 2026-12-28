@@ -5,10 +5,12 @@ using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Application.Generated;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Hrm.Infrastructure.People;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -166,11 +168,28 @@ internal sealed class BulkUpdateService(
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
         }
 
+        // A pay group of another company or a switched-off one is refused here, not once per person after somebody approved it (S1.87b, R-2590).
+        if (field.Code == BulkUpdateRules.PayGroupCode && !clear)
+        {
+            var group = Guid.Parse(value!);
+            if (!await db.Set<PayGroup>().AsNoTracking().AnyAsync(g => g.Id == group && g.CompanyId == company && g.IsActive && !g.IsDeleted, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["value"] = [BulkUpdateRules.PayGroupNotFound] });
+            }
+        }
+
         var items = new List<BulkUpdateItem>(found.Count);
+        var paidElsewhere = field.Code == BulkUpdateRules.PayGroupCode && !clear ? await BulkPaidDays.PaidElsewhereAsync(db, found.ToDictionary(f => f.Employment.Id, _ => Guid.Parse(value!)), date, kind, clock.UtcNow, cancellationToken).ConfigureAwait(false) : [];
         foreach (var (employment, assignment) in found)
         {
             var oldValue = assignment is null ? null : BulkUpdateRules.ValueOf(field, assignment);
             var (outcome, message) = BulkUpdateRules.Classify(CurrentStatuses.Contains(employment.Status), employment.JoiningDate, date, assignment is not null, oldValue, clear ? null : value);
+            DateOnly? possible = outcome == BulkUpdateRules.Planned && paidElsewhere.TryGetValue(employment.Id, out var first) ? first : null;
+            if (possible is not null)
+            {
+                (outcome, message) = (BulkUpdateRules.Blocked, PayGroupMoveRules.PaidElsewhere);
+            }
+
             items.Add(new BulkUpdateItem
             {
                 Id = Guid.CreateVersion7(now),
@@ -181,6 +200,7 @@ internal sealed class BulkUpdateService(
                 NewValue = clear ? null : value,
                 Status = outcome,
                 Message = message,
+                PossibleFrom = possible,
                 CreatedAt = now,
                 CreatedBy = actor.UserId,
                 UpdatedAt = now,
@@ -220,7 +240,7 @@ internal sealed class BulkUpdateService(
         }
 
         var batch = await db.Set<BulkUpdate>().FirstOrDefaultAsync(b => b.Id == id, cancellationToken).ConfigureAwait(false);
-        if (batch is null || !await scope.AllowsAsync(batch, BulkUpdateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (batch is null || !await scope.AllowsActionAsync(batch, BulkUpdateAccess.Scope, EmploymentPermissions.BulkUpdatesCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -271,7 +291,7 @@ internal sealed class BulkUpdateService(
         }
 
         var batch = await db.Set<BulkUpdate>().FirstOrDefaultAsync(b => b.Id == id, cancellationToken).ConfigureAwait(false);
-        if (batch is null || !await scope.AllowsAsync(batch, BulkUpdateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (batch is null || !await scope.AllowsActionAsync(batch, BulkUpdateAccess.Scope, EmploymentPermissions.BulkUpdatesCreate, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -298,7 +318,7 @@ internal sealed class BulkUpdateService(
         }
 
         var batch = await db.Set<BulkUpdate>().AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, cancellationToken).ConfigureAwait(false);
-        if (batch is null || !await scope.AllowsAsync(batch, BulkUpdateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (batch is null || !await scope.AllowsActionAsync(batch, BulkUpdateAccess.Scope, EmploymentPermissions.BulkUpdatesApply, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -355,8 +375,8 @@ internal sealed class BulkUpdateService(
                 continue;
             }
 
-            // The value this change replaces, read after the employment's row version and before the change is written, so a change approved since the draft is what a rollback
-            // puts back (review S1.73a M2). Recorded once: a retried apply keeps the first reading.
+            // The present value, read after the employment's row version and before the change is written: the page shows it and a rollback puts it back (review S1.73a M2). Recorded
+            // once: a retried apply keeps the first reading.
             var before = await AssignmentOnAsync(item.EmploymentId, batch.EffectiveDate, cancellationToken).ConfigureAwait(false);
             var replaced = before is null ? null : BulkUpdateRules.ValueOf(field, before);
             if (item.ReplacedAt is null)
@@ -372,6 +392,13 @@ internal sealed class BulkUpdateService(
             if (before is not null && BulkUpdateRules.Same(replaced, batch.ClearValue ? null : batch.NewValue))
             {
                 await FinishItemAsync(item, BulkUpdateRules.Unchanged, null, null, null, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            // The approval covers the change the approver saw, from this value to that one (R-1350, R-2630): whoever has another value by now is left alone and listed.
+            if (!BulkUpdateRules.Same(replaced, item.OldValue))
+            {
+                await FinishItemAsync(item, BulkUpdateRules.Failed, BulkUpdateRules.ChangedSinceDraft, null, null, cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -402,7 +429,7 @@ internal sealed class BulkUpdateService(
             }
             else
             {
-                await FinishItemAsync(item, BulkUpdateRules.Failed, MessageOf(result), null, null, cancellationToken).ConfigureAwait(false);
+                await FinishItemAsync(item, BulkUpdateRules.Failed, MessageOf(result), null, null, cancellationToken, PossibleFromOf(result)).ConfigureAwait(false);
             }
         }
 
@@ -420,7 +447,7 @@ internal sealed class BulkUpdateService(
         }
 
         var batch = await db.Set<BulkUpdate>().AsNoTracking().FirstOrDefaultAsync(b => b.Id == id, cancellationToken).ConfigureAwait(false);
-        if (batch is null || !await scope.AllowsAsync(batch, BulkUpdateAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        if (batch is null || !await scope.AllowsActionAsync(batch, BulkUpdateAccess.Scope, EmploymentPermissions.BulkUpdatesApply, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
         }
@@ -476,6 +503,12 @@ internal sealed class BulkUpdateService(
                 ["kind"] = JsonSerializer.SerializeToElement(row.Kind),
                 ["people"] = JsonSerializer.SerializeToElement(row.AppliedCount.ToString(CultureInfo.InvariantCulture)),
             };
+            // Said before anybody approves: on a day payroll of the group they are in now covers, nobody could go back to another one, and the approved day is fixed (R-2635).
+            if (await BulkPaidDays.BackPossibleFromAsync(db, row, effective, today, clock.UtcNow, cancellationToken).ConfigureAwait(false) is { } possibleFrom)
+            {
+                return PeopleResult.Conflict(PayGroupMoveRules.PaidElsewhere, new Dictionary<string, object?> { [PayGroupMoveRules.PossibleFrom] = possibleFrom });
+            }
+
             var subjects = await SubjectsAsync(row, BulkUpdateRules.Applied, cancellationToken).ConfigureAwait(false);
             var started = await workflow.StartAsync(new WorkflowStartRequest(BulkUpdateRules.RollbackDocumentType, row.Id, row.CompanyId, subjects, values), db.Database.CurrentTransaction!.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
             PersonMerger.Touch(db, row, row.RowVersion, clock.UtcNow, actor.UserId);
@@ -501,7 +534,8 @@ internal sealed class BulkUpdateService(
 
     /// <summary>
     /// An approved rollback, a chunk at a time, with the reason code and date that were approved (review S1.73a M2): each person whose field still has the batch's value gets a
-    /// corrective event that puts back the value the change replaced when it was applied; a person changed again since is left alone and listed.
+    /// corrective event that puts back the value the change replaced when it was applied; a person changed again since is left alone and listed. Whoever cannot be changed back now
+    /// (an unfinished payroll, say) stays open with the reason for another try, and the batch is rolled back only when nobody is left (R-2631).
     /// </summary>
     private async Task<PeopleResult> RunRollbackAsync(BulkUpdate batch, BulkRollbackRequest request, CancellationToken cancellationToken)
     {
@@ -509,6 +543,11 @@ internal sealed class BulkUpdateService(
         if (batch.RollbackReasonCode is not { } reasonCode || batch.RollbackEffectiveDate is not { } effective || (batch.RollbackInstanceId ?? batch.WorkflowInstanceId) is not { } approval)
         {
             return PeopleResult.Conflict(BulkUpdateRules.NotApplied);
+        }
+
+        if (request.EffectiveDate is { } asked && asked != effective)
+        {
+            return PeopleResult.Conflict(BulkUpdateRules.RollbackDayFixed, new Dictionary<string, object?> { ["effectiveDate"] = effective }); // never ignored without a word (R-2635)
         }
 
         var held = await BatchLock.TakeAsync(db, BulkUpdateRules.DocumentType, batch.Id, cancellationToken).ConfigureAwait(false);
@@ -539,15 +578,17 @@ internal sealed class BulkUpdateService(
         var chunk = Math.Clamp(request.Limit ?? DefaultChunk, 1, MaxChunk);
         await SetStatusAsync(id, BulkUpdateRules.StatusRollingBack, cancellationToken).ConfigureAwait(false);
 
-        var itemIds = await db.Set<BulkUpdateItem>().AsNoTracking().Where(i => i.BulkUpdateId == id && i.Status == BulkUpdateRules.Applied).OrderBy(i => i.Id).Select(i => i.Id).Take(chunk).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var itemIds = await db.Set<BulkUpdateItem>().AsNoTracking().Where(i => i.BulkUpdateId == id && i.Status == BulkUpdateRules.Applied)
+            .OrderBy(i => i.UpdatedAt).ThenBy(i => i.RowVersion).ThenBy(i => i.Id).Select(i => i.Id).Take(chunk).ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var itemId in itemIds)
         {
             db.ChangeTracker.Clear();
             var item = await db.Set<BulkUpdateItem>().FirstAsync(i => i.Id == itemId, cancellationToken).ConfigureAwait(false);
 
-            // A person whose field was changed again since is left alone and listed: the value now is not the one this batch wrote.
+            // A person whose field was changed again since is left alone and listed: the value on the day it would go back, or now, is not the one this batch wrote.
             var current = await AssignmentOnAsync(item.EmploymentId, effective > today ? effective : today, cancellationToken).ConfigureAwait(false);
-            if (current is null || !BulkUpdateRules.Same(BulkUpdateRules.ValueOf(field, current), item.NewValue))
+            var then = effective < today ? await AssignmentOnAsync(item.EmploymentId, effective, cancellationToken).ConfigureAwait(false) : current;
+            if (current is null || then is null || !BulkUpdateRules.Same(BulkUpdateRules.ValueOf(field, current), item.NewValue) || !BulkUpdateRules.Same(BulkUpdateRules.ValueOf(field, then), item.NewValue))
             {
                 await FinishItemAsync(item, BulkUpdateRules.ChangedSince, BulkUpdateRules.ChangedSinceMessage, null, null, cancellationToken).ConfigureAwait(false);
                 continue;
@@ -586,9 +627,13 @@ internal sealed class BulkUpdateService(
             {
                 await FinishItemAsync(item, BulkUpdateRules.RolledBack, null, null, EventIdOf(result), cancellationToken).ConfigureAwait(false);
             }
+            else if (result.Outcome == PeopleOutcome.Pending)
+            {
+                await FinishItemAsync(item, BulkUpdateRules.RollbackFailed, BulkUpdateRules.ItemWaitingApproval, null, EventIdOf(result), cancellationToken).ConfigureAwait(false);
+            }
             else
             {
-                await FinishItemAsync(item, BulkUpdateRules.RollbackFailed, result.Outcome == PeopleOutcome.Pending ? BulkUpdateRules.ItemWaitingApproval : MessageOf(result), EventIdOf(result), null, cancellationToken).ConfigureAwait(false);
+                await FinishItemAsync(item, BulkUpdateRules.Applied, MessageOf(result), null, null, cancellationToken, PossibleFromOf(result)).ConfigureAwait(false);
             }
         }
 
@@ -614,7 +659,10 @@ internal sealed class BulkUpdateService(
         return subjects;
     }
 
-    /// <summary>The people of the selection with their assignment in force on the date: a list (those the caller may read) or a filter over the company's current employees.</summary>
+    /// <summary>
+    /// The people of the selection with their assignment in force on the date: a list (those the caller may read) or a filter over the company's current employees. Whoever joins after the date is found by the
+    /// job details of the joining day, so the batch names them instead of leaving them out (R-2591, R-2633).
+    /// </summary>
     private async Task<List<(Employment Employment, AssignmentValues? Assignment)>> FindAsync(Guid company, DateOnly date, BulkSelection selection, CancellationToken ct)
     {
         var query = db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == company);
@@ -625,18 +673,26 @@ internal sealed class BulkUpdateService(
         }
         else
         {
-            query = query.Where(e => CurrentStatuses.Contains(e.Status));
+            // In the database, so the limit counts the people found and nobody behind the first ones is missed (S1.87b, R-2593).
+            var f = selection.Filter!;
+            var type = f.EmployeeType?.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal); // a code, in any case
+            var matching = db.Set<EmploymentAssignment>().Where(a => (f.OrgUnitId == null || a.OrgUnitId == f.OrgUnitId) && (f.BranchId == null || a.BranchId == f.BranchId) && (f.LocationId == null || a.LocationId == f.LocationId)
+                && (f.PositionId == null || a.PositionId == f.PositionId) && (f.GradeId == null || a.GradeId == f.GradeId) && (f.ManagerEmploymentId == null || a.ManagerEmploymentId == f.ManagerEmploymentId)
+                && (f.WithoutPayGroup != true || a.PayGroupId == null));
+            query = query.Where(e => CurrentStatuses.Contains(e.Status) && (string.IsNullOrEmpty(type) || EF.Functions.ILike(e.EmployeeType, type))
+                && matching.Any(a => a.EmploymentId == e.Id && a.ValidFrom <= (e.JoiningDate > date ? e.JoiningDate : date) && (a.ValidTo == null || a.ValidTo > (e.JoiningDate > date ? e.JoiningDate : date))));
         }
 
         query = await scope.ApplyAsync(query, EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false);
         var people = await query.OrderBy(e => e.EmployeeNo).Take(BulkUpdateRules.MaxRows + 1).ToListAsync(ct).ConfigureAwait(false);
         var ids2 = people.Select(e => e.Id).ToList();
-        var rows = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => ids2.Contains(a.EmploymentId) && a.ValidFrom <= date && (a.ValidTo == null || a.ValidTo > date)).ToListAsync(ct).ConfigureAwait(false);
-        var byEmployment = rows.GroupBy(a => a.EmploymentId).ToDictionary(g => g.Key, g => ToValues(g.OrderByDescending(a => a.ValidFrom).First()));
+        var rows = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => ids2.Contains(a.EmploymentId) && (a.ValidTo == null || a.ValidTo > date)).ToListAsync(ct).ConfigureAwait(false);
+        var byEmployment = rows.ToLookup(a => a.EmploymentId);
         var result = new List<(Employment, AssignmentValues?)>(people.Count);
         foreach (var e in people)
         {
-            var values = byEmployment.GetValueOrDefault(e.Id);
+            var day = e.JoiningDate > date ? e.JoiningDate : date;
+            var values = byEmployment[e.Id].Where(a => a.ValidFrom <= day && (a.ValidTo is null || a.ValidTo > day)).MaxBy(a => a.ValidFrom) is { } row ? ToValues(row) : null;
             if (selection.Mode == "filter" && (values is null || !BulkUpdateRules.Matches(selection.Filter!, values, e.EmployeeType)))
             {
                 continue;
@@ -655,7 +711,7 @@ internal sealed class BulkUpdateService(
         return row is null ? null : ToValues(row);
     }
 
-    private static AssignmentValues ToValues(EmploymentAssignment a) => new(a.OrgUnitId, a.BranchId, a.LocationId, a.PositionId, a.GradeId, a.Title, a.ManagerEmploymentId, a.WorkSchedule, a.Fte);
+    private static AssignmentValues ToValues(EmploymentAssignment a) => new(a.OrgUnitId, a.BranchId, a.LocationId, a.PositionId, a.GradeId, a.Title, a.ManagerEmploymentId, a.WorkSchedule, a.Fte, a.PayGroupId);
 
     private static Guid? EventIdOf(PeopleResult result)
     {
@@ -668,14 +724,18 @@ internal sealed class BulkUpdateService(
         return element.ValueKind == JsonValueKind.Object && element.TryGetProperty("eventId", out var id) && id.TryGetGuid(out var guid) ? guid : null;
     }
 
+    /// <summary>The first possible day a refusal names (R-2632), or null.</summary>
+    private static DateOnly? PossibleFromOf(PeopleResult result) => result.Extensions?.GetValueOrDefault(PayGroupMoveRules.PossibleFrom) as DateOnly?;
+
     private static string MessageOf(PeopleResult result) =>
         result.FieldErrors is { Count: > 0 } fields ? fields.Values.First()[0] : result.Error ?? "errors.data.rejected";
 
-    private async Task FinishItemAsync(BulkUpdateItem item, string outcome, string? message, Guid? eventId, Guid? rollbackEventId, CancellationToken ct)
+    private async Task FinishItemAsync(BulkUpdateItem item, string outcome, string? message, Guid? eventId, Guid? rollbackEventId, CancellationToken ct, DateOnly? possibleFrom = null)
     {
         PersonMerger.Touch(db, item, item.RowVersion, clock.UtcNow, actor.UserId);
         item.Status = outcome;
         item.Message = message;
+        item.PossibleFrom = possibleFrom;
         item.EventId = eventId ?? item.EventId;
         item.RollbackEventId = rollbackEventId ?? item.RollbackEventId;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -764,8 +824,64 @@ internal sealed class BulkUpdateService(
         rolledBack = b.RolledBackCount,
         changedSince = b.ChangedSinceCount,
         rowVersion = b.RowVersion,
-        blockedItems = blocked.Select(i => new { employmentId = i.EmploymentId, message = i.Message }).ToList(),
+        blockedItems = blocked.Select(i => new { employmentId = i.EmploymentId, message = i.Message, possibleFrom = i.PossibleFrom }).ToList(),
     };
+}
+
+/// <summary>The days payroll already covers, for many people at once (R-2632): the rule every single change has, asked before anybody approves.</summary>
+internal static class BulkPaidDays
+{
+    /// <summary>The people whose new pay group cannot pay them from the date, with the first day it can. The days a later event keeps for another group are not the batch's.</summary>
+    public static async Task<Dictionary<Guid, DateOnly>> PaidElsewhereAsync(HrmDbContext db, IReadOnlyDictionary<Guid, Guid> groups, DateOnly date, string kind, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        var paid = (await PaidMonths.ReadAsync(db, [.. groups.Keys], date, ct).ConfigureAwait(false)).Where(p => p.Group != groups[p.EmploymentId]).ToLookup(p => p.EmploymentId);
+        var people = paid.Select(p => p.Key).ToList();
+        if (people.Count == 0)
+        {
+            return [];
+        }
+
+        var stored = (await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => people.Contains(a.EmploymentId)).ToListAsync(ct).ConfigureAwait(false)).ToLookup(a => a.EmploymentId);
+        var events = (await db.Set<EmploymentEvent>().AsNoTracking().Where(e => people.Contains(e.EmploymentId)).OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).ToListAsync(ct).ConfigureAwait(false)).ToLookup(e => e.EmploymentId);
+        var result = new Dictionary<Guid, DateOnly>();
+        foreach (var person in people)
+        {
+            var change = new TimelineEvent(Guid.CreateVersion7(now), kind, date, "approved", null, new System.Text.Json.Nodes.JsonObject { [AssignmentKeys.PayGroup] = groups[person].ToString("D") });
+            var planned = EmploymentTimeline.Plan([.. events[person].Select(EmploymentApplier.ToTimeline), change], out _);
+            if (PayGroupMoveRules.FirstPossible(PaidMonths.Spans([.. stored[person]]), PaidMonths.Spans(planned), [.. paid[person]]) is { } day)
+            {
+                result[person] = day;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The first day on which everybody a way back would change can go back to the pay group they had, or null when the day asked for is possible (R-2635). Whoever had none can always go back, and whoever was
+    /// changed again since is left alone, so neither counts.
+    /// </summary>
+    public static async Task<DateOnly?> BackPossibleFromAsync(HrmDbContext db, BulkUpdate batch, DateOnly effective, DateOnly today, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+        if (batch.FieldCode != BulkUpdateRules.PayGroupCode)
+        {
+            return null;
+        }
+
+        var items = await db.Set<BulkUpdateItem>().AsNoTracking().Where(i => i.BulkUpdateId == batch.Id && i.Status == BulkUpdateRules.Applied)
+            .Select(i => new { i.EmploymentId, i.NewValue, i.ReplacedAt, i.ReplacedValue, i.OldValue }).ToListAsync(ct).ConfigureAwait(false);
+        var back = items.Select(i => (i.EmploymentId, i.NewValue, Before: BulkUpdateRules.RestoreValue(i.ReplacedAt, i.ReplacedValue, i.OldValue))).Where(i => Guid.TryParse(i.Before, out _)).ToList();
+        var ids = back.Select(i => i.EmploymentId).ToList();
+        DateOnly[] days = [effective, effective > today ? effective : today];
+        var rows = (await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => ids.Contains(a.EmploymentId)).Select(a => new { a.EmploymentId, a.ValidFrom, a.ValidTo, a.PayGroupId }).ToListAsync(ct).ConfigureAwait(false))
+            .ToLookup(a => a.EmploymentId);
+        var groups = back.Where(i => days.All(day => BulkUpdateRules.Same(rows[i.EmploymentId].FirstOrDefault(a => a.ValidFrom <= day && (a.ValidTo is null || a.ValidTo > day))?.PayGroupId?.ToString("D"), i.NewValue)))
+            .ToDictionary(i => i.EmploymentId, i => Guid.Parse(i.Before!));
+        var refused = await PaidElsewhereAsync(db, groups, effective, batch.Kind, now, ct).ConfigureAwait(false);
+        return refused.Count == 0 ? null : refused.Values.Max();
+    }
 }
 
 /// <summary>
@@ -785,9 +901,19 @@ internal sealed class BulkUpdateRollbackHandler(IServiceProvider services, ICloc
         await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<BulkUpdate>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.bulk.not_found");
-        if (row.Status != BulkUpdateRules.StatusRollbackPending || row.RollbackInstanceId != outcome.InstanceId)
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == BulkUpdateRules.StatusRollbackPending && row.RollbackInstanceId == outcome.InstanceId, false, "errors.hrm.bulk.not_pending"))
         {
-            throw new WorkflowException("errors.hrm.bulk.not_pending");
+            return;
+        }
+
+        // Payroll may have covered the day since it was asked for: asked again on the deciding day (R-2635, as R-2632 for one person).
+        if (outcome.Outcome == WorkflowOutcomes.Approved && row.RollbackEffectiveDate is { } effective)
+        {
+            var today = await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<EmploymentApplier>(services, db).TodayAsync(row.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            if (await BulkPaidDays.BackPossibleFromAsync(db, row, effective, today, clock.UtcNow, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                throw new WorkflowException(PayGroupMoveRules.PaidElsewhere);
+            }
         }
 
         PersonMerger.Touch(db, row, row.RowVersion, clock.UtcNow, actor.UserId);
@@ -820,9 +946,9 @@ internal sealed class BulkUpdateHandler(IServiceProvider services, IClock clock,
         await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<BulkUpdate>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.bulk.not_found");
-        if (row.Status != BulkUpdateRules.StatusPending)
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == BulkUpdateRules.StatusPending, false, "errors.hrm.bulk.not_pending"))
         {
-            throw new WorkflowException("errors.hrm.bulk.not_pending");
+            return;
         }
 
         PersonMerger.Touch(db, row, row.RowVersion, clock.UtcNow, actor.UserId);

@@ -103,6 +103,9 @@ internal sealed partial class EmploymentService(
     private const int TitleLength = 200;
     private const int NotesLength = 2000;
 
+    /// <summary>The action of <see cref="EmploymentPermissions.NumberOverride"/>, asked for the employment that gets the typed number.</summary>
+    private const string NumberOverrideAction = "number_override";
+
     private static EmploymentCatalogue Catalogue => EmploymentCatalogue.Default;
 
     private DbContextScopeSource Source => new(db);
@@ -230,6 +233,7 @@ internal sealed partial class EmploymentService(
         // the company (FR-KRN-IAM-13).
         employment.PersonId = request.PersonId ?? Guid.Empty;
         if (!await AllowsAsync(employment, EmploymentAccess.Scope, "create", cancellationToken).ConfigureAwait(false)
+            || (request.EmployeeNo is not null && !await AllowsAsync(employment, EmploymentAccess.Scope, NumberOverrideAction, cancellationToken).ConfigureAwait(false)) // R-2673
             || !await AllowsAsync(FirstRow(employment, hire, delta), EmploymentAssignmentAccess.Scope, "read", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
@@ -441,15 +445,16 @@ internal sealed partial class EmploymentService(
 
     /// <summary>
     /// The assignment fields of a request as stored on the event (snake_case keys; a null value empties an optional field). A hire
-    /// gets every required field, with defaults: cost to the org unit, FTE 1, not acting.
+    /// gets every required field, with defaults: cost to the org unit, FTE 1, not acting. The pay group is emptied only by the approved rollback of a bulk update
+    /// (<paramref name="batch"/>; S1.87b, R-2592).
     /// </summary>
-    private static JsonObject AssignmentDelta(AssignmentInput a, Errors errors, bool hire)
+    private static JsonObject AssignmentDelta(AssignmentInput a, Errors errors, bool hire, bool batch = false)
     {
         var d = new JsonObject();
         var clear = (a.Clear ?? []).ToHashSet(StringComparer.Ordinal);
         foreach (var name in clear)
         {
-            if (hire || !AssignmentKeys.Clearable.Contains(Snake(name), StringComparer.Ordinal))
+            if (hire || !(AssignmentKeys.Clearable.Contains(Snake(name), StringComparer.Ordinal) || (batch && Snake(name) == AssignmentKeys.PayGroup)))
             {
                 errors.Add("assignment." + name, CannotClear);
             }

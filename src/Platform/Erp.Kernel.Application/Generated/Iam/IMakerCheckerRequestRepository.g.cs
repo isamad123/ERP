@@ -42,7 +42,7 @@ public static class MakerCheckerRequestAccess
         new("action_type", "ActionType", null),
         new("subject_type", "SubjectType", null),
         new("subject_id", "SubjectId", null),
-        new("payload", "Payload", null),
+        new("payload", "Payload", "personal"),
         new("requested_by", "RequestedBy", null),
         new("decided_by", "DecidedBy", null),
         new("decided_at", "DecidedAt", null),

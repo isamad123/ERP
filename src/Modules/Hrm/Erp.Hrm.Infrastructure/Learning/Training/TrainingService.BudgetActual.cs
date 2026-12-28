@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Learning;
 using Erp.Hrm.Application.People;
@@ -34,7 +35,7 @@ internal sealed partial class TrainingService
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["year"] = [TrainingRules.RangeInvalid] });
         }
 
-        var enrolments = await scope.ApplyAsync(db.Set<SessionEnrollment>().AsNoTracking(), SessionEnrollmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        var enrolments = await scope.ApplyActionAsync(db.Set<SessionEnrollment>().AsNoTracking(), SessionEnrollmentAccess.Scope, LearningPermissions.ReadRecords, Source, cancellationToken).ConfigureAwait(false);
         var held = await (from e in enrolments
                           join s in db.Set<CourseSession>().AsNoTracking() on e.SessionId equals s.Id
                           where e.CostAmount != null && SeatHeld.Contains(e.Status) && s.StartAt >= new DateTimeOffset(y - 1, 12, 30, 0, 0, 0, TimeSpan.Zero) && s.StartAt < new DateTimeOffset(y + 1, 1, 2, 0, 0, 0, TimeSpan.Zero)

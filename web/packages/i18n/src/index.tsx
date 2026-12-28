@@ -19,7 +19,15 @@ import type paymentsEn from '../messages/payments.en.json';
 import type payslipsEn from '../messages/payslips.en.json';
 import type trainingEn from '../messages/training.en.json';
 import type talentEn from '../messages/talent.en.json';
+import type timesheetsEn from '../messages/timesheets.en.json';
+import type approvalsMonitorEn from '../messages/approvals-monitor.en.json';
+import type proofFilesEn from '../messages/proof-files.en.json';
+import type selfEn from '../messages/self.en.json';
+import type selfJobsEn from '../messages/self-jobs.en.json';
+import type contractsEn from '../messages/contracts.en.json';
 import type tripsEn from '../messages/trips.en.json';
+import type assetsEn from '../messages/assets.en.json';
+import type privacyEn from '../messages/privacy.en.json';
 import type incrementsEn from '../messages/increments.en.json';
 import type benefitsEn from '../messages/benefits.en.json';
 import type fundEn from '../messages/fund.en.json';
@@ -44,6 +52,11 @@ import type reportsEn from '../messages/reports.en.json';
 import type opsEn from '../messages/ops.en.json';
 import type adminHelpEn from '../messages/adminHelp.en.json';
 import type configureChangesEn from '../messages/configure-changes.en.json';
+import type platformEstateEn from '../messages/platformEstate.en.json';
+import type accessKeysEn from '../messages/access-keys.en.json';
+import type connectorsFilesEn from '../messages/connectors-files.en.json';
+import type exportsAdminEn from '../messages/exports-admin.en.json';
+import type securityEn from '../messages/security.en.json';
 import type connectorsEn from '../messages/connectors.en.json';
 import type currenciesEn from '../messages/currencies.en.json';
 import type languagesEn from '../messages/languages.en.json';
@@ -54,6 +67,10 @@ import type setupEn from '../messages/setup.en.json';
 import type payEn from '../messages/pay.en.json';
 import type notifyEn from '../messages/notify.en.json';
 import type whatIfEn from '../messages/whatif.en.json';
+import type salaryEn from '../messages/salary.en.json';
+import type salaryBandsEn from '../messages/salary-bands.en.json';
+import type companySetupEn from '../messages/companySetup.en.json';
+import type answerEn from '../messages/answer.en.json';
 import type executiveEn from '../messages/executive.en.json';
 import type mobileReportsEn from '../messages/mobileReports.en.json';
 import type doctemplatesEn from '../messages/doctemplates.en.json';
@@ -62,6 +79,7 @@ import type packsEn from '../messages/packs.en.json';
 import type positionsEn from '../messages/positions.en.json';
 import type postoolsEn from '../messages/postools.en.json';
 import type requestsEn from '../messages/requests.en.json';
+import type attendanceDaysEn from '../messages/attendance-days.en.json';
 import type periodsEn from '../messages/periods.en.json';
 import type leaveTypesEn from '../messages/leave-types.en.json';
 import type leaveEn from '../messages/leave.en.json';
@@ -93,6 +111,7 @@ import type locationEn from '../messages/location.en.json';
 import type trailsEn from '../messages/trails.en.json';
 import type tasksEn from '../messages/tasks.en.json';
 import type helpdeskEn from '../messages/helpdesk.en.json';
+import type homeSetupEn from '../messages/homeSetup.en.json';
 import type engagementEn from '../messages/engagement.en.json';
 import type casesEn from '../messages/cases.en.json';
 import type anonymousReportEn from '../messages/anonymousReport.en.json';
@@ -121,7 +140,7 @@ function strip(catalogue: Record<string, string>): Catalogue {
   return Object.fromEntries(Object.entries(catalogue).filter(([key]) => !key.startsWith('_')));
 }
 
-export type MessageKey = keyof typeof menuEn | keyof typeof leaveRestrictionsEn | keyof typeof performanceEn | keyof typeof en | keyof typeof configEn | keyof typeof numberingEn | keyof typeof routesEn | keyof typeof notifyEn | keyof typeof doctemplatesEn | keyof typeof payEn | keyof typeof paymentsEn | keyof typeof setupEn | keyof typeof attendanceEn | keyof typeof devicesEn | keyof typeof rostersEn | keyof typeof policiesEn | keyof typeof positionsEn | keyof typeof packsEn | keyof typeof importsEn | keyof typeof exportsEn | keyof typeof apiClientsEn | keyof typeof reportsEn | keyof typeof requestsEn | keyof typeof attendanceReportsEn | keyof typeof opsEn | keyof typeof adminHelpEn | keyof typeof configureChangesEn | keyof typeof connectorsEn | keyof typeof currenciesEn | keyof typeof leaveEn | keyof typeof leaveCalendarEn | keyof typeof periodsEn | keyof typeof leaveTypesEn | keyof typeof leaveReportsEn | keyof typeof loansEn | keyof typeof expensesEn | keyof typeof documentsEn | keyof typeof formsEn | keyof typeof reviewsEn | keyof typeof learningEn | keyof typeof lettersEn | keyof typeof checklistsEn | keyof typeof publicationsEn | keyof typeof payRunsEn | keyof typeof journalsEn | keyof typeof separationsEn | keyof typeof employeesEn | keyof typeof platformEn | keyof typeof employeeChangesEn | keyof typeof platformCustomersEn | keyof typeof portalEn | keyof typeof complianceEn | keyof typeof managerEn | keyof typeof workspaceEn | keyof typeof payslipsEn | keyof typeof taxEn | keyof typeof hrReportsEn | keyof typeof trainingEn | keyof typeof offCycleEn | keyof typeof incrementsEn | keyof typeof benefitsEn | keyof typeof settlementsEn | keyof typeof languagesEn | keyof typeof fundEn | keyof typeof fundsEn | keyof typeof parallelEn | keyof typeof phonesEn | keyof typeof platformFleetEn | keyof typeof supportAccessEn | keyof typeof platformSupportEn | keyof typeof platformPushRelayEn | keyof typeof recruitmentEn | keyof typeof recruitmentFlowEn | keyof typeof recruitmentOffersEn | keyof typeof sitesEn | keyof typeof sodEn | keyof typeof inboxEn | keyof typeof locationEn | keyof typeof tasksEn | keyof typeof postoolsEn | keyof typeof whatIfEn | keyof typeof recruitmentReportsEn | keyof typeof executiveEn | keyof typeof helpdeskEn | keyof typeof casesEn | keyof typeof anonymousReportEn | keyof typeof translationsEn | keyof typeof pageDesignEn | keyof typeof mobileReportsEn | keyof typeof engagementEn | keyof typeof talentEn | keyof typeof trailsEn | keyof typeof tripsEn;
+export type MessageKey = keyof typeof answerEn | keyof typeof menuEn | keyof typeof leaveRestrictionsEn | keyof typeof performanceEn | keyof typeof en | keyof typeof configEn | keyof typeof numberingEn | keyof typeof routesEn | keyof typeof notifyEn | keyof typeof doctemplatesEn | keyof typeof payEn | keyof typeof paymentsEn | keyof typeof setupEn | keyof typeof attendanceEn | keyof typeof devicesEn | keyof typeof rostersEn | keyof typeof policiesEn | keyof typeof positionsEn | keyof typeof packsEn | keyof typeof importsEn | keyof typeof exportsEn | keyof typeof apiClientsEn | keyof typeof reportsEn | keyof typeof requestsEn | keyof typeof attendanceDaysEn | keyof typeof attendanceReportsEn | keyof typeof opsEn | keyof typeof adminHelpEn | keyof typeof configureChangesEn | keyof typeof accessKeysEn | keyof typeof platformEstateEn | keyof typeof exportsAdminEn | keyof typeof connectorsFilesEn | keyof typeof connectorsEn | keyof typeof currenciesEn | keyof typeof leaveEn | keyof typeof leaveCalendarEn | keyof typeof periodsEn | keyof typeof leaveTypesEn | keyof typeof leaveReportsEn | keyof typeof loansEn | keyof typeof expensesEn | keyof typeof documentsEn | keyof typeof formsEn | keyof typeof reviewsEn | keyof typeof learningEn | keyof typeof lettersEn | keyof typeof checklistsEn | keyof typeof publicationsEn | keyof typeof payRunsEn | keyof typeof journalsEn | keyof typeof separationsEn | keyof typeof employeesEn | keyof typeof platformEn | keyof typeof employeeChangesEn | keyof typeof platformCustomersEn | keyof typeof portalEn | keyof typeof complianceEn | keyof typeof managerEn | keyof typeof workspaceEn | keyof typeof payslipsEn | keyof typeof taxEn | keyof typeof hrReportsEn | keyof typeof trainingEn | keyof typeof offCycleEn | keyof typeof incrementsEn | keyof typeof benefitsEn | keyof typeof settlementsEn | keyof typeof languagesEn | keyof typeof fundEn | keyof typeof fundsEn | keyof typeof parallelEn | keyof typeof phonesEn | keyof typeof platformFleetEn | keyof typeof supportAccessEn | keyof typeof platformSupportEn | keyof typeof platformPushRelayEn | keyof typeof recruitmentEn | keyof typeof recruitmentFlowEn | keyof typeof recruitmentOffersEn | keyof typeof sitesEn | keyof typeof sodEn | keyof typeof inboxEn | keyof typeof locationEn | keyof typeof tasksEn | keyof typeof postoolsEn | keyof typeof whatIfEn | keyof typeof recruitmentReportsEn | keyof typeof executiveEn | keyof typeof helpdeskEn | keyof typeof casesEn | keyof typeof anonymousReportEn | keyof typeof translationsEn | keyof typeof pageDesignEn | keyof typeof mobileReportsEn | keyof typeof engagementEn | keyof typeof talentEn | keyof typeof trailsEn | keyof typeof tripsEn | keyof typeof salaryEn | keyof typeof homeSetupEn | keyof typeof assetsEn | keyof typeof privacyEn | keyof typeof timesheetsEn | keyof typeof salaryBandsEn | keyof typeof companySetupEn | keyof typeof selfEn | keyof typeof selfJobsEn | keyof typeof contractsEn | keyof typeof securityEn | keyof typeof approvalsMonitorEn | keyof typeof proofFilesEn;
 
 let registryVersion = 0;
 const listeners = new Set<() => void>();
@@ -296,6 +315,8 @@ export function useText() {
   const { locale } = useContext(LocaleContext);
   return useMemo(() => ({
     t: (key: MessageKey, values?: Record<string, string | number | Date>) => intl.formatMessage({ id: key }, values),
+    /** Whether there is such a web text (asking `t` for one that does not exist throws). */
+    has: (key: string) => key in intl.messages,
     server: (key: string, values?: Record<string, string | number>) => serverText(key, locale, values),
   }), [intl, locale]);
 }

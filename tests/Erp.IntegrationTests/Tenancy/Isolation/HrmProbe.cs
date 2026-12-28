@@ -229,6 +229,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (TimesheetRoute(endpoint.Pattern))
+        {
+            // S1.90: timesheets switched on in both customers, A's project and a week of the token user's own employment in the state the route needs.
+            var made = await TimesheetSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (TaskRoute(endpoint.Pattern))
         {
             // S1.67a: A's task type, template and task in the status the action needs (assigned to the token user's own employment), A's field-duty assignment.
@@ -448,9 +456,20 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             failures.Add($"{endpoint}: customer A's database changed during the cross-customer calls: {string.Join(", ", changed)}");
         }
 
+        var first = RightAsked(endpoint) ? await SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct, endpoint.HrmPermission) : null; // S1.84c
         var own = await SendAsync(fx.HostA, tokenA, method, path, body, hints: false, ct);
+        if (first is not null && RightMissing(endpoint, first, own, path + body, markers) is { } missing)
+        {
+            failures.Add(missing);
+        }
+
         // S1.66b: the isolation fixture has no file store, so A's own resume reading answers with its domain refusal (409: no resume, nothing suggested to take over): the control still shows the route reaches A's own application.
         var domainRefusal = own.Status == HttpStatusCode.Conflict && endpoint.Pattern is "/api/hrm/recruitment/applications/{id:guid}/parse" or "/api/hrm/recruitment/applications/{id:guid}/parse/confirm" or "/api/hrm/recruitment/offers/{id:guid}/compensation" or "/api/hrm/checklist-tasks/{id:guid}/start-form";
+        if (domainRefusal && first is not null && first.Status == own.Status)
+        {
+            failures.Add($"{endpoint} [the caller's right covers other records]: refused with the ordinary caller's own answer, which shows nothing. Ask {endpoint.HrmPermission} for the record first. {Short(first.Body)}"); // S1.94
+        }
+
         if ((int)own.Status is < 200 or >= 300 && !domainRefusal)
         {
             failures.Add($"{endpoint}: positive control failed: A was not served on its own host ({(int)own.Status}). {Short(own.Body)}");
@@ -3005,6 +3024,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/policies/simulate" => ("/api/hrm/policies/simulate", Json(new { companyId = m.Org.Company, policyType = "probation", assignments = Array.Empty<object>() })),
             // S1.73a: the employee's own request for a copy of their data (the token user is A's own employee user of the probe: it names no person).
             "POST /api/hrm/me/data-export" => ("/api/hrm/me/data-export", Json(new { reason = "probe", language = "en" })),
+            "GET /api/hrm/me/data-export" => ("/api/hrm/me/data-export", null), // S1.89b: the token user's own copy requests
             "POST /api/hrm/policies/pack-impact" => ("/api/hrm/policies/pack-impact", Json(new { packId })),
             "GET /api/hrm/policy-resolution" => ($"/api/hrm/policy-resolution?employmentId={m.Employment}&policyType=probation", null),
             // S1.27a: punches of the token user's own employment, a kiosk punch for a mapped badge, a QR scan of A's location, A's QR code, the events batch of A's employment.
@@ -3553,6 +3573,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             var key when TaskRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.81b: placeholder; TrailSetupAsync makes A's own material and replaces it.
             var key when TrailRoute(endpoint.Pattern) => (endpoint.Pattern, null),
+            // S1.90: placeholder; TimesheetSetupAsync makes A's own material and replaces it.
+            var key when TimesheetRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72a: placeholder; CaseSetupAsync makes A's own material and replaces it.
             var key when CaseRoute(endpoint.Pattern) => (endpoint.Pattern, null),
             // S1.72c: placeholder; HelpdeskSetupAsync makes A's own material and replaces it.
@@ -4795,9 +4817,14 @@ ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").Get
             : throw new InvalidOperationException($"HR probe material {path}: {(int)reply.Status} {Short(reply.Body)}");
     }
 
-    private async Task<Reply> SendAsync(string host, string? token, HttpMethod method, string pathAndQuery, string? body, bool hints, CancellationToken ct)
+    private async Task<Reply> SendAsync(string host, string? token, HttpMethod method, string pathAndQuery, string? body, bool hints, CancellationToken ct, string? actsElsewhere = null)
     {
         using var client = TenancyFixture.Client(app, host, token);
+        if (actsElsewhere is not null)
+        {
+            client.DefaultRequestHeaders.Add(Infrastructure.ActsElsewhere.Header, actsElsewhere);
+        }
+
         var separator = pathAndQuery.Contains('?', StringComparison.Ordinal) ? "&" : "?";
         var target = hints ? pathAndQuery + separator + "tenant=" + fx.CodeA + "&tenantCode=" + fx.CodeA : pathAndQuery;
         using var request = new HttpRequestMessage(method, target);

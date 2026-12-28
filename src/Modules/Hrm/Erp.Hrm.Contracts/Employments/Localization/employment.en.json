@@ -44,6 +44,7 @@
   "errors.hrm.employment.after_end": "The employment ends before this date, so nothing can change from it.",
   "errors.hrm.employment.already_confirmed": "This employment is already confirmed. Correct the confirmation instead.",
   "errors.hrm.employment.already_employed": "This person already has a current main employment.",
+  "errors.hrm.employment.too_many_ids": "Ask for at most 100 employees by their identifiers at a time.",
   "errors.hrm.employment.before_joining": "A change cannot take effect before the joining date.",
   "errors.hrm.employment.confirmation_before_joining": "The confirmation date cannot be before the joining date.",
   "errors.hrm.employment.confirmation_before_new_joining": "The confirmation date would be before the joining date. Correct the confirmation first.",
@@ -170,10 +171,12 @@
   "errors.hrm.bulk.item_no_assignment": "The person has no job details on the effective date.",
   "errors.hrm.bulk.item_waiting_approval": "The change was recorded but waits for its own approval.",
   "errors.hrm.bulk.changed_since": "The field was changed again after this bulk update, so it was left alone.",
+  "errors.hrm.bulk.changed_since_draft": "The value was changed after this change was drafted, so it was left alone. Draft a new change if it is still wanted.",
   "errors.hrm.bulk.no_old_value": "There is no earlier value to go back to.",
   "errors.hrm.bulk.rollback_before_effective": "The rollback cannot start before the bulk update's effective date.",
   "errors.hrm.bulk.not_found": "The bulk update was not found.",
   "errors.hrm.bulk.not_pending": "The bulk update is not waiting for approval.",
   "errors.hrm.id_card.no_verify_address": "Set the customer's public https address (setting hrm.idcard.verify_base_url) before issuing ID cards: the card's QR code opens the check there.",
+  "errors.hrm.bulk.rollback_day_fixed": "The change back was approved for another day, and only that day counts. Leave the day out to go on.",
   "errors.hrm.bulk.rollback_waiting": "The rollback of this bulk update is waiting for approval."
 }

@@ -2,8 +2,10 @@ using System.Data.Common;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Employments;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -34,9 +36,9 @@ internal sealed class EmploymentEventHandler(IServiceProvider services, IClock c
 
         var e = await db.Set<EmploymentEvent>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.employment_event.not_found");
-        if (e.Status != "pending_approval")
+        if (!ReturnedRequests.GoesOn(outcome, e.Status == "pending_approval", e.Status == "draft", "errors.hrm.employment_event.not_pending"))
         {
-            throw new WorkflowException("errors.hrm.employment_event.not_pending");
+            return;
         }
 
         var now = clock.UtcNow;
@@ -90,6 +92,14 @@ internal sealed class EmploymentEventHandler(IServiceProvider services, IClock c
         var others = events.Where(x => x.Id != e.Id).ToList();
         EmploymentApplier.SetApplied(e, others, today, now, by);
         e.RowVersion++; // a stored row that changed (review S1.20b finding 6)
+
+        // Payroll may have covered days of the old pay group since the change was recorded: asked again on the deciding day (R-2632).
+        var stored = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.EmploymentId == employment.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (await PaidMonths.FirstPossibleAsync(db, employment.Id, stored, EmploymentTimeline.Plan([.. events.Select(EmploymentApplier.ToTimeline)], out _), cancellationToken).ConfigureAwait(false) is not null)
+        {
+            throw new WorkflowException(PayGroupMoveRules.PaidElsewhere);
+        }
+
         if (await applier.SyncRowsAsync(employment, events, now, by, cancellationToken).ConfigureAwait(false) is { } problem)
         {
             throw new WorkflowException(problem);

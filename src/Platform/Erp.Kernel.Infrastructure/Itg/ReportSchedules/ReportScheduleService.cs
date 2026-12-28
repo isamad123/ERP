@@ -23,12 +23,14 @@ public sealed class ReportScheduleService(
     ICurrentActor actor,
     IAuditContext audit,
     IPermissionChecker permissions,
+    ICallerAccess caller,
     IExportService exports) : IReportScheduleService
 {
     private const string Select = """
         select s.id, s.name, s.source, s.format, s.status, s.created_by, u.display_name, s.company_id, s.recipients, s.frequency, s.run_time, s.time_zone, s.weekday, s.month_day,
                s.next_run_at, s.last_run_at, s.consecutive_failures, s.paused_reason, s.created_at,
-               (select count(*) from itg.report_schedule_runs r where r.schedule_id = s.id and r.status = 'failed' and r.due_at > $1 - interval '30 days')
+               (select count(*) from itg.report_schedule_runs r where r.schedule_id = s.id and r.status = 'failed' and r.due_at > $1 - interval '30 days'),
+               s.definition::text, s.row_version
         from itg.report_schedules s left join iam.users u on u.id = s.created_by
         """;
 
@@ -37,7 +39,8 @@ public sealed class ReportScheduleService(
         await RequireAsync(cancellationToken).ConfigureAwait(false);
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         var rows = await Access.ApiClientService.ReadAsync(c, null, Select + " where ($2::text is null or s.status = $2) order by s.created_at desc, s.id desc", ReadRow, cancellationToken, clock.UtcNow, status).ConfigureAwait(false);
-        return await WithNamesAsync(c, rows, cancellationToken).ConfigureAwait(false);
+        var covered = await CoveredAsync(rows.Select(r => r.View.CompanyId), cancellationToken).ConfigureAwait(false);
+        return await WithNamesAsync(c, [.. rows.Where(r => covered.Contains(r.View.CompanyId))], clock.UtcNow, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<ReportScheduleView> GetAsync(Guid id, CancellationToken cancellationToken)
@@ -85,6 +88,11 @@ public sealed class ReportScheduleService(
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var before = await LockAsync(c, tx, id, cancellationToken).ConfigureAwait(false);
+        if (request.RowVersion is { } read && await IdentityDb.ScalarAsync<long>(c, tx, "select row_version from itg.report_schedules where id = $1", cancellationToken, id).ConfigureAwait(false) != read)
+        {
+            throw new ReportScheduleException(409, ReportScheduleException.Changed); // somebody else's change, or a run of the schedule, since the person read it (S1.99, R-3041)
+        }
+
         try
         {
             await IdentityDb.ExecuteAsync(c, tx, """
@@ -164,7 +172,10 @@ public sealed class ReportScheduleService(
     {
         await RequireAsync(cancellationToken).ConfigureAwait(false);
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
-        return await ReadRunsAsync(c, "where r.status = 'failed' and r.due_at > $1 - interval '30 days'", [clock.UtcNow], limit, cancellationToken).ConfigureAwait(false);
+        var companies = await Access.ApiClientService.ReadAsync(c, null, "select distinct company_id from itg.report_schedules", r => r.GetGuid(0), cancellationToken).ConfigureAwait(false);
+        var covered = await CoveredAsync(companies, cancellationToken).ConfigureAwait(false);
+        return await ReadRunsAsync(c, "where r.status = 'failed' and r.due_at > $1 - interval '30 days' and r.schedule_id in (select id from itg.report_schedules where company_id = any($2))",
+            [clock.UtcNow, covered.ToArray()], limit, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<IReadOnlyList<ReportScheduleRunView>> ReadRunsAsync(NpgsqlConnection c, string where, object[] args, int limit, CancellationToken ct) =>
@@ -195,6 +206,11 @@ public sealed class ReportScheduleService(
             throw new ReportScheduleException(400, ReportScheduleException.TimeInvalid);
         }
 
+        if (!await caller.CoversCompanyAsync(ReportSchedulePermissions.Manage, company, ct).ConfigureAwait(false))
+        {
+            throw new ReportScheduleException(403, "errors.access.forbidden");
+        }
+
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, ct).ConfigureAwait(false);
         var zone = string.IsNullOrWhiteSpace(r.TimeZone)
             ? await IdentityDb.ScalarAsync<string>(c, null, "select time_zone from iam.users where id = $1", ct, actor.UserId).ConfigureAwait(false) ?? "UTC"
@@ -206,7 +222,7 @@ public sealed class ReportScheduleService(
 
         var recipients = (r.Recipients ?? []).Where(x => x != Guid.Empty).Distinct().Order().ToArray();
         if (recipients.Length is < 1 or > ReportScheduleRules.MaxRecipients
-            || await IdentityDb.ScalarAsync<long>(c, null, "select count(*) from iam.users where id = any($1) and status = 'active' and not is_deleted and not is_system", ct, recipients).ConfigureAwait(false) != recipients.Length)
+            || await IdentityDb.ScalarAsync<long>(c, null, "select count(*) from iam.users u where id = any($1) and status = 'active' and not is_deleted and not is_system and " + AccountEnd.OpenSql("u", "$2"), ct, recipients, await AccountEnd.TodayAsync(c, null, clock.UtcNow, ct).ConfigureAwait(false)).ConfigureAwait(false) != recipients.Length)
         {
             throw new ReportScheduleException(400, ReportScheduleException.Recipients);
         }
@@ -238,6 +254,20 @@ public sealed class ReportScheduleService(
             ["language"] = string.IsNullOrWhiteSpace(r.Language) ? "en" : r.Language.Trim(),
             ["columns"] = new JsonArray([.. (r.Columns ?? []).Select(f => (JsonNode?)JsonValue.Create(f))]),
         };
+        var labels = new JsonObject();
+        foreach (var column in (r.Columns ?? []).Distinct(StringComparer.Ordinal))
+        {
+            if (r.Labels?.GetValueOrDefault(column)?.Trim() is { Length: > 0 } heading)
+            {
+                labels[column] = heading.Length > 200 ? heading[..200] : heading;
+            }
+        }
+
+        if (labels.Count > 0)
+        {
+            definition["labels"] = labels;
+        }
+
         return new Plan(company, name, r.Source.Trim(), format, definition.ToJsonString(), recipients, frequency, r.RunTime!, zone, frequency == "weekly" ? r.Weekday : null, frequency == "monthly" ? r.MonthDay : null);
     }
 
@@ -249,30 +279,49 @@ public sealed class ReportScheduleService(
         }
     }
 
-    private static async Task<string> LockAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, CancellationToken ct) =>
-        await IdentityDb.ScalarAsync<string>(c, tx, "select name from itg.report_schedules where id = $1 for update", ct, id).ConfigureAwait(false) ?? throw new ReportScheduleException(404, ReportScheduleException.NotFound);
+    /// <summary>The companies among these whose schedules the caller manages (R-2671): the schedules of another company are not found.</summary>
+    private async Task<HashSet<Guid>> CoveredAsync(IEnumerable<Guid> companies, CancellationToken ct)
+    {
+        var covered = new HashSet<Guid>();
+        foreach (var company in companies.Distinct())
+        {
+            if (await caller.CoversCompanyAsync(ReportSchedulePermissions.Manage, company, ct).ConfigureAwait(false))
+            {
+                covered.Add(company);
+            }
+        }
+
+        return covered;
+    }
+
+    private async Task<string> LockAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, CancellationToken ct)
+    {
+        var name = await IdentityDb.ScalarAsync<string>(c, tx, "select name from itg.report_schedules where id = $1 for update", ct, id).ConfigureAwait(false) ?? throw new ReportScheduleException(404, ReportScheduleException.NotFound);
+        await FindAsync(c, tx, id, ct).ConfigureAwait(false); // not found when it belongs to a company the caller does not manage schedules of
+        return name;
+    }
 
     private async Task<ReportScheduleView> FindAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, CancellationToken ct)
     {
         var rows = await Access.ApiClientService.ReadAsync(c, tx, Select + " where s.id = $2", ReadRow, ct, clock.UtcNow, id).ConfigureAwait(false);
-        return (await WithNamesAsync(c, rows, ct, tx).ConfigureAwait(false)).SingleOrDefault() ?? throw new ReportScheduleException(404, ReportScheduleException.NotFound);
+        var view = (await WithNamesAsync(c, rows, clock.UtcNow, ct, tx).ConfigureAwait(false)).SingleOrDefault();
+        return view is not null && await caller.CoversCompanyAsync(ReportSchedulePermissions.Manage, view.CompanyId, ct).ConfigureAwait(false) ? view : throw new ReportScheduleException(404, ReportScheduleException.NotFound);
     }
 
     private sealed record Row(ReportScheduleView View, Guid[] Recipients);
 
     private static Row ReadRow(NpgsqlDataReader r) => new(new ReportScheduleView(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetGuid(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetGuid(7), [],
         r.GetString(9), r.GetString(10), r.GetString(11), r.IsDBNull(12) ? null : r.GetInt32(12), r.IsDBNull(13) ? null : r.GetInt32(13), r.GetFieldValue<DateTimeOffset>(14), r.IsDBNull(15) ? null : r.GetFieldValue<DateTimeOffset>(15),
-        r.GetInt32(16), r.IsDBNull(17) ? null : r.GetString(17), (int)r.GetInt64(19), r.GetFieldValue<DateTimeOffset>(18)) { }, r.GetFieldValue<Guid[]>(8));
+        r.GetInt32(16), r.IsDBNull(17) ? null : r.GetString(17), (int)r.GetInt64(19), r.GetFieldValue<DateTimeOffset>(18), JsonSerializer.Deserialize<JsonElement>(r.GetString(20)), r.GetInt64(21)), r.GetFieldValue<Guid[]>(8));
 
-    private static async Task<List<ReportScheduleView>> WithNamesAsync(NpgsqlConnection c, List<Row> rows, CancellationToken ct, NpgsqlTransaction? tx = null)
+    private static async Task<List<ReportScheduleView>> WithNamesAsync(NpgsqlConnection c, List<Row> rows, DateTimeOffset now, CancellationToken ct, NpgsqlTransaction? tx = null)
     {
         var ids = rows.SelectMany(r => r.Recipients).Distinct().ToArray();
-        var names = (await Access.ApiClientService.ReadAsync(c, tx, "select id, display_name from iam.users where id = any($1)", r => (Id: r.GetGuid(0), Name: r.GetString(1)), ct, ids).ConfigureAwait(false))
-            .ToDictionary(x => x.Id, x => x.Name);
-        return [.. rows.Select(r => r.View with { Recipients = [.. r.Recipients.Select(u => new ReportRecipientView(u, names.GetValueOrDefault(u)))] })];
+        var people = (await Access.ApiClientService.ReadAsync(c, tx, "select id, display_name, status = 'active' and not is_deleted and not is_system and " + AccountEnd.OpenSql("u", "$2") + " from iam.users u where id = any($1)",
+                r => new ReportRecipientView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), ct, ids, await AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false)).ConfigureAwait(false))
+            .ToDictionary(x => x.UserId);
+        return [.. rows.Select(r => r.View with { Recipients = [.. r.Recipients.Select(u => people.GetValueOrDefault(u) ?? new ReportRecipientView(u, null, false))] })];
     }
-
-    private static async Task<List<ReportScheduleView>> WithNamesAsync(NpgsqlConnection c, IReadOnlyList<Row> rows, CancellationToken ct) => await WithNamesAsync(c, [.. rows], ct).ConfigureAwait(false);
 
     private Task<int> LogAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid id, Guid company, string action, IReadOnlyList<(string Field, object? Before, object? After)> changes, DateTimeOffset now, CancellationToken ct)
     {
