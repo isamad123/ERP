@@ -1,11 +1,15 @@
 // The payroll calendar screen (slice S1.34a Build items 2 and 3): FR-HRM-PAY-01 generating the periods of a tax year (the weekday of a
 // weekly group, the server's refusal in plain words), FR-HRM-PAY-38 the calendar with the days left to the cut-off, changing the dates of a
 // period that has not opened, the readiness checklist that never shows an unavailable item as passed, and the read-only and denied states.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import payEn from '@erp/i18n/messages/pay.en.json';
+import payUr from '@erp/i18n/messages/pay.ur.json';
 import CalendarScreen from './calendar';
-import type { CalendarPeriod, GroupOption, Readiness } from '../../api/pay';
+import { READINESS_STATUSES, type CalendarPeriod, type GroupOption, type Readiness, type ReadinessStatus } from '../../api/pay';
 import { json, shell, show } from '../admin/access-test-support';
 
 const READ = ['hrm.pay_periods.read', 'hrm.pay_groups.read', 'hrm.pay_readiness.read'];
@@ -162,6 +166,39 @@ describe('FR-HRM-PAY-38 the readiness checklist', () => {
     expect(within(dialog).getByText('Missing')).toBeTruthy();
     expect(within(dialog).getByText(/2 employees are missing this:/)).toBeTruthy();
     expect(within(dialog).getByText(/EMP-00001, EMP-00002/)).toBeTruthy();
+  });
+});
+
+describe('G6 A16 R-3412 FR-HRM-PAY-38 every answer of the readiness check has its words on the page', () => {
+  const service = readFileSync(resolve(import.meta.dirname, '../../../../../../src/Modules/Hrm/Erp.Hrm.Infrastructure/Payroll/PayCalendarService.cs'), 'utf8');
+  const words = [...(/status = outcome\.Status switch \{(.*?)\}/u.exec(service)?.[1] ?? '').matchAll(/"(\w+)"/gu)].map((m) => m[1]!);
+  const item = (status: string, more: object = {}) => ({ code: `c_${status}`, labelKey: 'x', slice: 'S', requirement: 'R', status: status as ReadinessStatus, count: 0, employees: [], ...more });
+  const openList = async (items: Readiness['items']) => {
+    serve({ sent: [], readiness: readiness(items) });
+    open();
+    const table = await screen.findByRole('table', { name: 'Payroll calendar' });
+    await userEvent.click(within(within(table).getAllByRole('row')[1]!).getByRole('button', { name: 'Readiness of period 1 of MONTHLY' }));
+    return screen.findByRole('dialog', { name: 'Readiness of period 1 of MONTHLY' });
+  };
+
+  it('knows the very words the server can send, in both languages', () => {
+    expect(words.length).toBeGreaterThan(3);
+    expect([...READINESS_STATUSES].sort()).toEqual([...words].sort());
+    for (const texts of [payEn, payUr] as Record<string, string>[]) for (const word of words) expect(texts[`pay.readiness.status.${word}`], word).toBeTruthy();
+  });
+
+  it('opens with what every new customer gets, the comparison with the old system not set up, and says it is optional', async () => {
+    const dialog = await openList([item('passed'), item('not_configured', { optional: true })]);
+    expect(await within(dialog).findByText('Not set up')).toBeTruthy();
+    expect(within(dialog).getByText('Optional: it does not hold up payroll.')).toBeTruthy();
+    expect(within(dialog).getByText('Ready')).toBeTruthy();
+  });
+
+  it('shows a word of a later server as it is instead of losing the page, and counts nobody where nobody is counted', async () => {
+    const dialog = await openList([item('something_new'), item('failed')]);
+    expect(await within(dialog).findByText('something_new')).toBeTruthy();
+    expect(within(dialog).getByText('Missing')).toBeTruthy();
+    expect(within(dialog).queryByText(/0 employees/)).toBeNull();
   });
 });
 

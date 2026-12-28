@@ -2,7 +2,7 @@
 Status: **APPROVED**: the product owner ruled that all gaps of groups A and B are built in Release 1 (R-3260); the coordinator gave this part out on 2026-12-28. The recommendations below stand as rulings (CR-083). Change request CR-233, numbers R-3280 to R-3289.
 Release: 1.        Class: **B** (pay).        Model: **Opus, high effort**; the coordinator starts a fresh review before the merge.
 Requirements: FR-HRM-PAY-01, -02, -04, -05, -07, -11, -26, -29, -38; FR-HRM-ATT-17; FR-HRM-LVE-01; FR-HRM-CPL-03; FR-XM-26, FR-XM-29, FR-XM-32.
-Lines of `docs/release/release-1-gaps.md`: step 1 A7, A8, A9, B27; step 2 B30, B37, B29, B28, B31, B26, B23, B43. Register row closed by this part: R-3257 (the division of a month stays open).
+Lines of `docs/release/release-1-gaps.md`: step 1 A7, A8, A9, B27; step 2 B30, B37, B29, B28, B31, B26, B23, B43; added on 2026-12-28 (R-3412, R-3413): A16, B120. Register row closed by this part: R-3257 (the division of a month stays open).
 Builds on: S1.35a and b (engine), S1.38a and b (flags, lock), S1.36, S1.37, S1.54b, S1.87 (R-2547), S1.31 (attendance lock), S1.43 (settlement), S1.67a (field tasks), S1.75c (risk page).
 
 ## Goal (plain language)
@@ -32,6 +32,8 @@ Also in step 1: the page of a pay part offers the words of the company's tax rul
 | --- | --- | --- |
 | **B30** (R-3285) | Warning "Days without a salary": the salary covers only a part of the days the person was employed in the run's pay group. | every such day has a salary. With no salary at all the person is "not calculated", as today. |
 | **B37** (R-3285) | Warning "The salary structure is not meant for this person": the structure names grades or kinds of employee and the person has another one on the last day. | the structure has no rule or the rule "individual"; the person fits. |
+| **B120** (R-3285) | Warning "Unpaid leave taken twice": a deduction took an amount for days (or hours) of unpaid leave off a pay part that already got smaller with them. | the person had no such leave; the deduction stands for a part that is paid in full; it took nothing. A deduction that names no pay part is only named when every earning already got smaller. |
+| **A16** (R-3287) | The check list opens again: "Not set up" has its words, an optional line says that it holds nothing up, and a word the page does not know is shown as it is. A test compares the words of the server with the texts of the page, and the browser test opens the list with the real answer. | |
 | **B29** (R-3286) | Closing the attendance of a month counts a third number: requests of the month that still wait for a decision (overtime, corrections, duty, leave and its cancellation). It is asked and accepted like the two numbers of today, on the calculation of a run and on the page of attendance periods. | nothing waits. |
 | **B28** (R-3287) | The check "expense claims are approved" exists: it names people of the pay group whose claim, sent up to the period's last day, waits for a decision. | no such claim. |
 | **B43** (R-3287) | The risk page says "This check is not set up" and "Not checked yet" instead of "Nothing found". | the check is on and the latest run was validated. |

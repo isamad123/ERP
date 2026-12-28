@@ -31,11 +31,9 @@ public static class PaySetupChecks
             return []; // without any salary the employee is not calculated at all, which says more
         }
 
-        var employed = snapshot.Employment.Employed;
-        decimal Given(string name) => snapshot.Inputs.Where(i => i.Name == name && i.Value is not null && (i.Date is not { } on || employed.Any(r => r.From <= on && r.To >= on))).Sum(i => i.Value!.Value);
         var salary = SalaryOf(snapshot, day);
         var read = new Lazy<HashSet<string>>(() => ReadBy(salary));
-        bool Unread(string given, params string[] names) => Given(given) > 0m && !names.Any(read.Value.Contains);
+        bool Unread(string given, params string[] names) => Given(snapshot, given) > 0m && !names.Any(read.Value.Contains);
 
         var flags = new List<string>();
         if (Unread(PayInputNames.OvertimeHours, PayInputNames.OvertimeHours, PayInputNames.OvertimeMinutes)
@@ -67,6 +65,51 @@ public static class PaySetupChecks
         }
 
         return flags;
+    }
+
+    /// <summary>
+    /// B120 (R-3285, FR-HRM-PAY-05, -07), the opposite of <see cref="UnreadQuantities"/>: whether unpaid leave of the month was taken twice. A deduction that took an amount reads the days (or hours) of unpaid leave, and a pay
+    /// part it is worked out from already gets smaller with them, by its pro-rata rule, its method or its own formula. A deduction built on a part that is paid in full is right. One that names no pay part (a fixed amount
+    /// for a day) is only named when every earning of the month already got smaller, because it may stand for a part paid in full.
+    /// </summary>
+    public static bool TakesLeaveTwice(PaySnapshot snapshot, IEnumerable<SetupLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(lines);
+        if (snapshot.InputsOnly || SalaryDay(snapshot) is not { } day)
+        {
+            return false;
+        }
+
+        var salary = SalaryOf(snapshot, day);
+        var paid = lines.Where(l => l.Amount != 0m && l.PeriodStart is null).Select(l => l.ComponentId).ToHashSet();
+        return Twice(PayInputNames.UnpaidLeaveDays, FollowsDays, byDay: true) || Twice(PayInputNames.UnpaidLeaveHours, [PayInputNames.UnpaidLeaveHours, PayInputNames.WorkedHours], byDay: false);
+
+        bool Twice(string quantity, string[] follows, bool byDay)
+        {
+            if (Given(snapshot, quantity) <= 0m)
+            {
+                return false;
+            }
+
+            bool Smaller((SnapshotComponent Component, SnapshotVersion Version) part) =>
+                (byDay && part.Version.ProRataRule is not ("none" or null)) || OwnNames(part.Version).Inputs.Any(follows.Contains);
+            foreach (var deduction in salary.Where(c => c.Component.Kind == "deduction" && !c.Version.IsStatutory && paid.Contains(c.Component.ComponentId)))
+            {
+                var (bases, read) = Under(salary, deduction);
+                if (!read.Contains(quantity))
+                {
+                    continue;
+                }
+
+                if (bases.Count > 0 ? bases.Any(Smaller) : salary.Where(c => c.Component.Kind == "earning" && paid.Contains(c.Component.ComponentId)).ToList() is { Count: > 0 } all && all.TrueForAll(Smaller))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>
@@ -185,6 +228,47 @@ public static class PaySetupChecks
 
         var grade = snapshot.Assignments.LastOrDefault(a => a.ValidFrom <= day && (a.ValidTo is null || a.ValidTo > day))?.GradeId;
         return (grades.Count == 0 || (grade is { } g && grades.Contains(g))) && (types.Count == 0 || types.Contains(snapshot.Employment.EmployeeType, StringComparer.Ordinal));
+    }
+
+    /// <summary>A quantity of the month, counted on the days the employee is employed in the pay group.</summary>
+    private static decimal Given(PaySnapshot s, string name) =>
+        s.Inputs.Where(i => i.Name == name && i.Value is not null && (i.Date is not { } on || s.Employment.Employed.Any(r => r.From <= on && r.To >= on))).Sum(i => i.Value!.Value);
+
+    /// <summary>What a version reads by itself: the quantities it counts or names, and the codes of the pay parts in its formula.</summary>
+    private static (IReadOnlyCollection<string> Inputs, IReadOnlyCollection<string> Components) OwnNames(SnapshotVersion version) => version.Method switch
+    {
+        "per_day" => ([PayInputNames.PaidDays], []),
+        "per_hour" => ([PayInputNames.WorkedHours], []),
+        "attendance_linked" => ([PayInputNames.WorkedDays], []),
+        "formula" when FormulaLanguage.Parse(version.Formula).Tree is { } tree && FormulaLanguage.Names(tree) is var (components, inputs) => ([.. inputs], [.. components]),
+        _ => ([], []),
+    };
+
+    /// <summary>What a part is worked out from: the earnings it names and the quantities it reads, itself or through a line that is no earning (a total or a helper line, for example).</summary>
+    private static (List<(SnapshotComponent Component, SnapshotVersion Version)> Earnings, HashSet<string> Read) Under(List<(SnapshotComponent Component, SnapshotVersion Version)> salary, (SnapshotComponent Component, SnapshotVersion Version) part)
+    {
+        var found = new List<(SnapshotComponent, SnapshotVersion)>();
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<Guid> { part.Component.ComponentId };
+        var waiting = new Queue<(SnapshotComponent Component, SnapshotVersion Version)>([part]);
+        while (waiting.TryDequeue(out var one))
+        {
+            var (inputs, codes) = OwnNames(one.Version);
+            read.UnionWith(inputs);
+            foreach (var next in salary.Where(c => (codes.Contains(c.Component.Code) || (one.Version.Method == "percent_of" && one.Version.Bases.Contains(c.Component.ComponentId))) && seen.Add(c.Component.ComponentId)))
+            {
+                if (next.Component.Kind == "earning")
+                {
+                    found.Add(next);
+                }
+                else
+                {
+                    waiting.Enqueue(next);
+                }
+            }
+        }
+
+        return (found, read);
     }
 
     /// <summary>The last day of the period the employee is employed in the pay group (the period's last day when none is).</summary>

@@ -39,6 +39,11 @@ internal sealed partial class PayRunStageService
         {
             var own = flags[id];
             own.AddRange(PaySetupChecks.UnreadQuantities(snapshot));
+            if (PaySetupChecks.TakesLeaveTwice(snapshot, lines.GetValueOrDefault(id) ?? []))
+            {
+                own.Add(PayFlags.LeaveTakenTwice);
+            }
+
             if (PaySetupChecks.HasDaysWithoutSalary(snapshot))
             {
                 own.Add(PayFlags.DaysWithoutSalary);

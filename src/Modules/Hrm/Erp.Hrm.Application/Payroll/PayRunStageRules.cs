@@ -93,6 +93,9 @@ public static class PayFlags
     /// <summary>G6 B37 (R-3285): the salary structure names the grades or kinds of employee it is for, and the person is none of them.</summary>
     public const string StructureNotForPerson = "structure_not_for_person";
 
+    /// <summary>G6 B120 (R-3285): unpaid leave makes a pay part smaller and a deduction takes the same days off that part once more.</summary>
+    public const string LeaveTakenTwice = "leave_taken_twice";
+
     /// <summary>
     /// G6 B27 (R-3284): somebody is employed and in no pay group. Never on a run's row, because the person is in no run: the flags list names them beside it.
     /// </summary>
@@ -131,7 +134,7 @@ public static class PayFlags
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
     public static IReadOnlyList<string> Warnings { get; } =
         [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen, EarlyAfterMove, LockedMonthUnpaid,
-            OvertimeNotPaid, LatenessNotDeducted, UnpaidLeaveNotDeducted, AbsenceNotDeducted, LeavePayoutNotPaid, TaxComponentMissing, TaxWordMissing, DaysWithoutSalary, StructureNotForPerson];
+            OvertimeNotPaid, LatenessNotDeducted, UnpaidLeaveNotDeducted, AbsenceNotDeducted, LeavePayoutNotPaid, TaxComponentMissing, TaxWordMissing, DaysWithoutSalary, StructureNotForPerson, LeaveTakenTwice];
 
     /// <summary>Every validation flag, blocking first, then approvals, then warnings.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Approvals, .. Warnings];

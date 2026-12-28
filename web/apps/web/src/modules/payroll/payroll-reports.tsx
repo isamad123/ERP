@@ -15,7 +15,6 @@ const exportApi: EngineApi = { send: sendText };
 const PAGE = 200;
 const FINAL = new Set(['locked', 'paid', 'posted', 'closed']);
 const COUNTS = new Set(['employees', 'lines', 'inRun', 'withResult', 'withoutResult', 'paid', 'zeroOrNegativeNet', 'notInPayGroup']);
-const TOTAL_LABELS = new Set(['employees', 'gross', 'deductions', 'net', 'employerCost', 'earning', 'deduction', 'reimbursement', 'employer_contribution', 'informational', 'lines', 'amount', 'bank_transfer', 'cheque', 'cash', 'mobile_wallet', 'earnings', 'employerContributions', 'total', 'inRun', 'withResult', 'withoutResult', 'paid', 'zeroOrNegativeNet', 'taxableIncomeYtd', 'taxYtd', 'taxThisPeriod', 'status_calculated', 'status_included', 'status_excluded', 'status_held', 'status_error', 'status_cancelled', 'notInPayGroup', 'status_not_in_pay_group']);
 
 export default function PayrollReportsPage() {
   const { t } = useText();
@@ -60,7 +59,7 @@ export default function PayrollReportsPage() {
 }
 
 function ReportTable({ data, offset, onPage }: { data: ReportAnswer; offset: number; onPage: (n: number) => void }) {
-  const { t } = useText();
+  const { t, has } = useText();
   const { locale, numbers } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const show = (value: string | number | boolean | null | undefined, salary: boolean): string => {
@@ -80,7 +79,7 @@ function ReportTable({ data, offset, onPage }: { data: ReportAnswer; offset: num
             <thead><tr>{data.columns.map((c) => <th key={c.jsonName} scope="col">{t(`rpt.col.${c.jsonName}` as MessageKey)}</th>)}</tr></thead>
             <tbody>
               {data.rows.map((row, i) => (
-                <tr key={i}>{data.columns.map((c, j) => (j === 0 ? <th key={c.jsonName} scope="row"><bdi>{show(row[c.jsonName], false)}</bdi></th> : <td key={c.jsonName}><bdi>{c.jsonName === 'status' && TOTAL_LABELS.has(`status_${row.status}`) ? t(`rpt.tot.status_${row.status}` as MessageKey) : show(row[c.jsonName], c.fieldClass === 'salary')}</bdi></td>))}</tr>
+                <tr key={i}>{data.columns.map((c, j) => (j === 0 ? <th key={c.jsonName} scope="row"><bdi>{show(row[c.jsonName], false)}</bdi></th> : <td key={c.jsonName}><bdi>{c.jsonName === 'status' && has(`rpt.tot.status_${row.status}`) ? t(`rpt.tot.status_${row.status}` as MessageKey) : show(row[c.jsonName], c.fieldClass === 'salary')}</bdi></td>))}</tr>
               ))}
             </tbody>
           </table>
@@ -89,7 +88,7 @@ function ReportTable({ data, offset, onPage }: { data: ReportAnswer; offset: num
       {totals.length > 0 && (
         <>
           <h2 className="erp-h3">{t('rpt.totals')}</h2>
-          <dl className="erp-run-facts">{totals.map(([k, v]) => <div key={k}><dt>{TOTAL_LABELS.has(k) ? t(`rpt.tot.${k}` as MessageKey) : k}</dt><dd><bdi>{typeof v !== 'number' ? String(v ?? '') : COUNTS.has(k) || k.startsWith('status_') ? formatInteger(v, numbers) : formatMoney(String(v), data.currencyCode, lang, numbers)}</bdi></dd></div>)}</dl>
+          <dl className="erp-run-facts">{totals.map(([k, v]) => <div key={k}><dt>{has(`rpt.tot.${k}`) ? t(`rpt.tot.${k}` as MessageKey) : k}</dt><dd><bdi>{typeof v !== 'number' ? String(v ?? '') : COUNTS.has(k) || k.startsWith('status_') ? formatInteger(v, numbers) : formatMoney(String(v), data.currencyCode, lang, numbers)}</bdi></dd></div>)}</dl>
         </>
       )}
       {(offset > 0 || data.rows.length === PAGE) && (

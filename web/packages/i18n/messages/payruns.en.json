@@ -310,5 +310,6 @@
   "run.flags.reason.outside": "The person stays unpaid and is named again only after they have been in a pay group. Your reason is kept.",
   "run.open.waiting": "Requests waiting for a decision: {count}",
   "run.flags.flag.days_without_salary": "Some days of the month have no salary",
-  "run.flags.flag.structure_not_for_person": "The salary structure is not meant for this grade or kind of employee"
+  "run.flags.flag.structure_not_for_person": "The salary structure is not meant for this grade or kind of employee",
+  "run.flags.flag.leave_taken_twice": "Unpaid leave taken twice: by a smaller pay part and by a deduction"
 }

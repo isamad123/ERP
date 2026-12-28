@@ -187,6 +187,48 @@ public sealed class PaySetupChecksUnitTests
         Assert.DoesNotContain(PayFlags.NotInPayGroup, PayFlags.All); // the person is in no run, so no row ever carries it
     }
 
+    // ------------------------------------------------------------------ B120 (FR-HRM-PAY-05, -07)
+
+    [Fact]
+    public void G6_B120_FR_HRM_PAY_05_unpaid_leave_taken_by_a_smaller_part_and_by_a_deduction_of_the_same_part_is_seen()
+    {
+        bool Twice(Pay pay, string quantity = PayInputNames.UnpaidLeaveDays, decimal given = 2m, decimal deducted = 500m)
+        {
+            var s = pay.Given(quantity, given).Snapshot();
+            return PaySetupChecks.TakesLeaveTwice(s, s.Components.Select(c => new SetupLine(c.ComponentId, c.Code, c.Kind, c.Kind == "deduction" ? deducted : 1_000m, null)));
+        }
+
+        const string leave = "BASIC / 30 * $unpaid_leave_days";
+        Pay Basic(string proRata) => new Pay().Part("BASIC", "earning", proRata: proRata);
+        Assert.True(Twice(Basic("calendar_days").Part("LEAVE", "deduction", formula: leave)));
+        Assert.True(Twice(Basic("fixed_30").Part("LEAVE", "deduction", formula: leave)));
+        Assert.True(Twice(new Pay().Part("BASIC", "earning", formula: "1000 * $paid_days").Part("LEAVE", "deduction", formula: leave)));
+        Assert.True(Twice(new Pay().Part("BASIC", "earning", method: "per_day").Part("LEAVE", "deduction", formula: leave)));
+
+        // Right set-ups: only one of the two; the deduction stands for a part that is paid in full; no such leave; a deduction that took nothing.
+        Assert.False(Twice(Basic("none").Part("LEAVE", "deduction", formula: leave)));
+        Assert.False(Twice(Basic("calendar_days")));
+        Assert.False(Twice(Basic("calendar_days").Part("HOUSE", "earning").Part("LEAVE", "deduction", formula: "HOUSE / 30 * $unpaid_leave_days")));
+        Assert.False(Twice(Basic("calendar_days").Part("LEAVE", "deduction", formula: leave), given: 0m));
+        Assert.False(Twice(Basic("calendar_days").Part("LEAVE", "deduction", formula: leave), deducted: 0m));
+        Assert.False(Twice(Basic("calendar_days").Part("LATE", "deduction", formula: "BASIC / 30 * $late_deductions")));
+
+        // Through a total and through a helper line.
+        Assert.True(Twice(Basic("calendar_days").Part("HOUSE", "earning").Part("TOTAL", "informational", formula: "BASIC + HOUSE").Part("LEAVE", "deduction", formula: "TOTAL / 30 * $unpaid_leave_days")));
+        Assert.True(Twice(Basic("calendar_days").Part("HELP", "informational", formula: leave).Part("LEAVE", "deduction", formula: "HELP * 1")));
+
+        // An amount for a day that names no part: only when every earning already got smaller.
+        Assert.True(Twice(Basic("calendar_days").Part("LEAVE", "deduction", formula: "100 * $unpaid_leave_days")));
+        Assert.False(Twice(Basic("calendar_days").Part("HOUSE", "earning").Part("LEAVE", "deduction", formula: "100 * $unpaid_leave_days")));
+
+        // Leave in hours makes only a part paid by the hour smaller; the days of the month do not follow it.
+        Assert.True(Twice(new Pay().Part("BASIC", "earning", method: "per_hour").Part("LEAVE", "deduction", formula: "BASIC * $unpaid_leave_hours"), PayInputNames.UnpaidLeaveHours));
+        Assert.False(Twice(Basic("calendar_days").Part("LEAVE", "deduction", formula: "BASIC / 240 * $unpaid_leave_hours"), PayInputNames.UnpaidLeaveHours));
+
+        var own = Basic("calendar_days").Part("LEAVE", "deduction", formula: leave).Given(PayInputNames.UnpaidLeaveDays, 2m).Snapshot();
+        Assert.False(PaySetupChecks.TakesLeaveTwice(own with { Scope = PayMemberScopes.Inputs }, own.Components.Select(c => new SetupLine(c.ComponentId, c.Code, c.Kind, 5m, null))));
+    }
+
     // ------------------------------------------------------------------ B30 and B37 (FR-HRM-PAY-05, -04)
 
     [Fact]

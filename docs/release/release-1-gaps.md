@@ -1,22 +1,24 @@
 # What is missing in Release 1: the list for the product owner
 
-Made on 2026-12-28 on the finished version (`main` 6d8228df, after S1.100 and S1.94b). For the product owner.
+Made on 2026-12-28 on the finished version (`main` 6d8228df, after S1.100 and S1.94b). For the product owner. Joined on the same day with the reports of five chapters of the functionality document (R-3410): payroll and tax, attendance, administration, security, self-service and phone.
 
 ## How to read it
 
 | Group | Meaning | Lines |
 | --- | --- | --- |
-| **A** | Must have: a role cannot do its daily work, or pay, data or access is wrong. Built in Release 1 | **15** |
-| **B** | People would really have to work around it. Built in Release 1 | **87** |
-| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **167** |
+| **A** | Must have: a role cannot do its daily work, or pay, data or access is wrong. Built in Release 1 | **24** |
+| **B** | People would really have to work around it. Built in Release 1 | **129** |
+| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **179** |
 | **D** | Somebody outside the program must act. On the go-live checklist | **43** |
-| | **Together** | **312** |
+| | **Together** | **375** |
 
-A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (132) and name those you want in Release 1 after all;** 35 C lines you decided before.
+A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (144) and name those you want in Release 1 after all;** 35 C lines you decided before.
 
-For the build: the A and B lines are put into 17 parts, with where to start, in `docs/slices/release-1-gaps-parts.md`; the column "Part" names the part.
+For the build: the A and B lines are put into parts to build, with where to start, in `docs/slices/release-1-gaps-parts.md`; the column "Part" names the part.
 
 Beside these: 25 known faults of the leave chapter, which are being repaired now (under Leave), and 9 functions that work but that no automatic test checks (at the end).
+
+**A number never changes.** New lines get the next free number; a line that moved to another group keeps its number and says "(now A)" or "(now B)".
 
 Size: small = up to a day of one session, medium = one slice, large = several slices.
 
@@ -26,13 +28,14 @@ Size: small = up to a day of one session, medium = one slice, large = several sl
 - 100 requirements marked as done were checked clause by clause, chosen from those with "must" and many parts. **43 of the 100 were not completely done.** The sample was the hardest part of the list, so this is not the rate for all; but it means that more gaps of kind B and C are likely among the requirements nobody has looked at in this way.
 - The open lines of the register (581) and the handoff notes since 9 December (120) were compared with the program. No address of the server is left "undecided".
 - What each ready-made role may do was compared with what every page asks of the server. A1 and A14 were tried on a running system, and the main lines of group A were read a second time by somebody else than the finder. The other lines come from reading the program, not from trying it.
+- Five chapter reports were written by using the running program. Their 170 differences were compared with this list; the new lines of groups A and B were looked up in the program before they were taken over. Which difference is which line stands in `release-1-gaps-chapters.md`.
 - Open points of security and privacy are not in this public file; the coordinator has them (R-2640).
 
 ## Group A in short
 
-- **A1** (Security and sign-in) Somebody who holds only the ready-made roles for employees, managers, HR, payroll or finance sees no messages in the program (no bell, no list, no choice of e-mails, also not on the phone) and cannot save any list or report as a file. The administrator must give the role "Business User" as well, and nothing says so.
+- **A1** (Security and sign-in) Somebody who holds only the ready-made roles for employees, managers, HR, payroll or finance sees no messages in the program (no bell, no list, no choice of e-mails, also not on the phone) and cannot save any list or report as a file. The administrator must give the role "Business User" as well, and nothing says so. HR administrators cannot open "Sent for approval" either, so they cannot answer a question about their own request.
 - **A2** (People) HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete.
-- **A3** (People) In a company with more than 200 employment records, many pages know only the first 200 employee numbers. HR cannot put anybody else into a roster one by one, correct their attendance, record that they leave, draft a letter, ask for a document, start onboarding, enter leave for them or give them a task: the page says the number is unknown.
+- **A3** (People) In a company with more than 200 employment records, many pages know only the first 200 employee numbers. HR cannot put anybody else into a roster one by one, correct their attendance, record that they leave, draft a letter, ask for a document, start onboarding, enter leave for them or give them a task: the page says the number is unknown. Rosters and lists to choose from show numbers without names, and beyond the first 200 only the beginning of an internal number.
 - **A4** (People) HR cannot enter a headcount budget (approved number of posts per unit): the unit is required, but the form does not let anybody choose one.
 - **A5** (Leave) HR can open the leave account only of the first 20 employees by number; the search box sends what is typed but the server ignores it. So opening balances, corrections and taking back an entry are impossible for everybody else on the pages.
 - **A6** (Payroll) Payroll cannot make a bank payment file from the pages: the page asks for the internal number of the company's bank account, and no page shows that number.
@@ -45,19 +48,31 @@ Size: small = up to a day of one session, medium = one slice, large = several sl
 - **A13** (Documents) No letter can state a salary: the salary certificate says the salary is on an "attached statement" that does not exist, and offer, appointment and increment letters carry no amount. Nobody can add it, because the letter designer offers no salary field.
 - **A14** (Employee relations) No customer can use employee-relations cases at all: no shipped role may set up kinds of case, open a case or audit them, and an administrator may not put a right into a role that they do not hold themselves. So disciplinary cases, grievances and anonymous reports cannot be started.
 - **A15** (Field tasks) If one of the people chosen has leave, a weekly day off or a holiday before the due date, the page for giving out a task breaks with an error and the task cannot be given out. There is also no warning about shift hours.
+- **A16** (Payroll) The checklist before a payroll run breaks for everybody: "Readiness" on the payroll calendar shows only "Something went wrong", for every month. One of its seven answers ("not set up", for the comparison with the old system) has no text on the page, and every new customer has this answer.
+- **A17** (Payroll) Nobody can make a list of bonuses: the page needs the bonus rules, which only HR may read, and HR may not open the page. The payroll officer and the payroll manager see "This could not be loaded".
+- **A18** (Attendance) HR cannot open a roster as soon as its checks find a short rest or a second shift on one day: the page shows only "Something went wrong". HR can neither correct nor publish that roster.
+- **A19** (Attendance) On the page a shift can be given only to everyone of the department or company. Chosen people, a grade or a group cannot be picked, and somebody who joins later cannot be put on a roster that is already published, so that person has no plan.
+- **A20** (Attendance) The live attendance page and "My team" call people on a flexible shift late from the start of the shift, although only the core hours count. The result of the day is right, so the two contradict each other.
+- **A21** (Attendance) When a published roster is changed for a day that is over, the result of that day stays as it was until HR works it out again by hand. Nobody is told, and payroll takes the old result.
+- **A22** (Security and sign-in) An administrator can neither approve a waiting phone nor let a blocked one in again: the page says of every phone that a request waits for a second person, which is not true, and leaves the button out. Payslips stay closed on such a phone.
+- **A23** (Attendance) After somebody checks in or out with the phone, their page "My attendance" on the web shows only "Something went wrong" for the rest of the day. The same happens after a corrected punch.
+- **B25** (now A) (Payroll) If attendance of a closed month is corrected so that a deduction for lateness should not have been made, the leave or money taken for it is not given back and nobody is told. The deduction cannot be waived either, because the month is closed; only an entry by hand in the leave account helps.
 
 ## Security and sign-in
 
-A: 1 · B: 1 · C: 9 · D: 1
+A: 2 · B: 3 · C: 9 · D: 1
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
-| **A1** | Somebody who holds only the ready-made roles for employees, managers, HR, payroll or finance sees no messages in the program (no bell, no list, no choice of e-mails, also not on the phone) and cannot save any list or report as a file. The administrator must give the role "Business User" as well, and nothing says so. | everybody | small | **G1.** Tried on a running system: every one of these roles is refused; the rights are missing in the ready-made roles. | FR-HRM-ROL-01, FR-KRN-NTF-01, R-3254 |
+| **A1** | Somebody who holds only the ready-made roles for employees, managers, HR, payroll or finance sees no messages in the program (no bell, no list, no choice of e-mails, also not on the phone) and cannot save any list or report as a file. The administrator must give the role "Business User" as well, and nothing says so. HR administrators cannot open "Sent for approval" either, so they cannot answer a question about their own request. | everybody | small | **G1.** Tried on a running system: every one of these roles is refused; the rights are missing in the ready-made roles. | FR-HRM-ROL-01, FR-KRN-NTF-01, R-3254 |
+| **A22** | An administrator can neither approve a waiting phone nor let a blocked one in again: the page says of every phone that a request waits for a second person, which is not true, and leaves the button out. Payslips stay closed on such a phone. | administrator, employee | small | **G22.** | FR-KRN-SYN-01, FR-KRN-SYN-12, FR-HRM-MOB-25, FR-HRM-MOB-28 |
 | **B1** | A hardware security key cannot be used as second sign-in step. The second step can be demanded of everybody or of all powerful roles, but on no page of one chosen role or person. | administrator, every user | medium | **G17.** An authenticator app and a code by e-mail exist; SMS also needs a paid provider. | FR-KRN-IAM-02, CR-009 |
+| **B112** | The ordinary role Employee counts as a powerful one, because it holds rights over a person's own pay, loans and claims. So the strict rules for administrators hold for everybody: a password of 14 characters and an authenticator app within seven days. | every employee | medium | **G28.** Decided by the product owner (R-3417): such a role is not a powerful one, and whether a person needs an authenticator app is a tick box of each user. | FR-ADM-USR-20, FR-ADM-USR-21, FR-ADM-SEC-01 |
+| **B117** | "Who can do what" gives no answer for one HR record, for example one employee: the administrator may ask but may not read the record, and HR may read it but may not ask. | administrator, HR | small | **G26.** Without a record the page works. | FR-ADM-ROL-05 |
 | **C1** | A company cannot tie the app to its own server certificate; the usual check of certificates works. | administrator | medium | **You decided it.** The product owner decided: built when a customer asks. | FR-HRM-MSEC-01, R-2313 |
 | **C2** | Roles cannot be saved as a package for another installation on a page. | vendor, administrator | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2643 |
 | **C3** | The program does not notice when one account signs in from two far-apart places within a short time. | administrator | medium | **Proposed.** Locking after wrong passwords, limits per address and the notice of a new phone are there; places need an outside address list. | FR-HRM-MOB-29, R-643 |
-| **C4** | The rules for fingerprint, manipulated phones and new phones hold for the whole customer; they cannot differ by company or role. Screenshots are always blocked and nobody can allow them. | administrator | medium | **Proposed.** Number of phones, trust, lock and session times can differ by role; a person has one session for all companies. | FR-HRM-MSEC-14, R-2314, R-861, R-635 |
+| **C4** | The rules for fingerprint, manipulated phones and new phones hold for the whole customer; they cannot differ by company or role. Screenshots are always blocked, and nobody can allow them or set a rule for copying. | administrator | medium | **Proposed.** Number of phones, trust, lock and session times can differ by role; a person has one session for all companies. | FR-HRM-MSEC-14, R-2314, R-861, R-635 |
 | **C5** | On the page, access can be limited by company, branch, unit, team or own records, but not by a property such as grade or kind of employee; that works only through the programming interface. | administrator | small | **Proposed.** The limits people use every day are all on the page. | FR-KRN-IAM-12 |
 | **C6** | Rules about who may not do two things together cannot be written for whole roles or for one company only. Administrators get no message when such a warning is recorded. | administrator | medium | **Proposed.** The same can be said with single rights, and the page shows the warnings. | FR-ADM-ROL-08, FR-KRN-IAM-15, R-847 |
 | **C7** | Administrators can mark built-in fields as sensitive, but not the fields a customer added. | administrator | medium | **Proposed.** The field can still be hidden by role on the field security page. | FR-ADM-SEC-05 |
@@ -72,7 +87,7 @@ A: 3 · B: 16 · C: 13 · D: 1
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
 | **A2** | HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. | HR, payroll, manager | medium | **G3.** The server keeps all three; only the fields on the hire, change and transfer pages and in the import are missing. | FR-HRM-EMP-02 |
-| **A3** | In a company with more than 200 employment records, many pages know only the first 200 employee numbers. HR cannot put anybody else into a roster one by one, correct their attendance, record that they leave, draft a letter, ask for a document, start onboarding, enter leave for them or give them a task: the page says the number is unknown. | HR | medium | **G2.** Every customer with more than 200 people meets it in the first week; other pages already search correctly. | FR-HRM-EMP-02, GHR-01, R-3255, R-321 |
+| **A3** | In a company with more than 200 employment records, many pages know only the first 200 employee numbers. HR cannot put anybody else into a roster one by one, correct their attendance, record that they leave, draft a letter, ask for a document, start onboarding, enter leave for them or give them a task: the page says the number is unknown. Rosters and lists to choose from show numbers without names, and beyond the first 200 only the beginning of an internal number. | HR | medium | **G2.** Every customer with more than 200 people meets it in the first week; other pages already search correctly. | FR-HRM-EMP-02, GHR-01, R-3255, R-321 |
 | **A4** | HR cannot enter a headcount budget (approved number of posts per unit): the unit is required, but the form does not let anybody choose one. | HR | small | **G2.** The page exists and cannot do its one task; companies that plan by posts are not touched. | FR-HRM-POS-01, R-3256 |
 | **B2** | Changing anything but the pay group for many people at once (unit, manager, grade, work location) works only on an old page where HR must type internal numbers of every record. | HR | small | **G3.** The server can do it; the new page only needs the other fields. | FR-HRM-EMP-12, R-2595 |
 | **B3** | HR cannot record an employee's nationality on the web, and domicile can be kept only as a document. Saudi and US identity numbers cannot be entered. | HR | small | **G3.** Foreign staff exist in Pakistan too; the server already keeps nationality. Saudi and US numbers stay in 1.3. | FR-HRM-EMP-05, R-2503, R-261, R-371 |
@@ -107,21 +122,33 @@ A: 3 · B: 16 · C: 13 · D: 1
 
 ## Attendance
 
-B: 5 · C: 16 · D: 2
+A: 5 · B: 12 · C: 23 · D: 2
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
+| **A18** | HR cannot open a roster as soon as its checks find a short rest or a second shift on one day: the page shows only "Something went wrong". HR can neither correct nor publish that roster. | HR | small | **G22.** | FR-HRM-ATT-07 |
+| **A19** | On the page a shift can be given only to everyone of the department or company. Chosen people, a grade or a group cannot be picked, and somebody who joins later cannot be put on a roster that is already published, so that person has no plan. | HR, employee | medium | **G25.** | FR-HRM-ATT-07 |
+| **A20** | The live attendance page and "My team" call people on a flexible shift late from the start of the shift, although only the core hours count. The result of the day is right, so the two contradict each other. | HR, manager | small | **G10.** | FR-HRM-ATT-18, FR-HRM-WSP-02 |
+| **A21** | When a published roster is changed for a day that is over, the result of that day stays as it was until HR works it out again by hand. Nobody is told, and payroll takes the old result. | employee, payroll | small | **G25.** | FR-HRM-ATT-07, FR-HRM-ATT-10 |
+| **A23** | After somebody checks in or out with the phone, their page "My attendance" on the web shows only "Something went wrong" for the rest of the day. The same happens after a corrected punch. | employee | small | **G22.** | FR-HRM-SSP-01, FR-HRM-SSP-09, FR-HRM-MOB-40 |
 | **B18** | A list of punches from a file (for example from a clock machine that is not connected) cannot be loaded; there is no page and no import for it. | HR | small | **G5.** Without it, a customer whose clock machine is not supported has to type corrections one by one. | FR-HRM-ATT-01, R-1992, R-873, CR-088 |
 | **B19** | The list of attendance exceptions cannot be filtered by place or team, and it has no way to decide many at once. Deciding several at once works only in the general approvals list, after an administrator has switched it on. | manager, HR | small | **G10.** The server already answers these filters; only the page lacks them. | FR-HRM-ATT-61, R-875, R-890 |
 | **B20** | HR cannot create a split shift (for example 8 to 12 and 16 to 20): the shift page has no place to enter its two parts, and the program then refuses the shift. | HR | small | **G10.** Restaurants, shops and schools need it, and there is no other way in the program to enter one. | FR-HRM-ATT-06 |
 | **B21** | When making a roster on the page, HR cannot say at which site a person works on a given day. | HR and managers | small | **G10.** The server already takes it; only the field on the roster page is missing. | FR-HRM-ATT-28, R-806, R-799 |
 | **B22** | An approver cannot approve fewer overtime minutes than asked; the request must be rejected and asked again. | manager, employee | small | **G10.** Managers do this often; today they must reject and the employee must ask again. | FR-HRM-ATT-12, R-314 |
+| **B102** | A roster that is still a draft cannot be thrown away and its days cannot be taken out. It counts as a second shift and stops every other roster for the same people. | HR | small | **G25.** HR must go on with that same draft. | FR-HRM-ATT-07 |
+| **B103** | Line managers cannot plan the roster of their team or enter field duty; the menu shows them "Field duty", but only for reading. | manager, HR | small | **G25.** HR does it for all teams. Decided by the product owner (R-3418): for their direct team, never for themselves; HR publishes the roster. | FR-HRM-ATT-07, FR-HRM-ATT-39 |
+| **B104** | The notice of a new roster says "Open the roster to see the shifts", but employees may not open it; they can only look up one day at a time under "Optional holidays". | employee | small | **G25.** Everybody with shifts asks the manager. | FR-HRM-ATT-07 |
+| **B105** | An approved request for field duty does not let the person check in at that place with the phone; HR enters the same field duty a second time. | HR, field staff | medium | **G25.** Double work for every trip. | FR-HRM-ATT-14, FR-HRM-ATT-39 |
+| **B106** | A check-in at the place of an approved field duty is accepted, but the map, the journey and the employee's own page call it "Outside the site". | field staff, manager | small | **G25.** People must explain a check-in that is right. | FR-HRM-ATT-39, FR-HRM-ATT-70 |
+| **B107** | The attendance reports show columns such as "companyId" and "dayId" with long internal numbers and words such as "weekly_off", and the filter for the status wants such a word typed. | HR, manager | small | **G10.** The table must be cleaned by hand before anybody can read it. | FR-HRM-ATT-19 |
+| **B108** | Copying a roster to the next month keeps the number of days: January becomes 1 February to 3 March, and a month of 30 days copied into one of 31 misses the last day. The window does not say so. | HR | small | **G25.** HR must correct the dates before planning. | FR-HRM-ATT-07 |
 | **C23** | No page to try out the rules for check-in by location on past days. | HR | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-HRM-ATT-42, R-2308 |
 | **C24** | No page with the hints of unusual check-in positions. | HR | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2643 |
 | **C25** | The employee page does not show at which sites the person may check in, nor the person's activity on field tasks. | HR, manager | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2643 |
 | **C26** | An employee cannot see the own journey of stops of a day as others see it. | employee | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2643 |
 | **C27** | An attendance site cannot be given its own administrators on the page. Who may manage sites follows from the role and the companies or places the role covers. | HR | small | **Proposed.** Roles limited to certain places give the same control. | FR-HRM-ATT-24, R-797 |
-| **C28** | Check-in, check-out and the start and end of a break can be recorded; a company cannot add further kinds of its own. | HR | medium | **Proposed.** The four kinds cover daily attendance, and field work has its own tasks with steps. | FR-HRM-ATT-45 |
+| **C28** | Check-in, check-out and the start and end of a break can be recorded; a company cannot add further kinds of its own. The web page has no buttons for breaks; the phone has them. | HR | medium | **Proposed.** The four kinds cover daily attendance, and field work has its own tasks with steps. | FR-HRM-ATT-45 |
 | **C29** | Exceptions cannot be closed automatically by a rule, and a punch at another site of the company is only shown as "outside", not as "wrong work place". Missing, late and early punches have no severity or own reviewer. | HR, manager | medium | **Proposed.** Every exception reaches the list and a person can decide it; the rest saves time. | FR-HRM-ATT-55, R-884, R-878 |
 | **C30** | There is no photo with a punch, so none can be shown; everything else about a punch is shown. | HR | medium | **Proposed.** The product owner left the attendance photo out. | FR-HRM-ATT-70, R-1992, R-873 |
 | **C31** | The live attendance page does not show how many exceptions and approvals are waiting. It splits the numbers by department and place, but not by branch or company. | manager, HR | small | **Proposed.** Both numbers stand on other pages, and each company can be chosen one at a time. | FR-HRM-ATT-67, R-984 |
@@ -132,6 +159,13 @@ B: 5 · C: 16 · D: 2
 | **C36** | A check-in by scanning a door code does not record which door. | HR | small | **Proposed.** It is proven that it was a door of the own company. | R-156 |
 | **C37** | On a roster days are filled with a form, not by dragging, and very large rosters may be slow; an incomplete weekly-off pattern is accepted and refused only when used. | manager, HR | small | **Proposed.** Filling a roster with the form works for ordinary teams; dragging is a comfort. | R-142, R-269 |
 | **C38** | Free late arrivals and the overtime limit count by calendar month, also when the pay month runs from the 26th to the 25th. | employee, payroll | small | **Proposed.** Only the counting of free late arrivals and the overtime limit differ for a pay month from the 26th to the 25th; to be asked with the first customer who has one. | R-312, R-313, R-315 |
+| **C169** (now B) | Small display faults: the exceptions page offers three kinds that never exist; the details of a month show "({cutOffDate})" instead of the date; Accept and Reject are offered on a punch whose review runs elsewhere; a site says "Unit is one of 1" instead of the name; two versions of a shift look the same in the roster window. | HR | small | **G27.** Decided by the product owner (R-3420). Nothing is wrong behind them. | FR-HRM-ATT-55, FR-HRM-ATT-17, FR-HRM-ATT-57, FR-HRM-ATT-27, FR-HRM-ATT-06 |
+| **C170** | Corrections of punches have no time limit: a day in July was accepted in December. | HR, payroll | small | **Proposed.** A manager decides each one, and a closed month takes no correction. | FR-HRM-ATT-56 |
+| **C171** | No ready-made role lets a supervisor make a temporary work site. | supervisor | small | **Proposed.** HR makes it, or the customer gives the right to a role of its own. | FR-HRM-ATT-29 |
+| **C172** | A work site cannot be set for a shift or a team, only for people, departments, grades and similar. | HR | small | **Proposed.** A rule by department or a list of people does the same. | FR-HRM-ATT-27 |
+| **C173** | A manager gets the same roster notice once for each team member, without a name. | manager | small | **Proposed.** A nuisance; the roster itself is right. | FR-HRM-ATT-07 |
+| **C174** | Two field duties for the same person and days are accepted. | HR | small | **Proposed.** The person may check in at both places; nothing is paid by it. | FR-HRM-ATT-39 |
+| **C175** | The approval of a correction, a duty, overtime or a waiver does not show the reason the employee wrote; the manager must open the request. | manager | small | **Proposed.** One press more. | FR-HRM-ATT-57 |
 | **D3** | The connection to ZKTeco fingerprint and face machines has never been tried on a real machine, only on an imitation made by the builders. | HR, employee | small | **Product owner (arrange one real ZKTeco machine of the customer's model; HR and IT try one day of punches).** Checklist I7. | FR-HRM-ATT-03, R-278, R-281 |
 | **D4** | Maps show an empty grid without streets, and an address cannot be searched when a work site is set up, until somebody chooses a map service and pays for it. | HR | small | **Product owner.** Checklist A19. | FR-HRM-ATT-31, R-802, R-2305, R-884, R-803 |
 
@@ -183,7 +217,7 @@ The chapter counts 26; number 24 has no test case, so its text was not at hand a
 
 ## Payroll
 
-A: 4 · B: 16 · C: 14 · D: 14
+A: 7 · B: 29 · C: 17 · D: 14
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
@@ -191,7 +225,9 @@ A: 4 · B: 16 · C: 14 · D: 14
 | **A7** | Approved overtime, lateness deductions, hours of unpaid leave, unpaid absence and leave paid out reach the pay only if the salary has a line whose formula uses them. If that line is missing, payroll pays or deducts nothing and gives no warning. | employee, payroll | small | **G6.** Pay would be wrong without a word; a warning before the run is approved is small work. | FR-HRM-PAY-07, R-3257 |
 | **A8** | Pay groups paid weekly, every two weeks or twice a month can be set up, but monthly amounts are not divided: with the Pakistan values the full monthly old-age contribution is taken in every pay period, and nobody is warned. | employee, payroll | medium | **G6.** Pay would be wrong without a word. Until the professional says how a month is divided, the program should refuse or warn. | FR-HRM-PAY-01, R-3257 |
 | **A9** | Whether a pay part counts for tax is a word somebody types by hand (for example taxable). If it is missing or misspelt, or a salary has no income tax line at all, no tax is taken and nobody is warned. | employee, payroll | small | **G6.** Too little tax without a warning. Offering the words of the tax rule in a list and a warning in the payroll check close it. | FR-HRM-PAY-02, R-3257, R-415 |
-| **B25** | If attendance of a closed month is corrected so that a deduction for lateness should not have been made, the money is not paid back by itself; HR must waive the deduction by hand. | employee, payroll | medium | **G7.** Somebody could lose money without anybody noticing; at least a warning is needed. | FR-HRM-ATT-13, FR-HRM-PAY-16, R-248, R-443 |
+| **B25** (now A) | If attendance of a closed month is corrected so that a deduction for lateness should not have been made, the leave or money taken for it is not given back and nobody is told. The deduction cannot be waived either, because the month is closed; only an entry by hand in the leave account helps. | employee, payroll | medium | **G7.** Somebody could lose money without anybody noticing; at least a warning is needed. | FR-HRM-ATT-13, FR-HRM-PAY-16, R-248, R-443 |
+| **A16** | The checklist before a payroll run breaks for everybody: "Readiness" on the payroll calendar shows only "Something went wrong", for every month. One of its seven answers ("not set up", for the comparison with the old system) has no text on the page, and every new customer has this answer. | payroll | small | **G6.** | FR-HRM-PAY-38 |
+| **A17** | Nobody can make a list of bonuses: the page needs the bonus rules, which only HR may read, and HR may not open the page. The payroll officer and the payroll manager see "This could not be loaded". | payroll, employee | small | **G1.** | FR-HRM-PAY-08, FR-HRM-PAY-15 |
 | **B26** | Open field tasks of a leaver do not hold up the final settlement. They are marked for handing over only on the day after the person has left. | manager, payroll | small | **G6.** Loans, advances, assets, claims, checklist tasks, approvals and legal deadlines do hold it up; one more source is a small addition. | FR-XM-29, R-1005 |
 | **B27** | Payroll is not told about people who are employed but in no pay group. The report that should compare the number of staff with payroll lists only people already in the run, so somebody forgotten does not appear. | payroll, employee | small | **G6.** HR sees a warning on the hire form and on the employee page, but the person who pays does not. | FR-HRM-PAY-07, R-2541 |
 | **B28** | The checklist before a payroll run never says "ready": its line "expense claims are approved" is never checked, so it always shows as not available. | payroll | small | **G6.** The requirement names this check; a list that is never complete is soon ignored. | FR-HRM-PAY-38 |
@@ -207,6 +243,20 @@ A: 4 · B: 16 · C: 14 · D: 14
 | **B38** | Pay months made for a wrong year or in a wrong rhythm cannot be taken away by the customer; only the vendor can. | payroll | small | **G7.** An easy mistake on the first day, without a way back. | FR-HRM-PAY-01, R-151 |
 | **B39** | A wrong tax or rate table that has already started cannot be corrected for the past, only replaced from a later day. | payroll, administrator | medium | **G7.** A wrong value found after installing would stay in force for the months already begun. | FR-HRM-PAY-17, R-409, R-421, R-475 |
 | **B40** | Two tax reliefs (approved donations and pension savings) cannot be worked out as the law describes them, so an employee with such a claim pays too much tax during the year. Gratuity is not refused by itself after a dismissal for misconduct. | employee, payroll | medium | **G7.** People who claim these reliefs would pay too much tax through payroll. | FR-HRM-PAY-19, FR-HRM-PAY-26, R-473, R-424 |
+| **B88** | If a raise is given for past months and the raised pay part counts for a contribution, such as a provident fund, the person cannot be calculated in the next run. Payroll must take the difference out with a second person and enter the amount by hand. | employee, payroll | medium | **G7.** The program stops and says why, nothing is paid wrongly. A company can decide for its own fund; for EOBI and social security the professional decides (checklist B4). | FR-HRM-PAY-06, FR-HRM-PAY-16 |
+| **B89** | The payroll officer opens the pages for salaries and one-time payments, but every amount is refused; only payroll managers can enter amounts, and a second one approves. A company needs at least two payroll managers. | payroll | small | **G1.** Decided by the product owner (R-3415): the officer enters, a payroll manager approves, nobody approves their own entry. | FR-HRM-PAY-06, FR-HRM-PAY-07 |
+| **B90** | A mistake in somebody's first salary cannot be corrected from the first day: a new salary must start later than the newest one. | payroll, employee | medium | **G7.** The difference is paid with a one-time payment. | FR-HRM-PAY-06 |
+| **B91** | The example layout of the bank file refuses everybody who has only an IBAN and no account number, which is the usual case in Pakistan. | payroll | small | **G23.** A layout of one's own works, but it must be written first. | FR-HRM-PAY-23 |
+| **B92** | As long as one refused bank payment is not paid again, the cash and cheque lists of the same run cannot be checked and paid: "the total does not match". | payroll, employees paid in cash | small | **G23.** Payroll must first pay the refused one again. | FR-HRM-PAY-25 |
+| **B93** | A refused payment can be sent again to the same wrong account. The list marks corrected accounts but stops nothing, and the new payment list cannot be cancelled. | payroll, employee | small | **G23.** Payroll must look at the mark itself; the bank refuses it a second time. | FR-HRM-PAY-25 |
+| **B94** | A bank payment can be marked as paid only by reading a file from the bank. Without such a file the run never becomes "Paid" and the month cannot be closed. | payroll | small | **G23.** Somebody must make such a file by hand. | FR-HRM-PAY-25 |
+| **B95** | The report that compares payroll with the old system counts differences somebody accepted as "within tolerance": it said 100% with a difference of 9,900.60. The approval can be asked for while differences are unexplained. | payroll, management | small | **G23.** Management would decide on the change to the new payroll by a figure that says too much. The list of differences itself is right. | FR-HRM-PAY-35 |
+| **B96** | A tax table with a gap between two bands, or a rate of 5 (500%) instead of 0.05, is accepted and approved without a warning. People then simply pay too little or too much tax. | payroll, employee | small | **G24.** Only a careful look at the preview shows it. | FR-HRM-PAY-17, FR-HRM-PAY-21 |
+| **B97** | A new tax or rate table that starts inside a month already calculated is accepted when it is entered; the second person then gets an error without any text at every try and can only reject it. | payroll | small | **G24.** Payroll must find the reason by guessing. | FR-HRM-PAY-21 |
+| **B99** | The final settlement of a leaver can be worked out only after the closing day of the month. Somebody who leaves on the 15th waits until the end of the month. | leaver, payroll | medium | **G24.** There is no earlier way. | FR-HRM-PAY-26 |
+| **B100** | The sign-in of a leaver ends on the last working day, and the settlement is always ready later. So the leaver cannot see or accept it and cannot open the last payslip. | leaver, HR | medium | **G24.** The setting that keeps sign-ins open does it for every leaver without an end. Decided by the product owner (R-3419): a limited sign-in to the settlement, the payslips and the tax certificate, until a day the company sets. | FR-HRM-PAY-27, FR-HRM-ONB-17 |
+| **B101** | A finance approver may decide a final settlement, but the link in the request leads to "You cannot open this page". | finance | small | **G24.** The amounts can be asked for by telephone only. | FR-HRM-PAY-26 |
+| **B120** | If the basic salary already gets smaller with unpaid leave and the salary also has a deduction for unpaid leave, the days are taken twice and nobody is warned. | employee, payroll | small | **G6.** Payroll must see it on the slip. A mistake in the set-up that the program can recognise. | FR-HRM-PAY-05, FR-HRM-PAY-07 |
 | **C43** | No page to take back one single accounting entry. | accountant | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-KRN-INT-09, R-2308 |
 | **C44** | A payslip is e-mailed as a notice with a link to sign in, not as a password-protected file attached to the e-mail. People without a sign-in get no e-mail. | employee | medium | **Proposed.** The protected file can be downloaded on the web, and an e-mail without pay data is safer. | FR-HRM-PAY-28, R-381, R-127, R-386 |
 | **C45** | Pay records are kept, protected and logged, but old ones are not moved to an archive, and the country package gives no legal period for keeping them. | administrator, vendor | large | **Proposed.** Nothing is lost or deleted without it; it only saves space for large customers. | FR-HRM-PAY-39, R-1340 |
@@ -219,8 +269,11 @@ A: 4 · B: 16 · C: 14 · D: 14
 | **C52** | A final settlement is refused when the leaver is already in the month's ordinary pay run; HR must take the person out first. | payroll | small | **Proposed.** The page says what to do. | R-482 |
 | **C53** | Whoever approves taking absent days off the salary does not see which days or how much in the approval window. | payroll | small | **Proposed.** The detailed calculation shows it. | R-487 |
 | **C54** | Before a pay run is worked out again, payroll sees how many people it covers, not what will change. | payroll | small | **Proposed.** The comparison with the month before shows the result afterwards; "what if" gives a preview. | R-326 |
-| **C55** | A change of the accounts for payroll entries has no start date, and the accounting file comes only as plain text files, not Excel. | accountant | small | **Proposed.** Plain text files open in Excel; exported files never change. | R-189, R-190, R-565 |
+| **C55** | A change of the accounts for payroll entries has no start date, and the accounting file comes only as plain text files, not Excel; returns come as text or PDF only. | accountant | small | **Proposed.** Plain text files open in Excel; exported files never change. | R-189, R-190, R-565 |
 | **C56** | The old system's pay file is read only with one line per person and component; a file with one column per component must be rearranged first. | payroll | small | **Proposed.** It is done once per customer. | R-660 |
+| **C176** (now B) | The payroll calendar shows a paid month as "Not opened" until the month before it is closed, and the payslip prints the paid days as "31.000000". | payroll, employee | small | **G27.** Decided by the product owner (R-3420). Only the look; the pay is right. | FR-HRM-PAY-01, FR-HRM-PAY-28 |
+| **C177** | "My payslips" on the web shows only the net pay; the lines and the year so far are in the PDF. | employee | small | **Proposed.** The PDF and the phone show everything. | FR-HRM-PAY-28 |
+| **C178** | When payroll has decided every line of a tax declaration, it still says "Sent for verification" until somebody also closes the request under Approvals. | payroll, employee | small | **Proposed.** One step more. | FR-HRM-PAY-19 |
 | **D5** | Somebody hired, or put into a pay group, after a month was locked is not paid for that month automatically. Payroll names the person and the month in every run, and payroll pays it by hand; a person who left before the next run is named only when the salary is entered. | employee, payroll | medium | **Payroll and tax professional, then build team.** Checklist B4. | FR-HRM-PAY-06, R-2421, R-2547, R-441 |
 | **D6** | The warning about a missing tax number stays off until somebody says which identity number counts as the tax number. | payroll | small | **Payroll and tax professional.** Checklist B9. | FR-HRM-PAY-11, R-245 |
 | **D7** | Income tax is worked out with Pakistan values that no professional has checked, and there are no worked examples to compare with. | employee, payroll | small | **Payroll and tax professional.** Checklist B1, B2. | FR-HRM-PAY-17, R-460, R-002, R-235, R-236, R-237 |
@@ -269,11 +322,12 @@ A: 1 · B: 2 · C: 6
 
 ## Compliance
 
-B: 1 · C: 1 · D: 4
+B: 2 · C: 1 · D: 4
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
 | **B43** | The risk page says "Nothing found" for pay below the minimum wage and for missing tax numbers also when these checks are switched off, and they are off when the product is delivered. It also says so before a payroll run was checked. | HR, payroll | small | **G6.** A false "all right" on a legal check is worse than no answer; the page should say that the check is not set up. | FR-HRM-CPL-03, R-245 |
+| **B98** | HR can make the payroll officer responsible for a legal deadline; the officer gets the reminders but may not attach the proof or close the task. | payroll | small | **G1.** HR or a payroll manager must do it. | FR-HRM-CPL-01 |
 | **C67** | The compliance calendar always starts the week on Monday, whatever the company chose. | payroll | small | **Proposed.** Only the look of the calendar; the deadlines are right. | R-387 |
 | **D21** | The Pakistan package brings no leave entitlements, working-time limits, overtime rates or official forms; every customer types these rules in. | HR, payroll | medium | **Payroll and tax professional (rules and official layouts); then build team.** Checklist B8. | FR-HRM-POL-04, R-002, R-261, R-471, R-472, R-145 |
 | **D22** | The compliance calendar is empty when a customer starts: no legal deadline is delivered, and the country package cannot carry one. HR types each deadline in. | HR, payroll | small | **Payroll and tax professional.** Checklist B10. | FR-HRM-CPL-01, R-471, R-191, R-493 |
@@ -282,13 +336,14 @@ B: 1 · C: 1 · D: 4
 
 ## Documents
 
-A: 1 · B: 2 · C: 4 · D: 1
+A: 1 · B: 3 · C: 4 · D: 1
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
 | **A13** | No letter can state a salary: the salary certificate says the salary is on an "attached statement" that does not exist, and offer, appointment and increment letters carry no amount. Nobody can add it, because the letter designer offers no salary field. | HR, employee, payroll | small | **G9.** Employees need the salary certificate for banks and visas; the rules for who may see it are already built and tested. | FR-HRM-DOC-04, R-129 |
 | **B44** | HR cannot write a sentence of their own into a letter: a warning or show-cause letter does not say what it is about. | HR, employee | small | **G9.** With the salary field in letters this makes the letters usable; both are small. | FR-HRM-DOC-04 |
 | **B45** | The rules for how long files are kept do not reach the papers in an employee's document folder; those are kept for ever unless somebody removes them. | HR | small | **G9.** The new page of keeping rules looks as if it covers these papers. | FR-HRM-DOC-01, R-2952, R-333 |
+| **B115** | The warning about a file with a virus leads to a page that says "This screen is not available yet". Nobody sees which file, person or record it was. | administrator | medium | **G26.** The file is blocked in any case; only the person who sent it could help. | FR-KRN-DOC-02 |
 | **C68** | No page for printers, waiting print jobs, printing labels in batches or printing again, and no small program that drives a real printer. | administrator | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-KRN-DOC-09, FR-KRN-DOC-10, FR-KRN-DOC-11, R-2308, R-1719 |
 | **C69** | No page to send a document to the people it is about, or to have it signed (no signing service is connected). | HR | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-KRN-DOC-07, R-2308, R-1719 |
 | **C70** | No page to make a document from a template by hand, or to list the documents made. | HR | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2643 |
@@ -301,7 +356,7 @@ A: 1 · B: 2 · C: 2
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
-| **A14** | No customer can use employee-relations cases at all: no shipped role may set up kinds of case, open a case or audit them, and an administrator may not put a right into a role that they do not hold themselves. So disciplinary cases, grievances and anonymous reports cannot be started. | HR, employee, administrator | small | **G1.** Tried on a running system: even a person with every ready-made role is refused when putting these rights into a role. The product owner says who may hold them. | FR-HRM-ERL-02, R-3258, R-1192, CR-210, R-2290 |
+| **A14** | No customer can use employee-relations cases at all: no shipped role may set up kinds of case, open a case or audit them, and an administrator may not put a right into a role that they do not hold themselves. So disciplinary cases, grievances and anonymous reports cannot be started. | HR, employee, administrator | small | **G1.** Tried on a running system: even a person with every ready-made role is refused when putting these rights into a role. The product owner decided: two new ready-made roles, one to handle cases and one to audit them. | FR-HRM-ERL-02, R-3258, R-1192, CR-210, R-2290 |
 | **B46** | If everybody named to take in a kind of complaint has left, employees are told to contact HR and cannot file it. Nobody in HR is warned beforehand. | employee and HR | small | **G12.** A complaint channel that closes silently is a serious nuisance. | FR-HRM-ERL-01 |
 | **B47** | A poll or survey that is still a draft cannot be corrected or deleted; HR has to make a new one and the wrong draft stays in the list. | HR | small | **G14.** Every typing mistake leaves rubbish behind. | FR-HRM-ERL-06, R-1722 |
 | **C72** | Announcements and polls can be aimed at a company, department, place, grade or kind of employee, but not at a role (for example all managers). | HR | small | **Proposed.** The sentence asks for it; the grade or department can stand in. | FR-HRM-ERL-07 |
@@ -338,7 +393,7 @@ B: 2 · C: 7
 
 ## Self-service and workspaces
 
-B: 7 · C: 8
+B: 10 · C: 11
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
@@ -348,15 +403,21 @@ B: 7 · C: 8
 | **B59** | An employee cannot ask for a change of their own bank account, neither on the phone nor on the web; HR or payroll must type it. | employee, HR, payroll | medium | **G4.** It is asked for by name with a second-person check, and the check itself already exists for HR's own entry. | FR-HRM-MOB-62, R-372, R-1112, R-395 |
 | **B60** | A file or photo cannot be added to an HR request or a helpdesk ticket, neither on the phone nor on the web. | employee, HR | medium | **G14.** The sentence asks for it as a must; people otherwise send papers by e-mail. | FR-HRM-MOB-101, R-1665 |
 | **B61** | A manager who decides a leave request or a finished field task on the phone sees neither who else is away nor the photos and the place of the task. For that they need the web. | manager | small | **G13.** The leave page with the team's absences is already in the app; no button leads to it. | FR-HRM-LVE-17, FR-HRM-SSP-02, R-1577, R-1582 |
-| **B62** | The notice that an HR request has changed shows internal words such as 'address_proof' and 'in_progress' instead of the names people know, in English and in Urdu. | employee | small | **G12.** A small text repair in a notice every requester gets. | FR-HRM-SSP-12 |
+| **B62** | The notice that an HR request has changed shows internal words such as 'address_proof' and 'in_progress' instead of the names people know, in English and in Urdu. The same words stand in titles and lists of requests. | employee | small | **G12.** A small text repair in a notice every requester gets. | FR-HRM-SSP-12 |
+| **C83** (now B) | A person cannot switch on Hijri dates beside the ordinary dates on their own pages (they show only for holidays). Arabic is not offered. | employee | small | **G14.** The product owner decided on 2026-12-01 that a person may switch it on (R-379). | FR-HRM-SSP-08, R-379, CR-084 |
+| **B118** | A change of personal data that was sent back cannot be corrected and sent again, though the notice says so; the employee withdraws it and types it again. The notice leads to the list of approvals on the web and to the field tasks on the phone. | employee | small | **G14.** | FR-HRM-SSP-12, FR-HRM-MOB-62 |
+| **B119** | "Phone support" in the HR workspace never appears for the ready-made HR role, because the role may not read phones. | HR | small | **G1.** HR must ask the administrator for every question about a phone. | FR-HRM-WSP-22 |
 | **C81** | Searching one's own things, and the positions of one's own field task, exist only on the phone. | employee | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2646 |
 | **C82** | An employee cannot open the organisation chart; the staff directory shows no manager either. | employee | small | **Proposed.** The directory with unit and title helps for now. | FR-HRM-SSP-01, R-1665 |
-| **C83** | A person cannot switch on Hijri dates beside the ordinary dates on their own pages (they show only for holidays). Arabic is not offered. | employee | small | **Proposed.** Nobody is stopped: Hijri dates show where they matter, for holidays. Arabic comes with the Saudi pack. | FR-HRM-SSP-08, R-379, CR-084 |
 | **C84** | On the phone a company can switch off only the role workspaces and the directory; the other self-service functions can be switched off for the web only. | administrator | small | **Proposed.** Phone functions already follow the licence and the person's role. | FR-HRM-SSP-10, R-396 |
 | **C85** | On the page "My team" a manager does not see who works remotely today; approved work from home shows only as "on duty". The separate attendance dashboard does list the people who checked in remotely with the phone. | manager | small | **Proposed.** Another page of the same manager already answers it for phone check-ins. | FR-HRM-WSP-01, R-894, R-984 |
 | **C86** | The team page of a manager does not show the team's field tasks or which are overdue. The manager finds them on the separate Tasks page. | manager | small | **Proposed.** The figures are one click away on another page. | FR-HRM-WSP-09, FR-HRM-WSP-19, R-903, R-1137 |
 | **C87** | People who approve but are neither manager nor HR (payroll and finance approvers) cannot approve on the phone, and there is no payroll work page there. | payroll, finance, HR | medium | **Proposed.** They work at a desk, and the app tells them to use the website. | R-2234, R-1570, R-1582 |
 | **C88** | HR's list of waiting leave requests shows all of them, not only those HR itself must decide. | HR | small | **Proposed.** The list of approvals shows exactly one's own. |  |
+| **C184** | Weak checks of one's own requests: a telephone number "abc" is accepted, "Other request" can be sent without any text, and two opposite requests for the marital status can wait at the same time. | HR, employee | small | **Proposed.** HR sees each request before it counts. | FR-HRM-SSP-12 |
+| **C185** (now B) | Unclear words: HR's list of requests names only the employee number, a payslip is called "period 5" instead of its month, "Requests made for the team" also lists the team's own, and the dashboard calls five people "Fewer than 5". | HR, manager, employee | small | **G27.** Decided by the product owner (R-3420). The right record opens in each case. | FR-HRM-SSP-12 |
+| **C186** (now B) | Home page set-up in one language only: "Save" does nothing and says nothing. Days in the wrong order in the team calendar and the dashboard bring only "The request could not be completed". | administrator, manager | small | **G27.** Decided by the product owner (R-3420). It works when both languages, or the right days, are entered. | FR-HRM-SSP-06 |
+| **C188** | The menu of an employee has about 65 entries, some of them for office work, for example "Expense payments". | employee | medium | **Proposed.** The entries lead to pages the person may open; the home page holds the daily ones. |  |
 
 ## Reports
 
@@ -392,7 +453,7 @@ A: 1 · B: 5 · C: 4
 
 ## Phone app
 
-B: 5 · C: 13 · D: 5
+B: 5 · C: 15 · D: 5
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
@@ -414,6 +475,8 @@ B: 5 · C: 13 · D: 5
 | **C107** | The slip of a salary paid early appears on the phone as 'Extra payment', without the word that it is provisional. | employee | small | **Proposed.** The amount and date are right, and the web says it. |  |
 | **C108** | The phone has no pages for business trips, for one's field assignments or for the figures of one's final settlement. | employee | medium | **Proposed.** All three are on the web. |  |
 | **C109** | Lock and session times of phones cannot be set per company, only per role. | administrator | small | **Proposed.** A role per company does it. | R-2314, R-726 |
+| **C187** | On a phone that is not approved the menu does not mark Payslips; the refusal comes after opening. | employee | small | **Proposed.** No figure is shown. | FR-HRM-MOB-81 |
+| **C189** | The app has no help link that the company can set. | employee | small | **Proposed.** The company can put it into an announcement. | FR-HRM-MUX-12 |
 | **D26** | The screens were never tried with real employees; the script for it is ready. | employee | small | **Product owner.** Checklist A7. | FR-HRM-MUX-13, R-921 |
 | **D27** | Somebody must confirm at the end that every function of the app has its server part on the released version. | vendor | small | **Product owner.** Checklist A17. | FR-HRM-ROA-01 |
 | **D28** | Somebody must confirm that no serious fault and no open privacy finding is left when the release ships. | vendor | small | **Product owner, after the outside security test.** Checklist A14. | FR-HRM-ROA-04, R-2640 |
@@ -432,16 +495,19 @@ C: 3
 
 ## Workflow and approvals
 
-B: 1 · C: 5
+B: 3 · C: 6
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
 | **B77** | There is no single report per period of all decisions where a rule was overridden (a payroll warning accepted, a locked payroll reopened, a payslip reversed). An administrator must look up one kind of event at a time and know its internal name. | auditor, administrator, payroll | small | **G7.** The events are all recorded; only the list by period is missing. Escalation, no automatic approval, delegation and no self-approval are done. | FR-XM-32, R-246 |
+| **B109** | The page of approval routes says "Leave empty for no time limit" and "Nobody: it stays waiting". In truth an empty field means the standard limit of 2 working days, and the request then goes to the approver's own manager. | administrator, approver | small | **G26.** An administrator who trusts the page sets up something else than wanted. | FR-KRN-WFL-01, FR-XM-32 |
+| **B110** | No page lets an approver or an administrator pass one waiting request to somebody else. | approver, administrator | small | **G26.** A stand-in must be named for everything, or the person switched off. | FR-KRN-WFL-07 |
 | **C113** | No page to try out an approval route with an example before it is switched on. | administrator | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-KRN-WFL-12, R-2308 |
 | **C114** | An approval route can send a message or an event by itself, but it cannot fill in a field, make a document or start a background job. | administrator | medium | **Proposed.** The important follow-ups, such as leave booked after approval, are built in. | FR-KRN-WFL-11, R-1716 |
 | **C115** | When somebody moves between two companies only the first company is asked to approve. | HR | small | **Proposed.** The first company approves, and a step for the second can be added to the route. | R-226 |
 | **C116** | The approvals list cannot be filtered by the department of the person who asks. | manager, HR | small | **Proposed.** Kind, company, person and age can be filtered. | R-892, R-903 |
 | **C117** | Where a pay run needs two approvers, the first one is still offered the second step and refused only when pressing the button. | payroll approver | small | **Proposed.** Never approved wrongly. | R-246 |
+| **C181** | The notice "A request is waiting for your approval" says neither who asks nor for what, and the customer cannot add it to the text. | approver | small | **Proposed.** The link opens the request. | FR-KRN-WFL-08 |
 
 ## Notifications
 
@@ -476,12 +542,16 @@ B: 1 · C: 3 · D: 4
 
 ## Administration
 
-B: 2 · C: 21 · D: 1
+B: 6 · C: 24 · D: 1
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
 | **B83** | The readiness list for "Human resources and payroll" is empty: nothing says that shifts, leave types, policies, pay groups or approvers are still missing, and going live is one click without any check. | administrator of a new customer | small | **G16.** HR is the only module sold, and it is the one without a list; a new customer finds out at the first payroll. | FR-ADM-ONB-03, R-339 |
 | **B84** | The page for own fields offers seven kinds of record, but employments, leave requests, field tasks and job postings show such a field nowhere. If an administrator marks one of them as compulsory, nobody can ask for leave or make a task any more; a compulsory field on a person or an employment stops every hire. | HR, managers, every employee | small | **G16.** It happens only after an administrator makes such a field compulsory, and it can be undone. | FR-KRN-MET-01, R-217 |
+| **B111** | Giving any ready-made role waits for a second administrator, also the ordinary role Employee, and each one is approved singly: 50 presses for 50 new people. | administrator | medium | **G28.** Same cause as B112. A group that has the role is the way round. | FR-ADM-ROL-04, FR-KRN-IAM-14 |
+| **B113** | The administrator cannot copy or change a ready-made HR or payroll role, because nobody may put in a right they do not hold. Another person who holds the role and may manage roles is needed, and no ready-made role is made for that. | administrator | medium | **G26.** A safety rule set on purpose (CR-210, R-2290). Decided by the product owner (R-3416): a copy that is the same or narrower is allowed, always approved by a second administrator. | FR-ADM-ROL-02, FR-KRN-IAM-11 |
+| **B114** | A file of new users with the e-mail address "nomail" or the time zone "Mars/City" passes the check and is saved. The invitation then never arrives. | administrator, new user | small | **G26.** The administrator finds out when people complain. | FR-ADM-USR-02, FR-KRN-INT-03 |
+| **B116** | The administrator of a new customer gets 47 notices and 47 e-mails "A scheduled job did not start" in the first minutes. All are false. | administrator of a new customer | small | **G26.** Real warnings are lost among them, or people stop reading them. | FR-KRN-JOB-06 |
 | **C126** | When a new country pack is installed, its policies start at once; the administrator cannot choose a later date. Seeing beforehand which employees' results would change has no page either. | administrator, HR | medium | **You decided it.** The pack can be installed on the wanted day, and tax and contribution tables carry their own dates. | FR-HRM-POL-05, R-962, R-2308, CR-159, R-2400, R-953 |
 | **C127** | Help is one page for administrators in English and Urdu with a first tour. A page does not open the help that belongs to it, HR, payroll and managers have no help, and there is no Arabic. | administrator, HR, payroll | medium | **You decided it.** The product owner already put help on every page and Arabic after Release 1. | FR-ADM-UXA-07, R-2503, CR-084, R-2084 |
 | **C128** | Arabic is not available in the program or the app, and the app shows no Islamic (Hijri) dates. | employee | large | **You decided it.** Arabic belongs to the later country packs; the web shows Hijri dates for holidays. | FR-HRM-MUX-07, FR-KRN-LOC-01, R-921, CR-084, R-2503 |
@@ -503,41 +573,46 @@ B: 2 · C: 21 · D: 1
 | **C144** | Changing texts, the program does not say when a newer version changed a text the customer had reworded. | administrator | small | **Proposed.** The page shows both texts side by side. | R-555 |
 | **C145** | A customer with companies in two countries cannot have two country packages give the same setting different values. | administrator | small | **Proposed.** It matters with a second country; Release 1 is for Pakistan. | R-262, R-261, R-371, R-369 |
 | **C146** | Filters by day in the lists of background work and messages use world time, so work near midnight can fall on the next day. | administrator | small | **Proposed.** Only the display near midnight; nothing is lost. | R-294 |
+| **C168** (now B) | Internal words and long internal numbers stand where names belong: pay group and month in the list of pay runs, the person who fetched a bank file, the words of the tax rule, "hrm.employee_no" in Numbering, "workflow.task_assigned" in Notification texts, "iam.sign_in_succeeded" and an identifier instead of a person in the security pages. | payroll, administrator | medium | **G27.** Decided by the product owner (R-3420). The pages can be used; it looks unfinished. | FR-HRM-PAY-10, FR-KRN-NUM-01, FR-KRN-AUD-04 |
+| **C179** (now B) | Small faults: the form for a group gives an example with a hyphen and then refuses it; groups and a few lists have no filter, order or saved views; saving a setting with the same value writes a line into its history; the exported list of users leaves the companies empty for people whose role covers all. | administrator | small | **G27.** Decided by the product owner (R-3420). Each has an easy way round. | FR-ADM-USR-06, FR-ADM-NAV-02, FR-KRN-SET-04, FR-ADM-USR-09 |
+| **C180** | The page "Feature flags" is empty, and the set-up guide sends people there to choose the modules to use. | administrator of a new customer | small | **Proposed.** Modules follow from the licence; there is nothing to choose. | FR-KRN-SET-05, FR-ADM-ONB-01 |
 | **D35** | The 20 banks were typed from memory and the holidays of 2027 are a guess; both must be compared with the State Bank list and the government's notice. | administrator, HR | - | **Customer's administrator or product owner; build team corrects the package.** Checklist I15. | R-370, R-368 |
 
 ## Integrations
 
-C: 7
+C: 9
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
-| **C147** | No page to send events to other programs by themselves, to see what was sent and to send it again. | administrator | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-KRN-INT-02, R-2308 |
-| **C148** | Partners who want to connect their own programs get no description of the interface, no examples and no list of errors. | vendor, customer's programmers | medium | **Proposed.** A should item; the rules for versions exist and test copies for partners can be made. | FR-HRM-API-11 |
+| **C147** | No page to send events to other programs by themselves, to see what was sent and to send it again. Only three events can be chosen, all about approvals. | administrator | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-KRN-INT-02, R-2308 |
+| **C148** | Partners who want to connect their own programs get no description of the interface, no examples and no list of errors. The tracking number of a call is not kept with its result. | vendor, customer's programmers | medium | **Proposed.** A should item; the rules for versions exist and test copies for partners can be made. | FR-HRM-API-11 |
 | **C149** | Exchange rates do not arrive by themselves from a bank or a rates service; they are typed in or read from a file. | administrator, finance | medium | **Proposed.** Rates are typed in or read from a file; a rates service must first be chosen and paid for. | FR-KRN-LOC-04, FR-ADM-LOC-03, R-1708, R-2081 |
 | **C150** | Files in the formats JSON and XML can be neither imported nor chosen for an export; CSV and Excel work. | administrator | small | **Proposed.** People work with Excel; other programs can use the programming interface. | FR-KRN-INT-03, CR-072 |
 | **C151** | The way to connect other systems is there, but no connection to a bank, a tax portal, an e-invoicing service or an SMS sender. | payroll, finance | large | **Proposed.** Files do the work today; each connection needs a bank, an authority or a provider to agree first. | FR-KRN-INT-05, FR-ADM-INT-03, R-2077 |
 | **C152** | The page for automatic files can limit an outgoing list only by company, and the record of who changed what cannot be sent to another system by itself. | administrator | medium | **Proposed.** Other limits exist for programmers; sending the record needs a decision. |  |
 | **C153** | An access key for another program covers all companies and cannot be changed afterwards; a new one is made and the old ended. | administrator | small | **Proposed.** A new key is made in a minute and the old one ended. | R-298, R-208, R-299 |
+| **C182** | Connections are only shown on the page: e-mail, phone alerts and an SFTP server for files are set up on the server by the operator. | administrator, operator | medium | **Proposed.** It is done once per customer. | FR-ADM-INT-03, FR-ADM-INT-05 |
+| **C183** | A key for another program can do three things only: send punches, send test results of candidates and fetch print jobs. No other system can read or write anything else with a key. | customer's programmers | large | **Proposed.** Files in and out by a schedule do the work today. | FR-KRN-INT-01, FR-ADM-SEC-02 |
 
 ## Platform and operations
 
-B: 3 · C: 14 · D: 8
+B: 6 · C: 11 · D: 8
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
 | **B85** | The page that sets up a new customer has no choice of packs, so the Pakistan pack must be installed afterwards by the customer's administrator or by command. | vendor | small | **G17.** The server can already do it; a customer in Pakistan needs this pack before the first payroll. | FR-ADM-PLT-02 |
 | **B86** | On the vendor's page a customer can be given more users, a new end date or an add-on, but not a further part of HR (such as payroll, recruitment or field tasks) or a country pack. That needs a file written by hand and a command. | vendor, who sells the product part by part | small | **G17.** Selling one more part to an existing customer is the vendor's most ordinary change. | FR-ADM-PLT-03 |
 | **B87** | If the first administrator of a new customer lost or let expire the invitation, the vendor cannot send it again from the console; somebody needs access to the server. | vendor, new customer | small | **G17.** Happens at nearly every start (the link lives 72 hours). | FR-ADM-USR-02, FR-ADM-PLT-02, R-377 |
+| **C157** (now B) | The copy of all data (for example for a customer who leaves) does not hold the attached files, such as contracts and identity papers, nor filled-in forms. | administrator of a customer who leaves | medium | **G19.** Decided by the product owner (R-3367). | FR-ADM-DAT-09 |
+| **C159** (now B) | A customer who leaves cannot be closed or deleted: there is no step with approval, waiting time and check for a legal hold. Moving a customer to other servers is done by command only. | vendor | medium | **G19.** Decided by the product owner (R-3367). | FR-ADM-PLT-11, FR-KRN-TEN-01, CR-073, R-1257 |
+| **C163** (now B) | A customer's own web address can be set up only by the vendor with typed commands, not on a page. | vendor | medium | **G17.** Decided by the product owner (R-3367). |  |
 | **C154** | A customer with an own server but without the phone add-on cannot renew the licence online; a file is uploaded instead. | vendor, administrator | small | **You decided it.** The file works. | FR-KRN-ENT-11, R-1381 |
 | **C155** | The vendor console does not show a customer's moves between servers and cannot repeat the short check of a customer. | vendor | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2643 |
 | **C156** | A pack that brings a connection to another system cannot be made. Packs also cannot bring kinds of identity numbers, number series or who a policy applies to; an administrator sets those by hand. | administrator, vendor | medium | **Proposed.** The Pakistan pack works without them; it is one-time set-up work. | FR-KRN-CFG-01, R-261, R-371 |
-| **C157** | The copy of all data (for example for a customer who leaves) does not hold the attached files, such as contracts and identity papers, nor filled-in forms. | administrator of a customer who leaves | medium | **Proposed.** Files can be downloaded one by one, or the operator hands over the file store. | FR-ADM-DAT-09 |
 | **C158** | The system health page does not name slow database queries. | administrator, vendor | small | **Proposed.** Accepted by the product owner; only the people who run the database need it. | FR-ADM-OPS-05, CR-072 |
-| **C159** | A customer who leaves cannot be closed or deleted: there is no step with approval, waiting time and check for a legal hold. Moving a customer to other servers is done by command only. | vendor | medium | **Proposed.** A customer can be suspended; deletion is needed only when the first contract ends. | FR-ADM-PLT-11, FR-KRN-TEN-01, CR-073, R-1257 |
 | **C160** | A customer with its own server cannot install an update from a page; its IT does it with the installer. | IT of a customer with its own server | large | **Proposed.** A web page that replaces the program would be a risk of its own; the page shows the installed version and whether the update files are genuine. | FR-ADM-PLT-12, FR-ADM-OPS-09, R-1514 |
 | **C161** | A licence cannot be tied to one server. | vendor | medium | **Proposed.** It is optional; licences are signed, dated and can be withdrawn. | FR-KRN-ENT-01 |
 | **C162** | During a later update of many customers, a customer whose data is not updated yet would see an error instead of the page "under maintenance" if the new servers are started first. | vendor, customers during an update | small | **Proposed.** It matters only from the second release on, and the instructions give the right order. | R-2392, R-686 |
-| **C163** | A customer's own web address can be set up only by the vendor with typed commands, not on a page. | vendor | medium | **Proposed.** It happens once per customer. |  |
 | **C164** | When many customers are upgraded in one go: a trial customer named by mistake is dropped without a word, the second person sees only the number of the run, and nobody is told if the upgrade program itself stops. | vendor | small | **Proposed.** The console shows a stopped run after five minutes. |  |
 | **C165** | The invitation to a customer's first administrator and the vendor's own e-mails are in English only. | vendor, new customer | small | **Proposed.** It is one e-mail per customer. | R-358 |
 | **C166** | The background program asks every customer's database every two seconds; with very many customers this costs money. | vendor | medium | **Proposed.** It matters only with a very large number of customers. | R-024 |

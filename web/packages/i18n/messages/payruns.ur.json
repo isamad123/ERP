@@ -310,5 +310,6 @@
   "run.flags.reason.outside": "اس شخص کو ادائیگی نہیں ہوگی اور نام دوبارہ تبھی آئے گا جب وہ کسی پے گروپ میں رہ چکا ہو۔ آپ کی وجہ محفوظ رہتی ہے۔",
   "run.open.waiting": "فیصلے کی منتظر درخواستیں: {count}",
   "run.flags.flag.days_without_salary": "مہینے کے کچھ دنوں کی تنخواہ درج نہیں",
-  "run.flags.flag.structure_not_for_person": "تنخواہ کا ڈھانچہ اس گریڈ یا قسم کے ملازم کے لیے نہیں"
+  "run.flags.flag.structure_not_for_person": "تنخواہ کا ڈھانچہ اس گریڈ یا قسم کے ملازم کے لیے نہیں",
+  "run.flags.flag.leave_taken_twice": "بغیر تنخواہ چھٹی دو بار کٹی: جزو کم ہونے سے اور کٹوتی سے"
 }

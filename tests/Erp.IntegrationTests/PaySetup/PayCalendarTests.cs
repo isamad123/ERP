@@ -535,6 +535,7 @@ public sealed class PayCalendarTests(TenancyFixture fx) : IAsyncLifetime
         // S1.31 made the attendance item real: an unlocked period fails it. S1.41 made the loans item real and G6 (R-3287) the claims item, the last one that was "not available": with nothing waiting they pass
         // (LoanTests and ExpenseClaimTests hold the failing cases; an item without a check is the test after this one).
         Assert.Equal("passed", items["claims_approved"].GetProperty("status").GetString());
+        Assert.Equal(("not_configured", true), (items["parallel_run_reviewed"].GetProperty("status").GetString(), items["parallel_run_reviewed"].GetProperty("optional").GetBoolean())); // A16: what every new customer gets
         Assert.Equal("passed", items["loans_updated"].GetProperty("status").GetString());
 
         Assert.Equal("failed", items["attendance_locked"].GetProperty("status").GetString());

@@ -23,7 +23,7 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
     private static readonly string[] SetupFlags =
     [
         PayFlags.OvertimeNotPaid, PayFlags.LatenessNotDeducted, PayFlags.UnpaidLeaveNotDeducted, PayFlags.AbsenceNotDeducted, PayFlags.LeavePayoutNotPaid, PayFlags.TaxComponentMissing, PayFlags.TaxWordMissing,
-        PayFlags.MonthlyAmountUndivided, PayFlags.DaysWithoutSalary, PayFlags.StructureNotForPerson,
+        PayFlags.MonthlyAmountUndivided, PayFlags.DaysWithoutSalary, PayFlags.StructureNotForPerson, PayFlags.LeaveTakenTwice,
     ];
 
     private AccessHarness _h = null!;
@@ -248,6 +248,40 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty(Setup(flags, fits));
         Assert.Empty(Setup(flags, anyone));
         Assert.True(await NetAsync(run, late) < 30_000m);
+        Assert.Equal(before, await rig.HashesAsync(run));
+    }
+
+    // ------------------------------------------------------------------ B120 unpaid leave taken twice
+
+    [Fact]
+    public async Task G6_B120_FR_HRM_PAY_05_FR_HRM_PAY_07_unpaid_leave_taken_by_a_smaller_salary_and_by_a_deduction_is_named_and_the_right_set_up_is_not()
+    {
+        var rig = await RigAsync();
+        var from = rig.Period.Start.AddDays(-400);
+        var smaller = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed", "calendar_days"));
+        var full = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed"));
+        var leaveOfSmaller = await rig.ComponentAsync("deduction", 5, PayRunRig.Version(from, "formula", formula: $"{smaller.Code} / 30 * $unpaid_leave_days"));
+        var leaveOfFull = await rig.ComponentAsync("deduction", 5, PayRunRig.Version(from, "formula", formula: $"{full.Code} / 30 * $unpaid_leave_days"));
+        var both = await rig.StructureAsync(from, (smaller.Id, 1, null, null), (leaveOfSmaller.Id, 5, null, null));
+        var right = await rig.StructureAsync(from, (full.Id, 1, null, null), (leaveOfFull.Id, 5, null, null));
+        var twice = await EmployeeAsync(rig, both, smaller.Id, 30_000m);
+        var present = await EmployeeAsync(rig, both, smaller.Id, 30_000m);
+        var once = await EmployeeAsync(rig, right, full.Id, 30_000m);
+        foreach (var person in new[] { twice, once })
+        {
+            await EarlySalaryTests.UnpaidLeaveAsync(_h, rig.Hr, rig.Company, person, rig.Period.Start.AddDays(3), 3);
+        }
+
+        var run = await CalculatedAsync(rig);
+        var before = await rig.HashesAsync(run);
+        Assert.True((await ValidateAsync(rig, run)).GetProperty("passed").GetBoolean());
+        var flags = await FlagsAsync(rig, run);
+        Assert.Equal([PayFlags.LeaveTakenTwice], Setup(flags, twice));
+        Assert.Empty(Setup(flags, present)); // the set-up is wrong, but it cost this person nothing this month
+        Assert.Empty(Setup(flags, once));
+        Assert.Equal(27_000m, await NetAsync(run, once));
+        Assert.True(await NetAsync(run, twice) < 25_000m); // three days gone from the salary and three more taken off
+        Assert.Equal(30_000m, await NetAsync(run, present));
         Assert.Equal(before, await rig.HashesAsync(run));
     }
 
