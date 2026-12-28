@@ -137,7 +137,6 @@
   "pay.contrib.preview.empty": "No employee of this run is affected.",
   "pay.contrib.preview.scheme": "Scheme draft {label}",
   "pay.contrib.preview.table": "Table version {label}",
-  "pay.gratuity.tab": "Gratuity",
   "pay.gratuity.heading": "Gratuity earned",
   "pay.gratuity.asOf": "As of",
   "pay.gratuity.show": "Show",

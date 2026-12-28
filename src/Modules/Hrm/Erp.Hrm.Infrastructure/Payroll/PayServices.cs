@@ -38,6 +38,7 @@ public static class PayServices
         services.AddScoped<IPayCompaniesService, PayCompaniesService>(); // S1.75b: every company's payroll on one screen
         services.AddScoped<IPayReadinessCheck, BankDataCompleteCheck>();
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
+        services.AddScoped<IPayReadinessCheck, PayGroupsAssignedCheck>(); // G6 (R-3284): nobody employed is in no pay group
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
         services.AddScoped<IPayReadinessCheck, Stages.PayChecksConfiguredCheck>(); // S1.38a the payroll checks' settings (ruling Q2, R-243)
         Compensation.CompensationServices.AddHrmCompensation(services); // S1.44a bands, increment cycles, benefits

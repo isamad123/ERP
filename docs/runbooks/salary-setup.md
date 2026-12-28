@@ -21,6 +21,20 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 4. **Payroll, One-time pay inputs:** a bonus, an adjustment or a deduction for one period. The component must allow one-time amounts, or be "Entered for each period".
 5. **Payroll, Payroll runs:** start the run and calculate. The page offers every period that is not closed; the first period of a new pay group shows as "Not opened" on the calendar and can be paid all the same. If the run says that nobody is in it, put employees into the pay group and recalculate with fresh data. The calculation locks the attendance and leave of the month. If days are not processed or exceptions are open, the page says how many and asks for a reason; the reason stays with the lock (**Time, Attendance periods**).
 
+## What payroll says when something is missing (G6)
+"Validate" on a payroll run looks at the set-up as well as at the amounts. A warning changes no amount and can be accepted with a reason by a payroll manager; a stop has to be put right.
+
+| The run says | What to do |
+| --- | --- |
+| Approved overtime (lateness, unpaid leave, unpaid absent days, leave to pay out) that nothing in the salary pays or deducts | The hours or days are recorded, but no pay component reads them. Give the component a new version whose formula reads the quantity ("Names a formula may use"), or add such a component to the structure, then recalculate with fresh data. |
+| Income tax applies, but is not in the salary | The company has a tax rule for this person and their structure has no income tax component. Add it to the structure. |
+| A pay part is left out of the tax and nobody said so | The component named has no mark the tax rule knows. Make a new version: tick the mark that adds it to the taxable income, or "Not taxed, on purpose". A misspelt mark is named on the form. |
+| A whole month's contribution would be taken in every run (**stops the run**) | The pay group is not monthly, and a contribution scheme takes an amount or a ceiling for a month from a table. Payroll divides no month by itself: how it is done is a question for your payroll and tax professional. Until then pay these people in a monthly pay group. |
+| Minimum wage not checked | The table has no amount for the region, the salary is in another currency, or the pay group is not monthly. |
+| In no pay group | People of the company whom no run pays. Give each a pay group. For somebody who is not paid here, "Accept" with the reason: once that run is locked they are not named again, unless they have been in a pay group since. |
+
+The check list of a pay period and the report "Headcount reconciliation" name people in no pay group too.
+
 ## Changing a salary
 "Change the salary" makes a new salary from a day; the earlier one stays as it was. The day must be later than the start of the latest one. For a day in a month that was already paid, payroll works out the difference and brings it into a later run.
 While a change waits for the second payroll manager, no other change of the same salary or structure is offered.

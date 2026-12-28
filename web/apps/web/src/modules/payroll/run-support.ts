@@ -13,11 +13,14 @@ export const RUN_CHIP: Record<string, Status> = {
 const KNOWN_STAGES = new Set(['created', 'inputs_imported', 'calculated', 'validated', 'in_review', 'approved', 'locked', 'paid', 'posted', 'closed', 'cancelled', 'created', 'flags_resolved', 'lock_refused',
   'reopen_requested', 'reopened', 'calculation_cancel_requested', 'calculation_incomplete', 'lane_done', 'sweep',
   'employee_held', 'employee_released', 'bonus_batch', 'retro_deferred']);
-const BLOCKING = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomplete', 'deduction_above_limit_blocking', 'below_minimum_wage_blocking', 'exchange_rate_changed']);
+const BLOCKING = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomplete', 'deduction_above_limit_blocking', 'below_minimum_wage_blocking', 'exchange_rate_changed', 'monthly_amount_undivided']);
 /** S1.54b: flags that wait for an approval with their own permission (the payroll officer's monthly approval of absent-day deductions). */
 const APPROVALS: Record<string, string> = { absent_deduction: 'hrm.pay.absent_deduction.approve' };
 const KNOWN_FLAGS = new Set(['negative_net', 'missing_bank', 'duplicate', 'incomplete', 'variance_above_threshold', 'no_attendance', 'missing_tax_id', 'missing_statutory_id', 'contribution_component_missing', 'contribution_not_registered', 'retro_waiting', 'excluded', 'not_eligible',
-  'absent_deduction', 'deduction_above_limit', 'deduction_above_limit_blocking', 'below_minimum_wage', 'below_minimum_wage_blocking', 'minimum_wage_unknown', 'early_other_currency', 'early_month_open', 'early_after_move', 'exchange_rate_changed', 'locked_month_unpaid']);
+  'absent_deduction', 'deduction_above_limit', 'deduction_above_limit_blocking', 'below_minimum_wage', 'below_minimum_wage_blocking', 'minimum_wage_unknown', 'early_other_currency', 'early_month_open', 'early_after_move', 'exchange_rate_changed', 'locked_month_unpaid',
+  'overtime_not_paid', 'lateness_not_deducted', 'unpaid_leave_not_deducted', 'absence_not_deducted', 'leave_payout_not_paid', 'tax_component_missing', 'tax_word_missing', 'monthly_amount_undivided', 'not_in_pay_group']);
+/** G6 (R-3284): said about people no run holds; accepted like a warning, for the person and not for their place in the run. */
+export const OUTSIDE = 'not_in_pay_group';
 const KNOWN_CAUSES = new Set(['joiner', 'leaver', 'not_in_run', 'revision', 'inputs', 'attendance', 'tax']);
 
 export const isBlockingFlag = (flag: string) => BLOCKING.has(flag);

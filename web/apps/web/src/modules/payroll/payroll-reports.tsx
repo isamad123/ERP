@@ -14,8 +14,8 @@ import './payslips-messages';
 const exportApi: EngineApi = { send: sendText };
 const PAGE = 200;
 const FINAL = new Set(['locked', 'paid', 'posted', 'closed']);
-const COUNTS = new Set(['employees', 'lines', 'inRun', 'withResult', 'withoutResult', 'paid', 'zeroOrNegativeNet']);
-const TOTAL_LABELS = new Set(['employees', 'gross', 'deductions', 'net', 'employerCost', 'earning', 'deduction', 'reimbursement', 'employer_contribution', 'informational', 'lines', 'amount', 'bank_transfer', 'cheque', 'cash', 'mobile_wallet', 'earnings', 'employerContributions', 'total', 'inRun', 'withResult', 'withoutResult', 'paid', 'zeroOrNegativeNet', 'taxableIncomeYtd', 'taxYtd', 'taxThisPeriod', 'status_calculated', 'status_included', 'status_excluded', 'status_held', 'status_error', 'status_cancelled']);
+const COUNTS = new Set(['employees', 'lines', 'inRun', 'withResult', 'withoutResult', 'paid', 'zeroOrNegativeNet', 'notInPayGroup']);
+const TOTAL_LABELS = new Set(['employees', 'gross', 'deductions', 'net', 'employerCost', 'earning', 'deduction', 'reimbursement', 'employer_contribution', 'informational', 'lines', 'amount', 'bank_transfer', 'cheque', 'cash', 'mobile_wallet', 'earnings', 'employerContributions', 'total', 'inRun', 'withResult', 'withoutResult', 'paid', 'zeroOrNegativeNet', 'taxableIncomeYtd', 'taxYtd', 'taxThisPeriod', 'status_calculated', 'status_included', 'status_excluded', 'status_held', 'status_error', 'status_cancelled', 'notInPayGroup', 'status_not_in_pay_group']);
 
 export default function PayrollReportsPage() {
   const { t } = useText();
@@ -80,7 +80,7 @@ function ReportTable({ data, offset, onPage }: { data: ReportAnswer; offset: num
             <thead><tr>{data.columns.map((c) => <th key={c.jsonName} scope="col">{t(`rpt.col.${c.jsonName}` as MessageKey)}</th>)}</tr></thead>
             <tbody>
               {data.rows.map((row, i) => (
-                <tr key={i}>{data.columns.map((c, j) => (j === 0 ? <th key={c.jsonName} scope="row"><bdi>{show(row[c.jsonName], false)}</bdi></th> : <td key={c.jsonName}><bdi>{show(row[c.jsonName], c.fieldClass === 'salary')}</bdi></td>))}</tr>
+                <tr key={i}>{data.columns.map((c, j) => (j === 0 ? <th key={c.jsonName} scope="row"><bdi>{show(row[c.jsonName], false)}</bdi></th> : <td key={c.jsonName}><bdi>{c.jsonName === 'status' && TOTAL_LABELS.has(`status_${row.status}`) ? t(`rpt.tot.status_${row.status}` as MessageKey) : show(row[c.jsonName], c.fieldClass === 'salary')}</bdi></td>))}</tr>
               ))}
             </tbody>
           </table>

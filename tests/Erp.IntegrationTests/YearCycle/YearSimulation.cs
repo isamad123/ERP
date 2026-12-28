@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.IntegrationTests.PayRuns;
 using Erp.IntegrationTests.Settlements;
@@ -15,7 +16,14 @@ namespace Erp.IntegrationTests.YearCycle;
 /// </summary>
 internal sealed partial class YearSimulation(YearCompany y, Action<string>? log = null, YearSimulation? second = null)
 {
+    private static readonly string[] SetupFlags =
+    [
+        PayFlags.OvertimeNotPaid, PayFlags.LatenessNotDeducted, PayFlags.UnpaidLeaveNotDeducted, PayFlags.AbsenceNotDeducted, PayFlags.LeavePayoutNotPaid, PayFlags.TaxComponentMissing, PayFlags.TaxWordMissing,
+        PayFlags.MonthlyAmountUndivided,
+    ];
+
     private bool _earlyAllowed;
+    private bool _managerAccepted;
     private const string PayRuns = PayRunRig.Runs;
 
     private readonly List<(DateOnly On, int Order, string What, Func<Task> Do)> _agenda = [];
@@ -412,11 +420,44 @@ internal sealed partial class YearSimulation(YearCompany y, Action<string>? log 
     {
         var validated = await y.PostAsync(y.Pay.Manager, $"{PayRuns}/{run}/validate", null, Ct);
         Assert.True(validated.Status == HttpStatusCode.OK && validated.Json.GetProperty("passed").GetBoolean(), validated.Body);
+        await SetupIsRightAsync(run);
         var review = await y.PostAsync(y.Pay.Manager, $"{PayRuns}/{run}/review", new { }, Ct);
         Assert.True(review.Status == HttpStatusCode.Accepted, review.Body);
         await y.ApproveAsync(run);
         var locked = await y.PostAsync(y.Pay.Manager, $"{PayRuns}/{run}/lock", null, Ct);
         Assert.True(locked.Status == HttpStatusCode.OK, locked.Body);
+    }
+
+    /// <summary>
+    /// The story of what is missing in a set-up (G6, CR-233, R-3280, R-3284): the company's pay parts are complete, so no warning of a missing part appears in any run of the year but for the one salary abroad that
+    /// holds no income tax; its line manager is employed and in no
+    /// pay group, which the first regular run says, somebody accepts with a reason, and no later run of the year asks again.
+    /// </summary>
+    private async Task SetupIsRightAsync(Guid run)
+    {
+        var flags = await y.Harness.GetAsync(y.Pay.Manager, $"{PayRuns}/{run}/flags", Ct);
+        Assert.True(flags.Status == HttpStatusCode.OK, flags.Body);
+        var abroad = y.Script.People.Where(p => p.Abroad && y.People.ContainsKey(p.Key)).Select(p => y.People[p.Key].Employment).ToHashSet();
+        foreach (var item in flags.Json.GetProperty("items").EnumerateArray())
+        {
+            // The one salary abroad holds no income tax, although the company's tax rule is for everybody: exactly that is said, about exactly that person.
+            var said = item.GetProperty("flags").EnumerateArray().Select(f => f.GetString()!).Where(f => SetupFlags.Contains(f)).ToList();
+            Assert.Equal(abroad.Contains(item.GetProperty("employmentId").GetGuid()) ? [PayFlags.TaxComponentMissing] : [], said);
+        }
+
+        if (flags.Json.GetProperty("outside") is not { ValueKind: JsonValueKind.Object } outside)
+        {
+            return; // only a regular run asks who is left out
+        }
+
+        var named = outside.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("employmentId").GetGuid()).ToList();
+        Assert.Equal(_managerAccepted ? [] : [y.ManagerEmployment], named);
+        if (!_managerAccepted)
+        {
+            var accepted = await y.PostAsync(y.Checker, $"{PayRuns}/{run}/flags/resolve", new { action = "accept", employmentIds = named, flag = PayFlags.NotInPayGroup, reason = "TEST the manager is paid by the owner" }, Ct);
+            Assert.True(accepted.Status == HttpStatusCode.OK, accepted.Body);
+            _managerAccepted = true;
+        }
     }
 
     /// <summary>The batches of a locked run are made and validated, each bank file is downloaded, and every line is marked paid.</summary>
