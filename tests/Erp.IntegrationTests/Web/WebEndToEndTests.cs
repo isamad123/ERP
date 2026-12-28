@@ -597,7 +597,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
             foreach (var e in new[] { me, punched })
             {
-                await Row("hrm.attendance_events", ("company_id", company), ("employment_id", e), ("event_date", today), ("event_at", now.AddMinutes(-2)), ("direction", "in"), ("source", "hr_entry"),
+                await Row("hrm.attendance_events", ("company_id", company), ("employment_id", e), ("event_date", today), ("event_at", now.AddMinutes(-2)), ("direction", "in"), ("source", e == me ? "mobile" : "regularization"),
                     ("is_duplicate", false), ("supersedes_event_id", null), ("device_id", null), ("received_at", now.AddMinutes(-2)));
             }
 
@@ -610,7 +610,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 ("start_at", now.AddDays(2)), ("end_at", now.AddDays(2).AddHours(8)), ("workflow_instance_id", null), ("created_by", user)))["id"]!;
             await tx.CommitAsync(Ct);
             var meNo = await TenancyFixture.ScalarTextAsync(c, "select employee_no from hrm.employments where id = $1", Ct, me); // S1.81d: the trail scenario names the person by number
-            return Results.Ok(new { company, unit, me, meNo, punched, onLeave, silent, exception, correction, duty });
+            return Results.Ok(new { company, unit, me, meNo, punched, onLeave, silent, exception, correction, duty, today = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) });
             }
             catch (Exception ex)
             {

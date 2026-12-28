@@ -61,3 +61,50 @@ test('FR-HRM-ATT-10 FR-HRM-ATT-12 the seeded day is explained on request and ove
   noProblems(page);
   await user.context.close();
 });
+
+test('G22 FR-HRM-SSP-01 FR-HRM-MOB-40 My attendance opens after a check-in from the phone', async ({ browser }) => {
+  const user = await person(browser, { permissions: ['hrm.attendance.punch', 'org.companies.read'], displayName: 'Parvez Phone' });
+  await server.attendanceSeed(user.username);
+  await user.page.goto('/time/punch');
+  await expect(user.page.getByRole('cell', { name: 'Phone app' })).toBeVisible();
+  await accessible(user.page, 'my attendance after a phone punch');
+  noProblems(user.page);
+  await user.context.close();
+});
+
+test('G22 FR-HRM-ATT-07 a roster that gives somebody a second shift opens, names the other roster and can be corrected', async ({ browser }) => {
+  const planner = await person(browser, {
+    permissions: ['hrm.rosters.read', 'hrm.rosters.create', 'hrm.rosters.update', 'hrm.rosters.publish', 'hrm.roster_lines.read', 'hrm.shifts.read', 'hrm.employments.read', 'org.companies.read', 'org.org_units.read'], displayName: 'Rubina Roster',
+  });
+  const page = planner.page;
+  const seed = await server.attendanceSeed(planner.username); // everybody of the seed works a published roster today
+  const [year = '', month = '', day = ''] = seed.today.split('-');
+  await page.goto('/time/rosters/new');
+  await page.locator('#field-name input').fill('Second shift');
+  for (const name of ['periodStart', 'periodEnd']) {
+    const parts = page.locator(`#field-${name}`);
+    await parts.getByRole('spinbutton', { name: /^month/ }).pressSequentially(month);
+    await parts.getByRole('spinbutton', { name: /^day/ }).pressSequentially(day);
+    await parts.getByRole('spinbutton', { name: /^year/ }).pressSequentially(year);
+  }
+  await page.locator('main form button[type="submit"]').click();
+  await page.getByRole('button', { name: 'Assign a shift' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Shift/ }).click();
+  await page.getByRole('option').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  const found = page.getByRole('listitem').filter({ hasText: 'Two shifts on the same day' }).filter({ hasText: seed.meNo });
+  await expect(found.getByText('Also in the roster:')).toBeVisible();
+  await accessible(page, 'roster with a second shift');
+  await shot(page, 'roster-second-shift-en-1280');
+
+  // It can be corrected: the day of the person becomes a day off, and the finding is gone.
+  await page.getByRole('button', { name: new RegExp(`^${seed.meNo}, `) }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Day/ }).click();
+  await page.getByRole('option', { name: 'Weekly off' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(found).toHaveCount(0);
+  noProblems(page);
+  await planner.context.close();
+});
