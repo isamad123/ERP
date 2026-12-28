@@ -49,6 +49,23 @@ public sealed class WorkflowStartupCheckTests
         Assert.Throws<InvalidDataException>(provider.VerifyWorkflow);
     }
 
+    /// <summary>CR-230 (R-3236): a request with a value in the named field has the other title; the field must exist and both titles are checked alike.</summary>
+    [Fact]
+    public void FR_KRN_WFL_01_CR230_a_title_may_depend_on_a_field_that_has_a_value()
+    {
+        string With(string field, string title) => Manifest.Replace("\"company_field\"", "\"title_when\": {\"field\": \"" + field + "\", \"title\": " + title + "}, \"company_field\"", StringComparison.Ordinal)
+            .Replace("\"fields\": [", "\"fields\": [{\"name\": \"hours\", \"type\": \"number\", \"label\": {\"en\": \"Hours\", \"ur\": \"گھنٹے\"}}, ", StringComparison.Ordinal);
+        var type = Assert.Single(WorkflowManifest.Parse(With("hours", "{\"en\": \"{hours} hours\", \"ur\": \"{hours} گھنٹے\"}")));
+        Assert.Empty(WorkflowCatalog.Check(type));
+        var hours = new Dictionary<string, System.Text.Json.JsonElement> { ["hours"] = System.Text.Json.JsonSerializer.SerializeToElement(2m) };
+        Assert.Equal("2 hours", WorkflowCatalog.Render(WorkflowCatalog.TitleOf(type, hours)["en"], Guid.Empty, hours));
+        Assert.Equal("Claim", WorkflowCatalog.TitleOf(type, new Dictionary<string, System.Text.Json.JsonElement>())["en"]);
+
+        Assert.Contains(WorkflowCatalog.Check(Assert.Single(WorkflowManifest.Parse(With("nothing", "{\"en\": \"a\", \"ur\": \"b\"}")))), p => p.Contains("title_when 'nothing' names no field", StringComparison.Ordinal));
+        Assert.Contains(WorkflowCatalog.Check(Assert.Single(WorkflowManifest.Parse(With("hours", "{\"en\": \"{minutes}\"}")))), p => p.Contains("{minutes} names no field", StringComparison.Ordinal));
+        Assert.Contains(WorkflowCatalog.Check(Assert.Single(WorkflowManifest.Parse(With("hours", "{\"en\": \"a\"}")))), p => p.Contains("title_when title needs English and Urdu", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void FR_KRN_WFL_02_R305_the_subject_employment_field_must_be_a_declared_text_field()
     {

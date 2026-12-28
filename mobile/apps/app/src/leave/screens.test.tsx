@@ -117,11 +117,36 @@ describe('leave screens (S1.68b items 8 to 11; FR-HRM-MOB-50 to -52, LVE-04, LVE
       await fireEvent.press(screen.getByLabelText(t('lv.apply.preview')));
       expect(await screen.findByText(new RegExp(t('lv.preview.ok')))).toBeTruthy();
       expect(screen.getByText(t('lv.day.sandwich_weekly_off'))).toBeTruthy(); // the server's explanation of a counted day, in plain words
-      expect(controller.preview).toHaveBeenLastCalledWith(expect.objectContaining({ leaveTypeId: 't1', startDate: '2026-12-21' }));
+      expect(controller.preview).toHaveBeenLastCalledWith(expect.objectContaining({ leaveTypeId: 't1', startDate: '2026-12-21' }), undefined); // a new request: about no other leave
       await fireEvent.press(screen.getByLabelText(t('lv.apply.send')));
       expect(controller.apply).toHaveBeenCalledWith(expect.objectContaining({ leaveTypeId: 't1', startDate: '2026-12-21' }), true, expect.anything());
       expect(await screen.findByText(t('lv.apply.sent', { number: 'LV-9' }))).toBeTruthy();
       expect(rendered()).not.toMatch(/"(lv|errors)\.[a-z_.]+"/);
+    });
+
+    it(`${language}: CR-230: a balance names the leave still to come, a change is previewed as a change, a refusal says its facts, and cancelling asks why`, async () => {
+      const ahead = readLeaveSummary({ employmentId: 'e1', balances: [{ leaveTypeId: 't1', code: 'ANNUAL', name: { en: 'Annual leave', ur: 'سالانہ چھٹی' }, unit: 'day', balance: 10, approvedAhead: 3, afterApproved: 7 }] });
+      const approved = readLeaveHistory({ total: 1, items: [{ id: 'r5', requestNo: 'LV-5', leaveTypeId: 't1', leaveTypeName: { en: 'Annual leave' }, unit: 'day', status: 'approved', startDate: '2026-12-21', endDate: '2026-12-22', days: 2, actions: ['change', 'cancel'], rowVersion: 3 }] });
+      const refused = readLeavePreview({ allowed: false, error: 'errors.hrm.leave.request.blackout', details: { restriction: 'STOCK', reason: 'Stock taking', minNoticeDays: 7 }, plan: {} });
+      const controller = fake({
+        summary: jest.fn(async () => ({ kind: 'server', value: ahead })), history: jest.fn(async () => ({ kind: 'server', value: approved })), preview: jest.fn(async () => ({ kind: 'server', value: refused })),
+      });
+      await wrap(language, <LeaveScreen controller={controller} />);
+      const days = (n: number) => t('lv.unit.day', { value: formatNumber(language, n) });
+      expect(await screen.findByText(t('lv.balance.ahead', { value: days(3), after: days(7) }))).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole('tab', { name: t('lv.tab.history') }));
+      await fireEvent.press(await screen.findByRole('button', { name: t('lv.action.cancel') }));
+      expect(screen.getByLabelText(t('lv.action.why'))).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: t('lv.action.confirm_cancel') }));
+      expect(await screen.findByText(t('lv.action.why_needed'))).toBeTruthy();
+      expect(controller.act).not.toHaveBeenCalled();
+
+      await fireEvent.press(screen.getByRole('button', { name: t('lv.action.change') }));
+      await fireEvent.press(await screen.findByRole('button', { name: t('lv.apply.preview') }));
+      expect(await screen.findByText(t('lv.preview.because', { reason: 'Stock taking' }))).toBeTruthy();
+      expect(screen.getByText(t('lv.preview.notice', { value: formatNumber(language, 7) }))).toBeTruthy();
+      expect(controller.preview).toHaveBeenCalledWith(expect.objectContaining({ startDate: '2026-12-21' }), { modifiesRequestId: 'r5' });
     });
 
     it(`${language}: OFF-01, MUX-08: with no connection the form values stay on the phone and the person is told sending needs one; a refusal is shown in plain words`, async () => {

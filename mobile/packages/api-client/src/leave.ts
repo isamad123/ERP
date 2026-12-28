@@ -35,6 +35,9 @@ export interface LeaveBalance {
   yearStart: string | null;
   yearEnd: string | null;
   balance: number;
+  /** Approved leave still to come, and what is left once it is taken. */
+  ahead: number;
+  afterAhead: number;
   /** What waits for a decision; null when the person may not read their requests. */
   pending: number | null;
   /** Leave about to expire this leave year (open lots with a last day). */
@@ -69,7 +72,8 @@ export function readLeaveSummary(raw: unknown): LeaveSummary {
       const policy = obj(b.policy);
       return {
         leaveTypeId: str(b.leaveTypeId) ?? '', code: str(b.code) ?? '', name: i18n(b.name), unit: str(b.unit) ?? 'day', counting: str(b.counting) ?? '', requiresDocument: b.requiresDocument === true,
-        leaveYear: num(b.leaveYear) ?? 0, yearStart: str(b.yearStart), yearEnd: str(b.yearEnd), balance: num(b.balance) ?? 0, pending: num(b.pending),
+        leaveYear: num(b.leaveYear) ?? 0, yearStart: str(b.yearStart), yearEnd: str(b.yearEnd), balance: num(b.balance) ?? 0, ahead: num(b.approvedAhead) ?? 0,
+        afterAhead: num(b.afterApproved) ?? 0, pending: num(b.pending),
         expiring: list(b.expiring).flatMap((l) => { const q = num(l.quantity); const d = str(l.expiresOn); return q !== null && d ? [{ quantity: q, expiresOn: d }] : []; }),
         policy: str(policy.code) ? { code: str(policy.code) as string, version: num(policy.version), model: str(policy.model) ?? '' } : null,
         noPolicy: str(obj(b.noPolicy).reason),
@@ -219,6 +223,9 @@ export interface LeavePreview {
   error: string | null;
   /** Field errors by field name. */
   errors: Record<string, string[]> | null;
+  /** What a refusal is about, when the server says it: the days of notice needed, the reason HR wrote on a restriction. */
+  noticeDays: number | null;
+  because: string | null;
   documentRequired: boolean;
   days: PlanDay[];
   total: number;
@@ -233,10 +240,12 @@ export function readLeavePreview(raw: unknown): LeavePreview {
   const p = obj(raw);
   const plan = obj(p.plan);
   const errors = obj(p.errors);
+  const details = obj(p.details);
   return {
     allowed: p.allowed === true,
     error: str(p.error),
     errors: Object.keys(errors).length === 0 ? null : Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []])),
+    noticeDays: num(details.minNoticeDays), because: str(details.restriction) ? str(details.reason) : null, // elsewhere `reason` is a code
     documentRequired: p.documentRequired === true,
     days: list(plan.days).map((d) => ({ date: str(d.date) ?? '', dayType: str(d.dayType) ?? '', quantity: num(d.quantity) ?? 0, kind: str(d.kind) ?? 'leave', part: str(d.part) ?? 'full', reason: str(d.reason) })),
     total: num(plan.total) ?? 0,
@@ -248,9 +257,12 @@ export function readLeavePreview(raw: unknown): LeavePreview {
   };
 }
 
+/** What a preview is about when it is not a new request: the approved leave it would change, or the saved draft. */
+export type PreviewAbout = { modifiesRequestId: string } | { requestId: string };
+
 /** The balance effect before submitting (LVE-04): nothing is saved. */
-export async function previewLeave(api: ApiClient, input: LeaveInput): Promise<LeavePreview> {
-  return readLeavePreview((await api.json('POST', `${ROOT}/leave-requests/preview`, leaveBody(input))).body);
+export async function previewLeave(api: ApiClient, input: LeaveInput, about?: PreviewAbout): Promise<LeavePreview> {
+  return readLeavePreview((await api.json('POST', `${ROOT}/leave-requests/preview`, { ...leaveBody(input), ...about })).body);
 }
 
 export interface LeaveSaved {

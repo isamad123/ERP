@@ -172,5 +172,10 @@
   "lv.q.question": "Question: {text}",
   "lv.q.answer": "Answer: {text}",
   "lv.q.asked": "Your question was sent.",
-  "lv.q.need": "Write your question in the box first."
+  "lv.q.need": "Write your question in the box first.",
+  "lv.balance.ahead": "{value} approved and still to come, {after} left after that",
+  "lv.preview.notice": "Days of notice needed: {value}.",
+  "lv.preview.because": "Reason given: {reason}",
+  "lv.action.why": "Reason",
+  "lv.action.why_needed": "Say why you cancel."
 }

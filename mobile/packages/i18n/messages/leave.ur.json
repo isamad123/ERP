@@ -172,5 +172,10 @@
   "lv.q.question": "سوال: {text}",
   "lv.q.answer": "جواب: {text}",
   "lv.q.asked": "آپ کا سوال بھیج دیا گیا۔",
-  "lv.q.need": "پہلے خانے میں اپنا سوال لکھیں۔"
+  "lv.q.need": "پہلے خانے میں اپنا سوال لکھیں۔",
+  "lv.balance.ahead": "{value} منظور شدہ اور ابھی باقی، اس کے بعد {after} بچے گی",
+  "lv.preview.notice": "درکار پیشگی اطلاع کے دن: {value}۔",
+  "lv.preview.because": "بتائی گئی وجہ: {reason}",
+  "lv.action.why": "وجہ",
+  "lv.action.why_needed": "منسوخی کی وجہ لکھیں۔"
 }

@@ -7,7 +7,7 @@ import {
   previewLeave, submitLeave, updateLeaveDraft, withdrawLeave,
 } from '@erp/mobile-api-client';
 import type {
-  ApiClient, Clock, Coverage, Decision, DecisionNote, KeyValueStore, LeaveDetail, LeaveDraft, LeaveFilter, LeaveHistory, LeaveInput, LeavePreview, LeaveRow, LeaveSaved, LeaveSummary, TaskView,
+  ApiClient, Clock, Coverage, Decision, DecisionNote, KeyValueStore, LeaveDetail, LeaveDraft, LeaveFilter, LeaveHistory, LeaveInput, LeavePreview, LeaveRow, LeaveSaved, LeaveSummary, PreviewAbout, TaskView,
 } from '@erp/mobile-api-client';
 
 export interface LeaveDeps {
@@ -82,10 +82,10 @@ export class LeaveController {
   }
 
   /** The balance effect before submitting (LVE-04): needs the server; nothing is saved. */
-  async preview(input: LeaveInput): Promise<{ kind: 'gaps'; gaps: ReturnType<typeof leaveGaps> } | Loaded<LeavePreview>> {
+  async preview(input: LeaveInput, about?: PreviewAbout): Promise<{ kind: 'gaps'; gaps: ReturnType<typeof leaveGaps> } | Loaded<LeavePreview>> {
     const gaps = leaveGaps(input);
     if (gaps.length > 0) return { kind: 'gaps', gaps };
-    return this.read((api) => previewLeave(api, input));
+    return this.read((api) => previewLeave(api, input, about));
   }
 
   // ---------------------------------------------------------------- drafts kept on the phone (item 9)

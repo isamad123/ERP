@@ -1,0 +1,264 @@
+#pragma warning disable CA1861 // literal test data arrays, each used once
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using Erp.IntegrationTests.Employments;
+using Erp.IntegrationTests.Jobs;
+
+namespace Erp.IntegrationTests.Leave;
+
+/// <summary>CR-230 (R-3230 to R-3249): the differences the test chapter "Leave and holidays" found, each with the case that shows it. <b>Every number here is fictional</b> (AS-4).</summary>
+public sealed partial class LeaveRequestTests
+{
+    private static async Task FinishAsync(JobRig rig) => await rig.RunUntilIdleAsync(rig.Worker(), Ct);
+
+    /// <summary>D1 (R-3231): the shipped role HR Admin starts the preview, the grants and the expiry of a company by itself and follows them; nobody else's company, and nothing of the job centre.</summary>
+    [Fact]
+    public async Task FR_HRM_LVE_11_CR_230_HR_prepares_the_year_end_and_posts_what_is_due_with_the_shipped_role()
+    {
+        var o = await OrgAsync();
+        var e = await HireAsync(o, new DateOnly(Prev - 1, 1, 1));
+        var type = await TypeAsync(o, "ANNUAL");
+        var yearly = await TypeAsync(o, "YEARLY");
+        await PolicyAsync(o, Rule("ANNUAL", new { carryForward = new { cap = 5 } }), new { leaveType = "YEARLY", entitlement = new { model = "fixed_yearly", quantity = 6, proRata = "none" } });
+        await GrantAsync(o, e, type, 10m, new DateOnly(Prev, 1, 1));
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+
+        const string prepare = "/api/hrm/leave-year-end-runs/prepare";
+        var asked = await _h.PostAsync(o.Admin, prepare, new { companyId = o.Company, leaveYear = Prev }, Ct);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var run = asked.Json.GetProperty("jobRunId").GetGuid();
+        Assert.Equal("queued", (await _h.GetAsync(o.Admin, $"/api/hrm/leave-year-end-runs/preparations/{run}", Ct)).Json.GetProperty("status").GetString());
+        await FinishAsync(rig);
+        Assert.Equal("succeeded", (await _h.GetAsync(o.Admin, $"/api/hrm/leave-year-end-runs/preparations/{run}", Ct)).Json.GetProperty("status").GetString());
+        Assert.Equal((long)Prev, await _h.ScalarAsync<long>("select leave_year::bigint from hrm.leave_year_end_runs where company_id = $1 and status = 'preview'", Ct, o.Company));
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(o.Admin, $"/api/hrm/leave-postings/{run}", Ct)).Status); // each kind of work under its own right
+
+        // What is due, posted once however often it is started.
+        for (var i = 0; i < 2; i++)
+        {
+            var due = await _h.PostAsync(o.Admin, "/api/hrm/leave-postings", new { companyId = o.Company, kind = "grants" }, Ct);
+            Assert.True(due.Status == HttpStatusCode.Accepted, due.Body);
+            await FinishAsync(rig);
+            Assert.Equal("succeeded", (await _h.GetAsync(o.Admin, $"/api/hrm/leave-postings/{due.Json.GetProperty("jobRunId").GetGuid()}", Ct)).Json.GetProperty("status").GetString());
+        }
+
+        Assert.Equal(6m, await SumAsync(e, yearly, Today.Year));
+        Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(o.Admin, "/api/hrm/leave-postings", new { companyId = o.Company, kind = "expiry" }, Ct)).Status);
+        await FinishAsync(rig);
+
+        Assert.Contains("errors.hrm.leave.run.kind", (await _h.PostAsync(o.Admin, "/api/hrm/leave-postings", new { companyId = o.Company, kind = "all" }, Ct)).Body, StringComparison.Ordinal);
+        Assert.Contains("errors.hrm.leave.year_end.year_required", (await _h.PostAsync(o.Admin, prepare, new { companyId = o.Company, leaveYear = 26 }, Ct)).Body, StringComparison.Ordinal);
+
+        // The right counts for the company it was given for; an employee has none; the job centre itself stays closed to HR.
+        var elsewhere = await _h.UserAsync(Ct);
+        await _h.AssignAsync(elsewhere, await _h.RoleIdAsync("hr_admin", Ct), await _h.CompanyAsync(Ct), Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(elsewhere, prepare, new { companyId = o.Company, leaveYear = Prev }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(elsewhere, $"/api/hrm/leave-year-end-runs/preparations/{run}", Ct)).Status);
+        var employee = await _h.UserAsync(Ct, null, "employee");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(employee, prepare, new { companyId = o.Company, leaveYear = Prev }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(o.Admin, "/api/jobs/definitions", Ct)).Status);
+
+        // A year that is closed is said at once.
+        await _h.ExecAsync("update hrm.leave_year_end_runs set status = 'applied' where company_id = $1 and status = 'preview'", Ct, o.Company);
+        Assert.Contains("errors.hrm.leave.year_end.already_applied", (await _h.PostAsync(o.Admin, prepare, new { companyId = o.Company, leaveYear = Prev }, Ct)).Body, StringComparison.Ordinal);
+    }
+
+    /// <summary>R-3230: an entry of the ledger is made and reversed by somebody else, whichever of the person's employments it stands in; the page is told.</summary>
+    [Fact]
+    public async Task FR_HRM_LVE_10_CR_230_R_3230_an_entry_of_ones_own_leave_is_made_and_reversed_by_somebody_else()
+    {
+        var o = await OrgAsync();
+        var type = await TypeAsync(o, "ANNUAL");
+        await PolicyAsync(o, Rule("ANNUAL"));
+        var person = (Guid)(await _h.RowAsync("hrm.persons", Guid.Empty, null, Ct))["id"]!;
+        var mine = await HireAsync(o, Base.AddYears(-2), o.Admin, person: person);
+        var body = new { leaveTypeId = type, kind = "grant", quantity = 5m, entryDate = Iso(new DateOnly(Base.Year, 1, 1)), reason = "Test" };
+
+        var refused = await _h.PostAsync(o.Admin, $"{Employments}/{mine}/leave-ledger", body, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.leave.own_ledger"), (refused.Status, refused.Json.GetProperty("title").GetString()));
+        var made = await _h.PostAsync(o.SecondHr, $"{Employments}/{mine}/leave-ledger", body, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var entry = made.Json.GetProperty("id").GetGuid();
+        var undone = await _h.PostAsync(o.Admin, $"/api/hrm/leave-ledger/{entry}/reverse", new { reason = "Mine" }, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.leave.own_ledger"), (undone.Status, undone.Json.GetProperty("title").GetString()));
+        Assert.Equal(5m, await SumAsync(mine, type));
+        Assert.True((await _h.GetAsync(o.Admin, $"{Employments}/{mine}/leave-balances", Ct)).Json.GetProperty("own").GetBoolean());
+        Assert.False((await _h.GetAsync(o.SecondHr, $"{Employments}/{mine}/leave-balances", Ct)).Json.GetProperty("own").GetBoolean());
+
+        // An employment without a sign-in of its own is the person's all the same.
+        await _h.ExecAsync("update hrm.employments set user_ref = null where id = $1", Ct, mine);
+        var there = await _h.CompanyAsync(Ct);
+        var second = o with { Company = there, Place = await _h.PlaceAsync(there, Ct) };
+        await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $2 where id = $1", Ct, mine, new DateOnly(Base.Year, 1, 2));
+        await HireAsync(second, new DateOnly(Base.Year, 1, 3), o.Admin, person: person);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(o.Admin, $"{Employments}/{mine}/leave-ledger", body, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(o.SecondHr, $"/api/hrm/leave-ledger/{entry}/reverse", new { reason = "Entered twice" }, Ct)).Status);
+    }
+
+    /// <summary>D2 and D3 (R-3232): the preview of a change is that of the change, not of a second leave beside the old one, and the balance after it is right also when the leave moves to an earlier day.</summary>
+    [Fact]
+    public async Task FR_HRM_LVE_06_CR_230_the_preview_of_a_longer_shorter_or_earlier_leave_is_allowed_and_adds_up()
+    {
+        var o = await OrgAsync();
+        var s = await StaffAsync(o);
+        var type = await TypeAsync(o, "ANNUAL");
+        await PolicyAsync(o, Rule("ANNUAL"));
+        await GrantAsync(o, s.Employment, type, 10m);
+        var monday = Base.AddDays(7);
+        var a = (await _h.PostAsync(s.User, Requests, Ask(type, monday, monday.AddDays(1)), Ct)).Json.GetProperty("id").GetGuid();
+        await ApproveAsync(s.ManagerUser, a);
+
+        async Task<JsonElement> PreviewAsync(DateOnly from, DateOnly to, object? about = null)
+        {
+            var body = JsonSerializer.SerializeToNode(new { leaveTypeId = type, startDate = Iso(from), endDate = Iso(to) })!.AsObject();
+            foreach (var p in about is null ? [] : JsonSerializer.SerializeToElement(about).EnumerateObject())
+            {
+                body[p.Name] = p.Value.GetGuid();
+            }
+
+            var answer = await _h.PostAsync(s.User, $"{Requests}/preview", body, Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            return answer.Json;
+        }
+
+        static (bool, decimal, decimal) Sum(JsonElement p) => (p.GetProperty("allowed").GetBoolean(), p.GetProperty("plan").GetProperty("total").GetDecimal(), p.GetProperty("plan").GetProperty("after").GetDecimal());
+        Assert.Equal("errors.hrm.leave.request.overlap", (await PreviewAsync(monday, monday.AddDays(2))).GetProperty("error").GetString()); // a second leave beside it
+        Assert.Equal((true, 3m, 7m), Sum(await PreviewAsync(monday, monday.AddDays(2), new { modifiesRequestId = a }))); // longer
+        Assert.Equal((true, 1m, 9m), Sum(await PreviewAsync(monday, monday, new { modifiesRequestId = a }))); // shorter
+        Assert.Equal((true, 4m, 6m), Sum(await PreviewAsync(monday.AddDays(-7), monday.AddDays(-4), new { modifiesRequestId = a }))); // a week earlier
+
+        // The change the preview allowed is accepted, and its approver sees the same balance.
+        var change = await _h.PostAsync(s.User, $"{Requests}/{a}/change", Ask(type, monday.AddDays(-7), monday.AddDays(-4)), Ct);
+        Assert.True(change.Status == HttpStatusCode.Accepted, change.Body);
+        var b = change.Json.GetProperty("id").GetGuid();
+        Assert.Equal(6m, (await _h.GetAsync(s.ManagerUser, $"{Requests}/{b}/details", Ct)).Json.GetProperty("impact").GetProperty("after").GetDecimal());
+
+        // Sent back, it is a draft again: its own preview knows it, and the phone offers to withdraw it, not to cancel it.
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(s.ManagerUser, $"/api/wf/tasks/{await PendingTaskAsync(b)}/return", new { comment = "One day less, please" }, Ct)).Status);
+        Assert.Equal((true, 3m, 7m), Sum(await PreviewAsync(monday.AddDays(-7), monday.AddDays(-5), new { requestId = b })));
+        var row = (await _h.GetAsync(s.User, "/api/hrm/me/leave/requests", Ct)).Json.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == b);
+        Assert.Equal("submit,edit,withdraw", string.Join(',', row.GetProperty("actions").EnumerateArray().Select(x => x.GetString())));
+
+        // A leave that is not one's own to change does not exist for the preview.
+        var other = await StaffAsync(o);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(other.User, $"{Requests}/preview", new { leaveTypeId = type, startDate = Iso(monday), modifiesRequestId = a }, Ct)).Status);
+        Assert.Contains("errors.hrm.leave.request.not_approved", (await _h.PostAsync(s.User, $"{Requests}/preview", new { leaveTypeId = type, startDate = Iso(monday), modifiesRequestId = b }, Ct)).Body, StringComparison.Ordinal);
+    }
+
+    /// <summary>D7 (R-3236): leave counted in hours is named in hours, in the title of its approval and in the report of waiting requests; leave in days as before.</summary>
+    [Fact]
+    public async Task FR_HRM_LVE_04_CR_230_leave_in_hours_is_named_in_hours_in_the_approval_and_the_report()
+    {
+        var o = await OrgAsync();
+        var s = await StaffAsync(o);
+        var shortLeave = await TypeAsync(o, "SHORT", new { counting = "hours", unit = "hour" });
+        var annual = await TypeAsync(o, "ANNUAL");
+        await PolicyAsync(o, Rule("SHORT"), Rule("ANNUAL"));
+        await GrantAsync(o, s.Employment, shortLeave, 16m);
+        await GrantAsync(o, s.Employment, annual, 5m);
+        var tenant = await _h.UserAsync(Ct, null, "tenant_admin");
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(tenant, "/api/cfg/settings/hrm.leave.hours_per_day", new { layer = "company", scopeId = o.Company, value = 8, reason = "test" }, Ct)).Status);
+        var hours = await _h.PostAsync(s.User, Requests, Ask(shortLeave, Base, hours: 2m), Ct);
+        Assert.True(hours.Status == HttpStatusCode.Accepted, hours.Body);
+        var days = await _h.PostAsync(s.User, Requests, Ask(annual, Base.AddDays(1), startPart: "first_half"), Ct);
+        Assert.True(days.Status == HttpStatusCode.Accepted, days.Body);
+
+        var titles = (await _h.GetAsync(s.User, "/api/wf/my-requests", Ct)).Json.EnumerateArray().ToDictionary(x => x.GetProperty("documentId").GetGuid(), x => x.GetProperty("title"));
+        var inHours = titles[hours.Json.GetProperty("id").GetGuid()];
+        Assert.EndsWith($": {Iso(Base)}, 2 hours", inHours.GetProperty("en").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("2 گھنٹے", inHours.GetProperty("ur").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("0.5 days", titles[days.Json.GetProperty("id").GetGuid()].GetProperty("en").GetString(), StringComparison.Ordinal);
+
+        var report = await _h.GetAsync(o.Admin, $"/api/hrm/leave/reports/pending_requests?companyId={o.Company}", Ct);
+        Assert.Equal("ANNUAL:0.5,SHORT:2", string.Join(',', report.Json.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("leaveTypeCode").GetString() + ":" + (x.GetProperty("days").GetDecimal() / 1.0000m).ToString("0.##", CultureInfo.InvariantCulture)).Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>D5 and D19 (R-3235): the balance of today names the approved leave still to come; a person is not shown a type that is not for them, HR sees them all.</summary>
+    [Fact]
+    public async Task FR_HRM_LVE_10_FR_HRM_LVE_03_CR_230_a_balance_names_leave_to_come_and_a_person_sees_only_their_own_types()
+    {
+        var o = await OrgAsync();
+        var s = await StaffAsync(o, gender: "male");
+        var annual = await TypeAsync(o, "ANNUAL");
+        await TypeAsync(o, "MATERN");
+        await TypeAsync(o, "UNLISTED");
+        var had = await TypeAsync(o, "HAD");
+        await PolicyAsync(o, Rule("ANNUAL"), Rule("MATERN", new { eligibility = new { genders = new[] { "female" } } }));
+        await GrantAsync(o, s.Employment, annual, 10m, new DateOnly(Today.Year, 1, 1));
+        await _h.PostAsync(o.Admin, $"{Employments}/{s.Employment}/leave-ledger", new { leaveTypeId = had, kind = "opening", quantity = 1, entryDate = Iso(new DateOnly(Today.Year, 1, 1)), reason = "Before the policy" }, Ct);
+        if (Base.Year != Today.Year)
+        {
+            await GrantAsync(o, s.Employment, annual, 10m); // the planned week lies in the next leave year
+        }
+
+        var a = (await _h.PostAsync(s.User, Requests, Ask(annual, Base, Base.AddDays(1)), Ct)).Json.GetProperty("id").GetGuid();
+        await ApproveAsync(s.ManagerUser, a);
+
+        static string Codes(JsonElement of) => string.Join(',', of.GetProperty("balances").EnumerateArray().Select(b => b.GetProperty("code").GetString()));
+        var asOf = Base.Year == Today.Year ? Today : new DateOnly(Base.Year, 1, 1);
+        var own = (await _h.GetAsync(s.User, $"/api/hrm/my/leave-balances?asOf={Iso(asOf)}", Ct)).Json;
+        Assert.Equal("ANNUAL,HAD", Codes(own)); // HAD is in no policy, but the person has an entry of it
+        var line = own.GetProperty("balances")[0];
+        Assert.Equal((10m, 2m, 8m), (line.GetProperty("balance").GetDecimal(), line.GetProperty("approvedAhead").GetDecimal(), line.GetProperty("afterApproved").GetDecimal()));
+        var onTheDay = (await _h.GetAsync(s.User, $"/api/hrm/my/leave-balances?asOf={Iso(Base)}", Ct)).Json.GetProperty("balances")[0];
+        Assert.Equal((8m, 0m, 8m), (onTheDay.GetProperty("balance").GetDecimal(), onTheDay.GetProperty("approvedAhead").GetDecimal(), onTheDay.GetProperty("afterApproved").GetDecimal()));
+        Assert.Equal("ANNUAL,HAD", Codes((await _h.GetAsync(s.User, "/api/hrm/me/leave/summary", Ct)).Json));
+        Assert.Equal("ANNUAL,HAD,MATERN,UNLISTED", Codes((await _h.GetAsync(o.Admin, $"{Employments}/{s.Employment}/leave-balances", Ct)).Json));
+
+        // Without any policy nothing is hidden: the person sees that nothing is set up yet.
+        var bare = await OrgAsync();
+        var user = await _h.UserAsync(Ct, null, "employee");
+        await HireAsync(bare, Base.AddYears(-1), user);
+        await TypeAsync(bare, "ANNUAL");
+        Assert.Equal("ANNUAL", Codes((await _h.GetAsync(user, "/api/hrm/my/leave-balances", Ct)).Json));
+    }
+
+    /// <summary>
+    /// D10 (R-3233, R-3234): TEST ONLY 5 days that expire and a yearly grant of 12. A leaver's correction takes back of the grant, so the days that expire go along with their last day; and when the move is
+    /// recorded after they have lapsed, the lapse is taken back, so the old company ends at zero and not below.
+    /// </summary>
+    [Theory]
+    [InlineData("carry")]
+    [InlineData("encash")]
+    public async Task FR_XM_30_FR_HRM_LVE_02_CR_230_days_that_expire_keep_their_last_day_on_a_move_and_a_late_move_leaves_nothing_below_zero(string choice)
+    {
+        var first = await OrgAsync();
+        var second = first with { Company = await _h.CompanyAsync(Ct) };
+        second = second with { Place = await _h.PlaceAsync(second.Company, Ct) };
+        await NoTransferApprovalAsync(first.Company);
+        await NoTransferApprovalAsync(second.Company);
+        var year = Prev; // a whole year behind us: the lapse has been posted long before the move is recorded
+        var march = new DateOnly(year, 3, 1);
+        var annual = await TypeAsync(first, "ANNUAL");
+        var there = await TypeAsync(second, "ANNUAL");
+        await PolicyAsync(first, new { leaveType = "ANNUAL", entitlement = new { model = "fixed_yearly", quantity = 12, proRata = "months_started" } });
+        var e = await HireAsync(first, new DateOnly(year, 1, 1));
+        var lot = await _h.PostAsync(first.Admin, $"{Employments}/{e}/leave-ledger", new { leaveTypeId = annual, kind = "grant", quantity = 5, entryDate = Iso(new DateOnly(year, 1, 2)), expiresOn = Iso(new DateOnly(year, 3, 31)), reason = "TEST ONLY" }, Ct);
+        Assert.True(lot.Status == HttpStatusCode.Created, lot.Body);
+        await using var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
+        await RunJobAsync(rig, "hrm.leave_accrual", new { employment_id = e }, first.Company);
+        await RunJobAsync(rig, "hrm.leave_expiry", new { }, first.Company);
+        Assert.Equal(-5m, await _h.ScalarAsync<decimal>("select quantity from hrm.leave_ledger where employment_id = $1 and kind = 'lapse'", Ct, e));
+
+        var next = await TransferAsync(first, second, e, march, choice);
+        await DispatchAsync(rig);
+
+        // Two months of twelve are due (2 days), and the 5 that expire on 31 March were still there on 28 February.
+        Assert.Equal(0m, await SumAsync(e, annual, year));
+        Assert.Equal("-5,5", await _h.ScalarAsync<string>("select string_agg(trim_scale(quantity)::text, ',' order by quantity) from hrm.leave_ledger where employment_id = $1 and kind = 'lapse'", Ct, e));
+        if (choice == "carry")
+        {
+            Assert.Equal($"2:none,5:{year}-03-31", await _h.ScalarAsync<string>("select string_agg(trim_scale(quantity)::text || ':' || coalesce(expires_on::text, 'none'), ',' order by quantity) from hrm.leave_ledger where employment_id = $1 and kind = 'transfer_in'", Ct, next));
+        }
+        else
+        {
+            Assert.Equal(-7m, await _h.ScalarAsync<decimal>("select quantity from hrm.leave_ledger where employment_id = $1 and kind = 'encashment'", Ct, e));
+            Assert.Equal(string.Empty, await KindsAsync(next, there));
+        }
+
+        // The nightly job finds nothing left to lapse in the old company.
+        await RunJobAsync(rig, "hrm.leave_expiry", new { }, first.Company);
+        Assert.Equal(0m, await SumAsync(e, annual, year));
+    }
+}
