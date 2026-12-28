@@ -377,6 +377,29 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain("MARK-SALARY-LETTER", all, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("hrm.compensation_assignments", false)]
+    [InlineData("hrm.compensation_lines", false)]
+    public async Task G9_FR_ADM_DAT_09_FR_HRM_DOC_08_R3302_a_letter_that_states_a_salary_is_in_the_copy_only_where_the_field_rules_show_salaries(string? masked, bool there)
+    {
+        await GiveAsync("payroll_manager");
+        if (masked is not null)
+        {
+            await _rig.ExecAsync("delete from iam.field_policies where resource_type = $1 and role_id = (select id from iam.roles where code = 'payroll_manager')", Ct, masked);
+            await _rig.ExecAsync("insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) select gen_random_uuid(), id, $1, 'class:salary', 'masked', now(), $2, now(), $2 from iam.roles where code = 'payroll_manager'", Ct, masked, BaselineSeed.SystemUserId);
+        }
+
+        foreach (var (salary, marker) in new[] { (true, "MARK-SALARY-LETTER"), (false, "MARK-PLAIN-LETTER") })
+        {
+            await SeedAsync($$"""insert into hrm.employee_letters (id, company_id, created_at, created_by, updated_at, updated_by, status, letter_no, employment_id, template_id, letter_type, data, contains_salary) values (gen_random_uuid(), $1, now(), $2, now(), $2, 'draft', '{{marker}}', gen_random_uuid(), gen_random_uuid(), 'experience', '{"v":"{{marker}}"}', {{(salary ? "true" : "false")}})""", _rig.Docs.Company, BaselineSeed.SystemUserId);
+        }
+
+        var (_, _, all) = await ExportAsync();
+        Assert.Contains("MARK-PLAIN-LETTER", all, StringComparison.Ordinal);
+        Assert.Equal(there, all.Contains("MARK-SALARY-LETTER", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task S1100_R_3161_FR_ADM_DAT_09_what_was_done_to_the_requesters_own_loan_is_not_in_their_copy()
     {
