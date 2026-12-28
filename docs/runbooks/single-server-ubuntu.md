@@ -134,8 +134,8 @@ sudo deploy/smoke.sh --url http://127.0.0.1:5080 --console console.example.com
 sudo deploy/smoke.sh --url http://127.0.0.1:5180 --console test-console.example.com
 ```
 Each must end with `API healthy` and `0 check(s) failed`. **The installer stops, before it changes anything, when the two would share something:** a folder, a key, a password, a database server, a port, the console address, the
-issuer or the licence key. It also shuts them off from each other: no system user of one can open the database or the API port of the other, or take its place while it restarts (`/etc/erp/instances.nft` and the limits in
-`erp_<name>.slice`).
+issuer or the licence key. It also shuts them off from each other: no system user of one can open the database or the API port of the other, or take its place while it restarts (`/etc/erp/instances.nft`, and `only-ports` in front of
+every program in its unit).
 
 ## 7. The addresses
 nginx stands in front. **Why nginx and not Caddy** (both have a free, permissive licence): nginx is in Ubuntu's main part with free security updates until 2029, while Ubuntu's Caddy is an old one in the community part, and a current

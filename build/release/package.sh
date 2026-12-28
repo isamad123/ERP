@@ -87,7 +87,7 @@ cp docs/runbooks/*.md "$STAGE/docs/runbooks/"
 cp docs/release/release-notes-1.md docs/release/go-live-checklist-1.md docs/release/go-live-checklist-1.0.md docs/release/acceptance-script-1.0.md "$STAGE/docs/release/"
 cp docs/security/release-1.0-review.md docs/security/release-1.0-restore-drill.md docs/security/data-classification.md "$STAGE/docs/security/"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
-chmod 0755 "$STAGE"/deploy/*.sh "$STAGE"/deploy/server/*.sh
+chmod 0755 "$STAGE"/deploy/*.sh "$STAGE"/deploy/server/*
 
 # 5. The manifest of every file (the per-file check after unpacking); it is covered by the signed SHA256SUMS through the archive.
 "$(command -v dotnet)" "$STAGE/migrator/Erp.Host.Migrator.dll" release manifest --folder "$STAGE" --version "$VERSION" --commit "$COMMIT" --built-at "$BUILT_AT"

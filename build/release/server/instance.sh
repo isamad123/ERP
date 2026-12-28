@@ -28,6 +28,7 @@ case "$PROFILE" in onprem|saas) ;; *) fail "--profile is onprem or saas" ;; esac
 [[ "$PGP" =~ ^[0-9]{4,5}$ && "$API" =~ ^[0-9]{4,5}$ && "$VOLUME" =~ ^[0-9]+$ ]] || fail "--pg-port, --api-port and --volume-gb are numbers"
 [ "$PGP" -ge 1024 ] && [ "$PGP" -lt 32768 ] && [ "$API" -ge 1024 ] && [ "$API" -lt 32768 ] && [ "$PGP" != "$API" ] || fail "the two ports are different ones between 1024 and 32767"
 command -v pg_createcluster > /dev/null || fail "PostgreSQL 16 is not installed: run machine.sh first"
+instance_only_ports "$HERE" || fail "without that, one installation could take the place of another one's server (R-3321)"
 HOME_DIR="/srv/erp-$I" DBUSER="erp-$I-db" HOSTS="erp-$I" CONF="/etc/erp/$I" UNIT="postgresql@16-$I.service" SOCKET="/run/erp-$I-db"
 
 # The ports of the other installations: said here, not after the database server was made.
@@ -69,8 +70,6 @@ if [ ! -e "$slice" ]; then
   { echo "# Everything of the installation $I runs in here: its database server, API and worker (CR-229, R-3211). Made by instance.sh, never overwritten."
     echo "[Unit]"; echo "Description=ERP installation $I"
     echo "[Slice]"
-    # Nothing in here can take a port of another installation, or of anything else on this machine, while its owner restarts (R-3321).
-    echo "SocketBindDeny=1-32767"; echo "SocketBindAllow=ipv4:tcp:$API"; echo "SocketBindAllow=ipv4:tcp:$PGP"
     if [ "$SIZE" = production ]; then
       printf 'MemoryLow=5G\nMemoryMax=8G\nCPUWeight=500\nIOWeight=500\nTasksMax=2000\n'
     else
@@ -83,7 +82,8 @@ fi
 step "PostgreSQL server 16/$I on 127.0.0.1:$PGP as $DBUSER"
 mkdir -p "/etc/systemd/system/$UNIT.d"
 { echo "[Unit]"; echo "RequiresMountsFor=$HOME_DIR"; echo "After=erp-instances-firewall.service"; echo "[Service]"; echo "Slice=erp_$I.slice"; echo "PIDFile=$SOCKET/server.pid"
-  # The database server's administrator can start programs: they stay inside, too.
+  # The database server's administrator can start programs: they stay inside, too, and listen nowhere but on this server's own port.
+  echo "ExecStart="; echo "ExecStart=-$INSTANCE_ONLY_PORTS $PGP -- /usr/bin/pg_ctlcluster --skip-systemctl-redirect %i start"
   printf '%s\n' "NoNewPrivileges=true" "ProtectSystem=strict" "ReadWritePaths=$HOME_DIR/db $HOME_DIR/log $HOME_DIR/tmp/db $SOCKET" "BindPaths=$HOME_DIR/tmp/db:/tmp $HOME_DIR/tmp/db:/var/tmp" \
     "ProtectHome=true" "PrivateDevices=true" "ProtectControlGroups=true" "ProtectKernelModules=true" "ProtectKernelTunables=true" "RestrictSUIDSGID=true" "LimitCORE=0"; } > "/etc/systemd/system/$UNIT.d/erp.conf"
 systemctl daemon-reload

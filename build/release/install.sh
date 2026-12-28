@@ -326,8 +326,10 @@ echo "   written: $SETTINGS/api.env, worker.env, migrator.env (mode 600, owner $
 if [ -n "$INSTANCE" ]; then
   # The units are also how the other installations know this one (instances.sh), so they are always put in place, except while customers wait for a fleet run.
   UNITS="$INSTANCE_UNITS"; [ "$CONTROL_PLANE_ONLY" = no ] || UNITS="$SETTINGS"
+  instance_only_ports "$HERE/deploy" || fail "the hosts were not started"
   for unit in erp-api erp-worker; do
-    sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" -e "s|^\(Description=.*\)|\1 ($INSTANCE)\nX-State=$ERP_STATE\nX-EntitlementKey=$(instance_key_print)|" \
+    ports=""; [ $unit = erp-worker ] || ports="$(instance_ports "$API_URLS" | tr '\n' ' ')"
+    sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" -e "s|^ExecStart=|&$INSTANCE_ONLY_PORTS $ports-- |" -e "s|^\(Description=.*\)|\1 ($INSTANCE)\nX-State=$ERP_STATE\nX-EntitlementKey=$(instance_key_print)|" \
       "$HERE/deploy/systemd/$unit.service" > "$UNITS/$unit-$INSTANCE.service"
     mkdir -p "$UNITS/$unit-$INSTANCE.service.d"
     sed -e "s|@INSTANCE@|$INSTANCE|g" -e "s|@EXTRA@|$OWN/hosts-extra.env|g" -e "s|@WRITES@|$ERP_STATE $(dirname "$ERP_SECRETS_FILE") $FILES_ROOT|g" -e "s|@TMP@|/srv/erp-$INSTANCE/tmp/${unit#erp-}|g" \

@@ -145,16 +145,20 @@ try: c = s.accept()[0]; c.sendall(b"false answer"); c.close()
 except OSError: pass'
 heard() { timeout 4 python3 -c 'import socket, sys
 s = socket.create_connection(("127.0.0.1", int(sys.argv[1])), 3); s.settimeout(3); print(s.recv(40).decode())' "$1" 2>/dev/null || true; }
-sat() { # port, owner's service: "nobody" when a program of test cannot sit there
-  local said; said="$(systemd-run -q --wait --pipe --collect --slice=erp_test.slice -p User="$2" python3 -c "$sit" "$1" 1 2>&1 | head -1 || true)"; echo "$said"
-}
-if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
-  systemctl stop erp-api-prod
-  for user in erp-test erp-test-db; do is "$user cannot sit down on the free API port of prod" "not allowed" "$(sat 5080 $user)"; done
-  systemctl start erp-api-prod
-  is "a program of test may use its own port" sits "$(systemctl stop erp-api-test; sat 5180 erp-test)"; systemctl start erp-api-test
-  for _ in $(seq 1 60); do healthy && curl -fs -m 5 -o /dev/null http://127.0.0.1:5180/health && break; sleep 1; done
-else echo "  note  this machine has the old control groups: who may listen is not limited here, only whose answers are heard"; fi
+prefix() { systemctl cat "$1" | sed -n 's/^ExecStart=-\?\(.*only-ports .*\)-- .*/\1/p' | tail -1; } # how systemd starts this unit: "only-ports <ports>"
+sat() { $(prefix "$1") -- runuser -u "$2" -- python3 -c "$sit" "$3" 1 2>&1 | head -1 || true; } # what a program inside this unit can do
+systemctl stop erp-api-prod
+for unit in erp-api-test:erp-test erp-worker-test:erp-test postgresql@16-test:erp-test-db; do is "nothing inside ${unit%:*} can sit down on the free API port of prod" "not allowed" "$(sat "${unit%:*}" "${unit#*:}" 5080)"; done
+# The same as it really happens: the administrator of the database server of test starts a program.
+psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtX > "$WORK/program" <<Q
+create temp table seen (line text);
+copy seen from program 'python3 -c "import socket; socket.socket().bind((str(), 5080))" 2>&1 | tail -1';
+select line from seen;
+Q
+is "a program started by the database administrator of test cannot either" "PermissionError: [Errno 13] Permission denied" "$(cat "$WORK/program")"
+systemctl start erp-api-prod
+systemctl stop erp-api-test; is "a program in the API's unit of test may use its own port" sits "$(sat erp-api-test erp-test 5180)"; systemctl start erp-api-test
+for _ in $(seq 1 60); do healthy && curl -fs -m 5 -o /dev/null http://127.0.0.1:5180/health && break; sleep 1; done
 systemctl stop erp-api-prod # started by hand, outside every share, as if the limits did not exist
 for user in erp-test nobody root; do
   runuser -u $user -- python3 -c "$sit" 5080 6 > "$WORK/sits" & sleep 1

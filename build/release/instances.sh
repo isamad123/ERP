@@ -79,6 +79,13 @@ INSTANCE_VAULT_FILES="erp.env backup.env ent-public.pem hosts-extra.env proxy.en
 # instance_vault_print <name>: a fingerprint of these files; kept when the vault's copy was proved, compared by the daily check. (The files hold long random keys: the fingerprint gives nothing away.)
 instance_vault_print() { local f; for f in $INSTANCE_VAULT_FILES; do [ ! -e "/etc/erp/$1/$f" ] || sha256sum < "/etc/erp/$1/$f"; done | sha256sum | cut -d' ' -f1; }
 
+# The program that limits where a unit may listen stands outside the releases: these come and go, a database server's unit stays.
+INSTANCE_ONLY_PORTS=/usr/local/lib/erp/only-ports
+instance_only_ports() { # folder of deploy: puts it in place, and asks the kernel whether it can do it
+  install -d -m 755 -o root -g root "$(dirname "$INSTANCE_ONLY_PORTS")"; install -m 755 -o root -g root "$1/server/only-ports" "$INSTANCE_ONLY_PORTS.new"; mv -f "$INSTANCE_ONLY_PORTS.new" "$INSTANCE_ONLY_PORTS"
+  "$INSTANCE_ONLY_PORTS" --check
+}
+
 # instance_room <folder> <bytes> <what for>: refuses work that would leave less than a tenth of the folder's disk free.
 instance_room() {
   local size free; read -r size free < <(df -B1 --output=size,avail "$1" | tail -1)
@@ -90,7 +97,7 @@ instance_room() {
 #  1. No system user of one installation opens the database or the API port of another one. (At the database the passwords stop it already; the API believes callers from this machine about the
 #     address of the caller, which only the proxy may tell it.)
 #  2. An answer from one of these ports, or from the virus scanner's, leaves only when it comes from the program that belongs there: nobody can take a port's place while its owner restarts.
-#     (The other half, that nobody can occupy the port, is in the shares of the machine: SocketBindDeny in erp_<name>.slice.)
+#     (The other half, that nobody can occupy the port, is in the units: deploy/server/only-ports.)
 #  3. No system service opens the pages of the proxy from this machine itself: the console lets this machine in, for the tunnel of a person.
 instances_firewall() {
   local a b users db api file=/etc/erp/instances.nft unit="$INSTANCE_UNITS/erp-instances-firewall.service"
