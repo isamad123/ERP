@@ -170,6 +170,8 @@ internal static partial class RightsOfHolders
         ["GET /api/org/hierarchies/{id:guid}/tree"] = "the hierarchy belongs to the whole customer; its units are shown by the right for their company (OrgUnitService.LoadAsync)",
         ["GET /api/aud/history/{entityType}/{id:guid}"] = AllCompanies,
         ["GET /api/doc/attachments/retention-review"] = "the suite has no file due; the right is asked for the company of each file (KernelRightsElsewhereTests)",
+        ["GET /api/doc/attachments/holdable"] = "the right is asked for the company of each file and the record of the file for its reader (AttachmentTests, KernelRightsElsewhereTests)",
+        ["GET /api/doc/attachments/legal-holds"] = "the suite holds no file by hand when this is asked; the right is asked for the company of each file (KernelRightsElsewhereTests)",
     };
 
     private const string NoCompany = "read only: belongs to the whole customer and to no company, so the permission decides (S1.06, ruling A); a change of it needs the right for all companies (S1.94, R-2860)";

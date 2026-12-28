@@ -131,6 +131,7 @@ const PayCalendarScreen = lazy(() => import('./payroll/calendar'));
 const PayCompaniesScreen = lazy(() => import('./payroll/pay-companies')); // S1.75b: every company's payroll on one screen
 // S1.86: pay components, salary structures and one-time pay inputs, loaded with their routes.
 const SalaryComponentsScreen = lazy(() => import('./payroll/salary-components'));
+const SalaryBandsScreen = lazy(() => import('./payroll/salary-bands')); // S1.97 (FR-HRM-CMP-01)
 const SalaryStructuresScreen = lazy(() => import('./payroll/salary-structures'));
 const PayInputsScreen = lazy(() => import('./payroll/salary-inputs'));
 // S1.38c: the payroll runs list and the run page (stages, flags, variance, review, lock, reopen, close), loaded with their routes.
@@ -350,6 +351,7 @@ export const hrmComponents: ScreenComponents = {
   'pay-calendar': PayCalendarScreen,
   'pay-components': SalaryComponentsScreen, // S1.86
   'salary-structures': SalaryStructuresScreen,
+  'salary-bands': SalaryBandsScreen,
   'pay-inputs': PayInputsScreen,
   'pay-companies': PayCompaniesScreen, // S1.75b
   // S1.42 (FR-HRM-EXP-01 to -03, -05): claims, payments and the master data behind them; the more specific routes win over the placeholder below.

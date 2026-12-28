@@ -17,5 +17,7 @@ export const leaveRestrictionsApi = {
   list: async (companyId: string, signal?: AbortSignal): Promise<RestrictionRow[]> =>
     (await requestJson<{ items: RestrictionRow[] }>('GET', `/api/hrm/leave-restrictions?companyId=${enc(companyId)}&limit=200&sort=code`, { signal })).items,
   create: (body: RestrictionBody) => requestJson<RestrictionRow>('POST', '/api/hrm/leave-restrictions', { body }),
+  /** Takes the restriction off the list; the row and its history stay in the database. */
+  remove: (id: string, rowVersion: number) => requestJson<unknown>('DELETE', `/api/hrm/leave-restrictions/${enc(id)}?rowVersion=${rowVersion}`),
   update: (id: string, body: RestrictionBody) => requestJson<RestrictionRow>('PUT', `/api/hrm/leave-restrictions/${enc(id)}`, { body }),
 };

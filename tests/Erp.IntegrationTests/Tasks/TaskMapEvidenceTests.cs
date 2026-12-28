@@ -200,6 +200,22 @@ public sealed class TaskMapEvidenceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.task_activity where task_id = $1 and kind = 'evidence'", Ct, plain)); // once
     }
 
+    [Trait("Requirement", "FR-HRM-TFA-44")]
+    [Fact]
+    public async Task R3094_FR_HRM_TFA_44_a_file_a_person_held_before_it_was_submitted_is_protected_by_the_submission_too()
+    {
+        var r = await TaskRig.CreateAsync(_h);
+        var task = await r.AssignedAsync(await r.TypeAsync(), r.Employee);
+        await r.StartedAsync(r.EmployeeUser, task);
+        var file = (await r.UploadAsync(r.EmployeeUser, task, TaskRig.Photo(), "meter.jpg", "image/jpeg", "task_photo")).Id!.Value;
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(admin, $"/api/doc/attachments/{file}/legal-hold", new { hold = true, reason = "Dispute" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await r.ActAsync(r.EmployeeUser, task, "submit", new { summary = "Done", fileIds = new[] { file } })).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await _h.PutAsync(admin, $"/api/doc/attachments/{file}/legal-hold", new { hold = false }, Ct)).Status);
+        Assert.StartsWith($"hrm.tasks/{task}/", await _h.ScalarAsync<string>("select legal_hold_reason from doc.files where id = $1 and legal_hold", Ct, file), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(admin, $"/api/doc/attachments/{file}/legal-hold", new { hold = false }, Ct)).Status);
+    }
+
     [Trait("Requirement", "FR-HRM-TFA-62")]
     [Fact]
     public async Task FR_HRM_TFA_62_the_portable_copy_of_a_person_holds_their_tasks_and_what_they_wrote_and_nothing_a_reviewer_noted()

@@ -151,6 +151,17 @@ public sealed class BandTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(bands.Status == HttpStatusCode.OK, bands.Body);
         Assert.Contains(bands.Json.GetProperty("gradesWithoutBand").EnumerateArray(), g => g.GetProperty("id").GetGuid() == unbanded);
         Assert.DoesNotContain(bands.Json.GetProperty("gradesWithoutBand").EnumerateArray(), g => g.GetProperty("id").GetGuid() == graded);
+
+        // S1.97 (R-2941): the shipped payroll manager keeps the ranges and holds no right to the list of grades, so the answer names them.
+        var manager = await _h.UserAsync(Ct, null, "payroll_manager");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(manager, $"/api/hrm/grades?companyId={rig.Company}", Ct)).Status);
+        var named = await _h.GetAsync(manager, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct);
+        Assert.Equal("Grade", named.Json.GetProperty("bands").EnumerateArray().Single(b => b.GetProperty("gradeId").GetGuid() == graded).GetProperty("gradeName").GetProperty("en").GetString());
+        Assert.Equal("Grade", named.Json.GetProperty("gradesWithoutBand").EnumerateArray().Single(g => g.GetProperty("id").GetGuid() == unbanded).GetProperty("name").GetProperty("en").GetString());
+        var later = await _h.PostAsync(manager, "/api/hrm/comp/bands", new { companyId = rig.Company, gradeId = unbanded, currencyCode = "PKR", minimum = 1.5m, midpoint = 2.25m, maximum = 3.1234m, validFrom = Iso(Today.AddDays(30)) }, Ct);
+        Assert.True(later.Status == HttpStatusCode.Created, later.Body); // a range that starts later
+        var coming = await _h.GetAsync(manager, $"/api/hrm/salary-bands?companyId={rig.Company}", Ct);
+        Assert.Contains(coming.Json.GetProperty("items").EnumerateArray(), b => b.GetProperty("gradeId").GetGuid() == unbanded && b.GetProperty("maximum").GetDecimal() == 3.1234m);
     }
 
     private static readonly string[] Range = ["minimum", "midpoint", "maximum"];
@@ -170,6 +181,23 @@ public sealed class BandTests(TenancyFixture fx) : IAsyncLifetime
         var bands = await _h.GetAsync(onlyMasked, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct);
         Assert.True(bands.Status == HttpStatusCode.OK, bands.Body);
         Assert.DoesNotContain("midpoint", bands.Body, StringComparison.OrdinalIgnoreCase);
+
+        // R-3093: the report shows a range by the same rules; one hidden amount takes the whole range and both ratios with it.
+        var person = await HireAsync(rig, grade, 180m);
+        foreach (var (field, level) in new[] { ("minimum", "masked"), ("midpoint", "hidden"), ("maximum", "hidden") })
+        {
+            var without = await _h.UserAsync(Ct);
+            await _h.AssignAsync(without, await _h.RoleAsync(Ct, Permissions, [("*", "all")], [("*", "class:salary", "read_only"), ("hrm.salary_bands", field, level)]), null, Today.AddDays(-1), null, Ct);
+            var row = Row(await _h.GetAsync(without, $"/api/hrm/comp/band-report?companyId={rig.Company}&basisComponentId={rig.Basic}", Ct), person);
+            Assert.Equal(180m, row.GetProperty("salary").GetDecimal());
+            foreach (var name in new[] { "minimum", "midpoint", "maximum", "compaRatio", "rangePenetration" })
+            {
+                Assert.False(row.TryGetProperty(name, out _), $"{field} {level}: {name}");
+            }
+        }
+
+        var whole = Row(await _h.GetAsync(rig.Officer, $"/api/hrm/comp/band-report?companyId={rig.Company}&basisComponentId={rig.Basic}", Ct), person);
+        Assert.Equal((100m, 1.2m), (whole.GetProperty("minimum").GetDecimal(), whole.GetProperty("compaRatio").GetDecimal()));
         var nobody = await _h.UserAsync(Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, $"/api/hrm/comp/bands?companyId={rig.Company}", Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(nobody, "/api/hrm/comp/bands", new { companyId = rig.Company, gradeId = grade, minimum = 1m, midpoint = 2m, maximum = 3m, validFrom = Iso(Today) }, Ct)).Status);

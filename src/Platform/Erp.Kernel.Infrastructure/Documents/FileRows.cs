@@ -35,7 +35,7 @@ public sealed record FileRow(
     int? ExpiryRemindedDays = null)
 {
     public AttachmentInfo ToInfo() => new(Id, OwnerType, OwnerId, FileName, ContentType, SizeBytes, Checksum, VersionNo, PreviousFileId, Status, DocumentType, ExpiresOn, IsSensitive,
-        LegalHold, LegalHoldReason, ScannedAt is not null, CreatedAt, CreatedBy);
+        LegalHold, HoldReasons.Shown(LegalHoldReason), ScannedAt is not null, CreatedAt, CreatedBy);
 }
 
 /// <summary>The SQL of the file mechanism: every value is a parameter (spec 03, parameterized SQL only).</summary>
@@ -73,14 +73,15 @@ public static class FileRows
 
     /// <summary>
     /// The legal hold of the attachment <paramref name="id"/> belongs to: held when any of its versions is held, with that
-    /// version's reason. A new version takes it over, so a hold covers the whole attachment (S1.11c1 review finding 2, CR-051).
+    /// version's reason. A new version takes it over, so a hold covers the whole attachment (S1.11c1 review finding 2, CR-051): a person's and the product's both, also when they stand on different versions (R-3094).
     /// </summary>
     public static async Task<(bool Held, string? Reason)> ChainHoldAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid id, CancellationToken ct)
     {
         var chain = (await ChainAsync(c, tx, id, ct).ConfigureAwait(false)).ToArray();
-        var held = await Notifications.NotificationConsumer.ReadAsync(c, tx, "select legal_hold_reason from doc.files where id = any($1) and legal_hold order by updated_at desc, id limit 1",
+        var held = await Notifications.NotificationConsumer.ReadAsync(c, tx, "select legal_hold_reason from doc.files where id = any($1) and legal_hold order by updated_at desc, id",
             r => r.IsDBNull(0) ? null : r.GetString(0), ct, chain).ConfigureAwait(false);
-        return held.Count == 0 ? (false, null) : (true, held[0]);
+        var parts = held.Select(HoldReasons.Parts).ToList();
+        return (held.Count > 0, HoldReasons.Join(parts.Select(p => p.Person).FirstOrDefault(p => p is not null), parts.Select(p => p.Product).FirstOrDefault(p => p is not null)));
     }
 
     /// <summary>

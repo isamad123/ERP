@@ -34,9 +34,17 @@ public sealed class AttachmentService(
     FileScanning scanning,
     ICurrentLicence licence,
     ICallerAccess caller,
+    IEnumerable<IRestrictedAuditEntities> restricted,
     Erp.Kernel.Contracts.Identity.IDeviceSessionGate? deviceGate = null) : IAttachmentService
 {
     private const long BytesPerGb = 1024L * 1024 * 1024;
+
+    /// <summary>How many files the search for a file to hold shows, and how many it looks at.</summary>
+    private const int HoldableShown = 50;
+    private const int HoldableLookedAt = 300;
+
+    /// <summary>Kinds of records a module keeps from everybody but its designated readers: their files are named and held only by that module (S1.97, R-3094).</summary>
+    private readonly HashSet<string> _confidential = restricted.SelectMany(r => r.EntityTypes).ToHashSet(StringComparer.Ordinal);
 
     public async Task<AttachmentInfo> UploadAsync(AttachmentUpload upload, CancellationToken cancellationToken)
     {
@@ -320,30 +328,47 @@ public sealed class AttachmentService(
 
         // The right to hold is its own sensitive permission (legal and compliance staff need not read the record); no content is shown.
         var file = await FileRows.FindAsync(c, null, fileId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(DocumentErrors.NotFound, 404);
-        if (!await caller.CoversCompanyAsync(DocumentPermissions.LegalHold, file.CompanyId, cancellationToken).ConfigureAwait(false))
+        if (_confidential.Contains(file.OwnerType) || !await caller.CoversCompanyAsync(DocumentPermissions.LegalHold, file.CompanyId, cancellationToken).ConfigureAwait(false))
         {
             throw new DocumentException(DocumentErrors.NotFound, 404);
         }
 
         var now = clock.UtcNow;
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var newReason = hold ? reason!.Trim() : null;
+        var typed = hold ? HoldReasons.Typed(reason!) : null;
+        if (typed is { Length: 0 })
+        {
+            throw new DocumentException(DocumentErrors.Invalid);
+        }
+
+        // The person's hold and the product's stand side by side: neither replaces nor releases the other (S1.97, R-3094). Every version is locked, so none changes between this look and the change.
+        var versions = await Notifications.NotificationConsumer.ReadAsync(c, tx, "select id, legal_hold, legal_hold_reason from doc.files where id = any($1) order by id for update",
+            r => (Id: r.GetGuid(0), Held: r.GetBoolean(1), Reason: r.IsDBNull(2) ? null : r.GetString(2)), cancellationToken,
+            (await FileRows.ChainAsync(c, tx, fileId, cancellationToken).ConfigureAwait(false)).ToArray()).ConfigureAwait(false);
+        var parts = versions.Where(v => v.Held).Select(v => HoldReasons.Parts(v.Reason)).ToList();
+        if (!hold && parts.Exists(p => p.Product is not null) && parts.TrueForAll(p => p.Person is null))
+        {
+            throw new DocumentException(DocumentErrors.HeldByProduct, 409);
+        }
 
         // Each version's change-log entry carries its own earlier hold and reason, and only what changed (S1.11c1 review finding 10, CR-051).
-        var before = await Notifications.NotificationConsumer.ReadAsync(c, tx, """
-            select id, legal_hold, legal_hold_reason from doc.files where id = any($1) and (legal_hold <> $2 or legal_hold_reason is distinct from $3) order by id for update
-            """, r => (Id: r.GetGuid(0), Held: r.GetBoolean(1), Reason: r.IsDBNull(2) ? null : r.GetString(2)), cancellationToken,
-            (await FileRows.ChainAsync(c, tx, fileId, cancellationToken).ConfigureAwait(false)).ToArray(), hold, newReason).ConfigureAwait(false);
-        await IdentityDb.ExecuteAsync(c, tx, """
-            update doc.files set legal_hold = $2, legal_hold_reason = $3, updated_at = $4, updated_by = $5, row_version = row_version + 1 where id = any($1)
-            """, cancellationToken, before.Select(b => b.Id).ToArray(), hold, newReason, now, actor.UserId).ConfigureAwait(false);
-        foreach (var (id, held, oldReason) in before)
+        foreach (var (id, held, oldReason) in versions)
         {
+            var newReason = HoldReasons.Join(typed, held ? HoldReasons.Parts(oldReason).Product : null);
+            var stays = newReason is not null;
+            if (held == stays && string.Equals(oldReason, newReason, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            await IdentityDb.ExecuteAsync(c, tx, """
+                update doc.files set legal_hold = $2, legal_hold_reason = $3, updated_at = $4, updated_by = $5, row_version = row_version + 1 where id = $1
+                """, cancellationToken, id, stays, newReason, now, actor.UserId).ConfigureAwait(false);
             var row = (await FileRows.FindAsync(c, tx, id, cancellationToken).ConfigureAwait(false))!;
             var changes = new List<(string, object?, object?)>();
-            if (held != hold)
+            if (held != stays)
             {
-                changes.Add(("legal_hold", held, hold));
+                changes.Add(("legal_hold", held, stays));
             }
 
             if (!string.Equals(oldReason, newReason, StringComparison.Ordinal))
@@ -353,7 +378,7 @@ public sealed class AttachmentService(
 
             await Log(c, tx, row, "update", changes, now, cancellationToken).ConfigureAwait(false);
             await AuditDb.AppendSecurityEventAsync(c, tx, new SecurityEventRecord(now, hold ? DocumentEvents.LegalHoldSet : DocumentEvents.LegalHoldReleased, actor.UserId.ToString(), id.ToString(), Severities.Info,
-                new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = row.LegalHoldReason }, actor.UserId), cancellationToken).ConfigureAwait(false);
+                new System.Text.Json.Nodes.JsonObject { ["file_id"] = id.ToString(), ["reason"] = typed }, actor.UserId), cancellationToken).ConfigureAwait(false);
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -368,7 +393,7 @@ public sealed class AttachmentService(
 
         await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
         var items = new List<RetentionReviewItem>();
-        foreach (var files in (await Retention.DueAsync(c, "review", clock.UtcNow, cancellationToken).ConfigureAwait(false)).GroupBy(d => d.File.CompanyId))
+        foreach (var files in (await Retention.DueAsync(c, "review", clock.UtcNow, cancellationToken).ConfigureAwait(false)).Where(d => !_confidential.Contains(d.File.OwnerType)).GroupBy(d => d.File.CompanyId))
         {
             if (await caller.CoversCompanyAsync(DocumentPermissions.RetentionReview, files.Key, cancellationToken).ConfigureAwait(false))
             {
@@ -377,6 +402,94 @@ public sealed class AttachmentService(
         }
 
         return items;
+    }
+
+    public async Task<IReadOnlyList<LegalHoldItem>> LegalHoldsAsync(CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(DocumentPermissions.LegalHold, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DocumentException(DocumentErrors.Forbidden, 403);
+        }
+
+        await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        // Only holds set by hand: the product's own are released by the product, and no file of a record its reader must not know of is named (R-3094).
+        var held = await Notifications.NotificationConsumer.ReadAsync(c, null, $"""
+            select {FileRows.Columns} from doc.files f
+            where f.legal_hold and f.storage_key <> $1 and {FileRows.IsHead} and f.legal_hold_reason is not null and f.legal_hold_reason <> all($2) and f.legal_hold_reason !~ $3 and f.owner_type <> all($4)
+            order by f.updated_at desc, f.id
+            """, FileRows.Read, cancellationToken, FileStatuses.PurgedKey, HoldReasons.Fixed, HoldReasons.ModuleForm, _confidential.ToArray()).ConfigureAwait(false);
+        var items = new List<LegalHoldItem>();
+        foreach (var files in held.GroupBy(f => f.CompanyId))
+        {
+            if (await caller.CoversCompanyAsync(DocumentPermissions.LegalHold, files.Key, cancellationToken).ConfigureAwait(false))
+            {
+                items.AddRange(files.Select(f => new LegalHoldItem(f.Id, f.OwnerType, f.OwnerId, f.FileName, f.DocumentType, HoldReasons.Shown(f.LegalHoldReason)!)));
+            }
+        }
+
+        return items;
+    }
+
+    public async Task<HoldableFiles> HoldableAsync(string name, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(DocumentPermissions.LegalHold, cancellationToken).ConfigureAwait(false))
+        {
+            throw new DocumentException(DocumentErrors.Forbidden, 403);
+        }
+
+        var text = (name ?? string.Empty).Trim();
+        if (text.Length is < 3 or > 100)
+        {
+            throw new DocumentException(DocumentErrors.Invalid);
+        }
+
+        await using var c = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        var companies = new List<Guid>();
+        foreach (var company in await Notifications.NotificationConsumer.ReadAsync(c, null, "select id from org.companies", r => r.GetGuid(0), cancellationToken).ConfigureAwait(false))
+        {
+            if (await caller.CoversCompanyAsync(DocumentPermissions.LegalHold, company, cancellationToken).ConfigureAwait(false))
+            {
+                companies.Add(company);
+            }
+        }
+
+        // position() instead of a pattern: what was typed is text, never a pattern.
+        var found = await Notifications.NotificationConsumer.ReadAsync(c, null, $"""
+            select {FileRows.Columns} from doc.files f
+            where f.company_id = any($1) and position(lower($2) in lower(f.file_name)) > 0 and f.status <> 'deleted' and f.storage_key <> $3 and f.owner_type <> all($4) and {FileRows.IsHead}
+              and (not f.legal_hold or f.legal_hold_reason = any($6) or f.legal_hold_reason ~ $7)
+            order by f.created_at desc, f.id limit $5
+            """, FileRows.Read, cancellationToken, companies.ToArray(), text, FileStatuses.PurgedKey, _confidential.ToArray(), HoldableLookedAt + 1, HoldReasons.Fixed, HoldReasons.ModuleForm).ConfigureAwait(false);
+        var items = new List<HoldableFile>();
+        foreach (var file in found.Take(HoldableLookedAt))
+        {
+            if (await MayReadAsync(file, cancellationToken).ConfigureAwait(false))
+            {
+                if (items.Count == HoldableShown)
+                {
+                    return new HoldableFiles(items, true);
+                }
+
+                items.Add(new HoldableFile(file.Id, file.OwnerType, file.OwnerId, file.FileName, file.DocumentType));
+            }
+        }
+
+        return new HoldableFiles(items, found.Count > HoldableLookedAt);
+    }
+
+    /// <summary>Whether the caller may read the record of the file, and the file itself when it is sensitive. A refusal is an answer here, never an error: the file is left out.</summary>
+    private async Task<bool> MayReadAsync(FileRow file, CancellationToken ct)
+    {
+        try
+        {
+            var access = await OwnerAccessAsync(file.OwnerType, file.OwnerId, ct, throwUnknown: false).ConfigureAwait(false);
+            return access.CanRead && (!Marked(file).IsSensitive || access.CanReadSensitive);
+        }
+        catch (DocumentException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The file when it exists, is not deleted and its record may be read by the caller (sensitive files need the sensitive right); otherwise null.</summary>

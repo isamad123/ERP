@@ -1,6 +1,7 @@
 // Shared parts of the benefit screens (slice S1.44a; FR-HRM-CMP-05, GHR-06): the money and date formatters, the refusal in the server's words and the status text.
-import { formatDate, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
+import { useAnswerWords } from '../../app/answer';
+import { exactMoney } from './salary-model';
 import './benefits-messages';
 
 export function useShown() {
@@ -8,20 +9,15 @@ export function useShown() {
   const lang = locale === 'ur' ? 'ur' : 'en';
   return {
     lang,
-    money: (value: number | null | undefined, currency: string | null | undefined) => (value === null || value === undefined ? '' : currency ? formatMoney(String(value), currency, lang, numbers) : String(value)),
+    money: (value: number | string | null | undefined, currency: string | null | undefined) => (value === null || value === undefined ? '' : currency ? exactMoney(String(value), currency, lang, numbers) : String(value)),
     day: (value: string | null) => (value ? formatDate(`${value.slice(0, 10)}T12:00:00Z`, lang, timeZone, numbers) : ''),
   };
 }
 
-/** A refusal in the server's words: its key when this screen has a text for it, else the plain refusal. */
+/** What a page says after a change that did not get a yes. */
 export function useRefusal() {
   const { t } = useText();
-  return (e: unknown): string => {
-    const key = e instanceof ApiProblem ? e.key : '';
-    const text = key ? `ben.err.${key}` : '';
-    const known = text ? t(text as MessageKey) : '';
-    return known && known !== text ? known : t('ben.err.other');
-  };
+  return useAnswerWords(t('ben.err.other'), 'ben');
 }
 
 /** The name of a plan in the person's language, else any language it has, else its code. */

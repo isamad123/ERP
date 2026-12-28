@@ -11,6 +11,7 @@ import { ToastProvider } from '@erp/ui';
 import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
 import type { ChartNode } from '../../api/positions';
+import { GradesScreen } from './positions';
 import PositionChartScreen from './position-chart';
 import { PositionPicker } from './position-picker';
 import PositionForm from './position-form';
@@ -330,5 +331,18 @@ describe('FR-HRM-POS-02 the position form and the picker', () => {
     await user.click(await screen.findByRole('option', { name: /Auditor/ }));
     expect(picked).toEqual(['p3']);
     expect(calls.find((c) => c.path.startsWith('/api/hrm/positions'))?.path).toContain('asOf=2026-12-01');
+  });
+});
+
+describe('R-2951 FR-HRM-POS-06 grades', () => {
+  it('makes a grade with the value the server asks for, although the form does not show it', async () => {
+    const user = userEvent.setup();
+    const calls = serve({ 'POST /api/hrm/grades': () => json({ id: 'g9', companyId: COMPANY, code: 'G9', nameI18n: { en: 'Head' }, rank: 9, defaults: {}, isActive: true, rowVersion: 1 }, 201) });
+    show('/hr/grades/*', '/hr/grades/new', <GradesScreen />, shell(['hrm.grades.read', 'hrm.grades.create', 'hrm.grades.update']));
+    await user.type(await screen.findByRole('textbox', { name: /Code/ }), 'G9');
+    await user.type(screen.getByRole('textbox', { name: /English/ }), 'Head');
+    await user.type(screen.getByRole('textbox', { name: /Rank/ }), '9');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ code: 'G9', rank: 9, defaults: {} }));
   });
 });
