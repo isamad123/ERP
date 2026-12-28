@@ -111,7 +111,7 @@ c(F, 'PAY-29, GHR-06', 'Only payroll sees the payroll reports', 'Sana, Hamza, Im
 c(F, 'PAY-29, GHR-06', 'Rows somebody may not see are counted', 'a person with a role for one unit only', B, '1. "Payroll register" of the run.', 'Only the rows of the unit. A note says how many rows are not shown. The totals are never passed off as the whole.', area='access', prio='high', auto=[PR + 'S152b_R_525_FR_HRM_PAY_29_GHR_06_every_report_pages_in_the_database_and_shows_only_the_rows_the_salary_class_opens'])
 
 F = '12 Task reports'
-c(F, 'RPT-06, TFA-55', 'Assignment and completion', SANA, B + ' Seven tasks were given out, one is completed, one was sent back, one is overdue.', '1. Tasks > Task reports. 2. Group by department, manager and type.', 'Assigned 7, completed 1, pending 6, overdue 1, returned 1 in every grouping. Every measure is explained below the table.', prio='high', auto=[TI + 'FR_HRM_TFA_55_the_reports_count_what_the_scope_holds_and_a_person_is_named_only_to_the_reporting_line'])
+c(F, 'RPT-06, TFA-55', 'Assignment and completion', SANA, B + ' Seven tasks were given out, one is completed, one was sent back, one is overdue.', '1. People > Task reports. 2. Group by department, manager and type.', 'Assigned 7, completed 1, pending 6, overdue 1, returned 1 in every grouping. Every measure is explained below the table.', prio='high', auto=[TI + 'FR_HRM_TFA_55_the_reports_count_what_the_scope_holds_and_a_person_is_named_only_to_the_reporting_line'])
 c(F, 'RPT-06, TFA-55', 'The work of one employee', HAMZA, B, '1. "Employee activity". Choose Ayesha.', 'Every step of her tasks with the time.', prio='high')
 c(F, 'RPT-06, TFA-55', 'Who takes how long to decide', SANA, B, '1. "Review turnaround".', 'One row per reviewer with the name, 2 submissions, 1 sent back.', prio='high')
 c(F, 'RPT-10, TFA-56', 'A count is not a measure of productivity', SANA, B, '1. Read the note at the top and the measures of all seven reports.', 'The note says so. No report counts events or positions per person.', auto=[WT + 'asks the server for the chosen report and explains a refusal for a report that names people'])
@@ -119,7 +119,7 @@ c(F, 'RPT-10, TFA-57', 'People are named only to those who may', 'Asma (auditor)
 c(F, 'RPT-06, TFA-58', 'Save a task report as a file', SANA, B, '1. "Overdue tasks". Follow the link "Export a report from the export centre".', 'The report can be saved as a file, with the filter shown.', prio='high')
 
 F = '13 Recruitment and other reports'
-c(F, 'REC-14', 'Save a recruitment report as a file', KIRAN, B, '1. People > Recruitment > Reports > "Time to fill". Look for "Export".', 'The report can be saved as a file.', prio='high', auto=[OT + 'FR_HRM_REC_14_a_recruitment_report_and_the_candidates_list_are_exported_as_the_person_who_asked'])
+c(F, 'REC-14', 'Save a recruitment report as a file', KIRAN, B, '1. People > Recruitment, tab "Reports", "Time to fill". Look for "Export".', 'The report can be saved as a file.', prio='high', auto=[OT + 'FR_HRM_REC_14_a_recruitment_report_and_the_candidates_list_are_exported_as_the_person_who_asked'])
 c(F, 'REC-14', 'Only recruiters and HR read them', HAMZA, B, '1. Send GET /api/hrm/recruitment/reports/time_to_fill.', '403.', via='server', area='access', auto=[OT + 'FR_HRM_REC_14_the_reports_and_the_costs_need_their_permissions_and_the_requisitions_data_scope'])
 
 F = '14 HR dashboard'
