@@ -200,7 +200,7 @@ public sealed partial class PaymentRunTests
         var number = "BEN-" + claim.ToString("N")[^8..].ToUpperInvariant();
         Assert.Equal(1L, await _h.ScalarAsync<long>(Waits, Ct, plan.Hr, number));
         Assert.Equal(0L, await _h.ScalarAsync<long>(Waits, Ct, person, number));
-        Assert.Equal(["claimant", "claim_no", "company_id", "entered_by", "link"], JsonDocument.Parse(await _h.ScalarAsync<string>(
+        Assert.Equal(["claim_no", "claimant", "company_id", "entered_by", "link"], JsonDocument.Parse(await _h.ScalarAsync<string>(
             "select payload::text from hrm.outbox_messages where event_type = 'hrm.benefit_claim.submitted' and aggregate_id = $1", Ct, claim)).RootElement.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal));
 
         // It comes with the month's salary, once: a second calculation reads the same input again. (The month is over: attendance is locked after the cut-off day.)
@@ -238,6 +238,6 @@ public sealed partial class PaymentRunTests
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
         Assert.Contains("errors.hrm.benefit.no_pay_group", refused.Body, StringComparison.Ordinal);
         Assert.Equal("submitted||none", await StateAsync(claim));
-        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where aggregate_id = $1", Ct, claim));
+        Assert.Equal("hrm.benefit_claim.submitted", await _h.ScalarAsync<string>("select string_agg(event_type, ',') from hrm.outbox_messages where aggregate_id = $1", Ct, claim)); // that it waits, nothing of a decision
     }
 }
