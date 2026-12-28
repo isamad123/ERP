@@ -31,9 +31,11 @@ Class B parts (rights, pay, bank accounts, salary in letters, licences) need a f
 | **G21** | A PIN at the attendance kiosk, switched on by each company | B | small to medium | R-3401 (product owner) | After G10 (the same pages). Needs a slice file: who sets and resets the PIN, how it is kept (never readable), a limit on wrong tries, what happens to people without one when the company switches it on. |
 | **G22** | Pages that break or lock people out | B | small | A18, A22, A23 | Nothing. Do this first: three small repairs, each stops somebody today. |
 | **G23** | Payments, bank files and the comparison with the old system | B | medium | B91, B92, B93, B94, B95 | G2 (choosing the company's bank account). |
-| **G24** | Tax tables and the leaver's settlement | B | large | B96, B97, B99, B100, B101 | G6. B100 needs the answer to R-3419. |
-| **G25** | Rosters and field duty | B | large | A19, A21, B102, B103, B104, B105, B106, B108 | G22 (the roster page opens again) and G2 (choosing people). B103 needs the answer to R-3418. |
-| **G26** | Administration: approvals, roles and alerts | B | large | B109, B110, B111, B112, B113, B114, B115, B116, B117 | G1 (the same file of roles). B112 and B113 need the answers to R-3416 and R-3417. |
+| **G24** | Tax tables and the leaver's settlement | B | large | B96, B97, B99, B100, B101 | G6. B100 as ruled in R-3419. |
+| **G25** | Rosters and field duty | B | large | A19, A21, B102, B103, B104, B105, B106, B108 | G22 (the roster page opens again) and G2 (choosing people). B103 as ruled in R-3418. |
+| **G26** | Administration: approvals, roles and alerts | B | large | B109, B110, B113, B114, B115, B116, B117 | G1 (the same file of roles). B113 as ruled in R-3416. |
+| **G27** | Small wrong words and display faults | C | small | C168, C169, C176, C179, C185, C186 (moved to Release 1, R-3420) | After G22 to G26, or by whoever works on the page. |
+| **G28** | Authenticator app as a tick box of each user; the role Employee is an ordinary role | B | medium | B111, B112 (R-3417) | G1. Needs a slice file: the box on the page of a user, on the user import and for many people at once; what it starts with; what happens at the next sign-in after it is ticked; who may untick it; the present settings of the customer; the vendor console stays as it is. |
 
 **Order proposed:** G1, G2, G6 and the one repair A15 of G11 first, and with them G22, three small repairs of pages that break; together they hold 17 of the 24 A lines; then G3, G8 and G9 with the other A lines; G4, G5 and G7 after the parts they depend on; the rest in any order. The leave chapter (`claude/leave-repairs`) runs beside them: its first fault (HR cannot start the year-end preview) is a missing right as in G1, so the two sessions agree who adds it.
 
@@ -294,7 +296,7 @@ Class B, medium. Depends on: G2 (choosing the company's bank account). No paymen
 
 ## G24. Tax tables and the leaver's settlement
 
-Class B, large. Depends on: G6. B100 needs the answer to R-3419. Two sessions: first the tables, then the leaver. The year simulation gets a leaver in the middle of a month.
+Class B, large. Depends on: G6. B100 as ruled in R-3419. Two sessions: first the tables, then the leaver. The year simulation gets a leaver in the middle of a month.
 
 | No. | Requirement | What is missing | Where to start |
 | --- | --- | --- | --- |
@@ -306,7 +308,7 @@ Class B, large. Depends on: G6. B100 needs the answer to R-3419. Two sessions: f
 
 ## G25. Rosters and field duty
 
-Class B, large. Depends on: G22 (the roster page opens again) and G2 (choosing people). B103 needs the answer to R-3418. Class B because of the rights of managers and what a check-in is judged by. Two sessions: first the roster lines, then field duty. B21 of G10 (the site of a day) touches the same page.
+Class B, large. Depends on: G22 (the roster page opens again) and G2 (choosing people). B103 as ruled in R-3418. Class B because of the rights of managers and what a check-in is judged by. Two sessions: first the roster lines, then field duty. B21 of G10 (the site of a day) touches the same page.
 
 | No. | Requirement | What is missing | Where to start |
 | --- | --- | --- | --- |
