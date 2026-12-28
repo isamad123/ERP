@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Erp.Kernel.Infrastructure.Identity;
 
 /// <summary>
-/// The daily job that disables accounts whose last day is over (S1.94b, R-3110), each through <see cref="IUserDisabling"/>: the same steps as an administrator's change, so sessions, remembered
+/// The daily job that disables accounts whose last day is over (S1.94b, R-3110), each through <see cref="UserDisabling"/>: the same steps as an administrator's change, so sessions, remembered
 /// browsers and phones end. The last tenant administrator is never disabled and is named to the operator in the run's log. The refusal at sign-in does not wait for this job
 /// (<see cref="AccountEnd"/>). An invited person who never came stays invited; their link no longer works.
 /// </summary>
@@ -22,8 +22,8 @@ public sealed class AccountEndJob : IJobHandler
     {
         ArgumentNullException.ThrowIfNull(job);
         var now = job.Services.GetRequiredService<IClock>().UtcNow;
-        var disabling = job.Services.GetRequiredService<IUserDisabling>();
-        await using var c = await IdentityDb.OpenAsync(job.Services.GetRequiredService<ITenantConnectionProvider>().DataSource, cancellationToken).ConfigureAwait(false);
+        var database = job.Services.GetRequiredService<ITenantConnectionProvider>();
+        await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         var today = await AccountEnd.TodayAsync(c, null, now, cancellationToken).ConfigureAwait(false);
         var (disabled, kept, after) = (0, 0, Guid.Empty);
         // One at a time, so a date moved while the job runs is seen.
@@ -32,7 +32,7 @@ public sealed class AccountEndJob : IJobHandler
             """, cancellationToken, today, after).ConfigureAwait(false) is { } user)
         {
             after = user;
-            var outcome = await disabling.DisableAsync(user, Reason, cancellationToken).ConfigureAwait(false);
+            var outcome = await UserDisabling.AfterLastDayAsync(database, user, now, cancellationToken).ConfigureAwait(false);
             disabled += outcome == UserDisableOutcome.Disabled ? 1 : 0;
             if (outcome == UserDisableOutcome.NotAllowed)
             {

@@ -436,6 +436,25 @@ public sealed class SharedAdministrationTests(TenancyFixture fx) : IAsyncLifetim
         Assert.Equal(2, named.AccountsPastTheirLastDay.Count);
         Assert.All(named.AccountsPastTheirLastDay, n => Assert.EndsWith($"({today.AddDays(-1):yyyy-MM-dd})", n, StringComparison.Ordinal));
         Assert.False(named.AllAdministratorsEnded);
+        Assert.False(named.NoAdministratorStays); // the first administrator has no date
+
+        // R-3182: no administrator without a date is left, while all of them still work: named before the first of these days, not after it. An administrator of one company does not stand in for all.
+        async Task DatesAsync(DateOnly? ofAll, DateOnly? ofOneCompany)
+        {
+            await AccessHarness.ExecAsync(owner, "update iam.users set access_valid_to = $2 where id = any($1)", Ct, new[] { all, second }, ofAll);
+            await AccessHarness.ExecAsync(owner, "update iam.users set access_valid_to = $2 where id = $1", Ct, ofOne, ofOneCompany);
+        }
+
+        foreach (var forOne in new DateOnly?[] { today.AddDays(20), null })
+        {
+            await DatesAsync(today.AddDays(20), forOne);
+            var soon = await SetupAsync();
+            Assert.Equal((true, false), (soon.NoAdministratorStays, soon.AllAdministratorsEnded));
+        }
+
+        await DatesAsync(null, today.AddDays(20));
+        Assert.False((await SetupAsync()).NoAdministratorStays);
+        await DatesAsync(today.AddDays(-1), null);
         await AccessHarness.ExecAsync(owner, "update iam.users set access_valid_to = $2 where id = any($1)", Ct, new[] { all, ofOne }, today.AddDays(-1));
         Assert.True((await SetupAsync()).AllAdministratorsEnded);
 

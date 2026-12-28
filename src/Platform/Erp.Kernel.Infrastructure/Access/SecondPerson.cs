@@ -35,7 +35,7 @@ internal static class SecondPerson
             where u.status = 'active' and {AccountEnd.OpenSql("u", "$5")} and not u.is_system and not u.is_deleted and u.id <> $1 and u.id <> all($3)
             group by u.id having count(distinct p.code) = cardinality($2)
             order by u.id
-            """, requester, permissions.Distinct(StringComparer.Ordinal).ToArray(), gaining.ToArray(), today, now);
+            """, requester, permissions.Distinct(StringComparer.Ordinal).ToArray(), gaining.ToArray(), today, await AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false));
         return await AccessDb.IdsAsync(command, ct).ConfigureAwait(false);
     }
 

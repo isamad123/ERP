@@ -70,6 +70,10 @@ internal static class TenantAdminGuard
             where not u.is_system and not u.is_deleted and u.status = 'active'
             """, ct, today, true, customerToday).ConfigureAwait(false);
 
+    /// <summary>Whether the customer has active tenant administrators, but every one of them has an end date (S1.94b, R-3182): when the last of these days is over nobody administers it. Named by <c>migrate</c>.</summary>
+    public static async Task<bool> NobodyStaysAsync(NpgsqlConnection c, NpgsqlTransaction tx, DateOnly today, CancellationToken ct) =>
+        await CountAsync(c, tx, today, ct).ConfigureAwait(false) is { ActiveOfSome: > 0, StayingOfSome: 0 } or { Active: > 0, Staying: 0 };
+
     private static Task<int> LockAsync(NpgsqlConnection c, NpgsqlTransaction tx, CancellationToken ct) =>
         IdentityDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtext('iam.tenant_admin_guard'))", ct);
 

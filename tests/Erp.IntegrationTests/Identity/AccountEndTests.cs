@@ -41,6 +41,60 @@ public sealed class AccountEndTests(TenancyFixture fx) : IAsyncLifetime
         await IdentityHarness.ExecAsync(owner, "update iam.users set access_valid_to = $2 where id = $1", Ct, user, day);
     }
 
+    /// <summary>
+    /// The setting <c>org.time_zone</c> also takes a Windows name, which the database does not know (R-3180): every statement that asks for the last day answers with one, and on the right day.
+    /// </summary>
+    [Fact]
+    public async Task S194b_R3180_FR_ADM_USR_03_the_last_day_is_judged_with_a_time_zone_name_the_database_does_not_know()
+    {
+        await h.SetSettingAsync(_code, "org.time_zone", "\"Pakistan Standard Time\"", null, Ct);
+        var (id, name, tokens) = await h.ActiveUserAsync(_code, Ct);
+        var (keeper, _, _) = await h.ActiveUserAsync(_code, Ct); // so that somebody stays when the first one has ended
+        var admin = h.AdminToken(_code);
+        await using var owner = await h.OwnerAsync(_code, Ct);
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(async () => await Access.AccessHarness.ScalarAsync<DateTime>(owner, "select now() at time zone 'Pakistan Standard Time'", Ct));
+        var (role, permission, company) = (Guid.CreateVersion7(), await Access.AccessHarness.ScalarAsync<Guid>(owner, "select id from iam.permissions where code = 'itg.file_exchanges.manage'", Ct),
+            await Access.AccessHarness.ScalarAsync<Guid>(owner, "select id from org.companies order by code limit 1", Ct));
+        await IdentityHarness.ExecAsync(owner, """
+            insert into iam.roles (id, code, name_i18n, source, is_active, created_at, created_by, updated_at, updated_by)
+            select $1, 'zone_test', '{"en":"Zone test","ur":"Zone test"}', 'tenant', true, now(), $2, now(), $2
+            """, Ct, role, id);
+        await IdentityHarness.ExecAsync(owner, "insert into iam.role_permissions (role_id, permission_id) values ($1, $2)", Ct, role, permission);
+        await IdentityHarness.ExecAsync(owner, """
+            insert into iam.user_roles (id, user_id, role_id, company_id, valid_from, reason, created_at, created_by, updated_at, updated_by)
+            select gen_random_uuid(), u, $2, null, current_date - 400, 'zone test', now(), $1, now(), $1 from unnest(array[$1, $3]::uuid[]) u
+            """, Ct, id, role, keeper);
+        var day = ToTheEndOfTheDay();
+        await LastDayAsync(id, day);
+
+        async Task<(bool Shown, bool Page, bool Holder, bool Second, bool Owner)> OpenAsync()
+        {
+            var list = await h.GetAsync(_code, "/api/iam/user-overview?search=" + name, admin, Ct);
+            Assert.True(list.Status == HttpStatusCode.OK, list.Body);
+            var page = await h.GetAsync(_code, $"/api/iam/users/{id}/access", admin, Ct);
+            Assert.True(page.Status == HttpStatusCode.OK, page.Body);
+            var now = h.Clock.UtcNow;
+            await using var tx = await owner.BeginTransactionAsync(Ct);
+            var work = new Erp.Kernel.Infrastructure.Workflow.WorkflowWork(owner, tx, now, keeper);
+            var holders = await Erp.Kernel.Infrastructure.Workflow.ApproverResolution.RoleHoldersAsync(work, role, company, DateOnly.FromDateTime(now.UtcDateTime), Ct);
+            Assert.Equal(holders.Contains(id), await Erp.Kernel.Infrastructure.Workflow.ApproverResolution.ActiveUserAsync(work, id, Ct));
+            var others = await Erp.Kernel.Infrastructure.Access.SecondPerson.OthersAsync(owner, tx, keeper, ["itg.file_exchanges.manage"], [], now, Ct);
+            var problem = await Erp.Kernel.Infrastructure.Itg.FileExchange.FileExchangeStore.OwnerProblemAsync(owner, tx, id, now, Ct);
+            var ended = page.Json.GetProperty("accessEnded").GetBoolean();
+            return (!list.Json.GetProperty("items")[0].GetProperty("accessEnded").GetBoolean(), !ended, holders.Contains(id), others.Contains(id), problem is null);
+        }
+
+        Assert.Equal((true, true, true, true, true), await OpenAsync());
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(_code, "/api/kernel/me", tokens.Text("accessToken"), Ct)).Status);
+        h.Clock.Advance(TimeSpan.FromMinutes(3));
+        Assert.Equal((false, false, false, false, false), await OpenAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetAsync(_code, "/api/kernel/me", tokens.Text("accessToken"), Ct)).Status);
+
+        // The page of deliveries per day is the other reader that gave the name to the database.
+        var daily = await h.GetAsync(_code, "/api/ntf/deliveries/daily?days=3", admin, Ct);
+        Assert.True(daily.Status == HttpStatusCode.OK, daily.Body);
+    }
+
     [Fact]
     public async Task S194b_R3110_FR_ADM_USR_03_after_the_last_day_an_account_is_refused_everywhere_and_the_daily_job_disables_it()
     {
@@ -71,7 +125,7 @@ public sealed class AccountEndTests(TenancyFixture fx) : IAsyncLifetime
 
         // The next day: every step is refused with the ordinary answer, before any job ran; somebody without a date goes on.
         await using var owner = await h.OwnerAsync(_code, Ct);
-        async Task<bool> OpenAsync() => await Access.AccessHarness.ScalarAsync<bool>(owner, "select " + AccountEnd.OpenSql("u", "$2") + " from iam.users u where u.id = $1", Ct, id, h.Clock.UtcNow);
+        async Task<bool> OpenAsync() => await Access.AccessHarness.ScalarAsync<bool>(owner, "select " + AccountEnd.OpenSql("u", "$2") + " from iam.users u where u.id = $1", Ct, id, await AccountEnd.TodayAsync(owner, null, h.Clock.UtcNow, Ct));
         Assert.True(await OpenAsync());
         h.Clock.Advance(TimeSpan.FromMinutes(3));
 

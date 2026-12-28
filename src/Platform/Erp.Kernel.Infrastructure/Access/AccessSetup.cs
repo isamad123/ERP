@@ -175,6 +175,9 @@ public sealed record AccessSetupResult(int PermissionsAdded, int PermissionsReti
 
     /// <summary>The last day of every active tenant administrator is over (S1.94b): nobody there can sign in as one.</summary>
     public bool AllAdministratorsEnded { get; init; }
+
+    /// <summary>No active tenant administrator is without an end date, or none of all companies (S1.94b, R-3182): on the day after the last of these dates nobody can administer the customer.</summary>
+    public bool NoAdministratorStays { get; init; }
 }
 
 /// <summary>
@@ -215,6 +218,7 @@ public static class AccessSetup
             var nobodyForAll = await SecondCompanyRule.NobodyForAllAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
             var customerToday = await AccountEnd.TodayAsync(connection, tx, now, cancellationToken).ConfigureAwait(false);
             var allEnded = await TenantAdminGuard.AllEndedAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), customerToday, cancellationToken).ConfigureAwait(false);
+            var nobodyStays = await TenantAdminGuard.NobodyStaysAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
             var past = new List<string>();
             await using (var command = IdentityDb.Command(connection, tx, """
                 select username || ' (' || to_char(access_valid_to, 'YYYY-MM-DD') || ')' from iam.users
@@ -229,7 +233,7 @@ public static class AccessSetup
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded };
+            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays };
         }
         finally
         {

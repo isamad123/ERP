@@ -15,7 +15,7 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
         select distinct ur.user_id from iam.user_roles ur
         join iam.roles r on r.id = ur.role_id
         join iam.users u on u.id = ur.user_id
-        where ur.role_id = $1 and r.is_active and not r.is_deleted and u.status = 'active' and not u.is_deleted and not u.is_system and {AccountEnd.OpenSql("u", "$3")}
+        where ur.role_id = $1 and r.is_active and not r.is_deleted and u.status = 'active' and not u.is_deleted and not u.is_system and {AccountEnd.OpenSql("u", "$4")}
           and ur.valid_from <= $3 and (ur.valid_to is null or ur.valid_to > $3) and (ur.company_id is null or ur.company_id = $2)
         order by ur.user_id
         """;
@@ -31,7 +31,18 @@ public sealed class RoleDirectory(ITenantConnectionProvider tenant) : IRoleDirec
         (await ReadAsync(CodeSql, r => r.GetString(0), transaction, cancellationToken, roleId).ConfigureAwait(false)).FirstOrDefault();
 
     public async Task<IReadOnlyList<Guid>> HoldersAsync(Guid roleId, Guid companyId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken) =>
-        await ReadAsync(HoldersSql, r => r.GetGuid(0), transaction, cancellationToken, roleId, companyId, at).ConfigureAwait(false);
+        await ReadAsync(HoldersSql, r => r.GetGuid(0), transaction, cancellationToken, roleId, companyId, at, await TodayAsync(at, transaction, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+
+    private async Task<DateOnly> TodayAsync(DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken)
+    {
+        if (transaction is not null)
+        {
+            return await AccountEnd.TodayAsync((NpgsqlConnection)transaction.Connection!, (NpgsqlTransaction)transaction, at, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await AccountEnd.TodayAsync(connection, null, at, cancellationToken).ConfigureAwait(false);
+    }
 
     public async Task<IReadOnlyList<RoleAssignment>> AssignmentsOfAsync(Guid userId, DateTimeOffset at, DbTransaction? transaction, CancellationToken cancellationToken) =>
         await ReadAsync(RolesSql, r => new RoleAssignment(r.GetGuid(0), r.IsDBNull(1) ? null : r.GetGuid(1)), transaction, cancellationToken, userId, at).ConfigureAwait(false);

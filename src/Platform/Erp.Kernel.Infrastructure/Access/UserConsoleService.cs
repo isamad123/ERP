@@ -52,7 +52,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
               and ($7::text is null or lower(u.username) > $7)
             order by lower(u.username)
             limit $8
-            """, today, search, query.Status, query.RoleId, query.CompanyId, query.HasMfa, string.IsNullOrEmpty(query.Cursor) ? null : query.Cursor.ToLowerInvariant(), limit + 1, clock.UtcNow);
+            """, today, search, query.Status, query.RoleId, query.CompanyId, query.HasMfa, string.IsNullOrEmpty(query.Cursor) ? null : query.Cursor.ToLowerInvariant(), limit + 1, await AccountEnd.TodayAsync(c, null, clock.UtcNow, cancellationToken).ConfigureAwait(false));
         var items = new List<UserOverviewItem>();
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -203,7 +203,7 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
             }
         }
 
-        var ended = await IdentityDb.ScalarAsync<bool>(c, null, "select not " + AccountEnd.OpenSql("u", "$2") + " from iam.users u where u.id = $1", cancellationToken, userId, now).ConfigureAwait(false);
+        var ended = await IdentityDb.ScalarAsync<bool>(c, null, "select not " + AccountEnd.OpenSql("u", "$2") + " from iam.users u where u.id = $1", cancellationToken, userId, await AccountEnd.TodayAsync(c, null, now, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
         return new UserAccessView(userId, roles, groups, scopes, delegations, factors, devices) { AccessEnded = ended };
     }
 

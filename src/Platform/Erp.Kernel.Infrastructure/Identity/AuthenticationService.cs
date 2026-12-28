@@ -302,44 +302,63 @@ public sealed class AuthenticationService(
         }
 
         var now = clock.UtcNow;
+        var (answer, over) = await RefreshStepAsync(sessionId, refreshToken!, client, now, cancellationToken).ConfigureAwait(false);
+
+        // S1.94b (R-3181): a phone of an account whose last day is over. The account is disabled now, which revokes the phone; asked again, the same token gets the erase
+        // order, without waiting for the daily job. The last tenant administrator is not disabled and gets the plain refusal.
+        return over is { } user && await UserDisabling.AfterLastDayAsync(database, user, now, cancellationToken).ConfigureAwait(false)
+                is null or Contracts.Identity.UserDisableOutcome.Disabled or Contracts.Identity.UserDisableOutcome.AlreadyDisabled
+            ? (await RefreshStepAsync(sessionId, refreshToken!, client, now, cancellationToken).ConfigureAwait(false)).Answer
+            : answer;
+    }
+
+    /// <summary>One attempt at a refresh; <c>Over</c> names the person when a phone proved itself with its current token after the last day of the account.</summary>
+    private async Task<(AuthResult Answer, Guid? Over)> RefreshStepAsync(Guid sessionId, string refreshToken, ClientInfo client, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         await using var connection = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         // Lock order user → session, as in sign-in and the administrator actions (S1.05 review finding 3).
         if (await IdentityDb.SessionOwnerAsync(connection, tx, sessionId, cancellationToken).ConfigureAwait(false) is not { } owner)
         {
-            return AuthResult.Failed;
+            return (AuthResult.Failed, null);
         }
 
         var account = await IdentityDb.GetAccountAsync(connection, tx, owner, cancellationToken).ConfigureAwait(false);
         var session = await IdentityDb.GetSessionAsync(connection, tx, sessionId, cancellationToken).ConfigureAwait(false);
         if (session is null)
         {
-            return AuthResult.Failed;
+            return (AuthResult.Failed, null);
+        }
+
+        if (session.DeviceId is not null && account is { Status: UserStatuses.Active or UserStatuses.Locked } && Matches(session.RefreshTokenHash, OpaqueTokens.Hash(refreshToken))
+            && await AccountEnd.HasPassedAsync(connection, tx, account, now, cancellationToken).ConfigureAwait(false))
+        {
+            return (AuthResult.Failed, account.Id);
         }
 
         if (session.RevokedAt is not null)
         {
             // A phone whose session a revoke or block ended learns why from its own current refresh token (slice S1.61a Build item 4): it erases its data
             // and confirms. Any other token, or a session ended otherwise, is a plain failure.
-            return session.DeviceId is { } ended && Matches(session.RefreshTokenHash, OpaqueTokens.Hash(refreshToken!))
+            return (session.DeviceId is { } ended && Matches(session.RefreshTokenHash, OpaqueTokens.Hash(refreshToken))
                 ? await EndedDeviceAnswerAsync(connection, tx, ended, session.Id, client.Device?.InstallId, cancellationToken).ConfigureAwait(false)
-                : AuthResult.Failed;
+                : AuthResult.Failed, null);
         }
 
-        async Task<AuthResult> EndAsync(string reason)
+        async Task<(AuthResult, Guid?)> EndAsync(string reason)
         {
             await IdentityDb.RevokeSessionAsync(connection, tx, session.Id, null, reason, now, cancellationToken).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return AuthResult.Failed;
+            return (AuthResult.Failed, null);
         }
 
-        var presented = OpaqueTokens.Hash(refreshToken!);
+        var presented = OpaqueTokens.Hash(refreshToken);
         if (!Matches(session.RefreshTokenHash, presented))
         {
             if (!Matches(session.PreviousRefreshHash, presented))
             {
-                return AuthResult.Failed; // a wrong secret is a plain failure; knowing a session id cannot end it (finding 6)
+                return (AuthResult.Failed, null); // a wrong secret is a plain failure; knowing a session id cannot end it (finding 6)
             }
 
             // The token replaced by the last rotation came back: it may have been stolen, so the session ends (ruling P6, CR-016).
@@ -367,10 +386,10 @@ public sealed class AuthenticationService(
             return await EndAsync("user_" + (account?.Status ?? "missing")).ConfigureAwait(false);
         }
 
-        // The account's last day is over (S1.94b). A phone's session is left to the job, whose revoke ends it with the wipe command, so the phone still learns of the wipe (review S1.61a M3).
+        // The account's last day is over (S1.94b); a phone's session was answered above.
         if (await AccountEnd.HasPassedAsync(connection, tx, account, now, cancellationToken).ConfigureAwait(false))
         {
-            return session.DeviceId is null ? await EndAsync("user_access_ended").ConfigureAwait(false) : AuthResult.Failed;
+            return await EndAsync("user_access_ended").ConfigureAwait(false);
         }
 
         if (account.MustChange || (account.PasswordChangedAt is { } changed && PasswordRules.IsExpired(changed, now, policy.Password)))
@@ -394,7 +413,7 @@ public sealed class AuthenticationService(
             if (refusal is not null)
             {
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-                return AuthResult.DeviceRefused(refusal, refusal == DeviceRefusals.UpdateRequired ? devices!.MinVersion : null);
+                return (AuthResult.DeviceRefused(refusal, refusal == DeviceRefusals.UpdateRequired ? devices!.MinVersion : null), null);
             }
         }
 
@@ -402,7 +421,7 @@ public sealed class AuthenticationService(
         await IdentityDb.RotateRefreshAsync(connection, tx, session.Id, OpaqueTokens.Hash(refresh), now, cancellationToken).ConfigureAwait(false);
         var (access, expires) = issuer.Issue(session.UserId, tenant.TenantCode, session.Id, now, session.DeviceId, await AccountEnd.MomentAsync(connection, tx, account, now, cancellationToken).ConfigureAwait(false));
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new AuthResult(AuthOutcome.Tokens, new TokenPair(access, expires, refresh, session.Id)) { IdleTimeoutMinutes = idleMinutes };
+        return (new AuthResult(AuthOutcome.Tokens, new TokenPair(access, expires, refresh, session.Id)) { IdleTimeoutMinutes = idleMinutes }, null);
     }
 
     public async Task<bool> ConfirmWipeAsync(string? refreshToken, CancellationToken cancellationToken)
