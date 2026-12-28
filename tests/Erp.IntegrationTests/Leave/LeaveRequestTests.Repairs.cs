@@ -64,7 +64,7 @@ public sealed partial class LeaveRequestTests
         // Why a run failed is told as a text only, never as whatever the run noted (R-3436).
         foreach (var (noted, told) in new[] { ("errors.job.requester_lost_permission: hrm.leave_ledger.post", "errors.job.requester_lost_permission"), ("Npgsql: relation of host db-1 does not exist", null) })
         {
-            await _h.ExecAsync("update job.job_runs set status = 'failed', error = $2 where id = $1", Ct, run, noted);
+            await _h.ExecAsync("update job.runs set status = 'failed', error = $2 where id = $1", Ct, run, noted);
             Assert.Equal(told, (await _h.GetAsync(o.Admin, $"/api/hrm/leave-year-end-runs/preparations/{run}", Ct)).Json.GetProperty("error").GetString());
         }
 

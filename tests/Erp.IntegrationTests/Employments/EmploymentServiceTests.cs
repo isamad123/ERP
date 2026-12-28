@@ -523,7 +523,7 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
 
         // Nor does anybody change or remove the user of their own employment, or of another one of the same person (R-3432); somebody else does.
         await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, other, hr);
-        await _h.ExecAsync("update hrm.employments set person_id = (select person_id from hrm.employments where id = $2), user_ref = $3 where id = $1", Ct, id, other, employee);
+        await _h.ExecAsync("update hrm.employments set person_id = (select person_id from hrm.employments where id = $2), user_ref = $3, is_primary = false where id = $1", Ct, id, other, employee);
         foreach (var mine in new[] { other, id })
         {
             var current = await _h.ScalarAsync<long>("select row_version from hrm.employments where id = $1", Ct, mine);
