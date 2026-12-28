@@ -28,14 +28,14 @@ Made on 2026-12-28 (R-3410). The functionality document is written chapter by ch
 | D18 | B | B100 | B | new |
 | D19 | B | B101 | B | new |
 | D20 | B | B31 | B | was in the list |
-| D21 | C | C168 | C | new |
+| D21 | C | C168 | B | new |
 | D22 | C | B28 | B | was in the list |
-| D23 | C | C176 | C | new |
+| D23 | C | C176 | B | new |
 | D24 | C | C44 | C | was in the list |
-| D25 | C | C176 | C | new |
+| D25 | C | C176 | B | new |
 | D26 | C | C45 | C | was in the list |
 | D27 | C | C177 | C | new |
-| D28 | C | C168, B32 | C | new |
+| D28 | C | C168, B32 | B | new |
 | D29 | C | C55 | C | was in the list |
 | D30 | C | C178 | C | new |
 | D31 | D | D18 | D | was in the list |
@@ -67,11 +67,11 @@ Made on 2026-12-28 (R-3410). The functionality document is written chapter by ch
 | D15 | B | B18 | B | was in the list |
 | D16 | B | A3 | A | was in the list |
 | D17 | B | B19 | B | was in the list |
-| D18 | C | C169 | C | new |
-| D19 | C | C169 | C | new |
-| D20 | C | C169 | C | new |
-| D21 | C | C169 | C | new |
-| D22 | C | C169 | C | new |
+| D18 | C | C169 | B | new |
+| D19 | C | C169 | B | new |
+| D20 | C | C169 | B | new |
+| D21 | C | C169 | B | new |
+| D22 | C | C169 | B | new |
 | D23 | C | C170 | C | new |
 | D24 | C | C171 | C | new |
 | D25 | C | C172 | C | new |
@@ -112,12 +112,12 @@ Made on 2026-12-28 (R-3410). The functionality document is written chapter by ch
 | D16 | C | C114 | C | was in the list |
 | D17 | C | C140 | C | was in the list |
 | D18 | C | C131 | C | was in the list |
-| D19 | C | C179 | C | new |
+| D19 | C | C179 | B | new |
 | D20 | C | C180 | C | new |
-| D21 | C | C168 | C | new |
+| D21 | C | C168 | B | new |
 | D22 | C | C181 | C | new |
-| D23 | C | C179 | C | new |
-| D24 | C | C179 | C | new |
+| D23 | C | C179 | B | new |
+| D24 | C | C179 | B | new |
 | D25 | C | C71 | C | was in the list |
 | D26 | C | C150 | C | was in the list |
 | D27 | C | C139, C130 | C | was in the list |
@@ -140,7 +140,7 @@ Made on 2026-12-28 (R-3410). The functionality document is written chapter by ch
 | D4 | C | C182 | C | new |
 | D5 | C | C148 | C | was in the list |
 | D6 | C | C183 | C | new |
-| D7 | C | C168 | C | new |
+| D7 | C | C168 | B | new |
 | D8 | C | B76 | B | was in the list |
 | D9 | C | C105 | C | was in the list |
 | D10 | C | C147 | C | was in the list |
@@ -184,10 +184,10 @@ Made on 2026-12-28 (R-3410). The functionality document is written chapter by ch
 | D28 | C | C184 | C | new |
 | D29 | C | C184 | C | new |
 | D30 | C | B62 | B | was in the list |
-| D31 | C | C185 | C | new |
-| D32 | C | C186 | C | new |
+| D31 | C | C185 | B | new |
+| D32 | C | C186 | B | new |
 | D33 | C | C187 | C | new |
-| D34 | C | C185 | C | new |
+| D34 | C | C185 | B | new |
 | D35 | C | C188 | C | new |
 | D36 | C | C102, C4, C124 | C | was in the list |
 | D37 | C | C148 | C | was in the list |
@@ -214,3 +214,4 @@ Made on 2026-12-28 (R-3410). The functionality document is written chapter by ch
 - **D33 of Administration, D12 and D13 of Security, D40 of Self-service: C, not D.** SMS, WhatsApp and connections to banks need a provider and also a part of the program that is not built. The security key is in B1.
 - **Payroll D22, Attendance D31, Security D8, Self-service D15, D16, D25, D26 and D30: they stay B**, as they were in the list.
 - **Self-service D11: line C83 is now B.** The product owner decided it on 2026-12-01 (R-379); the list had overlooked that.
+- **C168, C169, C176, C179, C185 and C186 are now B.** The product owner moved them to Release 1 (R-3420, part G27).
