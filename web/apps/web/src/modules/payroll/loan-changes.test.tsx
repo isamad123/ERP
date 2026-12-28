@@ -114,13 +114,14 @@ describe('FR-HRM-LON-04 R-3169 R-2810 an answer to a hold that never came', () =
   let readable: boolean;
   let answer: () => Response;
   let records: Record<string, unknown>[] = [];
+  let before: Record<string, unknown>[] = [];
   let listed = true;
   let mayRead = true;
   const record = (createdBy: string, reason: string | undefined) => ({ id: `a${records.length}`, installmentId: 'i1', action: 'hold', reason, createdBy, createdAt: `2026-12-02T10:0${records.length}:00Z` });
   const byMe = () => { state = 'held'; records = [...records, record(shell([]).me.userId, 'Pay dispute')]; };
   const open = async () => {
     readable = true;
-    records = [];
+    records = before;
     loanPage(['hrm.loans.installments_adjust'], (m, u) => {
       if (m === 'POST' && u.includes('/installments/')) return answer();
       if (u.endsWith('/loans/l1/detail')) return readable ? json({ ...withStatus(state), ...(mayRead ? { adjustmentNames: { people: [{ userId: 'u-other', employeeNo: 'E-7' }], periods: [] } } : {}) }) : lost();
@@ -153,7 +154,7 @@ describe('FR-HRM-LON-04 R-3169 R-2810 an answer to a hold that never came', () =
     expect(await within(dialog).findByText(/it is not known whether this was done/)).toBeTruthy();
     readable = true;
     await userEvent.click(within(dialog).getByRole('button', { name: 'Read the loan again' }));
-    expect(await within(dialog).findByText(/It was not done/)).toBeTruthy();
+    expect(await within(dialog).findByText(/The change does not stand/)).toBeTruthy();
     expect(posts()).toBe(1);
     expect((within(dialog).getByRole('textbox', { name: /Reason/ }) as HTMLTextAreaElement).value).toBe('Pay dispute');
     answer = () => { state = 'held'; return json({ status: 'held' }); };
@@ -188,6 +189,26 @@ describe('FR-HRM-LON-04 R-3169 R-2810 an answer to a hold that never came', () =
     await userEvent.click(within(dialog).getByRole('button', { name: 'Read the loan again' }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(posts()).toBe(1);
+  });
+
+  it('R-3172 a hold that was made and released again meanwhile is not told as never done, and the list names both', async () => {
+    state = 'scheduled'; mayRead = true; listed = true; before = [];
+    answer = () => { byMe(); state = 'scheduled'; records = [...records, { ...record('u-other', 'Wrong month'), action: 'release' }]; return lost(); };
+    const dialog = await open();
+    expect(await within(dialog).findByText(SAME)).toBeTruthy();
+    expect(within(dialog).queryByText(/does not stand|You can send it again/)).toBeNull();
+    expect(reasonOf(dialog)).toBe('Pay dispute');
+    expect(await screen.findByText('Wrong month')).toBeTruthy();
+    expect(posts()).toBe(1);
+  });
+
+  it('R-3172 a hold of one’s own from before, with the same reason, does not count as this one', async () => {
+    state = 'scheduled'; mayRead = true; listed = true;
+    before = [{ ...record(shell([]).me.userId, 'Pay dispute'), id: 'old1' }, { ...record('u-other', 'Settled'), id: 'old2', action: 'release', createdAt: '2026-12-02T10:01:00Z' }];
+    answer = lost;
+    const dialog = await open();
+    before = [];
+    expect(await within(dialog).findByText(/The change does not stand/)).toBeTruthy();
   });
 
   it('a refusal stays a refusal, also without a text', async () => {

@@ -169,7 +169,7 @@
   "loan.adjust.period.none": "There is no other open period of the pay group.",
   "loan.adjust.reason": "Reason",
   "loan.adjust.unknown": "No answer came, so it is not known whether this was done. Read the loan again before you send it once more.",
-  "loan.adjust.notDone": "It was not done: the installment is as it was before. You can send it again.",
+  "loan.adjust.notDone": "The change does not stand: the installment is as it was before. You can send it again.",
   "loan.adjust.other": "This installment was changed meanwhile, and it is not known that the last change on record is yours: it may be somebody else's, with another reason. Close this window and look at who changed it and why.",
   "loan.adjust.read": "Read the loan again",
   "loan.adjust.confirm.hold": "Hold installment",
