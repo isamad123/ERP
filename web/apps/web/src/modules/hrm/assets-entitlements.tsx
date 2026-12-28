@@ -1,7 +1,7 @@
 // What each kind of employee is entitled to of the items that are used up (slice S1.99; FR-HRM-AST-04, R-3046): the item, how many, how often. The tab records what somebody is due; handing it out is not recorded here
 // and the tab says so. An entitlement set by mistake is taken back.
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, EmptyState, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem, lost } from '../../api/client';
@@ -12,8 +12,9 @@ import { wholeNumber } from '../payroll/salary-model';
 import { ASSETS_KEY, AssetDialog, AssetProblem, useAssetFormat } from './assets-parts';
 
 const MONTHS = 120;
-/** Somebody else set it since this page read it (R-3127): nothing was saved; what stands there now is read and shown, and a second press saves over it knowingly. */
+/** It was set since this page read it (R-3127): this was not saved; what stands there now is read and shown, and a second press saves over it knowingly. */
 const meanwhile = (e: unknown) => e instanceof ApiProblem && e.status === 409 && e.key === 'errors.data.concurrency';
+const keyOf = (company: string) => [...ASSETS_KEY, 'entitlements', company];
 const whole = (typed: string, most: number): number | null => { const n = wholeNumber(typed); return n !== null && n <= most ? n : null; };
 
 export default function Entitlements({ company, manage, types }: { company: string; manage: boolean; types: AssetType[] }) {
@@ -25,7 +26,7 @@ export default function Entitlements({ company, manage, types }: { company: stri
   const [editing, setEditing] = useState<Entitlement | 'new' | null>(null);
   const [ending, setEnding] = useState<Entitlement | null>(null);
   const [adding, setAdding] = useState(false);
-  const list = useQuery({ queryKey: [...ASSETS_KEY, 'entitlements', company], queryFn: ({ signal }) => assetsApi.entitlements(company, signal), retry: false, refetchOnMount: 'always' });
+  const list = useQuery({ queryKey: keyOf(company), queryFn: ({ signal }) => assetsApi.entitlements(company, signal), retry: false, refetchOnMount: 'always' });
   const kinds = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000, retry: false });
   const items = types.filter((x) => x.kind === 'consumable');
   const usable = items.filter((x) => x.status === 'active');
@@ -87,9 +88,12 @@ function SetDialog({ company, all, row, rows, items, kinds, names, onClose }: {
   const [seen, setSeen] = useState<number | null>(row ? row.rowVersion : 0); // the version this person saw; null: another one stands there, and the list is read again
   const stands = all.find((r) => r.assetTypeId === item && r.employeeType === kind);
   const over = seen === null; // told once, the next press saves over what is shown
+  const client = useQueryClient();
+  /** Whether what is typed stands there as the list was read last: after a lost answer it was saved then, and nobody else did it (R-3131). */
+  const isSaved = () => !!client.getQueryData<Entitlement[]>(keyOf(company))?.some((r) => r.assetTypeId === item && r.employeeType === kind && r.status === 'active' && r.quantity === count && r.cycleMonths === cycle);
   const same = row === null && !over ? rows.find((r) => r.assetTypeId === item && r.employeeType === kind) : undefined;
   return (
-    <AssetDialog title={row ? t('ast.ent.change.of', { who: names.kindOf(row.employeeType), item: names.itemOf(row.assetTypeId) }) : t('ast.ent.add')} action={t('ast.save')} done={t('ast.ent.saved')} onClose={onClose}
+    <AssetDialog title={row ? t('ast.ent.change.of', { who: names.kindOf(row.employeeType), item: names.itemOf(row.assetTypeId) }) : t('ast.ent.add')} action={t('ast.save')} done={t('ast.ent.saved')} onClose={onClose} isSaved={isSaved}
       isDisabled={!item || !kind || count === null || cycle === null || !!same} send={() => assetsApi.setEntitlement({ companyId: company, assetTypeId: item, employeeType: kind, quantity: count ?? 0, cycleMonths: cycle ?? 0, rowVersion: seen ?? stands?.rowVersion ?? 0 })}
       onRefused={(e) => { if (!meanwhile(e)) return null; setSeen(null); return ''; }}>
       {over && <Banner tone="warning">{stands?.status === 'active' ? t('ast.ent.meanwhile', { quantity: stands.quantity, count: stands.cycleMonths }) : t('ast.ent.meanwhile.gone')}</Banner>}

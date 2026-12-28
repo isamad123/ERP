@@ -171,6 +171,57 @@ describe('S1.99 FR-HRM-AST-04 AST-01 entitlements and what somebody holds', () =
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  describe('R-3131 the answer to one’s own change is lost although it was saved', () => {
+    const conflict = () => new Response(JSON.stringify({ title: 'errors.data.concurrency', status: 409 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } });
+    const type = async (name: RegExp, text: string) => { const box = within(screen.getByRole('dialog')).getByRole('textbox', { name }); await userEvent.clear(box); await userEvent.type(box, text); };
+    const save = () => userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+    const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    it('a change that stands there when the list is read again counts as saved, and nothing is sent twice', async () => {
+      let now = row;
+      page(true, () => { now = { ...row, quantity: 7, rowVersion: 4 }; return cut(); }, () => [now]);
+      await userEvent.click(await screen.findByRole('button', { name: 'Change: Permanent, Uniform' }));
+      await type(/How many/, '7');
+      await save();
+      await gone();
+      expect(await screen.findByText('The entitlement is saved.')).toBeTruthy();
+      expect(wrote()).toHaveLength(1);
+    });
+
+    it('a new one too: it is not told that there is one already', async () => {
+      let all = [row];
+      page(true, () => { all = [row, { ...row, id: 'n9', employeeType: 'contract', quantity: 3, cycleMonths: 6, rowVersion: 1 }]; return cut(); }, () => all);
+      await screen.findByRole('row', { name: /Permanent/ });
+      await userEvent.click(button('Add an entitlement'));
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Kind of employee/ }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Contract' }));
+      await type(/How many/, '3');
+      await type(/Every how many months/, '6');
+      await save();
+      await gone();
+      expect(await screen.findByText('The entitlement is saved.')).toBeTruthy();
+    });
+
+    it('while the list cannot be read it is "not known"; the next press finds it saved, and something else typed since is not said to be somebody else’s doing', async () => {
+      let now = row;
+      let readable = true;
+      let lose = true;
+      const open = () => page(true, () => { if (lose) { lose = false; readable = false; now = { ...row, quantity: 7, rowVersion: 4 }; return cut(); } readable = true; return conflict(); }, () => (readable ? [now] : cut()));
+      const start = async () => { open(); await userEvent.click(await screen.findByRole('button', { name: 'Change: Permanent, Uniform' })); await type(/How many/, '7'); await save(); expect(await within(screen.getByRole('dialog')).findByText(/not known whether this was saved/)).toBeTruthy(); };
+      await start();
+      await save();
+      await gone();
+      expect(await screen.findByText('The entitlement is saved.')).toBeTruthy();
+      cleanup();
+      now = row; lose = true;
+      await start();
+      await type(/How many/, '8');
+      await save();
+      expect(await within(screen.getByRole('dialog')).findByText(/what you see below is not saved yet\. It now says: 7, every 12 months/)).toBeTruthy();
+      expect(screen.queryByText(/[Ss]omebody else/)).toBeNull();
+    });
+  });
+
   it('takes one back after a question, and tells a lost answer as not known', async () => {
     let lose = true;
     page(true, () => { if (lose) { lose = false; cut(); } return json({}); });
