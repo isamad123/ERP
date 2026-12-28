@@ -13,9 +13,14 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 
 internal sealed partial class RosterService
 {
-    public async Task<PeopleResult> AssignAsync(Guid rosterId, AssignRequest request, CancellationToken cancellationToken)
+    public Task<PeopleResult> AssignAsync(Guid rosterId, AssignRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return LockedAsync(rosterId, () => AssignLockedAsync(rosterId, request, cancellationToken), cancellationToken);
+    }
+
+    private async Task<PeopleResult> AssignLockedAsync(Guid rosterId, AssignRequest request, CancellationToken cancellationToken)
+    {
         if (!await permissions.HasPermissionAsync(ShiftPermissions.RostersUpdate, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
@@ -256,9 +261,14 @@ internal sealed partial class RosterService
         return new PeopleResult(PeopleOutcome.Created, Body: body);
     }
 
-    public async Task<PeopleResult> ChangeDaysAsync(Guid rosterId, ChangeDaysRequest request, CancellationToken cancellationToken)
+    public Task<PeopleResult> ChangeDaysAsync(Guid rosterId, ChangeDaysRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return LockedAsync(rosterId, () => ChangeDaysLockedAsync(rosterId, request, cancellationToken), cancellationToken);
+    }
+
+    private async Task<PeopleResult> ChangeDaysLockedAsync(Guid rosterId, ChangeDaysRequest request, CancellationToken cancellationToken)
+    {
         var (roster, refusal) = await LoadAsync(rosterId, "update", cancellationToken).ConfigureAwait(false);
         if (roster is null)
         {
@@ -317,7 +327,8 @@ internal sealed partial class RosterService
                 continue;
             }
 
-            if (c.WorkDate is not { } date || date < roster.PeriodStart || date > roster.PeriodEnd)
+            // A day that stands outside the roster (made before R-3166) can be taken away, nothing else.
+            if (c.WorkDate is not { } date || ((date < roster.PeriodStart || date > roster.PeriodEnd) && !(c.Remove == true && existing.ContainsKey((employmentId, date)))))
             {
                 errors[Field("workDate")] = [OutsidePeriod];
                 continue;

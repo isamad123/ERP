@@ -886,6 +886,86 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 return Results.Problem(ex.ToString());
             }
         });
+        // S1.100: for the named employee (made by `/privacy/seed`) a sealed bank account and an active loan of three installments; and a candidate of the customer's company with consents, one withdrawn.
+        app.MapPost("/last-functions/seed", async (PeopleSeedBody body) =>
+        {
+            try
+            {
+                const string number = "01123456702", iban = "PK36SCBL0000001123456702"; // the example of the public IBAN registry
+                var by = BaselineSeed.SystemUserId;
+                var user = await UserIdAsync(code, body.Username);
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                var month = new DateOnly(today.Year, today.Month, 1);
+                var mark = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+                var keys = await TenantFieldKeys.LoadAsync(fx.Secrets, code, Ct);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select company_id::text from hrm.employments where user_ref = $1", Ct, user))!);
+                var employment = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select id::text from hrm.employments where user_ref = $1", Ct, user))!);
+                var posting = await Erp.IntegrationTests.Recruitment.CareersSupport.PostingAsync(c, company, Ct, "published", "Storekeeper " + mark);
+                var loan = Guid.CreateVersion7();
+                await using (var tx = await c.BeginTransactionAsync(Ct))
+                {
+                    var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                    async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
+                        (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
+                    var bank = await Row("ref.banks", ("name_i18n", "{\"en\":\"Harbour Bank " + mark + "\",\"ur\":\"ہاربر بینک\"}"), ("is_active", true));
+                    await Row("hrm.employee_bank_accounts", ("company_id", company), ("employment_id", employment), ("payment_mode", "bank_transfer"), ("bank_id", bank), ("account_title", "Test Title"),
+                        ("account_number", keys.Encrypt(System.Text.Encoding.UTF8.GetBytes(number), "hrm.employee_bank_accounts.account_number")), ("iban", keys.Encrypt(System.Text.Encoding.UTF8.GetBytes(iban), "hrm.employee_bank_accounts.iban")),
+                        ("account_number_hmac", keys.BlindIndex(System.Text.Encoding.UTF8.GetBytes(number), "hrm.employee_bank_accounts.account_number")), ("iban_hmac", keys.BlindIndex(System.Text.Encoding.UTF8.GetBytes(iban), "hrm.employee_bank_accounts.iban")),
+                        ("split_kind", "remainder"), ("split_value", null), ("priority", 1), ("valid_from", today.AddDays(-60)), ("valid_to", null));
+                    var group = await Row("hrm.pay_groups", ("company_id", company), ("frequency", "monthly"), ("is_active", true));
+                    var type = await Row("hrm.loan_types", ("company_id", company), ("is_active", true));
+                    await using (var add = new NpgsqlCommand("""
+                        insert into hrm.loans (id, company_id, loan_no, employment_id, loan_type_id, principal, currency_code, interest_rate, installments, interest_method, status, created_at, created_by, updated_at, updated_by, row_version)
+                        select $1, $2, $3, $4, $5, 6000, g.currency_code, 0, 3, 'none', 'applied', now(), $6, now(), $6, 1 from hrm.pay_groups g where g.id = $7
+                        """, c, tx) { Parameters = { new() { Value = loan }, new() { Value = company }, new() { Value = "LN-" + mark }, new() { Value = employment }, new() { Value = type }, new() { Value = by }, new() { Value = group } } })
+                    {
+                        await add.ExecuteNonQueryAsync(Ct);
+                    }
+
+                    for (var i = 1; i <= 3; i++)
+                    {
+                        var start = month.AddMonths(i - 1);
+                        var end = start.AddMonths(1).AddDays(-1);
+                        var period = await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", i == 1 ? "open" : "future"), ("start_date", start), ("end_date", end), ("cut_off_date", end), ("payment_date", end));
+                        await Row("hrm.loan_installments", ("company_id", company), ("loan_id", loan), ("seq", i), ("pay_period_id", period), ("principal_amount", 2000m), ("interest_amount", 0m), ("status", "scheduled"), ("pay_result_line_id", null));
+                    }
+
+                    await tx.CommitAsync(Ct);
+                }
+
+                await TenancyFixture.ExecAsync(c, "update hrm.loans set status = 'approved' where id = $1", Ct, loan);
+                await TenancyFixture.ExecAsync(c, "update hrm.loans set status = 'active', disbursed_on = $2 where id = $1", Ct, loan, today.AddDays(-1));
+                await TenancyFixture.ExecAsync(c, """
+                    insert into hrm.loan_transactions (id, company_id, loan_id, kind, amount, txn_date, source_type, source_id, reference, created_at, created_by)
+                    values ($1, $2, $3, 'disbursement', 6000, $4, 'hrm.loans', $3, 'TEST', now(), $5)
+                    """, Ct, Guid.CreateVersion7(), company, loan, today.AddDays(-1), by);
+
+                var candidate = Guid.CreateVersion7();
+                await TenancyFixture.ExecAsync(c, """
+                    insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, 'Kiran', $2, $3, $4, 'careers_page', $5, now(), $6, now(), $6, 1)
+                    """, Ct, candidate, mark, mark.ToLowerInvariant() + "@candidate.test", Guid.NewGuid().ToByteArray(), clock.UtcNow, by);
+                await TenancyFixture.ExecAsync(c, """
+                    insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, p.company_id, $2, p.id, p.requisition_id, p.org_unit_id, 'careers_page', $3, false, 'active', now(), $4, now(), $4, 1 from hrm.job_postings p where p.id = $5
+                    """, Ct, Guid.CreateVersion7(), candidate, clock.UtcNow, by, posting.Posting);
+                foreach (var (kind, action, version, days) in new[] { ("process_application", "given", "notice-1", 20), ("talent_pool", "given", "notice-1", 20), ("talent_pool", "withdrawn", "notice-2", 5) })
+                {
+                    await TenancyFixture.ExecAsync(c, """
+                        insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, given_at, expires_at, channel, created_at, created_by)
+                        values ($1, $2, $3, $4, $5, $6, $7, 'careers_page', now(), $8)
+                        """, Ct, Guid.CreateVersion7(), candidate, kind, action, version, clock.UtcNow.AddDays(-days), kind == "talent_pool" && action == "given" ? clock.UtcNow.AddDays(300) : DBNull.Value, by);
+                }
+
+                return Results.Ok(new { loan, loanNo = "LN-" + mark, candidate = "Kiran " + mark, bank = "Harbour Bank " + mark, iban, number });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
         // S1.89b: how many contact rows a person still has (the proof that an erasure did what the page says).
         app.MapGet("/privacy/contacts", async (Guid person) =>
         {

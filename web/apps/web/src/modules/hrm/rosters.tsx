@@ -16,6 +16,7 @@ import { ApiProblem, sendText } from '../../api/client';
 import { policiesApi } from '../../api/policies';
 import { holidayApi, rosterApi, type DayChange, type HijriDate, type HolidayRow } from '../../api/rosters';
 import { companyName, useShell } from '../../shell/context';
+import { ChangeDialog } from './rosters-change';
 import './rosters-messages';
 import './rosters.css';
 
@@ -111,7 +112,7 @@ function RosterGrid() {
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [dialog, setDialog] = useState<'assign' | 'fill' | 'copy' | { employmentId: string; date: string } | null>(null);
+  const [dialog, setDialog] = useState<'assign' | 'fill' | 'copy' | 'change' | { employmentId: string; date: string } | null>(null);
   const roster = useQuery({ queryKey: ['hrm', 'roster', id], queryFn: () => rosters.get(id) });
   const lines = useQuery({
     queryKey: ['hrm', 'roster-lines', id],
@@ -140,7 +141,7 @@ function RosterGrid() {
   });
   const checks = useQuery({ queryKey: ['hrm', 'roster-checks', id, lines.dataUpdatedAt], queryFn: ({ signal }) => rosterApi.checks(id, signal), enabled: !!r && can('hrm.rosters.read') });
   const refresh = async () => {
-    await Promise.all([queryClient.invalidateQueries({ queryKey: ['hrm', 'roster', id] }), queryClient.invalidateQueries({ queryKey: ['hrm', 'roster-lines', id] })]);
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['hrm', 'roster', id] }), queryClient.invalidateQueries({ queryKey: ['hrm', 'roster-lines', id] }), queryClient.invalidateQueries({ queryKey: ['engine', metadata.table] })]);
   };
   const publish = useMutation({
     mutationFn: () => (r ? rosterApi.publish(id, r.rowVersion) : Promise.reject(new Error('roster not loaded'))),
@@ -149,7 +150,7 @@ function RosterGrid() {
   });
   useDocumentTitle(r?.name ?? t('ros.title'));
   if (roster.isPending || lines.isPending) return <div className="erp-page"><Skeleton lines={6} /></div>;
-  if (roster.isError || !r) return <div className="erp-page"><ErrorPanel level={1} title={t('ros.loadError')} message={refusal(roster.error)} action={<Button variant="secondary" onPress={() => { void navigate(ROSTERS_PATH); }}>{t('ros.back')}</Button>} /></div>;
+  if (!r) return <div className="erp-page"><ErrorPanel level={1} title={t('ros.loadError')} message={refusal(roster.error)} action={<Button variant="secondary" onPress={() => { void navigate(ROSTERS_PATH); }}>{t('ros.back')}</Button>} /></div>;
   const status = r.status;
   const errors = (checks.data?.messages ?? []).filter((m) => m.severity === 'error').length;
   const editable = writable && (status === 'draft' ? can('hrm.rosters.update') : status === 'published' && can('hrm.rosters.amend'));
@@ -159,6 +160,7 @@ function RosterGrid() {
       <div className="erp-stack">
         <div className="erp-row erp-ros-controls">
           <Button variant="quiet" onPress={() => { void navigate(ROSTERS_PATH); }}>{t('ros.back')}</Button>
+          {status === 'draft' && can('hrm.rosters.update', r.companyId) && <Button variant="secondary" isDisabled={!writable} onPress={() => setDialog('change')}>{t('ros.change.open')}</Button>}
           <Button variant="secondary" isDisabled={!writable || status !== 'draft' || !can('hrm.rosters.update')} onPress={() => setDialog('assign')}>{t('ros.action.assign')}</Button>
           <Button variant="secondary" isDisabled={!editable} onPress={() => setDialog('fill')}>{t('ros.action.fill')}</Button>
           <Button variant="secondary" isDisabled={!writable || !can('hrm.rosters.create')} onPress={() => setDialog('copy')}>{t('ros.action.copy')}</Button>
@@ -172,9 +174,10 @@ function RosterGrid() {
             <h2 id="ros-checks" className="erp-h2">{t('ros.checks.title')}</h2>
             <Button variant="quiet" onPress={() => { void checks.refetch(); }}>{t('ros.action.checks')}</Button>
           </div>
-          <Checks result={checks.data} people={people.data ?? []} pending={checks.isPending} />
+          <Checks result={checks.data} people={people.data ?? []} pending={checks.isPending} remove={editable && r.status === 'draft' ? { id, refresh } : null} />
         </section>
       </div>
+      {dialog === 'change' && <ChangeDialog roster={r} hasDays={(lines.data?.length ?? 0) > 0} refresh={refresh} onClose={() => setDialog(null)} />}
       {dialog === 'assign' && <AssignDialog roster={r} shifts={shiftList.data?.items ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
       {dialog === 'fill' && <FillDialog roster={r} people={people.data ?? []} shifts={shiftList.data?.items ?? []} lines={lines.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
       {dialog === 'copy' && <CopyDialog roster={r} onClose={() => setDialog(null)} onCopied={(copy) => { void navigate(`${ROSTERS_PATH}/${copy}`); }} />}
@@ -250,20 +253,26 @@ function Grid({ roster, lines, people, shifts, holidays, editable, onOpen }: {
   );
 }
 
-function Checks({ result, people, pending }: { result: { messages: { code: string; severity: string; employmentId: string | null; date: string | null; detail: string | null }[] } | undefined; people: { id: string; employeeNo: string }[]; pending: boolean }) {
+function Checks({ result, people, pending, remove }: { result: { messages: { code: string; severity: string; employmentId: string | null; date: string | null; detail: string | null }[] } | undefined; people: { id: string; employeeNo: string }[]; pending: boolean; remove: { id: string; refresh: () => Promise<void> } | null }) {
   const { t, server } = useText();
+  // A day outside the roster stands in no cell of the grid, so it is taken away here (R-3166).
+  const away = useMutation({ mutationFn: (m: { roster: string; employmentId: string; date: string }) => rosterApi.removeDay(m.roster, m.employmentId, m.date), onSettled: () => remove?.refresh() });
   if (pending) return <Skeleton />;
   const messages = result?.messages ?? [];
   if (messages.length === 0) return <p>{t('ros.checks.none')}</p>;
   const no = (id: string | null) => people.find((p) => p.id === id)?.employeeNo ?? '';
+  const outside = (m: { code: string; employmentId: string | null; date: string | null }) => (remove && m.code === 'outside_period' && m.employmentId && m.date ? { roster: remove.id, employmentId: m.employmentId, date: m.date } : null);
+  const takeAway = (day: ReturnType<typeof outside>) => day && <Button variant="quiet" isPending={away.isPending} onPress={() => away.mutate(day)}>{t('ros.check.remove')}</Button>;
   return (
     <ul className="erp-list">
       {messages.map((m, i) => (
         <li key={`${m.code}-${m.employmentId}-${m.date}-${i}`}>
           <span className={m.severity === 'error' ? 'erp-ros-check-error' : undefined}>{t(m.severity === 'error' ? 'ros.checks.error' : 'ros.checks.warning')}: </span>
           {t(`ros.check.${m.code}` as MessageKey)} <bdi>{no(m.employmentId)} {m.date ?? ''}</bdi>{m.detail ? <> <bdi>{server(m.detail) ?? m.detail}</bdi></> : null}
+          {takeAway(outside(m))}
         </li>
       ))}
+      {away.isError && <li><Banner tone="danger">{away.error instanceof ApiProblem ? server(away.error.key) ?? t('ros.change.refused', { code: away.error.key }) : t('ros.change.unknown')}</Banner></li>}
     </ul>
   );
 }

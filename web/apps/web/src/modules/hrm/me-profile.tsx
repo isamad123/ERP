@@ -1,5 +1,5 @@
 // "My profile" (slice S1.26a Build items 1 and 2; FR-HRM-SSP-01, FR-HRM-EMP-08): the person's own record as the server gives it (it finds the person from the sign-in, never from the address),
-// with a button beside each section that asks for a change. Identifiers show their last digits only; the full number is HR's reveal, which is logged. Salary is not part of this page.
+// with a button beside each section that asks for a change. Identifiers show their last digits only; the full number is HR's reveal, which is logged. Salary is not part of this page; the accounts it goes to are (S1.100).
 // Loading, empty, error and permission-denied states are shown for the whole page and the change list.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,6 +9,7 @@ import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i1
 import { meApi, type ChangeKind, type ChangeRequest, type Profile } from '../../api/me';
 import { useShell } from '../../shell/context';
 import { ChangeDialog, type ChangeTarget } from './me-change';
+import { MyBankAccounts } from './me-bank';
 import { ME_KEY, useEmployment, useRefusal, FunctionGate } from './me-parts';
 
 const TONE: Record<string, Status> = { submitted: 'pending', applied: 'approved', approved: 'approved', rejected: 'rejected', cancelled: 'inactive' };
@@ -33,6 +34,7 @@ function MyProfileScreenInner() {
         {(profile.isPending || !ready) && <Skeleton />}
         {profile.isError && <ErrorPanel title={t('me.loadError')} message={refusal(profile.error)} />}
         {p && rules.data && <Sections profile={p} contactKinds={rules.data.contactKinds} can={open} onChange={setTarget} />}
+        {ready && <MyBankAccounts key={employmentId ?? ''} employmentId={employmentId} />}
         {p && <MyChanges employmentId={employmentId} />}
       </div>
       {target && p && rules.data && <ChangeDialog target={target} profile={p} rules={rules.data} employmentId={employmentId} onOpenChange={(o) => { if (!o) setTarget(null); }} />}

@@ -18,18 +18,21 @@ public sealed record RosterCheckMessage(string Code, string Severity, Guid Emplo
 /// <summary>
 /// The checks of a roster, returned together (slice S1.28a Build item 4, FR-HRM-ATT-07): an employee with two shifts on one day (another roster
 /// also has them working that day), rest between two working days below the shift policy's minimum (only when the customer set one; no
-/// default, AS-4), a day outside the employment's dates, and work on a rest day without a reason. The first two kinds of problem that make a
-/// roster impossible (two shifts, outside the employment) are errors; the others are warnings the planner may accept.
+/// default, AS-4), a day outside the employment's dates or outside the roster's own (R-3166), and work on a rest day without a reason. The kinds of problem that make a
+/// roster impossible (two shifts, outside the employment, outside the roster) are errors; the others are warnings the planner may accept.
 /// </summary>
 public static class RosterChecks
 {
     public const string DoubleAssignment = "double_assignment";
     public const string ShortRest = "short_rest";
     public const string OutsideEmployment = "outside_employment";
+    public const string OutsidePeriod = "outside_period";
     public const string RestDayWork = "rest_day_work";
     public const string Error = "error";
     public const string Warning = "warning";
 
+    /// <param name="from">The roster's first day.</param>
+    /// <param name="to">The roster's last day.</param>
     /// <param name="days">The roster's own days.</param>
     /// <param name="others">Days of the same employees in other rosters over the same dates (and the days around the period).</param>
     /// <param name="shifts">Times of every shift named by either set.</param>
@@ -37,6 +40,8 @@ public static class RosterChecks
     /// <param name="spans">First and last day of each employment.</param>
     /// <param name="isRestDay">True when the employee's pattern makes the date a weekly off.</param>
     public static IReadOnlyList<RosterCheckMessage> Run(
+        DateOnly from,
+        DateOnly to,
         IReadOnlyCollection<RosterDay> days,
         IReadOnlyCollection<OtherRosterDay> others,
         IReadOnlyDictionary<Guid, ShiftTimes> shifts,
@@ -56,7 +61,12 @@ public static class RosterChecks
 
         foreach (var d in days.OrderBy(d => d.EmploymentId).ThenBy(d => d.Date))
         {
-            if (spans.TryGetValue(d.EmploymentId, out var span) && (d.Date < span.From || span.To is { } to && d.Date > to))
+            if (d.Date < from || d.Date > to)
+            {
+                result.Add(new RosterCheckMessage(OutsidePeriod, Error, d.EmploymentId, d.Date));
+            }
+
+            if (spans.TryGetValue(d.EmploymentId, out var span) && (d.Date < span.From || span.To is { } last && d.Date > last))
             {
                 result.Add(new RosterCheckMessage(OutsideEmployment, Error, d.EmploymentId, d.Date));
             }

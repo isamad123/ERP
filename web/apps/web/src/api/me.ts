@@ -16,6 +16,8 @@ export interface Profile {
   person: { id: string; personNo: string; firstName: string; middleName: string | null; lastName: string | null; nameLocal: string | null; gender: string; dateOfBirth: string | null; maritalStatus: string | null; nationalityCode: string | null };
   contacts: Contact[]; addresses: AddressRow[]; relations: Relation[]; identifiers: IdentifierRow[];
 }
+/** S1.100: the accounts in force today; numbers masked, a full one only through `revealBankAccount` (logged). */
+export interface OwnAccount { id: string; paymentMode: string; bankId: string | null; accountTitle: string | null; accountNumber: string | null; iban: string | null; validFrom: string }
 export interface CodeName { code: string; name: Record<string, string> }
 export interface ChangeRules {
   kinds: { kind: ChangeKind; mode: ChangeMode }[]; contactKinds: string[]; addressKinds: string[]; relations: CodeName[]; maritalStatuses: CodeName[];
@@ -44,6 +46,8 @@ const own = (employmentId?: string) => (employmentId ? `?employmentId=${encodeUR
 export const meApi = {
   employments: async (signal?: AbortSignal) => (await requestJson<{ items: MeEmployment[] }>('GET', '/api/hrm/me/employments', { signal })).items,
   profile: (employmentId?: string, signal?: AbortSignal) => requestJson<Profile>('GET', '/api/hrm/me/profile' + own(employmentId), { signal }),
+  bankAccounts: (employmentId?: string, signal?: AbortSignal) => requestJson<{ items: OwnAccount[]; revealSeconds: number }>('GET', '/api/hrm/me/bank-accounts' + own(employmentId), { signal }),
+  revealBankAccount: (id: string, signal: AbortSignal) => requestJson<{ accountNumber: string | null; iban: string | null }>('GET', `/api/hrm/me/bank-accounts/${encodeURIComponent(id)}/reveal`, { signal }),
   home: (employmentId?: string, signal?: AbortSignal) => requestJson<Home>('GET', '/api/hrm/me/home' + own(employmentId), { signal }),
   changeRules: (employmentId?: string, signal?: AbortSignal) => requestJson<ChangeRules>('GET', '/api/hrm/me/change-rules' + own(employmentId), { signal }),
   changes: async (employmentId?: string, signal?: AbortSignal) => (await requestJson<{ items: ChangeRequest[] }>('GET', '/api/hrm/me/change-requests' + own(employmentId), { signal })).items,

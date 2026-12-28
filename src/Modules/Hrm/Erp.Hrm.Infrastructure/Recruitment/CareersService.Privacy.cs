@@ -43,7 +43,8 @@ internal sealed partial class CareersService
         }
 
         var now = clock.UtcNow;
-        var last = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == account.CandidateId && c.Kind == OfferCodes.ReferenceConsent)
+        var ring = await retention.GroupAsync(account.CandidateId, cancellationToken).ConfigureAwait(false);
+        var last = await db.Set<CandidateConsent>().AsNoTracking().Where(c => ring.Contains(c.CandidateId) && c.Kind == OfferCodes.ReferenceConsent)
             .MaxAsync(c => (DateTimeOffset?)c.GivenAt, cancellationToken).ConfigureAwait(false);
         if (last >= now)
         {
@@ -145,9 +146,11 @@ internal sealed partial class CareersService
         };
     }
 
+    /// <summary>The latest decision about reference checks of the candidate and the rows merged with them, who are one person (R-936, R-3162).</summary>
     private async Task<bool> ReferenceStateAsync(Guid candidateId, CancellationToken ct)
     {
-        var last = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == candidateId && c.Kind == OfferCodes.ReferenceConsent)
+        var ring = await retention.GroupAsync(candidateId, ct).ConfigureAwait(false);
+        var last = await db.Set<CandidateConsent>().AsNoTracking().Where(c => ring.Contains(c.CandidateId) && c.Kind == OfferCodes.ReferenceConsent)
             .OrderByDescending(c => c.GivenAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return last is { Action: RecruitmentCodes.Given };
     }

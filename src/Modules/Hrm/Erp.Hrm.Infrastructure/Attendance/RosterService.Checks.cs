@@ -43,9 +43,14 @@ internal sealed partial class RosterService
         });
     }
 
-    public async Task<PeopleResult> PublishAsync(Guid rosterId, PublishRosterRequest request, CancellationToken cancellationToken)
+    public Task<PeopleResult> PublishAsync(Guid rosterId, PublishRosterRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return LockedAsync(rosterId, () => PublishLockedAsync(rosterId, request, cancellationToken), cancellationToken);
+    }
+
+    private async Task<PeopleResult> PublishLockedAsync(Guid rosterId, PublishRosterRequest request, CancellationToken cancellationToken)
+    {
         if (!await permissions.HasPermissionAsync(ShiftPermissions.RostersPublish, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
@@ -187,6 +192,8 @@ internal sealed partial class RosterService
         }
 
         return RosterChecks.Run(
+            roster.PeriodStart,
+            roster.PeriodEnd,
             [.. lines.Select(l => new RosterDay(l.EmploymentId, l.WorkDate, l.DayType, l.ShiftId, l.Reason))],
             [.. other.Select(l => new OtherRosterDay(l.RosterId, l.EmploymentId, l.WorkDate, l.DayType, l.ShiftId))],
             shifts,

@@ -153,4 +153,31 @@ public sealed class TalentPoolTests(TenancyFixture fx) : IAsyncLifetime
         Assert.False(withdrawn.Json.GetProperty("given").GetBoolean());
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(rig.Recruiter, $"{Staff}/applications/{application}/reference-checks", new { kind = "background", contact }, Ct)).Status);
     }
+
+    [Fact]
+    public async Task S1100_R_3162_FR_HRM_REC_09_the_careers_page_tells_and_ends_the_consent_of_the_merged_rows_too()
+    {
+        var rig = await PartBRig.CreateAsync(_h);
+        await using (var o = await OwnerAsync(_h))
+        {
+            await CareersSupport.EnableAsync(o, Ct);
+        }
+
+        var (application, candidate, email) = await rig.ApplyAsync();
+        var (_, merged, _) = await rig.ApplyAsync();
+        await MakeSignableAsync(_h, fx, candidate, email);
+        var session = await SessionAsync(_h, fx, email);
+        await _h.ExecAsync("update hrm.candidates set merged_into_id = $2 where id = $1", Ct, merged, candidate);
+        // Given on the merged row, a little after now: the withdrawal below still comes after it.
+        await _h.ExecAsync("insert into hrm.candidate_consents (id, candidate_id, kind, action, notice_version, given_at, channel, created_at, created_by) select gen_random_uuid(), $1, 'reference_check', 'given', 'v1', $2, 'recruiter', now(), created_by from hrm.candidates where id = $1",
+            Ct, merged, _h.Clock.UtcNow.AddMinutes(1));
+
+        async Task<bool> GivenAsync() => (await PublicAsync(_h, HttpMethod.Get, $"{Pub}/me", session: session)).Json.GetProperty("referenceCheck").GetProperty("given").GetBoolean();
+        Assert.True(await GivenAsync());
+        var withdrawn = await PublicAsync(_h, HttpMethod.Post, $"{Pub}/me/reference-consent", new { action = "withdraw", noticeVersion = CareersSupport.NoticeVersion }, session: session);
+        Assert.False(withdrawn.Json.GetProperty("given").GetBoolean());
+        Assert.False(await GivenAsync());
+        var contact = new { name = "Mr Referee", relationship = "Former manager", email = "referee@example.test", phone = "+92 300 7654321" };
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(rig.Recruiter, $"{Staff}/applications/{application}/reference-checks", new { kind = "reference", contact }, Ct)).Status);
+    }
 }

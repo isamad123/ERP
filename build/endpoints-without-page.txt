@@ -168,13 +168,6 @@ PUT /api/itg/scheduled-reports/{id:guid}
 GET /api/wf/instances
 POST /api/wf/instances/{id:guid}/cancel
 
-[S1.100] The page is being built by S1.100 (CR-228, Release 1, R-2646). The group goes when that slice is in main.
-GET /api/hrm/loan-adjustments/
-GET /api/hrm/me/bank-accounts
-GET /api/hrm/me/bank-accounts/{id:guid}/reveal
-GET /api/hrm/recruitment/candidates/{id:guid}
-PUT /api/hrm/rosters/{id:guid}
-
 [no-provider] The address search of an attendance site: it asks a service outside, and no such service ships with the product (R-802), so there is nothing a page could show yet.
 GET /api/hrm/attendance/sites/address-search
 
