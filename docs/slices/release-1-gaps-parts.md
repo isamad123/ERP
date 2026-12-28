@@ -34,7 +34,7 @@ Class B parts (rights, pay, bank accounts, salary in letters, licences) need a f
 | **G24** | Tax tables and the leaver's settlement | B | large | B96, B97, B99, B100, B101 | G6. B100 as ruled in R-3419. |
 | **G25** | Rosters and field duty | B | large | A19, A21, B102, B103, B104, B105, B106, B108 | G22 (the roster page opens again) and G2 (choosing people). B103 as ruled in R-3418. |
 | **G26** | Administration: approvals, roles and alerts | B | large | B109, B110, B113, B114, B115, B116, B117 | G1 (the same file of roles). B113 as ruled in R-3416. |
-| **G27** | Small wrong words and display faults | C | small | C168, C169, C176, C179, C185, C186, C191 to C194, C198, C199, C205 to C207 (moved to Release 1, R-3420, R-3465) | After G22 to G26, or by whoever works on the page. |
+| **G27** | Small wrong words and display faults | C | small to medium | C168, C169, C176, C179, C185, C186, C191, C192, C193, C194, C198, C199, C205, C206, C207 (moved to Release 1, R-3420, R-3465) | After G22 to G26, or by whoever works on the page. |
 | **G28** | Authenticator app as a tick box of each user; the role Employee is an ordinary role | B | medium | B111, B112 (R-3417) | G1. Needs a slice file: the box on the page of a user, on the user import and for many people at once; what it starts with; what happens at the next sign-in after it is ticked; who may untick it; the present settings of the customer; the vendor console stays as it is. |
 | **G29** | Loans, claims, trips and funds: one's own money and what stops a payment | B | large | A31, A32, A33, B129, B130, B131, B132, B133, B134, B135 | G1 and G2 (the lists open and the forms can be filled in), G6 (the same checks of a pay run). |
 | **G30** | Joining and leaving: the exit form and the probation review | B | medium | B123, B124 | Nothing. A28 of G22 touches the same checklists. |
@@ -247,7 +247,7 @@ Class C, medium. Depends on: Nothing. Files on requests need an owner of the fil
 
 ## G15. Recruitment
 
-Class B, large. Depends on: Nothing. Two sessions: first the hire from an offer and the jobs for own people (A26, A27, B122; class B because of pay; R-3466 says who records it), then the rest. The texts of the option lists must become editable; this serves job adverts and offers.
+Class B, large. Depends on: Nothing. Two sessions: first the hire from an offer and the jobs for own people (A26, A27, B122; class B because of pay; by R-3466 HR hires and chooses the structure by its name, the pay of the offer goes to a payroll manager for approval, and HR gets no wider right over salaries), then the rest. The texts of the option lists must become editable; this serves job adverts and offers.
 
 | No. | Requirement | What is missing | Where to start |
 | --- | --- | --- | --- |
@@ -353,7 +353,7 @@ Class B, large. Depends on: G1 (the same file of roles). B113 as ruled in R-3416
 
 ## G27. Small wrong words and display faults
 
-Class C, small. Moved to Release 1 by the product owner (R-3420). After G22 to G26, because they work on the same pages; whoever works on one of these pages earlier may take the line with them and says so. Every new text in English and Urdu. "Where to start" names the files; the faults were seen on the running program.
+Class C, small to medium. Moved to Release 1 by the product owner (R-3420, R-3465); wrong words and display faults of the chapters still to come are added here too. After G22 to G26, because they work on the same pages; whoever works on one of these pages earlier may take the line with them and says so. Every new text in English and Urdu. "Where to start" names the files; the faults were seen on the running program.
 
 | No. | Requirement | What is missing | Where to start |
 | --- | --- | --- | --- |
@@ -363,6 +363,15 @@ Class C, small. Moved to Release 1 by the product owner (R-3420). After G22 to G
 | **C179** (now B) | FR-ADM-USR-06, FR-ADM-NAV-02, FR-KRN-SET-04, FR-ADM-USR-09 | Small faults: the form for a group gives an example with a hyphen and then refuses it; groups and a few lists have no filter, order or saved views; saving a setting with the same value writes a line into its history; the exported list of users leaves the companies empty for people whose role covers all. | the form for a group; the lists named; the settings service (no new row when nothing changes); the export of users |
 | **C185** (now B) | FR-HRM-SSP-12 | Unclear words: HR's list of requests names only the employee number, a payslip is called "period 5" instead of its month, "Requests made for the team" also lists the team's own, and the dashboard calls five people "Fewer than 5". | HR's list of requests; the names of payslips; manager.en.json:10; executive.tsx:148,156,243. **Only the words of the dashboard: which figures are hidden stays as it is (R-1399)** |
 | **C186** (now B) | FR-HRM-SSP-06 | Home page set-up in one language only: "Save" does nothing and says nothing. Days in the wrong order in the team calendar and the dashboard bring only "The request could not be completed". | home-setup.tsx; the team calendar and the dashboard: say which field is wrong |
+| **C191** (now B) | FR-HRM-REC-01, FR-HRM-REC-05, FR-HRM-REC-08, FR-HRM-REC-10 | Some refusals do not name the field: a capital letter in a code, "Excel test" as a kind of test, the amount "60,000", and the request of a line manager without a hiring manager. | The dialogs of recruitment (request, pipeline stage, test, offer). The refusals name the field in the answer; show them beside it, in words |
+| **C192** (now B) | FR-HRM-REC-03, FR-HRM-REC-10 | Codes stand where words belong, also in what a candidate reads: "cnic", "daily_wage", "BASIC", "2027-01-04", "23:59 UTC". | careers.tsx:113,123,153 (kind of employment as its code), the kinds of identity number, the terms text of an offer (component code, dates, the hour in world time) |
+| **C193** (now B) | FR-HRM-REC-06 | E-mails to candidates speak of notification settings they do not have, leave out the name of the company, and give the hour of an interview only in the calendar file. | notification-events.json: the events hrm.candidate.* are direct e-mails to people without an account, so no line about settings; add the company's name, and the hour with its time zone to interview_invited |
+| **C194** (now B) | FR-HRM-REC-14 | Recruitment reports show internal numbers, raw times and raw states, and the time in the first stage is not counted. | recruitment-reports.tsx and the views hrm.rpt_rec_*; the time in the first stage starts with the application |
+| **C198** (now B) | FR-HRM-ONB-03 | The reasons an employee can choose for leaving include Death, Absconding and Misconduct. | the option list hrm.exit_reasons: a mark for reasons only HR may choose; HR keeps all of them |
+| **C199** (now B) | FR-HRM-ONB-01 | The lists of checklist tasks show the employee number without the name. | my-tasks.tsx:66 and onboarding.tsx:54,89 show employeeNo; the name by the field rules, row by row (R-601) |
+| **C205** (now B) | FR-HRM-LON-04, FR-HRM-EXP-04 | Buttons that lead nowhere: HR sees "Ask for a change" on other people's loans, and a manager sees "Claim expenses" on other people's trips. | loans.tsx:270 (only on one's own loan) and trips.tsx:225 (only on one's own trip) |
+| **C206** (now B) | FR-HRM-EXP-05 | "Expense payments" shows the approved total, not what is still to be paid after a company card and an advance. | expense-finance.tsx:61 shows approvedTotal; the rule for what is still to be paid is ClaimPayableRules |
+| **C207** (now B) | FR-HRM-EXP-03 | A manager's lists show "Hidden" for amounts that the claim itself shows while it waits for that manager. | the generated list of claims against the claim page: say "open the claim" instead of "Hidden". **Who may read which amount stays as it is** |
 
 ## G28. The authenticator app as a tick box of each user
 

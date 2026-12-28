@@ -221,15 +221,15 @@ Made on 2026-12-28 (R-3410, R-3461). The functionality document is written chapt
 | D16 | B | B124 | B | new |
 | D17 | C | B48 | B | was in the list |
 | D18 | C | B50, C190 | B | was in the list |
-| D19 | C | C191 | C | new |
-| D20 | C | C192 | C | new |
-| D21 | C | C193 | C | new |
-| D22 | C | C194 | C | new |
+| D19 | C | C191 | B | new |
+| D20 | C | C192 | B | new |
+| D21 | C | C193 | B | new |
+| D22 | C | C194 | B | new |
 | D23 | C | C195 | C | new |
 | D24 | C | C196 | C | new |
 | D25 | C | C197 | C | new |
-| D26 | C | C198 | C | new |
-| D27 | C | C199 | C | new |
+| D26 | C | C198 | B | new |
+| D27 | C | C199 | B | new |
 | D28 | D | C69, B49 | C | was in the list |
 | D29 | D | B48 | B | was in the list |
 
@@ -262,10 +262,10 @@ Made on 2026-12-28 (R-3410, R-3461). The functionality document is written chapt
 | D23 | C | C202 | C | new |
 | D24 | C | C203 | C | new |
 | D25 | C | C204 | C | new |
-| D26 | C | C205 | C | new |
-| D27 | C | C206 | C | new |
+| D26 | C | C205 | B | new |
+| D27 | C | C206 | B | new |
 | D28 | C | C57 | C | was in the list |
-| D29 | C | C207 | C | new |
+| D29 | C | C207 | B | new |
 | D30 | D | D19 | D | was in the list |
 | D31 | D | D44 | D | new |
 
@@ -289,3 +289,4 @@ Made on 2026-12-28 (R-3410, R-3461). The functionality document is written chapt
 - **Recruitment D18 and D29: B50 and B48 stay B** for the page and the templates; only the sign-in with Google or LinkedIn is new and C.
 - **Loans D10: part of A12**, the same page and the same repair. **D13:** the wrong report is B131; upper limits and proof stay C63.
 - **Loans D14: C62 stays C.** An ordinary loan can be used meanwhile (R-467); it is among the lines the product owner looks at.
+- **C191 to C194, C198, C199 and C205 to C207 are now B.** The product owner moved them to Release 1 (R-3465, part G27).
