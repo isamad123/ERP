@@ -319,8 +319,8 @@ if [ "$START" = "yes" ] && [ -n "$INSTANCE" ]; then
   systemctl enable -q "erp-api-$INSTANCE" "erp-worker-$INSTANCE"
   systemctl restart "erp-api-$INSTANCE" "erp-worker-$INSTANCE"
   URL="${API_URLS%%;*}"
-  for _ in $(seq 1 90); do if curl -fsS -o /dev/null "$URL/health" 2>/dev/null; then break; fi; sleep 1; done
-  curl -fsS -o /dev/null "$URL/health" || fail "the API did not answer /health within 90 s (journalctl -u erp-api-$INSTANCE)"
+  for _ in $(seq 1 180); do if curl -fsS -o /dev/null "$URL/health" 2>/dev/null; then break; fi; sleep 1; done
+  curl -fsS -o /dev/null "$URL/health" || fail "the API did not answer /health within 3 minutes (journalctl -u erp-api-$INSTANCE)"
   sleep 3
   systemctl is-active -q "erp-worker-$INSTANCE" || fail "the worker stopped (journalctl -u erp-worker-$INSTANCE)"
   echo "   API healthy at $URL; worker running"
