@@ -310,7 +310,7 @@
         "hrm.courses": "all",
         "hrm.course_sessions": "all",
         "hrm.requisitions": "own",
-        "hrm.job_postings": "own",
+        "hrm.job_postings": "direct_team",
         "hrm.scorecards": "own",
         "ntf.in_app_items": "own",
         "ntf.preferences": "own",

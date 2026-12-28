@@ -32,7 +32,7 @@ that month from their salary: the form warns, and the validation of every later 
 reason; it is asked again until that run is locked (R-2421, R-2547).
 
 ## One-time inputs from a file
-"Import from a file" on the inputs page opens the import centre at the right type (Payroll Manager may do this; HR Admin imports employees the same way, and neither sees the other's files). Columns:
+"Import from a file" on the inputs page opens the import centre at the right type (Payroll Manager may do this; amounts in a file of somebody who may not approve pay are refused, because a file has no second person; HR Admin imports employees the same way, and neither sees the other's files). Columns:
 
 | Column | What it is |
 | --- | --- |

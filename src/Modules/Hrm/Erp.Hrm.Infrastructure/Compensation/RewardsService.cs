@@ -90,8 +90,7 @@ internal sealed class RewardsStatementReader(
         var account = new ProvidentFundAccount { CompanyId = employment.CompanyId, EmploymentId = employment.Id };
         var fundVisible = await permissions.HasPermissionAsync(FundPermissions.AccountsRead, ct).ConfigureAwait(false)
             && await scope.AllowsActionAsync(account, ProvidentFundAccountAccess.Scope, FundPermissions.LedgerRead, source, ct).ConfigureAwait(false)
-            && (await (await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, "read", source, ct).ConfigureAwait(false))
-                .ResolveAsync([new ProvidentFundLedger { CompanyId = employment.CompanyId }], source, ct).ConfigureAwait(false))[0].Shows("amount");
+            && (await fields.LevelAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundAccountAccess.Scope, account, "amount", source, ct).ConfigureAwait(false)).Shows();
         var liabilitiesVisible = await MayAsync(FundPermissions.AccrualsRead, LiabilityAccrualAccess.Fields, LiabilityAccrualAccess.Scope, new LiabilityAccrual { CompanyId = employment.CompanyId, EmploymentId = employment.Id, CurrencyCode = string.Empty }, "balance").ConfigureAwait(false);
         var benefitsVisible = await MayAsync(CompensationPermissions.EnrollmentsRead, BenefitEnrollmentAccess.Fields, BenefitEnrollmentAccess.Scope, new BenefitEnrollment { CompanyId = employment.CompanyId, EmploymentId = employment.Id }, "employer_premium").ConfigureAwait(false);
         var hiddenSections = new List<string>();

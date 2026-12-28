@@ -343,7 +343,7 @@ describe('FR-HRM-PAY-07 FR-XM-32 one-time pay inputs', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/waits for a payroll manager to approve it/)).toBeTruthy();
     expect(screen.queryByText('The input is saved.')).toBeNull();
-    expect(await screen.findByText(/2 requests with amounts for this period wait for approval by a payroll manager\. One of them is yours\./)).toBeTruthy();
+    expect(await screen.findByText(/2 requests with amounts for this period wait for approval by a payroll manager\. Yours: 1\./)).toBeTruthy();
   });
 
   it('review L4 and L5: an amount or units, never both; groups of several companies are named with their company', async () => {

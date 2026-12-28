@@ -43,6 +43,7 @@ internal sealed class PayInputService(
     /// <summary>A second person reads every amount before approving, so an entry that waits stays readable.</summary>
     public const int MaxHeld = 100;
     public const string TooManyHeld = "errors.hrm.pay.input.too_many_held";
+    public const string FileNeedsApprover = "errors.hrm.pay.input.file_needs_approver";
     public const string AmountOrUnits = "errors.hrm.pay.input.amount_or_units";
     public const string AmountAndUnits = "errors.hrm.pay.input.amount_and_units";
     public const string TooLarge = "errors.hrm.pay.input.too_large";
@@ -92,8 +93,14 @@ internal sealed class PayInputService(
             return PeopleResult.Fields(errors);
         }
 
-        if (importBatchId is null && await WaitsAsync(rows, cancellationToken).ConfigureAwait(false))
+        if (await WaitsAsync(rows, cancellationToken).ConfigureAwait(false))
         {
+            if (importBatchId is not null)
+            {
+                // A file is not a way round the second person (R-3415): its amounts come from somebody who may approve pay themselves.
+                return PeopleResult.Fields(rows.Select((r, i) => (r, i)).Where(x => x.r.Amount is not null).ToDictionary(x => $"items[{x.i}].amount", _ => new[] { FileNeedsApprover }));
+            }
+
             return await HoldAsync(items, cancellationToken).ConfigureAwait(false);
         }
 

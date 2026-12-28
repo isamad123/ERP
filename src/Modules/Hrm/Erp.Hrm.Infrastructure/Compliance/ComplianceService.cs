@@ -449,7 +449,7 @@ internal sealed class ComplianceService(
             || await ComplianceAsked.IsAskedAsync(db, roles, task, actor.UserId, clock.UtcNow, cancellationToken).ConfigureAwait(false)))
         {
             db.ChangeTracker.Clear();
-            return (null, PeopleResult.NotFound);
+            return (null, updates ? PeopleResult.NotFound : PeopleResult.Forbidden()); // whoever only reads is told so for every task, whether it exists or not
         }
 
         if (task.RowVersion != expected)

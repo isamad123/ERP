@@ -67,7 +67,6 @@ fund hrm.provident_fund_ledger.read hr_admin
 helpdesk-ticket hrm.helpdesk.agent employee
 holiday-calendars hrm.holidays.read tenant_admin company_admin business_user approver recruiter payroll_officer payroll_manager
 home wf.workflow_tasks.read company_admin system_admin executive case_auditor attendance_screen
-hr-workspace iam.devices.read hr_admin
 improvement-plans hrm.improvement_plans.manage employee
 journals hrm.pay.journal.export auditor payroll_officer
 languages cfg.text_overrides.read company_admin
@@ -148,6 +147,7 @@ case-page hrm.cases.member_access tenant_admin company_admin business_user appro
 case-type hrm.cases.member_access case_officer
 cases hrm.cases.create tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_auditor attendance_screen
 cases hrm.cases.member_access tenant_admin company_admin business_user approver auditor system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
+compliance hrm.compliance_tasks.update auditor payroll_officer
 compliance hrm.pay_results.read hr_admin
 frame iam.self.manage attendance_screen
 my-cases hrm.cases.member_access employee case_officer case_auditor
@@ -248,6 +248,7 @@ positions hrm.restructures.read recruiter
 recruitment hrm.assessments.manage auditor line_manager
 recruitment hrm.assessments.read auditor line_manager
 recruitment hrm.reference_checks.manage auditor line_manager
+recruitment hrm.requisitions.manage auditor
 recruitment hrm.salary_structures.read line_manager hr_admin recruiter
 settlements iam.users.read payroll_officer payroll_manager
 shifts itg.exports.run employee

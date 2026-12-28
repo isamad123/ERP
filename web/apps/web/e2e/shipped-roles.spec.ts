@@ -147,13 +147,13 @@ test('FR-HRM-PAY-07 FR-XM-32 R-3415 the Payroll Officer alone enters an amount a
   await page.getByRole('option', { name: code }).click();
   await field(page, 'Amount').fill('4321.50');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText(/1 request with amounts for this period waits for approval by a payroll manager\. One of them is yours\./)).toBeVisible();
+  await expect(page.getByText(/1 request with amounts for this period waits for approval by a payroll manager\. Yours: 1\./)).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText('4,321.50');
   await accessible(page, 'amount that waits');
   await shot(page, 'shipped-officer-amount-waits');
 
   await manager.page.goto('/approvals/changes');
-  const row = manager.page.getByRole('listitem').filter({ hasText: '4,321.5' }).first();
+  const row = manager.page.getByRole('listitem').filter({ hasText: '4321.5' }).first();
   await expect(row).toBeVisible();
   await row.getByRole('button', { name: /^Approve/ }).click();
   await manager.page.getByRole('dialog').getByRole('textbox').fill('Checked');

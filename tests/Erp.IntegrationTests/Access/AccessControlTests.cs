@@ -470,7 +470,8 @@ public sealed class AccessControlTests(TenancyFixture fx) : IAsyncLifetime
         var officer = await _h.RoleIdAsync("payroll_officer", Ct);
         var fields = await _h.GetAsync(admin, $"/api/iam/roles/{officer}/field-preview?resource=hrm.compensation_assignments", Ct);
         Assert.Equal(HttpStatusCode.OK, fields.Status);
-        Assert.Equal("read_only", Access(fields, "gross_amount"));
+        Assert.Equal("editable", Access(fields, "gross_amount")); // R-3415: the officer enters, a payroll manager approves
+        Assert.Equal("read_only", Access(await _h.GetAsync(admin, $"/api/iam/roles/{officer}/field-preview?resource=hrm.pay_results", Ct), "net")); // what payroll worked out stays as it is
         var manager = await _h.RoleIdAsync("line_manager", Ct);
         Assert.Equal("hidden", Access(await _h.GetAsync(admin, $"/api/iam/roles/{manager}/field-preview?resource=hrm.compensation_assignments", Ct), "gross_amount"));
 

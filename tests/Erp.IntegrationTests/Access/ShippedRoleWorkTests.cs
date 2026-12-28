@@ -223,16 +223,16 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(made.Status == HttpStatusCode.Created, made.Body);
         var obligation = made.Json.GetProperty("id").GetGuid();
         var officer = await _h.UserAsync(Ct, null, "payroll_officer");
-        var manager = await _h.UserAsync(Ct, null, "auditor"); // reads the tasks, is not asked
+        var reader = await _h.UserAsync(Ct, null, "auditor"); // reads the tasks, is not asked
         async Task<List<JsonElement>> Tasks(Guid who) => [.. (await _h.GetAsync(who, $"{Root}/tasks?obligationId={obligation}", Ct)).Json.GetProperty("items").EnumerateArray().Select(t => t.Clone())];
         var tasks = await Tasks(officer);
         Assert.True(tasks.Count >= 2);
         Assert.All(tasks, t => Assert.True(t.GetProperty("mayAct").GetBoolean()));
-        Assert.All(await Tasks(manager), t => Assert.False(t.GetProperty("mayAct").GetBoolean()));
+        Assert.All(await Tasks(reader), t => Assert.False(t.GetProperty("mayAct").GetBoolean()));
 
         var (first, second) = (tasks[0], tasks[1]);
         object Reason(JsonElement t) => new { reason = "Nothing to file", rowVersion = t.GetProperty("rowVersion").GetInt64() };
-        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(manager, $"{Root}/tasks/{first.GetProperty("id").GetGuid()}/not-applicable", Reason(first), Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(reader, $"{Root}/tasks/{first.GetProperty("id").GetGuid()}/not-applicable", Reason(first), Ct)).Status);
         var closed = await _h.PostAsync(officer, $"{Root}/tasks/{first.GetProperty("id").GetGuid()}/not-applicable", Reason(first), Ct);
         Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);
 
