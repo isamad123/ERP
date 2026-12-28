@@ -492,7 +492,7 @@ Class B, large. Depends on: G33 (the review pages open), G8 (raise rounds, for B
 
 ## G35. Reports: files, delivery and missing reports
 
-Class B, large. Depends on: G1 (the right to save files) and G10 (B66 and B107 touch the same reports). B171 follows the answer to R-3476. Class B because of rights and positions (B171) and of what a file holds.
+Class B, large. Depends on: G1 (the right to save files) and G10 (B66 and B107 touch the same reports). B171 as ruled in R-3476: a ready-made role with the two map rights and nothing else, always with a second approval; a test shows that it opens no person and no position, and nothing at all while the company's switches are off. Class B because of rights and positions (B171) and of what a file holds.
 
 | No. | Requirement | What is missing | Where to start |
 | --- | --- | --- | --- |

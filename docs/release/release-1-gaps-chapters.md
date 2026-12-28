@@ -434,4 +434,4 @@ Made on 2026-12-28 (R-3410, R-3461, R-3467, R-3472). The functionality document 
 - **Performance D15, D20, D23 and D24, reports D19, D22, D23, D32 and a part of D27: B, not C.** Wrong words and display faults go into part G27 (R-3465).
 - **Reports D13: B65**, with the same cause: the shipped role of the manager may not read what stands behind the figures, so joiners, leavers and attrition on the dashboard are 0 as well. The repair in G1 is checked on the dashboard too.
 - **Reports D14: B66.** The chapter saw it on pages for senior management too; in the program that page counts the sections (ExecutiveIndicatorService.cs, the subtree). Whoever builds B66 looks again.
-- **Reports D8: B171, not part of A14.** The cause is the same, but who may see these maps is still to be decided (R-3476).
+- **Reports D8: B171, not part of A14.** The cause is the same, and the product owner decided for a ready-made role of its own (R-3476, part G35).
