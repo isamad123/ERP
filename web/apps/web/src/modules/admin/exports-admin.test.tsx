@@ -25,7 +25,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const schedule = (extra: Partial<ReportSchedule> = {}): ReportSchedule => ({
   id: 's1', name: 'Weekly headcount', source: 'hrm.employments', format: 'xlsx', status: 'active', ownerName: 'Sara Khan', recipients: [{ userId: 'u1', name: 'Ali Raza' }, { userId: 'u2', name: 'Bilal Aziz' }], frequency: 'weekly',
-  runTime: '07:30', timeZone: 'Asia/Karachi', weekday: 1, monthDay: null, nextRunAt: '2026-12-28T02:30:00Z', lastRunAt: null, consecutiveFailures: 0, pausedReason: null, failedRunsLast30Days: 1, ...extra,
+  runTime: '07:30', timeZone: 'Asia/Karachi', weekday: 1, monthDay: null, nextRunAt: '2026-12-28T02:30:00Z', lastRunAt: null, consecutiveFailures: 0, pausedReason: null, failedRunsLast30Days: 1, companyId: '00000000-0000-7000-8000-000000000001', rowVersion: 4,
+  definition: { query: { status: 'active' }, search: null, sort: 'code', language: 'en', columns: ['employeeNo'], labels: { employeeNo: 'Number' } }, ...extra,
 });
 const failed = { id: 'x1', scheduleId: 's1', recipientName: 'Ali Raza', dueAt: '2026-12-21T02:30:00Z', status: 'failed', errorKey: 'errors.report_schedule.export_failed' };
 

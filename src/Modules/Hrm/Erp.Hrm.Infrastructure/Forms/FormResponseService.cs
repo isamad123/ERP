@@ -701,9 +701,9 @@ internal sealed class FormResponseHandler(IServiceProvider services, IClock cloc
         await using var db = await Payroll.PayHeldChanges.OnAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == outcome.DocumentId && r.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.data.not_found");
-        if (row.Status != "submitted")
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == "submitted", false, FormResponseService.NotSubmitted))
         {
-            throw new WorkflowException(FormResponseService.NotSubmitted);
+            return;
         }
 
         row.Status = outcome.Outcome == WorkflowOutcomes.Approved ? "locked" : "draft";

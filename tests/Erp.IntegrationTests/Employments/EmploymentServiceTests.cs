@@ -6,6 +6,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -343,6 +344,21 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(Iso(joining.AddDays(-10)), Iso(await _h.ScalarAsync<DateOnly>("select joining_date from hrm.employments where id = $1", Ct, id)));
         Assert.Equal(Iso(joining.AddDays(-10)), Iso(await _h.ScalarAsync<DateOnly>("select service_start_date from hrm.employments where id = $1", Ct, id)));
         Assert.Equal("Officer", await TitleOnAsync(hr, id, joining.AddDays(-10)));
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_change_of_an_employment_that_was_sent_back_is_ended_by_a_cancel()
+    {
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var checker = await _h.UserAsync(Ct, null, "hr_admin");
+        var (company, place) = await CompanyAsync();
+        var (id, _, _) = await HireAsync(hr, company, place, Iso(Today.AddDays(-100)));
+        var asked = await ChangeAsync(hr, id, new { kind = "promotion", reasonCode = "merit", effectiveDate = Iso(Today), assignment = new { title = "Manager" }, rowVersion = await VersionAsync(id) });
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, checker, asked.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", await _h.ScalarAsync<string>("select status from hrm.employment_events where id = $1", Ct, asked.Json.GetProperty("eventId").GetGuid()));
+        Assert.Equal("Officer", await TitleOnAsync(hr, id, Today));
     }
 
     [Fact]

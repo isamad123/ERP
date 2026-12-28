@@ -9,6 +9,7 @@ using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.Jobs;
 using Microsoft.Extensions.DependencyInjection;
+using Erp.IntegrationTests.Workflow;
 
 namespace Erp.IntegrationTests.Attendance;
 
@@ -167,6 +168,23 @@ public sealed class AttendanceRequestTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     // ------------------------------------------------------------------ FR-HRM-ATT-11
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_correction_and_a_duty_request_that_were_sent_back_are_ended_by_a_cancel()
+    {
+        var o = await OrgAsync();
+        var (employment, user, day, _) = await ForgotToPunchAsync(o, 1);
+        var correction = await _h.PostAsync(user, Regularizations, new { workDate = Iso(day), requestedOut = At(day, "18:00"), reason = "Forgot to punch out" }, Ct);
+        Assert.True(correction.Status == HttpStatusCode.Accepted, correction.Body);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, o.Approver, correction.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", await _h.ScalarAsync<string>("select status from hrm.regularization_requests where employment_id = $1", Ct, employment));
+
+        var duty = await _h.PostAsync(user, Duties, new { kind = "on_duty", startDate = Iso(day), endDate = Iso(day), purpose = "Client visit" }, Ct);
+        Assert.True(duty.Status == HttpStatusCode.Accepted, duty.Body);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, o.Approver, duty.Json.GetProperty("instanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", await _h.ScalarAsync<string>("select status from hrm.duty_requests where employment_id = $1", Ct, employment));
+    }
 
     [Fact]
     public async Task FR_HRM_ATT_11_FR_XM_32_forgot_to_punch_request_approval_by_another_person_makes_the_day_present_and_the_exception_regularized_and_the_original_punch_is_untouched()

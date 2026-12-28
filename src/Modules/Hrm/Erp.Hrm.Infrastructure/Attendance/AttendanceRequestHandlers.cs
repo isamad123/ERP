@@ -37,9 +37,9 @@ internal sealed class RegularizationHandler(IServiceProvider services, IClock cl
         await using var db = await AttendanceEngine.OnAsync(services, transaction.Connection!, transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<RegularizationRequest>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.attendance.request.not_found");
-        if (row.Status != "submitted")
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == "submitted", false, "errors.hrm.attendance.request.not_pending"))
         {
-            throw new WorkflowException("errors.hrm.attendance.request.not_pending");
+            return;
         }
 
         var now = clock.UtcNow;
@@ -124,9 +124,9 @@ internal sealed class DutyRequestHandler(IServiceProvider services, IClock clock
         await using var db = await AttendanceEngine.OnAsync(services, transaction.Connection!, transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<DutyRequest>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.attendance.request.not_found");
-        if (row.Status != "submitted")
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == "submitted", false, "errors.hrm.attendance.request.not_pending"))
         {
-            throw new WorkflowException("errors.hrm.attendance.request.not_pending");
+            return;
         }
 
         var now = clock.UtcNow;

@@ -5,6 +5,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Jobs;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 
 namespace Erp.IntegrationTests.Sites;
@@ -312,6 +313,30 @@ public sealed class SiteTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Trait("Requirement", "FR-HRM-ATT-29")]
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_temporary_site_whose_returned_request_was_cancelled_is_a_draft_that_can_be_sent_anew()
+    {
+        var o = await OrgAsync();
+        var supervisor = await _h.UserAsync(Ct);
+        await _h.AssignAsync(supervisor, await _h.RoleAsync(Ct, ["hrm.attendance_sites.temporary", "hrm.geo_fences.manage"], [("*", "all")]), null, Today.AddDays(-1), null, Ct);
+        var made = await _h.PostAsync(supervisor, Root + "/sites", new { companyId = o.Company, locationId = await LocationAsync(o), kind = "temporary_field", temporary = true, expiresAt = _h.Clock.UtcNow.AddDays(3) }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var site = made.Json.GetProperty("id").GetGuid();
+        await FenceAsync(o, site, Circle(24.9m, 67.2m, 300m));
+        async Task<Guid> SendAsync()
+        {
+            var sent = await _h.PostAsync(supervisor, $"{Root}/sites/{site}/activate", new { rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.attendance_sites where id = $1", Ct, site) }, Ct);
+            Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
+            return sent.Json.GetProperty("workflowInstanceId").GetGuid();
+        }
+
+        var first = await SendAsync();
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, o.Admin, first, Ct);
+        Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.attendance_sites where id = $1", Ct, site));
+        Assert.NotEqual(first, await SendAsync());
+    }
+
     [Fact]
     public async Task FR_HRM_ATT_29_FR_XM_32_a_temporary_site_waits_for_someone_elses_approval_and_expires()
     {

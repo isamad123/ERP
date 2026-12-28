@@ -1,0 +1,19 @@
+{
+  "_comment": "S1.99 (FR-KRN-DOC-01, R-3048): the versions of an attached file.",
+  "pfv.title": "Versions of the file: {name}",
+  "pfv.only": "There is only this one version.",
+  "pfv.version": "Version {version}",
+  "pfv.newest": "Newest",
+  "pfv.handedIn": "Handed in",
+  "pfv.scanning": "Still being checked for viruses.",
+  "pfv.unsafe": "A virus was found in it, so it cannot be opened.",
+  "pfv.download": "Download",
+  "pfv.download.of": "Download version {version}, {name}",
+  "pfv.back": "Bring back",
+  "pfv.back.of": "Bring back version {version}, {name}",
+  "pfv.back.effect": "A copy of version {version} becomes the newest version. The other versions stay.",
+  "pfv.back.confirm": "Make it the newest",
+  "pfv.done": "Version {version} is the newest again.",
+  "pfv.error": "This could not be done. Try again, or ask your administrator.",
+  "pfv.unsure": "No clear answer came, so it is not known whether the version was brought back. The list is read again: look there before you try again."
+}

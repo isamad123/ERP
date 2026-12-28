@@ -121,7 +121,7 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
         foreach (var scenario in new[]
         {
             "endpoint_lookup_gives_the_customer_host", "step_up_then_sign_out_ends_the_session", "device_approval_is_reported_until_trusted",
-            "revoked_phone_wipes_everything_then_confirms", "outbox_and_offline_store_sync_against_a_real_host",
+            "revoked_phone_wipes_everything_then_confirms", "phone_whose_session_ended_before_its_removal_obeys_at_the_refresh", "outbox_and_offline_store_sync_against_a_real_host",
         })
         {
             data.Add(scenario, "current");
@@ -225,6 +225,14 @@ public sealed class MobileContractTests(TenancyFixture fx) : IAsyncLifetime
                 var device = (Guid)await ScalarAsync("select id from iam.devices where user_id = $1 order by created_at desc limit 1", user);
                 var revoked = await h.PostAsync(C, $"/api/iam/devices/{device}/revoke", new { reason = "lost" }, h.AdminToken(C), Ct);
                 Assert.Equal(HttpStatusCode.NoContent, revoked.Status);
+                return new JsonObject { ["ok"] = true };
+            case "end_sessions":
+                // How a session ends that nobody meant to shut out (here because of newer ones): the phone has not heard of it.
+                await using (var c = await h.OwnerAsync(C, Ct))
+                {
+                    await Identity.IdentityHarness.ExecAsync(c, "update iam.sessions set revoked_at = issued_at, revoked_reason = 'concurrent_limit' where user_id = $1 and revoked_at is null", Ct, user);
+                }
+
                 return new JsonObject { ["ok"] = true };
             case "new_device_approval":
                 await Setting("new_device", "iam.device.new_device", (bool?)ask["on"] == true ? JsonSerializer.Serialize("approval") : null);

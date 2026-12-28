@@ -93,7 +93,7 @@ public sealed class NotificationTextTests
             Assert.True(e.Direct || e.LinkProperty is not null || e.LinkTemplate is not null);
         });
         Assert.Equal(["workflow.task_assigned"], catalogue.ForSource("kernel.workflow.task_assigned").Select(e => e.Code));
-        Assert.Equal(3, catalogue.ForSource("kernel.workflow.instance_completed").Count());
+        Assert.Equal(5, catalogue.ForSource("kernel.workflow.instance_completed").Count()); // approved, rejected, and cancelled for each of the three it tells
         Assert.True(catalogue.Find("licence.locked")!.Mandatory);
         Assert.False(catalogue.Find("licence.limit_warning")!.Mandatory);
     }

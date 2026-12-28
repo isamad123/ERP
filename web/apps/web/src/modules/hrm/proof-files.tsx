@@ -1,14 +1,16 @@
 // Proof files of an attendance request (slice S1.30b, R-161; FR-KRN-DOC-01, FR-HRM-ATT-11): the person picks files in the form, the request is made first, then each
 // file is uploaded to the new request. A failed upload never loses the request: the person is told which file failed and can retry into the same request.
 // Files are listed on a request, downloaded through the signed-in client (no token in an address) and deleted while the request waits.
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, Paperclip, Trash2, X } from 'lucide-react';
+import { Download, History, Paperclip, Trash2, X } from 'lucide-react';
 import { Banner, Button, ErrorPanel, IconButton, Skeleton, useToast } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { PROOF_ACCEPT, proofFilesApi, type ProofFile, type ProofOwner } from '../../api/attendance-requests';
 import { useRefusal } from './requests-forms';
 import './requests-messages';
+
+const FileVersions = lazy(() => import('./proof-files-versions')); // S1.99
 
 export type UploadState = 'queued' | 'uploading' | 'done' | 'failed';
 
@@ -97,6 +99,7 @@ export function ProofList({ owner, ownerId, canDelete }: { owner: ProofOwner; ow
   const toast = useToast();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
+  const [versions, setVersions] = useState<ProofFile | null>(null);
   const key = ['hrm', 'attendance-requests', 'proof', owner, ownerId];
   const files = useQuery({ queryKey: key, queryFn: ({ signal }) => proofFilesApi.list(owner, ownerId, signal) });
   const remove = useMutation({
@@ -121,14 +124,16 @@ export function ProofList({ owner, ownerId, canDelete }: { owner: ProofOwner; ow
   if (files.isPending) return <Skeleton lines={1} />;
   if (files.isError) return <ErrorPanel message={t('req.proof.listError')} level={2} />;
   if (files.data.length === 0) return <p className="erp-muted">{t('req.proof.listEmpty')}</p>;
-  return (
+  return (<>
     <ul className="erp-stack">
       {files.data.map((file) => (
         <li key={file.id} className="erp-row erp-wrap">
           <bdi>{file.fileName}</bdi>
           <IconButton label={t('req.proof.download', { name: file.fileName })} icon={<Download size={16} aria-hidden="true" />} onPress={() => { void download(file); }} />
+          {(file.versionNo ?? 1) > 1 && <IconButton label={t('req.proof.versions', { name: file.fileName })} icon={<History size={16} aria-hidden="true" />} onPress={() => setVersions(file)} />}
           {canDelete && <IconButton label={t('req.proof.delete', { name: file.fileName })} icon={<Trash2 size={16} aria-hidden="true" />} isDisabled={remove.isPending} onPress={() => remove.mutate(file.id)} />}
         </li>))}
     </ul>
-  );
+    {versions && <Suspense fallback={null}><FileVersions fileId={versions.id} title={versions.fileName} mayReplace={canDelete} touched={key} onClose={() => setVersions(null)} /></Suspense>}
+  </>);
 }

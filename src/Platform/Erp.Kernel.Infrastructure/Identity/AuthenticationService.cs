@@ -323,7 +323,7 @@ public sealed class AuthenticationService(
             // A phone whose session a revoke or block ended learns why from its own current refresh token (slice S1.61a Build item 4): it erases its data
             // and confirms. Any other token, or a session ended otherwise, is a plain failure.
             return session.DeviceId is { } ended && Matches(session.RefreshTokenHash, OpaqueTokens.Hash(refreshToken!))
-                ? await EndedDeviceAnswerAsync(connection, tx, ended, session.Id, cancellationToken).ConfigureAwait(false)
+                ? await EndedDeviceAnswerAsync(connection, tx, ended, session.Id, client.Device?.InstallId, cancellationToken).ConfigureAwait(false)
                 : AuthResult.Failed;
         }
 
@@ -419,21 +419,32 @@ public sealed class AuthenticationService(
     }
 
     /// <summary>
-    /// The answer to the current refresh token of a phone's ended session: wipe after a revoke whose wipe is not confirmed, blocked, else a plain failure. The wipe
-    /// answer goes only to a session the revoke itself ended (review S1.61a M3), never to one that had ended before it.
+    /// The answer to the current refresh token of a phone's ended session: wipe after a revoke whose wipe is not confirmed, blocked, else a plain failure. The wipe answer goes to a session the revoke
+    /// itself ended (review S1.61a M3) and to the phone's last session when the caller also names the installation the phone was registered with (S1.99); from then on that session counts as ended by the
+    /// revoke, so the phone confirms the wipe with it. Every other caller gets the plain failure.
     /// </summary>
-    private static async Task<AuthResult> EndedDeviceAnswerAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid deviceId, Guid sessionId, CancellationToken cancellationToken)
+    private static async Task<AuthResult> EndedDeviceAnswerAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid deviceId, Guid sessionId, string? installId, CancellationToken cancellationToken)
     {
+        var install = Domain.Identity.DeviceRules.ValidInstallId(installId) ? OpaqueTokens.Hash(installId!) : string.Empty;
         var state = await IdentityDb.ScalarAsync<string?>(connection, tx, """
-            select d.trust_state || case when d.wipe_requested_at is not null and d.wipe_confirmed_at is null and s.revoked_reason = 'device_revoked' then ':wipe' else '' end
+            select d.trust_state || case
+                when d.wipe_requested_at is null or d.wipe_confirmed_at is not null then ''
+                when s.revoked_reason = $4 then ':wipe'
+                when d.install_id_hash = $3 and s.revoked_reason <> $5 and not exists (select 1 from iam.sessions later where later.device_id = d.id and (later.issued_at, later.id) > (s.issued_at, s.id)) then ':last'
+                else '' end
             from iam.devices d join iam.sessions s on s.device_id = d.id where d.id = $1 and s.id = $2
-            """, cancellationToken, deviceId, sessionId).ConfigureAwait(false);
-        return state switch
+            """, cancellationToken, deviceId, sessionId, install, MobileDevices.ReasonDeviceRevoked, MobileDevices.ReasonDeviceReplaced).ConfigureAwait(false);
+        switch (state)
         {
-            "revoked:wipe" => AuthResult.DeviceRefused(DeviceRefusals.WipeRequired),
-            DeviceTrustStates.Blocked => AuthResult.DeviceRefused(DeviceRefusals.Blocked),
-            _ => AuthResult.Failed,
-        };
+            case "revoked:last":
+                await IdentityDb.ExecuteAsync(connection, tx, "update iam.sessions set revoked_reason = $2 where id = $1", cancellationToken, sessionId, MobileDevices.ReasonDeviceRevoked).ConfigureAwait(false);
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return AuthResult.DeviceRefused(DeviceRefusals.WipeRequired);
+            case "revoked:wipe":
+                return AuthResult.DeviceRefused(DeviceRefusals.WipeRequired);
+            default:
+                return state?.Split(':')[0] == DeviceTrustStates.Blocked ? AuthResult.DeviceRefused(DeviceRefusals.Blocked) : AuthResult.Failed;
+        }
     }
 
     /// <summary>

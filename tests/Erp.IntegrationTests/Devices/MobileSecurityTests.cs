@@ -527,6 +527,35 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-MOB-28")]
+    [Trait("Requirement", "FR-KRN-TEN-09")]
+    public async Task FR_HRM_MOB_28_S199_a_phone_is_removed_and_blocked_while_the_customer_is_read_only_and_never_while_it_is_locked()
+    {
+        var code = "msw" + fx.Suffix; // its licence is moved: a customer of its own
+        await fx.ProvisionAsync(code, Ct);
+        await fx.SetClaimAsync(code, "addons", new JsonArray("mobile.apps"), Ct);
+        var (own, other, kept) = (await PhoneAsync(code), await PhoneAsync(code), await PhoneAsync(code));
+        var admin = h.AdminToken(code);
+
+        await fx.SetDaysAfterEndAsync(code, 20, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(code, HttpMethod.Post, $"/api/iam/me/devices/{own.Device}/revoke", new { reason = "lost" }, own.Access)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(code, HttpMethod.Post, $"/api/iam/devices/{other.Device}/block", new { reason = "check" }, admin)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(code, HttpMethod.Post, $"/api/iam/devices/{other.Device}/revoke", new { reason = "lost" }, admin)).Status);
+        Assert.Equal(2, await h.CountAsync(code, "select count(*) from iam.devices where trust_state = 'revoked' and wipe_requested_at is not null", Ct));
+
+        // Letting a phone in again is a change like any other.
+        var trust = await SendAsync(code, HttpMethod.Post, $"/api/iam/devices/{kept.Device}/trust", new { reason = "known" }, admin);
+        Assert.Equal((HttpStatusCode.Forbidden, "errors.tenant.read_only"), (trust.Status, trust.Text("title")));
+
+        await fx.SetDaysAfterEndAsync(code, 60, Ct);
+        foreach (var (path, token) in new[] { ($"/api/iam/me/devices/{kept.Device}/revoke", kept.Access), ($"/api/iam/devices/{kept.Device}/block", admin), ($"/api/iam/devices/{kept.Device}/revoke", admin) })
+        {
+            var locked = await SendAsync(code, HttpMethod.Post, path, new { reason = "lost" }, token);
+            Assert.Equal((HttpStatusCode.Forbidden, "errors.licence.locked"), (locked.Status, locked.Text("title")));
+        }
+    }
+
+    [Fact]
     [Trait("Requirement", "FR-HRM-MSEC-04")]
     [Trait("Requirement", "FR-HRM-MOB-26")]
     [Trait("Requirement", "FR-KRN-TEN-09")]
@@ -548,7 +577,7 @@ public sealed class MobileSecurityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, await h.CountAsync(code, "select count(*) from iam.user_credentials where user_id = $1 and failed_attempts = 1", Ct, phone.User));
 
         // The step-up opens no change: another step of the person's own, one beside it in the same class of endpoints, is refused as before.
-        var change = await SendAsync(code, HttpMethod.Post, $"/api/iam/me/devices/{phone.Device}/revoke", new { reason = "lost" }, phone.Access);
+        var change = await SendAsync(code, HttpMethod.Post, "/api/iam/me/recovery-codes", new { currentPassword = IdentityHarness.Password }, phone.Access);
         Assert.Equal((HttpStatusCode.Forbidden, "errors.tenant.read_only"), (change.Status, change.Text("title")));
 
         await fx.SetDaysAfterEndAsync(code, 60, Ct); // locked: refused, right password or wrong

@@ -13,9 +13,13 @@ export interface DayWhy { current: DayRow | null; preview: { status: string; rea
 /** A request the signed-in person made: `running`, `returned`, or (asked for by status) `rejected`. */
 export interface MyRequest { id: string; status: string }
 
+/** What became of each day: a new result, the same as before, or left as it is with the reason. */
+export interface WorkedDay { date: string; status: 'written' | 'unchanged' | 'skipped'; reason: string | null }
+
 export const attendanceDaysApi = {
   days: (employmentId: string, from: string, to: string, signal?: AbortSignal) => requestJson<Days>('GET', `/api/hrm/employments/${employmentId}/attendance-days?from=${from}&to=${to}`, { signal }),
   explain: (employmentId: string, date: string, signal?: AbortSignal) => requestJson<DayWhy>('GET', `/api/hrm/employments/${employmentId}/attendance-days/${date}/explain`, { signal }),
+  again: (employmentId: string, from: string, to: string) => requestJson<{ days: WorkedDay[] }>('POST', `/api/hrm/employments/${employmentId}/attendance-days/process`, { body: { from, to } }),
   claim: (entryId: string, reason: string) => requestJson<unknown>('POST', `/api/hrm/attendance/overtime-entries/${entryId}/claim`, { body: { reason } }),
   requestOvertime: (body: { employmentId: string; workDate: string; minutes: number; reason: string }) => requestJson<unknown>('POST', '/api/hrm/attendance/overtime-requests', { body }),
   waive: (penaltyId: string, reason: string) => requestJson<unknown>('POST', `/api/hrm/attendance/penalties/${penaltyId}/waiver`, { body: { reason } }),

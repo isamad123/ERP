@@ -27,6 +27,7 @@ import { profileTabs } from './profile-tabs';
 import './employee-card-tab';
 const BuddyPanel = lazy(() => import('./onboarding-buddy'));
 const LeaveTransferPanel = lazy(() => import('./leave-transfer-tab'));
+const HeldAssets = lazy(() => import('../hrm/assets-held')); // S1.99
 import './employees-messages';
 import './employees.css';
 
@@ -53,7 +54,7 @@ export default function ProfileScreen() {
 
 function Profile({ employmentId, personId, companyId }: { employmentId: string; personId: string; companyId: string }) {
   const { t } = useText();
-  const { can } = useShell();
+  const { can, capabilities } = useShell();
   const [params] = useSearchParams();
   const [tab, setTab] = useState(params.get('tab') ?? 'personal');
   const [asOf, setAsOf] = useState('');
@@ -84,6 +85,8 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     { id: 'gratuity', permission: 'hrm.pay.gratuity.read', title: t('emp.tab.gratuity'), content: <GratuityTab employmentId={employmentId} companyId={companyId} /> }, // S1.37b
     { id: 'buddy', permission: 'hrm.onboarding_buddies.read', title: t('emp.tab.buddy'), content: <Suspense fallback={<Skeleton lines={3} />}><BuddyPanel employmentId={employmentId} /></Suspense> }, // S1.96
     { id: 'leaveMove', permission: 'hrm.leave_ledger.read', title: t('emp.tab.leaveMove'), content: <Suspense fallback={<Skeleton lines={3} />}><LeaveTransferPanel employmentId={employmentId} /></Suspense> }, // S1.96
+    // S1.99 (FR-HRM-AST-01): what they hold; either of the two rights of the register opens it, as on the server.
+    ...(capabilities.features.includes('hrm.relations') ? [{ id: 'assets', permission: here('hrm.assets.issue') ? 'hrm.assets.issue' : 'hrm.assets.manage', title: t('emp.tab.assets'), content: <Suspense fallback={<Skeleton lines={3} />}><HeldAssets employmentId={employmentId} /></Suspense> }] : []),
     { id: 'custom', permission: 'hrm.persons.read', title: t('emp.tab.custom'), content: <CustomTab personId={personId} companyId={companyId} canWrite={here('hrm.persons.update')} /> },
     { id: 'history', permission: 'aud.changes.view', title: t('emp.tab.history'), content: <HistoryPanel metadata={personMeta as TableMetadata} id={personId} /> },
     ...profileTabs().map((x) => ({ id: x.id, permission: x.permission, title: x.title(), content: x.render({ employmentId, personId, companyId }) })),

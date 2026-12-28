@@ -47,7 +47,7 @@ internal sealed class TimesheetHandler(IServiceProvider services, IClock clock, 
             sheet.ApprovedAt = outcome.DecidedAt;
             sheet.ApprovedBy = outcome.DecidedBy;
         }
-        else if (await db.Set<Employment>().AnyAsync(e => e.Id == sheet.EmploymentId && e.Status == "separated", cancellationToken).ConfigureAwait(false))
+        else if (!outcome.WasReturned && await db.Set<Employment>().AnyAsync(e => e.Id == sheet.EmploymentId && e.Status == "separated", cancellationToken).ConfigureAwait(false))
         {
             throw new WorkflowException(TimesheetRules.PersonLeft); // nobody could finish the draft: the week keeps waiting and can be approved (R-2794)
         }

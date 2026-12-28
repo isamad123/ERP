@@ -1,6 +1,7 @@
 // Hand-written client of recruitment part b (slice S1.66b; FR-HRM-REC-04 to -09, BR-13): pipelines and the board, stage moves, interviews, scorecards, assessments, reference checks,
 // resume suggestions, duplicates and merges. Every rule (required actions, blind scoring, consent first, the held merge) is the server's; these screens send and show.
 import { requestJson } from './client';
+import { saveFile } from './exports';
 
 const base = '/api/hrm/recruitment';
 const enc = encodeURIComponent;
@@ -100,10 +101,5 @@ export const flowApi = {
   requestMerge: (sourceId: string, targetId: string, reason: string) => requestJson<{ requestId: string }>('POST', `${base}/candidate-merges`, { body: { sourceId, targetId, reason } }),
 };
 
-/** The calendar file of an interview, for saving (a panel member or a recruiter). */
-export async function interviewCalendar(id: string): Promise<Blob> {
-  const { send, problemOf } = await import('./client');
-  const response = await send('GET', `${base}/interviews/${enc(id)}/calendar`);
-  if (!response.ok) throw await problemOf(response);
-  return await response.blob();
-}
+/** Saves the calendar file of an interview (a panel member or a recruiter). */
+export const interviewCalendar = (id: string): Promise<void> => saveFile(`${base}/interviews/${enc(id)}/calendar`, 'interview.ics');

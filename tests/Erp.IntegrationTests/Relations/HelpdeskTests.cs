@@ -262,6 +262,43 @@ public sealed class HelpdeskTests(TenancyFixture fx) : IAsyncLifetime
 
     [Trait("Requirement", "FR-HRM-ERL-05")]
     [Fact]
+    public async Task R2928_FR_HRM_ERL_05_a_writer_for_two_companies_opens_the_articles_of_both_and_nobody_else_does()
+    {
+        var d = await DeskAsync();
+        var second = await _h.CompanyAsync(Ct);
+        var third = await _h.CompanyAsync(Ct);
+        var code = "kc" + Guid.NewGuid().ToString("N")[..8];
+        var (_, manager) = await d.Org.HireAsync("employee"); // employed here, HR administrator here and there
+        var role = await _h.RoleIdAsync("hr_admin", Ct);
+        foreach (var company in new[] { d.Org.Company, second })
+        {
+            await _h.AssignAsync(manager, role, company, _h.Today.AddDays(-1), null, Ct);
+        }
+
+        var platform = await _h.UserAsync(Ct, null, "hr_admin");
+        foreach (var (company, title) in new[] { (d.Org.Company, "Here"), (second, "There"), (third, "Elsewhere") })
+        {
+            var id = await CreatedAsync(platform, "/kb", new { companyId = company, code, language = "en", title, body = "<p>Text</p>" });
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(platform, $"{Base}/kb/{id}/publish", new { }, Ct)).Status);
+        }
+
+        async Task<string> TitleAsync(Guid user, Guid? company)
+        {
+            var read = await _h.GetAsync(user, $"{Base}/kb/by-code/{code}{(company is { } c ? $"?companyId={c}" : string.Empty)}", Ct);
+            return read.Status == HttpStatusCode.OK ? read.Json.GetProperty("title").GetString()! : ((int)read.Status).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        Assert.Equal("Here", await TitleAsync(manager, null));
+        Assert.Equal("Here", await TitleAsync(manager, d.Org.Company));
+        Assert.Equal("There", await TitleAsync(manager, second));
+        Assert.Equal("404", await TitleAsync(manager, third)); // outside the companies they write for
+        Assert.Equal("Here", await TitleAsync(d.Requester, null)); // a reader reads their own company's, and naming another opens nothing
+        Assert.Equal("Here", await TitleAsync(d.Requester, d.Org.Company));
+        Assert.Equal("404", await TitleAsync(d.Requester, second));
+    }
+
+    [Trait("Requirement", "FR-HRM-ERL-05")]
+    [Fact]
     public async Task FR_HRM_ERL_05_the_knowledge_base_has_versions_an_audience_votes_and_suggestions()
     {
         var d = await DeskAsync();
