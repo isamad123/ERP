@@ -1,6 +1,6 @@
 # Release 1: the differences of the chapter reports in the list of gaps
 
-Made on 2026-12-28 (R-3410). The functionality document is written chapter by chapter by using the running program; each chapter ends with its differences between plan and product. This page says which line of `release-1-gaps.md` each difference is. More chapters follow.
+Made on 2026-12-28 (R-3410, R-3461). The functionality document is written chapter by chapter by using the running program; each chapter ends with its differences between plan and product. This page says which line of `release-1-gaps.md` each difference is. More chapters follow.
 
 "Report" is the group the chapter proposed; "here" is the group in the list. Where they differ, the reason stands below.
 
@@ -199,6 +199,76 @@ Made on 2026-12-28 (R-3410). The functionality document is written chapter by ch
 | D43 | D | D29 | D | was in the list |
 | D44 | D | D27, D28 | D | was in the list |
 
+## Recruitment and onboarding (29)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A24 | A | new |
+| D2 | A | A25 | A | new |
+| D3 | A | A26 | A | new |
+| D4 | A | A27 | A | new |
+| D5 | A | A28 | A | new |
+| D6 | B | B51, B50 | B | was in the list |
+| D7 | B | B121 | B | new |
+| D8 | B | B122 | B | new |
+| D9 | B | B59 | B | was in the list |
+| D10 | B | B123 | B | new |
+| D11 | B | B125 | B | new |
+| D12 | B | B126 | B | new |
+| D13 | B | B127 | B | new |
+| D14 | B | B128 | B | new |
+| D15 | B | B4 | B | was in the list |
+| D16 | B | B124 | B | new |
+| D17 | C | B48 | B | was in the list |
+| D18 | C | B50, C190 | B | was in the list |
+| D19 | C | C191 | C | new |
+| D20 | C | C192 | C | new |
+| D21 | C | C193 | C | new |
+| D22 | C | C194 | C | new |
+| D23 | C | C195 | C | new |
+| D24 | C | C196 | C | new |
+| D25 | C | C197 | C | new |
+| D26 | C | C198 | C | new |
+| D27 | C | C199 | C | new |
+| D28 | D | C69, B49 | C | was in the list |
+| D29 | D | B48 | B | was in the list |
+
+## Loans, expenses, travel, benefits and funds (31)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A29 | A | new |
+| D2 | A | A10 | A | was in the list |
+| D3 | A | A11 | A | was in the list |
+| D4 | A | A12 | A | was in the list |
+| D5 | A | A30 | A | new |
+| D6 | A | A31 | A | new |
+| D7 | A | A32 | A | new |
+| D8 | A | A33 | A | new |
+| D9 | B | B129 | B | new |
+| D10 | B | A12 | A | was in the list |
+| D11 | B | B42 | B | was in the list |
+| D12 | B | B130 | B | new |
+| D13 | B | B131, C63 | B | new |
+| D14 | B | C62 | C | was in the list |
+| D15 | B | B132 | B | new |
+| D16 | B | B133 | B | new |
+| D17 | B | B134 | B | new |
+| D18 | B | B41 | B | was in the list |
+| D19 | B | B135 | B | new |
+| D20 | B | B136 | B | new |
+| D21 | C | C200 | C | new |
+| D22 | C | C201 | C | new |
+| D23 | C | C202 | C | new |
+| D24 | C | C203 | C | new |
+| D25 | C | C204 | C | new |
+| D26 | C | C205 | C | new |
+| D27 | C | C206 | C | new |
+| D28 | C | C57 | C | was in the list |
+| D29 | C | C207 | C | new |
+| D30 | D | D19 | D | was in the list |
+| D31 | D | D44 | D | new |
+
 ## Why a group is another one here
 
 - **Payroll D3 (B88) and D4 (B89): B, not A.** In D3 the program stops and says why, nothing is paid wrongly, and payroll can enter the amount by hand. D4 is how the roles are shipped on purpose (R-2418); the payroll manager can do it.
@@ -215,3 +285,7 @@ Made on 2026-12-28 (R-3410). The functionality document is written chapter by ch
 - **Payroll D22, Attendance D31, Security D8, Self-service D15, D16, D25, D26 and D30: they stay B**, as they were in the list.
 - **Self-service D11: line C83 is now B.** The product owner decided it on 2026-12-01 (R-379); the list had overlooked that.
 - **C168, C169, C176, C179, C185 and C186 are now B.** The product owner moved them to Release 1 (R-3420, part G27).
+- **Recruitment D28: C69 stays C, not D.** A signing service needs a provider and also a page; the product owner decided it before (R-2308). The offer itself is in B49.
+- **Recruitment D18 and D29: B50 and B48 stay B** for the page and the templates; only the sign-in with Google or LinkedIn is new and C.
+- **Loans D10: part of A12**, the same page and the same repair. **D13:** the wrong report is B131; upper limits and proof stay C63.
+- **Loans D14: C62 stays C.** An ordinary loan can be used meanwhile (R-467); it is among the lines the product owner looks at.
