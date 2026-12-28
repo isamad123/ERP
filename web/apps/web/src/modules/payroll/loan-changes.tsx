@@ -1,13 +1,13 @@
 // Loan changes (slice S1.75c; FR-HRM-LON-04, FR-XM-32): the borrower's request to skip installments, spread the rest over a new count or settle the rest through payroll (the line manager and
 // finance decide it in the approvals inbox), and HR's hold, release or move of one installment with a reason. What a loan type offers is its loan policy: the server refuses a request the policy
 // does not offer and the screen shows its words. Nothing is worked out here.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, NumberField, SelectField, TextAreaField, useToast } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { useAnswerWords } from '../../app/answer';
 import { ApiProblem, unclear } from '../../api/client';
-import { loansApi, type LoanDetail, type LoanInstallmentView } from '../../api/loans';
+import { loansApi, type LoanAdjustmentRow, type LoanDetail, type LoanInstallmentView } from '../../api/loans';
 import { payApi } from '../../api/pay';
 import { useShell } from '../../shell/context';
 import './loans-messages';
@@ -87,27 +87,34 @@ export function AdjustDialog({ d, installment, action, onClose }: { d: LoanDetai
     .map((p) => ({ id: p.id, label: `${formatDate(`${p.startDate}T12:00:00Z`, lang, timeZone, numbers)} – ${formatDate(`${p.endDate}T12:00:00Z`, lang, timeZone, numbers)}` }));
   const done = () => { toast.success(t(`loan.adjust.done.${action}` as MessageKey)); onClose(); };
 
-  /** Whether the newest record of this installment is this person's, with what was asked and the reason typed: a colleague may have done the same meanwhile, and then this reason stands nowhere (R-3171). */
-  const isMine = async (now: LoanDetail) => {
-    if (!now.adjustmentNames) return false;
-    const rows = await loansApi.adjustments(d.id);
-    queryClient.setQueryData(['hrm', 'loans', d.id, 'adjustments'], rows);
-    const last = rows.find((r) => r.installmentId === before.id);
-    return last?.action === action && last.createdBy === me.userId && last.reason === reason.trim();
-  };
+  const records = ['hrm', 'loans', d.id, 'adjustments'];
+  const known = useRef<string[]>([]); // the records on show when it was sent
 
-  /** Was it done? Only a reading of the loan and of its records says so; the page behind shows what was read. */
+  /** The records of this installment, newest first; none for who may not read them. */
+  const recorded = async (now: LoanDetail) => {
+    if (!now.adjustmentNames) return [];
+    const rows = await loansApi.adjustments(d.id);
+    queryClient.setQueryData(records, rows);
+    return rows.filter((r) => r.installmentId === before.id);
+  };
+  const isMine = (r: LoanAdjustmentRow | undefined) => r?.action === action && r.createdBy === me.userId && r.reason === reason.trim();
+
+  /**
+   * Was it done? Only a reading of the loan and of its records says so; the page behind shows what was read. It stands when the newest record is this person's, with what was asked and the reason typed: a colleague may have
+   * done the same meanwhile (R-3171). An installment that is as before may have been changed and changed back: then a new record of this person's says so (R-3172).
+   */
   const settle = async () => {
     try {
       const now = await loansApi.detail(d.id);
       queryClient.setQueryData(['hrm', 'loans', d.id], now);
-      void queryClient.invalidateQueries({ queryKey: ['hrm', 'loans', d.id, 'adjustments'] });
+      void queryClient.invalidateQueries({ queryKey: records });
       const it = now.schedule.find((s) => s.id === before.id);
       const asWanted = action === 'move' ? it?.payPeriodId === periodId : it?.status === (action === 'hold' ? 'held' : 'scheduled');
-      const mine = asWanted && await isMine(now);
+      const rows = await recorded(now);
       setDoubt(false);
-      if (mine) { done(); return; }
-      setSaid(t(it?.status === before.status && it.payPeriodId === before.payPeriodId ? 'loan.adjust.notDone' : 'loan.adjust.other'));
+      if (asWanted && isMine(rows[0])) { done(); return; }
+      const asBefore = it?.status === before.status && it.payPeriodId === before.payPeriodId;
+      setSaid(t(asBefore && !rows.some((r) => isMine(r) && !known.current.includes(r.id)) ? 'loan.adjust.notDone' : 'loan.adjust.other'));
     } catch {
       setDoubt(true);
       setSaid(t('loan.adjust.unknown'));
@@ -120,6 +127,7 @@ export function AdjustDialog({ d, installment, action, onClose }: { d: LoanDetai
     setFailed(null);
     if (doubt) await settle();
     else {
+      known.current = (queryClient.getQueryData<LoanAdjustmentRow[]>(records) ?? []).map((r) => r.id);
       try {
         await loansApi.adjust(d.id, before.id, { action, reason: reason.trim(), ...(action === 'move' && periodId ? { payPeriodId: periodId } : {}) });
         void queryClient.invalidateQueries({ queryKey: ['hrm', 'loans'] });

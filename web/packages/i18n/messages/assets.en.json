@@ -161,7 +161,7 @@
   "ast.held.returned": "Given back",
   "ast.held.lost": "Lost",
   "ast.held.stale": "The list could not be read again. It shows what was read before.",
-  "ast.ent.meanwhile": "Somebody else changed this entitlement meanwhile, so nothing of yours is saved yet. It now says: {quantity}, {count, plural, one {every month} other {every # months}}. Press Save again to put yours in its place.",
-  "ast.ent.meanwhile.gone": "Somebody else ended this entitlement meanwhile, so nothing of yours is saved yet. Press Save again to set it anew.",
-  "ast.ent.meanwhile.end": "Somebody else changed this entitlement meanwhile, so it was not ended. Look at it again first."
+  "ast.ent.meanwhile": "This entitlement was changed meanwhile, so what you see below is not saved yet. It now says: {quantity}, {count, plural, one {every month} other {every # months}}. Press Save again to put yours in its place.",
+  "ast.ent.meanwhile.gone": "This entitlement was ended meanwhile, so what you see below is not saved yet. Press Save again to set it anew.",
+  "ast.ent.meanwhile.end": "This entitlement was changed meanwhile, so it was not ended. Look at it again first."
 }
