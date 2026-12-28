@@ -1001,17 +1001,17 @@ public sealed partial class WorkflowEngine(
     /// active user: a disabled or archived user's rights are not used by anyone (S1.10b review finding 1); their open tasks
     /// are reassigned by an administrator (FR-ADM-USR-03) or move up when late.
     /// </summary>
-    internal static string DelegationCovers(string from, string to, string now, string documentType, string company) => $"""
+    internal static string DelegationCovers(string from, string to, string now, string today, string documentType, string company) => $"""
         exists (select 1 from iam.delegations dl
-                join iam.users du on du.id = dl.from_user_id and du.status = 'active' and not du.is_deleted
+                join iam.users du on du.id = dl.from_user_id and du.status = 'active' and not du.is_deleted and {AccountEnd.OpenSql("du", today)}
                 where dl.from_user_id = {from} and dl.to_user_id = {to} and dl.status = 'active'
                   and dl.valid_from <= {now} and dl.valid_to > {now}
                   and (jsonb_array_length(coalesce(dl.scope -> 'document_types', '[]'::jsonb)) = 0 or (dl.scope -> 'document_types') ? {documentType})
                   and (jsonb_array_length(coalesce(dl.scope -> 'company_ids', '[]'::jsonb)) = 0 or (dl.scope -> 'company_ids') ? ({company})::text))
         """;
 
-    private static Task<bool> DelegatedAsync(WorkflowWork work, Guid from, Guid to, string documentType, Guid companyId, CancellationToken ct) =>
-        work.ScalarAsync<bool>("select " + DelegationCovers("$1", "$2", "$3", "$4", "$5"), ct, from, to, work.Now, documentType, companyId);
+    private static async Task<bool> DelegatedAsync(WorkflowWork work, Guid from, Guid to, string documentType, Guid companyId, CancellationToken ct) =>
+        await work.ScalarAsync<bool>("select " + DelegationCovers("$1", "$2", "$3", "$6", "$4", "$5"), ct, from, to, work.Now, documentType, companyId, await work.CustomerTodayAsync(ct).ConfigureAwait(false)).ConfigureAwait(false);
 
     /// <summary>The right to decide (ruling Q14): <c>wf.workflow_tasks.update</c> and the document type's own decide permission, for the request's company.</summary>
     private static async Task<bool> CanDecideAsync(WorkflowWork work, Request request, Guid userId, CancellationToken ct) =>

@@ -661,6 +661,109 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         await PlainAsync(token, Phone(install)); // confirmed: the token is worth nothing any more
     }
 
+    /// <summary>
+    /// The first contact of a phone after the last day of the account brings the erase order, whatever that contact is (R-3181).
+    /// No job runs in this test.
+    /// </summary>
+    [Theory]
+    [InlineData("request")]
+    [InlineData("refresh")]
+    [InlineData("idle")]
+    [InlineData("absolute")]
+    [InlineData("limit")]
+    [InlineData("blocked")]
+    [InlineData("locked")]
+    public async Task S194b_R3181_FR_HRM_MOB_28_OFF_12_the_first_contact_of_a_phone_after_the_last_day_disables_the_account_and_wipes_the_phone(string contact)
+    {
+        var (user, name) = await PersonAsync();
+        var install = NewInstall();
+        if (contact == "absolute")
+        {
+            h.Clock.Advance(TimeSpan.FromDays(-400));
+        }
+
+        var signIn = await MobileSignInAsync(name, install);
+        var (token, refresh, session) = (signIn.Text("accessToken")!, signIn.Text("refreshToken")!, Guid.Parse(signIn.Text("sessionId")!));
+        var device = DeviceOf(token);
+        if (contact == "absolute")
+        {
+            h.Clock.Advance(TimeSpan.FromDays(400));
+        }
+
+        async Task LastDayAsync(int days) =>
+            await ExecAsync("update iam.users set access_valid_to = ($2::timestamptz at time zone 'Asia/Karachi')::date + $3 where id = $1", user, h.Clock.UtcNow, days);
+        await LastDayAsync(0);
+        if (contact == "request")
+        {
+            Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(C, "/api/iam/me/devices", token, Ct)).Status); // the day itself counts
+        }
+
+        switch (contact)
+        {
+            case "idle":
+                await ExecAsync("update iam.sessions set last_seen_at = last_seen_at - interval '400 days' where id = $1", session);
+                break;
+            case "limit":
+                await ExecAsync("update iam.sessions set revoked_at = issued_at, revoked_reason = 'concurrent_limit' where id = $1", session);
+                break;
+            case "blocked":
+                Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, $"/api/iam/devices/{device}/block", new { reason = "looked into" }, h.AdminToken(C), Ct)).Status);
+                break;
+            case "locked":
+                await ExecAsync("update iam.users set status = 'locked' where id = $1", user);
+                break;
+        }
+
+        // Yesterday was the last day: an administrator entered it now, or midnight passed.
+        await LastDayAsync(-1);
+
+        // A token that is not the phone's own changes nothing.
+        Assert.Equal("errors.auth.sign_in_failed", (await PhoneRefreshAsync(refresh[..^4] + "AAAA", install)).Text("title"));
+        Assert.NotEqual("disabled", await h.StatusAsync(C, user, Ct));
+
+        var first = contact == "request" ? await h.GetAsync(C, "/api/iam/me/devices", token, Ct) : await PhoneRefreshAsync(refresh, install);
+        Assert.Equal((HttpStatusCode.Unauthorized, "errors.iam.device.wipe_required"), (first.Status, first.Text("title")));
+        Assert.Equal("disabled", await h.StatusAsync(C, user, Ct));
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.outbox_messages where event_type = 'iam.user_status_changed' and aggregate_id = $1 and payload->>'reason' = 'access_end_date'", Ct, user));
+        Assert.Equal("errors.iam.device.wipe_required", (await PhoneRefreshAsync(refresh, install)).Text("title")); // an answer that was lost is given again
+        Assert.Equal(HttpStatusCode.NoContent, (await h.PostAsync(C, "/api/iam/auth/device-wipe", new { refreshToken = refresh }, ct: Ct)).Status);
+        Assert.Equal(1L, await h.CountAsync(C, "select count(*) from iam.devices where id = $1 and wipe_confirmed_at is not null", Ct, device));
+    }
+
+    [Fact]
+    public async Task S194b_R3181_FR_ADM_USR_03_a_date_moved_later_before_the_first_contact_leaves_the_phone_alone_and_the_last_administrator_is_refused_only()
+    {
+        var (user, name) = await PersonAsync();
+        var install = NewInstall();
+        var signIn = await MobileSignInAsync(name, install);
+        var token = signIn.Text("accessToken")!;
+        async Task LastDayAsync(int days) =>
+            await ExecAsync("update iam.users set access_valid_to = ($2::timestamptz at time zone 'Asia/Karachi')::date + $3 where id = $1", user, h.Clock.UtcNow, days);
+        await LastDayAsync(-1);
+        await LastDayAsync(3);
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(C, "/api/iam/me/devices", token, Ct)).Status);
+        var renewed = await PhoneRefreshAsync(signIn.Text("refreshToken")!, install);
+        Assert.Equal(HttpStatusCode.OK, renewed.Status);
+
+        // The only administrator, with a date that only the database lets stand: never disabled, never let in, and the phone keeps its data for when the date is corrected.
+        var others = await ScalarAsync<Guid[]>("select coalesce(array_agg(ur.id), '{}') from iam.user_roles ur join iam.roles r on r.id = ur.role_id where r.code = 'tenant_admin' and ur.valid_to is null");
+        await GrantRoleAsync(user, "tenant_admin");
+        await ExecAsync("update iam.user_roles set valid_to = valid_from + 1 where id = any($1)", (object)others);
+        try
+        {
+            await LastDayAsync(-1);
+            Assert.Equal("errors.iam.session.ended", (await h.GetAsync(C, "/api/iam/me/devices", renewed.Text("accessToken")!, Ct)).Text("title"));
+            Assert.Equal("errors.auth.sign_in_failed", (await PhoneRefreshAsync(renewed.Text("refreshToken")!, install)).Text("title"));
+            Assert.Equal("active", await h.StatusAsync(C, user, Ct));
+            await LastDayAsync(1);
+            Assert.Equal(HttpStatusCode.OK, (await PhoneRefreshAsync(renewed.Text("refreshToken")!, install)).Status);
+        }
+        finally
+        {
+            await ExecAsync("update iam.user_roles set valid_to = null where id = any($1)", (object)others);
+        }
+    }
+
     [Fact]
     public async Task FR_HRM_MOB_28_OFF_12_only_a_session_the_revoke_ended_learns_of_the_wipe_and_confirms_it()
     {

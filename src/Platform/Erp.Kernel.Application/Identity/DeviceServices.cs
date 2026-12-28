@@ -182,6 +182,15 @@ public interface IDeviceRequestChecker
     Task<DeviceRequestCheck> CheckAsync(Guid userId, Guid sessionId, Guid deviceId, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Every request of a signed-in person without a phone's session (a browser) is refused once the last day of the account is over (S1.94b, R-3110); a phone's request asks it in
+/// <see cref="IDeviceRequestChecker"/>.
+/// </summary>
+public interface IAccountRequestChecker
+{
+    Task<bool> HasEndedAsync(Guid userId, CancellationToken cancellationToken);
+}
+
 /// <summary>The signed-in request's device-bound session, set by the per-request check (scoped); empty for a browser session.</summary>
 public sealed class CurrentDeviceSession
 {

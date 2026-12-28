@@ -127,6 +127,8 @@ Tenant Admin role, and **switch it on again at once**: until then every other se
 **For all companies (S1.94).** Both administrators need the role for all companies: only they change and approve what the companies share. While the customer has one company, the role for that company counts as well; before a
 second company is added somebody must have it for all, else the company is refused. `migrate` prints `REVIEW administrators` for a customer with several companies and nobody for all: use `tenant admin-grant`.
 A change nobody else could approve is refused when it is asked for, with this way out in the message.
+**Accounts with an end date (S1.94b).** `migrate` prints `REVIEW account <name> (<date>)` for every open account whose "Access ends on" date has passed: it no longer signs in, and the next daily run (`kernel.account_end`, 00:05), or the next contact of the person's phone, disables it; the phone then erases its data.
+An administrator gives a later date first to whoever still needs the account. `REVIEW administrators: the access of every active tenant administrator has ended` means nobody there can sign in as one: `tenant admin-grant` removes the date. `REVIEW administrators: every active tenant administrator (or every one for all companies) has an end date` comes earlier, while they still work: the customer lets one of them stay without a date, or `tenant admin-grant` does it.
 Every `employee` role needs the second administrator too, one request each, and a request expires after 7 days (`iam.maker_checker.expiry_days`): plan a large roll-out.
 
 Customer codes are 2 to 30 lower-case letters or digits, starting with a letter (they become host, database and login names).

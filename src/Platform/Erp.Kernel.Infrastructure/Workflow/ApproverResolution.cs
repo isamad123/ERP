@@ -2,6 +2,7 @@ using System.Text.Json;
 using Erp.Kernel.Contracts.Workflow;
 using Erp.Kernel.Domain.Workflow;
 using Erp.Kernel.Infrastructure.Access;
+using Erp.Kernel.Infrastructure.Identity;
 
 namespace Erp.Kernel.Infrastructure.Workflow;
 
@@ -85,8 +86,8 @@ internal sealed class ApproverResolution(IApproverDirectory directory)
     public static Task<Guid?> RoleIdAsync(WorkflowWork work, string code, CancellationToken ct) =>
         work.ScalarAsync<Guid?>("select id from iam.roles where lower(code) = lower($1) and not is_deleted and is_active", ct, code);
 
-    public static Task<bool> ActiveUserAsync(WorkflowWork work, Guid userId, CancellationToken ct) =>
-        work.ScalarAsync<bool>("select exists (select 1 from iam.users where id = $1 and status = 'active' and not is_deleted and not is_system)", ct, userId);
+    public static async Task<bool> ActiveUserAsync(WorkflowWork work, Guid userId, CancellationToken ct) =>
+        await work.ScalarAsync<bool>("select exists (select 1 from iam.users u where u.id = $1 and status = 'active' and not is_deleted and not is_system and " + AccountEnd.OpenSql("u", "$2") + ")", ct, userId, await work.CustomerTodayAsync(ct).ConfigureAwait(false)).ConfigureAwait(false);
 
     private static async Task<List<Guid>> ActiveAsync(WorkflowWork work, IEnumerable<Guid> ids, CancellationToken ct)
     {
@@ -96,7 +97,7 @@ internal sealed class ApproverResolution(IApproverDirectory directory)
             return [];
         }
 
-        await using var command = work.Command("select id from iam.users where id = any($1) and status = 'active' and not is_deleted and not is_system order by id", (object)wanted);
+        await using var command = work.Command("select id from iam.users u where id = any($1) and status = 'active' and not is_deleted and not is_system and " + AccountEnd.OpenSql("u", "$2") + " order by id", wanted, await work.CustomerTodayAsync(ct).ConfigureAwait(false));
         return await AccessDb.IdsAsync(command, ct).ConfigureAwait(false);
     }
 
@@ -106,9 +107,9 @@ internal sealed class ApproverResolution(IApproverDirectory directory)
     /// </summary>
     public static async Task<List<Guid>> RoleHoldersAsync(WorkflowWork work, Guid roleId, Guid? companyId, DateOnly today, CancellationToken ct)
     {
-        await using var command = work.Command("""
+        await using var command = work.Command($"""
             select u.id from iam.users u
-            where u.status = 'active' and not u.is_deleted and not u.is_system and (
+            where u.status = 'active' and not u.is_deleted and not u.is_system and {AccountEnd.OpenSql("u", "$4")} and (
                 exists (select 1 from iam.user_roles ur
                         where ur.user_id = u.id and ur.role_id = $1 and ur.valid_from <= $3 and (ur.valid_to is null or ur.valid_to > $3)
                           and ($2::uuid is null or ur.company_id is null or ur.company_id = $2))
@@ -118,7 +119,7 @@ internal sealed class ApproverResolution(IApproverDirectory directory)
                            where gr.role_id = $1 and gr.valid_from <= $3 and (gr.valid_to is null or gr.valid_to > $3)
                              and ($2::uuid is null or gr.company_id is null or gr.company_id = $2)))
             order by u.id
-            """, roleId, companyId, today);
+            """, roleId, companyId, today, await work.CustomerTodayAsync(ct).ConfigureAwait(false));
         return await AccessDb.IdsAsync(command, ct).ConfigureAwait(false);
     }
 

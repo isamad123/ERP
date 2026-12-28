@@ -5,6 +5,7 @@ using Erp.BuildingBlocks.Contracts.Security;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+using Erp.Kernel.Infrastructure.Identity;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -168,6 +169,15 @@ public sealed record AccessSetupResult(int PermissionsAdded, int PermissionsReti
 
     /// <summary>The customer has several companies and tenant administrators, but none of all companies: nobody there changes what the companies share (S1.94, R-2981). Named by <c>migrate</c>, never changed here.</summary>
     public bool NoAdministratorOfAllCompanies { get; init; }
+
+    /// <summary>User names, with the date, of the accounts still open whose last day is over: they no longer sign in and the next daily job disables them (S1.94b, R-3110). Named by <c>migrate</c>.</summary>
+    public IReadOnlyList<string> AccountsPastTheirLastDay { get; init; } = [];
+
+    /// <summary>The last day of every active tenant administrator is over (S1.94b): nobody there can sign in as one.</summary>
+    public bool AllAdministratorsEnded { get; init; }
+
+    /// <summary>No active tenant administrator is without an end date, or none of all companies (S1.94b, R-3182): on the day after the last of these dates nobody can administer the customer.</summary>
+    public bool NoAdministratorStays { get; init; }
 }
 
 /// <summary>
@@ -206,12 +216,24 @@ public static class AccessSetup
             var (rolesAdded, grants, edited, revoked, holding) = await RolesAsync(connection, tx, manifests, permissions.Select(p => p.Code).ToList(), now, cancellationToken).ConfigureAwait(false);
             var problems = await ProtectedRoleProblemsAsync(connection, tx, cancellationToken).ConfigureAwait(false);
             var nobodyForAll = await SecondCompanyRule.NobodyForAllAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
+            var customerToday = await AccountEnd.TodayAsync(connection, tx, now, cancellationToken).ConfigureAwait(false);
+            var allEnded = await TenantAdminGuard.AllEndedAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), customerToday, cancellationToken).ConfigureAwait(false);
+            var nobodyStays = await TenantAdminGuard.NobodyStaysAsync(connection, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
+            var past = new List<string>();
+            await using (var command = IdentityDb.Command(connection, tx, """
+                select username || ' (' || to_char(access_valid_to, 'YYYY-MM-DD') || ')' from iam.users
+                where access_valid_to < $1 and status in ('active', 'locked') and not is_deleted and not is_system order by lower(username)
+                """, customerToday))
+            {
+                past.AddRange(await AccessDb.TextsAsync(command, cancellationToken).ConfigureAwait(false));
+            }
+
             if (own)
             {
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, NoAdministratorOfAllCompanies = nobodyForAll };
+            return new AccessSetupResult(added, retired, rolesAdded, grants, edited) { ProtectedRoleProblems = problems, GrantsRevoked = revoked, RolesHoldingExcluded = holding, NoAdministratorOfAllCompanies = nobodyForAll, AccountsPastTheirLastDay = past, AllAdministratorsEnded = allEnded, NoAdministratorStays = nobodyStays };
         }
         finally
         {

@@ -576,6 +576,7 @@
   "users.status.locked": "مقفل",
   "users.status.disabled": "غیر فعال",
   "users.status.archived": "محفوظ شدہ",
+  "users.status.ended": "رسائی ختم",
   "users.filters": "صارفین چھانٹیں",
   "users.search": "تلاش",
   "users.search.help": "نام، صارف نام یا ای میل",

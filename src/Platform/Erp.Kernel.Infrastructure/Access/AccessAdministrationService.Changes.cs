@@ -15,7 +15,7 @@ public sealed partial class AccessAdministrationService
     private static async Task<AccessResult> SubmitAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateTimeOffset now, Guid by, CancellationToken ct)
     {
         if (await SecondPerson.NeededAsync(c, tx, change, Today(now), ct).ConfigureAwait(false) is { } needed
-            && (await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), Today(now), ct).ConfigureAwait(false)).Count == 0)
+            && (await SecondPerson.OthersAsync(c, tx, by, needed, await SecondPerson.GainingAsync(c, tx, change, ct).ConfigureAwait(false), now, ct).ConfigureAwait(false)).Count == 0)
         {
             return AccessResult.Invalid(SecondPerson.Missing); // nobody could decide it: refused now, never left waiting (R-2980)
         }

@@ -36,9 +36,9 @@ public sealed partial class WorkflowEngine
     /// <summary>The codes of confidential document types ($5 of the inbox rows): delegations never reach them (S1.72a review H1, M3).</summary>
     private string[] ConfidentialTypes() => [.. catalog.All.Where(t => t.Confidential).Select(t => t.Code)];
 
-    /// <summary>The inbox rows with the delegation test (ruling Q8) and the escalation exclusion of queue tasks (review finding 3).</summary>
+    /// <summary>The inbox rows ($1 the person, $2 the date, $3 the types, $4 now, $5 the confidential types, $6 the customer's date) with the delegation test (ruling Q8) and the escalation exclusion of queue tasks (review finding 3).</summary>
     private static string InboxSql => InboxRows
-        .Replace("@delegated", DelegationCovers("t.assignee_user_id", "$1", "$4", "i.document_type", "i.company_id"), StringComparison.Ordinal)
+        .Replace("@delegated", DelegationCovers("t.assignee_user_id", "$1", "$4", "$6", "i.document_type", "i.company_id"), StringComparison.Ordinal)
         .Replace("@not_escalated_from", NotEscalatedFrom("$1", "t.instance_id", "t.step_key"), StringComparison.Ordinal);
 
     public async Task<IReadOnlyList<InboxItem>> InboxAsync(InboxQuery query, CancellationToken cancellationToken)
@@ -58,7 +58,7 @@ public sealed partial class WorkflowEngine
             .Select(t => t.Code).ToArray();
 
         var sql = new StringBuilder(Access.AccessSnapshot.AssignmentsCte).Append(InboxSql);
-        var values = new List<object?> { work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes() };
+        var values = new List<object?> { work.Actor, ApproverResolution.Today(work), types, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false) };
         void Filter(string clause, object? value)
         {
             values.Add(value);
@@ -160,7 +160,7 @@ public sealed partial class WorkflowEngine
         await using (var command = work.Command(Access.AccessSnapshot.AssignmentsCte + "select q.document_type, count(*)::int, count(*) filter (where q.due_at <= $4)::int from ("
             + InboxSql
             + ") q(id, step_key, assignee_user_id, assignee_role_id, created_at, due_at, waiting, instance_id, escalation_level, document_type) group by q.document_type",
-            work.Actor, ApproverResolution.Today(work), licensed.Select(t => t.Code).ToArray(), work.Now, ConfidentialTypes()))
+            work.Actor, ApproverResolution.Today(work), licensed.Select(t => t.Code).ToArray(), work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false)))
         await using (var r = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
             while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))

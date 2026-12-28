@@ -268,13 +268,13 @@ jobs:
           - name: 5
             filter: "--filter-namespace Erp.IntegrationTests.Devices --filter-namespace Erp.IntegrationTests.Leave --filter-namespace Erp.IntegrationTests.PlatformConsole"
           - name: 6
-            filter: "--filter-namespace Erp.IntegrationTests.Mobile --filter-namespace Erp.IntegrationTests.OfflineMatrix"
+            filter: "--filter-namespace Erp.IntegrationTests.Mobile --filter-namespace Erp.IntegrationTests.OfflineMatrix --filter-namespace Erp.IntegrationTests.Workflow"
           - name: 7
             filter: "--filter-namespace Erp.IntegrationTests.Documents --filter-namespace Erp.IntegrationTests.Recruitment --filter-namespace Erp.IntegrationTests.ExportCentre"
           - name: 8
             filter: "--filter-namespace Erp.IntegrationTests.PushRelay --filter-namespace Erp.IntegrationTests.Entitlements --filter-namespace Erp.IntegrationTests.Relations --filter-namespace Erp.IntegrationTests.Access"
           - name: 9
-            filter: "--filter-namespace Erp.IntegrationTests.PortableExports --filter-namespace Erp.IntegrationTests.Workflow --filter-namespace Erp.IntegrationTests.Settings --filter-namespace Erp.IntegrationTests.Reports --filter-namespace Erp.IntegrationTests.Texts"
+            filter: "--filter-namespace Erp.IntegrationTests.PortableExports --filter-namespace Erp.IntegrationTests.Settings --filter-namespace Erp.IntegrationTests.Reports --filter-namespace Erp.IntegrationTests.Texts"
           - name: 10
             filter: "--filter-namespace Erp.IntegrationTests.FileExchange --filter-namespace Erp.IntegrationTests.Tenancy"
           - name: 11

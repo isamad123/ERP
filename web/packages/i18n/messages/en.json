@@ -575,6 +575,7 @@
   "users.status.locked": "Locked",
   "users.status.disabled": "Disabled",
   "users.status.archived": "Archived",
+  "users.status.ended": "Access ended",
   "users.filters": "Filter users",
   "users.search": "Search",
   "users.search.help": "Name, username or e-mail",
