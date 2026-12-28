@@ -1,18 +1,18 @@
 # What is missing in Release 1: the list for the product owner
 
-Made on 2026-12-28 on the finished version (`main` 6d8228df, after S1.100 and S1.94b). For the product owner. Joined on the same day with the reports of nine chapters of the functionality document (R-3410, R-3461, R-3467): organisation and employee records, the vendor's console and installation, payroll and tax, attendance, administration, security, self-service and phone, recruitment and onboarding, loans, expenses and benefits.
+Made on 2026-12-28 on the finished version (`main` 6d8228df, after S1.100 and S1.94b). For the product owner. Joined on the same day with the reports of eleven chapters of the functionality document (R-3410, R-3461, R-3467, R-3472): performance and learning, reports and dashboards, organisation and employee records, the vendor's console and installation, payroll and tax, attendance, administration, security, self-service and phone, recruitment and onboarding, loans, expenses and benefits.
 
 ## How to read it
 
 | Group | Meaning | Lines |
 | --- | --- | --- |
-| **A** | Must have: a role cannot do its daily work, or pay, data or access is wrong. Built in Release 1 | **39** |
-| **B** | People would really have to work around it. Built in Release 1 | **173** |
-| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **199** |
-| **D** | Somebody outside the program must act. On the go-live checklist | **46** |
-| | **Together** | **457** |
+| **A** | Must have: a role cannot do its daily work, or pay, data or access is wrong. Built in Release 1 | **43** |
+| **B** | People would really have to work around it. Built in Release 1 | **196** |
+| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **212** |
+| **D** | Somebody outside the program must act. On the go-live checklist | **47** |
+| | **Together** | **498** |
 
-A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (164) and name those you want in Release 1 after all;** 35 C lines you decided before.
+A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (177) and name those you want in Release 1 after all;** 35 C lines you decided before.
 
 For the build: the A and B lines are put into parts to build, with where to start, in `docs/slices/release-1-gaps-parts.md`; the column "Part" names the part.
 
@@ -28,7 +28,7 @@ Size: small = up to a day of one session, medium = one slice, large = several sl
 - 100 requirements marked as done were checked clause by clause, chosen from those with "must" and many parts. **43 of the 100 were not completely done.** The sample was the hardest part of the list, so this is not the rate for all; but it means that more gaps of kind B and C are likely among the requirements nobody has looked at in this way.
 - The open lines of the register (581) and the handoff notes since 9 December (120) were compared with the program. No address of the server is left "undecided".
 - What each ready-made role may do was compared with what every page asks of the server. A1 and A14 were tried on a running system, and the main lines of group A were read a second time by somebody else than the finder. The other lines come from reading the program, not from trying it.
-- Nine chapter reports were written by using the running program. Their 287 differences were compared with this list; the new lines of groups A and B were looked up in the program before they were taken over. Which difference is which line stands in `release-1-gaps-chapters.md`.
+- Eleven chapter reports were written by using the running program. Their 346 differences were compared with this list; the new lines of groups A and B were looked up in the program before they were taken over. Which difference is which line stands in `release-1-gaps-chapters.md`.
 - Open points of security and privacy are not in this public file; the coordinator has them (R-2640).
 
 ## Group A in short
@@ -71,6 +71,10 @@ Size: small = up to a day of one session, medium = one slice, large = several sl
 - **A36** (Platform and operations) After an installation there is one platform administrator. A second one, and every person for licences, must be approved by another platform administrator, who does not exist. So requests for releases, moves, licences and people can never be approved.
 - **A37** (Platform and operations) Once a test copy of a customer was removed, or making it failed, a new copy of the same kind always fails at the first step. The page gives no reason.
 - **A38** (Platform and operations) A test copy is refused when a word of a person's name also stands somewhere else, for example in the name of a bank or of the company. With the Pakistan pack a person named Habib is enough ("Habib Bank"). The page does not say what the cause was.
+- **A39** (Performance and learning) The review form and the page of the results show only "Something went wrong" when the form has questions about competencies. They open only when the person was on "Forms and reviews" earlier in the same visit.
+- **A40** (Performance and learning) Before the sign-off the manager and HR see no answers and no score, only "Results are not released yet". HR approves the sign-off without seeing them, and after it everything is locked.
+- **A41** (Reports) The HR dashboard shows "Something went wrong" as soon as one kind of leave is counted in half days.
+- **A42** (Reports) The pay totals of the executive dashboard take only one pay run, also when several pay groups were paid: 232,000 instead of 1,036,750, without a warning.
 - **B25** (now A) (Payroll) If attendance of a closed month is corrected so that a deduction for lateness should not have been made, the leave or money taken for it is not given back and nobody is told. The deduction cannot be waived either, because the month is closed; only an entry by hand in the leave account helps.
 
 ## Security and sign-in
@@ -458,12 +462,27 @@ A: 4 · B: 16 · C: 4
 
 ## Performance and learning
 
-B: 2 · C: 7
+A: 2 · B: 15 · C: 14
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
+| **A39** | The review form and the page of the results show only "Something went wrong" when the form has questions about competencies. They open only when the person was on "Forms and reviews" earlier in the same visit. | employee, manager, HR | small | **G33.** The forms page must be opened first, and nobody knows that. | FR-HRM-PRF-03, FR-HRM-PRF-04 |
+| **A40** | Before the sign-off the manager and HR see no answers and no score, only "Results are not released yet". HR approves the sign-off without seeing them, and after it everything is locked. | manager, HR | small | **G33.** None: the server sends the answers, the page hides them. | FR-HRM-PRF-04, FR-HRM-PRF-09 |
 | **B54** | When naming a successor, HR must type the internal code of the readiness rating; the list to choose from is readable only by the tenant administrator, and no rating is there until the administrator makes some. | HR | small | **G1.** HR cannot know the codes, so the page is hardly usable without the administrator. | FR-HRM-WFP-02, R-1761, R-1483 |
 | **B55** | In a company that has not bought the employee relations part, an ordinary employee cannot pick a colleague to give feedback to. | employee | small | **G2.** Feedback is sold with performance but depends on the staff directory of another part. | FR-HRM-PRF-07, R-1760 |
+| **B156** | Nobody is told that a review round has opened or that a review or a peer's answer waits for them. The only message comes when a deadline has been reached. | employee, manager | small | **G34.** HR tells people by hand. | FR-HRM-PRF-01, FR-HRM-PRF-04 |
+| **B157** | An employee cannot propose a colleague as peer: the list offers only the employee's own number. | employee | small | **G33.** HR or the manager names the peers. | FR-HRM-PRF-04 |
+| **B158** | While the smallest number of answers is not set, peers answer and the result is never shown to anybody. Nothing warns; the page says "at least 0". | HR, employee | small | **G33.** The setting explains it, but only on its own page. | FR-HRM-PRF-04 |
+| **B159** | No page can make a goal of the company or of a unit, so goals cannot be handed down from the top. | HR, manager | small | **G34.** Each person's goals are typed one by one. | FR-HRM-PRF-02 |
+| **B160** | The history of a goal's progress shows "[object Object]" where the figure should be. | employee, manager | small | **G33.** The newest figure stands above it. | FR-HRM-PRF-02 |
+| **B161** | For a goal with a figure the phone sends a percentage. The server takes it, and the figure recorded before disappears. | employee | small | **G34.** The figure is typed again on the web. | FR-HRM-PRF-11, FR-HRM-MOB-130 |
+| **B162** | An approved calibration changes only the calibration page. The person, the list of outcomes and a round of raises keep the old rating. | HR, manager, payroll | medium | **G34.** HR corrects each suggested raise by hand. | FR-HRM-PRF-05, FR-HRM-PRF-09 |
+| **B163** | Only people who already have a seat or a training record can be nominated or given an outside certificate. A new employee cannot. | manager, HR | small | **G34.** The person asks for the seat; an outside certificate cannot be entered at all. | FR-HRM-LND-02, FR-HRM-LND-03 |
+| **B164** | What a participant thought of a course can be recorded on no page, neither on the web nor on the phone. | employee, HR | small | **G34.** A survey can be sent by hand. | FR-HRM-LND-03 |
+| **B165** | The report of required training counts a later renewal as "Due". With everybody trained it would show about half as compliant. | HR | small | **G34.** The list of the people shows who is really overdue. | FR-HRM-LND-04 |
+| **B166** | No ready-made role can read the amount of a training bond or what leaving would cost. | HR, payroll | small | **G34.** The amount appears in the final settlement. | FR-HRM-LND-06 |
+| **B174** | The reminder of a review prints internal words such as "goal_setting". | employee, manager | small | **G27.** Decided by the product owner (R-3465). | FR-HRM-PRF-01 |
+| **B175** | The window for enrolling reads "Training budget: No charge" when no budget is set, "My certifications" shows the name of the course instead of the certificate, and the budget of a line in a headcount plan is saved but not shown when the plan has none. | employee, HR | small | **G27.** Decided by the product owner (R-3465). | FR-HRM-LND-02, FR-HRM-LND-05, FR-HRM-WFP-01 |
 | **C74** | A course made by mistake cannot be deleted. | HR | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2643 |
 | **C75** | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | HR, manager, employee | large | **Proposed.** The product owner left it out (R-1610). | FR-HRM-LND-07, R-1476 |
 | **C76** | On the phone a person cannot open the file of a certificate, and there are no learning files, only a link to the course. | employee | small | **Proposed.** The certificate can be opened on the web; the course link opens on the phone. | FR-HRM-MOB-120, R-1492 |
@@ -471,6 +490,13 @@ B: 2 · C: 7
 | **C78** | Forms belong to the performance part of the licence. A customer without it cannot open a new-hire survey, a probation review form or an exit interview form. | HR and employee | small | **Proposed.** It touches only a customer who does not buy the performance part; how it is sold is your decision, the change itself is small. |  |
 | **C79** | The three training reports (hours and cost, compliance, expiring certificates) cannot be saved as a file. | HR | small | **Proposed.** They can be read on the page. | R-401 |
 | **C80** | A leaver's training debt can only be taken in one sum, and the signed agreement is not kept with it. | HR, payroll | small | **Proposed.** The rest can be written off with approval; the paper goes to the document page. | R-513, R-514, R-516 |
+| **C219** | Nobody is told of new feedback, a planned one-on-one or an improvement plan that was started. | employee, manager | small | **Proposed.** People speak with each other; the pages show it. | FR-HRM-PRF-07, FR-HRM-PRF-08 |
+| **C220** | "Close the cycle" does not say how many reviews are unfinished, and it cannot be undone. | HR | small | **Proposed.** The page of the round shows the number. | FR-HRM-PRF-01 |
+| **C221** | The review page does not show the person's goals, and goals do not count in the score. | manager | medium | **Proposed.** The goals are one page away; the manager's rating decides. | FR-HRM-PRF-02, FR-HRM-PRF-03 |
+| **C222** | Leaving the review page on the web loses answers that were not saved, without a warning. | employee, manager | small | **Proposed.** There is a button to save a draft. | FR-HRM-PRF-04 |
+| **C223** | Forms of the kinds "Goal review" and "Custom" can be published but sent to nobody. | HR | small | **Proposed.** The other kinds do the work. | FR-HRM-PRF-03 |
+| **C224** | The approval of a goal shows neither weight nor target, and that of a calibration neither old rating, new rating nor reason. | manager, HR | small | **Proposed.** They are one press away. | FR-HRM-PRF-02, FR-HRM-PRF-05 |
+| **C225** | Every employee sees "Team goals", "Team learning" and "Team reviews", all empty. | employee | small | **Proposed.** Empty pages; nothing of others is shown. | FR-HRM-PRF-02, FR-HRM-LND-02 |
 
 ## Self-service and workspaces
 
@@ -502,18 +528,36 @@ B: 12 · C: 9
 
 ## Reports
 
-B: 4 · C: 4
+A: 2 · B: 14 · C: 9 · D: 1
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
+| **A41** | The HR dashboard shows "Something went wrong" as soon as one kind of leave is counted in half days. | HR, manager | small | **G33.** The whole page is lost, for every manager too. | FR-HRM-RPT-01 |
+| **A42** | The pay totals of the executive dashboard take only one pay run, also when several pay groups were paid: 232,000 instead of 1,036,750, without a warning. | senior management | small | **G33.** The payroll register shows the right total. | FR-HRM-WSP-33 |
 | **B63** | There is no overtime report. HR cannot list who worked, claimed or was granted overtime, nor whose overtime nobody has claimed; it can only be looked up person by person. | HR, manager, payroll | small | **G10.** Overtime is paid only when somebody claims it, so HR must be able to see what is still unclaimed. | FR-HRM-ATT-19, R-310, R-314 |
 | **B64** | On the six HR reports "Save this report as my view" says that it saved, but no page lists or opens the saved view, so it is lost for the person. All other reports have no such button. | HR, manager | small | **G16.** A button that says "saved" and leads nowhere is worse than no button. | FR-HRM-RPT-03, R-623, R-1581 |
 | **B65** | A manager who opens the HR reports "Joiners and leavers" and "Document expiry" finds the first always empty and is refused the second, because the shipped manager role may not read what stands behind them. | manager | small | **G1.** An empty report looks like "nobody joined", which is wrong. | FR-HRM-RPT-02, R-432 |
-| **B66** | Choosing a department in the attendance dashboard and in the attendance, leave and HR reports shows only people directly in it, not those in its sections. | HR, manager | medium | **G10.** A department head or HR reads wrong totals for every department that has sections. | FR-HRM-ATT-18, FR-HRM-RPT-02, R-164, R-308, R-430, R-437 |
+| **B66** | Choosing a department in the attendance dashboard and in the attendance, leave and HR reports shows only people directly in it, not those in its sections. The same holds for the HR dashboard. | HR, manager | medium | **G10.** A department head or HR reads wrong totals for every department that has sections. | FR-HRM-ATT-18, FR-HRM-RPT-02, R-164, R-308, R-430, R-437 |
+| **B167** | With the ready-made roles nobody can plan an HR, attendance or leave report to be delivered by itself. | HR, administrator | small | **G35.** A role of the customer's own that holds both rights. | FR-ADM-OPS-10 |
+| **B168** | Files of attendance and leave reports show the unit and the place as internal numbers and the times in world time. | HR, manager, payroll | small | **G35.** The page shows names; a file must be reworked by hand. | FR-HRM-RPT-05, FR-HRM-LVE-10, FR-ADM-DAT-04 |
+| **B169** | The reports about tasks and recruitment have no "Export" button. The task page points to the export centre, which cannot start a file. | manager, recruiter, HR | small | **G35.** None on a page; the server can make the files. | FR-HRM-RPT-06, FR-HRM-TFA-58, FR-HRM-REC-14 |
+| **B170** | The task report "Employee activity" has no field for the person, so it always ends in an error. | manager, HR | small | **G33.** A person's page shows the own activity. | FR-HRM-RPT-06, FR-HRM-TFA-55 |
+| **B171** | No ready-made role holds the right to the two maps for senior management (attendance and field tasks), and no administrator can give it. Both cannot be used. | senior management | small | **G35.** The product owner decides who gets it (R-3476). | FR-HRM-WSP-30, FR-HRM-TFA-54 |
+| **B172** | Somebody whose last day is the last day of a month counts as a leaver of the next month, in the list, on the dashboard and in the attrition. | HR, senior management | small | **G35.** Leavers of the first of a month are looked up by hand. | FR-HRM-RPT-01, FR-HRM-RPT-02 |
+| **B173** | Three planned attendance reports are missing: corrections with the time a decision took, field duty, and attendance per day and place. | HR, manager | medium | **G35.** Page by page, person by person. | FR-HRM-RPT-05 |
+| **B176** | HR, payroll and task reports show internal numbers, code words and internal headings, and a status must be typed exactly; a wrong word gives an empty list without a hint. The export centre, the approval and planned reports show internal names of reports. | HR, payroll, manager | small | **G27.** Decided by the product owner (R-3465). | FR-HRM-RPT-02, FR-HRM-PAY-29, FR-ADM-DAT-04 |
+| **B177** | A report over too long a period is refused with "at most 92 days" where three years are allowed; the payroll reports list the runs only by number, without the month; regions and grades stand as codes on the executive dashboard. | HR, payroll, senior management | small | **G27.** Decided by the product owner (R-3465). | FR-HRM-RPT-02, FR-HRM-PAY-29, FR-HRM-WSP-29 |
+| **B178** | Names of units, places and grades are in English on the Urdu pages of the reports. | people who read Urdu | small | **G27.** Decided by the product owner (R-3465). | FR-HRM-RPT-02 |
 | **C89** | The report on the use of the phone app gives one figure for all companies together, not per company. | administrator | small | **Proposed.** It matters only to customers with several companies. | FR-HRM-RPT-07, R-1582 |
 | **C90** | Senior managers do not see who will be available next week, who works remotely today, or a comparison with a target. | director | medium | **Proposed.** Targets need a page to enter them first; the rest of the dashboard works. | FR-HRM-RPT-08, R-1574 |
-| **C91** | All the figures are there, but a company cannot choose which of them the dashboard shows or in which order. | director, administrator | small | **Proposed.** Everybody sees the full set, which does no harm. | FR-HRM-WSP-27, R-1391 |
+| **C91** | All the figures are there, but a company cannot choose which of them the dashboard shows or in which order. There is no choice of a department or region for the whole page either. | director, administrator | small | **Proposed.** Everybody sees the full set, which does no harm. | FR-HRM-WSP-27, R-1391 |
 | **C92** | Names of departments, places and grades in saved report files are always English. | HR | small | **Proposed.** The page shows the person's language. | R-429 |
+| **C226** | The HR dashboard of a past day still shows today's leave balances and today's ends of contracts. | HR | medium | **Proposed.** The other figures are of the chosen day; a note says less than it should. | GHR-03, FR-HRM-RPT-01 |
+| **C227** | People who will join later stand in no report and in no future headcount. | HR | small | **Proposed.** The list of employees shows them. | GHR-03, FR-HRM-RPT-02 |
+| **C228** | "Employer cost" holds only the employer's contributions, so two columns of the payroll reports are always equal. | payroll, accountant | small | **Proposed.** What it shall mean is for the customer and the accountant (D47). | FR-HRM-PAY-29 |
+| **C229** | The report of movements does not say from where somebody moved, and the list of employees promises the manager but has no such column. | HR | small | **Proposed.** The person's timeline shows it. | FR-HRM-RPT-02 |
+| **C230** | The list of reports leaves out several areas, and payroll, recruiters and senior management have no such list. | payroll, recruiter, senior management | small | **Proposed.** Each area has its reports in its own menu. | FR-HRM-RPT-02 |
+| **D47** | From how many people on a group is shown, who may see pay totals, and what "employer cost" shall mean must be said for each customer. | senior management, payroll | - | **Customer and accountant.** Checklist I19. | FR-HRM-WSP-28, FR-HRM-WSP-33 |
 
 ## Field tasks
 
@@ -534,7 +578,7 @@ A: 1 · B: 5 · C: 4
 
 ## Phone app
 
-B: 5 · C: 15 · D: 5
+B: 5 · C: 16 · D: 5
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
@@ -558,6 +602,7 @@ B: 5 · C: 15 · D: 5
 | **C109** | Lock and session times of phones cannot be set per company, only per role. | administrator | small | **Proposed.** A role per company does it. | R-2314, R-726 |
 | **C187** | On a phone that is not approved the menu does not mark Payslips; the refusal comes after opening. | employee | small | **Proposed.** No figure is shown. | FR-HRM-MOB-81 |
 | **C189** | The app has no help link that the company can set. | employee | small | **Proposed.** The company can put it into an announcement. | FR-HRM-MUX-12 |
+| **C231** | The executive dashboard on the phone has no rates, period, split, months or way into a department. | senior management | medium | **Proposed.** The web has them. | FR-HRM-RPT-08 |
 | **D26** | The screens were never tried with real employees; the script for it is ready. | employee | small | **Product owner.** Checklist A7. | FR-HRM-MUX-13, R-921 |
 | **D27** | Somebody must confirm at the end that every function of the app has its server part on the released version. | vendor | small | **Product owner.** Checklist A17. | FR-HRM-ROA-01 |
 | **D28** | Somebody must confirm that no serious fault and no open privacy finding is left when the release ships. | vendor | small | **Product owner, after the outside security test.** Checklist A14. | FR-HRM-ROA-04, R-2640 |
