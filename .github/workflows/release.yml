@@ -180,6 +180,15 @@ jobs:
         if: failure()
         run: tail -100 "$RUNNER_TEMP/vm/console.log"
 
+  browser-try: # temporary
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sudo useradd --system --no-create-home --home-dir /opt/x --shell /usr/sbin/nologin erp; sudo install -d -m 700 -o erp /opt/x; ls -l /usr/bin/chromium /usr/bin/google-chrome; readlink -f /usr/bin/chromium; id erp; ls -ld /tmp /dev/shm
+          for b in /usr/bin/chromium /usr/bin/google-chrome; do for h in --headless --headless=new; do
+            echo "== $b $h"; (cd / && sudo env "PATH=$PATH" runuser -u erp -- env -i "PATH=$PATH" HOME=/opt/x LANG=C.UTF-8 timeout 15 "$b" $h --disable-gpu --font-render-hinting=none --disable-dev-shm-usage --no-sandbox --user-data-dir=/tmp/try$RANDOM --remote-debugging-port=0 about:blank) 2>&1 | head -12 || true
+          done; done
+
   # S1.76d: a fictional customer made and filled by the older release is upgraded to this one; every table, total and payslip is compared, the customer goes on
   # working, the backup is restored and the way back is tried (docs/runbooks/release-and-install.md, "The upgrade rehearsal").
   older-release:
