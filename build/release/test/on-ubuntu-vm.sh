@@ -11,6 +11,7 @@ ARCHIVE="" MEMORY=12288 CPUS=4 WORK="" KEEP=no IMAGE="" CA="" ONLY=""
 while [ $# -gt 0 ]; do case "$1" in --archive) ARCHIVE="$2" ;; --memory) MEMORY="$2" ;; --cpus) CPUS="$2" ;; --workdir) WORK="$2" ;; --keep) KEEP="$2" ;; --image) IMAGE="$2" ;;
   --ca) CA="$2" ;; --only) ONLY="$2" ;; *) echo "unknown option $1" >&2; exit 1 ;; esac; shift 2; done
 [ -f "$ARCHIVE" ] || { echo "see the usage in $0" >&2; exit 1; }
+ARCHIVE="$(realpath "$ARCHIVE")"; [ -z "$IMAGE" ] || IMAGE="$(realpath "$IMAGE")"; [ -z "$CA" ] || CA="$(realpath "$CA")" # the work is done in another folder
 WORK="${WORK:-$(mktemp -d)}"; mkdir -p "$WORK"; cd "$WORK"
 SITE=https://cloud-images.ubuntu.com/releases/noble/release NAME=ubuntu-24.04-server-cloudimg-amd64.img
 if [ -z "$IMAGE" ]; then

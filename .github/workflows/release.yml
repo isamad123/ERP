@@ -251,6 +251,13 @@ jobs:
         with:
           name: release-test-${{ inputs.version }}
           path: release-test
+      - name: A browser the service user can start (the runner's own Chromium is the runner's; Google Chrome is everybody's)
+        run: |
+          for b in /usr/bin/chromium /usr/bin/chromium-browser /usr/bin/google-chrome; do
+            [ -e "$b" ] || continue
+            if (cd / && sudo runuser -u nobody -- env -i "PATH=$PATH" HOME=/tmp/nobody "$b" --headless --no-sandbox --disable-gpu --dump-dom about:blank) > "$RUNNER_TEMP/browser" 2>&1; then echo "$b works"; break; fi
+            echo "$b does not work for a service user:"; ls -l "$b"; tail -5 "$RUNNER_TEMP/browser"; sudo rm "$b"
+          done
       - name: Upgrade rehearsal (${{ matrix.profile }})
         env:
           VERSION: ${{ inputs.version }}
