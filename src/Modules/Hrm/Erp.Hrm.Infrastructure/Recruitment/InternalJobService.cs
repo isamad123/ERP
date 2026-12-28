@@ -62,13 +62,14 @@ internal sealed class InternalJobService(
         var rows = await open.OrderByDescending(p => p.PublishedAt).ThenBy(p => p.Id).Skip((pageNo - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
         var applied = await AppliedAsync(rows.Select(r => r.Id).ToList(), cancellationToken).ConfigureAwait(false);
         var names = await NamesAsync(rows.Select(r => r.LocationId), rows.Select(r => (Guid?)r.OrgUnitId), cancellationToken).ConfigureAwait(false);
+        var zones = await RecruitmentSupport.ZonesAsync(applier, rows.Select(r => r.CompanyId), cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             total, page = pageNo, pageSize = size,
             items = rows.Select(p => new
             {
                 id = p.Id, title = p.Title, companyId = p.CompanyId, location = Name(names, p.LocationId), department = Name(names, p.OrgUnitId), employmentType = p.EmploymentType,
-                language = p.Language, publishedAt = p.PublishedAt, closesAt = p.ClosesAt, applicationId = applied.TryGetValue(p.Id, out var mine) ? mine : (Guid?)null, applied = applied.ContainsKey(p.Id),
+                language = p.Language, publishedAt = p.PublishedAt, closesAt = p.ClosesAt, closesOn = RecruitmentDays.Of(p.ClosesAt, zones[p.CompanyId]), applicationId = applied.TryGetValue(p.Id, out var mine) ? mine : (Guid?)null, applied = applied.ContainsKey(p.Id),
             }),
         });
     }
@@ -96,6 +97,7 @@ internal sealed class InternalJobService(
         {
             id = posting.Id, title = posting.Title, description = RichText.Sanitize(posting.Description), companyId = posting.CompanyId, location = Name(names, posting.LocationId),
             department = Name(names, posting.OrgUnitId), employmentType = posting.EmploymentType, language = posting.Language, publishedAt = posting.PublishedAt, closesAt = posting.ClosesAt,
+            closesOn = RecruitmentDays.Of(posting.ClosesAt, await applier.ZoneAsync(posting.CompanyId, cancellationToken).ConfigureAwait(false)),
             applicationId = applied.TryGetValue(posting.Id, out var mine) ? mine : (Guid?)null, applied = applied.ContainsKey(posting.Id),
             noticeVersion = notice?.Version, notice = notice?.Texts,
             questions = questions.Where(q => q.Kind != "file").Select(q => new { id = q.Id, kind = q.Kind, required = q.Required, text = q.TextI18n.RootElement, options = q.Options?.RootElement }),

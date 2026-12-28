@@ -44,7 +44,8 @@ internal sealed partial class CareersService(
     ApplicationUploading uploading,
     CandidateRetention retention,
     IOutboundMessageLog messageLog,
-    IJobBoardPublisher publisher) : ICareersService
+    IJobBoardPublisher publisher,
+    EmploymentApplier applier) : ICareersService
 {
     public const string FormExpired = "errors.hrm.careers.form_expired";
     public const string CodeInvalid = "errors.hrm.careers.code_invalid";
@@ -133,6 +134,7 @@ internal sealed partial class CareersService(
         var total = await rows.CountAsync(cancellationToken).ConfigureAwait(false);
         var items = await rows.OrderByDescending(p => p.PublishedAt).ThenBy(p => p.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
         var names = await NamesAsync(all.Select(a => a.LocationId).Concat(items.Select(i => i.LocationId)), all.Select(a => (Guid?)a.OrgUnitId), caller.Language, cancellationToken).ConfigureAwait(false);
+        var zones = await RecruitmentSupport.ZonesAsync(applier, items.Select(i => i.CompanyId), cancellationToken).ConfigureAwait(false);
         return new CareersResult(200, new
         {
             total,
@@ -141,7 +143,7 @@ internal sealed partial class CareersService(
             items = items.Select(p => new
             {
                 publicId = p.PublicId, title = p.Title, location = Name(names, p.LocationId), department = Name(names, p.OrgUnitId), employmentType = p.EmploymentType,
-                language = p.Language, publishedAt = p.PublishedAt, closesAt = p.ClosesAt, summary = Summary(p.Description),
+                language = p.Language, publishedAt = PostingAudience.Since(p.PublishedAt, p.PublicFrom), closesAt = p.ClosesAt, closesOn = RecruitmentDays.Of(p.ClosesAt, zones[p.CompanyId]), summary = Summary(p.Description),
             }),
             filters = new
             {
@@ -176,8 +178,9 @@ internal sealed partial class CareersService(
             department = Name(names, posting.OrgUnitId),
             employmentType = posting.EmploymentType,
             language = posting.Language,
-            publishedAt = posting.PublishedAt,
+            publishedAt = PostingAudience.Since(posting.PublishedAt, posting.PublicFrom),
             closesAt = posting.ClosesAt,
+            closesOn = RecruitmentDays.Of(posting.ClosesAt, await applier.ZoneAsync(posting.CompanyId, cancellationToken).ConfigureAwait(false)),
         }, Cacheable: true);
     }
 
@@ -440,7 +443,7 @@ internal sealed partial class CareersService(
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.job_postings where id = {posting.Id} for share", ct).ConfigureAwait(false);
             var current = await db.Set<JobPosting>().AsNoTracking().FirstAsync(p => p.Id == posting.Id, ct).ConfigureAwait(false);
             var now = clock.UtcNow;
-            if (!RecruitmentRules.Accepting(current.Status, current.InternalOnly, current.OpensAt, current.ClosesAt, now))
+            if (!RecruitmentRules.Accepting(current.Status, current.InternalOnly, current.PublicFrom, current.OpensAt, current.ClosesAt, now))
             {
                 return CareersResult.NotFound;
             }
@@ -795,7 +798,7 @@ internal sealed partial class CareersService(
     // ------------------------------------------------------------------ helpers
 
     private IQueryable<JobPosting> Accepting(DateTimeOffset now) => db.Set<JobPosting>().AsNoTracking()
-        .Where(p => p.Status == RecruitmentCodes.Published && !p.InternalOnly && (p.OpensAt == null || p.OpensAt <= now) && (p.ClosesAt == null || p.ClosesAt > now));
+        .Where(p => p.Status == RecruitmentCodes.Published && (!p.InternalOnly || (p.PublicFrom != null && p.PublicFrom <= now)) && (p.OpensAt == null || p.OpensAt <= now) && (p.ClosesAt == null || p.ClosesAt > now));
 
     /// <summary>The posting of a public id when the careers page shows it; null for anything else (one answer for all).</summary>
     private async Task<JobPosting?> PublicPostingAsync(string? publicId, CancellationToken ct) =>

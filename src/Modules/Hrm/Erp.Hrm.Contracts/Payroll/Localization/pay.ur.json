@@ -75,7 +75,7 @@
   "errors.hrm.pay.compensation_before_joining": "تاریخ ملازم کی شمولیت کی تاریخ سے پہلے کی نہیں ہو سکتی۔",
   "errors.hrm.pay.compensation_structure_unknown": "تنخواہی ڈھانچہ اس کمپنی میں موجود نہیں یا بند ہے۔",
   "errors.hrm.pay.compensation_structure_empty": "اس تاریخ پر تنخواہی ڈھانچے میں کوئی جزو نہیں۔",
-  "errors.hrm.pay.compensation_currency": "ڈھانچے کے تمام اجزا ایک کرنسی میں نہیں۔",
+  "errors.hrm.pay.compensation_currency": "ڈھانچے کے اجزا ایک ہی کرنسی میں نہیں ہیں، یا رقوم کی کرنسی میں نہیں ہیں۔",
   "errors.hrm.pay.compensation_line_component": "ایک سطر ایسے جزو کا نام لیتی ہے جو اس تاریخ پر ڈھانچے میں نہیں۔",
   "errors.hrm.pay.compensation_line_duplicate": "ایک جزو سطروں میں دو بار آیا ہے۔",
   "errors.hrm.pay.compensation_mandatory_missing": "ڈھانچے کے ایک لازمی جزو کی سطر نہیں۔",

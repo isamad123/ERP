@@ -74,6 +74,11 @@
     "internalOnly": {
       "type": "boolean"
     },
+    "publicFrom": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
     "publishedAt": {
       "type": "string",
       "format": "date-time",

@@ -57,7 +57,10 @@ public sealed record QuestionWrite(string? Kind, bool? Required, JsonElement? Te
 /// <summary>The questions of a posting, replaced as a set while it is a draft.</summary>
 public sealed record QuestionsWrite(IReadOnlyList<QuestionWrite>? Questions, long? RowVersion);
 
-/// <summary>A posting as a recruiter writes it.</summary>
+/// <summary>
+/// A posting as a recruiter writes it. <paramref name="ClosesOn"/> and <paramref name="PublicOn"/> are days of the company's calendar and come before the moments
+/// (R-3532); <paramref name="Audience"/> is one of <see cref="PostingAudience"/>, <c>internal_first</c> with the day it goes on the careers page (R-3530).
+/// </summary>
 public sealed record PostingWrite(
     Guid? RequisitionId,
     string? Title,
@@ -69,7 +72,10 @@ public sealed record PostingWrite(
     DateTimeOffset? OpensAt,
     DateTimeOffset? ClosesAt,
     JsonElement? Custom,
-    long? RowVersion);
+    long? RowVersion,
+    DateOnly? ClosesOn = null,
+    string? Audience = null,
+    DateOnly? PublicOn = null);
 
 public sealed record PostingQuery(Guid? CompanyId, Guid? RequisitionId, string? Status, int Page, int PageSize);
 

@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Employments;
-using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Recruitment;
 using Erp.Hrm.Contracts.Recruitment;
@@ -16,7 +15,8 @@ namespace Erp.Hrm.Infrastructure.Recruitment;
 
 // Conversion of an accepted offer into an employee (slice S1.66 Build item 18; FR-HRM-REC-11): the recruiter confirms a prefilled hire form; the person and employment come from the
 // existing hire service (nothing here inserts into hrm.persons, hrm.employments or hrm.compensation_assignments); the company, joining date and title are the offer's and the
-// requisition's whatever the form says; the offer's lines go to the compensation service as a proposal under its own held-change rules (never written around them). The consumer of
+// requisition's whatever the form says; the offer's lines go to the compensation service, which reads them from the approved offer itself: whoever hires without rights over salaries sends
+// payroll a request (G15, R-3466, R-3528). An own employee is moved, never hired a second time (R-3531). The consumer of
 // hrm.employee_hired launches the onboarding checklist; the position is filled by the assignment the hire writes (the strength guard counts it).
 internal sealed partial class OfferService
 {
@@ -31,6 +31,15 @@ internal sealed partial class OfferService
     public const string HireUnitDiffers = "errors.hrm.offer.hire_unit_differs";
     public const string HireGradeDiffers = "errors.hrm.offer.hire_grade_differs";
     public const string PayReasonKey = "hrm.offer.hire_pay_reason";
+    public const string InternalCandidate = "errors.hrm.offer.internal_candidate";
+    public const string InternalOtherCompany = "errors.hrm.offer.internal_other_company";
+    public const string NotInternal = "errors.hrm.offer.not_internal";
+
+    /// <summary>The reason of the first pay of a new employee (a reason of the event kind <c>salary_revision</c>).</summary>
+    public const string FirstPay = "initial_pay";
+
+    private static readonly string[] MoveKinds = ["transfer", "promotion"];
+    private static readonly string[] CurrentEmployment = ["pre_joining", "active", "on_notice"];
 
     public async Task<PeopleResult> HirePrefillAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -54,7 +63,7 @@ internal sealed partial class OfferService
         var maps = await CandidateFieldReads.MapsAsync(db, fields, scope, [candidate.Id], cancellationToken).ConfigureAwait(false);
         var values = CandidateFieldReads.Shape(new JsonObject
         {
-            ["id"] = candidate.Id, ["firstName"] = candidate.FirstName, ["lastName"] = candidate.LastName, ["email"] = candidate.Email, ["phone"] = candidate.Phone,
+            ["id"] = candidate.Id, ["firstName"] = candidate.FirstName, ["lastName"] = candidate.LastName, ["email"] = candidate.Email, ["phone"] = candidate.Phone, ["city"] = candidate.City, ["nationalIdLast4"] = candidate.NationalIdLast4,
             ["profile"] = candidate.Profile is null ? null : JsonNode.Parse(candidate.Profile.RootElement.GetRawText()),
         }, maps, candidate.Id);
         var map = maps.GetValueOrDefault(candidate.Id);
@@ -79,10 +88,15 @@ internal sealed partial class OfferService
             contacts.Add(new { kind = "phone", value = phone });
         }
 
+        var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == offer.Id).Select(l => new { l.ComponentCode, l.CurrencyCode }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var codes = lines.Select(l => l.ComponentCode).ToList();
+        var structures = codes.Count == 0 ? [] : await compensation.StructureChoicesAsync(application.CompanyId, offer.StartDate, lines[0].CurrencyCode, codes, cancellationToken).ConfigureAwait(false);
+        var employment = candidate.EmploymentId is { } linked ? await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == linked, cancellationToken).ConfigureAwait(false) : null;
         var profile = Clear("profile") && candidate.Profile is not null ? candidate.Profile.RootElement.Clone() : (JsonElement?)null;
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             offerId = offer.Id,
+            rowVersion = offer.RowVersion,
             ready = offer.Status == OfferCodes.Accepted && offer.CountersignedAt is not null && offer.EmploymentId is null,
             hire = new
             {
@@ -91,9 +105,18 @@ internal sealed partial class OfferService
                 companyId = application.CompanyId,
                 joiningDate = offer.StartDate,
                 employeeType = requisition.EmploymentType,
-                assignment = new { orgUnitId = requisition.OrgUnitId, positionId = requisition.PositionId, gradeId = requisition.GradeId, locationId = requisition.LocationId, title = offer.JobTitle },
+                assignment = new
+                {
+                    orgUnitId = requisition.OrgUnitId, positionId = requisition.PositionId, gradeId = requisition.GradeId, locationId = requisition.LocationId, title = offer.JobTitle,
+                    managerEmploymentId = requisition.HiringManagerEmploymentId,
+                },
             },
+            city = Clear("city") ? candidate.City : null,
+            nationalId = Clear("national_id_last4") && candidate.NationalIdKind is not null ? new { kind = candidate.NationalIdKind, last4 = candidate.NationalIdLast4 } : null,
             profile,
+            // The structures by name (R-3466): who hires chooses one, and learns which ones take the pay items of the offer; no component and no amount is answered.
+            pay = codes.Count == 0 ? null : new { items = codes.Count, structures },
+            own = employment is null ? null : new { employmentId = employment.Id, personId = employment.PersonId, employeeNo = employment.EmployeeNo, current = CurrentEmployment.Contains(employment.Status), sameCompany = employment.CompanyId == application.CompanyId },
         });
     }
 
@@ -171,10 +194,25 @@ internal sealed partial class OfferService
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["structureId"] = [StructureRequired] });
             }
 
-            var components = await ComponentsAsync(app.CompanyId, offerLines, cancellationToken).ConfigureAwait(false);
-            if (components is null)
+            var codes = offerLines.Select(l => l.ComponentCode).ToList();
+            if (await db.Set<PayComponent>().AsNoTracking().CountAsync(c => c.CompanyId == app.CompanyId && !c.IsDeleted && codes.Contains(c.Code), cancellationToken).ConfigureAwait(false) < codes.Count)
             {
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["lines"] = [ComponentUnknown] });
+            }
+
+            // The structure and the reason are judged before anybody is hired: a hire whose pay then fails would leave a person without a salary (G15, R-3528).
+            if (offerLines.Count > 0)
+            {
+                var chosen = (await compensation.StructureChoicesAsync(app.CompanyId, offer.StartDate, offerLines[0].CurrencyCode, codes, cancellationToken).ConfigureAwait(false)).FirstOrDefault(c => c.Id == hire.StructureId);
+                if (chosen is null || chosen.Problem is not null)
+                {
+                    return PeopleResult.Fields(new Dictionary<string, string[]> { ["structureId"] = [chosen?.Problem ?? Payroll.CompensationPlanner.StructureUnknown] });
+                }
+
+                if (!string.IsNullOrWhiteSpace(hire.ReasonCode) && !EmploymentCatalogue.Default.IsReason("salary_revision", hire.ReasonCode.Trim()))
+                {
+                    return PeopleResult.Fields(new Dictionary<string, string[]> { ["reasonCode"] = [Payroll.CompensationPlanner.ReasonUnknown] });
+                }
             }
 
             var form = hire.Hire;
@@ -189,46 +227,89 @@ internal sealed partial class OfferService
                 return PeopleResult.Fields(new Dictionary<string, string[]> { ["assignment.gradeId"] = [HireGradeDiffers] });
             }
 
-            var request = new HireRequest
+            var assignment = new AssignmentInput
             {
-                PersonId = form.PersonId,
-                Person = form.Person,
-                CompanyId = app.CompanyId,
-                EmployeeType = form.EmployeeType ?? requisition.EmploymentType,
-                JoiningDate = offer.StartDate,
-                ServiceStartDate = form.ServiceStartDate,
-                ExpectedEndDate = form.ExpectedEndDate,
-                EmployeeNo = form.EmployeeNo,
-                ReasonCode = form.ReasonCode,
-                Notes = form.Notes,
-                Custom = form.Custom,
-                Assignment = new AssignmentInput
-                {
-                    OrgUnitId = requisition.OrgUnitId,
-                    BranchId = form.Assignment?.BranchId,
-                    LocationId = form.Assignment?.LocationId ?? requisition.LocationId,
-                    PositionId = requisition.PositionId ?? form.Assignment?.PositionId,
-                    GradeId = requisition.GradeId ?? form.Assignment?.GradeId,
-                    Title = offer.JobTitle,
-                    PayGroupId = form.Assignment?.PayGroupId,
-                    ManagerEmploymentId = form.Assignment?.ManagerEmploymentId ?? requisition.HiringManagerEmploymentId,
-                    CostAllocation = form.Assignment?.CostAllocation,
-                    Fte = form.Assignment?.Fte,
-                    WorkSchedule = form.Assignment?.WorkSchedule,
-                },
+                OrgUnitId = requisition.OrgUnitId,
+                BranchId = form.Assignment?.BranchId,
+                LocationId = form.Assignment?.LocationId ?? requisition.LocationId,
+                PositionId = requisition.PositionId ?? form.Assignment?.PositionId,
+                GradeId = requisition.GradeId ?? form.Assignment?.GradeId,
+                Title = offer.JobTitle,
+                PayGroupId = form.Assignment?.PayGroupId,
+                // The hiring manager stands in only while the form says nothing: who took the name away on the form names it in "clear".
+                ManagerEmploymentId = form.Assignment?.ManagerEmploymentId ?? (form.Assignment?.Clear?.Contains("managerEmploymentId", StringComparer.Ordinal) == true ? null : requisition.HiringManagerEmploymentId),
+                CostAllocation = form.Assignment?.CostAllocation,
+                Fte = form.Assignment?.Fte,
+                WorkSchedule = form.Assignment?.WorkSchedule,
             };
-            var hired = await employments.HireAsync(request, cancellationToken).ConfigureAwait(false);
-            if (hired.Outcome != PeopleOutcome.Created)
+            var linked = await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == offer.CandidateId).Select(c => c.EmploymentId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            var own = linked is null ? null : await db.Set<Employment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == linked && CurrentEmployment.Contains(e.Status), cancellationToken).ConfigureAwait(false);
+            if (own is null && hire.Move is not null)
             {
-                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                db.ChangeTracker.Clear();
-                return hired;
+                return PeopleResult.Conflict(NotInternal);
             }
 
-            var created = JsonSerializer.SerializeToElement(hired.Body, RecruitmentSupport.Web);
-            // A hire of an existing person answers the employment itself; a hire of a new person answers {person, employment}.
-            var employmentBody = created.TryGetProperty("employment", out var nested) ? nested : created;
-            employmentId = employmentBody.GetProperty("id").GetGuid();
+            if (own is not null)
+            {
+                // FR-XM-28, R-3531: one person, one record. The offer changes the employment the person has; another company's needs the transfer between companies (FR-XM-30).
+                if (own.CompanyId != app.CompanyId)
+                {
+                    return PeopleResult.Conflict(InternalOtherCompany);
+                }
+
+                if (hire.Move is not { } move)
+                {
+                    return PeopleResult.Conflict(InternalCandidate, new Dictionary<string, object?> { ["employmentId"] = own.Id });
+                }
+
+                if (!MoveKinds.Contains(move.Kind, StringComparer.Ordinal))
+                {
+                    return PeopleResult.Fields(new Dictionary<string, string[]> { ["move.kind"] = [RecruitmentErrors.Invalid] });
+                }
+
+                var moved = await employments.RecordChangeAsync(own.Id, new EmploymentChangeRequest
+                {
+                    Kind = move.Kind, ReasonCode = move.ReasonCode, EffectiveDate = offer.StartDate, Notes = form.Notes, Assignment = assignment, RowVersion = own.RowVersion,
+                }, cancellationToken).ConfigureAwait(false);
+                if (moved.Outcome is not (PeopleOutcome.Created or PeopleOutcome.Done or PeopleOutcome.Pending))
+                {
+                    await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    db.ChangeTracker.Clear();
+                    return moved;
+                }
+
+                employmentId = own.Id;
+            }
+            else
+            {
+                var request = new HireRequest
+                {
+                    PersonId = form.PersonId,
+                    Person = form.Person,
+                    CompanyId = app.CompanyId,
+                    EmployeeType = form.EmployeeType ?? requisition.EmploymentType,
+                    JoiningDate = offer.StartDate,
+                    ServiceStartDate = form.ServiceStartDate,
+                    ExpectedEndDate = form.ExpectedEndDate,
+                    EmployeeNo = form.EmployeeNo,
+                    ReasonCode = form.ReasonCode,
+                    Notes = form.Notes,
+                    Custom = form.Custom,
+                    Assignment = assignment,
+                };
+                var hired = await employments.HireAsync(request, cancellationToken).ConfigureAwait(false);
+                if (hired.Outcome != PeopleOutcome.Created)
+                {
+                    await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    db.ChangeTracker.Clear();
+                    return hired;
+                }
+
+                var created = JsonSerializer.SerializeToElement(hired.Body, RecruitmentSupport.Web);
+                // A hire of an existing person answers the employment itself; a hire of a new person answers {person, employment}.
+                employmentId = (created.TryGetProperty("employment", out var nested) ? nested : created).GetProperty("id").GetGuid();
+            }
+
             var now = clock.UtcNow;
             db.Add(new RequisitionHire
             {
@@ -238,6 +319,7 @@ internal sealed partial class OfferService
                 OfferId = offer.Id,
                 EmploymentId = employmentId,
                 FilledAt = now,
+                IsMove = own is not null,
                 CreatedAt = now,
                 CreatedBy = actor.UserId,
             });
@@ -270,15 +352,15 @@ internal sealed partial class OfferService
             return Refusal(pg) ?? PersonService.Refusal(pg);
         }
 
-        var compensation = offerLines.Count == 0 ? null : await AssignCompensationAsync(offer, employmentId, hire.StructureId, hire.ReasonCode, cancellationToken).ConfigureAwait(false);
+        var pay = offerLines.Count == 0 ? null : await compensation.RequestForOfferAsync(id, hire.StructureId, hire.ReasonCode, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Created, Body: new
         {
             offerId = id,
             applicationId = application,
             employmentId,
-            compensation = compensation is null ? "none" : compensation.Outcome is PeopleOutcome.Pending ? "waiting_for_approval" : compensation.Outcome is PeopleOutcome.Created or PeopleOutcome.Done ? "assigned" : "failed",
-            compensationError = compensation is { Outcome: not (PeopleOutcome.Pending or PeopleOutcome.Created or PeopleOutcome.Done) } ? compensation.Error : null,
-            compensationFields = compensation is { Outcome: not (PeopleOutcome.Pending or PeopleOutcome.Created or PeopleOutcome.Done) } ? compensation.FieldErrors : null,
+            compensation = pay is null ? "none" : pay.Outcome is PeopleOutcome.Pending ? "waiting_for_approval" : pay.Outcome is PeopleOutcome.Created or PeopleOutcome.Done ? "assigned" : "failed",
+            compensationError = pay is { Outcome: not (PeopleOutcome.Pending or PeopleOutcome.Created or PeopleOutcome.Done) } ? pay.Error : null,
+            compensationFields = pay is { Outcome: not (PeopleOutcome.Pending or PeopleOutcome.Created or PeopleOutcome.Done) } ? pay.FieldErrors : null,
         });
     }
 
@@ -307,7 +389,7 @@ internal sealed partial class OfferService
             return PeopleResult.Conflict(NotAccepted);
         }
 
-        if (await db.Set<CompensationAssignment>().AsNoTracking().AnyAsync(c => c.EmploymentId == employment, cancellationToken).ConfigureAwait(false))
+        if (await PayGivenAsync(offer, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Conflict(AlreadyHired);
         }
@@ -323,7 +405,7 @@ internal sealed partial class OfferService
             }
             else
             {
-                outcome = await AssignCompensationAsync(offer, employment, hire.StructureId, hire.ReasonCode, cancellationToken).ConfigureAwait(false) ?? PeopleResult.Conflict(NotAccepted);
+                outcome = await compensation.RequestForOfferAsync(id, hire.StructureId, hire.ReasonCode, cancellationToken).ConfigureAwait(false);
             }
 
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -341,37 +423,7 @@ internal sealed partial class OfferService
             : null;
     }
 
-    private async Task<PeopleResult?> AssignCompensationAsync(Offer offer, Guid employmentId, Guid? structureId, string? reasonCode, CancellationToken ct)
-    {
-        var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == offer.Id).ToListAsync(ct).ConfigureAwait(false);
-        if (lines.Count == 0)
-        {
-            return null;
-        }
-
-        var application = await db.Set<JobApplication>().AsNoTracking().FirstAsync(a => a.Id == offer.ApplicationId, ct).ConfigureAwait(false);
-        var components = await ComponentsAsync(application.CompanyId, lines, ct).ConfigureAwait(false);
-        if (components is null)
-        {
-            return PeopleResult.Conflict(ComponentUnknown);
-        }
-
-        var request = new CompensationRequest
-        {
-            StructureId = structureId,
-            ValidFrom = offer.StartDate,
-            ReasonCode = reasonCode,
-            Notes = "offer:" + offer.Id.ToString("N"),
-            Reason = PayReasonKey,
-            Lines = [.. lines.Select(l => new CompensationLineInput { ComponentId = components[l.ComponentCode], Amount = l.Amount })],
-        };
-        return await compensation.AssignAsync(employmentId, request, ct).ConfigureAwait(false);
-    }
-
-    private async Task<Dictionary<string, Guid>?> ComponentsAsync(Guid companyId, IReadOnlyList<OfferLine> lines, CancellationToken ct)
-    {
-        var codes = lines.Select(l => l.ComponentCode).ToList();
-        var found = await db.Set<PayComponent>().AsNoTracking().Where(c => c.CompanyId == companyId && !c.IsDeleted && codes.Contains(c.Code)).ToDictionaryAsync(c => c.Code, c => c.Id, ct).ConfigureAwait(false);
-        return codes.All(found.ContainsKey) ? found : null;
-    }
+    /// <summary>Whether the employment the offer filled has a salary from the offer's first day on: for a move the salary the person had before does not count (R-3531).</summary>
+    private Task<bool> PayGivenAsync(Offer offer, CancellationToken ct) =>
+        db.Set<CompensationAssignment>().AsNoTracking().AnyAsync(c => c.EmploymentId == offer.EmploymentId && c.ValidFrom >= offer.StartDate, ct);
 }

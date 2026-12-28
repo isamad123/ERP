@@ -27,6 +27,7 @@ public sealed class JobPostingResponse
     public global::System.DateTimeOffset? OpensAt { get; init; }
     public global::System.DateTimeOffset? ClosesAt { get; init; }
     public bool InternalOnly { get; init; }
+    public global::System.DateTimeOffset? PublicFrom { get; init; }
     public global::System.DateTimeOffset? PublishedAt { get; init; }
     public global::System.Guid? PublishedBy { get; init; }
     public global::System.DateTimeOffset? ClosedAt { get; init; }
@@ -101,6 +102,7 @@ internal static class JobPostingEndpoints
         OpensAt = row.OpensAt,
         ClosesAt = row.ClosesAt,
         InternalOnly = row.InternalOnly,
+        PublicFrom = row.PublicFrom,
         PublishedAt = row.PublishedAt,
         PublishedBy = row.PublishedBy,
         ClosedAt = row.ClosedAt,

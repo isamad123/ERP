@@ -183,9 +183,25 @@ public interface ISalaryStructureService
     Task<PeopleResult> GetAsync(Guid structureId, DateOnly? asOf, CancellationToken cancellationToken);
 }
 
+/// <summary>A salary structure as somebody without rights over salaries may choose it: its name, and why it cannot be used for the pay items at hand.</summary>
+public sealed record StructureChoice(Guid Id, string Code, IReadOnlyDictionary<string, string> Name, string? Problem);
+
 public interface ICompensationService
 {
     Task<PeopleResult> AssignAsync(Guid employmentId, CompensationRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The pay of an accepted, countersigned offer for the employment it filled (G15, R-3466, R-3528; FR-HRM-REC-11, FR-HRM-PAY-04, FR-XM-32). Everything about it is read from the approved offer; the
+    /// caller, who holds <c>hrm.offers.hire</c> for the application, gives only the structure and the reason. Whoever may give this person a salary does it under the ordinary rules; whoever may not
+    /// sends a request that always waits for a second person, whatever <c>hrm.pay.change_approval</c> says.
+    /// </summary>
+    Task<PeopleResult> RequestForOfferAsync(Guid offerId, Guid? structureId, string? reasonCode, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The active salary structures of a company by id, code and name, each with the reason why the given pay items do not fit into it on that day (null when they fit). No component and no amount:
+    /// for a caller that has checked its own right (G15, R-3528).
+    /// </summary>
+    Task<IReadOnlyList<StructureChoice>> StructureChoicesAsync(Guid companyId, DateOnly from, string? currency, IReadOnlyCollection<string> componentCodes, CancellationToken cancellationToken);
 
     Task<PeopleResult> GetAsync(Guid employmentId, DateOnly? asOf, CancellationToken cancellationToken);
 }

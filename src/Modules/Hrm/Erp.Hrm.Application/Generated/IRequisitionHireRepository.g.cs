@@ -47,6 +47,7 @@ public static class RequisitionHireAccess
         new("offer_id", "OfferId", null),
         new("employment_id", "EmploymentId", null),
         new("filled_at", "FilledAt", null),
+        new("is_move", "IsMove", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),
     ]);

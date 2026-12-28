@@ -6,7 +6,10 @@ namespace Erp.Hrm.Application.Recruitment;
 /// <summary>One line of an offer as the offer owner types it: a pay component code and an amount (no tax, no contribution, no salary-structure lookup; REC-10, finding 7).</summary>
 public sealed record OfferLineWrite(string? ComponentCode, decimal? Amount, string? CurrencyCode, string? Note);
 
-/// <summary>An offer as the recruiter writes it (create and change of a draft). <see cref="ApplicationId"/> is used on create only.</summary>
+/// <summary>
+/// An offer as the recruiter writes it (create and change of a draft). <see cref="ApplicationId"/> is used on create only. <see cref="ExpiresOn"/> is the last day it can be accepted, a day of the
+/// company's calendar (R-3532); <see cref="ExpiresAt"/>, an exact moment, comes before it.
+/// </summary>
 public sealed record OfferWrite(
     Guid? ApplicationId,
     string? JobTitle,
@@ -15,7 +18,8 @@ public sealed record OfferWrite(
     string? TermsTemplateCode,
     string? Language,
     IReadOnlyList<OfferLineWrite>? Lines,
-    long? RowVersion);
+    long? RowVersion,
+    DateOnly? ExpiresOn = null);
 
 public sealed record OfferQuery(Guid? ApplicationId, string? Status, int Page, int PageSize);
 
@@ -60,8 +64,12 @@ public interface IOfferService
     Task<PeopleResult> CompensationAsync(Guid id, OfferHire hire, CancellationToken cancellationToken);
 }
 
-/// <summary>The hire of an accepted offer: the complete hire form the recruiter confirmed (the company, joining date and title are taken from the offer and the posting, whatever the form says) and the compensation structure to assign.</summary>
-public sealed record OfferHire(HireRequest? Hire, Guid? StructureId, string? ReasonCode, long? RowVersion);
+/// <summary>The hire of an accepted offer: the complete hire form the recruiter confirmed (the company, joining date and title are taken from the offer and the posting, whatever the form says) and the compensation structure to assign.
+/// <paramref name="Move"/> is needed when the candidate works here already: the offer is then carried out as a change of the employment they have (G15, R-3531, FR-XM-28).</summary>
+public sealed record OfferHire(HireRequest? Hire, Guid? StructureId, string? ReasonCode, long? RowVersion, OfferMove? Move = null);
+
+/// <summary>How the move of an own employee is recorded: <c>transfer</c> or <c>promotion</c> with a reason of that kind; the date, department, title and grade are the offer's and the request's.</summary>
+public sealed record OfferMove(string? Kind, string? ReasonCode);
 
 /// <summary>The candidate's answer on the secure link: <c>accept</c> or <c>decline</c>, the one-time code from the e-mail, and for an acceptance the typed words of consent.</summary>
 public sealed record OfferDecisionRequest(string? Decision, string? Code, string? Reason, string? Consent, string? Website);

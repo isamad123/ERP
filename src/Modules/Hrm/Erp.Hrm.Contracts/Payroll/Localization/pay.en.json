@@ -75,7 +75,7 @@
   "errors.hrm.pay.compensation_before_joining": "The date cannot be before the employee's joining date.",
   "errors.hrm.pay.compensation_structure_unknown": "The salary structure does not exist in this company or is switched off.",
   "errors.hrm.pay.compensation_structure_empty": "The salary structure has no components on this date.",
-  "errors.hrm.pay.compensation_currency": "The components of the structure are not all in one currency.",
+  "errors.hrm.pay.compensation_currency": "The components of the structure are not all in one currency, or not in the currency of the amounts.",
   "errors.hrm.pay.compensation_line_component": "A line names a component that the structure does not have on this date.",
   "errors.hrm.pay.compensation_line_duplicate": "A component appears twice among the lines.",
   "errors.hrm.pay.compensation_mandatory_missing": "A mandatory component of the structure has no line.",

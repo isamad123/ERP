@@ -144,6 +144,28 @@ internal static class CompensationPlanner
     }
 
     /// <summary>
+    /// The active structures of a company and why lines for <paramref name="components"/> in <paramref name="currency"/> from a day do not fit into each: the very questions
+    /// <see cref="CheckAsync"/> asks of a structure, for all of them at once (G15, R-3528). A component of null stands for a code the company does not know.
+    /// </summary>
+    public static async Task<IReadOnlyList<(SalaryStructure Structure, string? Problem)>> FitAsync(HrmDbContext db, Guid companyId, DateOnly from, string? currency, IReadOnlyCollection<Guid?> components, CancellationToken ct)
+    {
+        var structures = await db.Set<SalaryStructure>().AsNoTracking().Where(s => s.CompanyId == companyId && !s.IsDeleted && s.IsActive).OrderBy(s => s.Code).ToListAsync(ct).ConfigureAwait(false);
+        var ids = structures.Select(s => s.Id).ToList();
+        var rows = (await db.Set<SalaryStructureComponent>().AsNoTracking()
+            .Where(r => ids.Contains(r.StructureId) && r.ValidFrom <= from && (r.ValidTo == null || r.ValidTo > from)).ToListAsync(ct).ConfigureAwait(false)).ToLookup(r => r.StructureId);
+        return [.. structures.Select(s =>
+        {
+            var inForce = rows[s.Id].ToList();
+            var problem = inForce.Count == 0 ? StructureEmpty
+                : currency is not null && inForce.Any(r => !string.Equals(r.CurrencyCode, currency, StringComparison.Ordinal)) ? CurrencyMismatch
+                : components.Any(c => inForce.All(r => r.ComponentId != c)) ? LineComponent
+                : inForce.Any(r => r.IsMandatory && !components.Contains(r.ComponentId)) ? MandatoryMissing
+                : null;
+            return (s, problem);
+        })];
+    }
+
+    /// <summary>
     /// Writes the event, closes the row in force, opens the new row with its lines and raises <c>hrm.compensation.changed</c>. The
     /// caller has checked the plan and saves. Returns the new assignment and what a backdated date reaches.
     /// </summary>

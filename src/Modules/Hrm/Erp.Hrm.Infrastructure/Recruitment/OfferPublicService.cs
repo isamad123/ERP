@@ -24,7 +24,7 @@ namespace Erp.Hrm.Infrastructure.Recruitment;
 /// five wrong tries per code, five codes an hour); an acceptance also needs the typed words of consent. The evidence recorded is the time, the caller's address, that the code
 /// was checked and the SHA-256 of the offer text and lines; the record states that it is not a qualified electronic signature. Nothing here takes a tenant, company or user id.
 /// </summary>
-internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersGate gate, CareersKeys keys, IDirectEmails emails) : IOfferPublicService
+internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersGate gate, CareersKeys keys, IDirectEmails emails, EmploymentApplier applier) : IOfferPublicService
 {
     private const int ViewWeight = 1;
     private const int CodeWeight = 3;
@@ -62,6 +62,7 @@ internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersG
             jobTitle = offer.JobTitle,
             startDate = offer.StartDate,
             expiresAt = offer.ExpiresAt,
+            expiresOn = RecruitmentDays.Of(offer.ExpiresAt, await applier.ZoneAsync(application.CompanyId, cancellationToken).ConfigureAwait(false)),
             language = offer.Language,
             termsBehindCode = true,
             qualifiedSignature = false,
