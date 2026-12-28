@@ -174,7 +174,7 @@ public sealed class BaselineWildcardTests
         Assert.Contains("hrm.location_evidence.read", reserved);
         Assert.All(reserved, p => Assert.Equal(["hr_admin"], Manifests.Value.SelectMany(m => m.Roles).Where(r => r.Permissions.Contains(p)).Select(r => r.Code).Distinct()));
         Assert.All(reserved, p => Assert.Contains(p, Codes.Value));
-        Assert.Equal(18, Entries("auditor").Sum(r => r.Except?.Count ?? 0)); // S1.75d (R-2060): the itinerary of a trip
+        Assert.Equal(19, Entries("auditor").Sum(r => r.Except?.Count ?? 0)); // S1.75d (R-2060): the itinerary of a trip; G1 (R-3266): the answers of candidates
     }
 
     private static string Root()

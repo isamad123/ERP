@@ -86,9 +86,12 @@ internal sealed class RewardsStatementReader(
             return one.Shows(field);
         }
 
+        // The ledger names no person, so its entries are judged at the account they belong to (as FundStatementReader does): judged by its own scope, nobody ever saw their own fund here (G1, R-3463).
+        var account = new ProvidentFundAccount { CompanyId = employment.CompanyId, EmploymentId = employment.Id };
         var fundVisible = await permissions.HasPermissionAsync(FundPermissions.AccountsRead, ct).ConfigureAwait(false)
-            && await scope.AllowsAsync(new ProvidentFundAccount { CompanyId = employment.CompanyId, EmploymentId = employment.Id }, ProvidentFundAccountAccess.Scope, "read", source, ct).ConfigureAwait(false)
-            && await MayAsync(FundPermissions.LedgerRead, ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, new ProvidentFundLedger { CompanyId = employment.CompanyId }, "amount").ConfigureAwait(false);
+            && await scope.AllowsActionAsync(account, ProvidentFundAccountAccess.Scope, FundPermissions.LedgerRead, source, ct).ConfigureAwait(false)
+            && (await (await fields.PlanAsync(ProvidentFundLedgerAccess.Fields, ProvidentFundLedgerAccess.Scope, "read", source, ct).ConfigureAwait(false))
+                .ResolveAsync([new ProvidentFundLedger { CompanyId = employment.CompanyId }], source, ct).ConfigureAwait(false))[0].Shows("amount");
         var liabilitiesVisible = await MayAsync(FundPermissions.AccrualsRead, LiabilityAccrualAccess.Fields, LiabilityAccrualAccess.Scope, new LiabilityAccrual { CompanyId = employment.CompanyId, EmploymentId = employment.Id, CurrencyCode = string.Empty }, "balance").ConfigureAwait(false);
         var benefitsVisible = await MayAsync(CompensationPermissions.EnrollmentsRead, BenefitEnrollmentAccess.Fields, BenefitEnrollmentAccess.Scope, new BenefitEnrollment { CompanyId = employment.CompanyId, EmploymentId = employment.Id }, "employer_premium").ConfigureAwait(false);
         var hiddenSections = new List<string>();

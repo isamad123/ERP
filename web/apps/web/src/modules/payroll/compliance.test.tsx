@@ -13,7 +13,7 @@ import { ComplianceWidget } from './compliance-widget';
 const THIS_MONTH = todayIn('Asia/Karachi').slice(0, 7);
 const task = (o: Record<string, unknown> = {}) => ({
   id: 't1', companyId: 'co1', obligationId: 'o1', obligationCode: 'RET1', obligationName: { en: 'Monthly return', ur: 'ماہانہ گوشوارہ' }, authority: 'Test authority', ownerRoleId: null, periodLabel: '2026-11',
-  periodStart: '2026-11-01', periodEnd: '2026-11-30', dueDate: `${THIS_MONTH}-15`, status: 'upcoming', effectiveStatus: 'due', daysToDue: 3, ownerUserId: null, filedOn: null, evidenceFileId: null, note: null,
+  periodStart: '2026-11-01', periodEnd: '2026-11-30', dueDate: `${THIS_MONTH}-15`, status: 'upcoming', effectiveStatus: 'due', daysToDue: 3, ownerUserId: null, filedOn: null, evidenceFileId: null, note: null, mayAct: true,
   templateCode: null, rowVersion: 4, ...o,
 });
 const obligation = (o: Record<string, unknown> = {}) => ({
@@ -76,7 +76,7 @@ describe('FR-HRM-CPL-01 the calendar and the task list', () => {
       if (url.endsWith('/t1/file')) return json(task({ status: 'filed', effectiveStatus: 'filed' }));
       return null;
     });
-    show(<ComplianceScreen />, shell(WORK));
+    show(<ComplianceScreen />, shell(READ));
     await userEvent.click(await screen.findByRole('tab', { name: 'Tasks' }));
     const table = await screen.findByRole('region', { name: 'Compliance tasks' });
     await userEvent.click(within(table).getAllByRole('button', { name: 'Open' })[0]!);
@@ -128,9 +128,9 @@ describe('FR-HRM-CPL-01 the calendar and the task list', () => {
     expect(sent.find((c) => c.url.endsWith('/t1/not-applicable'))!.body).toEqual({ reason: 'No staff there', rowVersion: 4 });
   });
 
-  it('offers no work to a person who may only read, and shows the denied state to a person without the right', async () => {
-    serveAll();
-    show(<ComplianceScreen />, shell(READ));
+  it('G1 B98: offers no work the server says is not theirs, whatever rights they hold, and shows the denied state to a person without the right', async () => {
+    serveAll((_m, url) => (url.includes('/tasks') ? json({ items: [task({ mayAct: false })] }) : null));
+    show(<ComplianceScreen />, shell(WORK));
     await userEvent.click(await screen.findByRole('tab', { name: 'Tasks' }));
     await userEvent.click(within(await screen.findByRole('region', { name: 'Compliance tasks' })).getAllByRole('button', { name: 'Open' })[0]!);
     expect((await screen.findAllByRole('button', { name: 'Close' })).length).toBeGreaterThan(0);

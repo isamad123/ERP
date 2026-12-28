@@ -65,7 +65,7 @@ internal sealed class PostingService(
             rows = rows.Where(p => p.Status == query.Status);
         }
 
-        rows = await scope.ApplyAsync(rows, JobPostingAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
+        rows = await ReadableAsync(rows, cancellationToken).ConfigureAwait(false);
         var (page, size) = RecruitmentSupport.Paging(query.Page, query.PageSize);
         var total = await rows.CountAsync(cancellationToken).ConfigureAwait(false);
         var items = await rows.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -92,13 +92,20 @@ internal sealed class PostingService(
             return PeopleResult.Forbidden();
         }
 
-        var row = await db.Set<JobPosting>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await scope.AllowsAsync(row, JobPostingAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
-        {
-            return PeopleResult.NotFound;
-        }
+        var row = await (await ReadableAsync(db.Set<JobPosting>().AsNoTracking(), cancellationToken).ConfigureAwait(false)).FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
+        return row is null ? PeopleResult.NotFound : new PeopleResult(PeopleOutcome.Done, Body: await BodyAsync(row, cancellationToken).ConfigureAwait(false));
+    }
 
-        return new PeopleResult(PeopleOutcome.Done, Body: await BodyAsync(row, cancellationToken).ConfigureAwait(false));
+    /// <summary>
+    /// The postings the caller reads: those inside the reach of the right, and those of the requisitions they are the hiring manager of. A posting names no person, so a reach of "one's own" or
+    /// "the direct team" alone fitted none and the hiring manager was told that there were none (G1, R-3463).
+    /// </summary>
+    private async Task<IQueryable<JobPosting>> ReadableAsync(IQueryable<JobPosting> rows, CancellationToken ct)
+    {
+        var reached = await scope.ApplyAsync(db.Set<JobPosting>().AsNoTracking(), JobPostingAccess.Scope, "read", Source, ct).ConfigureAwait(false);
+        var me = actor.UserId;
+        var own = db.Set<Requisition>().Where(r => db.Set<Employment>().Any(e => e.Id == r.HiringManagerEmploymentId && e.UserRef == me));
+        return rows.Where(p => reached.Any(x => x.Id == p.Id) || own.Any(r => r.Id == p.RequisitionId));
     }
 
     public async Task<PeopleResult> CreateAsync(PostingWrite write, CancellationToken cancellationToken)
@@ -523,7 +530,8 @@ internal sealed class PostingService(
 
     private async Task<CustomOutcome> CustomAsync(Guid company, Guid? rowId, JsonElement? requested, JsonDocument? stored, bool update, CancellationToken ct)
     {
-        var access = await fields.ForAsync(JobPostingAccess.Fields, update ? "update" : "create", company, ct).ConfigureAwait(false);
+        // The right to write a posting is "manage"; no role holds an "update" or "create" of postings, so asking for those closed every custom field (G1, R-3463).
+        var access = await fields.ForAsync(JobPostingAccess.Fields, "manage", company, ct).ConfigureAwait(false);
         var denied = new List<string>();
         var merged = FieldShaping.MergeCustom(requested, stored, access, denied);
         if (denied.Count > 0)

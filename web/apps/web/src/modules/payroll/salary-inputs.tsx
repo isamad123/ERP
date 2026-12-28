@@ -82,14 +82,17 @@ function Inputs({ periodId, status, companyId }: { periodId: string; status: str
     getNextPageParam: (last) => last.next ?? undefined,
   });
   const components = useQuery({ queryKey: [...SALARY_KEY, 'components', companyId], queryFn: ({ signal }) => salaryApi.components(companyId, signal), enabled: can('hrm.pay_components.read', companyId) });
+  const waiting = useQuery({ queryKey: [...SALARY_KEY, 'inputs', periodId, 'waiting'], queryFn: ({ signal }) => salaryApi.inputsWaiting(periodId, signal), retry: false });
   if (list.isPending) return <Loading />;
   if (list.isError) return <LoadProblem error={list.error} retry={() => { void list.refetch(); }} />;
   const rows = list.data.pages.flatMap((p) => p.items);
   const people = new Map(list.data.pages.flatMap((p) => p.people).map((p) => [p.id, p]));
   const mayCancel = writable && can('hrm.pay_inputs.cancel', companyId);
-  if (rows.length === 0) return <EmptyState title={t('sal.in.none')} />;
+  const waits = waiting.data && waiting.data.requests > 0 ? <Banner tone="info">{t('sal.in.waiting', { count: waiting.data.requests, mine: waiting.data.mine })}</Banner> : null;
+  if (rows.length === 0) return <>{waits}<EmptyState title={t('sal.in.none')} /></>;
   return (
     <>
+      {waits}
       <ScrollRegion label={t('sal.in.table')}>
         <table className="erp-table erp-run-table" aria-label={t('sal.in.table')}>
           <thead><tr>
@@ -172,7 +175,7 @@ function AddDialog({ period, span, onClose }: { period: CalendarPeriod; span: st
         employmentId: who?.id ?? '', payPeriodId: period.id, componentId: componentId ?? '', sourceType: source as 'manual' | 'bonus',
         ...(amount.trim() ? { amount: decimalText(amount) ?? '' } : {}), ...(units.trim() ? { units: decimalText(units) ?? '' } : {}),
       })}
-      onDone={async () => { toast.success(t('sal.in.added')); onClose(); await queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] }); }}>
+      onDone={async (answer) => { toast.success(t(answer?.status === 'pending' ? 'sal.in.waits' : 'sal.in.added')); onClose(); await queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] }); }}>
       <EmployeePicker label={t('sal.col.employee')} mode="employment" value={who} onChange={setWho} isRequired error={tried && who === null ? t('sal.need.choice') : null} />
       <SelectField label={t('sal.col.component')} isRequired options={choices.map((c) => ({ id: c.id, label: c.code }))} value={componentId} onChange={setComponentId} error={tried && componentId === null ? t('sal.need.choice') : null}
         help={t(versions.isSuccess && components.isSuccess && choices.length === 0 ? 'sal.in.noComponents' : 'sal.in.component.help')} />

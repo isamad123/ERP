@@ -1131,6 +1131,9 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 return ($"{endpoint.Pattern}?companyId={company}", null, markers);
             }
 
+            case "GET /api/hrm/recruitment/people": // G1 (R-3266)
+                return ($"{root}/people?companyId={company}&search=an", null, markers);
+
             case "POST /api/hrm/recruitment/requisitions":
                 return ($"{root}/requisitions", Json(new { companyId = company, orgUnitId = unit, jobTitle = "Probe hire", headcount = 1 }), markers);
             case "GET /api/hrm/recruitment/requisitions/{id:guid}" or "PUT /api/hrm/recruitment/requisitions/{id:guid}" or "GET /api/hrm/recruitment/requisitions/{id:guid}/check"
@@ -3287,6 +3290,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/employments/{id:guid}/gratuity" => ($"/api/hrm/employments/{m.LockedEmployment}/gratuity", null),
             "POST /api/hrm/pay/contributions/preview" => ("/api/hrm/pay/contributions/preview", Json(new { runId = m.PayRun, versionIds = new[] { m.PayRun } })),
             "POST /api/hrm/pay-inputs" => ("/api/hrm/pay-inputs", Json(new { items = new[] { new { employmentId = m.LockedEmployment, payPeriodId = m.PayRunPeriod, componentId = m.OneTime, amount = 250m } } })),
+            "GET /api/hrm/pay-inputs/waiting" => ($"/api/hrm/pay-inputs/waiting?payPeriodId={m.PayRunPeriod}", null), // G1 (R-3415)
             "POST /api/hrm/pay-inputs/{id:guid}/cancel" => ($"/api/hrm/pay-inputs/{m.PayInput}/cancel", null),
             "POST /api/hrm/expense-claims" => ("/api/hrm/expense-claims", Json(new { employmentId = m.LockedEmployment, reimburseVia = "payment_batch", lines = new[] { ClaimLine(m) } })),
             "PUT /api/hrm/expense-claims/{id:guid}" => ($"/api/hrm/expense-claims/{m.Claim}", Json(new { reimburseVia = "payment_batch", rowVersion = m.ClaimVersion, lines = new[] { ClaimLine(m) } })),

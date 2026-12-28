@@ -325,6 +325,27 @@ describe('FR-HRM-PAY-07 FR-XM-32 one-time pay inputs', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toMatch(/your own pay/i);
   });
 
+  it('R-3415: an amount of the payroll officer waits for a manager, and the page says how many wait without naming an amount', async () => {
+    let waiting = { requests: 0, mine: 0 };
+    api((m, u) => {
+      if (u.includes('/pay-inputs/waiting')) return json(waiting);
+      if (m === 'POST' && u.endsWith('/pay-inputs')) { waiting = { requests: 2, mine: 1 }; return json({ status: 'pending', requestIds: ['r1'] }, 202); }
+      return null;
+    });
+    show(<InputsScreen />, shell(ALL));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add an input' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('combobox', { name: /Employee/ }), 'Asha');
+    await userEvent.click(await screen.findByRole('option', { name: /Asha Khan/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: /Component/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'BONUS' }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Amount' }), '500');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/waits for a payroll manager to approve it/)).toBeTruthy();
+    expect(screen.queryByText('The input is saved.')).toBeNull();
+    expect(await screen.findByText(/2 requests with amounts for this period wait for approval by a payroll manager\. One of them is yours\./)).toBeTruthy();
+  });
+
   it('review L4 and L5: an amount or units, never both; groups of several companies are named with their company', async () => {
     const other = '00000000-0000-7000-8000-000000000002';
     api((_m, u) => (u.includes('/pay-groups') ? json({ items: [COMPANY, other].map((companyId, i) => ({ id: `g${i + 1}`, companyId, code: 'M', nameI18n: { en: 'Monthly' }, frequency: 'monthly', isActive: true })) }) : null));

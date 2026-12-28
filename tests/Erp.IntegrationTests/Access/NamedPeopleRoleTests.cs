@@ -86,6 +86,7 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(0, (own.ValueKind == JsonValueKind.Array ? own : own.GetProperty("items")).GetArrayLength());
         }
 
+        await _h.ExecAsync("update org.companies set is_active = true where id = $1", Ct, org.Company); // the harness leaves the flag off
         var me = (await _h.GetAsync(screen, "/api/kernel/me", Ct)).Json;
         Assert.Equal(org.Company, Assert.Single(me.GetProperty("companies").EnumerateArray()).GetProperty("id").GetGuid());
     }
@@ -179,7 +180,7 @@ public sealed class NamedPeopleRoleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty((await _h.GetAsync(officer, People(org.Company, number!, team: true), Ct)).Json.GetProperty("items").EnumerateArray());
         var asParty = Assert.Single((await _h.GetAsync(officer, People(org.Company, number!), Ct)).Json.GetProperty("items").EnumerateArray());
         Assert.Equal((false, JsonValueKind.Null), (asParty.GetProperty("current").GetBoolean(), asParty.GetProperty("userId").ValueKind));
-        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and purpose = 'case_people'", Ct, officer) >= 3);
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and purpose = 'case_people'", Ct, officer) == 2); // the two searches that found somebody
 
         // The owner of a running case adds its team, whatever role they hold, and only while it runs.
         var type = (await _h.PostAsync(officer, "/api/hrm/case-types", TypeOf(org.Company, officer), Ct)).Json.GetProperty("id").GetGuid();

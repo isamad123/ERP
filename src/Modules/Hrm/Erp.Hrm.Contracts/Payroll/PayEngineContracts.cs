@@ -303,6 +303,9 @@ public static class PayRunPermissions
     /// <summary>Read a run's results and lines (the amounts also need the salary field class, GHR-06).</summary>
     public const string ResultsRead = "hrm.pay.results.read";
 
+    /// <summary>Read the one-time inputs of a period (the generated right).</summary>
+    public const string InputsRead = "hrm.pay_inputs.read";
+
     /// <summary>Add one-time inputs to a period (also through the import centre); amounts need edit access to the salary class.</summary>
     public const string InputsCreate = "hrm.pay_inputs.create";
 

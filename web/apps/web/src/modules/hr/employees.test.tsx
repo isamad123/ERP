@@ -11,6 +11,7 @@ import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import EmployeesScreen from './employees';
 import UnfinishedHiresScreen from './unfinished-hires';
 import { emptyHire } from './employee-hire-model';
+import { recruitmentApi } from '../../api/recruitment';
 import { EmployeePicker } from './employee-pickers';
 
 const row = (o: Record<string, unknown> = {}) => ({
@@ -364,6 +365,16 @@ describe('FR-HRM-REC-06 R-3266 finding a colleague without the right to read emp
     panel('employment');
     await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
     expect(await screen.findByRole('option', { name: /Bilal Ahmed/ })).toBeTruthy();
+  });
+
+  it('G1 A24: a function with an answer of its own is asked in place of the directory, which needs another licence and an own employment', async () => {
+    serve((_m, url) => (url.startsWith('/api/hrm/recruitment/people') ? json({ items: [{ employmentId: 'e8', employeeNo: 'E-0008', name: 'Sana Malik' }] }) : refused(url)));
+    const colleagues = (text: string, signal: AbortSignal) => recruitmentApi.people('c1', text, signal);
+    show(<EmployeePicker label="Colleague" mode="employment" value={null} onChange={() => undefined} colleagues={colleagues} />, shell([]));
+    await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'san');
+    expect(await screen.findByRole('option', { name: /Sana Malik/ })).toBeTruthy();
+    expect(sent.some((c) => c.url === '/api/hrm/recruitment/people?companyId=c1&search=san')).toBe(true);
+    expect(sent.some((c) => c.url.startsWith('/api/hrm/directory'))).toBe(false);
   });
 
   it('the record of a person is never picked from the directory, and another failure is not hidden by it', async () => {

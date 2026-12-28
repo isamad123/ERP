@@ -24,7 +24,9 @@
     "iam.delegations.read",
     "iam.delegations.create",
     "iam.delegations.update",
-    "hrm.review_cycles.read"
+    "hrm.review_cycles.read",
+    "hrm.application_answers.read",
+    "iam.devices.read"
   ],
   "roles": [
     {
@@ -177,7 +179,9 @@
         "hrm.courses": "all",
         "hrm.course_sessions": "all",
         "ntf.in_app_items": "own",
-        "ntf.preferences": "own"
+        "ntf.preferences": "own",
+        "hrm.loan_types": "all",
+        "hrm.expense_categories": "all"
       },
       "fields": [
         {
@@ -306,7 +310,7 @@
         "hrm.courses": "all",
         "hrm.course_sessions": "all",
         "hrm.requisitions": "own",
-        "hrm.job_postings": "direct_team",
+        "hrm.job_postings": "own",
         "hrm.scorecards": "own",
         "ntf.in_app_items": "own",
         "ntf.preferences": "own",
@@ -316,7 +320,9 @@
         "org.org_units": "all",
         "hrm.leave_types": "all",
         "iam.delegations": "own",
-        "hrm.review_cycles": "all"
+        "hrm.review_cycles": "all",
+        "hrm.expense_categories": "all",
+        "hrm.increment_cycles": "all"
       },
       "fields": [
         {
@@ -813,6 +819,7 @@
         "hrm.posting_questions.read",
         "hrm.candidates.read",
         "hrm.candidates.reveal_id",
+        "hrm.application_answers.read",
         "hrm.applications.read",
         "hrm.applications.manage",
         "hrm.attendance_sites.read",
@@ -898,7 +905,8 @@
         "hrm.critical_roles.create",
         "hrm.critical_roles.update",
         "hrm.succession_candidates.read",
-        "hrm.succession_candidates.manage"
+        "hrm.succession_candidates.manage",
+        "iam.devices.read"
       ],
       "except": [
         "hrm.loans.installments_adjust"
@@ -965,6 +973,7 @@
         "hrm.posting_questions.read",
         "hrm.candidates.read",
         "hrm.candidates.reveal_id",
+        "hrm.application_answers.read",
         "hrm.applications.read",
         "hrm.applications.manage",
         "wf.workflow_instances.read",
@@ -1189,6 +1198,21 @@
         },
         {
           "resource": "hrm.tax_election_years",
+          "field": "class:salary",
+          "access": "editable"
+        },
+        {
+          "resource": "hrm.compensation_assignments",
+          "field": "class:salary",
+          "access": "editable"
+        },
+        {
+          "resource": "hrm.compensation_lines",
+          "field": "class:salary",
+          "access": "editable"
+        },
+        {
+          "resource": "hrm.pay_inputs",
           "field": "class:salary",
           "access": "editable"
         }
@@ -1686,6 +1710,7 @@
         "hrm.*.read"
       ],
       "except": [
+        "hrm.application_answers.read",
         "hrm.applications.read",
         "hrm.assessments.read",
         "hrm.attendance_sites.read",

@@ -2,6 +2,7 @@
  "permissions.hrm.requisitions.manage": "Raise, change, send for approval, cancel and close hiring requests",
  "permissions.hrm.requisitions.approve": "Decide hiring requests",
  "permissions.hrm.job_postings.manage": "Write, publish and close job postings and their screening questions",
+ "permissions.hrm.application_answers.read": "Read the answers of candidates to the questions of a job (personal data)",
  "permissions.hrm.candidates.read": "Read candidates who applied (personal data)",
  "permissions.hrm.candidates.reveal_id": "See a candidate's identity document number in full (logged)",
  "permissions.hrm.applications.read": "Read job applications",

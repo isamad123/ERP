@@ -1732,6 +1732,12 @@
       "sensitive": true
     },
     {
+      "code": "hrm.application_answers.read",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.application_answers.read",
+      "sensitive": true
+    },
+    {
       "code": "hrm.applications.read",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.applications.read",

@@ -1,7 +1,7 @@
 // The recruitment screens of staff (slice S1.66a; FR-HRM-REC-01 to -04, FR-XM-32): hiring requests with their vacancy or budget check and approval, job postings with their
 // screening questions and publication, applications with the recruiter's review queue, and candidates. The server decides every rule (the check, the route, who may
 // approve, the knockout, field security); these screens send and show, and show a refusal in the server's words.
-import { lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState, type ReactElement } from 'react';
 import { parseDate } from '@internationalized/date';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
@@ -126,6 +126,7 @@ function Requisitions({ companyId }: { companyId: string }) {
 }
 
 function NewRequisition({ companyId, onCreated }: { companyId: string; onCreated: (id: string) => void }) {
+  const colleagues = useCallback((text: string, signal: AbortSignal) => recruitmentApi.people(companyId, text, signal), [companyId]);
   const { t } = useText();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
@@ -148,7 +149,7 @@ function NewRequisition({ companyId, onCreated }: { companyId: string; onCreated
         <UnitPicker companyId={companyId} label={t('rec.req.unit')} value={unit} onChange={setUnit} />
         <TextField label={t('rec.req.jobTitle')} isRequired value={title} onChange={setTitle} maxLength={200} />
         <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} error={wholeNumber(headcount) === null ? t('rec.err.whole') : null} />
-        <EmployeePicker label={t('rec.req.manager')} mode="employment" value={manager} onChange={setManager} />
+        <EmployeePicker label={t('rec.req.manager')} mode="employment" colleagues={colleagues} value={manager} onChange={setManager} />
         <TextAreaField label={t('rec.req.justification')} value={justification} onChange={setJustification} maxLength={2000} />
         {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}
       </div>

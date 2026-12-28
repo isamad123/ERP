@@ -164,6 +164,138 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-LON-02")]
+    [Trait("Requirement", "FR-HRM-EXP-02")]
+    [Trait("Requirement", "FR-HRM-CMP-02")]
+    public async Task FR_HRM_LON_02_EXP_02_CMP_02_an_employee_finds_the_loan_types_and_expense_categories_and_a_manager_the_raise_rounds()
+    {
+        var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var loan = "L" + Guid.NewGuid().ToString("N")[..6];
+        var category = "E" + Guid.NewGuid().ToString("N")[..6];
+        await _h.RowAsync("hrm.loan_types", org.Company, new Dictionary<string, object?> { ["code"] = loan, ["is_active"] = true }, Ct);
+        await _h.RowAsync("hrm.expense_categories", org.Company, new Dictionary<string, object?> { ["code"] = category, ["is_active"] = true }, Ct);
+        var round = (Guid)(await _h.RowAsync("hrm.increment_cycles", org.Company, new Dictionary<string, object?> { ["name"] = "Round", ["budget_amount"] = 987_654m, ["exception_reason"] = "Beyond the plan" }, Ct))["id"]!;
+        var (_, employee) = await org.HireAsync("employee");
+        foreach (var (path, code) in new[] { ("/api/hrm/loan-types", loan), ("/api/hrm/expense-categories", category) })
+        {
+            var answer = await _h.GetAsync(employee, $"{path}?companyId={org.Company}", Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK && answer.Body.Contains(code, StringComparison.Ordinal), $"{path}: {answer.Status} {answer.Body}");
+            Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(employee, path, new { companyId = org.Company, code = "X" + code, nameI18n = new { en = "Mine" } }, Ct)).Status);
+        }
+
+        var (_, manager) = await org.HireAsync("line_manager");
+        Assert.Contains(category, (await _h.GetAsync(manager, $"/api/hrm/expense-categories?companyId={org.Company}", Ct)).Body, StringComparison.Ordinal);
+        var rounds = await _h.GetAsync(manager, $"/api/hrm/comp/increment-cycles?companyId={org.Company}", Ct);
+        Assert.True(rounds.Status == HttpStatusCode.OK, rounds.Body);
+        var seen = Assert.Single(rounds.Json.GetProperty("cycles").EnumerateArray());
+        Assert.Equal(round, seen.GetProperty("id").GetGuid());
+        // The round, not its money: neither the budget nor why more was allowed.
+        Assert.DoesNotContain("987654", rounds.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Beyond the plan", rounds.Body, StringComparison.Ordinal);
+        Assert.False(seen.TryGetProperty("budget", out _));
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        Assert.Contains("987654", (await _h.GetAsync(hr, $"/api/hrm/comp/increment-cycles/{round}", Ct)).Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-WSP-22")]
+    public async Task FR_HRM_WSP_22_hr_admin_reads_the_phones_of_the_support_page_and_holds_no_right_to_change_one()
+    {
+        // The page itself is tried with its licence in the browser; which request it makes for whom is compared by build/role-pages.mjs.
+        const string Sql = "select count(*) from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = $1 and p.code = $2";
+        var hr = await _h.RoleIdAsync("hr_admin", Ct);
+        Assert.Equal(1L, await _h.ScalarAsync<long>(Sql, Ct, hr, "iam.devices.read"));
+        Assert.Equal(0L, await _h.ScalarAsync<long>(Sql, Ct, hr, "iam.devices.manage"));
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-CPL-01")]
+    public async Task FR_HRM_CPL_01_whoever_holds_the_owner_role_of_an_obligation_files_its_task_and_nobody_else_with_the_same_right_does()
+    {
+        const string Root = "/api/hrm/compliance";
+        var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var made = await _h.PostAsync(hr, Root + "/obligations", new
+        {
+            companyId = org.Company, code = "G" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), name = new { en = "Filing" }, authority = "Test authority",
+            recurrence = new { frequency = "monthly", anchorMonth = 1, dueMonthsAfter = 1, dueDay = 15 }, leadDays = new[] { 7 }, ownerRoleId = await _h.RoleIdAsync("payroll_officer", Ct),
+        }, Ct);
+        Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+        var obligation = made.Json.GetProperty("id").GetGuid();
+        var officer = await _h.UserAsync(Ct, null, "payroll_officer");
+        var manager = await _h.UserAsync(Ct, null, "auditor"); // reads the tasks, is not asked
+        async Task<List<JsonElement>> Tasks(Guid who) => [.. (await _h.GetAsync(who, $"{Root}/tasks?obligationId={obligation}", Ct)).Json.GetProperty("items").EnumerateArray().Select(t => t.Clone())];
+        var tasks = await Tasks(officer);
+        Assert.True(tasks.Count >= 2);
+        Assert.All(tasks, t => Assert.True(t.GetProperty("mayAct").GetBoolean()));
+        Assert.All(await Tasks(manager), t => Assert.False(t.GetProperty("mayAct").GetBoolean()));
+
+        var (first, second) = (tasks[0], tasks[1]);
+        object Reason(JsonElement t) => new { reason = "Nothing to file", rowVersion = t.GetProperty("rowVersion").GetInt64() };
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(manager, $"{Root}/tasks/{first.GetProperty("id").GetGuid()}/not-applicable", Reason(first), Ct)).Status);
+        var closed = await _h.PostAsync(officer, $"{Root}/tasks/{first.GetProperty("id").GetGuid()}/not-applicable", Reason(first), Ct);
+        Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);
+
+        // The proof goes with it: whoever is asked uploads the file and files the task; the page of the other shows no way to.
+        var taskId = second.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(officer, $"/api/doc/attachments?ownerType=hrm.compliance_tasks&ownerId={taskId}", Ct)).Status);
+        var file = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, version_no, is_sensitive, status, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, 'hrm.compliance_tasks', $3, 'proof.pdf', 'application/pdf', 100, 'x', 'test/' || $1::text, 1, true, 'clean', now(), $4, now(), $4, 1)
+            """, Ct, file, org.Company, taskId, officer);
+        var filed = await _h.PostAsync(officer, $"{Root}/tasks/{taskId}/file", new { fileId = file, rowVersion = second.GetProperty("rowVersion").GetInt64() }, Ct);
+        Assert.True(filed.Status == HttpStatusCode.OK, filed.Body);
+        Assert.False(filed.Json.GetProperty("mayAct").GetBoolean()); // a closed task is closed for everybody
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-REC-01")]
+    [Trait("Requirement", "FR-HRM-REC-04")]
+    [Trait("Requirement", "FR-HRM-REC-06")]
+    public async Task FR_HRM_REC_01_REC_04_REC_06_a_recruiter_alone_finds_the_colleagues_and_reads_the_answers_and_a_hiring_manager_the_postings_of_their_own_request()
+    {
+        var org = await ReportOrg.CreateAsync(_h, withPolicy: false);
+        var recruiter = await _h.UserAsync(Ct, null, "recruiter");
+        var (employment, manager) = await org.HireAsync("line_manager");
+        var (_, other) = await org.HireAsync("line_manager");
+        var no = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, employment);
+        var found = await _h.GetAsync(recruiter, $"/api/hrm/recruitment/people?companyId={org.Company}&search={Uri.EscapeDataString(no)}", Ct);
+        Assert.True(found.Status == HttpStatusCode.OK, found.Body);
+        var person = Assert.Single(found.Json.GetProperty("items").EnumerateArray());
+        Assert.Equal(employment, person.GetProperty("employmentId").GetGuid());
+        Assert.Equal(["employeeNo", "employmentId", "name"], person.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)); // enough to choose, nothing of the record
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.persons'", Ct, recruiter) > 0);
+        Assert.Equal(0, (await _h.GetAsync(recruiter, $"/api/hrm/recruitment/people?companyId={org.Company}&search=a", Ct)).Json.GetProperty("items").GetArrayLength()); // one letter lists nobody
+        var elsewhere = await _h.UserAsync(Ct);
+        await _h.AssignAsync(elsewhere, await _h.RoleIdAsync("recruiter", Ct), await _h.CompanyAsync(Ct), _h.Today.AddDays(-1), null, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(elsewhere, $"/api/hrm/recruitment/people?companyId={org.Company}&search={Uri.EscapeDataString(no)}", Ct)).Status); // another company's recruiter
+
+        // A candidate's answers were hidden from everybody: no role held the right they are judged by.
+        await using var c = await _h.OwnerAsync(ct: Ct);
+        var posting = await Recruitment.CareersSupport.PostingAsync(c, org.Company, Ct, title: "Clerk " + Guid.NewGuid().ToString("N")[..6]);
+        var candidate = (Guid)(await _h.RowAsync("hrm.candidates", Guid.Empty, null, Ct))["id"]!;
+        var application = (Guid)(await _h.RowAsync("hrm.applications", org.Company, new Dictionary<string, object?> { ["posting_id"] = posting.Posting, ["candidate_id"] = candidate, ["status"] = "active" }, Ct))["id"]!;
+        await _h.ExecAsync("""
+            insert into hrm.application_answers (id, application_id, candidate_id, question_id, value, created_at, created_by, updated_at, updated_by, row_version)
+            values ($1, $2, $3, $4, '"within a month"'::jsonb, now(), $5, now(), $5, 1)
+            """, Ct, Guid.CreateVersion7(), application, candidate, posting.Question, recruiter);
+        foreach (var role in new[] { "recruiter", "hr_admin" })
+        {
+            var one = await _h.GetAsync(await _h.UserAsync(Ct, null, role), $"/api/hrm/recruitment/applications/{application}", Ct);
+            Assert.True(one.Status == HttpStatusCode.OK, $"{role}: {one.Body}");
+            Assert.Equal("within a month", Assert.Single(one.Json.GetProperty("answers").EnumerateArray()).GetProperty("value").GetString());
+        }
+
+        // The hiring manager reads the postings of the own request, nobody else's.
+        await _h.ExecAsync("alter table hrm.requisitions disable trigger user; update hrm.requisitions set hiring_manager_employment_id = '" + employment + "' where id = '" + posting.Requisition + "'; alter table hrm.requisitions enable trigger user", Ct);
+        Assert.Contains(posting.Title, (await _h.GetAsync(manager, $"/api/hrm/recruitment/postings?companyId={org.Company}", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(manager, $"/api/hrm/recruitment/postings/{posting.Posting}", Ct)).Status);
+        Assert.DoesNotContain(posting.Title, (await _h.GetAsync(other, $"/api/hrm/recruitment/postings?companyId={org.Company}", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(other, $"/api/hrm/recruitment/postings/{posting.Posting}", Ct)).Status);
+    }
+
+    [Fact]
     [Trait("Requirement", "FR-HRM-ROL-01")]
     [Trait("Requirement", "FR-ADM-ROL-03")]
     public async Task FR_HRM_ROL_01_ADM_ROL_03_an_upgrade_gives_the_missing_rights_to_untouched_roles_and_names_the_edited_and_copied_ones_that_lack_them()

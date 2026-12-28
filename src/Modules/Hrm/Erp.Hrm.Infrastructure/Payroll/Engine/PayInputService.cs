@@ -4,12 +4,17 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Access;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Payroll.Engine;
@@ -19,7 +24,8 @@ namespace Erp.Hrm.Infrastructure.Payroll.Engine;
 /// none) and the cancellation of an input no run has used. An input names an employment, one of its pay periods (of the pay group the employment is
 /// in during it), a component that takes one-time amounts (or whose method is manual; never a statutory one) and an amount or units paid at the
 /// component's rate, in the pay group's currency. Amounts are salary-class data: entering one needs edit access to the class (GHR-06). Nobody enters
-/// inputs to their own pay (FR-XM-32). A period whose run is locked takes no new input (corrections go to a later period, FR-XM-05).
+/// inputs to their own pay (FR-XM-32). An amount entered by somebody who may not approve pay changes (the payroll officer) waits for a payroll manager while
+/// <c>hrm.pay.change_approval</c> is on (R-3415): the row is written only when that person approves, by the same checks (<see cref="PayInputsHandler"/>). A period whose run is locked takes no new input (corrections go to a later period, FR-XM-05).
 /// </summary>
 internal sealed class PayInputService(
     HrmDbContext db,
@@ -28,10 +34,15 @@ internal sealed class PayInputService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     IFieldAccess fields,
-    IFormulaValidator formulas) : IPayInputService
+    IFormulaValidator formulas,
+    IServiceProvider services) : IPayInputService
 {
     public const int MaxItems = 1000;
     public const string TooMany = "errors.hrm.pay.input.too_many";
+
+    /// <summary>A second person reads every amount before approving, so an entry that waits stays readable.</summary>
+    public const int MaxHeld = 100;
+    public const string TooManyHeld = "errors.hrm.pay.input.too_many_held";
     public const string AmountOrUnits = "errors.hrm.pay.input.amount_or_units";
     public const string AmountAndUnits = "errors.hrm.pay.input.amount_and_units";
     public const string TooLarge = "errors.hrm.pay.input.too_large";
@@ -75,6 +86,101 @@ internal sealed class PayInputService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["items"] = [TooMany] });
         }
 
+        var (rows, errors) = await BuildAsync(items, importBatchId, actor.UserId, PayRunPermissions.InputsCreate, cancellationToken).ConfigureAwait(false);
+        if (errors.Count > 0)
+        {
+            return PeopleResult.Fields(errors);
+        }
+
+        if (importBatchId is null && await WaitsAsync(rows, cancellationToken).ConfigureAwait(false))
+        {
+            return await HoldAsync(items, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await SaveAsync(rows, cancellationToken).ConfigureAwait(false) is { } refusal
+            ? refusal
+            : new PeopleResult(PeopleOutcome.Created, Body: new { items = rows.Select(r => new { id = r.Id, r.EmploymentId, r.PayPeriodId, r.ComponentId, r.Status }).ToList() });
+    }
+
+    /// <summary>The refusal of a row another entry already stands for, or null once every row is saved.</summary>
+    internal async Task<PeopleResult?> SaveAsync(IReadOnlyList<PayInput> rows, CancellationToken cancellationToken)
+    {
+        try
+        {
+            db.AddRange(rows);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(Duplicate);
+        }
+    }
+
+    /// <summary>True when the rows hold an amount and the person who enters it may not approve pay changes of that company while the approval is on (R-3415).</summary>
+    private async Task<bool> WaitsAsync(IReadOnlyList<PayInput> rows, CancellationToken ct)
+    {
+        foreach (var row in rows.Where(r => r.Amount is not null).DistinctBy(r => r.EmploymentId))
+        {
+            var approval = await services.GetRequiredService<ISettings>().GetAsync(HrmSettingKeys.HrmPayChangeApproval, (Guid?)row.CompanyId, ct).ConfigureAwait(false);
+            if (approval.Value.ValueKind != System.Text.Json.JsonValueKind.False
+                && !(await permissions.HasPermissionAsync(PayPermissions.ChangeApprove, ct).ConfigureAwait(false)
+                    && await scope.AllowsActionAsync(row, PayInputAccess.Scope, PayPermissions.ChangeApprove, Source, ct).ConfigureAwait(false)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Keeps the entry, sealed, for a second person: one request for each pay period, so the page of the period can say that something waits.</summary>
+    private async Task<PeopleResult> HoldAsync(IReadOnlyList<PayInputLine> items, CancellationToken ct)
+    {
+        if (items.Count > MaxHeld)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["items"] = [TooManyHeld] });
+        }
+
+        var held = services.GetRequiredService<IHeldChanges>();
+        var enc = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false);
+        var requests = new List<Guid>();
+        await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        foreach (var period in items.GroupBy(i => i.PayPeriodId!.Value))
+        {
+            requests.Add(await held.SubmitAsync(
+                new HeldChangeRequest(PayHeldChanges.InputsKind, PayInputAccess.Scope.Resource, period.Key, PayHeldChanges.Seal(enc, new PayInputsRequest([.. period])), null), tx.GetDbTransaction(), ct).ConfigureAwait(false));
+        }
+
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestIds = requests });
+    }
+
+    public async Task<PeopleResult> WaitingAsync(Guid payPeriodId, CancellationToken cancellationToken)
+    {
+        var period = await db.Set<PayPeriod>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == payPeriodId, cancellationToken).ConfigureAwait(false);
+        if (!await permissions.HasPermissionAsync(PayRunPermissions.InputsRead, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        if (period is null || !await scope.AllowsAsync(period, PayPeriodAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        var waiting = await services.GetRequiredService<IHeldChanges>().PendingAsync(PayHeldChanges.InputsKind, payPeriodId, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { requests = waiting.Count, mine = waiting.Count(w => w.Mine) }); // how many wait, never for whom or how much
+    }
+
+    /// <summary>
+    /// Checks every item and makes its row, for the person who enters it or, when a held entry is approved, once more for the approver: <paramref name="permission"/> is the right asked for each
+    /// employee, <paramref name="maker"/> the person the rows are recorded for.
+    /// </summary>
+    internal async Task<(List<PayInput> Rows, Dictionary<string, string[]> Errors)> BuildAsync(IReadOnlyList<PayInputLine> items, Guid? importBatchId, Guid maker, string permission, CancellationToken cancellationToken)
+    {
+        var entering = permission == PayRunPermissions.InputsCreate;
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var now = clock.UtcNow;
         var user = actor.UserId;
@@ -102,13 +208,13 @@ internal sealed class PayInputService(
             }
 
             var probe = new PayInput { CompanyId = employment.CompanyId, EmploymentId = employment.Id, CurrencyCode = string.Empty, SourceType = string.Empty, Status = "pending" };
-            if (!await scope.AllowsActionAsync(probe, PayInputAccess.Scope, PayRunPermissions.InputsCreate, Source, cancellationToken).ConfigureAwait(false))
+            if (!await scope.AllowsActionAsync(probe, PayInputAccess.Scope, permission, Source, cancellationToken).ConfigureAwait(false))
             {
                 Fail("employmentId", "errors.data.not_found");
                 continue;
             }
 
-            if (employment.UserRef is { } own && own == user)
+            if (employment.UserRef is { } own && (own == user || own == maker))
             {
                 Fail("employmentId", OwnPay);
                 continue;
@@ -198,7 +304,7 @@ internal sealed class PayInputService(
                 continue;
             }
 
-            if (item.Amount is not null)
+            if (entering && item.Amount is not null)
             {
                 // An amount is salary-class data: entering it needs edit access to the class (GHR-06).
                 var map = await fields.ForAsync(PayInputAccess.Fields, "create", employment.CompanyId, cancellationToken).ConfigureAwait(false);
@@ -224,29 +330,13 @@ internal sealed class PayInputService(
                 ImportBatchId = importBatchId,
                 Status = "pending",
                 CreatedAt = now,
-                CreatedBy = user,
+                CreatedBy = maker,
                 UpdatedAt = now,
                 UpdatedBy = user,
             });
         }
 
-        if (errors.Count > 0)
-        {
-            return PeopleResult.Fields(errors);
-        }
-
-        try
-        {
-            db.AddRange(rows);
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-        {
-            db.ChangeTracker.Clear();
-            return PeopleResult.Conflict(Duplicate);
-        }
-
-        return new PeopleResult(PeopleOutcome.Created, Body: new { items = rows.Select(r => new { id = r.Id, r.EmploymentId, r.PayPeriodId, r.ComponentId, r.Status }).ToList() });
+        return (rows, errors);
     }
 
     public async Task<PeopleResult> CancelAsync(Guid inputId, CancellationToken cancellationToken)

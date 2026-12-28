@@ -109,7 +109,9 @@ export const salaryApi = {
 
   inputs: (filter: { payPeriodId: string; status?: string; after?: string }, signal?: AbortSignal) =>
     call<Page<InputRow>>('GET', `/api/hrm/pay-inputs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v)), limit: '100' }).toString()}`, { signal }),
-  addInput: (body: InputBody) => call<unknown>('POST', '/api/hrm/pay-inputs', { body: { items: [body] } }),
+  /** How many requests with one-time amounts of the period wait for a second person, and how many of them are the reader's own (R-3415). */
+  inputsWaiting: (payPeriodId: string, signal?: AbortSignal) => call<{ requests: number; mine: number }>('GET', `/api/hrm/pay-inputs/waiting?payPeriodId=${enc(payPeriodId)}`, { signal }),
+  addInput: (body: InputBody) => call<Saved | undefined>('POST', '/api/hrm/pay-inputs', { body: { items: [body] } }),
   cancelInput: (id: string) => call<unknown>('POST', `/api/hrm/pay-inputs/${enc(id)}/cancel`),
   /** Who the inputs are about (at most 100 employments a call). */
   people: (ids: string[], signal?: AbortSignal) => call<Page<PersonOf>>('GET', `/api/hrm/employee-list?limit=100&${ids.map((id) => `ids=${enc(id)}`).join('&')}`, { signal }),

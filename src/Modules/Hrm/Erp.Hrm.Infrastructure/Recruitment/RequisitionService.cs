@@ -9,6 +9,7 @@ using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Positions;
 using Erp.Hrm.Contracts.Recruitment;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.People;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
@@ -40,7 +41,9 @@ internal sealed class RequisitionService(
     IWorkflowService workflow,
     IOrgStructure org,
     IUserDirectory users,
-    EmploymentApplier applier) : IRequisitionService
+    EmploymentApplier applier,
+    ICallerAccess caller,
+    ISensitiveAccessLog accessLog) : IRequisitionService
 {
     private const int TitleLength = 200;
     private const int TextLength = 2000;
@@ -48,6 +51,28 @@ internal sealed class RequisitionService(
     private static readonly string[] CurrentEmployment = ["pre_joining", "active", "on_notice"];
 
     private DbContextScopeSource Source => new(db);
+
+    public async Task<PeopleResult> PeopleAsync(Guid? companyId, string? search, CancellationToken cancellationToken)
+    {
+        if (companyId is not { } company)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["companyId"] = [PersonService.Required] });
+        }
+
+        if (!await caller.CoversCompanyAsync(RecruitmentPermissions.RequisitionsManage, company, cancellationToken).ConfigureAwait(false)
+            && !await caller.CoversCompanyAsync(RecruitmentPermissions.InterviewsManage, company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var rows = await PeopleFinder.FindAsync(db, [company], search, currentOnly: true, withSignInOnly: false, cancellationToken).ConfigureAwait(false);
+        if (rows.Count > 0)
+        {
+            await accessLog.RecordAsync(PersonAccess.Fields.Resource, null, ["first_name", "last_name"], "view", rows.Count, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items = rows.Select(x => new { employmentId = x.EmploymentId, employeeNo = x.EmployeeNo, name = x.Name }).ToList() });
+    }
 
     public async Task<PeopleResult> ListAsync(RequisitionQuery query, CancellationToken cancellationToken)
     {

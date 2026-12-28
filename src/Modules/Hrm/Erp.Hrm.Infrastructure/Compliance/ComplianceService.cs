@@ -426,27 +426,15 @@ internal sealed class ComplianceService(
         }
 
         var me = actor.UserId;
-        var obligations = await HeldObligationsAsync(cancellationToken).ConfigureAwait(false);
+        var obligations = await ComplianceAsked.ObligationsAsync(db, roles, actor.UserId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         return db.Set<ComplianceTask>().AsNoTracking().Where(t => t.OwnerUserId == me || (t.OwnerUserId == null && obligations.Contains(t.ObligationId)));
-    }
-
-    /// <summary>The obligations whose owner role the caller holds, for the obligation's company.</summary>
-    private async Task<List<Guid>> HeldObligationsAsync(CancellationToken cancellationToken)
-    {
-        var assignments = await roles.AssignmentsOfAsync(actor.UserId, clock.UtcNow, null, cancellationToken).ConfigureAwait(false);
-        var roleIds = assignments.Select(a => a.RoleId).Distinct().ToList();
-        if (roleIds.Count == 0)
-        {
-            return [];
-        }
-
-        var candidates = await db.Set<ComplianceObligation>().AsNoTracking().Where(o => o.OwnerRoleId != null && roleIds.Contains(o.OwnerRoleId.Value)).Select(o => new { o.Id, o.CompanyId, Role = o.OwnerRoleId!.Value }).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return [.. candidates.Where(o => assignments.Any(a => a.RoleId == o.Role && (a.CompanyId is null || a.CompanyId == o.CompanyId))).Select(o => o.Id)];
     }
 
     private async Task<(ComplianceTask? Task, PeopleResult? Failure)> LoadOpenAsync(Guid taskId, long? rowVersion, CancellationToken cancellationToken)
     {
-        if (!await permissions.HasPermissionAsync(CompliancePermissions.TasksUpdate, cancellationToken).ConfigureAwait(false))
+        // Whoever is asked to act may close the task with the right to read tasks alone (G1 line B98): HR names the person or their role, and nobody else has to.
+        var updates = await permissions.HasPermissionAsync(CompliancePermissions.TasksUpdate, cancellationToken).ConfigureAwait(false);
+        if (!updates && !await permissions.HasPermissionAsync(CompliancePermissions.TasksRead, cancellationToken).ConfigureAwait(false))
         {
             return (null, PeopleResult.Forbidden());
         }
@@ -457,8 +445,8 @@ internal sealed class ComplianceService(
         }
 
         var task = await db.Set<ComplianceTask>().FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken).ConfigureAwait(false);
-        if (task is null || !(await scope.AllowsAsync(task, ComplianceTaskAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false)
-            || task.OwnerUserId == actor.UserId || (task.OwnerUserId is null && (await HeldObligationsAsync(cancellationToken).ConfigureAwait(false)).Contains(task.ObligationId))))
+        if (task is null || !((updates && await scope.AllowsAsync(task, ComplianceTaskAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+            || await ComplianceAsked.IsAskedAsync(db, roles, task, actor.UserId, clock.UtcNow, cancellationToken).ConfigureAwait(false)))
         {
             db.ChangeTracker.Clear();
             return (null, PeopleResult.NotFound);
@@ -631,6 +619,7 @@ internal sealed class ComplianceService(
     private async Task<List<object>> TaskViewsAsync(IReadOnlyList<ComplianceTask> rows, CancellationToken cancellationToken)
     {
         var ids = rows.Select(t => t.ObligationId).Distinct().ToList();
+        var taskIds = rows.Select(t => t.Id).ToList();
         var obligations = await db.Set<ComplianceObligation>().AsNoTracking().Where(o => ids.Contains(o.Id)).ToDictionaryAsync(o => o.Id, cancellationToken).ConfigureAwait(false);
         var todays = new Dictionary<Guid, DateOnly>();
         foreach (var company in rows.Select(t => t.CompanyId).Distinct())
@@ -638,6 +627,12 @@ internal sealed class ComplianceService(
             todays[company] = await applier.TodayAsync(company, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         }
 
+        // Who may act: the right to change tasks within its reach, or being asked (G1 line B98); the page offers what the server would accept.
+        var changing = await permissions.HasPermissionAsync(CompliancePermissions.TasksUpdate, cancellationToken).ConfigureAwait(false)
+            ? (await (await scope.ApplyAsync(db.Set<ComplianceTask>().AsNoTracking(), ComplianceTaskAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
+                .Where(t => taskIds.Contains(t.Id)).Select(t => t.Id).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet()
+            : [];
+        var held = await ComplianceAsked.ObligationsAsync(db, roles, actor.UserId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         return [.. rows.Select(t =>
         {
             var o = obligations[t.ObligationId];
@@ -664,6 +659,7 @@ internal sealed class ComplianceService(
                 t.EvidenceFileId,
                 t.Note,
                 o.TemplateCode,
+                mayAct = ComplianceStatuses.IsOpen(t.Status) && (changing.Contains(t.Id) || t.OwnerUserId == actor.UserId || (t.OwnerUserId is null && held.Contains(t.ObligationId))),
                 t.RowVersion,
             };
         })];

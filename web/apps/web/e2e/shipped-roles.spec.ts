@@ -102,6 +102,71 @@ test('FR-HRM-ERL-01 FR-HRM-ERL-03 the Employee-relations Officer alone sets up a
   for (const p of people) await p.context.close();
 });
 
+async function oneTimeComponent(page: Page, code: string) {
+  await page.goto('/payroll/components/new');
+  await field(page, 'Code').fill(code);
+  await page.getByRole('textbox', { name: /English/ }).fill(`Test ${code}`);
+  await page.getByRole('button', { name: /Kind$/ }).click();
+  await page.getByRole('option', { name: 'Earning' }).click();
+  await field(page, 'Payslip order').fill('30');
+  await page.getByRole('switch', { name: /One time/i }).click({ force: true });
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('button', { name: 'New version' }).click();
+  const dialog = page.getByRole('dialog');
+  const from = dialog.getByRole('group', { name: /Applies from/ });
+  for (const [type, text] of [['day', '01'], ['month', '01'], ['year', '2020']] as const) {
+    await from.locator(`[data-type="${type}"]`).focus();
+    await page.keyboard.type(text);
+  }
+  await dialog.getByRole('button', { name: /Calculation/ }).click();
+  await page.getByRole('option', { name: 'Entered for each period' }).click();
+  await dialog.getByRole('button', { name: 'Save the version' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test('FR-HRM-PAY-07 FR-XM-32 R-3415 the Payroll Officer alone enters an amount and the Payroll Manager alone approves it', async ({ browser }) => {
+  const officer = await person(browser, { ...only('payroll_officer'), displayName: 'Omer Officer' });
+  const manager = await person(browser, { ...only('payroll_manager'), displayName: 'Mina Manager' });
+  const seed = await server.salarySeed();
+  const start = async (page: Page) => {
+    await page.goto('/payroll/inputs');
+    await page.getByRole('main').getByRole('button', { name: /Pay group/ }).first().click();
+    await page.getByRole('option', { name: seed.group }).first().click();
+  };
+  // The manager makes a component that takes one-time amounts; it is not a change of anybody's pay and needs nobody else.
+  const code = `BON${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+  await oneTimeComponent(manager.page, code);
+
+  const page = officer.page;
+  await start(page);
+  await page.getByRole('button', { name: 'Add an input' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: /Employee/ }).fill(seed.name);
+  await page.getByRole('option', { name: new RegExp(seed.name) }).click();
+  await dialog.getByRole('button', { name: /Component/ }).click();
+  await page.getByRole('option', { name: code }).click();
+  await field(page, 'Amount').fill('4321.50');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/1 request with amounts for this period waits for approval by a payroll manager\. One of them is yours\./)).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('4,321.50');
+  await accessible(page, 'amount that waits');
+  await shot(page, 'shipped-officer-amount-waits');
+
+  await manager.page.goto('/approvals/changes');
+  const row = manager.page.getByRole('listitem').filter({ hasText: '4,321.5' }).first();
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: /^Approve/ }).click();
+  await manager.page.getByRole('dialog').getByRole('textbox').fill('Checked');
+  await manager.page.getByRole('dialog').getByRole('button', { name: /^Approve/ }).click();
+  await expect(manager.page.getByRole('dialog')).toBeHidden();
+  await start(page);
+  await expect(page.getByRole('table')).toContainText('4,321.50');
+  noProblems(page);
+  noProblems(manager.page);
+  await officer.context.close();
+  await manager.context.close();
+});
+
 test('FR-HRM-ATT-01 FR-HRM-ROL-01 the account of a check-in screen opens the two screens and nothing else', async ({ browser }) => {
   const screen = await person(browser, { ...only('attendance_screen'), displayName: 'Main gate' });
   const page = screen.page;

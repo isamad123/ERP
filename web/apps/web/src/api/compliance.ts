@@ -20,6 +20,8 @@ export interface ComplianceTask {
   id: string; companyId: string; obligationId: string; obligationCode: string; obligationName: Record<string, string>; authority: string; ownerRoleId: string | null; periodLabel: string;
   periodStart: string | null; periodEnd: string | null; dueDate: string; status: TaskStatus; effectiveStatus: TaskStatus; daysToDue: number; ownerUserId: string | null; filedOn: string | null;
   evidenceFileId: string | null; note: string | null; templateCode: string | null; rowVersion: number;
+  /** The server's answer to whether this person may act on the task: by the right to change tasks, or because they are asked (R-3262). */
+  mayAct?: boolean;
 }
 export interface TaskFilter { companyId?: string; status?: string; obligationId?: string; mine?: boolean; from?: string; to?: string }
 export interface Summary { open: number; dueSoon: number; overdue: number }

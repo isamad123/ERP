@@ -7,18 +7,20 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 - **Every employee who is to be paid is in a pay group. Payroll pays nobody without one, and the pages say so wherever it is missing.** HR chooses it in the hire form (step Employment) or in the file "Import employees" (column `pay_group`, the
   code). For somebody already employed: the employee's page, Timeline, "Change", kind "Transfer within the company", reason "Business need", field "Pay group", from a day in the first month to be paid. For many people at once: Employees, "Pay group for many": choose the group, everybody without one or one unit, and the first day of the first month to be paid; check the names, send it, let a second HR administrator approve, then choose "Apply the change". If the page says that payroll of another pay group already covers the day, choose the first possible day it names. If somebody could not be changed back because a payroll is running, finish that payroll (a regular payroll cannot be cancelled) and choose "Change everybody back" again. The change back can only start after the last month the present pay group has paid; the page says so and names the first possible day. A transfer to a sister company and a rehire start without a pay group; choose one of the new company.
   Moving somebody out of a group waits until that group's open payroll is finished.
-- **Two people hold the role Payroll Manager.** While the setting `hrm.pay.change_approval` is on (as shipped), a second one must approve every change of a structure and every salary. Nobody approves their own request, and nobody gives or
-  approves their own salary.
-- A payroll officer sees amounts but cannot enter them; they may enter units on one-time inputs. HR Admin sees no salary. This is how the roles are shipped (R-2418).
+- **One person enters and another approves.** The Payroll Officer enters salaries and one-time amounts; the Payroll Manager approves them under Approvals, "Approvals of changes". Nobody approves their own entry, and nobody gives or approves
+  their own salary (R-3415). A change of a structure is made by a payroll manager, so a second payroll manager approves it. This holds while the setting `hrm.pay.change_approval` is on (as shipped).
+- HR Admin sees no salary. This is how the roles are shipped (R-2418, amended by R-3415). A customer whose officer should only read again makes a copy of the role with the three pay fields read only.
 
 ## Order of work
 1. **Payroll, Pay components.** Make one component for each line of the payslip. Then add its first version: from which day, how it is calculated, and what happens when somebody works part of a period. "Payroll cannot use this component yet"
    disappears once a version applies.
 2. **Payroll, Salary structures.** Make a structure, then "Change the components": the whole list from a date, in order. A component that uses another one comes after it. The page says that the change waits. The second payroll manager approves it
    under Approvals, "Approvals of changes".
-3. **The employee's page, Salary tab:** "Give a salary". Choose the structure, the day and the reason, and fill in the values. An empty optional value means the structure's default. The second payroll manager sees the amounts and approves.
+3. **The employee's page, Salary tab:** "Give a salary". Choose the structure, the day and the reason, and fill in the values. An empty optional value means the structure's default. A payroll manager sees the amounts and approves; when a payroll manager gave the salary, it is another one.
    Right after a hire the same form is offered to a person who may give salaries; "Later" leaves it for the tab.
-4. **Payroll, One-time pay inputs:** a bonus, an adjustment or a deduction for one period. The component must allow one-time amounts, or be "Entered for each period".
+4. **Payroll, One-time pay inputs:** a bonus, an adjustment or a deduction for one period. The component must allow one-time amounts, or be "Entered for each period". An amount the payroll officer enters waits for a payroll manager; the page says how many requests of the period
+   wait, and the amounts are in the list once they are approved. Units need no approval. If payroll for the period is calculated before the approval, calculate again with fresh data; once the run is locked, the approval is refused and the
+   amount is entered for a later period.
 5. **Payroll, Payroll runs:** start the run and calculate. The page offers every period that is not closed; the first period of a new pay group shows as "Not opened" on the calendar and can be paid all the same. If the run says that nobody is in it, put employees into the pay group and recalculate with fresh data. The calculation locks the attendance and leave of the month. If days are not processed or exceptions are open, the page says how many and asks for a reason; the reason stays with the lock (**Time, Attendance periods**).
 
 ## Changing a salary
