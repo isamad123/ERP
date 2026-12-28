@@ -303,7 +303,8 @@ rm $dir/secret-store.json; mv $dir/kept $dir/secret-store.json; systemctl start 
 read -r size free < <(df --output=size,avail -B1M /srv/erp-test | tail -1); fallocate -l "$((free - size / 11))M" /srv/erp-test/full
 refused "a restore that would fill the disk does not begin" "a tenth of it must stay free" "$NEW/deploy/server/restore.sh" --instance test --trial yes; rm /srv/erp-test/full
 sed -i.bak 's/^ERP_BACKUP_KEY=.*/ERP_BACKUP_KEY=/' /etc/erp/test/erp.env; refused "no copy for the vault without the keys" "ERP_BACKUP_KEY is empty" "$NEW/deploy/server/settings-copy.sh" prod test; mv /etc/erp/test/erp.env.bak /etc/erp/test/erp.env
-"$NEW/deploy/server/settings-copy.sh" prod test > "$WORK/copy"; copy="$(ls /root/erp-settings-*.tar.gz)"; is "the copy for the vault is nobody else's" "root 600" "$(stat -c '%U %a' "$copy")"
+vault() { "$NEW/deploy/server/settings-copy.sh" "$@" > "$WORK/copy"; copy="$(grep -om1 '^/[^ ]*' "$WORK/copy")"; mv "$copy" "$copy.kept"; copy="$copy.kept"; } # it lies in the home of whoever called sudo; one file a minute
+vault prod test; is "the copy for the vault is nobody else's" "${SUDO_USER:-root} 600" "$(stat -c '%U %a' "$copy")"
 for i in prod test; do "$NEW/deploy/server/restore.sh" --instance $i --trial yes --vault-copy "$copy" > "$WORK/trial" 2>&1 || { cat "$WORK/trial" >&2; die "trial restore with the vault's copy"; }; done; ok "the vault's copy opens the backups"
 echo "# changed" >> /etc/erp/test/backup.env; refused "an old copy is noticed" "is not today's" "$NEW/deploy/server/restore.sh" --instance test --trial yes --vault-copy "$copy"; sed -i '$d' /etc/erp/test/backup.env
 
@@ -330,7 +331,7 @@ log "12. test is lost and comes back from its backup"
 "$NEW/deploy/server/backup.sh" --instance test > /dev/null
 refused "a rebuild does not touch a place in use" "holds databases already" "$NEW/deploy/server/restore.sh" --instance test --rebuild yes
 rows="$(psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtXc "select count(*) from iam.users")"
-systemctl stop erp-api-test erp-worker-test; "$NEW/deploy/server/settings-copy.sh" test > /dev/null; copy="$(ls -t /root/erp-settings-*.tar.gz | head -1)"
+systemctl stop erp-api-test erp-worker-test; vault test
 pg_dropcluster --stop 16 test; umount /srv/erp-test; rm -rf /etc/erp/test /etc/postgresql/16/test /var/lib/erp-volumes/test.img /etc/systemd/system/erp-*-test.service*; sed -i '/erp-test/d' /etc/fstab; systemctl daemon-reload
 mkdir -m 700 /etc/erp/test; tar -xzf "$copy" -C /etc/erp # from the vault, and nothing else
 "$NEW/deploy/server/instance.sh" --instance test --size test --pg-port 5433 --api-port 5180 --volume-gb "$VOLUME" > /dev/null
@@ -342,7 +343,7 @@ python3 "$HERE/platform_admin.py" signin --url "http://127.0.0.1:5180" --host co
 log "13. the daily check"
 kill -0 "$SINK"; "$NEW/deploy/server/check.sh" --mail prod || true
 [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  test: the vault holds"* ]] && ok "after the rebuild the vault's copy is to be proved again" || die "the check of the vault"
-copy="$(ls -t /root/erp-settings-*.tar.gz | head -1)"; "$NEW/deploy/server/restore.sh" --instance test --trial yes --vault-copy "$copy" > /dev/null
+"$NEW/deploy/server/restore.sh" --instance test --trial yes --vault-copy "$copy" > /dev/null
 "$NEW/deploy/server/check.sh" > "$WORK/check" || true; ! grep -q "LOOK.*\(vault holds\|no https\|shut off\|looked after\)" "$WORK/check" && ok "vault, addresses and separation are in order" || { cat "$WORK/check" >&2; die "the check"; }
 nft delete table inet erp_instances; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  the installations are shut off from each other"* ]] && ok "it notices when the rules between the installations are gone" || die "missing rules went unnoticed"; systemctl restart erp-instances-firewall
 grep -lq "thing(s) to look at\|everything in order" "$WORK"/mails/*.eml && ok "its e-mail arrived" || die "no e-mail of the check"
