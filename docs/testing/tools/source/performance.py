@@ -241,9 +241,9 @@ c(F, 'MOB-120', 'Open the certificate file on the phone', 'Nadia (employee)', B 
 c(F, 'MOB-120, GHR-02', 'Only own data on the phone', 'Bilal (employee)', B, '1. Read learning and performance on the phone.', 'Only own seats, goals and reviews.', via='phone', area='access', prio='high', auto=[WT + 'FR_HRM_MOB_120_the_app_learning_and_performance_clients_keep_their_contract_with_the_server'])
 
 GAPS = {'FR-HRM-' + k: v for k, v in {
-    'PRF-01': 'Differences D3, D15, D16.', 'PRF-02': 'Differences D6, D7, D17, D21.', 'PRF-03': 'Differences D1, D19.', 'PRF-04': 'Differences D1, D2, D4, D5, D18.',
+    'PRF-01': 'Differences D3, D15, D16.', 'PRF-02': 'Differences D6, D7, D17, D21, D22.', 'PRF-03': 'Differences D1, D19.', 'PRF-04': 'Differences D1, D2, D4, D5, D18.',
     'PRF-05': 'Differences D9, D21.', 'PRF-06': 'None.', 'PRF-07': 'Difference D14; gaps list B55.', 'PRF-08': 'Difference D14.', 'PRF-09': 'Difference D2; gaps list B41.', 'PRF-11': 'Difference D8.',
-    'LND-01': 'Gaps list C74.', 'LND-02': 'Differences D10, D23.', 'LND-03': 'Differences D10, D11.', 'LND-04': 'Differences D12, D22; gaps list C79.', 'LND-05': 'Difference D24.',
+    'LND-01': 'Gaps list C74.', 'LND-02': 'Differences D10, D22, D23.', 'LND-03': 'Differences D10, D11.', 'LND-04': 'Difference D12; gaps list C79.', 'LND-05': 'Difference D24.',
     'LND-06': 'Difference D13; gaps list C80.', 'LND-07': 'Not built (gaps list C75).', 'LND-09': 'None.', 'LND-10': 'Gaps list C76.',
     'WFP-01': 'Difference D20; gaps list B14.', 'WFP-02': 'Gaps list B54.',
     'MOB-120': 'Gaps list C76.', 'MOB-130': 'Differences D8; gaps list C77.', 'MOB-131': 'None.'}.items()}
