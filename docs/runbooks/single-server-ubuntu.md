@@ -243,7 +243,7 @@ ClamAV with all signatures: 1,010 MB. Two documents printed at the same moment: 
 | | Rest | Busy | Limit set |
 | --- | --- | --- | --- |
 | prod: PostgreSQL (`shared_buffers` 2 GB, 200 connections, `work_mem` 16 MB), API, worker, printing | 0.8 GB | 5 to 6.5 GB | at most 8 GB; 5 GB are kept for it when memory is short |
-| test: PostgreSQL (384 MB, 100 connections), API, worker, printing | 0.7 GB | 1.5 to 2 GB | slowed at 2.2 GB, stopped at 2.5 GB, and 1 GB of swap |
+| test: PostgreSQL (384 MB, 100 connections), API, worker, printing | 0.7 GB | 1.5 to 2 GB | stopped at 2.5 GB, and 1 GB of swap |
 | ClamAV | 1.0 GB | 1.2 GB | 2 GB |
 | Ubuntu, nginx, file cache | 0.5 GB | 1 GB | |
 

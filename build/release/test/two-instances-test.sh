@@ -149,7 +149,7 @@ else die "Google Chrome is missing"; fi
 log "8. test cannot use up the machine"
 healthy() { curl -fsS -m 5 -o /dev/null "http://127.0.0.1:${API[prod]}/health"; }
 before="$(systemctl show -p MainPID --value erp-api-prod erp-worker-prod | tr '\n' ' ')"
-if systemd-run -q --wait --pipe --collect --slice=erp_test.slice -p User=erp-test -p MemorySwapMax=0 python3 -c 'b = [bytearray(64 * 1024 * 1024) for _ in range(80)]; print("5 GB")' > "$WORK/hog" 2>&1; then die "a program of test got 5 GB"; else ok "a program of test that wants 5 GB is stopped"; fi
+if timeout 300 systemd-run -q --wait --pipe --collect --slice=erp_test.slice -p User=erp-test -p MemorySwapMax=0 python3 -c 'b = [bytearray(64 * 1024 * 1024) for _ in range(80)]; print("5 GB")' > "$WORK/hog" 2>&1; then die "a program of test got 5 GB"; else [ $? != 124 ] || die "a program of test that wants 5 GB is neither served nor stopped"; ok "a program of test that wants 5 GB is stopped"; fi
 healthy && ok "prod answers" || die "prod does not answer"
 runuser -u erp-test -- bash -c 'head -c 1000G /dev/zero > /srv/erp-test/state/files/full' 2>/dev/null && die "the disk of test never filled up" || true
 free="$(df --output=avail -B1M / | tail -1)"

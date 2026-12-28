@@ -63,7 +63,8 @@ if [ ! -e "$slice" ]; then
     if [ "$SIZE" = production ]; then
       printf 'MemoryLow=5G\nMemoryMax=8G\nCPUWeight=500\nIOWeight=500\nTasksMax=2000\n'
     else
-      printf 'MemoryHigh=2200M\nMemoryMax=2500M\nMemorySwapMax=1G\nCPUWeight=20\nCPUQuota=200%%\nIOWeight=20\nTasksMax=1000\n'
+      # No MemoryHigh: it slows a greedy program down without end instead of stopping it, and the rest of test with it (seen on Ubuntu 24.04).
+      printf 'MemoryMax=2500M\nMemorySwapMax=1G\nCPUWeight=20\nCPUQuota=200%%\nIOWeight=20\nTasksMax=1000\n'
       if [ "$VOLUME" != 0 ]; then printf 'IOReadBandwidthMax=%s 100M\nIOWriteBandwidthMax=%s 50M\n' "$HOME_DIR" "$HOME_DIR"; fi
     fi; } > "$slice"
 fi
