@@ -214,6 +214,7 @@ public sealed class SelfGrantTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task CR_210_R2293_the_exception_and_the_everyday_work_of_an_administrator_stay()
     {
+        await _h.UserAsync(Ct, null, "tenant_admin", "hr_admin", "payroll_manager", "employee", "line_manager"); // the second person who could decide what waits (S1.94, R-2980)
         // The exception: a standard role to somebody else, whatever the administrator's own masks say; never to themselves.
         var (admin, _) = await MaskedAdminAsync();
         var hr = await _h.RoleIdAsync("hr_admin", Ct);
@@ -223,7 +224,6 @@ public sealed class SelfGrantTests(TenancyFixture fx) : IAsyncLifetime
         // An administrator who is also HR administrator and payroll manager copies every shipped role and gives files back to a changed one, as the release notes say.
         // Line manager too: only that role holds hrm.trails.read_team (R-1949), so nobody else ever copied it (CR-210).
         var full = await _h.UserAsync(Ct, null, "tenant_admin", "hr_admin", "payroll_manager", "employee", "line_manager");
-        await _h.UserAsync(Ct, null, "tenant_admin", "hr_admin", "payroll_manager", "employee", "line_manager"); // the second person who could decide what waits (S1.94, R-2980)
         foreach (var code in new[] { "line_manager", "payroll_approver", "finance_approver", "payroll_officer", "hr_admin", "recruiter", "employee" })
         {
             var copy = await MakeAsync(full, await _h.RoleIdAsync(code, Ct));

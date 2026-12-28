@@ -32,9 +32,9 @@ internal sealed class RequisitionHandler(IServiceProvider services, IClock clock
         await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.requisitions where id = {outcome.DocumentId} for update", cancellationToken).ConfigureAwait(false);
         var row = await db.Set<Requisition>().FirstOrDefaultAsync(r => r.Id == outcome.DocumentId && r.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.data.not_found");
-        if (row.Status != RecruitmentCodes.Pending)
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == RecruitmentCodes.Pending, row.Status == RecruitmentCodes.Draft && row.WorkflowInstanceId == outcome.InstanceId, NotPending))
         {
-            throw new WorkflowException(NotPending);
+            return;
         }
 
         var now = clock.UtcNow;

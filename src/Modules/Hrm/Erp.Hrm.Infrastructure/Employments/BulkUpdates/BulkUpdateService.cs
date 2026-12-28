@@ -901,9 +901,9 @@ internal sealed class BulkUpdateRollbackHandler(IServiceProvider services, ICloc
         await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<BulkUpdate>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.bulk.not_found");
-        if (row.Status != BulkUpdateRules.StatusRollbackPending || row.RollbackInstanceId != outcome.InstanceId)
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == BulkUpdateRules.StatusRollbackPending && row.RollbackInstanceId == outcome.InstanceId, false, "errors.hrm.bulk.not_pending"))
         {
-            throw new WorkflowException("errors.hrm.bulk.not_pending");
+            return;
         }
 
         // Payroll may have covered the day since it was asked for: asked again on the deciding day (R-2635, as R-2632 for one person).
@@ -946,9 +946,9 @@ internal sealed class BulkUpdateHandler(IServiceProvider services, IClock clock,
         await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<BulkUpdate>().FirstOrDefaultAsync(x => x.Id == outcome.DocumentId && x.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException("errors.hrm.bulk.not_found");
-        if (row.Status != BulkUpdateRules.StatusPending)
+        if (!ReturnedRequests.GoesOn(outcome, row.Status == BulkUpdateRules.StatusPending, false, "errors.hrm.bulk.not_pending"))
         {
-            throw new WorkflowException("errors.hrm.bulk.not_pending");
+            return;
         }
 
         PersonMerger.Touch(db, row, row.RowVersion, clock.UtcNow, actor.UserId);

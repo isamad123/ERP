@@ -53,6 +53,11 @@ const SchedulesScreen = lazy(() => import('./admin/exports-schedules'));
 const FileExchangesScreen = lazy(() => import('./admin/connectors-files')); // S1.74d4 (FR-ADM-INT-05)
 const PortableScreen = lazy(() => import('./admin/exports-portable'));
 const AdminHelpScreen = lazy(() => import('./admin/admin-help'));
+// S1.97 (FR-KRN-ORG-05, ORG-07, DOC-04): financial years, ownership of companies, banks and the keeping of files.
+const FinancialYearsScreen = lazy(() => import('./organization/company-years'));
+const OwnershipScreen = lazy(() => import('./organization/company-ownership'));
+const BanksScreen = lazy(() => import('./organization/company-banks'));
+const FilesKeptScreen = lazy(() => import('./admin/company-files'));
 const CurrenciesScreen = lazy(() => import('./admin/currencies'));
 // S1.15c: numbering schemes and the approval route editor.
 // S1.16a: the import centre and the template designer.
@@ -67,6 +72,8 @@ const SupportAccessScreen = lazy(() => import('./admin/support-access'));
 const SodScreen = lazy(() => import('./admin/sod'));
 const NumberingScreen = lazy(() => import('./admin/numbering'));
 const RoutesScreen = lazy(() => import('./admin/routes'));
+// S1.99 (FR-ADM-USR-03): the administrators' overview of all requests.
+const ApprovalRequestsScreen = lazy(() => import('./admin/approvals-monitor'));
 // S1.15d: notification texts and rules, document templates.
 const NotifyScreen = lazy(() => import('./admin/notify'));
 const DocumentTemplatesScreen = lazy(() => import('./admin/doctemplates'));
@@ -124,6 +131,10 @@ export const kernelComponents: ScreenComponents = {
   // S1.74d2 (FR-ADM-INT-03, FR-ADM-LOC-03).
   connectors: ConnectorsScreen,
   currencies: CurrenciesScreen,
+  'financial-years': FinancialYearsScreen,
+  ownership: OwnershipScreen,
+  banks: BanksScreen,
+  'files-kept': FilesKeptScreen,
   keys: KeysScreen,
   'scheduled-reports': SchedulesScreen,
   'portable-export': PortableScreen,
@@ -132,6 +143,7 @@ export const kernelComponents: ScreenComponents = {
   // S1.15c (ruling Q1): "Numbering" and "Approval routes" after "Custom fields".
   numbering: NumberingScreen,
   'approval-routes': RoutesScreen,
+  'approval-requests': ApprovalRequestsScreen,
   // S1.16a (ruling Q1): "Imports" in the Administration group; the template designer is a route of it for people who may design templates.
   imports: ImportsScreen,
   packs: PacksScreen,

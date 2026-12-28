@@ -234,5 +234,12 @@
   "tal.sc.name": "جانشین نامزد کریں",
   "tal.sc.nameFor": "{role} کے لیے جانشین نامزد کریں",
   "tal.sc.withdraw": "واپس لیں",
-  "tal.sc.withdrawFor": "{person} کو {role} سے واپس لیں"
+  "tal.sc.withdrawFor": "{person} کو {role} سے واپس لیں",
+  "tal.sc.change": "تبدیل کریں",
+  "tal.sc.changeOf": "اہم عہدہ {role} تبدیل کریں",
+  "tal.sc.off": "وہ عہدے جن پر اب نظر نہیں رکھی جاتی",
+  "tal.sc.followed": "اس عہدے پر نظر رکھی جاتی ہے",
+  "tal.sc.followed.yes": "ہاں",
+  "tal.sc.followed.no": "نہیں",
+  "tal.sc.followed.help": "عہدہ جائزے کی فہرست سے ہٹ جاتا ہے۔ اس کے جانشین درج رہتے ہیں اور اس پر دوبارہ نظر رکھی جا سکتی ہے۔"
 }

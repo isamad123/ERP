@@ -29,7 +29,8 @@ public sealed class ReportScheduleService(
     private const string Select = """
         select s.id, s.name, s.source, s.format, s.status, s.created_by, u.display_name, s.company_id, s.recipients, s.frequency, s.run_time, s.time_zone, s.weekday, s.month_day,
                s.next_run_at, s.last_run_at, s.consecutive_failures, s.paused_reason, s.created_at,
-               (select count(*) from itg.report_schedule_runs r where r.schedule_id = s.id and r.status = 'failed' and r.due_at > $1 - interval '30 days')
+               (select count(*) from itg.report_schedule_runs r where r.schedule_id = s.id and r.status = 'failed' and r.due_at > $1 - interval '30 days'),
+               s.definition::text, s.row_version
         from itg.report_schedules s left join iam.users u on u.id = s.created_by
         """;
 
@@ -87,6 +88,11 @@ public sealed class ReportScheduleService(
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var before = await LockAsync(c, tx, id, cancellationToken).ConfigureAwait(false);
+        if (request.RowVersion is { } read && await IdentityDb.ScalarAsync<long>(c, tx, "select row_version from itg.report_schedules where id = $1", cancellationToken, id).ConfigureAwait(false) != read)
+        {
+            throw new ReportScheduleException(409, ReportScheduleException.Changed); // somebody else's change, or a run of the schedule, since the person read it (S1.99, R-3041)
+        }
+
         try
         {
             await IdentityDb.ExecuteAsync(c, tx, """
@@ -248,6 +254,20 @@ public sealed class ReportScheduleService(
             ["language"] = string.IsNullOrWhiteSpace(r.Language) ? "en" : r.Language.Trim(),
             ["columns"] = new JsonArray([.. (r.Columns ?? []).Select(f => (JsonNode?)JsonValue.Create(f))]),
         };
+        var labels = new JsonObject();
+        foreach (var column in (r.Columns ?? []).Distinct(StringComparer.Ordinal))
+        {
+            if (r.Labels?.GetValueOrDefault(column)?.Trim() is { Length: > 0 } heading)
+            {
+                labels[column] = heading.Length > 200 ? heading[..200] : heading;
+            }
+        }
+
+        if (labels.Count > 0)
+        {
+            definition["labels"] = labels;
+        }
+
         return new Plan(company, name, r.Source.Trim(), format, definition.ToJsonString(), recipients, frequency, r.RunTime!, zone, frequency == "weekly" ? r.Weekday : null, frequency == "monthly" ? r.MonthDay : null);
     }
 
@@ -292,14 +312,15 @@ public sealed class ReportScheduleService(
 
     private static Row ReadRow(NpgsqlDataReader r) => new(new ReportScheduleView(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetGuid(5), r.IsDBNull(6) ? null : r.GetString(6), r.GetGuid(7), [],
         r.GetString(9), r.GetString(10), r.GetString(11), r.IsDBNull(12) ? null : r.GetInt32(12), r.IsDBNull(13) ? null : r.GetInt32(13), r.GetFieldValue<DateTimeOffset>(14), r.IsDBNull(15) ? null : r.GetFieldValue<DateTimeOffset>(15),
-        r.GetInt32(16), r.IsDBNull(17) ? null : r.GetString(17), (int)r.GetInt64(19), r.GetFieldValue<DateTimeOffset>(18)) { }, r.GetFieldValue<Guid[]>(8));
+        r.GetInt32(16), r.IsDBNull(17) ? null : r.GetString(17), (int)r.GetInt64(19), r.GetFieldValue<DateTimeOffset>(18), JsonSerializer.Deserialize<JsonElement>(r.GetString(20)), r.GetInt64(21)), r.GetFieldValue<Guid[]>(8));
 
     private static async Task<List<ReportScheduleView>> WithNamesAsync(NpgsqlConnection c, List<Row> rows, CancellationToken ct, NpgsqlTransaction? tx = null)
     {
         var ids = rows.SelectMany(r => r.Recipients).Distinct().ToArray();
-        var names = (await Access.ApiClientService.ReadAsync(c, tx, "select id, display_name from iam.users where id = any($1)", r => (Id: r.GetGuid(0), Name: r.GetString(1)), ct, ids).ConfigureAwait(false))
-            .ToDictionary(x => x.Id, x => x.Name);
-        return [.. rows.Select(r => r.View with { Recipients = [.. r.Recipients.Select(u => new ReportRecipientView(u, names.GetValueOrDefault(u)))] })];
+        var people = (await Access.ApiClientService.ReadAsync(c, tx, "select id, display_name, status = 'active' and not is_deleted and not is_system from iam.users where id = any($1)",
+                r => new ReportRecipientView(r.GetGuid(0), r.GetString(1), r.GetBoolean(2)), ct, ids).ConfigureAwait(false))
+            .ToDictionary(x => x.UserId);
+        return [.. rows.Select(r => r.View with { Recipients = [.. r.Recipients.Select(u => people.GetValueOrDefault(u) ?? new ReportRecipientView(u, null, false))] })];
     }
 
     private static async Task<List<ReportScheduleView>> WithNamesAsync(NpgsqlConnection c, IReadOnlyList<Row> rows, CancellationToken ct) => await WithNamesAsync(c, [.. rows], ct).ConfigureAwait(false);

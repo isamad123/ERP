@@ -368,6 +368,14 @@ public sealed class CaseDisciplineTests(TenancyFixture fx) : IAsyncLifetime
             Assert.True(lifted.Status == HttpStatusCode.OK, lifted.Body);
             Assert.False(lifted.Json.GetProperty("legalHold").GetBoolean());
             Assert.Equal(3L, await CountAsync("select count(*) from hrm.case_notes where case_id = $1 and kind = 'addendum'", id)); // set, asked, lifted: each in the chain
+
+            // R-3094: a hold a person set on the file before (none can be set by hand any more) stays when the case lets its own go: the file is not destroyed and the case keeps its content.
+            await _h.ExecAsync("update doc.files set legal_hold_reason = 'A court order ' || chr(9246) || ' ' || legal_hold_reason where id = $1 and legal_hold", Ct, file);
+            await rig.QueueAsync("hrm.case_retention", ct: Ct);
+            await rig.RunUntilIdleAsync(worker, Ct);
+            Assert.Equal("clean A court order", await _h.ScalarAsync<string>("select status || ' ' || legal_hold_reason from doc.files where id = $1 and legal_hold", Ct, file));
+            Assert.Equal(0L, await CountAsync("select count(*) from hrm.cases where id = $1 and purged_at is not null", id));
+            await _h.ExecAsync("update doc.files set legal_hold = false, legal_hold_reason = null where id = $1", Ct, file);
             await rig.QueueAsync("hrm.case_retention", ct: Ct);
             await rig.RunUntilIdleAsync(worker, Ct);
             var log = await _h.ScalarAsync<string>("select coalesce(string_agg(message, ' | ' order by created_at), '') from job.run_logs", Ct);

@@ -90,5 +90,18 @@
   "atd.pen.asked": "معافی کی درخواست کی گئی تھی",
   "atd.pen.waive": "معافی مانگیں",
   "atd.pen.waive.title": "{day} کی معافی",
-  "atd.pen.reason": "دی گئی وجہ:"
+  "atd.pen.reason": "دی گئی وجہ:",
+  "atd.again.open": "دوبارہ حساب کریں",
+  "atd.again.help": "ان دنوں کے نتائج پنچ، روسٹر، چھٹی اور موجودہ قواعد سے دوبارہ نکالے جاتے ہیں۔ مقفل مدت کا دن نہیں بدلتا۔ پہلے کے نتائج تاریخچے میں رہتے ہیں۔",
+  "atd.again.from": "پہلا دن",
+  "atd.again.to": "آخری دن",
+  "atd.again.run": "حساب کریں",
+  "atd.again.order": "آخری دن پہلے دن سے پہلے ہے۔",
+  "atd.again.future": "آخری دن آج کے بعد نہیں ہو سکتا۔",
+  "atd.again.long": "ایک وقت میں زیادہ سے زیادہ {count} دن۔",
+  "atd.again.written": "{count, plural, =0 {کسی دن کا نتیجہ نیا نہیں۔} one {{shown} دن کا نتیجہ نیا ہے۔} other {{shown} دنوں کے نتائج نئے ہیں۔}}",
+  "atd.again.unchanged": "{count, plural, =0 {} one {{shown} دن کا نتیجہ وہی رہا۔} other {{shown} دنوں کے نتائج وہی رہے۔}}",
+  "atd.again.skipped": "{count, plural, one {{shown} دن جوں کا توں رہا:} other {{shown} دن جوں کے توں رہے:}}",
+  "atd.again.days": "{count, plural, one {{shown} دن} other {{shown} دن}}",
+  "atd.again.unsure": "واضح جواب نہیں ملا، اس لیے معلوم نہیں کہ دنوں کا دوبارہ حساب ہوا یا نہیں۔ آپ دوبارہ دبا سکتے ہیں: دو بار کرنے سے نقصان نہیں۔"
 }

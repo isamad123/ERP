@@ -110,7 +110,9 @@ public sealed class CustomerWideRightsTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("cfg.option_lists.create", hidden);
         Assert.Contains("cfg.text_overrides.update", hidden);
         Assert.Contains("iam.roles.manage", hidden);
-        Assert.DoesNotContain(hidden, p => p.EndsWith(".read", StringComparison.Ordinal) || p.StartsWith("org.branches.", StringComparison.Ordinal) || p.StartsWith("iam.users.", StringComparison.Ordinal));
+        string[] reads = ["cfg.field_classifications.read", "iam.security_alerts.read", "iam.security_dashboard.read"]; // about the whole customer (S1.98)
+        Assert.All([.. reads, "aud.security_events.view", "aud.verify"], p => Assert.Contains(p, hidden));
+        Assert.DoesNotContain(hidden.Except(reads, StringComparer.Ordinal), p => p.EndsWith(".read", StringComparison.Ordinal) || p.StartsWith("org.branches.", StringComparison.Ordinal) || p.StartsWith("iam.users.", StringComparison.Ordinal));
         foreach (var kept in new[] { "org.branches.create", "cfg.setting_values.update", "iam.roles.assign", "iam.users.create", "cfg.option_lists.read" })
         {
             Assert.Contains(kept, one);

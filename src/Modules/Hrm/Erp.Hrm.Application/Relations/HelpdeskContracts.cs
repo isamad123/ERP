@@ -95,7 +95,8 @@ public interface IKnowledgeBaseService
 {
     Task<PeopleResult> ListAsync(Guid? companyId, string? search, bool manage, CancellationToken cancellationToken);
 
-    Task<PeopleResult> GetAsync(string code, string? language, CancellationToken cancellationToken);
+    /// <summary>One article by its code: in the reader's own company, or in <paramref name="companyId"/> for somebody who writes the articles there (R-2928).</summary>
+    Task<PeopleResult> GetAsync(string code, string? language, Guid? companyId, CancellationToken cancellationToken);
 
     Task<PeopleResult> CreateAsync(ArticleWrite write, CancellationToken cancellationToken);
 

@@ -198,7 +198,8 @@ internal sealed class ReferenceCheckService(
     IFieldAccess fields,
     ISensitiveAccessLog accessLog,
     IFieldEncryptorProvider encryptors,
-    ISettings settings) : IReferenceCheckService
+    ISettings settings,
+    CandidateRetention retention) : IReferenceCheckService
 {
     public const string ContactPurpose = "hrm.reference_checks.subject_contact";
     private static readonly string[] Open = ["requested", "in_progress"];
@@ -223,7 +224,11 @@ internal sealed class ReferenceCheckService(
         }
 
         var rows = await db.Set<ReferenceCheck>().AsNoTracking().Where(c => c.ApplicationId == applicationId).OrderByDescending(c => c.RequestedAt).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var consents = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == application.CandidateId && c.Kind == "reference_check").OrderByDescending(c => c.GivenAt).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var consent = await LatestConsentAsync(application.CandidateId, cancellationToken).ConfigureAwait(false);
+        // The decision counts for the person, what somebody noted about it only where its application may be read (R-3160).
+        var noted = consent?.ApplicationId is not { } about || about == applicationId
+            || (await db.Set<JobApplication>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == about, cancellationToken).ConfigureAwait(false) is { } its
+                && await scope.AllowsAsync(its, ApplicationAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false));
         var items = new List<JsonObject>();
         var shownAny = false;
         if (rows.Count > 0)
@@ -252,9 +257,17 @@ internal sealed class ReferenceCheckService(
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
-            consent = consents.Count == 0 ? null : new { id = consents[0].Id, action = consents[0].Action, givenAt = consents[0].GivenAt, channel = consents[0].Channel, note = consents[0].Note },
+            consent = consent is null ? null : new { id = consent.Id, action = consent.Action, givenAt = consent.GivenAt, channel = consent.Channel, note = noted ? consent.Note : null },
             items,
         });
+    }
+
+    /// <summary>The candidate's latest decision about reference checks. Rows merged with the candidate count as the same person, as in the talent pools (R-936, R-3162).</summary>
+    private async Task<CandidateConsent?> LatestConsentAsync(Guid candidateId, CancellationToken ct)
+    {
+        var group = await retention.GroupAsync(candidateId, ct).ConfigureAwait(false);
+        return await db.Set<CandidateConsent>().AsNoTracking().Where(c => group.Contains(c.CandidateId) && c.Kind == "reference_check")
+            .OrderByDescending(c => c.GivenAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<PeopleResult> RecordConsentAsync(Guid applicationId, ConsentRecord record, CancellationToken cancellationToken)
@@ -349,13 +362,9 @@ internal sealed class ReferenceCheckService(
                 return PeopleResult.NotFound;
             }
 
-            var consentId = write.ConsentId;
-            if (consentId is null)
-            {
-                var latest = await db.Set<CandidateConsent>().AsNoTracking().Where(c => c.CandidateId == application.CandidateId && c.Kind == "reference_check").OrderByDescending(c => c.GivenAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-                consentId = latest is { Action: RecruitmentCodes.Given } ? latest.Id : null;
-            }
-
+            // The latest decision counts whichever consent the caller names (R-3162); the named one must be the candidate's (the database looks at that).
+            var latest = await LatestConsentAsync(application.CandidateId, cancellationToken).ConfigureAwait(false);
+            var consentId = latest is { Action: RecruitmentCodes.Given } ? write.ConsentId ?? latest.Id : (Guid?)null;
             if (consentId is null)
             {
                 return PeopleResult.Conflict(PipelineErrors.ConsentMissing); // the database refuses it as well (ck_reference_checks_rules)

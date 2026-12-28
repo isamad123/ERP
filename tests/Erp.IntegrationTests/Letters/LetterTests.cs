@@ -4,6 +4,7 @@ using System.Text.Json;
 using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Workflow;
 
 namespace Erp.IntegrationTests.Letters;
 
@@ -118,6 +119,18 @@ public sealed class LetterTests(TenancyFixture fx) : IAsyncLifetime
         var made = await _h.PostAsync(both, "/api/doc/templates/generate", new { templateId = template, ownerId = id }, Ct);
         Assert.True(made.Status == HttpStatusCode.Created, made.Body);
         Assert.Equal("draft", await _h.ScalarAsync<string>("select mark from doc.generated_documents where id = $1", Ct, made.Json.GetProperty("id").GetGuid()));
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-USR-03")]
+    public async Task FR_ADM_USR_03_S199_a_letter_that_was_sent_back_is_ended_by_a_cancel()
+    {
+        var r = await SetUpAsync();
+        var draft = await DraftAsync(r, "confirmation", "en");
+        var id = draft.GetProperty("id").GetGuid();
+        var sent = await _h.PostAsync(r.Hr, $"{Letters}/{id}/submit", new { rowVersion = draft.GetProperty("rowVersion").GetInt64() }, Ct);
+        await ReturnedRequestSupport.ReturnThenCancelAsync(_h, r.Approver, sent.Json.GetProperty("workflowInstanceId").GetGuid(), Ct);
+        Assert.Equal("cancelled", (await GetAsync(r.Hr, id)).GetProperty("status").GetString());
     }
 
     [Fact]

@@ -1,6 +1,6 @@
 // Labels of tables, fields and options (slice S1.12c Build item 15, S1.12 ruling Q11; FR-KRN-ORG-08, FR-KRN-MET-22):
 // the customer's and company's overrides (cfg.labels, GET /api/kernel/labels) first, then the module's hand-kept Urdu
-// labels (Urdu only), then the English labels the generator writes from the data design. The pseudo-locale (tests) shows
+// labels (Urdu only; a column every table has, such as "created at", once for all of them: `columns.<name>`, S1.99), then the English labels the generator writes from the data design. The pseudo-locale (tests) shows
 // the English label in pseudo text, so a label that bypasses this lookup stands out.
 import { useMemo } from 'react';
 import { pseudoText, useLocaleSettings } from '@erp/i18n';
@@ -27,7 +27,7 @@ export function labelText(key: string, locale: string, overrides: Readonly<Recor
   const override = overrides[key];
   if (override) return override;
   if (locale === 'ur') {
-    const ur = labels.ur[key];
+    const ur = labels.ur[key] ?? (key.startsWith('fields.') ? labels.ur[`columns.${key.slice(key.lastIndexOf('.') + 1)}`] : undefined);
     if (ur) return ur;
   }
   return labels.en[key] ?? key;

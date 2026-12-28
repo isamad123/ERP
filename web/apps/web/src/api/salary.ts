@@ -4,7 +4,8 @@ import { fromJson, toJson, type FormValues } from '@erp/engine';
 import { sendText } from './client';
 
 const enc = encodeURIComponent;
-const DECIMALS: ReadonlySet<string> = new Set(['amount', 'percent', 'units', 'grossAmount', 'defaultAmount', 'defaultPercent']);
+const DECIMALS: ReadonlySet<string> = new Set(['amount', 'percent', 'units', 'grossAmount', 'defaultAmount', 'defaultPercent',
+  'minimum', 'midpoint', 'maximum', 'salary', 'compaRatio', 'rangePenetration']);
 
 async function call<T>(method: string, path: string, options: { body?: unknown; signal?: AbortSignal | undefined } = {}): Promise<T> {
   const text = await sendText(method, path, options.body === undefined ? undefined : toJson(options.body as FormValues, DECIMALS), options.signal);
@@ -51,6 +52,18 @@ export interface InputRow {
 export interface InputBody { employmentId: string; payPeriodId: string; componentId: string; amount?: string; units?: string; sourceType: 'manual' | 'bonus' }
 export interface PersonOf { id: string; employeeNo: string; person?: { firstName?: string; middleName?: string | null; lastName?: string | null } }
 
+// Salary bands (S1.97; FR-HRM-CMP-01, POS-06): a range per grade and currency from a date. A range the person may not read is absent, never empty.
+export interface Band { id: string; gradeId: string; gradeCode?: string; gradeName?: Names; currencyCode: string; validFrom: string; validTo: string | null; minimum?: string; midpoint?: string; maximum?: string }
+export interface GradeOf { id: string; code: string; name: Names }
+export interface BandList { companyId: string; asOf: string; bands: Band[]; gradesWithoutBand: GradeOf[] }
+export interface BandBody { companyId: string; gradeId: string; currencyCode: string; minimum: string; midpoint: string; maximum: string; validFrom: string }
+export const BAND_STATUSES = ['below', 'above', 'no_band', 'no_salary', 'inside'] as const;
+export type BandStatus = (typeof BAND_STATUSES)[number];
+export interface BandReportRow {
+  employmentId: string; employeeNo: string; gradeId: string | null; status: BandStatus; currencyCode?: string; salary?: string; minimum?: string; midpoint?: string; maximum?: string; compaRatio?: string | null; rangePenetration?: string | null;
+}
+export interface BandReport { asOf: string; basisComponentCode: string; rows: BandReportRow[]; summary: { total: number; below: number; inside: number; above: number; noBand: number; noSalary: number } }
+
 interface Page<T> { items: T[]; next: string | null }
 
 /** Every page of a list (200 rows each); these lists are set-up data, not people. */
@@ -83,6 +96,13 @@ export const salaryApi = {
   changeStructure: (id: string, body: { rowVersion: number; reason?: string; assignRule?: AssignRule; components?: { validFrom: string; items: StructureItem[] } }) =>
     call<Saved & Partial<StructureDetail>>('PUT', `${structures}/${enc(id)}`, { body }),
   grades: (companyId: string, signal?: AbortSignal) => all<{ id: string; code: string; nameI18n: Names }>(`/api/hrm/grades?companyId=${enc(companyId)}`, signal),
+
+  bands: (companyId: string, asOf: string, signal?: AbortSignal) => call<BandList>('GET', `/api/hrm/comp/bands?companyId=${enc(companyId)}${asOf ? `&asOf=${enc(asOf)}` : ''}`, { signal }),
+  /** Every range of the company, also those that start later. */
+  allBands: (companyId: string, signal?: AbortSignal) => all<Band>(`/api/hrm/salary-bands?companyId=${enc(companyId)}`, signal),
+  setBand: (body: BandBody) => call<{ id: string }>('POST', '/api/hrm/comp/bands', { body }),
+  bandReport: (companyId: string, componentId: string, asOf: string, signal?: AbortSignal) =>
+    call<BandReport>('GET', `/api/hrm/comp/band-report?companyId=${enc(companyId)}&basisComponentId=${enc(componentId)}${asOf ? `&asOf=${enc(asOf)}` : ''}`, { signal }),
 
   salary: (employmentId: string, signal?: AbortSignal) => call<SalaryAnswer>('GET', salary(employmentId), { signal }),
   giveSalary: (employmentId: string, body: SalaryBody) => call<Saved>('POST', salary(employmentId), { body }),

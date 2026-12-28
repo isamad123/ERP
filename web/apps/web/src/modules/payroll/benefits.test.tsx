@@ -52,6 +52,31 @@ describe('FR-HRM-CMP-05 plans, enrolments and claims for HR', () => {
     expect(vi.mocked(fetch).mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === 'PUT' && String(c[0]).endsWith('/benefit-plans/pl1'))).toBe(true);
   });
 
+  it('S197 the amount of a claim is sent as the digits typed, and what is no amount is not sent as nothing', async () => {
+    serveBenefits();
+    show(<BenefitsScreen />, shell(HR));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Claims' }));
+    const field = await screen.findByRole('textbox', { name: /Amount approved/ });
+    const approve = screen.getByRole('button', { name: /^Approve E-001/ }) as HTMLButtonElement;
+    await userEvent.clear(field);
+    await userEvent.type(field, '1,5');
+    expect(approve.disabled).toBe(true);
+    await userEvent.clear(field);
+    await userEvent.type(field, '1,200.25');
+    await userEvent.click(approve);
+    await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some((c) => String(c[0]).endsWith('/benefit-claims/cl1/decide') && String((c[1] as RequestInit).body).includes('"amountApproved":1200.25'))).toBe(true));
+  });
+
+  it('S197 an enrolment without an employee is not sent, and the field says what is missing', async () => {
+    const sent: string[] = [];
+    serveBenefits({}, (m, url) => { if (m === 'POST') { sent.push(url); return json({}); } return undefined; });
+    show(<BenefitsScreen />, shell(HR));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Enrolments' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Enrol an employee' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enrol' }));
+    expect(screen.getByRole('combobox', { name: /Employee number/ }).getAttribute('aria-invalid')).toBe('true');
+    expect(sent).toEqual([]);
+  });
   it('shows an enrolment with its dependants and premiums, and ends it', async () => {
     serveBenefits();
     show(<BenefitsScreen />, shell(HR));

@@ -282,7 +282,7 @@ public sealed class SecurityAdminTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task S198_FR_KRN_IAM_12_FR_KRN_AUD_02_FR_ADM_ROL_05_the_security_pages_ask_the_right_for_all_companies()
     {
-        string[] rights = ["aud.access_log.view", "aud.verify", SecurityAdminPermissions.DashboardRead, SecurityAdminPermissions.AlertsRead, SecurityAdminPermissions.AlertsManage,
+        string[] rights = ["aud.access_log.view", "aud.security_events.view", "aud.verify", SecurityAdminPermissions.DashboardRead, SecurityAdminPermissions.AlertsRead, SecurityAdminPermissions.AlertsManage,
             SecurityAdminPermissions.ClassificationsRead, SecurityAdminPermissions.ClassificationsManage, SecurityAdminPermissions.AccessExplain];
         var (mine, other) = (await _h.CompanyAsync(Ct), await _h.CompanyAsync(Ct));
         var (one, all, here, there, everywhere) = (await _h.UserAsync(Ct), await _h.UserAsync(Ct), await _h.UserAsync(Ct), await _h.UserAsync(Ct), await _h.UserAsync(Ct));
@@ -292,7 +292,7 @@ public sealed class SecurityAdminTests(TenancyFixture fx) : IAsyncLifetime
         await _h.GiveAsync(there, other, Ct, ReadLocations);
         await _h.GiveAsync(everywhere, null, Ct, ReadLocations);
 
-        foreach (var path in new[] { "/api/aud/access-log", "/api/aud/archives", "/api/iam/security-dashboard", "/api/iam/security-alert-rules", "/api/cfg/field-classifications" })
+        foreach (var path in new[] { "/api/aud/access-log", "/api/aud/security-events", "/api/aud/archives", "/api/iam/security-dashboard", "/api/iam/security-alert-rules", "/api/cfg/field-classifications" })
         {
             Assert.True((HttpStatusCode.Forbidden, HttpStatusCode.OK) == ((await _h.GetAsync(one, path, Ct)).Status, (await _h.GetAsync(all, path, Ct)).Status), path);
         }

@@ -37,6 +37,7 @@ function portal(overrides: Partial<Record<string, (method: string, url: string) 
     for (const [part, handler] of Object.entries(overrides)) { if (url.includes(part)) { const answer = handler?.(method, url); if (answer) return answer; } }
     if (url.includes('/api/hrm/me/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', companyId: 'c1', status: 'active', isPrimary: true }] });
     if (url.includes('/api/hrm/me/profile')) return json(PROFILE);
+    if (url.includes('/api/hrm/me/bank-accounts')) return json({ employmentId: 'e1', revealSeconds: 15, items: [] });
     if (url.includes('/api/hrm/me/change-rules')) return json(RULES);
     if (url.endsWith('/api/hrm/me/change-requests') && method === 'POST') return json({ id: 'ch9', status: url.includes('x') ? 'applied' : 'applied', instanceId: null }, 201);
     if (url.includes('/api/hrm/me/change-requests')) return json({ items: changes });

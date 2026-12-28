@@ -43,5 +43,9 @@
   "lrs.form.types.help": "Separate codes with commas. Leave empty for every type.",
   "lrs.form.employeeTypes": "Employee types it covers",
   "lrs.form.employeeTypes.help": "Separate with commas. Leave empty for everyone of the company.",
-  "lrs.form.reason": "Reason shown to the person refused"
+  "lrs.form.reason": "Reason shown to the person refused",
+  "lrs.delete": "Delete",
+  "lrs.delete.aria": "Delete restriction {code}",
+  "lrs.delete.body": "The restriction no longer applies from now on and leaves this list. Leave that was asked for already stays as it is. To stop it only for a time, use \"End\" instead.",
+  "lrs.deleted": "The restriction is deleted."
 }
