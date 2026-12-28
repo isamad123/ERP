@@ -105,6 +105,12 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
         Assert.DoesNotContain(RightsOfHolders.Reviewed, k => !keys.Contains(k));
     }
 
+    /// <summary>Reading stays with the permission (S1.94, R-2862) except for these: who signed in, who looked, what is watched and what is protected in the whole customer (S1.98).</summary>
+    private static readonly string[] WideReads =
+    [
+        "GET /api/aud/access-log", "GET /api/aud/archives", "GET /api/aud/security-events", "GET /api/cfg/field-classifications", "GET /api/iam/security-alert-rules", "GET /api/iam/security-dashboard",
+    ];
+
     /// <summary>
     /// A new write of something that belongs to the whole customer fails its own case of this suite until it is mapped with <c>ForAllCompanies</c>; this case keeps the way out closed: no write
     /// stands on the reviewed list only because it names no company.
@@ -114,8 +120,9 @@ public sealed class TenantIsolationSuiteTests(IsolationFixture fx)
     {
         Assert.Empty(RightsOfHolders.UnguardedWrites);
         var wide = EndpointInventory.All.Where(e => e.CustomerWide).ToList();
-        Assert.DoesNotContain(wide, e => e.Method == "GET" || RightsOfHolders.Reviewed.Contains(e.Key) || HrmProbe.ReviewedForEveryHolder.Contains(e.Key));
-        Assert.True(wide.Count > 60, $"only {wide.Count} writes ask for all companies");
+        Assert.Equal(WideReads, wide.Where(e => e.Method == "GET").Select(e => e.Key).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(wide, e => RightsOfHolders.Reviewed.Contains(e.Key) || HrmProbe.ReviewedForEveryHolder.Contains(e.Key));
+        Assert.True(wide.Count > 60, $"only {wide.Count} endpoints ask for all companies");
     }
 
     [Fact]

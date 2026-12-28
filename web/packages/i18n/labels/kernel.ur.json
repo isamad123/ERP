@@ -98,5 +98,22 @@
   "options.itg.account_mappings.source_kind.expense": "خرچ",
   "options.itg.account_mappings.source_kind.expense_reimbursement": "اخراجات کی واپسی",
   "options.itg.account_mappings.source_kind.held_salary_release": "روکی گئی تنخواہ کی ادائیگی",
-  "options.itg.account_mappings.source_kind.early_salary_payment": "قبل از وقت تنخواہ کی ادائیگی"
+  "options.itg.account_mappings.source_kind.early_salary_payment": "قبل از وقت تنخواہ کی ادائیگی",
+  "entities.ref.banks": "بینک",
+  "entities.ref.banks.one": "بینک",
+  "fields.ref.banks.code": "کوڈ",
+  "fields.ref.banks.name_i18n": "نام",
+  "fields.ref.banks.country_code": "ملک کا کوڈ",
+  "fields.ref.banks.swift_code": "SWIFT کوڈ",
+  "fields.ref.banks.iban_prefix": "IBAN میں بینک کا کوڈ",
+  "fields.ref.banks.is_active": "فعال",
+  "entities.doc.retention_rules": "فائلیں رکھنے کے اصول",
+  "entities.doc.retention_rules.one": "فائلیں رکھنے کا اصول",
+  "fields.doc.retention_rules.document_type": "فائل کی قسم",
+  "fields.doc.retention_rules.keep_months": "کتنے مہینے رکھیں",
+  "fields.doc.retention_rules.action_after": "اس کے بعد",
+  "fields.doc.retention_rules.legal_minimum_months": "قانونی کم از کم مہینے",
+  "options.doc.retention_rules.action_after.archive": "الگ رکھیں",
+  "options.doc.retention_rules.action_after.delete": "ضائع کریں",
+  "options.doc.retention_rules.action_after.review": "کوئی شخص فیصلہ کرتا ہے"
 }

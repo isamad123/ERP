@@ -15,12 +15,10 @@ export function useShown() {
 
 /** A refusal in the server's words: its key when this screen has a text for it, else the plain refusal. */
 export function useRefusal() {
-  const { t } = useText();
+  const { t, has } = useText();
   return (e: unknown): string => {
-    const key = e instanceof ApiProblem ? e.key : '';
-    const text = key ? `fnd.err.${key}` : '';
-    const known = text ? t(text as MessageKey) : '';
-    return known && known !== text ? known : t('fnd.err.other');
+    const text = e instanceof ApiProblem ? `fnd.err.${e.key}` : '';
+    return has(text) ? t(text as MessageKey) : t('fnd.err.other'); // asking for a text that does not exist throws (R-3080)
   };
 }
 

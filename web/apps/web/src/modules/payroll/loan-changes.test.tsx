@@ -107,6 +107,62 @@ describe('FR-HRM-LON-04 HR holds, releases and moves an installment', () => {
   });
 });
 
+describe('FR-HRM-LON-04 R-3169 R-2810 an answer to a hold that never came', () => {
+  const lost = (): Response => { throw new TypeError('connection lost'); };
+  const withStatus = (status: string) => ({ ...DETAIL, schedule: DETAIL.schedule.map((s) => (s.id === 'i1' ? { ...s, status } : s)) });
+  let state: string;
+  let readable: boolean;
+  let answer: () => Response;
+  const open = async () => {
+    readable = true;
+    loanPage(['hrm.loans.installments_adjust'], (m, u) => {
+      if (m === 'POST' && u.includes('/installments/')) return answer();
+      if (u.endsWith('/loans/l1/detail')) return readable ? json(withStatus(state)) : lost();
+      return null;
+    });
+    const rows = within(await screen.findByRole('region', { name: 'Installments' })).getAllByRole('row');
+    await userEvent.click(within(rows[1]!).getByRole('button', { name: 'Hold' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Pay dispute');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hold installment' }));
+    return dialog;
+  };
+  const posts = () => sent.filter((c) => c.method === 'POST').length;
+
+  it('was done: it counts as done, the page shows it and nothing is sent twice', async () => {
+    state = 'scheduled';
+    answer = () => { state = 'held'; return lost(); };
+    await open();
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const rows = within(screen.getByRole('region', { name: 'Installments' })).getAllByRole('row');
+    expect(within(rows[1]!).getByRole('button', { name: 'Release' })).toBeTruthy();
+    expect(posts()).toBe(1);
+  });
+
+  it('cannot be read: it is "not known", the next press only reads, and the page behind stays', async () => {
+    state = 'scheduled';
+    answer = () => { readable = false; return lost(); };
+    const dialog = await open();
+    expect(await within(dialog).findByText(/it is not known whether this was done/)).toBeTruthy();
+    readable = true;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Read the loan again' }));
+    expect(await within(dialog).findByText(/It was not done/)).toBeTruthy();
+    expect(posts()).toBe(1);
+    expect((within(dialog).getByRole('textbox', { name: /Reason/ }) as HTMLTextAreaElement).value).toBe('Pay dispute');
+    answer = () => { state = 'held'; return json({ status: 'held' }); };
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hold installment' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts()).toBe(2);
+  });
+
+  it('a refusal stays a refusal, also without a text', async () => {
+    state = 'scheduled';
+    answer = () => problem('errors.hrm.loan.brand_new_rule', 409);
+    const dialog = await open();
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('The server refused this (errors.hrm.loan.brand_new_rule). Nothing was changed.');
+  });
+});
+
 describe('FR-HRM-CPL-03 the risk dashboard', () => {
   const risk = {
     categories: [

@@ -98,5 +98,14 @@
  "inc.err.errors.hrm.comp.current_changed": "تجویز بننے کے بعد تنخواہ بدل گئی۔",
  "inc.err.errors.hrm.comp.increment_percent_or_amount": "فیصد یا رقم دیں، دونوں نہیں۔",
  "inc.err.errors.data.required": "قدر درکار ہے۔",
- "inc.err.other": "درخواست مسترد کر دی گئی۔"
+ "inc.err.other": "درخواست مسترد کر دی گئی۔",
+ "inc.edit": "تبدیل کریں",
+ "inc.edit.of": "{name} تبدیل کریں",
+ "inc.edit.save": "تبدیلی محفوظ کریں",
+ "inc.edit.done": "سائیکل تبدیل ہو گیا۔",
+ "inc.edit.open": "سائیکل کھلا ہے: تجاویز اسی تاریخ اور تنخواہ کے جزو سے بنی ہیں، اس لیے اب صرف نام اور بجٹ بدلا جا سکتا ہے۔",
+ "inc.edit.budget": "بجٹ",
+ "inc.edit.budgetEmpty": "مقرر کیا ہوا بجٹ ہٹایا نہیں جا سکتا؛ دوسری رقم درج کریں۔",
+ "inc.edit.needName": "سائیکل کا نام دیں۔",
+ "inc.edit.sameComponent": "پہلے چنا ہوا جزو"
 }

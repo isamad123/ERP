@@ -15,6 +15,7 @@ import { ApiProblem, sendText } from '../../api/client';
 import { useShell } from '../../shell/context';
 import { AdjustDialog, ChangeRequestDialog, type AdjustAction } from './loan-changes';
 import { LoanTransferPanel } from './loan-transfer';
+import { LoanAdjustments } from './loan-adjustments';
 import './loans-messages';
 import './loans.css';
 
@@ -288,6 +289,7 @@ function LoanPage({ d, dialog, setDialog, can, writable }: { d: LoanDetail; dial
         {d.schedule.length === 0 ? <p className="erp-muted" role="status">{t('loan.schedule.empty')}</p>
           : <Schedule hidden={hidden} currency={d.currencyCode} actions={adjustActions} lines={current.map((s) => ({ id: s.id, seq: s.seq, periodStart: s.periodStart, periodEnd: s.periodEnd, principalAmount: s.principalAmount, interestAmount: s.interestAmount, status: s.status }))} />}
         {replaced > 0 && <p className="erp-muted">{t('loan.schedule.replaced', { count: formatInteger(replaced, numbers) })}</p>}
+        <LoanAdjustments d={d} />
         <h2>{t('loan.ledger')}</h2>
         {d.ledger.length === 0 ? <p className="erp-muted" role="status">{t('loan.ledger.empty')}</p> : (
           <Region label={t('loan.ledger')} head={<>

@@ -1,12 +1,15 @@
 // Hand-written client of the roster, holiday and effective-shift services (slices S1.28a and S1.28b; contract "HR shift and roster API").
 // Reads of rosters, roster days and shifts are the generated lists; everything that changes a roster goes through these routes. The server
 // checks every request again; the screens show its answers as confirmed, never assumed.
+import type { Roster } from '@erp/generated/api/hrm';
 import { requestJson } from './client';
 
 const enc = encodeURIComponent;
 
 export interface RosterAssign { shiftId: string; employmentIds?: string[]; everyone?: boolean; from?: string; to?: string; replace?: boolean }
 export interface DayChange { employmentId: string; workDate: string; dayType: 'working' | 'weekly_off' | 'holiday'; shiftId?: string; reason?: string }
+/** S1.100 (FR-HRM-ATT-07): what changes of a draft. A field that is not sent keeps its value; `wholeCompany` takes the unit away. */
+export interface RosterChange { name?: string; orgUnitId?: string; wholeCompany?: boolean; periodStart?: string; periodEnd?: string }
 export interface RosterMessage { code: string; severity: 'error' | 'warning'; employmentId: string | null; date: string | null; detail: string | null }
 export interface RosterChecks { messages: RosterMessage[] }
 export interface HijriDate { year: number; month: number; day: number }
@@ -17,9 +20,12 @@ export interface EmploymentHolidays { employmentId: string; calendarId: string |
 
 export const rosterApi = {
   create: (body: { companyId: string; name: string; orgUnitId?: string | null; periodStart: string; periodEnd: string }) => requestJson<{ id: string; rowVersion: number }>('POST', '/api/hrm/rosters', { body }),
+  read: (id: string) => requestJson<Roster>('GET', `/api/hrm/rosters/${enc(id)}`),
+  change: (id: string, body: RosterChange & { rowVersion: number }) => requestJson<unknown>('PUT', `/api/hrm/rosters/${enc(id)}`, { body }),
   assign: (id: string, body: RosterAssign) => requestJson<{ people: number; created: number; kept: number }>('POST', `/api/hrm/rosters/${id}/assign`, { body }),
   copyForward: (id: string, body: { name?: string; periodStart?: string }) => requestJson<{ id: string }>('POST', `/api/hrm/rosters/${id}/copy-forward`, { body }),
   changeDays: (id: string, body: { changes: DayChange[]; reason?: string }) => requestJson<{ changed: number }>('PUT', `/api/hrm/rosters/${id}/days`, { body }),
+  removeDay: (id: string, employmentId: string, workDate: string) => requestJson<unknown>('PUT', `/api/hrm/rosters/${id}/days`, { body: { changes: [{ employmentId, workDate, remove: true }] } }),
   checks: (id: string, signal?: AbortSignal) => requestJson<RosterChecks>('GET', `/api/hrm/rosters/${id}/checks`, { signal }),
   publish: (id: string, rowVersion: number) => requestJson<{ status: string; people: number }>('POST', `/api/hrm/rosters/${id}/publish`, { body: { rowVersion } }),
 };

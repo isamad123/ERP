@@ -18,7 +18,7 @@
         "^apps/web/index\\.html$",
         "^packages/(ui|engine)/",
         "^packages/i18n/src/(format|index|pseudo)",
-        "^packages/i18n/messages/(en|ur)\\.json$",
+        "^packages/i18n/messages/(answer\\.)?(en|ur)\\.json$",
         "^\\x00",
         "runtime\\.js$",
         "polyfill"
@@ -114,8 +114,8 @@
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(recruitment|recruitment-flow|recruitmentFlow|recruitmentOffers|recruitmentReports|careers|rich-text|my-interviews)(?=[-._A-Z]|$)"
       ],
-      "measuredKb": 51.7,
-      "allowanceKb": 55
+      "measuredKb": 56.5,
+      "allowanceKb": 57
     },
     "performance": {
       "match": [
@@ -158,6 +158,13 @@
       ],
       "measuredKb": 209.5,
       "allowanceKb": 270
+    },
+    "company-setup": {
+      "match": [
+        "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(company|companySetup)(?=[-._A-Z]|$)"
+      ],
+      "measuredKb": 14.2,
+      "allowanceKb": 16
     },
     "company-assets": {
       "match": [

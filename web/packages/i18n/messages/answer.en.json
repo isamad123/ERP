@@ -1,0 +1,8 @@
+{
+  "ans.unsure": "The server gave no clear answer, so it is not known whether this was done. Look at what the page shows now before you try again.",
+  "ans.stale": "This could not be read again. What is shown is what was read before.",
+  "ans.meanwhile": "Somebody else changed this meanwhile. It now says:",
+  "ans.meanwhile.body": "What you typed is still here. If you save, it takes the place of theirs.",
+  "ans.empty": "empty",
+  "ans.nothing": "Nothing was changed, so nothing was sent."
+}

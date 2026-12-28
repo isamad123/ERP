@@ -1,15 +1,17 @@
 // My benefits (slice S1.44a Build item 3; FR-HRM-CMP-05, GHR-06, FR-XM-32): the signed-in person's own enrolments with the people they cover, their claims, and a claim they can submit.
 // Only their own records are ever asked for; the server decides everything else (nobody sees another person's claims; nobody decides their own).
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, TextField, useToast } from '@erp/ui';
 import { useDocumentTitle } from '@erp/engine';
 import { useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, lost } from '../../api/client';
 import { benefitsApi, type Enrollment } from '../../api/benefits';
 import { useShell } from '../../shell/context';
+import { StaleNote, useChange } from '../../app/answer';
 import { planName, useRefusal, useShown } from './benefits-common';
+import { decimalText } from './salary-model';
 import './runs.css';
 
 const KEY = ['hrm', 'my-benefits'];
@@ -19,9 +21,10 @@ export default function MyBenefitsScreen() {
   const { can, writable } = useShell();
   const shown = useShown();
   useDocumentTitle(t('ben.my.title'));
+  const [claiming, setClaiming] = useState(false);
   const mine = useQuery({ queryKey: KEY, queryFn: ({ signal }) => benefitsApi.mine(signal) });
   if (mine.isPending) return <div className="erp-page"><PageHeader title={t('ben.my.title')} /><Skeleton lines={4} /><span className="erp-visually-hidden" role="status">{t('ben.loading')}</span></div>;
-  if (mine.isError) {
+  if (mine.data === undefined || lost(mine)) {
     const denied = mine.error instanceof ApiProblem && mine.error.status === 403;
     return <div className="erp-page"><PageHeader title={t('ben.my.title')} /><ErrorPanel message={denied ? t('ben.denied') : t('ben.error')} reference={mine.error instanceof ApiProblem ? mine.error.reference : null}
       action={denied ? undefined : <Button variant="secondary" onPress={() => { void mine.refetch(); }}>{t('ben.retry')}</Button>} /></div>;
@@ -31,6 +34,7 @@ export default function MyBenefitsScreen() {
   return (
     <div className="erp-page erp-stack">
       <PageHeader title={t('ben.my.title')} description={t('ben.my.description')} />
+      <StaleNote query={mine} />
       {enrollments.length === 0 ? <EmptyState title={t('ben.my.empty')} /> : (
         <ScrollRegion label={t('ben.enrol.table')}>
           <table className="erp-table erp-run-table">
@@ -49,7 +53,8 @@ export default function MyBenefitsScreen() {
           </table>
         </ScrollRegion>
       )}
-      {writable && can('hrm.benefit_claims.create') && inForce.length > 0 && <div><SubmitClaim enrollments={inForce} /></div>}
+      {writable && can('hrm.benefit_claims.create') && inForce.length > 0 && <div><Button variant="primary" onPress={() => setClaiming(true)}>{t('ben.my.claim')}</Button></div>}
+      {claiming && <SubmitClaim enrollments={inForce} onClose={() => setClaiming(false)} />}
       {claims.length === 0 ? null : (
         <ScrollRegion label={t('ben.claims.table')}>
           <table className="erp-table erp-run-table">
@@ -74,34 +79,33 @@ export default function MyBenefitsScreen() {
   );
 }
 
-function SubmitClaim({ enrollments }: { enrollments: Enrollment[] }) {
+function SubmitClaim({ enrollments, onClose }: { enrollments: Enrollment[]; onClose: () => void }) {
   const { t } = useText();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const refusal = useRefusal();
   const shown = useShown();
   const [plan, setPlan] = useState<string | null>(enrollments.length === 1 ? enrollments[0]?.id ?? null : null);
   const [date, setDate] = useState<CalendarDate | null>(null);
   const [amount, setAmount] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
-  const submit = useMutation({
-    mutationFn: () => benefitsApi.submitClaim({ enrollmentId: plan ?? '', claimDate: date?.toString() ?? '', amountClaimed: Number(amount) }),
-    onSuccess: async () => { toast.success(t('ben.my.claimDone')); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (e) => setProblem(refusal(e)),
-  });
+  // After a lost answer the claims behind are read again before the button is free: a claim that arrived stands in the list then and is not sent twice (R-3083).
+  const reread = () => queryClient.invalidateQueries({ queryKey: KEY });
+  const change = useChange(useRefusal(), reread);
+  const submit = () => {
+    void change.run(() => benefitsApi.submitClaim({ enrollmentId: plan ?? '', claimDate: date?.toString() ?? '', amountClaimed: decimalText(amount) ?? '' }), async () => { toast.success(t('ben.my.claimDone')); onClose(); await reread(); });
+  };
   return (
-    <Dialog title={t('ben.my.claim')} trigger={<Button variant="primary">{t('ben.my.claim')}</Button>}
-      actions={(close) => (
+    <Dialog title={t('ben.my.claim')} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
+      actions={() => (
         <>
-          <Button variant="secondary" onPress={close}>{t('ben.cancel')}</Button>
-          <Button variant="primary" isPending={submit.isPending} isDisabled={!plan || !date || amount.trim() === '' || Number(amount) <= 0} onPress={() => submit.mutate(undefined, { onSuccess: close })}>{t('ben.my.claimSave')}</Button>
+          <Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('ben.cancel')}</Button>
+          <Button variant="primary" isPending={change.busy} isDisabled={!plan || !date || !(Number(decimalText(amount)) > 0)} onPress={submit}>{t('ben.my.claimSave')}</Button>
         </>
       )}>
       <SelectField label={t('ben.my.claimPlan')} options={enrollments.map((e) => ({ id: e.id, label: planName(e.planName, e.planCode, shown.lang) }))} value={plan} onChange={setPlan} />
       <DateField label={t('ben.my.claimDate')} isRequired value={date} onChange={(v) => setDate(v ? parseDate(v.toString()) : null)} />
-      <TextField label={t('ben.my.claimAmount')} inputMode="numeric" value={amount} onChange={setAmount} isRequired />
+      <TextField label={t('ben.my.claimAmount')} inputMode="numeric" value={amount} onChange={setAmount} isRequired error={amount.trim() !== '' && decimalText(amount) === null ? t('ben.need.number') : null} />
       <p className="erp-muted">{t('ben.my.receipts')}</p>
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {change.problem && <Banner tone="danger">{change.problem}</Banner>}
     </Dialog>
   );
 }

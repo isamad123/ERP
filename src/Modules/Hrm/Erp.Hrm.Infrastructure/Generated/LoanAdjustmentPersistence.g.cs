@@ -38,6 +38,9 @@ internal sealed class LoanAdjustmentRepository(
     : global::Erp.BuildingBlocks.Infrastructure.Persistence.GeneratedRepository<global::Erp.Hrm.Domain.Generated.LoanAdjustment>(context, clock, actor, scope, global::Erp.Hrm.Application.Generated.LoanAdjustmentAccess.Scope),
     global::Erp.Hrm.Application.Generated.ILoanAdjustmentRepository
 {
+    /// <summary>Nobody reads the rows about themselves here (design key not_own).</summary>
+    protected override global::System.Linq.IQueryable<global::Erp.Hrm.Domain.Generated.LoanAdjustment> Shown(global::System.Linq.IQueryable<global::Erp.Hrm.Domain.Generated.LoanAdjustment> rows) => global::Erp.Hrm.Infrastructure.Access.OwnRows.LeaveOut(rows, Context, Actor);
+
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.LoanAdjustment>> ListAsync(global::Erp.Hrm.Application.Generated.LoanAdjustmentFilter filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken)
     {
         global::System.ArgumentNullException.ThrowIfNull(filter);

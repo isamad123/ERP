@@ -50,9 +50,12 @@ public abstract class GeneratedRepository<TEntity> : IRepository<TEntity>
     protected ValueTask<IQueryable<TEntity>> QueryAsync(CancellationToken cancellationToken) =>
         VisibleAsync(Context.Set<TEntity>().AsNoTracking(), cancellationToken);
 
+    /// <summary>The rows of the caller's scope this repository answers: all of them, except for a table whose design leaves out the rows about the caller (<c>not_own</c>, R-3161).</summary>
+    protected virtual IQueryable<TEntity> Shown(IQueryable<TEntity> rows) => rows;
+
     private async ValueTask<IQueryable<TEntity>> VisibleAsync(IQueryable<TEntity> query, CancellationToken cancellationToken)
     {
-        var scoped = await Scope.ApplyAsync(query, Target, "read", Source, cancellationToken).ConfigureAwait(false);
+        var scoped = Shown(await Scope.ApplyAsync(query, Target, "read", Source, cancellationToken).ConfigureAwait(false));
         return IsSoftDeletable ? scoped.Where(e => !EF.Property<bool>(e, "IsDeleted")) : scoped;
     }
 

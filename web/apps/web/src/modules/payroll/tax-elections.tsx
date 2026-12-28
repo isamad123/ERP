@@ -2,14 +2,15 @@
 // earlier years' figures; a second person verifies or rejects it (never the one who recorded it); the class recorded for each tax year is listed with its inputs and can be evaluated
 // again on request. Whether an election is offered, the years it needs and the class test are the tax rule's (server) rules; this screen shows what the server answered.
 import { useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
+import { ApiProblem, lost, unclear } from '../../api/client';
 import { PROOF_ACCEPT, PROOF_OWNER, proofFilesApi } from '../../api/attendance-requests';
 import { electionsApi, type Election } from '../../api/funds';
 import { companyName, useShell } from '../../shell/context';
 import { EmploymentPicker } from '../hrm/performance-pickers';
+import { StaleNote, useChange } from '../../app/answer';
 import { useFundShown, useServerWords } from './funds';
 import './funds-messages';
 import './runs.css';
@@ -52,24 +53,25 @@ function Elections({ companyId }: { companyId: string }) {
   const queryClient = useQueryClient();
   const words = useServerWords('tel');
   const shown = useFundShown();
-  const [problem, setProblem] = useState<string | null>(null);
+  const reread = () => queryClient.invalidateQueries({ queryKey: KEY });
+  const change = useChange(words, reread);
+  const [recording, setRecording] = useState(false);
   const [reason, setReason] = useState('');
   const list = useQuery({ queryKey: [...KEY, 'queue', companyId], queryFn: ({ signal }) => electionsApi.queue(companyId, null, signal) });
-  const act = useMutation({
-    mutationFn: ({ e, action }: { e: Election; action: 'verify' | 'reject' | 'withdraw' }) =>
-      action === 'withdraw' ? electionsApi.withdraw(e.id) : electionsApi.decide(e.id, action, action === 'reject' ? reason.trim() : null),
-    onSuccess: async () => { setProblem(null); toast.success(t('tel.done')); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (e) => setProblem(words(e)),
-  });
+  const act = ({ e, action }: { e: Election; action: 'verify' | 'reject' | 'withdraw' }) => {
+    void change.run(() => (action === 'withdraw' ? electionsApi.withdraw(e.id) : electionsApi.decide(e.id, action, action === 'reject' ? reason.trim() : null)), async () => { toast.success(t('tel.done')); await reread(); });
+  };
   const verifier = writable && can('hrm.pay.tax.verify', companyId);
   const recorder = writable && can('hrm.tax_elections.record', companyId);
   return (
     <div className="erp-stack">
-      {recorder && <div><Record companyId={companyId} /></div>}
+      {recorder && <div><Button variant="primary" onPress={() => setRecording(true)}>{t('tel.record')}</Button></div>}
+      {recording && <Record companyId={companyId} onClose={() => setRecording(false)} />}
       {verifier && <TextField label={t('tel.rejectReason')} value={reason} onChange={setReason} />}
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {change.problem && <Banner tone="danger">{change.problem}</Banner>}
+      <StaleNote query={list} />
       {list.isPending ? <><Skeleton lines={4} /><span className="erp-visually-hidden" role="status">{t('tel.loading')}</span></>
-        : list.isError ? <Failed error={list.error} retry={list.refetch} />
+        : list.data === undefined || lost(list) ? <Failed error={list.error} retry={list.refetch} />
         : list.data.items.length === 0 ? <EmptyState title={t('tel.empty')} />
         : (
           <ScrollRegion label={t('tel.elections')}>
@@ -85,9 +87,9 @@ function Elections({ companyId }: { companyId: string }) {
                     <td>{t(`tel.status.${e.status}` as MessageKey)}{e.decisionReason ? ` · ${e.decisionReason}` : ''}</td>
                     <td>{e.amountsShown ? e.years.map((y) => `${y.taxYear}: ${shown.money(y.taxableIncome, e.currencyCode)}${y.tax ? ` / ${shown.money(y.tax, e.currencyCode)}` : ''}`).join('; ') : t('tel.hidden')}</td>
                     <td className="erp-row">
-                      {e.status === 'recorded' && verifier && e.canDecide && <Button variant="primary" isPending={act.isPending} aria-label={`${t('tel.verify')} ${e.employeeNo ?? ''}`} onPress={() => act.mutate({ e, action: 'verify' })}>{t('tel.verify')}</Button>}
-                      {e.status === 'recorded' && verifier && e.canDecide && <Button variant="secondary" isDisabled={!reason.trim()} isPending={act.isPending} aria-label={`${t('tel.reject')} ${e.employeeNo ?? ''}`} onPress={() => act.mutate({ e, action: 'reject' })}>{t('tel.reject')}</Button>}
-                      {e.status === 'recorded' && recorder && <Button variant="secondary" isPending={act.isPending} aria-label={`${t('tel.withdraw')} ${e.employeeNo ?? ''}`} onPress={() => act.mutate({ e, action: 'withdraw' })}>{t('tel.withdraw')}</Button>}
+                      {e.status === 'recorded' && verifier && e.canDecide && <Button variant="primary" isPending={change.busy} aria-label={`${t('tel.verify')} ${e.employeeNo ?? ''}`} onPress={() => act({ e, action: 'verify' })}>{t('tel.verify')}</Button>}
+                      {e.status === 'recorded' && verifier && e.canDecide && <Button variant="secondary" isDisabled={!reason.trim()} isPending={change.busy} aria-label={`${t('tel.reject')} ${e.employeeNo ?? ''}`} onPress={() => act({ e, action: 'reject' })}>{t('tel.reject')}</Button>}
+                      {e.status === 'recorded' && recorder && <Button variant="secondary" isPending={change.busy} aria-label={`${t('tel.withdraw')} ${e.employeeNo ?? ''}`} onPress={() => act({ e, action: 'withdraw' })}>{t('tel.withdraw')}</Button>}
                     </td>
                   </tr>
                 ))}
@@ -101,7 +103,7 @@ function Elections({ companyId }: { companyId: string }) {
 
 interface YearRow { year: string; income: string; tax: string }
 
-function Record({ companyId }: { companyId: string }) {
+function Record({ companyId, onClose }: { companyId: string; onClose: () => void }) {
   const { t } = useText();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -112,30 +114,31 @@ function Record({ companyId }: { companyId: string }) {
   const [kind, setKind] = useState<string | null>(KINDS[0]);
   const [rows, setRows] = useState<YearRow[]>([{ year: '', income: '', tax: '' }]);
   const [files, setFiles] = useState<string[]>([]);
-  const [problem, setProblem] = useState<string | null>(null);
-  const record = useMutation({
-    mutationFn: () => electionsApi.record(employment?.id ?? '', {
+  const [notUploaded, setNotUploaded] = useState<string | null>(null);
+  const reread = () => queryClient.invalidateQueries({ queryKey: KEY });
+  const change = useChange(words, reread);
+  const record = () => {
+    void change.run(() => electionsApi.record(employment?.id ?? '', {
       taxYear: Number(taxYear), kind: kind ?? KINDS[0], fileIds: files, note: null,
       years: rows.filter((r) => r.year.trim() !== '').map((r) => ({ taxYear: Number(r.year), taxableIncome: r.income.trim(), tax: r.tax.trim() === '' ? null : r.tax.trim() })),
-    }),
-    onSuccess: async () => { setProblem(null); toast.success(t('tel.done')); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (e) => setProblem(words(e)),
-  });
+    }), async () => { toast.success(t('tel.done')); onClose(); await reread(); });
+  };
   const upload = async (list: FileList | null) => {
     if (!employment) return;
+    setNotUploaded(null);
     const ids: string[] = [];
     for (const file of Array.from(list ?? [])) {
-      try { ids.push((await proofFilesApi.upload(PROOF_OWNER.taxElection, employment.id, file)).id); } catch (e) { setProblem(words(e)); }
+      try { ids.push((await proofFilesApi.upload(PROOF_OWNER.taxElection, employment.id, file)).id); } catch (e) { setNotUploaded(unclear(e) ? t('fund.proofFailed', { file: file.name }) : words(e)); }
     }
     setFiles((now) => [...now, ...ids]);
   };
   const set = (i: number, part: Partial<YearRow>) => setRows((now) => now.map((r, n) => (n === i ? { ...r, ...part } : r)));
   return (
-    <Dialog title={t('tel.record')} trigger={<Button variant="primary">{t('tel.record')}</Button>}
-      actions={(close) => (
+    <Dialog title={t('tel.record')} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
+      actions={() => (
         <>
-          <Button variant="secondary" onPress={close}>{t('fund.cancel')}</Button>
-          <Button variant="primary" isPending={record.isPending} isDisabled={!employment || !/^\d{4}$/.test(taxYear) || files.length === 0} onPress={() => record.mutate(undefined, { onSuccess: close })}>{t('fund.save')}</Button>
+          <Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('fund.cancel')}</Button>
+          <Button variant="primary" isPending={change.busy} isDisabled={!employment || !/^\d{4}$/.test(taxYear) || files.length === 0} onPress={record}>{t('fund.save')}</Button>
         </>
       )}>
       <EmploymentPicker companyId={companyId} label={t('tel.col.employee')} value={employment} onChange={setEmployment} isRequired />
@@ -154,7 +157,8 @@ function Record({ companyId }: { companyId: string }) {
         <span className="erp-muted">{t('fund.proofCount', { count: files.length })}</span>
         <input ref={input} type="file" multiple accept={PROOF_ACCEPT} hidden aria-hidden="true" tabIndex={-1} data-testid="election-proof-input" onChange={(e) => { void upload(e.target.files); }} />
       </div>
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {notUploaded && <Banner tone="danger">{notUploaded}</Banner>}
+      {change.problem && <Banner tone="danger">{change.problem}</Banner>}
     </Dialog>
   );
 }
@@ -166,19 +170,19 @@ function Classes({ companyId }: { companyId: string }) {
   const queryClient = useQueryClient();
   const words = useServerWords('tel');
   const shown = useFundShown();
-  const [problem, setProblem] = useState<string | null>(null);
+  const reread = () => queryClient.invalidateQueries({ queryKey: KEY });
+  const change = useChange(words, reread);
   const list = useQuery({ queryKey: [...KEY, 'classes', companyId], queryFn: ({ signal }) => electionsApi.classes(companyId, signal) });
-  const evaluate = useMutation({
-    mutationFn: () => electionsApi.evaluate(companyId),
-    onSuccess: async (answer) => { setProblem(null); toast.success(t('tel.evaluated', { count: answer.items.length })); await queryClient.invalidateQueries({ queryKey: KEY }); },
-    onError: (e) => setProblem(words(e)),
-  });
+  const evaluate = () => {
+    void change.run(() => electionsApi.evaluate(companyId), async (answer) => { toast.success(t('tel.evaluated', { count: answer.items.length })); await reread(); });
+  };
   return (
     <div className="erp-stack">
-      {writable && can('hrm.taxpayer_class_records.evaluate', companyId) && <div><Button variant="secondary" isPending={evaluate.isPending} onPress={() => evaluate.mutate()}>{t('tel.evaluate')}</Button></div>}
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {writable && can('hrm.taxpayer_class_records.evaluate', companyId) && <div><Button variant="secondary" isPending={change.busy} onPress={evaluate}>{t('tel.evaluate')}</Button></div>}
+      {change.problem && <Banner tone="danger">{change.problem}</Banner>}
+      <StaleNote query={list} />
       {list.isPending ? <Skeleton lines={4} />
-        : list.isError ? <Failed error={list.error} retry={list.refetch} />
+        : list.data === undefined || lost(list) ? <Failed error={list.error} retry={list.refetch} />
         : list.data.items.length === 0 ? <EmptyState title={t('tel.classesEmpty')} />
         : (
           <ScrollRegion label={t('tel.classes')}>

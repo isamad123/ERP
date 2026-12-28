@@ -9,6 +9,7 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Generated;
 using Erp.Hrm.Contracts.Payroll;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
@@ -78,6 +79,7 @@ internal sealed class LoanService(
 
     private const int ReasonLength = 500;
     private const int ReferenceLength = 100;
+    private const string AdjustmentsRead = "hrm.loan_adjustments.read";
     private static readonly string[] Current = ["pre_joining", "active", "on_notice"];
 
     private DbContextScopeSource Source => new(db);
@@ -508,8 +510,38 @@ internal sealed class LoanService(
             Show(row, txAccess[i], "amount", "amount", t.Amount);
             return row;
         }).ToList();
+        if (await AdjustmentNamesAsync(loan, cancellationToken).ConfigureAwait(false) is { } names)
+        {
+            view["adjustmentNames"] = names;
+        }
+
         view["pendingReceipts"] = (await held.PendingAsync(LoanEvents.ReceiptKind, loanId, cancellationToken).ConfigureAwait(false)).Count;
         return new PeopleResult(PeopleOutcome.Done, Body: view);
+    }
+
+    /// <summary>
+    /// What the rows of <c>/api/hrm/loan-adjustments</c> name by id (S1.100, R-3144): the employee number of who held, released or moved an installment, and the days of the pay periods. Only for
+    /// whoever may read those rows for this loan's company; everybody else gets no word of them, and the borrower never, whatever their roles (R-3161).
+    /// </summary>
+    private async Task<object?> AdjustmentNamesAsync(Loan loan, CancellationToken ct)
+    {
+        if (!await permissions.HasPermissionAsync(AdjustmentsRead, ct).ConfigureAwait(false)
+            || !await scope.AllowsAsync(new LoanAdjustment { CompanyId = loan.CompanyId, LoanId = loan.Id }, LoanAdjustmentAccess.Scope, "read", Source, ct).ConfigureAwait(false)
+            || await OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == loan.EmploymentId, ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var rows = await db.Set<LoanAdjustment>().AsNoTracking().Where(a => a.LoanId == loan.Id).Select(a => new { a.CreatedBy, a.FromPeriodId, a.ToPeriodId }).ToListAsync(ct).ConfigureAwait(false);
+        var users = rows.Select(r => r.CreatedBy).Distinct().ToList();
+        var periods = rows.SelectMany(r => new[] { r.FromPeriodId, r.ToPeriodId }).OfType<Guid>().Distinct().ToList();
+        var people = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef != null && users.Contains(e.UserRef.Value)).OrderByDescending(e => e.IsPrimary).ThenBy(e => e.EmployeeNo)
+            .Select(e => new { User = e.UserRef!.Value, e.EmployeeNo }).ToListAsync(ct).ConfigureAwait(false);
+        return new
+        {
+            people = people.DistinctBy(p => p.User).Select(p => new { userId = p.User, employeeNo = p.EmployeeNo }).ToList(),
+            periods = await db.Set<PayPeriod>().AsNoTracking().Where(p => periods.Contains(p.Id)).Select(p => new { id = p.Id, start = p.StartDate, end = p.EndDate }).ToListAsync(ct).ConfigureAwait(false),
+        };
     }
 
     private static void Show(Dictionary<string, object?> view, FieldAccessMap access, string column, string name, object? value)

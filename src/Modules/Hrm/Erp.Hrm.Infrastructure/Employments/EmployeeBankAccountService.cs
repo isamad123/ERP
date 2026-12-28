@@ -235,6 +235,8 @@ internal sealed class EmployeeBankAccountService(
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             employmentId = employment.Id,
+            // S1.100 (R-3141): how long a page shows a full number, the same for the phone and the web.
+            revealSeconds = await RevealSecondsAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false),
             items = rows.Select(r => new
             {
                 id = r.Id,
@@ -246,6 +248,12 @@ internal sealed class EmployeeBankAccountService(
                 validFrom = r.ValidFrom,
             }),
         });
+    }
+
+    private async Task<int> RevealSecondsAsync(Guid companyId, CancellationToken ct)
+    {
+        var value = (await settings.GetAsync(HrmSettingKeys.HrmMobileBankRevealSeconds, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var seconds) ? seconds : 15; // the setting's own default
     }
 
     public async Task<PeopleResult> RevealOwnAsync(Guid accountId, CancellationToken cancellationToken)

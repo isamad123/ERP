@@ -33,10 +33,12 @@ export interface LoanDetail {
   disbursedOn: string | null; workflowInstanceId: string | null; reason: string | null; rowVersion: number;
   principal?: number; balance?: number; schedule: LoanInstallmentView[]; ledger: LoanLedgerView[]; pendingReceipts: number;
   /** S1.75b: the borrower went to another company of the group; the loan carries on one of their earlier company. */
-  borrowerMoved?: boolean; transferredFromLoanId?: string | null;
+  borrowerMoved?: boolean; adjustmentNames?: { people: { userId: string; employeeNo: string }[]; periods: { id: string; start: string; end: string }[] }; transferredFromLoanId?: string | null;
 }
 /** S1.75c (FR-HRM-LON-04): the borrower's request to skip installments, spread the rest over a new count, or settle the rest through payroll. */
 export interface LoanChangeBody { loanId: string; kind: 'skip' | 'restructure' | 'early_settlement'; skipCount?: number; newInstallments?: number; reason: string }
+/** S1.100: what was done to one installment. Field rules may leave a part out. */
+export interface LoanAdjustmentRow { id: string; installmentId: string; action: 'hold' | 'release' | 'move'; fromPeriodId?: string | null; toPeriodId?: string | null; reason?: string; createdAt: string; createdBy?: string }
 export interface LoanAdjustBody { action: 'hold' | 'release' | 'move'; reason: string; payPeriodId?: string }
 export interface LoanRequestBody { employmentId?: string; loanTypeId: string; principal: string; installments: number; startPeriodId?: string; guarantorEmploymentId?: string; reason?: string }
 
@@ -90,6 +92,17 @@ export const loansApi = {
   changeRequest: (b: LoanChangeBody) => requestJson<{ id: string; loanId: string; kind: string; status: string; instanceId: string }>('POST', '/api/hrm/loan-change-requests', { body: b }),
   adjust: (loanId: string, installmentId: string, b: LoanAdjustBody) =>
     requestJson<{ loanId: string; installmentId: string; status: string; payPeriodId: string; action: string }>('POST', `/api/hrm/loans/${loanId}/installments/${installmentId}/adjust`, { body: b }),
+  /** Newest first, every page of them. */
+  adjustments: async (loanId: string, signal?: AbortSignal): Promise<LoanAdjustmentRow[]> => {
+    const rows: LoanAdjustmentRow[] = [];
+    let after: string | null = '';
+    while (after !== null) {
+      const page: { items: LoanAdjustmentRow[]; next: string | null } = await requestJson('GET', `/api/hrm/loan-adjustments/?loanId=${enc(loanId)}&limit=200${after ? `&after=${enc(after)}` : ''}`, { signal });
+      rows.push(...page.items);
+      after = page.next;
+    }
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
   move: (employmentId: string, signal?: AbortSignal) => requestJson<LoanMove>('GET', `/api/hrm/employments/${enc(employmentId)}/loan-transfer`, { signal }),
   moveNow: (employmentId: string, maps: { loanId: string; toLoanTypeId: string }[]) =>
     requestJson<LoanMove>('POST', `/api/hrm/employments/${enc(employmentId)}/loan-transfer`, { body: { maps } }),

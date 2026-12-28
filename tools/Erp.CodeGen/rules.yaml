@@ -9926,3 +9926,57 @@ functions:
       join hrm.timesheet_projects p on p.id = n.project_id
       where t.status in ('submitted', 'approved');
       grant select on hrm.rpt_att_timesheet_entries to app_rw, app_ro, backup;
+
+  # S1.100 (CR-228, R-3162; FR-HRM-REC-09, BR-12; replaces S1.66b's rule, expand only, a new file): rows merged with a candidate count as the same person (R-936), so the consent may have been given by any
+  # of them and a later withdrawal by any of them ends it. Everything else of S1.66b stands. Refused with constraint ck_reference_checks_rules.
+  - slice: S1.100
+    name: hrm.tg_reference_checks_rules
+    purpose: "A reference or background check needs the candidate's reference_check consent, given and not withdrawn since, by the candidate or a row merged with them; it keeps its application and consent and is never deleted; refused with constraint ck_reference_checks_rules."
+    triggers:
+      - [hrm.reference_checks, tg_reference_checks_rules]
+    sql: |
+      create or replace function hrm.tg_reference_checks_rules() returns trigger
+      language plpgsql as $fn$
+      declare
+          v_group uuid[];
+          v_consent hrm.candidate_consents%rowtype;
+      begin
+          if tg_op = 'DELETE' then
+              raise exception 'reference check %: a check is never deleted; cancel it', old.id
+                  using errcode = '23514', constraint = 'ck_reference_checks_rules';
+          end if;
+          if tg_op = 'UPDATE' then
+              if new.application_id <> old.application_id or new.consent_id <> old.consent_id or new.kind <> old.kind then
+                  raise exception 'reference check %: its application, kind and consent never change', old.id
+                      using errcode = '23514', constraint = 'ck_reference_checks_rules';
+              end if;
+              return new;
+          end if;
+          -- Up to the row that was kept, then down to every row merged into it (union, not union all: a row is visited once).
+          with recursive up as (
+              select c.id, c.merged_into_id from hrm.applications a join hrm.candidates c on c.id = a.candidate_id where a.id = new.application_id
+              union
+              select c.id, c.merged_into_id from hrm.candidates c join up on c.id = up.merged_into_id
+          ), ring as (
+              select up.id from up where up.merged_into_id is null
+              union
+              select c.id from hrm.candidates c join ring on c.merged_into_id = ring.id
+          )
+          select array_agg(ring.id) into v_group from ring;
+          select * into v_consent from hrm.candidate_consents c where c.id = new.consent_id;
+          if v_group is null or v_consent.id is null or not (v_consent.candidate_id = any (v_group))
+             or v_consent.kind <> 'reference_check' or v_consent.action <> 'given' then
+              raise exception 'reference check: the candidate has not given consent to reference checks'
+                  using errcode = '23514', constraint = 'ck_reference_checks_rules';
+          end if;
+          if exists (select 1 from hrm.candidate_consents w
+                      where w.candidate_id = any (v_group) and w.kind = 'reference_check' and w.action = 'withdrawn' and w.given_at >= v_consent.given_at) then
+              raise exception 'reference check: the candidate has withdrawn consent to reference checks'
+                  using errcode = '23514', constraint = 'ck_reference_checks_rules';
+          end if;
+          return new;
+      end
+      $fn$;
+      drop trigger if exists tg_reference_checks_rules on hrm.reference_checks;
+      create trigger tg_reference_checks_rules before insert or update or delete on hrm.reference_checks
+          for each row execute function hrm.tg_reference_checks_rules();

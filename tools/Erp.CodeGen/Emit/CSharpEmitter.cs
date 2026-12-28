@@ -385,6 +385,14 @@ public static class CSharpEmitter
             w.Line("    global::Erp.BuildingBlocks.Application.Security.IDataScopeFilter scope)");
             w.Line($"    : global::Erp.BuildingBlocks.Infrastructure.Persistence.{baseClass}<{e}>(context, clock, actor, scope, {AccessFull(t)}.Scope),");
             w.Open($"    {N.RepositoryInterfaceFull(t)}");
+            if (t.NotOwn)
+            {
+                var module = N.Namespace(t, "Infrastructure");
+                w.Line("/// <summary>Nobody reads the rows about themselves here (design key not_own).</summary>");
+                w.Line($"protected override global::System.Linq.IQueryable<{e}> Shown(global::System.Linq.IQueryable<{e}> rows) => global::{module[..(module.IndexOf(".Infrastructure", StringComparison.Ordinal) + ".Infrastructure".Length)]}.Access.OwnRows.LeaveOut(rows, Context, Actor);");
+                w.Line();
+            }
+
             w.Open($"public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<{e}>> ListAsync({N.FilterFull(t)} filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken)");
             w.Line("global::System.ArgumentNullException.ThrowIfNull(filter);");
             w.Line("var query = await QueryAsync(cancellationToken).ConfigureAwait(false);");
