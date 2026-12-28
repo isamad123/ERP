@@ -14,6 +14,8 @@ import { ProofList } from './proof-files';
 import { COMPANY, json, problem, sent, serve, shell, show } from './leave-test-kit';
 
 const cut = (): never => { throw new TypeError('cut'); };
+/** The connection is back: the page reads again by itself. */
+const back = () => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); };
 const wrote = () => sent.filter((c) => c.method !== 'GET');
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -53,6 +55,30 @@ describe('S1.99 FR-HRM-DOC-04 a letter type is added on the page', () => {
     await userEvent.click(add());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(wrote()[1]).toMatchObject({ method: 'POST', url: '/api/hrm/letter-types', body: { code: 'promotion', label: { en: 'Promotion letter' }, needsApproval: true, selfService: false, eventKinds: ['promotion'], isActive: true } });
+  });
+
+  it('R-3175 a type that was added although its answer was lost counts as added once the list can be read, and another one with this code does not', async () => {
+    for (const mine of [true, false]) {
+      let readable = true;
+      let items = [TYPE];
+      serve((method, url) => {
+        if (method === 'POST') { readable = false; items = [TYPE, { ...TYPE, code: 'promotion', label: { en: mine ? 'Promotion letter' : 'Rise in rank' }, eventKinds: [], itemId: 'i2' }]; return cut(); }
+        if (url.includes('letter-types')) return readable ? json({ items }) : cut();
+        return json(url.includes('employment-catalogue') ? KINDS : { items: [], total: 0 });
+      });
+      show(<LettersScreen />, shell(['hrm.employee_letters.read', 'hrm.employee_letters.create', 'hrm.letter_types.manage']));
+      await userEvent.click(await screen.findByRole('tab', { name: /[Tt]ypes/ }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Add a letter type' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByRole('textbox', { name: /Name in English/ }), 'Promotion letter');
+      await userEvent.type(within(dialog).getByRole('textbox', { name: /^Code/ }), 'promotion{Enter}');
+      expect(await within(dialog).findByText(/not known whether the letter type was added/)).toBeTruthy();
+      readable = true;
+      back();
+      if (mine) { await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()); expect(await screen.findByText(/The letter type is added/)).toBeTruthy(); } else expect(await within(dialog).findByText('There is a letter type with this code already.')).toBeTruthy();
+      expect(wrote()).toHaveLength(1);
+      cleanup();
+    }
   });
 
   it('is not offered to somebody who holds the right for some companies only: a type belongs to all of them', async () => {
@@ -167,8 +193,86 @@ describe('S1.99 FR-HRM-AST-04 AST-01 entitlements and what somebody holds', () =
     answers = [new Response(JSON.stringify({ title: 'errors.data.concurrency', status: 409 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } })];
     await userEvent.click(await screen.findByRole('button', { name: 'End: Permanent, Uniform' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End' }));
-    expect(await screen.findByText(/changed this entitlement meanwhile, so it was not ended/)).toBeTruthy();
+    expect(await screen.findByText(/^This entitlement was changed meanwhile, so it was not ended\. Look at it again first\.$/)).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  describe('R-3131 the answer to one’s own change is lost although it was saved', () => {
+    const conflict = () => new Response(JSON.stringify({ title: 'errors.data.concurrency', status: 409 }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } });
+    const type = async (name: RegExp, text: string) => { const box = within(screen.getByRole('dialog')).getByRole('textbox', { name }); await userEvent.clear(box); await userEvent.type(box, text); };
+    const save = () => userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+    const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    it('a change that stands there when the list is read again counts as saved, and nothing is sent twice', async () => {
+      let now = row;
+      page(true, () => { now = { ...row, quantity: 7, rowVersion: 4 }; return cut(); }, () => [now]);
+      await userEvent.click(await screen.findByRole('button', { name: 'Change: Permanent, Uniform' }));
+      await type(/How many/, '7');
+      await save();
+      await gone();
+      expect(await screen.findByText('The entitlement is saved.')).toBeTruthy();
+      expect(wrote()).toHaveLength(1);
+    });
+
+    it('a new one too: it is not told that there is one already', async () => {
+      let all = [row];
+      page(true, () => { all = [row, { ...row, id: 'n9', employeeType: 'contract', quantity: 3, cycleMonths: 6, rowVersion: 1 }]; return cut(); }, () => all);
+      await screen.findByRole('row', { name: /Permanent/ });
+      await userEvent.click(button('Add an entitlement'));
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Kind of employee/ }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Contract' }));
+      await type(/How many/, '3');
+      await type(/Every how many months/, '6');
+      await save();
+      await gone();
+      expect(await screen.findByText('The entitlement is saved.')).toBeTruthy();
+    });
+
+    it('R-3175 a new one, with a list that can only be read later: it counts as saved then, not as "has one already", but not while something else is typed', async () => {
+      const made = { ...row, id: 'n9', employeeType: 'contract', quantity: 3, cycleMonths: 6, rowVersion: 1 };
+      for (const typed of ['3', '4']) {
+        let all = [row];
+        let readable = true;
+        page(true, () => { all = [row, made]; readable = false; return cut(); }, () => (readable ? all : cut()));
+        await screen.findByRole('row', { name: /Permanent/ });
+        await userEvent.click(button('Add an entitlement'));
+        await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Kind of employee/ }));
+        await userEvent.click(await screen.findByRole('option', { name: 'Contract' }));
+        await type(/How many/, '3');
+        await type(/Every how many months/, '6');
+        await save();
+        expect(await within(screen.getByRole('dialog')).findByText(/not known whether this was saved/)).toBeTruthy();
+        if (typed !== '3') await type(/How many/, typed);
+        readable = true;
+        back();
+        if (typed === '3') { await gone(); expect(await screen.findByText('The entitlement is saved.')).toBeTruthy(); } else {
+          expect(await within(screen.getByRole('dialog')).findByText(/has an entitlement to this item already/)).toBeTruthy();
+          await type(/How many/, '3'); // typing alone never closes the form
+          expect(screen.getByRole('dialog')).toBeTruthy();
+        }
+        expect(wrote()).toHaveLength(1);
+        cleanup();
+      }
+    });
+
+    it('while the list cannot be read it is "not known"; the next press finds it saved, and something else typed since is not said to be somebody else’s doing', async () => {
+      let now = row;
+      let readable = true;
+      let lose = true;
+      const open = () => page(true, () => { if (lose) { lose = false; readable = false; now = { ...row, quantity: 7, rowVersion: 4 }; return cut(); } readable = true; return conflict(); }, () => (readable ? [now] : cut()));
+      const start = async () => { open(); await userEvent.click(await screen.findByRole('button', { name: 'Change: Permanent, Uniform' })); await type(/How many/, '7'); await save(); expect(await within(screen.getByRole('dialog')).findByText(/not known whether this was saved/)).toBeTruthy(); };
+      await start();
+      await save();
+      await gone();
+      expect(await screen.findByText('The entitlement is saved.')).toBeTruthy();
+      cleanup();
+      now = row; lose = true;
+      await start();
+      await type(/How many/, '8');
+      await save();
+      expect(await within(screen.getByRole('dialog')).findByText(/what you see below is not saved yet\. It now says: 7, every 12 months/)).toBeTruthy();
+      expect(screen.queryByText(/[Ss]omebody else/)).toBeNull();
+    });
   });
 
   it('takes one back after a question, and tells a lost answer as not known', async () => {
