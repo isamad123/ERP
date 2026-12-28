@@ -7,7 +7,7 @@
 - **Hours** as hours in titles (`title_when` in `workflow.json`) and in the report of waiting requests.
 - **Company move and late leaving**: `LeaveLots.Project` (an entry that takes a grant back uses leave without a last day first) and `LeaveExpiries.TakeBackAsync`.
 - **Entries by hand** in the leave ledger: for others only (`LeaveOwn.cs`); the pages say so before anything is typed.
-- **Small ones**: the reason of a blackout and the days of notice needed in a refusal; words instead of codes on Leave rules; the reason in the approval task; employees chosen by name; no leave type that is not for the person; tentative holidays marked; month names; "Save as draft"; the restriction form names the two dates; the closing day of optional holidays in the company's time.
+- **Small ones**: the reason of a blackout and the days of notice needed in a refusal; words instead of codes on Leave rules; the reason in the approval task; employees chosen by name; no leave type whose rule is for somebody else (another gender); tentative holidays marked; month names; "Save as draft"; the restriction form names the two dates; the closing day of optional holidays in the company's time.
 ## Server
 Four addresses (`docs/registers/contracts.md`), no table, migration, permission, setting or role change. Kernel, additive: `WorkflowTitleWhen`, `JobRunState.CompanyId`.
 ## Tests

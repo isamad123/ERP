@@ -174,7 +174,7 @@ public sealed partial class LeaveRequestTests
         Assert.Equal("ANNUAL:0.5,SHORT:2", string.Join(',', report.Json.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("leaveTypeCode").GetString() + ":" + (x.GetProperty("days").GetDecimal() / 1.0000m).ToString("0.##", CultureInfo.InvariantCulture)).Order(StringComparer.Ordinal)));
     }
 
-    /// <summary>D5 and D19 (R-3235): the balance of today names the approved leave still to come; a person is not shown a type that is not for them, HR sees them all.</summary>
+    /// <summary>D5 and D19 (R-3235): the balance of today names the approved leave still to come; a person is not shown a type whose rule is for somebody else, HR sees them all.</summary>
     [Fact]
     public async Task FR_HRM_LVE_10_FR_HRM_LVE_03_CR_230_a_balance_names_leave_to_come_and_a_person_sees_only_their_own_types()
     {
@@ -198,12 +198,12 @@ public sealed partial class LeaveRequestTests
         static string Codes(JsonElement of) => string.Join(',', of.GetProperty("balances").EnumerateArray().Select(b => b.GetProperty("code").GetString()));
         var asOf = Base.Year == Today.Year ? Today : new DateOnly(Base.Year, 1, 1);
         var own = (await _h.GetAsync(s.User, $"/api/hrm/my/leave-balances?asOf={Iso(asOf)}", Ct)).Json;
-        Assert.Equal("ANNUAL,HAD", Codes(own)); // HAD is in no policy, but the person has an entry of it
+        Assert.Equal("ANNUAL,HAD,UNLISTED", Codes(own)); // MATERN is for somebody else; UNLISTED is covered by no rule and says so (contract of the app)
         var line = own.GetProperty("balances")[0];
         Assert.Equal((10m, 2m, 8m), (line.GetProperty("balance").GetDecimal(), line.GetProperty("approvedAhead").GetDecimal(), line.GetProperty("afterApproved").GetDecimal()));
         var onTheDay = (await _h.GetAsync(s.User, $"/api/hrm/my/leave-balances?asOf={Iso(Base)}", Ct)).Json.GetProperty("balances")[0];
         Assert.Equal((8m, 0m, 8m), (onTheDay.GetProperty("balance").GetDecimal(), onTheDay.GetProperty("approvedAhead").GetDecimal(), onTheDay.GetProperty("afterApproved").GetDecimal()));
-        Assert.Equal("ANNUAL,HAD", Codes((await _h.GetAsync(s.User, "/api/hrm/me/leave/summary", Ct)).Json));
+        Assert.Equal("ANNUAL,HAD,UNLISTED", Codes((await _h.GetAsync(s.User, "/api/hrm/me/leave/summary", Ct)).Json));
         Assert.Equal("ANNUAL,HAD,MATERN,UNLISTED", Codes((await _h.GetAsync(o.Admin, $"{Employments}/{s.Employment}/leave-balances", Ct)).Json));
 
         // Without any policy nothing is hidden: the person sees that nothing is set up yet.

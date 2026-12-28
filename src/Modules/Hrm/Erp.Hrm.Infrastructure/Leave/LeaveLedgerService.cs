@@ -349,7 +349,7 @@ internal sealed partial class LeaveLedgerService(
     /// <summary>
     /// The balances of an employment as of a date: for each leave type of its company that is in use or has entries, the leave year containing
     /// the date, the balance (the year's entries dated on or before it), the totals by kind, the entries themselves, and the policy that applies
-    /// with its negative limit, or why none does. A person's own view leaves out a type that is not for them and has no entry of theirs; HR's shows every type.
+    /// with its negative limit, or why none does. A person's own view leaves out a type whose rule is for another gender and that has no entry of theirs; HR's shows every type.
     /// </summary>
     private async Task<PeopleResult> ViewAsync(Employment e, DateOnly? asOf, Guid? leaveTypeId, CancellationToken ct, bool mine = false)
     {
