@@ -8,208 +8,278 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 
 | State | Requirements |
 | --- | --- |
-| Built, and an automated test names it | 646 |
-| Built, and checked by a test that does not name it (looked up by hand) | 54 |
-| Built, but no test checks it | 1 |
+| Built, and an automated test names it | 587 |
+| Built, and checked by a test that does not name it (looked up by hand) | 57 |
+| Built, but no test checks it | 9 |
 | Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
-| Partly built: something it asks for is missing or untested | 116 |
+| Partly built: something it asks for is missing or untested | 160 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 0 |
-| Not built | 1 |
-| Only a person can fulfil it | 5 |
+| Not built | 2 |
+| Only a person can fulfil it | 8 |
 | **All of Release 1** | **852** |
 
 "A test names it" means that at least part of the requirement is checked automatically. The open points below were found by reading the handoff notes, the register and the code; a requirement that is not listed can still have a gap nobody has written down.
 
 ## Look at these first
 
-1. Somebody hired, or put into a pay group, after a month was locked is not paid for that month by itself. Payroll names the person and the month in every run; HR pays it with a one-time input. (FR-HRM-PAY-06; payroll and tax professional (S1.88))
-2. Income tax runs on Pakistan values that no professional has checked and that have no worked examples. (FR-HRM-PAY-17; payroll and tax professional)
-3. EOBI, social security and company fund rates are unchecked drafts, and some cells are empty. (FR-HRM-PAY-20; payroll and tax professional)
-4. No real bank payment file layout is loaded; only a neutral example ships. (FR-HRM-PAY-23; customer's bank)
-5. No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. (FR-HRM-CPL-02; payroll and tax professional)
-6. The mobile security review is done; the outside penetration test is not, and known security items are accepted. (NFR-05; outside security tester)
-7. Most Urdu texts are machine-prepared and no native reviewer has signed them off. (NFR-13; Urdu reviewer)
-8. The Android app has never been run and measured on a real low-end phone. (FR-HRM-MOB-01; product owner)
+1. Somebody who holds only the ready-made roles for employees, managers, HR, payroll or finance sees no messages in the program (no bell, no list, no choice of e-mails, also not on the phone) and cannot save any list or report as a file. The administrator must give the role "Business User" as well, and nothing says so. (FR-HRM-ROL-01; build session)
+2. No customer can use employee-relations cases at all: no shipped role may set up kinds of case, open a case or audit them, and an administrator may not put a right into a role that they do not hold themselves. So disciplinary cases, grievances and anonymous reports cannot be started. (FR-HRM-ERL-02; build session; product owner names who should hold the new roles)
+3. Payroll cannot make a bank payment file from the pages: the page asks for the internal number of the company's bank account, and no page shows that number. (FR-HRM-PAY-23; build session)
+4. Approved overtime, lateness deductions, hours of unpaid leave, unpaid absence and leave paid out reach the pay only if the salary has a line whose formula uses them. If that line is missing, payroll pays or deducts nothing and gives no warning. (FR-HRM-PAY-07; build session)
+5. Whether a pay part counts for tax is a word somebody types by hand (for example taxable). If it is missing or misspelt, or a salary has no income tax line at all, no tax is taken and nobody is warned. (FR-HRM-PAY-02; build session)
+6. Pay groups paid weekly, every two weeks or twice a month can be set up, but monthly amounts are not divided: with the Pakistan values the full monthly old-age contribution is taken in every pay period, and nobody is warned. (FR-HRM-PAY-01; build session)
+7. HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. (FR-HRM-EMP-02; build session)
+8. Nobody can create a loan or advance type on the pages: the pay component for the instalments and the loan policy are required, but the form shows both as empty fields that cannot be filled in. A new customer therefore cannot use loans. (FR-HRM-LON-01; build session)
+9. Employees cannot be paid back for expense claims through the pages: each expense category needs a pay component, but the form shows that field empty and does not let anybody fill it in. (FR-HRM-EXP-05; build session)
+10. HR cannot set up an insurance plan with a deduction from pay: the list of pay components stays empty for the HR role, and no other role may create plans. An employee is told to add receipts to a medical claim, but no page has a place for them, so HR decides without seeing proof. (FR-HRM-CMP-05; build session)
+11. If one of the people chosen has leave, a weekly day off or a holiday before the due date, the page for giving out a task breaks with an error and the task cannot be given out. There is also no warning about shift hours. (FR-HRM-TFA-10; build session)
+12. No letter can state a salary: the salary certificate says the salary is on an "attached statement" that does not exist, and offer, appointment and increment letters carry no amount. Nobody can add it, because the letter designer offers no salary field. (FR-HRM-DOC-04; build session)
+13. HR cannot enter a headcount budget (approved number of posts per unit): the unit is required, but the form does not let anybody choose one. (FR-HRM-POS-01; build session)
+14. HR cannot start the preview of the leave year-end: the button needs a right the HR role does not have. (FR-HRM-LVE-11; build session (repair of the leave chapter, under way))
+15. My leave, the leave account and the report can show different balances for the same person when leave lies in the future. Leave in hours is shown as part of a day to approvers and in reports. Month columns of the leave report are headed with a day instead of the month. HR can open the leave account only of the first 20 employees by number; the search box sends what is typed but the server ignores it. So opening balances, corrections and taking back an entry are impossible for everybody else on the pages. (FR-HRM-LVE-10; build session (repair of the leave chapter, under way))
+16. Somebody hired, or put into a pay group, after a month was locked is not paid for that month automatically. Payroll names the person and the month in every run, and payroll pays it by hand; a person who left before the next run is named only when the salary is entered. (FR-HRM-PAY-06; payroll and tax professional, then build session)
+17. Income tax is worked out with Pakistan values that no professional has checked, and there are no worked examples to compare with. (FR-HRM-PAY-17; payroll and tax professional)
+18. The rates for old-age benefits, social security and the company funds are unchecked drafts, and some values are empty, for example social security in Islamabad. (FR-HRM-PAY-20; payroll and tax professional)
+19. No official layout for tax returns, contribution statements, statutory forms or tax certificates is delivered, so they are made outside the program. (FR-HRM-CPL-02; payroll and tax professional)
+20. The penetration test by an independent firm has not been ordered or done. (NFR-05; outside security tester)
+21. About half of the Urdu texts (roughly 12,600 of 23,800) have not been read by a native reviewer yet. (NFR-13; Urdu reviewer)
+22. Speed, memory and battery were never measured on a real cheap phone, and the oldest Android version we support is only a placeholder. (FR-HRM-MOB-05; tester with a real low-end phone; product owner names the phone and the oldest Android version)
 
-## Not built (1)
+## Not built (2)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing to build; the rule applies when an assistant is ever added. | nobody now | docs/slices/S1.67-field-tasks.md (TFA-60 met by exposing no task data to any AI) |
+| FR-HRM-LND-07 (must) | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | Release 1.3 | R-1476; 2026-12-19-S1.73cd.md; read again 2026-12-28 |
+| FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | Release 1.3 | R-2503; R-2305; read again 2026-12-28 |
 
-## Partly built (116)
+## Partly built (160)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-ADM-DAT-09 (must) | Attached files are not included in the copy of all data. | build session | docs/handoff/2026-12-22-S1.74b2-DAT-09.md |
-| FR-ADM-INT-03 (must) | The connector manager and its screen are there; no connector to banks, tax portals or e-invoicing ships with it. | build session | docs/handoff/2026-12-25-S1.74d2.md |
-| FR-ADM-LOC-03 (must) | Currencies, rates and the rate gap report have their screen; rates arrive by hand or from a file, not from an automatic source. | build session | R-2081; docs/handoff/2026-12-25-S1.74d2.md |
-| FR-ADM-LOC-05 (must) | Address and name formats cannot be set per company. | build session | code check: only loc.number.*, loc.date.style, loc.week.first_day settings |
-| FR-ADM-NAV-05 (must) | The banner and the confirm-before-saving step are built (web/apps/web/src/shell/EnvironmentBanner.tsx) but no test checks either. | build session | Found by reading the tests |
-| FR-ADM-OPS-05 (must) | The system health page shows no slow-query summary. | build session | docs/slices/S1.16-import-export-and-operations.md Q11 |
-| FR-ADM-OPS-10 (must) | Scheduled reports are shown with owner, recipients and failures, but a schedule can only be made through the programming interface; there is no form for it. | build session | docs/handoff/2026-12-26-S1.74d3.md |
-| FR-ADM-ORG-04 (must) | A customer cannot add its own kinds of organisation hierarchy. The page for extra reporting lines between units comes with Release 1.3. | build session | docs/slices/S1.14-organization-screens.md Q7; R-2308 |
-| FR-ADM-ORG-05 (must) | Years and periods can be created, opened and closed through the server only. No screen, no changing of period dates, no open/close per module and no closing checklist. | build session | R-1705; found by reading the code |
-| FR-ADM-PLT-11 (must) | A customer cannot be offboarded or deleted from the product. | build session | CR-073 S1.17a/b; docs/slices/S1.17-vendor-platform-console.md |
-| FR-ADM-PLT-12 (must) | An update cannot be applied from a page; the operator applies it with the installer. | build session | R-1514; docs/handoff/2026-12-26-S1.74d3.md |
-| FR-ADM-ROL-05 (must) | The 'can this user do this, and why' viewer has no screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
-| FR-ADM-ROL-08 (must) | Separation-of-duties rules cannot be written for combinations of roles. | build session | R-847 |
-| FR-ADM-SEC-01 (must) | The security dashboard has no screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
-| FR-ADM-SEC-03 (must) | Security alert rules have no screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
-| FR-ADM-SEC-05 (must) | Administrators cannot mark fields as sensitive on any screen. | build session | docs/handoff/2026-12-15-S1.74a1.md; no web screen found in web/apps/web/src |
-| FR-ADM-USR-10 (must) | People cannot set their own time zone or calendar, nor make programming interface tokens of their own. | build session | docs/slices/S1.95-self-service-pages.md |
-| FR-ADM-UXA-01 (must) | Right-to-left, contrast, screen-reader checks and keyboard use of lists are tested on most screens; keyboard use of every designer is not. | build session | Found by reading the tests |
-| FR-ADM-UXA-07 (must) | Help and the first tour are there in English and Urdu; the third launch language the requirement asks for (Arabic) is not. | product owner | R-2084; docs/handoff/2026-12-25-S1.74d2.md |
-| FR-HRM-API-10 (must) | Audit entries carry a correlation id, but no test follows one phone request to its server audit entry, and the phone request receipt does not keep that id. | build session | Found by reading the code (itg.client_actions) |
-| FR-HRM-ATT-01 (must) | Attendance cannot be captured with a selfie photo. | build session | CR-088 Q2; R-884; AttendanceCaptureService.cs |
-| FR-HRM-ATT-24 (must) | A site has no list of its own authorised administrators; who may manage sites is decided by role. | build session | R-797 |
-| FR-HRM-ATT-31 (must) | The map editor cannot search for an address because no address service is connected. | product owner | R-802 |
-| FR-HRM-ATT-41 (must) | The general "which policy applies and why" view is tested with other policy types, never with the location policy and its mode. | build session | R-800 |
-| FR-HRM-ATT-45 (must) | Check-in, check-out and break start/end exist; a company cannot add further event types of its own. | build session | found by reading the code (AttendanceContracts.cs has a fixed list) |
-| FR-HRM-ATT-55 (must) | Location exceptions cannot be resolved automatically, and the 'wrong work location' type does not exist. | build session | R-884 |
-| FR-HRM-ATT-58 (must) | Late approvals escalate and are never auto-approved, but no reminder is sent to the approver before that. | build session | found by reading the code (workflow engine has no approval reminder) |
-| FR-HRM-ATT-70 (must) | No evidence photo is taken or shown for a punch. | build session | R-884 |
-| FR-HRM-ATT-75 (must) | The attendance map is not available on the phone. | build session | R-1582; R-1576 |
-| FR-HRM-CMP-01 (must) | Salary bands and the compa-ratio report have no screen. | build session | no web screen found in web/apps/web/src for /comp/bands and /comp/band-report |
-| FR-HRM-CMP-04 (must) | Provident fund loans are not built. | build session | R-467; docs/handoff/2026-12-26-S1.83f.md |
-| FR-HRM-EMP-01 (must) | Employee records have no section for skills. | build session | R-1476; employee-sections.tsx qualification kinds |
-| FR-HRM-EMP-12 (must) | Changing a field other than the pay group for many people still asks for internal ids on the older page; the pay group has a page of its own. | build session, later | R-2595; docs/handoff/2026-12-26-S1.87b.md |
-| FR-HRM-EXP-02 (must) | Receipts are not read automatically to fill in amounts, and claims cannot be made from the phone. | build session | R-183; R-1217; code check: no OCR |
-| FR-HRM-MOB-01 (must) | The Android app has never been run and measured on a real low-end phone. | product owner | R-814; go-live-checklist-1.md |
-| FR-HRM-MOB-02 (must) | Tests show the server refuses what it should, but no automated check shows the app holds no business rule of its own. | build session | found by reading the code and tests |
-| FR-HRM-MOB-06 (must) | Publishing through a store, private channel or device management, and signing the package, is still to be done by the product owner. | product owner (Google Play account, signing key) | docs/runbooks/mobile-release.md; R-622 |
-| FR-HRM-MOB-101 (must) | Requests and helpdesk tickets cannot carry attachments from the phone. | build session | R-1665 |
-| FR-HRM-MOB-12 (must) | The phone uses the same permission engine, but no test signs one person with several roles in on web and phone and compares what they may do. | build session | found by reading the tests |
-| FR-HRM-MOB-141 (must) | The phone directory has no organisation chart or manager line. | build session | R-1665 |
-| FR-HRM-MOB-29 (must) | Detecting impossible travel is not built. | build session | R-643 |
-| FR-HRM-MOB-30 (must) | The phone home screen lacks several listed cards (shift, holidays, tasks, announcements) and cannot be configured. | build session | R-2203; R-2232; mobile/apps/app/src/shell/widgets.ts |
-| FR-HRM-MOB-62 (must) | Employees cannot ask to change their own bank account. | build session | R-372; ChangeKinds in SelfService |
-| FR-HRM-MSEC-01 (must) | Certificate pinning, meant to be a company option, is not built; the product owner ruled on 2026-12-26 that Release 1 ships without it. | ruled out so far; product owner may bring it back | R-855; R-2313 |
-| FR-HRM-MSEC-14 (must) | Lock and session times are per company or role; the other phone policies are per company only, and the screenshot rule cannot be changed. | build session | R-635; R-861; R-2314 |
-| FR-HRM-MSEC-18 (must) | Purposes, retention, notice and access logging are built. The purpose register is one per customer, not separate per country. | build session | R-977 |
-| FR-HRM-MUX-03 (must) | Shortcuts from home are tested for check-in, leave and approvals; no test opens a task from home or counts the two taps to approve an item. | build session | Found by reading the test |
-| FR-HRM-MUX-06 (must) | Three themes and contrast are checked. No test checks button touch size, larger text or one-handed use. | build session | Found by reading the tests |
-| FR-HRM-MUX-07 (must) | Arabic and Hijri dates are not in the app. | product owner | R-921; D-42 |
-| FR-HRM-MUX-12 (must) | The settings screen has language, security, devices, privacy text and sign-out, but the per-type alert switches never appear (server does not offer them) and the help link shows only if the company policy carries one, which the server does not send yet. | build session | R-912; found by reading the code |
-| FR-HRM-NTF-01 (must) | SMS and WhatsApp messages cannot be sent. | product owner | CR-009; R-858; R-934 |
-| FR-HRM-NTF-02 (must) | There are no attendance reminders and no 'attendance accepted or failed' notices. | build session | code check: jobs.json and notification-events.json |
-| FR-HRM-NTF-04 (must) | A person can only choose e-mail and quiet hours. Phone push alerts cannot be switched per group (the server rejects it, so the app's switches never appear), and push ignores quiet hours. | build session | Found by reading the code: NotificationContracts.cs (channels = in-app, e-mail), runtime.ts pushTypes; R-717 |
-| FR-HRM-PAY-06 (must) | Somebody hired, or put into a pay group, after a month was locked is not paid for that month by itself. Payroll names the person and the month in every run; HR pays it with a one-time input. | payroll and tax professional (S1.88) | R-2421; R-2547 |
-| FR-HRM-PAY-28 (must) | Payslips are e-mailed only as a link to sign in, not as a password-protected PDF attachment. | build session | R-381 |
-| FR-HRM-PAY-37 (must) | An employee paid in another currency whose pay counts for tax or contributions cannot be calculated; the run marks them incomplete. | payroll and tax professional | R-2057; R-2066; docs/handoff/2026-12-25-S1.75b.md |
-| FR-HRM-PAY-39 (must) | Pay records are kept, restricted and audited. There is no archiving and no legal keeping period taken from the country pack. | build session | R-1340 |
-| FR-HRM-POL-05 (must) | The date on which a pack update takes effect cannot be chosen. | build session | R-962; docs/slices/S1.73-items.md |
-| FR-HRM-PRV-05 (must) | No alert is raised for unusual viewing of location evidence. | build session | code check: SecurityAlertKinds has no such kind |
-| FR-HRM-PRV-10 (must) | Requests from people about their data have no screen for HR. | build session | R-537 |
-| FR-HRM-PRV-12 (must) | The database stays in the customer's region. Files and backups go to one store per installation and nothing checks their region. | build session | R-575 (open, product owner) |
-| FR-HRM-REC-02 (must) | Jobs are offered to job boards only as a file feed; there are no job board connectors. | build session | docs/handoff/2026-12-15-S1.66d.md; R-1650 |
-| FR-HRM-REC-10 (must) | Offers have no PDF and no recognised e-signature; the candidate accepts with a code, and negotiation is just a new version. | build session | R-1172; R-1170; R-1174 |
-| FR-HRM-RPT-03 (must) | Only the six HR reports can be copied and saved; other reports cannot, and there is no report builder. | build session | R-1581; R-1570 |
-| FR-HRM-RPT-07 (must) | The mobile administrator reports do not show app adoption by company. | build session | R-1582 |
-| FR-HRM-RPT-08 (must) | Next week availability and comparisons against targets are not offered. | build session | R-1574 |
-| FR-HRM-SSP-01 (must) | On the web an employee cannot see their own attendance history or the organisation chart. | build session | code check: web menu and baseline-roles.json (employee) |
-| FR-HRM-SSP-02 (must) | The manager's team dashboard does not show birthdays, although the product owner ruled they should be shown. | build session | R-378; R-397 |
-| FR-HRM-SSP-08 (must) | Hijri dates are not shown on the portal and Arabic is not available. | build session | R-379; docs/slices/S1.26-self-service-web.md Q4 |
-| FR-HRM-SSP-10 (must) | Most self-service functions can be switched on or off for the web only, not separately for the phone. | build session | R-396; hrm.ssp.function.*.web settings only |
-| FR-HRM-TFA-02 (must) | Assigning to a whole department is built but no test checks it (one, several and team are tested). | build session | found by reading the code (TaskService.Assignment.cs) |
-| FR-HRM-TFA-03 (must) | There is no "business activity" field, and no test sets start date, expected duration, project, department or location on a task. | build session | found by reading docs/data-design/hrm-tasks.yaml and the tests |
-| FR-HRM-TFA-13 (must) | Assignees are told when a task is assigned; reviewers are not. | build session | found by reading TaskNotices.cs |
-| FR-HRM-TFA-65 (must) | The server accepts custom fields on tasks, but no test saves one and the task screens do not show them. | build session | found by reading task-form.tsx and TaskService.Drafts.cs |
-| FR-HRM-WSP-01 (must) | A manager's team view shows no remote-work status. | build session | R-894 |
-| FR-HRM-WSP-05 (must) | Managers are told of a new approval and of escalation, but get no reminder while an approval is still waiting. | build session | found by reading the code (workflow engine has no approval reminder) |
-| FR-HRM-WSP-06 (must) | The approvals inbox cannot be filtered by the department of the person asking. | product owner | R-892 |
-| FR-HRM-WSP-09 (must) | The team dashboard does not show task status or overdue tasks. | build session | R-903; R-1137; TeamDayService.cs |
-| FR-HRM-WSP-19 (must) | Task reports and map respect the location permission, but the HR workspace has no task and field activity summary. | build session | R-903 |
-| FR-HRM-WSP-20 (must) | The only verification step is a "proof attached or missing" label; HR is not required to verify anything before approving. | build session | R-900 |
-| FR-KRN-CFG-01 (must) | Packs cannot carry some kinds of content, such as identity number types and numbering defaults. | build session | R-261; R-371 |
-| FR-KRN-DOC-05 (must) | Documents cannot be produced as Word files. | build session | docs/slices/S1.11-jobs-notifications-documents.md Q19 |
-| FR-KRN-IAM-02 (must) | SMS codes and hardware security keys are not available as a second sign-in step. | product owner | CR-009 |
-| FR-KRN-IAM-15 (must) | Separation of duties is checked when roles are given and on approvals, not on other actions. | build session | R-847 |
-| FR-KRN-INT-03 (must) | Imports accept CSV and Excel only, not XML or JSON files. | build session | CR-072; docs/slices/S1.16-import-export-and-operations.md |
-| FR-KRN-INT-05 (must) | No connectors exist for banks, tax portals, e-invoicing or SMS. | product owner | R-2077; R-1650 |
-| FR-KRN-LOC-01 (must) | Arabic, named for launch, is not available. | product owner | D-42; docs/handoff/2026-12-07-S1.19c.md |
-| FR-KRN-LOC-02 (must) | A user can choose language and theme but not time zone, date format or calendar. | build session | code check: web/apps/web/src/shell/TopBar.tsx; R-379 |
-| FR-KRN-LOC-04 (must) | There is no automatic feed of exchange rates (by hand or from a file only). | build session | R-1708; R-2081 |
-| FR-KRN-MET-02 (must) | Custom fields do not appear in the standard reports. | build session | code check: HR report views and rows carry no custom fields |
-| FR-KRN-MET-10 (must) | Customer-defined record types exist only through the programming interface, and privacy tools do not search them. The page for them comes with Release 1.3. | build session | docs/handoff/2026-12-22-S1.74c.md; R-1718; R-2308 |
-| FR-KRN-MET-30 (must) | Only field tasks have an adjustable status model, and it has no screen. The screen comes with Release 1.3. | build session | R-1717; R-2308 |
-| FR-KRN-NTF-01 (must) | SMS and WhatsApp channels do not exist. | product owner | CR-009; docs/slices/S1.11-jobs-notifications-documents.md; code check |
-| FR-KRN-NTF-04 (must) | Phone push alerts cannot be switched off per group and ignore quiet hours. | build session | docs/slices/S1.95-self-service-pages.md |
-| FR-KRN-ORG-05 (must) | Fiscal calendars and periods have no screen. | build session | docs/handoff/2026-12-22-S1.74c.md (API only) |
-| FR-KRN-ORG-07 (must) | Ownership links between companies have no screen. | build session | docs/handoff/2026-12-22-S1.74c.md (API only) |
-| FR-KRN-TEN-01 (must) | The customer registry lists 'offboarding' and 'deleted' states, but no action puts a customer into them. | build session | CR-073; docs/handoff/2026-12-01-S1.17b.md |
-| FR-KRN-WFL-11 (must) | Automatic approval steps cannot set a field, create a document or run a job. | build session | R-1716 |
-| NFR-01 (must) | At 50,000 employees some screens take longer than the 2-second target. | product owner | R-573; R-1399 to R-1409 (CR-177) |
-| NFR-05 (must) | The mobile security review is done; the outside penetration test is not, and known security items are accepted. | outside security tester | R-203; R-2316; R-1804; R-590 |
-| NFR-09 (must) | While one customer runs a large payroll, a neighbour on the same machine slows about twice, above the 1.5 times target. | hosting | R-528 |
-| NFR-17 (must) | Losing no more than 15 minutes of data depends on the hosting setup, not on the product. | hosting | R-542; go-live item 14 |
-| FR-HRM-API-11 (should) | Versioning and deprecation rules exist. There is no published interface description, examples or error list for partners. | build session | Found by reading the code and docs/runbooks/api-versioning.md |
-| FR-HRM-ATT-61 (should) | Reviewers cannot approve attendance exceptions in bulk or filter them by location or team on screen. | build session | web/apps/web/src/modules/hrm/exceptions.tsx; workflow.json bulk_approval |
-| FR-HRM-MOB-110 (should) | Employees cannot refer a candidate. | build session | R-1326 |
-| FR-HRM-MOB-120 (should) | Course materials and certificate files cannot be opened on the phone. | build session | R-1492 |
-| FR-HRM-MOB-130 (should) | Giving and receiving feedback and development plans are not on the phone. | build session | R-1495 |
-| FR-HRM-MOB-32 (should) | The phone could follow a company order, but companies cannot set one and users cannot reorder. | build session | R-912, R-2232 |
-| FR-HRM-NTF-10 (should) | Attendance reminders cannot be scheduled. | build session | code check: jobs.json has no attendance reminder |
-| FR-HRM-NTF-12 (should) | Limits and no-duplicates are built. Digests (one summary message instead of many) are not. | build session | docs/slices/S1.11-jobs-notifications-documents.md (digests not built) |
-| FR-HRM-OFF-15 (should) | The phone's store can cut down to a limit, but the server sends no limit and the app applies none; nothing can be set per role. | build session | R-726; found by reading the code (runtime.ts builds the synchroniser without a limit) |
-| FR-HRM-POL-01 (should) | A customer cannot define new policy types of their own. | build session | R-952 |
-| FR-HRM-REC-08 (should) | Assessment results can be uploaded but no assessment service can be connected. | build session | CLAUDE.md S1.66b; code check: no assessment connector |
-| FR-HRM-TFA-10 (should) | No warning about shift hours; the server warnings for leave, rest days and workload have no server test (the only test uses a pretend server answer). | build session | found by reading TaskService.Assignment.cs |
-| FR-HRM-TFA-20 (should) | The number of rework rounds is tested; moving the review to the next reviewer after the limit is built but not tested. | build session | found by reading TaskService.Work.cs (rework_limit) |
-| FR-HRM-PRV-14 (could) | The document is built from the purpose register, but no server test checks that the register's rows appear in it. | build session | Found by reading the tests |
+| FR-ADM-DAT-09 (must) | The copy of all data (for example for a customer who leaves) does not hold the attached files, such as contracts and identity papers, nor filled-in forms. | build session | 2026-12-22-S1.74b2-DAT-09.md; read again 2026-12-28 |
+| FR-ADM-INT-03 (must) | The page of connections is there, but it holds no connection to a bank, a tax portal or an e-invoicing service. | product owner | R-2077; read again 2026-12-28 |
+| FR-ADM-LOC-03 (must) | Exchange rates do not come from a rates service by themselves; by hand or from a file they do. | product owner | R-2081; read again 2026-12-28 |
+| FR-ADM-LOC-05 (must) | The way times, addresses and names of people are written cannot be set per company, and nobody can set date or number style for themselves on a page. | build session | R-2643; read again 2026-12-28 |
+| FR-ADM-NAV-03 (must) | Only roles, groups, users and settings show who changed them and have a history. Option lists, custom fields, number series, approval routes, letter templates, message texts, switches, data scopes and conflict rules show neither who changed them last nor when; the administrator must search the change log. | build session | read again 2026-12-28 |
+| FR-ADM-ONB-03 (must) | The readiness list for "Human resources and payroll" is empty: nothing says that shifts, leave types, policies, pay groups or approvers are still missing, and going live is one click without any check. | build session | R-339; read again 2026-12-28 |
+| FR-ADM-OPS-05 (must) | The system health page does not name slow database queries. | Release 1.3 | CR-072; read again 2026-12-28 |
+| FR-ADM-ORG-01 (must) | Tax and registration numbers of a company are not checked for their form, so a mistyped number is accepted. A currency for the whole group of companies cannot be set. | build session | read again 2026-12-28 |
+| FR-ADM-ORG-04 (must) | A customer cannot add its own kind of organisation structure beside the three that ship, and extra reporting lines between units have no page. | Release 1.3 | R-2308; read again 2026-12-28 |
+| FR-ADM-ORG-05 (must) | The dates of a financial period cannot be changed and a wrongly made year cannot be removed. Periods are opened and closed for everything at once, without a checklist, and the page does not show who closed one. | build session | R-1705; R-2946; read again 2026-12-28 |
+| FR-ADM-PLT-02 (must) | The page that sets up a new customer has no choice of packs, so the Pakistan pack must be installed afterwards by the customer's administrator or by command. | build session | read again 2026-12-28 |
+| FR-ADM-PLT-03 (must) | On the vendor's page a customer can be given more users, a new end date or an add-on, but not a further part of HR (such as payroll, recruitment or field tasks) or a country pack. That needs a file written by hand and a command. | build session | read again 2026-12-28 |
+| FR-ADM-PLT-11 (must) | A customer who leaves cannot be closed or deleted: there is no step with approval, waiting time and check for a legal hold. Moving a customer to other servers is done by command only. | build session | CR-073; R-1257; read again 2026-12-28 |
+| FR-ADM-PLT-12 (must) | A customer with its own server cannot install an update from a page; its IT does it with the installer. | build session | R-1514; 2026-12-26-S1.74d3.md; read again 2026-12-28 |
+| FR-ADM-ROL-08 (must) | A rule against a dangerous combination is made from two single rights; it cannot be written as "role A together with role B". | build session | R-847; read again 2026-12-28 |
+| FR-ADM-USR-10 (must) | People cannot set their own time zone or calendar, and cannot make a personal key for the programming interface. | build session | R-2643; read again 2026-12-28 |
+| FR-ADM-UXA-07 (must) | Help is one page for administrators in English and Urdu with a first tour. A page does not open the help that belongs to it, HR, payroll and managers have no help, and there is no Arabic. | Release 1.3 | R-2503; FR-ADM-NAV-08; CR-084; R-2084; read again 2026-12-28 |
+| FR-HRM-ATT-01 (must) | A list of punches from a file (for example from a clock machine that is not connected) cannot be loaded; there is no page and no import for it. | build session | R-1992; R-873; CR-088; read again 2026-12-28 |
+| FR-HRM-ATT-06 (must) | HR cannot create a split shift (for example 8 to 12 and 16 to 20): the shift page has no place to enter its two parts, and the program then refuses the shift. | build session | read again 2026-12-28 |
+| FR-HRM-ATT-15 (must) | The page of optional holidays does not mark dates that are not certain yet. The last day to choose an optional holiday follows world time, not the company's day. | build session (repair of the leave chapter, under way) | leave test cases D20, D25 |
+| FR-HRM-ATT-19 (must) | There is no overtime report. HR cannot list who worked, claimed or was granted overtime, nor whose overtime nobody has claimed; it can only be looked up person by person. | build session | R-310; R-314; read again 2026-12-28 |
+| FR-HRM-ATT-24 (must) | An attendance site cannot be given its own administrators on the page. Who may manage sites follows from the role and the companies or places the role covers. | build session | R-797; read again 2026-12-28 |
+| FR-HRM-ATT-31 (must) | A site cannot be found by typing its address on the map, because no address service is connected. The point is set by a click, by typed coordinates or from a map file. | product owner (choose and pay for an address service), then build session | R-802; R-2305; read again 2026-12-28 |
+| FR-HRM-ATT-45 (must) | Check-in, check-out and the start and end of a break can be recorded; a company cannot add further kinds of its own. | build session | read again 2026-12-28 |
+| FR-HRM-ATT-55 (must) | Exceptions cannot be closed automatically by a rule, and a punch at another site of the company is only shown as "outside", not as "wrong work place". Missing, late and early punches have no severity or own reviewer. | build session | R-884; R-878; 2026-12-14-S1.64c.md; read again 2026-12-28 |
+| FR-HRM-ATT-58 (must) | An approver is not reminded before the time limit of a request ends. After the limit it goes to the next person, and nothing is ever approved by itself. | Release 1.3 | FR-KRN-WFL-06; R-1991; CR-083; read again 2026-12-28 |
+| FR-HRM-ATT-67 (must) | The live attendance page does not show how many exceptions and approvals are waiting. It splits the numbers by department and place, but not by branch or company. | build session | R-984; read again 2026-12-28 |
+| FR-HRM-ATT-70 (must) | There is no photo with a punch, so none can be shown; everything else about a punch is shown. | Release 1.3 | R-1992; R-873; 2026-12-14-S1.64b.md; read again 2026-12-28 |
+| FR-HRM-ATT-75 (must) | On the phone a manager sees who is present today, but not the map of punches; senior managers see only numbers per site. | build session | R-1582; R-1576; 2026-12-19-S1.69d.md; read again 2026-12-28 |
+| FR-HRM-CMP-02 (must) | HR cannot say on the page who takes part in a round of raises: every round is for everyone with that pay part. Suggested percentages by rating and the link to a performance review cannot be entered either. | build session | FR-HRM-PRF-09; 2026-12-27-S1.97.md; R-459; read again 2026-12-28 |
+| FR-HRM-CMP-03 (must) | Fixed allowances have no upper limit and no proof requirement: nothing checks a housing or fuel allowance against a maximum or asks for a paper. Giving them by grade is only a note; any structure can be given to anybody. | product owner | R-283; CR-100; read again 2026-12-28 |
+| FR-HRM-CMP-04 (must) | A loan against the provident fund is not possible. HR can only pay out a withdrawal. | product owner | R-467; read again 2026-12-28 |
+| FR-HRM-CMP-05 (must) | HR cannot set up an insurance plan with a deduction from pay: the list of pay components stays empty for the HR role, and no other role may create plans. An employee is told to add receipts to a medical claim, but no page has a place for them, so HR decides without seeing proof. | build session | R-188; R-2944; read again 2026-12-28 |
+| FR-HRM-CPL-03 (must) | The risk page says "Nothing found" for pay below the minimum wage and for missing tax numbers also when these checks are switched off, and they are off when the product is delivered. It also says so before a payroll run was checked. | build session | R-245; read again 2026-12-28 |
+| FR-HRM-DOC-04 (must) | No letter can state a salary: the salary certificate says the salary is on an "attached statement" that does not exist, and offer, appointment and increment letters carry no amount. Nobody can add it, because the letter designer offers no salary field. | build session | R-129; read again 2026-12-28 |
+| FR-HRM-EMP-01 (must) | Employee records have no section for skills; HR can only note them as a certification, a language or a field of their own. | build session | R-1476; read again 2026-12-28 |
+| FR-HRM-EMP-02 (must) | HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. | build session | read again 2026-12-28 |
+| FR-HRM-EMP-05 (must) | HR cannot record an employee's nationality on the web, and domicile can be kept only as a document. Saudi and US identity numbers cannot be entered. | build session | R-2503; R-261; R-371; read again 2026-12-28 |
+| FR-HRM-EMP-06 (must) | On the web HR cannot split a salary over two accounts by percentage or amount: every account is saved as "everything", so a second one is refused. | build session | read again 2026-12-28 |
+| FR-HRM-EMP-12 (must) | Changing anything but the pay group for many people at once (unit, manager, grade, work location) works only on an old page where HR must type internal numbers of every record. | build session | R-2595; 2026-12-26-S1.87b.md; FR-HRM-EMP-12; read again 2026-12-28 |
+| FR-HRM-EMP-18 (must) | When a bank account already belongs to somebody else (for example a married couple), HR gets a refusal on the bank page and cannot say "this is a different person" or send it for review. | build session | read again 2026-12-28 |
+| FR-HRM-ERL-01 (must) | Built and tested, but no customer can start to use it: no ready-made role may set up kinds of case or open one, and nobody can give these rights (see FR-HRM-ERL-02). | product owner, then build session | R-3258; tried on a running system 2026-12-28 |
+| FR-HRM-ERL-02 (must) | No customer can use employee-relations cases at all: no shipped role may set up kinds of case, open a case or audit them, and an administrator may not put a right into a role that they do not hold themselves. So disciplinary cases, grievances and anonymous reports cannot be started. | build session; product owner names who should hold the new roles | R-3258; tried on a running system 2026-12-28 |
+| FR-HRM-ERL-03 (must) | Built and tested, but no customer can start to use it: no ready-made role may set up kinds of case or open one, and nobody can give these rights (see FR-HRM-ERL-02). | product owner, then build session | R-3258; tried on a running system 2026-12-28 |
+| FR-HRM-ERL-07 (must) | Announcements and polls can be aimed at a company, department, place, grade or kind of employee, but not at a role (for example all managers). | build session | 2026-12-19-S1.72c2.md; read again 2026-12-28 |
+| FR-HRM-EXP-02 (must) | Receipts are not read by the program to fill in amounts, and a claim cannot be made on the phone. Claims with receipts are made on the web. | Release 1.3 | R-1222; R-183; read again 2026-12-28 |
+| FR-HRM-EXP-05 (must) | Employees cannot be paid back for expense claims through the pages: each expense category needs a pay component, but the form shows that field empty and does not let anybody fill it in. | build session | R-3256; read 2026-12-28 |
+| FR-HRM-LON-01 (must) | Nobody can create a loan or advance type on the pages: the pay component for the instalments and the loan policy are required, but the form shows both as empty fields that cannot be filled in. A new customer therefore cannot use loans. | build session | R-3256; read again 2026-12-28 |
+| FR-HRM-LVE-03 (must) | The page of leave rules shows internal program words. Kinds of leave a person cannot take (for example maternity leave for a man) are still offered. | build session (repair of the leave chapter, under way) | leave test cases D12, D19 |
+| FR-HRM-LVE-04 (must) | Leave in hours is shown as part of a day to approvers and in reports. The refusal for short notice does not say how many days of notice are needed. A leave request cannot be saved as a draft on the page. | build session (repair of the leave chapter, under way) | leave test cases D7, D14, D23 |
+| FR-HRM-LVE-05 (must) | The approval page does not show the reason the employee gave. The notice to the manager does not say whose request it is. When HR applies for somebody, the list shows employee numbers without names. | build session (repair of the leave chapter, under way) | leave test cases D13, D16, D18 |
+| FR-HRM-LVE-06 (must) | Approved leave cannot be changed to days that overlap the old ones, for example made one day longer. When approved leave is changed, the balance shown beforehand still counts the old days. A request that was sent back does not show this on the person's list, and the button to end it does not work. On the phone the reason for cancelling leave is called optional but is required. | build session (repair of the leave chapter, under way) | leave test cases D2, D3, D4, D17 |
+| FR-HRM-LVE-09 (must) | Somebody refused because of a blocked period is not told the reason. A blocked period whose last day lies before its first day is not refused clearly. | build session (repair of the leave chapter, under way) | leave test cases D11, D26 |
+| FR-HRM-LVE-10 (must) | My leave, the leave account and the report can show different balances for the same person when leave lies in the future. Leave in hours is shown as part of a day to approvers and in reports. Month columns of the leave report are headed with a day instead of the month. HR can open the leave account only of the first 20 employees by number; the search box sends what is typed but the server ignores it. So opening balances, corrections and taking back an entry are impossible for everybody else on the pages. | build session (repair of the leave chapter, under way) | leave test cases D5, D7, D21 |
+| FR-HRM-LVE-11 (must) | HR cannot start the preview of the leave year-end: the button needs a right the HR role does not have. | build session (repair of the leave chapter, under way) | leave test cases D1 |
+| FR-HRM-LVE-12 (must) | The Pakistan package brings no kinds of leave to start with. | build session (repair of the leave chapter, under way) | leave test cases D6 |
+| FR-HRM-LVE-15 (must) | The home page of a manager has no tile for who is away today. | build session (repair of the leave chapter, under way) | leave test cases D22 |
+| FR-HRM-LVE-16 (must) | When a file of a forbidden kind is refused, the page also says that the request was sent. The help text names other kinds of file than the setting allows. | build session (repair of the leave chapter, under way) | leave test cases D9, D15 |
+| FR-HRM-MOB-101 (must) | A file or photo cannot be added to an HR request or a helpdesk ticket, neither on the phone nor on the web. | build session | R-1665; 2026-12-22-S1.71a.md; read again 2026-12-28 |
+| FR-HRM-MOB-141 (must) | The phone's staff directory shows people with title, unit and work contacts, but not who reports to whom, no organisation chart and nothing about departments or offices. | build session | R-1665; 2026-12-22-S1.71a.md; read again 2026-12-28 |
+| FR-HRM-MOB-29 (must) | The program does not notice when one account signs in from two far-apart places within a short time. | build session | R-643; 2026-12-13-S1.61a.md; read again 2026-12-28 |
+| FR-HRM-MOB-30 (must) | The home screen has no card for company announcements and none for the state of one's HR requests. The payslip card does not work (see the separate line). | build session | R-2203; R-2747; read again 2026-12-28 |
+| FR-HRM-MOB-51 (must) | On the phone the reason for cancelling leave is called optional but is required. | build session (repair of the leave chapter, under way) | leave test cases D17 |
+| FR-HRM-MOB-62 (must) | An employee cannot ask for a change of their own bank account, neither on the phone nor on the web; HR or payroll must type it. | build session | R-372; R-1112; 2026-12-15-S1.68c.md; R-395; read again 2026-12-28 |
+| FR-HRM-MOB-80 (must) | With the Employee role as it ships, a person does not see their salary history on the phone; the page says it is not available. Everything else asked for is there. | build session | R-1211; read again 2026-12-28 |
+| FR-HRM-MSEC-01 (must) | A company cannot tie the app to its own server certificate; the usual check of certificates works. | Release 1.3 | R-2313; 2026-12-14-S1.65b.md; read again 2026-12-28 |
+| FR-HRM-MSEC-14 (must) | The rules for fingerprint, manipulated phones and new phones hold for the whole customer; they cannot differ by company or role. Screenshots are always blocked and nobody can allow them. | build session | R-2314; R-861; R-635; read again 2026-12-28 |
+| FR-HRM-MSEC-18 (must) | The register of why locations are collected is one list for the whole customer; a customer with companies in two countries cannot keep one per country. | build session | R-977; read again 2026-12-28 |
+| FR-HRM-MUX-03 (must) | Approving something takes four taps from home, not two: the approvals button opens today's team, then the approvals tab, then the request. Check-in, leave and tasks need one or two taps. | build session | R-2234; read again 2026-12-28 |
+| FR-HRM-MUX-07 (must) | Arabic is not available in the program or the app, and the app shows no Islamic (Hijri) dates. | Release 1.3 | R-921; CR-084; R-2503; 2026-12-14-S1.65c.md; read again 2026-12-28 |
+| FR-HRM-MUX-08 (must) | The page that shows what waits to be sent names each item with an internal code in English letters instead of 'Check-in' or 'Leave request', also in Urdu. | build session | read again 2026-12-28 |
+| FR-HRM-MUX-12 (must) | On the phone nobody can choose which kinds of alerts they get, and there is no help link: the server offers neither. | build session | R-912; read again 2026-12-28 |
+| FR-HRM-NTF-01 (must) | An administrator cannot choose, event by event, how the shipped messages reach people: they always come in the program and by e-mail. | product owner (choose an SMS provider), then build session | CR-009; R-858; R-2305; read again 2026-12-28 |
+| FR-HRM-NTF-02 (must) | Nobody is reminded to check in or out, a missing check-out raises no message, and nobody is told when a check-in is accepted or refused later. | build session | read again 2026-12-28 |
+| FR-HRM-NTF-04 (must) | A person can switch off only e-mails; phone alerts cannot be switched off by kind and also arrive in the quiet hours. Nearly all HR messages are one single group, so switching off training mails also switches off mails about payslips. | build session | R-717; R-912; read again 2026-12-28 |
+| FR-HRM-OFF-03 (must) | What was done without a connection is sent only while the app is open: at opening, by button, or every five minutes. When the connection returns and the app is closed, a check-in waits until the person opens the app again. | build session | read again 2026-12-28 |
+| FR-HRM-OFF-09 (must) | The number of failed attempts after which the phone tells the person that sending keeps failing is always three; a company cannot change it. | build session | 2026-12-14-S1.65c.md; read again 2026-12-28 |
+| FR-HRM-ONB-01 (must) | The shipped HR role cannot choose who does the tasks of HR, IT, administration, finance or a department in a checklist template, because the list of roles stays empty for it. A template can be limited on the page only by employee type, not by location or job. | build session | read again 2026-12-28 |
+| FR-HRM-PAY-01 (must) | Pay groups paid weekly, every two weeks or twice a month can be set up, but monthly amounts are not divided: with the Pakistan values the full monthly old-age contribution is taken in every pay period, and nobody is warned. | build session | R-3257; read again 2026-12-28 |
+| FR-HRM-PAY-02 (must) | Whether a pay part counts for tax is a word somebody types by hand (for example taxable). If it is missing or misspelt, or a salary has no income tax line at all, no tax is taken and nobody is warned. | build session | R-3257; R-415; read again 2026-12-28 |
+| FR-HRM-PAY-06 (must) | Somebody hired, or put into a pay group, after a month was locked is not paid for that month automatically. Payroll names the person and the month in every run, and payroll pays it by hand; a person who left before the next run is named only when the salary is entered. | payroll and tax professional, then build session | R-2421; R-2547; 2026-12-26-S1.86.md; R-441; read again 2026-12-28 |
+| FR-HRM-PAY-07 (must) | Approved overtime, lateness deductions, hours of unpaid leave, unpaid absence and leave paid out reach the pay only if the salary has a line whose formula uses them. If that line is missing, payroll pays or deducts nothing and gives no warning. | build session | R-3257; read again 2026-12-28 |
+| FR-HRM-PAY-23 (must) | Payroll cannot make a bank payment file from the pages: the page asks for the internal number of the company's bank account, and no page shows that number. | build session | R-177; R-178; read again 2026-12-28 |
+| FR-HRM-PAY-28 (must) | A payslip is e-mailed as a notice with a link to sign in, not as a password-protected file attached to the e-mail. People without a sign-in get no e-mail. | product owner | R-381; R-127; R-386; read again 2026-12-28 |
+| FR-HRM-PAY-36 (must) | On the what-if page payroll can try a general raise, a new rule and people joining or leaving, but not a proposed salary for one person or a changed pay component. | build session | 2026-12-15-S1.75a.md; read again 2026-12-28 |
+| FR-HRM-PAY-37 (must) | Somebody paid in another currency whose pay counts for tax or contributions cannot be calculated; payroll stops that person and says why. | payroll and tax professional | R-2057; R-2066; 2026-12-25-S1.75b.md; read again 2026-12-28 |
+| FR-HRM-PAY-39 (must) | Pay records are kept, protected and logged, but old ones are not moved to an archive, and the country package gives no legal period for keeping them. | product owner | R-1340; 2026-12-15-S1.75a.md; read again 2026-12-28 |
+| FR-HRM-POL-04 (must) | The Pakistan package brings no leave entitlements, working-time limits, overtime rates or official forms; every customer types these rules in. | payroll and tax professional (rules and official layouts); then build session | R-002; R-261; R-471; R-472; read again 2026-12-28 |
+| FR-HRM-POL-05 (must) | When a new country pack is installed, its policies start at once; the administrator cannot choose a later date. Seeing beforehand which employees' results would change has no page either. | build session | R-962; R-2308; 2026-12-14-S1.73a.md; CR-159; read again 2026-12-28 |
+| FR-HRM-POS-01 (must) | HR cannot enter a headcount budget (approved number of posts per unit): the unit is required, but the form does not let anybody choose one. | build session | R-3256; read 2026-12-28 |
+| FR-HRM-POS-02 (must) | A position's cost centre cannot be entered or seen on its page. | build session | read again 2026-12-28 |
+| FR-HRM-POS-05 (must) | The reorganisation page holds only one step: a second replaces the first. Splitting a post or moving people must be typed as program text, and the effect is shown as program text. | build session | 2026-12-15-S1.73a-2.md; FR-HRM-POS-05; R-2595; R-959; read again 2026-12-28 |
+| FR-HRM-PRV-05 (must) | One kind of security alert it asks for is not built yet; details with the coordinator (R-2640). | build session | R-2640 |
+| FR-HRM-PRV-06 (must) | One step after a change depends on HR remembering it; details with the coordinator (R-2640). | build session | R-2640 |
+| FR-HRM-PRV-08 (must) | The register covers location data only, does not name the events at which data is taken, and HR cannot add a line of their own. | build session | R-977; read again 2026-12-28 |
+| FR-HRM-PRV-12 (must) | The database stays in the customer's region, but files and backups go to one store per installation and nothing checks where that is. | product owner | R-575; read again 2026-12-28 |
+| FR-HRM-REC-01 (must) | On the page a hiring request can name only the department, title and number of people, not the position, the grade, the place or the date needed. A company that plans by positions (or by grade) therefore gets "no budget" for every request and must have each approved as an exception. | build session | read again 2026-12-28 |
+| FR-HRM-REC-02 (must) | A recruiter cannot choose a template for a job advert, a company cannot write its own template, and the advert page does not show the company's own extra fields. Job boards can only pick up a file with the open jobs; no board is connected directly. | build session | R-703; R-1184; R-1189; 2026-12-15-S1.66d.md; read again 2026-12-28 |
+| FR-HRM-REC-03 (must) | A company cannot write an introduction or arrange its careers page; it gets a fixed page with its logo and the list of jobs. The filters for place and kind of job stay empty, because the hiring request does not ask for them. | build session | read again 2026-12-28 |
+| FR-HRM-REC-10 (must) | A company cannot put its own wording into an offer letter: every offer carries the short standard text, always in English, and the recruiter must type the code of each pay item by hand. The candidate accepts on a secure page; there is no PDF letter and no certified signature. | build session | R-1172; R-1174; R-1184; R-2308; read again 2026-12-28 |
+| FR-HRM-ROL-01 (must) | Somebody who holds only the ready-made roles for employees, managers, HR, payroll or finance sees no messages in the program (no bell, no list, no choice of e-mails, also not on the phone) and cannot save any list or report as a file. The administrator must give the role "Business User" as well, and nothing says so. | build session | R-3254; tried on a running system 2026-12-28 |
+| FR-HRM-RPT-03 (must) | On the six HR reports "Save this report as my view" says that it saved, but no page lists or opens the saved view, so it is lost for the person. All other reports have no such button. | build session | R-623; R-1581; 2026-12-19-S1.69d.md; read again 2026-12-28 |
+| FR-HRM-RPT-05 (must) | HR cannot save a leave report as a file (the same cause as the missing rights of the ready-made roles). | build session (repair of the leave chapter, under way) | leave test cases D8 |
+| FR-HRM-RPT-07 (must) | The report on the use of the phone app gives one figure for all companies together, not per company. | build session | R-1582; 2026-12-19-S1.69d.md; read again 2026-12-28 |
+| FR-HRM-RPT-08 (must) | Senior managers do not see who will be available next week, who works remotely today, or a comparison with a target. | build session | R-1574; 2026-12-19-S1.69d.md; read again 2026-12-28 |
+| FR-HRM-SSP-01 (must) | An employee cannot open the organisation chart; the staff directory shows no manager either. | build session | R-1665; read again 2026-12-28 |
+| FR-HRM-SSP-02 (must) | The manager's page shows no birthdays, although the product owner ruled that they be shown (day and month, own team and unit, can be switched off). | build session | R-378; R-397; read again 2026-12-28 |
+| FR-HRM-SSP-08 (must) | A person cannot switch on Hijri dates beside the ordinary dates on their own pages (they show only for holidays). Arabic is not offered. | build session | R-379; CR-084; read again 2026-12-28 |
+| FR-HRM-SSP-10 (must) | On the phone a company can switch off only the role workspaces and the directory; the other self-service functions can be switched off for the web only. | build session | R-396; read again 2026-12-28 |
+| FR-HRM-TFA-03 (must) | The page for a new task has no start date, no project and no business activity. The task page on the web does not show in which place or department the work is. | build session | read again 2026-12-28 |
+| FR-HRM-TFA-08 (must) | Tasks that repeat by themselves (every day, week or month) cannot be set up. Line managers, who give out most tasks, cannot pick a template; only HR can. | build session | read again 2026-12-28 |
+| FR-HRM-TFA-13 (must) | The people who get a task are told at once; the reviewer is told only when the work is handed in. | build session | R-1050; R-1004; read again 2026-12-28 |
+| FR-HRM-TFA-37 (must) | Which moments of the work take a position is set per kind of task only; the page for one task has no choice of its own, and the four moments are fixed. | build session | R-996; read again 2026-12-28 |
+| FR-HRM-TFA-55 (must) | No task report shows how completion develops from month to month. The report on how long reviews take shows an internal number instead of the reviewer's name. | build session | read again 2026-12-28 |
+| FR-HRM-TFA-65 (must) | Fields a company adds to tasks are neither shown nor asked for on the task pages. If such a field is made compulsory, nobody can create a task on the web any more. | build session | 2026-12-14-S1.67a.md; read again 2026-12-28 |
+| FR-HRM-WFP-01 (must) | A line of a headcount plan cannot be linked to a vacancy request on the page. | build session | 2026-12-23-S1.73e.md; R-1763; read again 2026-12-28 |
+| FR-HRM-WFP-02 (must) | When naming a successor, HR must type the internal code of the readiness rating; the list to choose from is readable only by the tenant administrator, and no rating is there until the administrator makes some. | build session | R-1761; R-1483; 2026-12-23-S1.73e.md; read again 2026-12-28 |
+| FR-HRM-WSP-01 (must) | On the page "My team" a manager does not see who works remotely today; approved work from home shows only as "on duty". The separate attendance dashboard does list the people who checked in remotely with the phone. | build session | R-894; R-984; read again 2026-12-28 |
+| FR-HRM-WSP-05 (must) | An approver is told once of a new request and hears of it again only when it is passed on as overdue; there is no reminder in between. | build session | FR-KRN-WFL-06; R-1991; CR-083; read again 2026-12-28 |
+| FR-HRM-WSP-09 (must) | The team page of a manager does not show the team's field tasks or which are overdue. The manager finds them on the separate Tasks page. | build session | R-903; R-1137; 2026-12-14-S1.69ab.md; read again 2026-12-28 |
+| FR-HRM-WSP-20 (must) | An employee cannot attach a proof to a change of address, family or marital status. The HR list therefore always says "proof missing" for these, and HR has nothing to check before approving. | build session | R-900; read again 2026-12-28 |
+| FR-HRM-WSP-27 (must) | All the figures are there, but a company cannot choose which of them the dashboard shows or in which order. | build session | R-1391; read again 2026-12-28 |
+| FR-KRN-CFG-01 (must) | A pack that brings a connection to another system cannot be made. Packs also cannot bring kinds of identity numbers, number series or who a policy applies to; an administrator sets those by hand. | build session | R-261; R-371; read again 2026-12-28 |
+| FR-KRN-DOC-05 (must) | Letters and other documents cannot be made as Word files, only as PDF or web page. | build session | read again 2026-12-28 |
+| FR-KRN-ENT-01 (must) | A licence cannot be tied to one server. | build session | read again 2026-12-28 |
+| FR-KRN-IAM-02 (must) | A hardware security key cannot be used as second sign-in step. The second step can be demanded of everybody or of all powerful roles, but on no page of one chosen role or person. | product owner | CR-009; read again 2026-12-28 |
+| FR-KRN-IAM-12 (must) | On the page, access can be limited by company, branch, unit, team or own records, but not by a property such as grade or kind of employee; that works only through the programming interface. | build session | read again 2026-12-28 |
+| FR-KRN-IAM-15 (must) | The rule "one person must not do both" is checked when a role is given and when something is approved, not at any other step. A rule always counts for all companies. | build session | R-847; read again 2026-12-28 |
+| FR-KRN-INT-03 (must) | Files in the formats JSON and XML can be neither imported nor chosen for an export; CSV and Excel work. | build session | CR-072; read again 2026-12-28 |
+| FR-KRN-INT-05 (must) | The way to connect other systems is there, but no connection to a bank, a tax portal, an e-invoicing service or an SMS sender. | product owner | R-2077; read again 2026-12-28 |
+| FR-KRN-LOC-01 (must) | Arabic is not available; the program speaks English and Urdu. | Release 1.3 | read again 2026-12-28 |
+| FR-KRN-LOC-02 (must) | A person cannot choose their own time zone, date style or first day of the week. | build session | R-379; R-2643; 2026-12-27-S1.95.md; read again 2026-12-28 |
+| FR-KRN-LOC-04 (must) | Exchange rates do not arrive by themselves from a bank or a rates service; they are typed in or read from a file. | product owner | R-1708; R-2081; 2026-12-25-S1.74d1.md; read again 2026-12-28 |
+| FR-KRN-MET-01 (must) | A customer cannot add fields of the kinds money, date with time, file, formula or link to another record, and cannot make a field appear or become compulsory only in certain cases. Fields that name a user or an employee can be added but not filled in on any page. | build session | CR-071; read again 2026-12-28 |
+| FR-KRN-MET-02 (must) | Fields a customer adds do not appear in the standard reports, cannot be filled from an import file and cannot be used in an approval route. | build session | R-217; read again 2026-12-28 |
+| FR-KRN-MET-30 (must) | Only field tasks have states a customer can tighten, and there is no page for it. | Release 1.3 | R-2308; R-1717; read again 2026-12-28 |
+| FR-KRN-NTF-01 (must) | Messages and sign-in codes by SMS, and messages by WhatsApp, do not exist. | product owner | 2026-12-14-S1.65b.md; R-858; read again 2026-12-28 |
+| FR-KRN-NTF-04 (must) | Alerts on the phone cannot be switched off by group, and they also arrive during the quiet hours a person has set. | build session | read again 2026-12-28 |
+| FR-KRN-TEN-01 (must) | The list of customers knows the states "being closed" and "deleted", but nobody can put a customer into them. | build session | CR-073; read again 2026-12-28 |
+| FR-KRN-WFL-11 (must) | An approval route can send a message or an event by itself, but it cannot fill in a field, make a document or start a background job. | build session | R-1716; read again 2026-12-28 |
+| FR-XM-29 (must) | Open field tasks of a leaver do not hold up the final settlement. They are marked for handing over only on the day after the person has left. | build session | R-1005; read again 2026-12-28 |
+| FR-XM-30 (must) | Carried-over days with a last day lose that day when a person moves to another company. | build session (repair of the leave chapter, under way) | leave test cases D10 |
+| FR-XM-32 (must) | There is no single report per period of all decisions where a rule was overridden (a payroll warning accepted, a locked payroll reopened, a payslip reversed). An administrator must look up one kind of event at a time and know its internal name. | build session | R-246; read again 2026-12-28 |
+| GHR-02 (must) | Two points of this rule wait for a ruling; details with the coordinator (R-2640). | product owner | R-2640 |
+| NFR-01 (must) | The speed test was not repeated on the finished program. At the last one some payroll and attendance pages and the managers' overview took 2.3 to 5.6 seconds with 50,000 employees; the target is 2. | build session | R-598; R-573; 2026-12-16-S1.69c.md; R-076; read again 2026-12-28 |
+| NFR-09 (must) | While one large customer runs its payroll, another customer on the same machine gets answers about twice as slowly; the target is at most 1.5 times. It has never been measured on real servers. | hosting | R-528; read again 2026-12-28 |
+| NFR-17 (must) | Losing no more than 15 minutes of data after a crash depends on how the servers are backed up; the program itself makes only one backup per customer whenever it is told to. | hosting | R-542; read again 2026-12-28 |
+| FR-HRM-API-11 (should) | Partners who want to connect their own programs get no description of the interface, no examples and no list of errors. | build session | read again 2026-12-28 |
+| FR-HRM-ATT-28 (should) | When making a roster on the page, HR cannot say at which site a person works on a given day. | build session | 2026-12-14-S1.64a.md; R-806; R-799; read again 2026-12-28 |
+| FR-HRM-ATT-61 (should) | The list of attendance exceptions cannot be filtered by place or team, and it has no way to decide many at once. Deciding several at once works only in the general approvals list, after an administrator has switched it on. | build session | R-875; R-890; read again 2026-12-28 |
+| FR-HRM-EMP-14 (should) | On the web nobody can add or see an employee's photo, so an ID card has a photo only when the employee sent one from the phone app. The QR code on the card opens a bare answer, not a page. | build session; QR page Release 1.3 | R-2308; read again 2026-12-28 |
+| FR-HRM-MOB-110 (should) | An employee cannot recommend somebody from outside for an open job. | build session | R-1326; read again 2026-12-28 |
+| FR-HRM-MOB-120 (should) | On the phone a person cannot open the file of a certificate, and there are no learning files, only a link to the course. | build session | R-1492; 2026-12-16-S1.71b.md; read again 2026-12-28 |
+| FR-HRM-MOB-130 (should) | On the phone nobody can give or read feedback or see their improvement plan; both have pages on the web. | build session | R-1495; 2026-12-16-S1.71b.md; read again 2026-12-28 |
+| FR-HRM-MOB-32 (should) | A person cannot put the cards of their own home screen in another order. An administrator now can, per role. | build session | R-2232; 2026-12-27-S1.91.md; read again 2026-12-28 |
+| FR-HRM-NTF-10 (should) | Reminders to check in or out and reminders of waiting approvals do not exist, so they cannot be scheduled. Of the reminders that exist only those for field tasks wait while a person is on leave. | build session | read again 2026-12-28 |
+| FR-HRM-NTF-12 (should) | People cannot get one summary message instead of many single ones. | Release 1.3 | R-2503; FR-KRN-NTF-06; read again 2026-12-28 |
+| FR-HRM-OFF-15 (should) | How much the phone keeps can be set per company only for attendance months and a few others, not for tasks and not per role. | build session | R-726; 2026-12-13-S1.61b.md; read again 2026-12-28 |
+| FR-HRM-POL-01 (should) | A customer cannot invent a new kind of policy. Rules for benefits and performance are set on the benefit plan and the review cycle instead of in the policy pages. | build session | R-952; read again 2026-12-28 |
+| FR-HRM-TFA-10 (should) | If one of the people chosen has leave, a weekly day off or a holiday before the due date, the page for giving out a task breaks with an error and the task cannot be given out. There is also no warning about shift hours. | build session | read again 2026-12-28 |
 
 ## Works on the server; the web page comes with Release 1.3 (11)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-HRM-AST-05 (must) | The import of assets and the repair of links have no page. | Release 1.3 | R-1563; R-1564; R-2308 |
-| FR-HRM-POL-07 (must) | Trying out a policy change on employees before it counts has no page. | Release 1.3 | R-2308 |
-| FR-KRN-DOC-10 (must) | Printing labels in batches is started through the programming interface; it has no page. | Release 1.3 | R-2308 |
-| FR-KRN-DOC-11 (must) | The list of print jobs and printing again have no page. | Release 1.3 | R-2308 |
-| FR-KRN-INT-02 (must) | Sending events to other programs (webhooks) is set up through the programming interface; it has no page. | Release 1.3 | R-2308 |
-| FR-KRN-INT-09 (must) | Journals are previewed and exported on a page; reversing a single entry has none. | Release 1.3 | R-2308 |
-| FR-KRN-WFL-12 (must) | Trying out an approval route before it is switched on has no page. | Release 1.3 | docs/handoff/2026-12-22-S1.74c.md; no web screen found in web/apps/web/src; R-2308 |
-| FR-HRM-AST-03 (should) | Booking lockers, desks, parking and similar has no page. | Release 1.3 | no web screen found in web/apps/web/src for /api/hrm/assets; R-2308 |
-| FR-HRM-AST-04 (should) | Issuing uniforms and consumables has no page. | Release 1.3 | no web screen found in web/apps/web/src for /api/hrm/assets; R-2308 |
-| FR-HRM-ATT-42 (should) | Trying out a location rule on recent punches has no page. | Release 1.3 | R-2308 |
-| FR-HRM-EMP-14 (should) | Cards are issued and ended on a page; the QR code on the card opens a bare answer, not a page. | Release 1.3 | R-2308 |
+| FR-HRM-AST-05 (must) | Loading the asset list from a file and repairing its links have no page. | Release 1.3 | R-1563; R-1564; R-2308; read again 2026-12-28 |
+| FR-HRM-POL-07 (must) | Trying out a policy change on employees before it counts has no page. | Release 1.3 | R-2308; read again 2026-12-28 |
+| FR-KRN-DOC-10 (must) | Labels cannot be printed in batches from a page. | Release 1.3 | R-2308; read again 2026-12-28 |
+| FR-KRN-DOC-11 (must) | The list of print jobs and printing one again have no page. | Release 1.3 | R-2308; read again 2026-12-28 |
+| FR-KRN-INT-02 (must) | Sending events to other programs by itself has no page. | Release 1.3 | R-2308; read again 2026-12-28 |
+| FR-KRN-INT-09 (must) | A single journal entry cannot be reversed on a page; whole journals are shown and exported on one. | Release 1.3 | R-2308; read again 2026-12-28 |
+| FR-KRN-MET-10 (must) | A customer cannot define record types of its own on a page. | Release 1.3 | R-2308; R-1718; read again 2026-12-28 |
+| FR-KRN-WFL-12 (must) | An approval route cannot be tried out on a page before it is switched on. | Release 1.3 | R-2308; read again 2026-12-28 |
+| FR-HRM-AST-03 (should) | Booking a desk, parking place, locker or transport has no page. | Release 1.3 | R-2308; read again 2026-12-28 |
+| FR-HRM-AST-04 (should) | Giving out uniforms and consumables has no page. What each kind of employee may have, and how often, can be set up since December. | Release 1.3 | R-2308; R-2643; read again 2026-12-28 |
+| FR-HRM-ATT-42 (should) | HR cannot try out a changed location rule on recent punches before switching it on; the calculation exists but has no page. | Release 1.3 | R-2308; read again 2026-12-28 |
 
-## Built without a test (1)
+## Built without a test (9)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-HRM-MSEC-11 (should) | No test checks it, and there is no company policy to change the rule. | build session | R-861 |
+| FR-ADM-NAV-05 (must) | The coloured band (production, test copy, sandbox) and the question before saving in production work, but no automatic test checks them. | build session | read again 2026-12-28 |
+| FR-ADM-UXA-01 (must) | All pages are made of parts that work with the keyboard, but the editors (approval routes, forms, page design, import columns) were never tried from start to end with the keyboard alone. | build session; a person who uses a screen reader for the final check | read again 2026-12-28 |
+| FR-HRM-ATT-41 (must) | The page "which rule applies to this person and why" works for the location rule too, but no test checks it for that rule. | build session | R-800; read again 2026-12-28 |
+| FR-HRM-MOB-02 (must) | The app decides nothing by itself and the server checks everything, but no automatic test watches that this stays so. | build session | read again 2026-12-28 |
+| FR-HRM-MUX-06 (must) | Large buttons, the phone's larger text and three colour themes are there, but no test checks button size or larger text. | build session | read again 2026-12-28 |
+| FR-HRM-TFA-02 (must) | Giving a task to a whole department works on the page and the server, but no test checks it. | build session | read again 2026-12-28 |
+| FR-HRM-MSEC-11 (should) | Password and code boxes do not offer copying and shown numbers cannot be marked, but no test checks it and a company cannot change the rule. | build session | R-861; read again 2026-12-28 |
+| FR-HRM-TFA-20 (should) | Counting the rounds of rework is tested; passing the review to the next manager after the limit works but no test checks it. | build session | R-997; read again 2026-12-28 |
+| FR-HRM-PRV-14 (could) | The document is made from the register, but no server test checks that the register's lines appear in it. | build session | read again 2026-12-28 |
 
 ## Waits for data or a check from outside (18)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-HRM-ATT-03 (must) | The ZKTeco biometric device connection has never been tried on a real device. | build session | R-278 |
-| FR-HRM-CPL-01 (must) | The calendar ships with no statutory deadlines; someone must enter or supply them. | payroll and tax professional | S1.46a handoff; R-191 |
-| FR-HRM-CPL-02 (must) | No official return layout is shipped (and Excel returns cannot be produced), so statutory returns are filed outside the product. | payroll and tax professional | R-560; R-565; go-live item 5 |
-| FR-HRM-CPL-04 (must) | Country packs contain no official statutory form layouts yet. | payroll and tax professional | R-560; R-191 |
-| FR-HRM-CPL-05 (must) | Tax certificates are not in any official format until a validated layout is supplied. | payroll and tax professional | R-560; R-562 |
-| FR-HRM-PAY-11 (must) | The missing tax number warning stays off until someone names which identity number counts as the tax number. | payroll and tax professional | R-245 |
-| FR-HRM-PAY-17 (must) | Income tax runs on Pakistan values that no professional has checked and that have no worked examples. | payroll and tax professional | R-460; go-live checklist 1.0, item 2 |
-| FR-HRM-PAY-18 (must) | Tax treatment of bonuses, arrears and other one-off payments rests on unchecked values. | payroll and tax professional | R-460; go-live checklist 1.0, item 2 |
-| FR-HRM-PAY-20 (must) | EOBI, social security and company fund rates are unchecked drafts, and some cells are empty. | payroll and tax professional | R-460; R-474; R-239 |
-| FR-HRM-PAY-23 (must) | No real bank payment file layout is loaded; only a neutral example ships. | customer's bank | R-177; R-178; go-live item 4 |
-| FR-HRM-PAY-25 (must) | Reading the bank's paid or failed reply has never been set up or tried against a real bank. | customer's bank | R-178; go-live item 4 |
-| FR-HRM-PAY-26 (must) | Final settlement refuses to complete until gratuity, notice and leave rules are entered and checked, and it does not pay out the provident fund by itself. | payroll and tax professional | R-185; R-239; R-467 |
-| FR-HRM-PRV-04 (must) | No retention periods come with the country pack, so nothing is deleted until the customer enters them on legal advice. | lawyer | R-203; AS-4; go-live item 18 |
-| FR-KRN-DOC-07 (must) | There is no e-signature service connected to sign documents. The page for sending and signing comes with Release 1.3. | product owner | R-1719; R-2308 |
-| FR-KRN-DOC-09 (must) | The print queue has no screen and no print program ships to drive real printers. The screen comes with Release 1.3. | build session | R-1719; docs/handoff/2026-12-22-S1.74c.md; R-2308 |
-| NFR-13 (must) | Most Urdu texts are machine-prepared and no native reviewer has signed them off. | Urdu reviewer | R-062; go-live item 3 |
-| FR-HRM-LON-06 (should) | Loan facts for tax on low-interest loans can be read, but no tax is worked out. | payroll and tax professional | R-2054; docs/slices/S1.75d-moved-payroll-items.md |
-| FR-HRM-MOB-10 (should) | The app can show a company's logo and colours, but the server sends none and no logo is drawn. | build session | R-912; R-921; MobilePolicy record |
+| FR-HRM-ATT-03 (must) | The connection to ZKTeco fingerprint and face machines has never been tried on a real machine, only on an imitation made by the builders. | product owner (arrange one real ZKTeco machine of the customer's model; HR and IT try one day of punches) | R-278; R-281; read again 2026-12-28 |
+| FR-HRM-CPL-01 (must) | The compliance calendar is empty when a customer starts: no legal deadline is delivered, and the country package cannot carry one. HR types each deadline in. | payroll and tax professional | R-471; R-191; R-493; read again 2026-12-28 |
+| FR-HRM-CPL-02 (must) | No official layout for tax returns, contribution statements, statutory forms or tax certificates is delivered, so they are made outside the program. | payroll and tax professional | R-560; R-565; R-191; R-562; read again 2026-12-28 |
+| FR-HRM-CPL-04 (must) | The country package contains no official form yet; the way to deliver and update forms with a package works. | payroll and tax professional | R-560; R-191; read again 2026-12-28 |
+| FR-HRM-CPL-05 (must) | Employees can open their tax certificate, but it is not in an official layout. | payroll and tax professional | R-560; R-562; read again 2026-12-28 |
+| FR-HRM-PAY-11 (must) | The warning about a missing tax number stays off until somebody says which identity number counts as the tax number. | payroll and tax professional | R-245; read again 2026-12-28 |
+| FR-HRM-PAY-17 (must) | Income tax is worked out with Pakistan values that no professional has checked, and there are no worked examples to compare with. | payroll and tax professional | R-460; R-002; R-235; R-236; read again 2026-12-28 |
+| FR-HRM-PAY-18 (must) | How bonuses, arrears and other one-off payments are taxed rests on unchecked values. With the values shipped today a taxable bonus paid in a run of its own, outside the monthly payroll, cannot be calculated: payroll stops the person and says why. | payroll and tax professional | R-460; R-445; R-446; R-247; read again 2026-12-28 |
+| FR-HRM-PAY-20 (must) | The rates for old-age benefits, social security and the company funds are unchecked drafts, and some values are empty, for example social security in Islamabad. | payroll and tax professional | R-460; R-474; R-239; read again 2026-12-28 |
+| FR-HRM-PAY-25 (must) | Reading the bank's paid or failed reply has never been tried with a real bank, and payroll describes the reply file again each time. | customer's bank | R-178; read again 2026-12-28 |
+| FR-HRM-PAY-26 (must) | A final settlement cannot be completed until the rules for gratuity, notice and leave pay are entered and checked. | payroll and tax professional | R-185; R-239; R-463; read again 2026-12-28 |
+| FR-HRM-PRV-04 (must) | The country pack brings no periods for how long data is kept, so nothing is deleted until the customer enters its own periods on legal advice. | lawyer, then the customer's administrator | R-203; R-535; read again 2026-12-28 |
+| FR-KRN-DOC-07 (must) | A document cannot be signed electronically, and there is no page to send one or to have it signed. | Release 1.3 | R-2308; R-1719; read again 2026-12-28 |
+| FR-KRN-DOC-09 (must) | There is no page for printers and waiting print jobs, and no small program that drives real printers. | Release 1.3 | R-2308; R-1719; read again 2026-12-28 |
+| FR-KRN-SYN-02 (must) | The part that sends a phone only what changed is built and tested, but nothing in the product uses it. The phone reads its lists again and keeps a copy, so users notice nothing. | build session | R-1022; R-1230; read again 2026-12-28 |
+| GHR-05 (must) | Copy, correction and erasure of a person's data work on pages, but the country pack names no legal periods for keeping records. | lawyer | R-203; read again 2026-12-28 |
+| FR-HRM-LON-06 (should) | The figures needed for tax on low-interest loans can be read in a report, but no tax is worked out. | payroll and tax professional | R-2054; R-1650; 2026-12-25-S1.75d.md; R-182; read again 2026-12-28 |
+| FR-HRM-MOB-10 (should) | The app cannot show a company's name, colour or logo: every company sees the standard look. The web shows them. | build session | R-912; R-921; 2026-12-14-S1.65c.md; read again 2026-12-28 |
 
-## Only a person can do it (5)
+## Only a person can do it (8)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
-| FR-HRM-MOB-05 (must) | Someone (product owner or tester) must measure the app on a real low-end phone and confirm the supported Android versions; only emulator start times and size limits exist. | tester with a real low-end phone | R-814; docs/performance/S1.65-mobile.md; docs/runbooks/mobile-support.md |
-| FR-HRM-MSEC-16 (must) | An outside tester must run the penetration test before release. The security review and the tester's brief are ready. | outside security tester | R-1781; R-2316; R-2640 |
-| FR-HRM-ROA-01 (must) | The release owner confirms at the end that every phone function has its server part on the released version. | product owner | docs/release/go-live-checklist-1.md |
-| FR-HRM-ROA-04 (must) | The release owner must confirm no serious open defect or privacy finding, from the mobile review and the outside test. | product owner | docs/release/go-live-checklist-1.md; R-2640 |
-| FR-HRM-MUX-13 (should) | The product owner must run the prototype test with real users, or decide in writing to go without it. | product owner | R-921; docs/release/go-live-checklist-1.md |
+| FR-HRM-MOB-05 (must) | Speed, memory and battery were never measured on a real cheap phone, and the oldest Android version we support is only a placeholder. | tester with a real low-end phone; product owner names the phone and the oldest Android version | R-814; read again 2026-12-28 |
+| FR-HRM-MOB-06 (must) | The app cannot be given to users yet: the store account, the listing, the signing key and the Firebase projects do not exist. | product owner | R-622; R-772; read again 2026-12-28 |
+| FR-HRM-MSEC-16 (must) | The test of the app and the servers by an outside security firm has not been ordered. Our own review and the paper for the firm are ready. | product owner orders it; outside security tester | R-2316; R-2640; R-203; 2026-12-26-S1.76b.md; read again 2026-12-28 |
+| FR-HRM-ROA-01 (must) | Somebody must confirm at the end that every function of the app has its server part on the released version. | product owner | read again 2026-12-28 |
+| FR-HRM-ROA-04 (must) | Somebody must confirm that no serious fault and no open privacy finding is left when the release ships. | product owner, after the outside security test | R-2640; read again 2026-12-28 |
+| NFR-05 (must) | The penetration test by an independent firm has not been ordered or done. | outside security tester | R-2316; R-203; read again 2026-12-28 |
+| NFR-13 (must) | About half of the Urdu texts (roughly 12,600 of 23,800) have not been read by a native reviewer yet. | Urdu reviewer | R-062; read again 2026-12-28 |
+| FR-HRM-MUX-13 (should) | The screens were never tried with real employees; the script for it is ready. | product owner | R-921; read again 2026-12-28 |
