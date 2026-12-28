@@ -17,7 +17,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Outside security tester | F1 |
 | Hosting and operations | G1 to G17 |
 | Firebase, Google Play, a real phone | H1 to H10 |
-| The customer's own people | I1 to I16 |
+| The customer's own people | I1 to I17 |
 | Build team, final round | J1 to J14 |
 
 ## A. Product owner: decisions
@@ -147,6 +147,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | I14 | **The rules for gratuity, notice pay and leave paid out are entered and checked** before the first final settlement; without them no settlement can be completed. | Payroll with the tax professional | C | A test settlement gives the figures worked out by hand | R-185, R-239, R-463 |
 | I15 | Compare the 20 banks of the package with the State Bank's list, and the holidays of 2027 with the government's notice; both were typed in without a source. | Administrator and HR | C | Both compared; corrections are told to the build team | R-368, R-370 |
 | I16 | **The choices only the customer can make**: which details employees may change; weekly days off and holidays before leave opens; whether staff is planned by posts or by headcount; sign-ins linked to employees; how much of a salary a loan may take. | HR and payroll | C | Each setting looked at and set | R-119, R-137, R-141, R-181, R-220 |
+| I17 | **The real limits and interest of loans and expenses, the insurance premiums and the rules of the provident fund** (who may take money out, how profit is shared) are entered; what the program holds until then is invented. | Payroll with the trustees of the fund | C | Each value on paper, signed by who decided it, and entered | R-3462 |
 
 ## J. Build team: the final round, on the finished code
 | # | What | State on 2026-12-26 | Behind it |
