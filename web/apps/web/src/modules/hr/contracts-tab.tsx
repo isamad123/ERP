@@ -67,7 +67,7 @@ export default function ContractsTab({ employmentId, companyId }: { employmentId
         </ScrollRegion>
       )}
       {may && <div><Button variant="primary" isDisabled={!writable} onPress={() => setForm({ renews: null })}>{t('con.new')}</Button></div>}
-      {form && <ContractForm employmentId={employmentId} renews={form.renews} first={rows.length === 0} onClose={() => setForm(null)} />}
+      {form && <ContractForm employmentId={employmentId} renews={form.renews} isFirst={rows.length === 0} onClose={() => setForm(null)} />}
     </div>
   );
 }
@@ -84,19 +84,20 @@ export function ContractAfterHire({ employmentId, companyId }: { employmentId: s
   return (
     <>
       {none && <Banner tone="info" action={<div><Button onPress={() => setOpen(true)}>{t('con.hired.open')}</Button></div>}>{t('con.hired')}</Banner>}
-      {open && <ContractForm employmentId={employmentId} renews={null} first onClose={() => setOpen(false)} />}
+      {open && <ContractForm employmentId={employmentId} renews={null} isFirst onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 interface Term { id: number; name: string; text: string }
 
-function ContractForm({ employmentId, renews, first, onClose }: { employmentId: string; renews: ContractRow | null; first: boolean; onClose: () => void }) {
+function ContractForm({ employmentId, renews, isFirst, onClose }: { employmentId: string; renews: ContractRow | null; isFirst: boolean; onClose: () => void }) {
   const { t, server } = useText();
   const { numbers } = useLocaleSettings();
   const refusal = useRefusal();
   const toast = useToast();
   const client = useQueryClient();
+  const [first] = useState(isFirst); // decided when the form opens: its own contract may be in the list before an answer comes (R-3011)
   const kept = renews ? pairsOf(renews.terms) : [];
   const [start, setStart] = useState(() => (renews?.endDate ? parseDate(renews.endDate).add({ days: 1 }).toString() : ''));
   const [end, setEnd] = useState('');

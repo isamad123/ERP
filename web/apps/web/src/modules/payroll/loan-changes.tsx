@@ -5,9 +5,11 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, NumberField, SelectField, TextAreaField, useToast } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem, CANCELLED } from '../../api/client';
+import { useAnswerWords } from '../../app/answer';
+import { ApiProblem, unclear } from '../../api/client';
 import { loansApi, type LoanDetail, type LoanInstallmentView } from '../../api/loans';
 import { payApi } from '../../api/pay';
+import { useShell } from '../../shell/context';
 import './loans-messages';
 
 function useRefusal() {
@@ -62,13 +64,12 @@ export function ChangeRequestDialog({ d, onClose }: { d: LoanDetail; onClose: ()
 
 export type AdjustAction = 'hold' | 'release' | 'move';
 
-/** No answer, or one that does not say what happened. A 4xx is always a refusal: nothing was changed. */
-const isLost = (e: unknown, known: boolean) => !(e instanceof ApiProblem) || (e.key !== CANCELLED && (e.status === 0 || (e.status >= 500 && !(e.status === 503 && known))));
-
 /** HR holds, releases or moves one installment, always with a reason. After an answer that never came the loan is read again before anything can be sent a second time (R-2810, R-3169). */
 export function AdjustDialog({ d, installment, action, onClose }: { d: LoanDetail; installment: LoanInstallmentView; action: AdjustAction; onClose: () => void }) {
-  const { t, server } = useText();
+  const { t } = useText();
+  const answer = useAnswerWords('');
   const { numbers, locale, timeZone } = useLocaleSettings();
+  const { me } = useShell();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [before] = useState(installment); // the page behind may read the loan anew meanwhile
@@ -86,15 +87,26 @@ export function AdjustDialog({ d, installment, action, onClose }: { d: LoanDetai
     .map((p) => ({ id: p.id, label: `${formatDate(`${p.startDate}T12:00:00Z`, lang, timeZone, numbers)} – ${formatDate(`${p.endDate}T12:00:00Z`, lang, timeZone, numbers)}` }));
   const done = () => { toast.success(t(`loan.adjust.done.${action}` as MessageKey)); onClose(); };
 
-  /** Was it done? Only a reading of the loan says so; the page behind shows what was read. */
+  /** Whether the newest record of this installment is this person's, with what was asked and the reason typed: a colleague may have done the same meanwhile, and then this reason stands nowhere (R-3171). */
+  const isMine = async (now: LoanDetail) => {
+    if (!now.adjustmentNames) return false;
+    const rows = await loansApi.adjustments(d.id);
+    queryClient.setQueryData(['hrm', 'loans', d.id, 'adjustments'], rows);
+    const last = rows.find((r) => r.installmentId === before.id);
+    return last?.action === action && last.createdBy === me.userId && last.reason === reason.trim();
+  };
+
+  /** Was it done? Only a reading of the loan and of its records says so; the page behind shows what was read. */
   const settle = async () => {
     try {
       const now = await loansApi.detail(d.id);
       queryClient.setQueryData(['hrm', 'loans', d.id], now);
       void queryClient.invalidateQueries({ queryKey: ['hrm', 'loans', d.id, 'adjustments'] });
       const it = now.schedule.find((s) => s.id === before.id);
+      const asWanted = action === 'move' ? it?.payPeriodId === periodId : it?.status === (action === 'hold' ? 'held' : 'scheduled');
+      const mine = asWanted && await isMine(now);
       setDoubt(false);
-      if (action === 'move' ? it?.payPeriodId === periodId : it?.status === (action === 'hold' ? 'held' : 'scheduled')) { done(); return; }
+      if (mine) { done(); return; }
       setSaid(t(it?.status === before.status && it.payPeriodId === before.payPeriodId ? 'loan.adjust.notDone' : 'loan.adjust.other'));
     } catch {
       setDoubt(true);
@@ -114,10 +126,8 @@ export function AdjustDialog({ d, installment, action, onClose }: { d: LoanDetai
         done();
         return;
       } catch (e) {
-        const problem = e instanceof ApiProblem ? e : null;
-        const own = problem ? server(problem.key) : null;
-        if (isLost(e, !!own)) await settle();
-        else if (problem) { setFailed(problem); setSaid(own ?? (problem.key === CANCELLED ? t(CANCELLED) : t('loan.error.refused', { code: problem.key }))); }
+        if (unclear(e)) await settle();
+        else { setFailed(e); setSaid(answer(e) || t('loan.error.refused', { code: (e as ApiProblem).key })); }
       }
     }
     setBusy(false);

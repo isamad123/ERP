@@ -271,4 +271,41 @@ describe('FR-HRM-ATT-07 what the server answers', () => {
     await vi.waitFor(() => expect(screen.queryByText(/A day outside the dates of the roster/)).toBeNull());
     expect(puts()).toEqual([{ changes: [{ employmentId: 'e1', workDate: '2026-03-12', remove: true }] }]);
   });
+
+  describe('R-3170 taking a day away', () => {
+    const DAY = { code: 'outside_period', severity: 'error', employmentId: 'e1', date: '2026-03-12', detail: null };
+    const UNSURE = /it is not known whether this was done/;
+    const take = async (put: Parameters<typeof page>[0]) => {
+      stored = ROSTER; days = [LINE]; found = [DAY];
+      page(put);
+      await userEvent.click(await screen.findByRole('button', { name: 'Take this day away' }));
+    };
+
+    it('a lost answer is "not known", also when the day is gone and nothing is left to list', async () => {
+      await take(() => { found = []; return lost(); });
+      expect(await screen.findByText(UNSURE)).toBeTruthy();
+      expect(await screen.findByText('No problems found.')).toBeTruthy();
+      expect(screen.queryByText(/The server refused/)).toBeNull();
+    });
+
+    it('so is a broken answer of the server; the day stays listed and can be taken away again', async () => {
+      let first = true;
+      await take(() => { if (first) { first = false; return problem('errors.gateway', 502); } found = []; return json({ removed: 1 }); });
+      expect(await screen.findByText(UNSURE)).toBeTruthy();
+      await userEvent.click(await screen.findByRole('button', { name: 'Take this day away' }));
+      expect(await screen.findByText('No problems found.')).toBeTruthy();
+      expect(screen.queryByText(UNSURE)).toBeNull();
+      expect(puts()).toHaveLength(2);
+    });
+
+    it('a refusal without a text stays a refusal with its code, and "no" at the production question sent nothing', async () => {
+      await take(() => problem('errors.hrm.roster.brand_new_rule', 409));
+      expect(await screen.findByText('The server refused this change (errors.hrm.roster.brand_new_rule). Nothing was changed.')).toBeTruthy();
+      cleanup();
+      setWriteConfirmation(() => Promise.resolve(false));
+      await take(() => json({ removed: 1 }));
+      expect(await screen.findByText('Not saved: you chose not to change production.')).toBeTruthy();
+      expect(puts()).toHaveLength(0);
+    });
+  });
 });

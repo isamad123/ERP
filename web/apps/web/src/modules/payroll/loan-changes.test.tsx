@@ -113,11 +113,18 @@ describe('FR-HRM-LON-04 R-3169 R-2810 an answer to a hold that never came', () =
   let state: string;
   let readable: boolean;
   let answer: () => Response;
+  let records: Record<string, unknown>[] = [];
+  let listed = true;
+  let mayRead = true;
+  const record = (createdBy: string, reason: string | undefined) => ({ id: `a${records.length}`, installmentId: 'i1', action: 'hold', reason, createdBy, createdAt: `2026-12-02T10:0${records.length}:00Z` });
+  const byMe = () => { state = 'held'; records = [...records, record(shell([]).me.userId, 'Pay dispute')]; };
   const open = async () => {
     readable = true;
+    records = [];
     loanPage(['hrm.loans.installments_adjust'], (m, u) => {
       if (m === 'POST' && u.includes('/installments/')) return answer();
-      if (u.endsWith('/loans/l1/detail')) return readable ? json(withStatus(state)) : lost();
+      if (u.endsWith('/loans/l1/detail')) return readable ? json({ ...withStatus(state), ...(mayRead ? { adjustmentNames: { people: [{ userId: 'u-other', employeeNo: 'E-7' }], periods: [] } } : {}) }) : lost();
+      if (u.includes('/loan-adjustments')) return listed ? json({ items: records, next: null }) : lost();
       return null;
     });
     const rows = within(await screen.findByRole('region', { name: 'Installments' })).getAllByRole('row');
@@ -131,7 +138,7 @@ describe('FR-HRM-LON-04 R-3169 R-2810 an answer to a hold that never came', () =
 
   it('was done: it counts as done, the page shows it and nothing is sent twice', async () => {
     state = 'scheduled';
-    answer = () => { state = 'held'; return lost(); };
+    answer = () => { byMe(); return lost(); };
     await open();
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const rows = within(screen.getByRole('region', { name: 'Installments' })).getAllByRole('row');
@@ -153,6 +160,34 @@ describe('FR-HRM-LON-04 R-3169 R-2810 an answer to a hold that never came', () =
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hold installment' }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(posts()).toBe(2);
+  });
+
+  const SAME = /it is not known that the last change on record is yours/;
+  const reasonOf = (dialog: HTMLElement) => (within(dialog).getByRole('textbox', { name: /Reason/ }) as HTMLTextAreaElement).value;
+
+  it('R-3171 a colleague held the same installment meanwhile: it is not told as done, and the list names their reason', async () => {
+    state = 'scheduled';
+    answer = () => { state = 'held'; records = [record('u-other', 'Long illness')]; return lost(); };
+    const dialog = await open();
+    expect(await within(dialog).findByText(SAME)).toBeTruthy();
+    expect(reasonOf(dialog)).toBe('Pay dispute');
+    expect(screen.queryByText('The installment is held.')).toBeNull();
+    expect(await screen.findByText('Long illness')).toBeTruthy();
+    expect(posts()).toBe(1);
+  });
+
+  it('R-3171 who may not read the records is told the same, and records that cannot be read leave it "not known" until they can', async () => {
+    state = 'scheduled'; mayRead = false;
+    answer = () => { byMe(); return lost(); };
+    expect(await within(await open()).findByText(SAME)).toBeTruthy();
+    cleanup();
+    state = 'scheduled'; mayRead = true; listed = false;
+    const dialog = await open();
+    expect(await within(dialog).findByText(/it is not known whether this was done/)).toBeTruthy();
+    listed = true;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Read the loan again' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts()).toBe(1);
   });
 
   it('a refusal stays a refusal, also without a text', async () => {

@@ -12,6 +12,7 @@ import { parseDate, type CalendarDate } from '@internationalized/date';
 import { rosterLines, rosters, shifts as shiftApi, type Roster, type RosterLine } from '@erp/generated/api/hrm';
 import metadataJson from '@erp/generated/metadata/hrm.rosters.json';
 import schemaJson from '@erp/generated/validation/hrm.rosters.json';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { ApiProblem, sendText } from '../../api/client';
 import { policiesApi } from '../../api/policies';
 import { holidayApi, rosterApi, type DayChange, type HijriDate, type HolidayRow } from '../../api/rosters';
@@ -256,15 +257,19 @@ function Grid({ roster, lines, people, shifts, holidays, editable, onOpen }: {
 function Checks({ result, people, pending, remove }: { result: { messages: { code: string; severity: string; employmentId: string | null; date: string | null; detail: string | null }[] } | undefined; people: { id: string; employeeNo: string }[]; pending: boolean; remove: { id: string; refresh: () => Promise<void> } | null }) {
   const { t, server } = useText();
   // A day outside the roster stands in no cell of the grid, so it is taken away here (R-3166).
-  const away = useMutation({ mutationFn: (m: { roster: string; employmentId: string; date: string }) => rosterApi.removeDay(m.roster, m.employmentId, m.date), onSettled: () => remove?.refresh() });
+  const refresh = async () => remove?.refresh();
+  const answer = useAnswerWords('');
+  const away = useChange((e) => answer(e) || t('ros.change.refused', { code: (e as ApiProblem).key }), refresh);
   if (pending) return <Skeleton />;
   const messages = result?.messages ?? [];
-  if (messages.length === 0) return <p>{t('ros.checks.none')}</p>;
+  // Said also when nothing is left to list: the day may be gone although no answer came (R-3170).
+  const said = away.problem && <Banner tone="danger">{away.problem}</Banner>;
+  if (messages.length === 0) return <>{said}<p>{t('ros.checks.none')}</p></>;
   const no = (id: string | null) => people.find((p) => p.id === id)?.employeeNo ?? '';
   const outside = (m: { code: string; employmentId: string | null; date: string | null }) => (remove && m.code === 'outside_period' && m.employmentId && m.date ? { roster: remove.id, employmentId: m.employmentId, date: m.date } : null);
-  const takeAway = (day: ReturnType<typeof outside>) => day && <Button variant="quiet" isPending={away.isPending} onPress={() => away.mutate(day)}>{t('ros.check.remove')}</Button>;
+  const takeAway = (day: ReturnType<typeof outside>) => day && <Button variant="quiet" isPending={away.busy} onPress={() => { void away.run(() => rosterApi.removeDay(day.roster, day.employmentId, day.date), refresh); }}>{t('ros.check.remove')}</Button>;
   return (
-    <ul className="erp-list">
+    <>{said}<ul className="erp-list">
       {messages.map((m, i) => (
         <li key={`${m.code}-${m.employmentId}-${m.date}-${i}`}>
           <span className={m.severity === 'error' ? 'erp-ros-check-error' : undefined}>{t(m.severity === 'error' ? 'ros.checks.error' : 'ros.checks.warning')}: </span>
@@ -272,8 +277,7 @@ function Checks({ result, people, pending, remove }: { result: { messages: { cod
           {takeAway(outside(m))}
         </li>
       ))}
-      {away.isError && <li><Banner tone="danger">{away.error instanceof ApiProblem ? server(away.error.key) ?? t('ros.change.refused', { code: away.error.key }) : t('ros.change.unknown')}</Banner></li>}
-    </ul>
+    </ul></>
   );
 }
 

@@ -1,5 +1,5 @@
 // Shared parts of the fund screens (slice S1.44b; FR-HRM-CMP-04, GHR-06): the formatters, the refusal in the server's words and the saved document.
-import { formatDate, formatMoney, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDate, formatMoney, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import './fund-messages';
 
@@ -13,13 +13,10 @@ export function useShown() {
   };
 }
 
-/** A refusal in the server's words: its key when this screen has a text for it, else the plain refusal. */
+/** A refusal in the server's words, which the server's own catalogue holds; else the plain refusal. */
 export function useRefusal() {
-  const { t, has } = useText();
-  return (e: unknown): string => {
-    const text = e instanceof ApiProblem ? `fnd.err.${e.key}` : '';
-    return has(text) ? t(text as MessageKey) : t('fnd.err.other'); // asking for a text that does not exist throws (R-3080)
-  };
+  const { t, server } = useText();
+  return (e: unknown): string => (e instanceof ApiProblem ? server(e.key) : null) ?? t('fnd.err.other');
 }
 
 /** Opens a document the server made in a new tab (the object address is revoked a minute later). */
