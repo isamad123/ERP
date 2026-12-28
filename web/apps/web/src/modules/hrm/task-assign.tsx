@@ -87,7 +87,7 @@ function AssignForm({ task }: { task: TaskDetail }) {
           <People items={checked.people} />
           {checked.warnings.length === 0 ? <p className="erp-muted">{t('tf.assign.noWarnings')}</p> : (
             <Banner tone="warning" title={t('tf.assign.warnings')}>
-              <ul>{checked.warnings.map((w, i) => <li key={i}><bdi>{checked.people.find((p) => p.employmentId === w.employmentId)?.employeeNo ?? ''}</bdi>: {t(`tf.assign.warning.${w.kind}` as MessageKey, { n: formatInteger(w.days ?? w.openTasks ?? 0, numbers) })}</li>)}</ul>
+              <ul>{checked.warnings.map((w, i) => <li key={i}><bdi>{checked.people.find((p) => p.employmentId === w.employmentId)?.employeeNo ?? ''}</bdi>: {t(`tf.assign.warning.${w.kind}` as MessageKey, { n: formatInteger(w.days?.length ?? w.openTasks ?? 0, numbers), start: w.start?.slice(0, 5) ?? '', end: w.end?.slice(0, 5) ?? '' })}</li>)}</ul>
             </Banner>)}
         </section>)}
     </div>

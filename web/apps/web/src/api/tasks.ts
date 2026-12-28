@@ -52,7 +52,7 @@ export interface ActivityAnswer {
   items: { taskId: string; taskNo: string; kind: string; fromStatus: string | null; toStatus: string | null; capturedAt: string; workMinutes: number | null }[];
 }
 
-export interface AssignmentCheck { people: { employmentId: string; employeeNo: string; via: string }[]; warnings: { employmentId: string; kind: 'approved_leave' | 'rest_day' | 'workload'; days?: number; openTasks?: number; limit?: number }[] }
+export interface AssignmentCheck { people: { employmentId: string; employeeNo: string; via: string }[]; warnings: { employmentId: string; kind: 'approved_leave' | 'rest_day' | 'workload' | 'outside_shift'; days?: string[]; openTasks?: number; limit?: number; start?: string; end?: string }[] }
 export interface TaskWriteBody {
   companyId?: string; typeCode?: string; templateCode?: string; title?: string; description?: string; instructions?: string; deliverables?: string; priority?: string; startDate?: string; dueAt?: string;
   expectedMinutes?: number; orgUnitId?: string; locationId?: string; reviewerRule?: string; reviewerEmploymentId?: string; completionMode?: string; checkpoints?: { title: string; required: boolean; evidenceKinds: string[] }[];

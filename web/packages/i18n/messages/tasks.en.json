@@ -50,6 +50,7 @@
   "tf.assign.remove": "Remove row {n}",
   "tf.assign.send": "Assign",
   "tf.assign.title": "Assign the task",
+  "tf.assign.warning.outside_shift": "is due outside their shift of that day ({start} to {end})",
   "tf.assign.warning.approved_leave": "is on approved leave on {n} days of the period",
   "tf.assign.warning.rest_day": "has {n} rest days in the period",
   "tf.assign.warning.workload": "already has {n} open tasks",

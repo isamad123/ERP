@@ -293,7 +293,11 @@ describe('FR-HRM-TFA-45, -67 the assigner’s list, form and assignment', () => 
     serve((method, url) => {
       if (url.endsWith('/api/hrm/tasks/t1') && method === 'GET') return json(detail({ status: 'draft' }));
       if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: C1 }] });
-      if (url.endsWith('/assignment-check')) return json({ people: [{ employmentId: 'e1', employeeNo: 'E-1', via: 'employee' }], warnings: [{ employmentId: 'e1', kind: 'approved_leave', days: 2 }] });
+      if (url.endsWith('/assignment-check')) return json({ people: [{ employmentId: 'e1', employeeNo: 'E-1', via: 'employee' }], warnings: [
+        { employmentId: 'e1', kind: 'approved_leave', days: ['2026-12-17', '2026-12-18'] },
+        { employmentId: 'e1', kind: 'rest_day', days: ['2026-12-20'] },
+        { employmentId: 'e1', kind: 'outside_shift', start: '09:00:00', end: '17:00:00' },
+      ] });
       if (url.includes('/org/') || url.includes('/units') || url.includes('/locations')) return json({ items: [] });
       if (method === 'POST') return json(detail());
       return json({ items: [] });
@@ -306,7 +310,9 @@ describe('FR-HRM-TFA-45, -67 the assigner’s list, form and assignment', () => 
     expect(assign.disabled).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Check who it reaches' }));
     expect(await screen.findByText('Reaches 1 people')).toBeTruthy();
-    expect(screen.getByText(/is on approved leave on 2 days/)).toBeTruthy();
+    expect(screen.getByText(/is on approved leave on 2 days/)).toBeTruthy(); // FR-HRM-TFA-10: the server sends the dates themselves
+    expect(screen.getByText(/has 1 rest days/)).toBeTruthy();
+    expect(screen.getByText(/outside their shift of that day \(09:00 to 17:00\)/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
     await vi.waitFor(() => expect(posts().some((c) => c.url.endsWith('/t1/assign'))).toBe(true));
     expect(posts().find((c) => c.url.endsWith('/assign'))!.body).toEqual({ assignees: [{ kind: 'employee', id: 'e1' }], rowVersion: 3 });

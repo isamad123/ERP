@@ -50,6 +50,7 @@
   "tf.assign.remove": "قطار {n} ہٹائیں",
   "tf.assign.send": "سونپیں",
   "tf.assign.title": "کام سونپیں",
+  "tf.assign.warning.outside_shift": "کا مقررہ وقت اس دن کی شفٹ ({start} تا {end}) سے باہر ہے",
   "tf.assign.warning.approved_leave": "مدت کے {n} دن منظور شدہ چھٹی پر ہے",
   "tf.assign.warning.rest_day": "مدت میں {n} آرام کے دن ہیں",
   "tf.assign.warning.workload": "کے پاس پہلے ہی {n} کھلے کام ہیں",
