@@ -1,6 +1,6 @@
 // A new letter type (slice S1.99; FR-HRM-DOC-04, -05, R-3044): its code, its names, whether it is approved or made at once for the employee, and the events it belongs to. The server gives a new type every standard field and no
 // pay. The type has no text of its own: the dialog names the code its template needs.
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, Dialog, RadioGroupField, TextField, useToast } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
@@ -33,15 +33,21 @@ export default function NewLetterType({ types, onClose }: { types: LetterTypeRow
   const field = (name: string) => { const key = fields[name]?.[0]; return key ? server(key) ?? key : null; };
   const words = !problem ? null : problem instanceof ApiProblem && problem.key === CANCELLED ? t(CANCELLED) : unclear(problem) ? t('letters.type.unsure') : refusal(problem);
   const ready = en.trim() !== '' && trimmed !== '' && codeError === null;
+  const finish = () => { toast.success(t('letters.type.added', { code: `letter_${trimmed}` })); onClose(); };
+  const unsure = useRef(false); // an answer was lost: once the list is read again, the type that was sent is known by its code, name, way and events (R-3175)
+  const onRead = useEffectEvent(() => {
+    const it = unsure.current ? types.find((x) => x.code === trimmed) : undefined;
+    if (it && it.label.en === en.trim() && it.needsApproval === (how === 'approval') && it.selfService === (how === 'self') && [...it.eventKinds].sort().join() === [...kinds].sort().join()) finish();
+  });
+  useEffect(() => { onRead(); }, [types]);
   const save = async () => {
     if (!ready || busy) return;
     setBusy(true);
     setProblem(null);
     try {
       await lettersApi.addType({ code: trimmed, label: { en: en.trim(), ...(ur.trim() ? { ur: ur.trim() } : {}) }, needsApproval: how === 'approval', selfService: how === 'self', eventKinds: kinds, isActive: true });
-      toast.success(t('letters.type.added', { code: `letter_${trimmed}` }));
-      onClose();
-    } catch (e) { setProblem(e); } finally { setBusy(false); void client.invalidateQueries({ queryKey: ['hrm', 'letter-types'] }); }
+      finish();
+    } catch (e) { unsure.current ||= unclear(e); setProblem(e); } finally { setBusy(false); void client.invalidateQueries({ queryKey: ['hrm', 'letter-types'] }); }
   };
   return (
     <Dialog title={t('letters.type.add')} isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }}
