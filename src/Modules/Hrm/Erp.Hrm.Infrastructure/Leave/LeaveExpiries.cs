@@ -12,13 +12,15 @@ namespace Erp.Hrm.Infrastructure.Leave;
 internal static class LeaveExpiries
 {
     /// <summary>
-    /// Reverses the lapses of the nightly job dated after <paramref name="lastDay"/>, each by one entry of its own date (FR-XM-06). With <paramref name="onlyWhileNegative"/> only as many as the account
+    /// Reverses the lapses of the nightly job dated after <paramref name="lastDay"/>, each by one entry of its own date (FR-XM-06): for a move only those of leave that was there on the last day, because
+    /// what came in later stays (R-3434). With <paramref name="onlyWhileNegative"/> only as many as the account
     /// of that leave year needs to stand at zero: a settlement may pay fewer days than there were, and what it does not pay stays lapsed. The caller holds the lock of the employment and type.
     /// </summary>
     public static async Task TakeBackAsync(HrmDbContext db, Guid employmentId, Guid leaveTypeId, int leaveYear, DateOnly lastDay, bool onlyWhileNegative, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
         var year = db.Set<LeaveLedger>().AsNoTracking().Where(x => x.EmploymentId == employmentId && x.LeaveTypeId == leaveTypeId && x.LeaveYear == leaveYear);
-        var lapsed = await year.Where(x => x.SourceType == LeaveLots.ExpirySource && x.EntryDate > lastDay && x.Quantity < 0m && !db.Set<LeaveLedger>().Any(r => r.ReversesEntryId == x.Id))
+        var lapsed = await year.Where(x => x.SourceType == LeaveLots.ExpirySource && x.EntryDate > lastDay && x.Quantity < 0m
+                && (onlyWhileNegative || year.Any(lot => lot.Id == x.SourceId && lot.EntryDate <= lastDay)) && !db.Set<LeaveLedger>().Any(r => r.ReversesEntryId == x.Id))
             .OrderByDescending(x => x.EntryDate).ThenBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
         var total = onlyWhileNegative && lapsed.Count > 0 ? await year.SumAsync(x => x.Quantity, ct).ConfigureAwait(false) : 0m;
         foreach (var x in lapsed)

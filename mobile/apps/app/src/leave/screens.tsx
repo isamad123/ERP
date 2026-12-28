@@ -255,6 +255,7 @@ function RequestScreen({ controller, proof, id, onBack, onEdit, onChange }: { co
         <Body muted>{amountText(t, language, detail.unit, detail.hours !== null ? detail.hours : detail.days)}</Body>
         {detail.reason ? <Body>{detail.reason}</Body> : null}
         {detail.status === 'submitted' ? <Body muted>{t('lv.track.decided_note')}</Body> : null}
+        {detail.impact ? <GivenBack of={detail.impact} /> : null}
         {detail.impact && detail.impact.after !== null ? <Body>{t('lv.decide.balance', { balance: formatNumber(language, detail.impact.balance ?? 0), after: formatNumber(language, detail.impact.after) })}</Body> : null}
       </Card>
       <NoteList notes={notes} language={language} />
@@ -413,6 +414,12 @@ function PartPicker({ label, value, onChange }: { label: string; value: LeavePar
   );
 }
 
+/** What a change gives back of the leave it replaces, else the balance after it does not add up for the reader (R-3438). */
+function GivenBack({ of }: { of: { returned: number | null } }) {
+  const { t, language } = useLook();
+  return of.returned ? <Body>{`${t('lv.preview.returned')}: ${formatNumber(language, of.returned)}`}</Body> : null;
+}
+
 function PreviewCard({ preview, language }: { preview: LeavePreview; language: Language }) {
   const { t } = useLook();
   return (
@@ -425,6 +432,7 @@ function PreviewCard({ preview, language }: { preview: LeavePreview; language: L
       <Body>{`${t('lv.preview.total')}: ${amountText(t, language, preview.unit, preview.total)}`}</Body>
       {preview.balance !== null ? <Body>{`${t('lv.preview.balance')}: ${formatNumber(language, preview.balance)}`}</Body> : null}
       {preview.pending !== null && preview.pending > 0 ? <Body>{`${t('lv.preview.pending')}: ${formatNumber(language, preview.pending)}`}</Body> : null}
+      <GivenBack of={preview} />
       {preview.after !== null ? <Body>{`${t('lv.preview.after')}: ${formatNumber(language, preview.after)}`}</Body> : null}
       {preview.days.length > 0 ? <Body muted>{t('lv.preview.days')}</Body> : null}
       {preview.days.map((d) => (
@@ -472,6 +480,7 @@ export function LeaveDecisionScreen({ controller, taskId }: { controller: LeaveC
         <Body>{datesText(t, language, detail)}</Body>
         <Body muted>{amountText(t, language, detail.unit, detail.hours !== null ? detail.hours : detail.days)}</Body>
         {detail.reason ? <Body>{detail.reason}</Body> : null}
+        {detail.impact ? <GivenBack of={detail.impact} /> : null}
         {detail.impact && detail.impact.after !== null ? <Body>{t('lv.decide.balance', { balance: formatNumber(language, detail.impact.balance ?? 0), after: formatNumber(language, detail.impact.after) })}</Body> : null}
         <StatusChip status={detail.status} />
         <QuestionTrail items={task.questions} />

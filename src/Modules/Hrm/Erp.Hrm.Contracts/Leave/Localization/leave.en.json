@@ -25,6 +25,7 @@
   "errors.hrm.leave.quantity": "Give a quantity other than zero, at most 9999 and with at most four decimal places.",
   "errors.hrm.leave.reason_required": "Give a reason (at most 500 characters).",
   "errors.hrm.leave.request.across_years": "A leave request stays within one leave year: make one request up to the year's last day and another after it.",
+  "errors.hrm.leave.request.change_locked": "Payroll has already been calculated with a day of the approved leave, so it is no longer changed here. HR corrects it with an attendance adjustment.",
   "errors.hrm.leave.request.change_open": "A change of this leave is already waiting; finish or withdraw it first.",
   "errors.hrm.leave.request.combined": "This leave cannot be taken right next to the other leave it touches.",
   "errors.hrm.leave.request.date_order": "The last day cannot be before the first day.",

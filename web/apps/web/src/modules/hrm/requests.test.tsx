@@ -234,6 +234,18 @@ describe('proof files of a request (R-161; FR-KRN-DOC-01)', () => {
     expect(sent.filter((c) => c.url === '/api/hrm/attendance/regularization-requests').length).toBe(1);
   });
 
+  it('FR-KRN-DOC-01 CR-230 two files of the same name each say why they were refused', async () => {
+    exceptionRig((n) => json({ title: n === 1 ? 'errors.document.too_large' : 'errors.document.type_not_allowed', status: 400 }, 400));
+    show(<ExceptionsScreen />, shell(READ));
+    await fillAndSend();
+    await userEvent.upload(screen.getByTestId('proof-input'), [FILE(), FILE()]);
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    await screen.findByRole('button', { name: 'Upload the failed files again' });
+    const [first, second] = screen.getAllByRole('listitem').map((x) => x.textContent);
+    expect(second).toContain('This kind of file is not allowed');
+    expect(first).not.toBe(second);
+  });
+
   it('FR-KRN-DOC-01 a request lists its files with download through the signed-in client, and the maker can delete one while it waits', async () => {
     const created = vi.fn(() => 'blob:x');
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }));

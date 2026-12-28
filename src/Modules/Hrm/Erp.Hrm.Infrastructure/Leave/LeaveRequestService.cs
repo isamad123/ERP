@@ -102,6 +102,11 @@ internal sealed class LeaveRequestService(
 
         var today = await applier.TodayAsync(e!.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var plan = await planner.PlanAsync(e, type!, ask!, draft?.Id, modifies, today, e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (draft is null && modifies is not null && !plan.Refused && await ChangeOpenAsync(modifies.Id, cancellationToken).ConfigureAwait(false))
+        {
+            plan.Conflict = ChangeOpen; // as saving it would answer (R-3431)
+        }
+
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             employmentId = e.Id,
@@ -157,7 +162,7 @@ internal sealed class LeaveRequestService(
             return refusal;
         }
 
-        if (await db.Set<LeaveRequest>().AsNoTracking().AnyAsync(r => r.ModifiesRequestId == old.Id && (r.Status == "draft" || r.Status == "submitted"), cancellationToken).ConfigureAwait(false))
+        if (await ChangeOpenAsync(old.Id, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Conflict(ChangeOpen);
         }
@@ -367,7 +372,7 @@ internal sealed class LeaveRequestService(
             }
 
             // Approved leave with a change waiting is not cancelled under it: the change is withdrawn first (review S1.32b finding 12).
-            if (tracked.Status == "approved" && await db.Set<LeaveRequest>().AsNoTracking().AnyAsync(r => r.ModifiesRequestId == tracked.Id && (r.Status == "draft" || r.Status == "submitted"), cancellationToken).ConfigureAwait(false))
+            if (tracked.Status == "approved" && await ChangeOpenAsync(tracked.Id, cancellationToken).ConfigureAwait(false))
             {
                 return PeopleResult.Conflict(ChangeOpen);
             }
@@ -460,7 +465,7 @@ internal sealed class LeaveRequestService(
             workflowInstanceId = row.WorkflowInstanceId,
             appliedBy = row.CreatedBy,
             onBehalf = e.UserRef != row.CreatedBy,
-            impact = impact is null ? null : new { leaveYear = impact.Year?.Year, balance = impact.Balance, pending = impact.Pending, after = impact.After, lowest = impact.Lowest },
+            impact = impact is null ? null : new { leaveYear = impact.Year?.Year, balance = impact.Balance, pending = impact.Pending, returned = impact.Returned, after = impact.After, lowest = impact.Lowest },
             dayList = days.Select(d => new { date = d.LeaveDate, quantity = d.Quantity, kind = d.DayKind, isPaid = d.IsPaid, status = d.RequestStatus }).ToList(),
             entries = entries.Select(x => LeaveLedgerService.Entry(x, null)).ToList(),
             rowVersion = row.RowVersion,
@@ -489,7 +494,7 @@ internal sealed class LeaveRequestService(
             await LeaveLedgerStore.LockTypesAsync(db, e.Id, [type.Id, modifies?.LeaveTypeId], ct).ConfigureAwait(false);
 
             // One change of approved leave at a time, checked under the lock (review S1.32b finding 12).
-            if (modifies is not null && await db.Set<LeaveRequest>().AsNoTracking().AnyAsync(r => r.ModifiesRequestId == modifies.Id && (r.Status == "draft" || r.Status == "submitted"), ct).ConfigureAwait(false))
+            if (modifies is not null && await ChangeOpenAsync(modifies.Id, ct).ConfigureAwait(false))
             {
                 return PeopleResult.Conflict(ChangeOpen);
             }
@@ -678,6 +683,10 @@ internal sealed class LeaveRequestService(
         return (e, type, ask, null);
     }
 
+    /// <summary>Whether a change of this leave is a draft or waits for approval.</summary>
+    private Task<bool> ChangeOpenAsync(Guid id, CancellationToken ct) =>
+        db.Set<LeaveRequest>().AsNoTracking().AnyAsync(r => r.ModifiesRequestId == id && (r.Status == "draft" || r.Status == "submitted"), ct);
+
     /// <summary>A request the caller may see (or act on) by its data scope; null otherwise.</summary>
     private async Task<LeaveRequest?> VisibleAsync(Guid id, string action, CancellationToken ct)
     {
@@ -769,7 +778,7 @@ internal static class LeaveCancellation
 {
     public static async Task<PeopleResult?> RefusalAsync(HrmDbContext db, Kernel.Contracts.Attendance.IAttendancePeriodLock locks, LeaveRequest r, CancellationToken ct)
     {
-        var days = await db.Set<LeaveRequestDay>().AsNoTracking().Where(d => d.LeaveRequestId == r.Id).Select(d => d.LeaveDate).ToListAsync(ct).ConfigureAwait(false);
+        var days = await db.Set<LeaveRequestDay>().AsNoTracking().Where(d => d.LeaveRequestId == r.Id).OrderBy(d => d.LeaveDate).Select(d => d.LeaveDate).ToListAsync(ct).ConfigureAwait(false);
         foreach (var d in days)
         {
             if (await locks.IsLockedAsync(r.EmploymentId, d, ct).ConfigureAwait(false))
@@ -788,7 +797,7 @@ internal static class LeaveCancellation
     /// <summary>Cancels the leave: the usage reversed, the request and its days cancelled, the days worked out again by attendance.</summary>
     public static async Task ApplyAsync(HrmDbContext db, LeaveRequest r, string reason, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
-        if (await LeaveUsage.ReversalAsync(db, r, null, reason, now, actor, ct).ConfigureAwait(false) is { } reversal)
+        if (await LeaveUsage.ReversalAsync(db, r, reason, now, actor, ct).ConfigureAwait(false) is { } reversal)
         {
             db.Add(reversal);
         }

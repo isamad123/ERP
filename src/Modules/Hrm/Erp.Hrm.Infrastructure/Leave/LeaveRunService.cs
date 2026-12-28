@@ -6,6 +6,7 @@ using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Compliance;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Jobs;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,7 @@ namespace Erp.Hrm.Infrastructure.Leave;
 /// job centre, which asks for rights in the whole installation; here the person's own leave right for the company is asked, the same one the job names as its <c>request_permission</c>, so no role
 /// needs more. Each job works by the policy for everybody of the company: nothing in the call can name a person or a figure.
 /// </summary>
-internal sealed class LeaveRunService(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, ICallerAccess caller, IJobRequests jobs) : ILeaveRunService
+internal sealed class LeaveRunService(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, ICallerAccess caller, IJobRequests jobs, IHeldChanges held) : ILeaveRunService
 {
     public const string YearRequired = "errors.hrm.leave.year_end.year_required";
     public const string AlreadyApplied = "errors.hrm.leave.year_end.already_applied";
@@ -44,6 +45,11 @@ internal sealed class LeaveRunService(HrmDbContext db, ICurrentActor actor, IPer
         if (await db.Set<LeaveYearEndRun>().AsNoTracking().AnyAsync(r => r.CompanyId == company && r.LeaveYear == year && r.Status == "applied", cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Conflict(AlreadyApplied);
+        }
+
+        if (await LeaveYearEndPlanner.ConfirmationWaitsAsync(db, held, company, year, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(LeaveYearEndService.AlreadyHeld); // a new preview would replace the one somebody is asked to approve (R-3435)
         }
 
         return await QueueAsync(LeaveYearEndJob.JobCode, company, new Dictionary<string, object?> { ["leave_year"] = year }, cancellationToken).ConfigureAwait(false);
@@ -84,6 +90,10 @@ internal sealed class LeaveRunService(HrmDbContext db, ICurrentActor actor, IPer
         return await caller.CoversCompanyAsync(permission, company, ct).ConfigureAwait(false) && await ComplianceCompanies.ExistsAsync(db, company, ct).ConfigureAwait(false) ? null : PeopleResult.NotFound;
     }
 
+    /// <summary>Why a run failed, as a text key; anything else a run may have noted is for the job centre (R-3436).</summary>
+    private static string? ErrorKey(string? error) =>
+        error?.Split(':', 2)[0] is { } key && key.StartsWith("errors.", StringComparison.Ordinal) && key.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_') ? key : null;
+
     private async Task<PeopleResult> QueueAsync(string code, Guid company, Dictionary<string, object?> parameters, CancellationToken ct)
     {
         var id = await jobs.QueueAsync(new JobRequest(code, company, JsonSerializer.SerializeToElement(parameters), actor.UserId), null, ct).ConfigureAwait(false);
@@ -100,7 +110,7 @@ internal sealed class LeaveRunService(HrmDbContext db, ICurrentActor actor, IPer
 
         var run = (await jobs.StatesAsync([jobRunId], ct).ConfigureAwait(false)).FirstOrDefault(r => codes.Contains(r.Code));
         return run?.CompanyId is { } company && await caller.CoversCompanyAsync(permission, company, ct).ConfigureAwait(false)
-            ? new PeopleResult(PeopleOutcome.Done, Body: new { jobRunId = run.Id, companyId = company, status = run.Status, progressPct = run.ProgressPct, finishedAt = run.FinishedAt, error = run.Error })
+            ? new PeopleResult(PeopleOutcome.Done, Body: new { jobRunId = run.Id, companyId = company, status = run.Status, progressPct = run.ProgressPct, finishedAt = run.FinishedAt, error = ErrorKey(run.Error) })
             : PeopleResult.NotFound;
     }
 }

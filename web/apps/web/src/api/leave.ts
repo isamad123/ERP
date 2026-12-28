@@ -38,6 +38,8 @@ export interface LeavePlan {
   leaveYear: number | null;
   balance: number | null;
   pending: number | null;
+  /** What a change gives back of the approved leave it replaces, counted in `after`. */
+  returned?: number | null;
   after: number | null;
   lowest: number | null;
   negativeLimit: number | null;
@@ -138,7 +140,7 @@ export interface LeaveDetails {
   appliedBy: string;
   onBehalf: boolean;
   /** For a waiting request: the balance with it counted. */
-  impact: { leaveYear: number | null; balance: number | null; pending: number | null; after: number | null; lowest: number | null } | null;
+  impact: { leaveYear: number | null; balance: number | null; pending: number | null; returned?: number | null; after: number | null; lowest: number | null } | null;
   dayList: DetailDay[];
   entries: LedgerEntry[];
   rowVersion: number;

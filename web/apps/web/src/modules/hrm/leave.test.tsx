@@ -309,6 +309,7 @@ describe('apply for leave', () => {
     show(<LeaveScreen />, shell(WIDE), '/apply?change=a1');
     await screen.findByText('This leave can be sent.', {}, { timeout: 3000 });
     expect(sent.find((c) => c.url.endsWith('/preview'))!.body).toMatchObject({ modifiesRequestId: 'a1', startDate: '2026-12-03', endDate: '2026-12-04' });
+    expect(screen.queryByText('Given back from the approved leave')).toBeNull(); // only when the server says how much
   });
 
   it('FR-HRM-LVE-04 a person without the permission to apply is told so and nothing is sent', () => {
@@ -423,6 +424,12 @@ describe('leave request page', () => {
     expect(screen.getByText('Sandwich day')).toBeTruthy();
     expect(screen.getByText('Balance after')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Approve|Reject/ })).toBeNull();
+  });
+
+  it('FR-HRM-LVE-06 R-3438 the figures of a change add up: what comes back from the approved leave has its own line', async () => {
+    rig((_method, url) => (url === '/api/hrm/leave-requests/r1/details' ? json({ ...DETAILS, modifiesRequestId: 'a1', impact: { ...DETAILS.impact, returned: 2, after: 10 } }) : url.includes('/api/doc/attachments') ? json([]) : null));
+    show(<LeaveScreen />, shell(WIDE), '/requests/r1');
+    expect((await screen.findByText('Given back from the approved leave')).nextElementSibling?.textContent).toBe('2 days');
   });
 
   it('FR-HRM-LVE-06 CR-230 a request sent back says so with the words of the approver', async () => {

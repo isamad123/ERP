@@ -106,6 +106,7 @@
   "leave.preview.total": "This leave",
   "leave.preview.before": "Balance before",
   "leave.preview.pending": "Other requests waiting",
+  "leave.preview.returned": "Given back from the approved leave",
   "leave.preview.after": "Balance after",
   "leave.preview.lowest": "Lowest balance in the year",
   "leave.preview.year": "Leave year",

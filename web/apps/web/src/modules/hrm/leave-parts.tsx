@@ -176,13 +176,14 @@ export function LeaveFacts({ d, type }: { d: LeaveDetails; type?: ReactNode }) {
 }
 
 /** The balance before and after a request. */
-export function LeaveSum({ of, unit }: { of: { balance: number | null; pending: number | null; after: number | null }; unit: string }) {
+export function LeaveSum({ of, unit }: { of: { balance: number | null; pending: number | null; returned?: number | null; after: number | null }; unit: string }) {
   const { t } = useText();
   const qty = useQuantity();
   return (
     <>
       {of.balance !== null && <><dt>{t('leave.preview.before')}</dt><dd>{qty(of.balance, unit)}</dd></>}
       {!!of.pending && <><dt>{t('leave.preview.pending')}</dt><dd>{qty(of.pending, unit)}</dd></>}
+      {!!of.returned && <><dt>{t('leave.preview.returned')}</dt><dd>{qty(of.returned, unit)}</dd></>}
       {of.after !== null && <><dt>{t('leave.preview.after')}</dt><dd data-strong><strong>{qty(of.after, unit)}</strong></dd></>}
     </>
   );

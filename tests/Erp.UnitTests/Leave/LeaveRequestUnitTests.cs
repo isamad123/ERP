@@ -278,6 +278,18 @@ public sealed class LeaveRequestUnitTests
         Assert.Equal(0m, LeaveAhead.Of(entries, Mon.AddDays(14)));
     }
 
+    /// <summary>R-3430: the approval of a move to an earlier day used to date the reversal on the new first day; it counts from the day of the leave it takes back, a later one from its own.</summary>
+    [Fact]
+    public void FR_HRM_LVE_06_R_3430_a_reversal_never_counts_before_what_it_takes_back()
+    {
+        var taken = Guid.NewGuid();
+        var dates = new Dictionary<Guid, DateOnly> { [taken] = Mon.AddDays(14) };
+        Assert.Equal(Mon.AddDays(14), LeaveReversals.CountsFrom(Mon, taken, dates));
+        Assert.Equal(Mon.AddDays(20), LeaveReversals.CountsFrom(Mon.AddDays(20), taken, dates));
+        Assert.Equal(Mon, LeaveReversals.CountsFrom(Mon, null, dates));
+        Assert.Equal(Mon, LeaveReversals.CountsFrom(Mon, Guid.NewGuid(), dates));
+    }
+
     /// <summary>D4: a draft that is still with the approvals is withdrawn there; one that never was sent is cancelled.</summary>
     [Fact]
     public void FR_HRM_MOB_52_CR_230_a_request_sent_back_is_withdrawn_not_cancelled()

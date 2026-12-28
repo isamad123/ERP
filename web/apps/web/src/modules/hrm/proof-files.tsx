@@ -20,7 +20,7 @@ export function useProofUploads(owner: ProofOwner) {
   const [files, setFiles] = useState<File[]>([]);
   const [states, setStates] = useState<UploadState[]>([]);
   const [target, setTarget] = useState<string | null>(null);
-  const [refused, setRefused] = useState<Record<string, string>>({});
+  const [refused, setRefused] = useState<ReadonlyMap<File, string>>(new Map());
   const run = async (ownerId: string, list: File[], current: UploadState[]): Promise<boolean> => {
     const next = [...current];
     for (let i = 0; i < list.length; i += 1) {
@@ -32,7 +32,7 @@ export function useProofUploads(owner: ProofOwner) {
         next[i] = 'done';
       } catch (e) {
         next[i] = 'failed';
-        setRefused((all) => ({ ...all, [(list[i] as File).name]: e instanceof ApiProblem ? e.errors[0] ?? e.key : '' }));
+        setRefused((all) => new Map(all).set(list[i] as File, e instanceof ApiProblem ? e.errors[0] ?? e.key : ''));
       }
       setStates([...next]);
     }
@@ -42,7 +42,7 @@ export function useProofUploads(owner: ProofOwner) {
     files,
     states,
     target,
-    /** Why the server refused a file, by its name (a server key). */
+    /** Why the server refused a file, by the file itself: two may have the same name (a server key). */
     refused,
     add: (added: File[]) => setFiles((current) => [...current, ...added]),
     remove: (index: number) => { setFiles((current) => current.filter((_, i) => i !== index)); setStates((current) => current.filter((_, i) => i !== index)); },
@@ -88,7 +88,7 @@ export function UploadProgress({ uploads, sent = true, onRetry, onClose }: { upl
       {sent && failed && !busy && <Banner tone="warning" title={t('req.proof.sentTitle')}>{t('req.proof.sentBody')}</Banner>}
       <ul className="erp-stack" aria-live="polite">
         {uploads.files.map((file, i) => (
-          <li key={`${file.name}-${i}`}><bdi>{file.name}</bdi>{' · '}{t(`req.proof.${uploads.states[i] ?? 'queued'}` as 'req.proof.queued')}{uploads.states[i] === 'failed' && <> {server(uploads.refused[file.name] ?? '')}</>}</li>))}
+          <li key={`${file.name}-${i}`}><bdi>{file.name}</bdi>{' · '}{t(`req.proof.${uploads.states[i] ?? 'queued'}` as 'req.proof.queued')}{uploads.states[i] === 'failed' && <> {server(uploads.refused.get(file) ?? '')}</>}</li>))}
       </ul>
       <div className="erp-row">
         {failed && !busy && <Button variant="primary" onPress={onRetry}>{t('req.proof.retry')}</Button>}

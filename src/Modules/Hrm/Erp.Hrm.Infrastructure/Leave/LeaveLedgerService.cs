@@ -364,6 +364,8 @@ internal sealed partial class LeaveLedgerService(
         var entries = await db.Set<LeaveLedger>().AsNoTracking().Where(x => x.EmploymentId == e.Id && (leaveTypeId == null || x.LeaveTypeId == leaveTypeId))
             .OrderBy(x => x.EntryDate).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
         var reversedBy = entries.Where(x => x.ReversesEntryId is not null).ToDictionary(x => x.ReversesEntryId!.Value, x => x.Id);
+        var dates = entries.ToDictionary(x => x.Id, x => x.EntryDate);
+        DateOnly From(LeaveLedger x) => LeaveReversals.CountsFrom(x.EntryDate, x.ReversesEntryId, dates);
         var policy = await policies.AtAsync(e.Id, day, ct).ConfigureAwait(false);
         var gender = mine ? await db.Set<Person>().AsNoTracking().Where(p => p.Id == e.PersonId).Select(p => p.Gender).FirstOrDefaultAsync(ct).ConfigureAwait(false) : null;
         var balances = new List<object>();
@@ -377,10 +379,10 @@ internal sealed partial class LeaveLedgerService(
 
             var rules = policy?.For(type.Code);
             var year = await years.YearAsync(e.CompanyId, rules, day, ct).ConfigureAwait(false);
-            var made = entries.Where(x => x.LeaveTypeId == type.Id && x.LeaveYear == year.Year && x.EntryDate <= day).ToList();
+            var made = entries.Where(x => x.LeaveTypeId == type.Id && x.LeaveYear == year.Year && From(x) <= day).ToList();
             var match = rules is null ? null : policy!.Resolution.Policy;
             var balance = made.Sum(x => x.Quantity);
-            var ahead = LeaveAhead.Of(entries.Where(x => x.LeaveTypeId == type.Id && x.LeaveYear == year.Year).Select(x => (x.EntryDate, x.Kind, x.Quantity)), day);
+            var ahead = LeaveAhead.Of(entries.Where(x => x.LeaveTypeId == type.Id && x.LeaveYear == year.Year).Select(x => (From(x), x.Kind, x.Quantity)), day);
             balances.Add(new
             {
                 leaveTypeId = type.Id,

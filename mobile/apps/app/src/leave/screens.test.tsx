@@ -43,7 +43,7 @@ function fake(overrides: Partial<Record<keyof LeaveController, unknown>> = {}): 
       kind: 'server',
       value: {
         task: readTask({ task: { id: 'k1', status: 'pending' }, request: { documentId: 'r2', documentType: 'hrm.leave_request' }, context: { requesterName: 'Ayesha Khan', actions: ['approve', 'reject'], reasonRequired: ['reject'] } }),
-        detail: readLeaveDetail({ id: 'r2', requestNo: 'LV-2', status: 'submitted', startDate: '2026-12-10', endDate: '2026-12-12', days: 3, unit: 'half_day', impact: { balance: 7.5, pending: 0, after: 4.5 } }),
+        detail: readLeaveDetail({ id: 'r2', requestNo: 'LV-2', status: 'submitted', startDate: '2026-12-10', endDate: '2026-12-12', days: 3, unit: 'half_day', impact: { balance: 7.5, pending: 0, returned: 1.5, after: 6 } }),
         coverage: readCoverage({ teamKnown: true, limitPercent: 30, teamSize: 5, warn: true, days: [{ date: '2026-12-10', teamSize: 5, away: 2, percent: 40, warn: true, people: [{ employeeNo: 'E2', firstName: 'Bilal', lastName: 'Ahmed' }] }] }),
       },
     })),
@@ -179,7 +179,8 @@ describe('leave screens (S1.68b items 8 to 11; FR-HRM-MOB-50 to -52, LVE-04, LVE
       });
       await wrap(language, <LeaveDecisionScreen controller={controller} taskId="k1" />);
       expect(await screen.findByText(t('lv.decide.requester', { name: 'Ayesha Khan' }))).toBeTruthy();
-      expect(screen.getByText(t('lv.decide.balance', { balance: formatNumber(language, 7.5), after: formatNumber(language, 4.5) }))).toBeTruthy();
+      expect(screen.getByText(t('lv.decide.balance', { balance: formatNumber(language, 7.5), after: formatNumber(language, 6) }))).toBeTruthy();
+      expect(screen.getByText(`${t('lv.preview.returned')}: ${formatNumber(language, 1.5)}`)).toBeTruthy(); // a change: the figures add up (R-3438)
       expect(screen.getByText(t('lv.decide.coverage_warn'), { exact: false })).toBeTruthy();
       expect(screen.getByText('Bilal Ahmed')).toBeTruthy();
       expect(screen.queryByLabelText(t('lv.decide.return'))).toBeNull(); // only the decisions the server offers

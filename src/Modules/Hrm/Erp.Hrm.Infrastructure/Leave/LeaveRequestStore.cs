@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Leave;
 
-/// <summary>The entries of one employment, leave type and leave year as the expiry simulation reads them (<see cref="LeaveLots"/>).</summary>
+/// <summary>The entries of one employment, leave type and leave year as the expiry simulation reads them (<see cref="LeaveLots"/>); a reversal stands on the day it counts from (<see cref="LeaveReversals"/>).</summary>
 internal static class LeaveBalances
 {
     public static async Task<List<LotLine>> LinesAsync(HrmDbContext db, Guid employmentId, Guid leaveTypeId, int leaveYear, CancellationToken ct)
@@ -18,7 +18,8 @@ internal static class LeaveBalances
             .Where(x => x.EmploymentId == employmentId && x.LeaveTypeId == leaveTypeId && x.LeaveYear == leaveYear)
             .Select(x => new { x.Id, x.EntryDate, x.Quantity, x.ExpiresOn, x.ReversesEntryId, x.SourceType, x.SourceId, x.Kind })
             .ToListAsync(ct).ConfigureAwait(false);
-        return [.. rows.Select(x => new LotLine(x.Id, x.EntryDate, x.Quantity, x.ExpiresOn, x.ReversesEntryId, x.SourceType == LeaveLots.ExpirySource ? x.SourceId : null, x.Kind))];
+        var dates = rows.ToDictionary(x => x.Id, x => x.EntryDate);
+        return [.. rows.Select(x => new LotLine(x.Id, LeaveReversals.CountsFrom(x.EntryDate, x.ReversesEntryId, dates), x.Quantity, x.ExpiresOn, x.ReversesEntryId, x.SourceType == LeaveLots.ExpirySource ? x.SourceId : null, x.Kind))];
     }
 }
 
@@ -43,8 +44,8 @@ internal static class LeaveUsage
         Kind = "usage", Quantity = -Quantity(r, t), SourceType = Source, SourceId = r.Id, PolicyVersionId = policyVersionId, Reason = r.RequestNo, CreatedAt = now, CreatedBy = actor,
     };
 
-    /// <summary>The reversal of a request's usage, dated <paramref name="on"/> (same leave year); null when it has no usage or it is already reversed.</summary>
-    public static async Task<LeaveLedger?> ReversalAsync(HrmDbContext db, LeaveRequest r, DateOnly? on, string reason, DateTimeOffset now, Guid actor, CancellationToken ct)
+    /// <summary>The reversal of a request's usage, on the day of that usage (R-3430: on an earlier one the days would be there twice in between); null when it has no usage or it is already reversed.</summary>
+    public static async Task<LeaveLedger?> ReversalAsync(HrmDbContext db, LeaveRequest r, string reason, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
         var usage = await FindAsync(db, r.Id, ct).ConfigureAwait(false);
         if (usage is null || await db.Set<LeaveLedger>().AsNoTracking().AnyAsync(x => x.ReversesEntryId == usage.Id, ct).ConfigureAwait(false))
@@ -55,7 +56,7 @@ internal static class LeaveUsage
         return new LeaveLedger
         {
             Id = Guid.CreateVersion7(now), CompanyId = usage.CompanyId, EmploymentId = usage.EmploymentId, LeaveTypeId = usage.LeaveTypeId, LeaveYear = usage.LeaveYear,
-            EntryDate = on is { } d && d < usage.EntryDate ? d : usage.EntryDate, Kind = "usage_reversal", Quantity = -usage.Quantity, SourceType = Source, SourceId = r.Id,
+            EntryDate = usage.EntryDate, Kind = "usage_reversal", Quantity = -usage.Quantity, SourceType = Source, SourceId = r.Id,
             PolicyVersionId = usage.PolicyVersionId, ReversesEntryId = usage.Id, Reason = reason, CreatedAt = now, CreatedBy = actor,
         };
     }

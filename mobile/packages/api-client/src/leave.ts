@@ -232,6 +232,8 @@ export interface LeavePreview {
   unit: string;
   balance: number | null;
   pending: number | null;
+  /** What a change gives back of the approved leave it replaces, counted in `after`. */
+  returned: number | null;
   after: number | null;
   lowest: number | null;
 }
@@ -252,6 +254,7 @@ export function readLeavePreview(raw: unknown): LeavePreview {
     unit: str(plan.unit) ?? 'day',
     balance: num(plan.balance),
     pending: num(plan.pending),
+    returned: num(plan.returned),
     after: num(plan.after),
     lowest: num(plan.lowest),
   };
@@ -327,7 +330,7 @@ export interface LeaveDetail {
   workflowInstanceId: string | null;
   onBehalf: boolean;
   /** Balance before and after for a request still waiting or in draft; null otherwise. */
-  impact: { balance: number | null; pending: number | null; after: number | null } | null;
+  impact: { balance: number | null; pending: number | null; returned: number | null; after: number | null } | null;
   dayList: { date: string; quantity: number; kind: string; status: string | null }[];
   rowVersion: number | null;
 }
@@ -340,7 +343,7 @@ export function readLeaveDetail(raw: unknown): LeaveDetail {
     status: str(p.status) ?? '', startDate: str(p.startDate) ?? '', endDate: str(p.endDate) ?? '', startPart: str(p.startPart) ?? 'full', endPart: str(p.endPart) ?? 'full', days: num(p.days) ?? 0,
     hours: num(p.hours), reason: str(p.reason), documentRequired: p.documentRequired === true, files: Array.isArray(p.fileIds) ? p.fileIds.length : 0, workflowInstanceId: str(p.workflowInstanceId),
     onBehalf: p.onBehalf === true,
-    impact: impact ? { balance: num(impact.balance), pending: num(impact.pending), after: num(impact.after) } : null,
+    impact: impact ? { balance: num(impact.balance), pending: num(impact.pending), returned: num(impact.returned), after: num(impact.after) } : null,
     dayList: list(p.dayList).map((d) => ({ date: str(d.date) ?? '', quantity: num(d.quantity) ?? 0, kind: str(d.kind) ?? 'leave', status: str(d.status) })),
     rowVersion: num(p.rowVersion),
   };
