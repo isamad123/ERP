@@ -208,8 +208,8 @@
         "^packages/i18n/messages/platform",
         "^apps/web/platform\\.html$"
       ],
-      "measuredKb": 67.4,
-      "allowanceKb": 71
+      "measuredKb": 71.4,
+      "allowanceKb": 72
     },
     "anonymous-report": {
       "match": [

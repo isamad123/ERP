@@ -68,8 +68,7 @@ export default function EnvironmentsPage() {
                 <td>
                   <span className="erp-row erp-wrap">
                     {r.maskedAt && <Button variant="quiet" aria-label={t('pce.report.for', { code: r.code })} onPress={() => setReport(r.code)}>{t('pce.report')}</Button>}
-                    {r.status === 'retired' && !r.maskedAt && rows.find((x) => x.code === r.code) === r && <Button variant="quiet" aria-label={t('pce.why.for', { code: r.code })} onPress={() => setWatching({ customer: r.customerCode, kind: r.envType })}>{t('pce.why')}</Button>}
-                    {r.status === 'creating' && <Button variant="quiet" aria-label={t('pce.progress', { code: r.code })} onPress={() => setWatching({ customer: r.customerCode, kind: r.envType })}>{t('pce.progress', { code: r.code })}</Button>}
+                    {(r.status === 'creating' || (!r.maskedAt && rows.find((x) => x.code === r.code) === r)) && <Button variant="quiet" aria-label={t('pce.progress', { code: r.code })} onPress={() => setWatching({ customer: r.customerCode, kind: r.envType })}>{t('pce.progress', { code: r.code })}</Button>}
                     {manage && r.status !== 'retired' && (
                       <Button variant="quiet" aria-label={t('pce.retire.for', { code: r.code })} onPress={() => setRetiring(r)}>{t('pce.retire')}</Button>
                     )}
@@ -152,7 +151,7 @@ function ProgressDialog({ customer, kind, onClose }: { customer: string; kind: s
           {s.status === 'failed' && (
             <Banner tone="danger">
               <p>{t('pce.failed', { error: problem(new ConsoleProblem(400, s.error ?? '')) })}</p>
-              {s.places && s.places.length > 0 && <ul aria-label={t('pce.failed.places')}>{s.places.map((p) => <li key={p}><bdi className="erp-code">{p}</bdi></li>)}</ul>}
+              {s.places && s.places.length > 0 && <ul>{s.places.map((p) => <li key={p}><bdi className="erp-code">{p}</bdi></li>)}</ul>}
             </Banner>
           )}
           <ol className="erp-stack" aria-label={t('pce.progress', { code: `${customer}-${kind}` })}>
