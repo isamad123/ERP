@@ -1,0 +1,1 @@
+S=${ERP_TEST_DIR:?set the working folder}; R=$S/rel/erp-1.0.0-test; set -a; . $S/inst/state/migrator.env; set +a; export ERP_BACKUP_FOLDER=$S/inst/state/backups; dotnet $R/migrator/Erp.Host.Migrator.dll "$@"
