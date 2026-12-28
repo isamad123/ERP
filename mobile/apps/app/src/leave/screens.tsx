@@ -255,8 +255,7 @@ function RequestScreen({ controller, proof, id, onBack, onEdit, onChange }: { co
         <Body muted>{amountText(t, language, detail.unit, detail.hours !== null ? detail.hours : detail.days)}</Body>
         {detail.reason ? <Body>{detail.reason}</Body> : null}
         {detail.status === 'submitted' ? <Body muted>{t('lv.track.decided_note')}</Body> : null}
-        {detail.impact ? <GivenBack of={detail.impact} /> : null}
-        {detail.impact && detail.impact.after !== null ? <Body>{t('lv.decide.balance', { balance: formatNumber(language, detail.impact.balance ?? 0), after: formatNumber(language, detail.impact.after) })}</Body> : null}
+        <Impact of={detail.impact} />
       </Card>
       <NoteList notes={notes} language={language} />
       <DayList detail={detail} language={language} />
@@ -420,6 +419,12 @@ function GivenBack({ of }: { of: { returned: number | null } }) {
   return of.returned ? <Body>{`${t('lv.preview.returned')}: ${formatNumber(language, of.returned)}`}</Body> : null;
 }
 
+function Impact({ of }: { of: LeaveDetail['impact'] }) {
+  const { t, language } = useLook();
+  return of && of.after !== null
+    ? <><GivenBack of={of} /><Body>{t('lv.decide.balance', { balance: formatNumber(language, of.balance ?? 0), after: formatNumber(language, of.after) })}</Body></> : null;
+}
+
 function PreviewCard({ preview, language }: { preview: LeavePreview; language: Language }) {
   const { t } = useLook();
   return (
@@ -480,8 +485,7 @@ export function LeaveDecisionScreen({ controller, taskId }: { controller: LeaveC
         <Body>{datesText(t, language, detail)}</Body>
         <Body muted>{amountText(t, language, detail.unit, detail.hours !== null ? detail.hours : detail.days)}</Body>
         {detail.reason ? <Body>{detail.reason}</Body> : null}
-        {detail.impact ? <GivenBack of={detail.impact} /> : null}
-        {detail.impact && detail.impact.after !== null ? <Body>{t('lv.decide.balance', { balance: formatNumber(language, detail.impact.balance ?? 0), after: formatNumber(language, detail.impact.after) })}</Body> : null}
+        <Impact of={detail.impact} />
         <StatusChip status={detail.status} />
         <QuestionTrail items={task.questions} />
       </Card>
