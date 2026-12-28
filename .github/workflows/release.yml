@@ -256,7 +256,9 @@ jobs:
           PROFILE: ${{ matrix.profile }}
         run: |
           # As root, as the runbook says, so the rights of the service user are tested too (R-3328); in a folder that user can reach.
-          # HOME: the installer of 1.0 hands root's to the servers it starts, where their browser may not write (today's does not, R-2406).
+          # The runner's /etc/environment sends every user's browser settings into the runner's own home (XDG_CONFIG_HOME), and the installer of 1.0 hands root's home to the servers it starts
+          # (today's does not, R-2406): the service user's browser could write into neither.
+          sudo sed -i '/^XDG_/d' /etc/environment
           sudo env HOME=/tmp "PATH=$PATH" "DOTNET_ROOT=${DOTNET_ROOT:-/usr/share/dotnet}" build/release/test/upgrade/upgrade-test.sh --old "older/erp-$OLD_VERSION-onprem.tar.gz" --new "newer/erp-$VERSION-onprem.tar.gz" --profile "$PROFILE" --packs packs \
             --entitlement-key release-test/ent-private.pem --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir /opt/upgrade
       - name: The reports for everybody
