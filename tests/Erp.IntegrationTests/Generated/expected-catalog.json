@@ -10364,6 +10364,7 @@
       "indexes": [
         "ix_tenant_databases_status_expires_at",
         "ix_tenant_databases_tenant_id",
+        "ix_tenant_databases_db_cluster_id",
         "ix_tenant_databases_parent_tenant_database_id"
       ],
       "triggers": [],

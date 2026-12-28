@@ -120,6 +120,119 @@ public sealed class PlatformEntitlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await h.PostConsoleAsync($"/api/platform/requests/{id}/apply", new { signedEntitlement = fx.Sign(approvedPayload) }, licensing.AccessToken, ct)).Status);
     }
 
+    /// <summary>
+    /// G31 (R-3469, lines A34 and A35): a whole licence change as an installation does it: the host on its two narrow logins, the approved text taken from the request as the page shows it, signed
+    /// with the shipped <c>entitlement sign</c>, applied on the page. Before, the command added a licence number the approved text did not have, and every file was refused.
+    /// </summary>
+    [Fact]
+    public async Task FR_ADM_PLT_03_FR_KRN_ENT_10_G31_a_whole_licence_change_with_the_shipped_signing_command()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var code = await CustomerAsync([], ct);
+        var licensing = await h.PersonAsync(PlatformRoles.Licensing, ct);
+        var admin = await h.PersonAsync(PlatformRoles.PlatformAdmin, ct);
+        var change = new { modules = Hrm, limits = new Dictionary<string, long> { ["users.named"] = 25 }, reason = "customer bought HR" };
+        var preview = await h.PostConsoleAsync($"/api/platform/customers/{code}/entitlement-changes/preview", change, licensing.AccessToken, ct);
+        Assert.False(preview.Json.GetProperty("payload").TryGetProperty("licence_id", out _)); // nothing was asked for yet
+
+        var asked = await h.PostConsoleAsync($"/api/platform/customers/{code}/entitlement-changes", change, licensing.AccessToken, ct);
+        Assert.True(asked.Status == HttpStatusCode.Created, asked.Body);
+        var id = asked.Json.GetProperty("request").GetProperty("id").GetGuid();
+        var approved = await h.PostConsoleAsync($"/api/platform/requests/{id}/approve", new { }, admin.AccessToken, ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+
+        var shown = (await h.GetConsoleAsync($"/api/platform/requests/{id}", licensing.AccessToken, ct)).Json.GetProperty("payload");
+        var number = shown.GetProperty("licence_id").GetGuid();
+        var text = JsonSerializer.Serialize(shown, Indented);
+        var signed = await SignAsync(text, ct);
+        Assert.Equal(number, SignedEntitlement.Parse(signed).Payload.LicenceId);
+
+        // Everything is compared, the number included: a file without it (the command gives it another one) and a file with one other limit are not what was approved.
+        var without = (JsonObject)JsonNode.Parse(text)!;
+        without.Remove("licence_id");
+        var more = (JsonObject)JsonNode.Parse(text)!;
+        more["claims"]!["limits"]!["users.named"] = 26;
+        foreach (var other in new[] { without, more })
+        {
+            var refused = await h.PostConsoleAsync($"/api/platform/requests/{id}/apply", new { signedEntitlement = await SignAsync(other.ToJsonString(), ct) }, licensing.AccessToken, ct);
+            Assert.Equal("errors.platform.entitlement_mismatch", refused.Text("title"));
+        }
+
+        var applied = await h.PostConsoleAsync($"/api/platform/requests/{id}/apply", new { signedEntitlement = signed }, licensing.AccessToken, ct);
+        Assert.True(applied.Status == HttpStatusCode.OK && applied.Text("status") == "applied", applied.Body);
+        var versions = await Versions(code, licensing, ct);
+        Assert.Equal([2, 1], versions.Select(v => v.GetProperty("version").GetInt32()));
+        Assert.Equal("active", versions[0].GetProperty("status").GetString());
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+        Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.entitlements e join cp.tenants t on t.id = e.tenant_id where t.code = $1 and e.version = 2 and e.licence_id = $2", ct, code, number));
+    }
+
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    /// <summary>The issuer's step with the shipped command: payload file in, signed file out.</summary>
+    private async Task<string> SignAsync(string payload, CancellationToken ct)
+    {
+        var name = "g31-" + Guid.NewGuid().ToString("N")[..8];
+        var (from, to) = (fx.TempFile(name + ".json"), fx.TempFile(name + ".signed.json"));
+        await File.WriteAllTextAsync(from, payload, ct);
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        var exit = await Erp.Host.Migrator.OperatorCommands.RunAsync(
+            ["entitlement", "sign", "--payload", from, "--key-id", fx.EntitlementKeyId, "--private-key", await fx.EntitlementPrivateKeyFileAsync(ct), "--out", to], output, errors, ct);
+        Assert.True(exit == 0, errors.ToString());
+        return await File.ReadAllTextAsync(to, ct);
+    }
+
+    /// <summary>
+    /// G31 (line A34): the API host's login reads customers and changes none, not even for a lock; and still two people who ask for the same thing about one customer at the same moment make
+    /// one request.
+    /// </summary>
+    [Fact]
+    public async Task FR_KRN_TEN_09_G31_the_api_login_never_changes_a_customer_and_two_askers_at_once_make_one_request()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var code = await CustomerAsync([], ct);
+        await using (var api = new Npgsql.NpgsqlConnection(fx.ApiControlPlane))
+        {
+            await api.OpenAsync(ct);
+            foreach (var sql in new[] { "select id from cp.tenants where code = $1 for update", "update cp.tenants set legal_hold = true where code = $1", "delete from cp.tenants where code = $1" })
+            {
+                var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => TenancyFixture.ExecAsync(api, sql, ct, code));
+                Assert.Equal(Npgsql.PostgresErrorCodes.InsufficientPrivilege, refused.SqlState);
+            }
+
+            Assert.Equal(0, await TenancyFixture.CountAsync(api, """
+                select count(*) from (values ('cp.tenants'), ('cp.tenant_databases'), ('cp.tenant_domains'), ('cp.entitlements')) t(name), (values ('insert'), ('update'), ('delete')) p(name)
+                where has_table_privilege(t.name, p.name) or (p.name <> 'delete' and has_any_column_privilege(t.name, p.name))
+                """, ct));
+        }
+
+        var askers = new[] { await h.PersonAsync(PlatformRoles.Provisioning, ct), await h.PersonAsync(PlatformRoles.Provisioning, ct) };
+
+        // Both wait behind the customer's lock, held here, and go on at the same moment.
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+        await using var tx = await cp.BeginTransactionAsync(ct);
+        await using (var find = new Npgsql.NpgsqlCommand("select id from cp.tenants where code = $1", cp, tx))
+        {
+            find.Parameters.Add(new Npgsql.NpgsqlParameter { Value = code });
+            await Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformRequestStore.LockCustomerAsync(cp, tx, (Guid)(await find.ExecuteScalarAsync(ct))!, ct);
+        }
+
+        var asking = askers.Select(a => h.PostConsoleAsync($"/api/platform/customers/{code}/suspend-request", new { reason = "invoice unpaid" }, a.AccessToken, ct)).ToList();
+        await using (var watch = await h.OpenControlPlaneAsync(ct))
+        {
+            while (await TenancyFixture.CountAsync(watch, "select count(*) from pg_locks l join pg_database d on d.oid = l.database where d.datname = current_database() and l.locktype = 'advisory' and not l.granted", ct) < 2)
+            {
+                await Task.Delay(20, ct);
+            }
+        }
+
+        await tx.RollbackAsync(ct);
+        var answers = await Task.WhenAll(asking);
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict], answers.Select(a => a.Status).Order());
+        Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_requests r join cp.tenants t on t.id = r.tenant_id where t.code = $1", ct, code));
+    }
+
     private async Task<List<JsonElement>> Versions(string code, PlatformPerson person, CancellationToken ct) =>
         [.. (await h.GetConsoleAsync($"/api/platform/customers/{code}/entitlements", person.AccessToken, ct)).Json.EnumerateArray()];
 

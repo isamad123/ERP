@@ -84,6 +84,12 @@ public sealed class TenancyFixture : IAsyncLifetime
 
     public string ConsoleControlPlane { get; private set; } = null!;
 
+    /// <summary>G31: <see cref="Options"/> with the API host's login, for its services run on their own.</summary>
+    public ControlPlaneOptions ApiOptions => new() { ConnectionString = ApiControlPlane, HostCacheSeconds = 0, StatementTimeoutSeconds = 30 };
+
+    /// <summary>G31: <see cref="Options"/> with the console's login for customer actions (provisioning, licences, fleet, test copies).</summary>
+    public ControlPlaneOptions ConsoleOptions => new() { ConnectionString = ConsoleControlPlane, HostCacheSeconds = 0, StatementTimeoutSeconds = 30 };
+
     private string ApiLogin => "erp_cpa_" + Suffix;
 
     private string ConsoleLogin => "erp_cpc_" + Suffix;
@@ -305,6 +311,14 @@ public sealed class TenancyFixture : IAsyncLifetime
         SignedEntitlement.Sign(payload, keyId ?? "it-" + Suffix, (signer ?? _entitlementKey).ExportECPrivateKeyPem()).ToFileJson();
 
     public string EntitlementKeyId => "it-" + Suffix;
+
+    /// <summary>The issuer's private key as a file the shipped <c>entitlement sign</c> reads (G31); the test deletes it with the fixture's folder.</summary>
+    public async Task<string> EntitlementPrivateKeyFileAsync(CancellationToken cancellationToken)
+    {
+        var path = TempFile("issuer-key.pem");
+        await File.WriteAllTextAsync(path, _entitlementKey.ExportECPrivateKeyPem(), cancellationToken);
+        return path;
+    }
 
     /// <summary>
     /// Test shortcut: changes the stored claims of the customer's entitlement in force in the control plane (the source the

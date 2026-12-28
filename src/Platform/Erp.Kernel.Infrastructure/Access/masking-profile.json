@@ -1,7 +1,80 @@
 {
   "module": "kernel",
-  "version": 3,
+  "version": 4,
   "about": "Masking profile of the kernel tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column).",
+  "nobody": {
+    "reason": "Names of things, not of people: companies, places, banks, holidays, lists, settings, packs, codes. A word of a person's name often stands in them (Habib Bank, Iqbal Day), so one word there is no proof that a real person's value is left. In things, two neighbouring words of one person's name still are; in businesses (often called after people) names are not compared. Addresses, phone numbers and numbers of people are searched for everywhere. A column not listed is searched word by word (G31, R-3502).",
+    "things": [
+      "*.*_code",
+      "*.*_codes",
+      "*.*_key",
+      "*.*_kind",
+      "*.*_status",
+      "*.*_type",
+      "*.checksum",
+      "*.code",
+      "*.description_i18n",
+      "*.help_i18n",
+      "*.key",
+      "*.kind",
+      "*.language",
+      "*.name_i18n",
+      "*.time_zone",
+      "*.version",
+      "cfg.config_versions.name",
+      "cfg.custom_objects.fields",
+      "cfg.home_layouts.links",
+      "cfg.home_layouts.welcome",
+      "cfg.installed_packs.manifest",
+      "cfg.numbering_schemes.pattern",
+      "cfg.pack_items.conflict_value",
+      "cfg.pack_items.pack_value",
+      "cfg.pack_items.validation",
+      "cfg.setting_value_history.layer",
+      "cfg.setting_value_history.new_value",
+      "cfg.setting_value_history.old_value",
+      "cfg.setting_values.value",
+      "cfg.setup_tasks.module_id",
+      "cfg.status_model_rules.action",
+      "cfg.text_overrides.value",
+      "doc.printers.name",
+      "doc.printers.routes",
+      "iam.api_clients.name",
+      "iam.data_scopes.definition",
+      "iam.security_alert_rules.name",
+      "iam.sod_findings.action",
+      "iam.sod_rules.reason",
+      "itg.connectors.config",
+      "itg.connectors.provider",
+      "itg.file_exchanges.file_pattern",
+      "itg.file_exchanges.folder",
+      "itg.file_exchanges.name",
+      "itg.file_exchanges.source",
+      "itg.import_batches.mapping",
+      "itg.import_templates.mapping",
+      "itg.report_schedules.name",
+      "itg.report_schedules.source",
+      "itg.webhook_endpoints.name",
+      "itg.webhook_endpoints.url",
+      "meta.local_entitlement.payload",
+      "meta.local_entitlement.state",
+      "ntf.preferences.channel",
+      "ntf.preferences.event_group",
+      "ntf.subscriptions.audience",
+      "ntf.subscriptions.name",
+      "wf.workflow_history.event"
+    ],
+    "businesses": [
+      "org.branches.name_i18n",
+      "org.companies.legal_name",
+      "org.companies.name_i18n",
+      "org.company_bank_accounts.account_title",
+      "org.company_registrations.authority",
+      "org.locations.address",
+      "org.locations.name_i18n",
+      "ref.banks.name_i18n"
+    ]
+  },
   "tables": {
     "iam.users": {
       "columns": {
@@ -12,7 +85,9 @@
           "strategy": "username"
         },
         "display_name": {
-          "strategy": "name"
+          "strategy": "name",
+          "pairs": false,
+          "reason": "an account is often called after a function (Payroll Manager), which is a position's title too; people with an employment are searched for by their person record"
         }
       },
       "except": "is_system"
@@ -415,6 +490,12 @@
       "columns": {
         "reason": {
           "strategy": "text"
+        },
+        "file_name": {
+          "strategy": "file_name"
+        },
+        "filter": {
+          "strategy": "json_text"
         }
       }
     },
@@ -424,6 +505,66 @@
           "strategy": "text"
         }
       }
+    },
+    "cfg.numbering_voids": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "cfg.setting_value_history": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "cfg.setup_tasks": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "cfg.field_classifications": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "iam.user_group_roles": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "org.fiscal_periods": {
+      "columns": {
+        "close_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "itg.import_batches": {
+      "columns": {
+        "file_name": {
+          "strategy": "file_name"
+        }
+      }
+    },
+    "itg.report_schedules": {
+      "columns": {
+        "definition": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "cfg.saved_views": {
+      "action": "clear",
+      "reason": "people's own list filters of production; what they searched for can be a person's name"
     }
   }
 }

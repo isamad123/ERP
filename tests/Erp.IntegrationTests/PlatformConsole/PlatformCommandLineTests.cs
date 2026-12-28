@@ -129,9 +129,10 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
         var admin = await h.PersonAsync(PlatformRoles.PlatformAdmin, ct);
         var authority = new PlatformCommandAuthority(fx.Options, fx.Secrets, h.Clock);
         var (id, email, _) = await h.InviteAsync(PlatformRoles.PlatformAdmin, ct);
+        await using var cp = await h.OpenControlPlaneAsync(ct);
+        await TenancyFixture.ExecAsync(cp, "update cp.platform_users set created_by = $2 where id = $1", ct, id, admin.Id); // added on the console by a colleague, not made by migrate (G31)
         await Assert.ThrowsAsync<InvalidOperationException>(() => authority.IssueAdminLinkAsync(email, null, ct)); // an admin can sign in
 
-        await using var cp = await h.OpenControlPlaneAsync(ct);
         var hidden = new List<Guid>();
         await using (var command = new Npgsql.NpgsqlCommand("select id from cp.platform_users where role = 'platform_admin' and status = 'active' and mfa_enrolled", cp))
         await using (var reader = await command.ExecuteReaderAsync(ct))
@@ -161,6 +162,106 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     private static readonly string[] Variables = ["ERP_CONTROL_PLANE", "ERP_SECRETS_FILE", "ERP_SECRETS_KEY", "ERP_MIGRATIONS_ROOT"];
+    private static readonly string[] SetupVariables =
+        [.. Variables, "ERP_PLATFORM_ADMIN_EMAIL", "ERP_PLATFORM_ADMIN_NAME", "ERP_PLATFORM_ADMIN2_EMAIL", "ERP_PLATFORM_ADMIN2_NAME", "ERP_PLATFORM_ACTOR"];
+
+    /// <summary>
+    /// G31 (R-3471, line A36): a new installation, as the installer makes it: `migrate` with two people, one link each, on a control plane of its own served with the installation's two logins.
+    /// From the first day one asks and the other approves; before, a second administrator had to be approved by a second administrator.
+    /// </summary>
+    [Fact]
+    public async Task FR_ADM_PLT_10_G31_an_installation_starts_with_two_administrators_who_approve_each_others_requests()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string First = "first.admin@vendor.test", Second = "second.admin@vendor.test";
+        var scratch = await Erp.CodeGen.Dictionary.ScratchDatabase.CreateAsync(fx.AdminConnectionString, "erp_it_cp2_" + Guid.NewGuid().ToString("N")[..8], ct);
+        string At(string login) => new Npgsql.NpgsqlConnectionStringBuilder(login) { Database = new Npgsql.NpgsqlConnectionStringBuilder(scratch.ConnectionString).Database }.ConnectionString;
+        try
+        {
+            Task<(int Exit, string Output, string Errors)> Run(string? secondEmail, params string[] args) => SetupAsync(scratch.ConnectionString, First, secondEmail, ct, args);
+
+            // The same person twice is refused before anything is made; one person alone works, with a warning.
+            var same = await Run(" First.Admin@Vendor.test ", "migrate", "--control-plane-only", "yes");
+            Assert.Equal(2, same.Exit);
+            Assert.Contains("two different people", same.Errors, StringComparison.Ordinal);
+            var alone = await Run(null, "migrate", "--control-plane-only", "yes");
+            Assert.True(alone.Exit == 0, alone.Errors);
+            Assert.Contains("nobody can approve", alone.Output, StringComparison.Ordinal);
+            var both = await Run(Second, "migrate", "--control-plane-only", "yes");
+            Assert.True(both.Exit == 0, both.Errors);
+            Assert.Contains("platform administrators: 2", both.Output, StringComparison.Ordinal);
+
+            await using var host = await PlatformHarness.StartAsync(fx, ct, settings: new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:ControlPlane"] = At(fx.ApiControlPlane), ["ConnectionStrings:ControlPlaneConsole"] = At(fx.ConsoleControlPlane),
+            });
+            async Task<PlatformPerson> LinkAndActivate(string email)
+            {
+                var link = await Run(Second, "platform", "admin-link", "--email", email, "--host", TenancyFixture.ConsoleHost);
+                Assert.True(link.Exit == 0, link.Errors);
+                var token = Uri.UnescapeDataString(System.Text.RegularExpressions.Regex.Match(link.Output, @"token=(\S+)").Groups[1].Value);
+                return await host.ActivateAsync(Guid.Empty, email, token, ct);
+            }
+
+            var one = await LinkAndActivate(First);
+            _ = await Run(Second, "platform", "admin-link", "--email", Second, "--host", TenancyFixture.ConsoleHost); // a lost link: the next one takes its place
+            var two = await LinkAndActivate(Second); // the first can sign in already; no "recovery" needed
+            Assert.Equal(2, (await Run(Second, "platform", "admin-link", "--email", Second, "--host", TenancyFixture.ConsoleHost)).Exit); // who has activated is recovered, with a reason
+
+            // Each asks for a held person, nobody approves their own request, the other one does.
+            foreach (var (asker, approver, role) in new[] { (one, two, PlatformRoles.Licensing), (two, one, PlatformRoles.PlatformAdmin) })
+            {
+                var asked = await host.PostConsoleAsync("/api/platform/users", new { email = role + "@vendor.test", displayName = "New Person", role }, asker.AccessToken, ct);
+                Assert.True(asked.Status is HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.Accepted, asked.Body);
+                var request = asked.Json.GetProperty("requestId").GetGuid();
+                Assert.Equal("errors.platform.request_own", (await host.PostConsoleAsync($"/api/platform/requests/{request}/approve", new { }, asker.AccessToken, ct)).Text("title"));
+                var approved = await host.PostConsoleAsync($"/api/platform/requests/{request}/approve", new { }, approver.AccessToken, ct);
+                Assert.True(approved.Status == HttpStatusCode.OK && approved.Text("status") == "applied", approved.Body);
+            }
+
+            // The settings still name the second person after they were disabled and another came: `migrate` does not bring them back.
+            await using var cp = new Npgsql.NpgsqlConnection(scratch.ConnectionString);
+            await cp.OpenAsync(ct);
+            await TenancyFixture.ExecAsync(cp, "update cp.platform_users set status = 'disabled', is_deleted = true where email = $1", ct, Second);
+            Assert.Equal(0, (await Run(Second, "migrate", "--control-plane-only", "yes")).Exit);
+            Assert.Equal(0, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_users where email = $1 and not is_deleted", ct, Second));
+            Assert.Equal(1, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_audit where action = 'platform.setup.second_admin'", ct));
+        }
+        finally
+        {
+            await scratch.DropAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>Runs a set-up command of the migrator as the installer does, against a control plane of the test's own.</summary>
+    private async Task<(int Exit, string Output, string Errors)> SetupAsync(string controlPlane, string first, string? second, CancellationToken ct, params string[] args)
+    {
+        var saved = SetupVariables.ToDictionary(k => k, Environment.GetEnvironmentVariable);
+        try
+        {
+            foreach (var (name, value) in new (string, string?)[]
+            {
+                ("ERP_CONTROL_PLANE", controlPlane), ("ERP_SECRETS_FILE", fx.SecretsFile), ("ERP_SECRETS_KEY", fx.SecretsKeyBase64), ("ERP_MIGRATIONS_ROOT", Infrastructure.MigratedDatabases.Root),
+                ("ERP_PLATFORM_ADMIN_EMAIL", first), ("ERP_PLATFORM_ADMIN_NAME", "First Admin"), ("ERP_PLATFORM_ADMIN2_EMAIL", second), ("ERP_PLATFORM_ADMIN2_NAME", second is null ? null : "Second Admin"),
+                ("ERP_PLATFORM_ACTOR", null),
+            })
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+
+            using var output = new StringWriter();
+            using var errors = new StringWriter();
+            var exit = await OperatorCommands.RunAsync(args, output, errors, ct);
+            return (exit, output.ToString(), errors.ToString());
+        }
+        finally
+        {
+            foreach (var (k, v) in saved)
+            {
+                Environment.SetEnvironmentVariable(k, v);
+            }
+        }
+    }
 
     [Fact]
     public async Task FR_ADM_PLT_10_review3_an_admin_who_lost_their_authenticator_is_recovered_from_the_migrator_host()

@@ -13,7 +13,8 @@ public sealed record ColumnRule(
     string? Purpose = null,
     string? Last4 = null,
     IndexRule? Index = null,
-    string? Value = null);
+    string? Value = null,
+    bool Pairs = true);
 
 /// <summary>A keyed lookup hash (blind index) worked out again from the fake value with the copy's own key: column, purpose and input template.</summary>
 public sealed record IndexRule(string Column, string Purpose, string Input);
@@ -28,9 +29,57 @@ public sealed record TableRule(string Table, string Action, string? Reason, IRea
     public bool Clears => Action == MaskingStrategies.Clear;
 }
 
+/// <summary>
+/// The columns that hold nobody's data (G31, line A38): names of things, whose words a person's name can share ("Habib Bank", "Iqbal Day"). The search for real values after the masking judges
+/// a person's name there by more than one word. In a column of <see cref="Things"/> two neighbouring words of a name are still a finding; in a column of
+/// <see cref="Businesses"/> (companies, banks, schools, places, streets: often called after people) names are not compared at all. E-mail addresses, phone numbers and numbers of people are
+/// searched for in all of them. An entry is <c>table.column</c>, or <c>*.column</c> for every table, where the column may begin with <c>*</c> (<c>*.*_code</c>). A list is a reviewed decision:
+/// a column nobody has listed is searched word by word, as ever.
+/// </summary>
+public sealed record NobodyColumns(string Reason, IReadOnlyList<string> Things, IReadOnlyList<string> Businesses)
+{
+    public static readonly NobodyColumns None = new(string.Empty, [], []);
+
+    /// <summary>True when <paramref name="entry"/> names the column.</summary>
+    public static bool Names(string entry, string table, string column)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var dot = entry.LastIndexOf('.');
+        var (where, what) = (entry[..dot], entry[(dot + 1)..]);
+        return (where == "*" || where == table) && (what.StartsWith('*') ? column.EndsWith(what[1..], StringComparison.Ordinal) : what == column);
+    }
+
+    /// <summary>What is wrong with the lists themselves.</summary>
+    public IEnumerable<string> Problems()
+    {
+        if (Things.Count + Businesses.Count > 0 && string.IsNullOrWhiteSpace(Reason))
+        {
+            yield return "nobody: columns that hold nobody's data say why";
+        }
+
+        foreach (var entry in Things.Concat(Businesses).Where(e => !System.Text.RegularExpressions.Regex.IsMatch(e, @"^([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*|\*\.\*?[a-z_][a-z0-9_]*)$")))
+        {
+            yield return $"nobody: {entry} is not schema.table.column or *.column";
+        }
+
+        foreach (var entry in Things.Intersect(Businesses, StringComparer.Ordinal))
+        {
+            yield return $"nobody: {entry} is in both lists";
+        }
+
+        foreach (var entry in Businesses.Where(e => e.StartsWith('*')))
+        {
+            yield return $"nobody: {entry}: a column whose names are not compared at all is named one by one";
+        }
+    }
+}
+
 /// <summary>One module's shipped masking profile (<c>Access/masking-profile.json</c>), recorded in cp.masking_profiles by version.</summary>
 public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<TableRule> Tables, string Checksum)
 {
+    /// <summary>The reviewed columns that hold nobody's data (<c>nobody</c> of the file).</summary>
+    public NobodyColumns Nobody { get; init; } = NobodyColumns.None;
+
     /// <summary>Reads and checks a profile file; a profile with an unknown strategy, a missing reason or a broken index template is refused.</summary>
     public static MaskingProfile Parse(string json)
     {
@@ -67,14 +116,22 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
                         c.TryGetProperty("purpose", out var p) ? p.GetString() : null,
                         c.TryGetProperty("last4", out var l) ? l.GetString() : null,
                         index,
-                        c.TryGetProperty("value", out var v) ? v.GetString() : null));
+                        c.TryGetProperty("value", out var v) ? v.GetString() : null,
+                        !c.TryGetProperty("pairs", out var ps) || ps.GetBoolean()));
                 }
             }
 
             tables.Add(new TableRule(table.Name, action, reason, columns, files, except, scan));
         }
 
-        var profile = new MaskingProfile(module, version, tables, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
+        var nobody = NobodyColumns.None;
+        if (root.TryGetProperty("nobody", out var n))
+        {
+            static IReadOnlyList<string> List(JsonElement of, string name) => of.TryGetProperty(name, out var list) ? [.. list.EnumerateArray().Select(e => e.GetString() ?? string.Empty)] : [];
+            nobody = new NobodyColumns(n.TryGetProperty("reason", out var why) ? why.GetString() ?? string.Empty : string.Empty, List(n, "things"), List(n, "businesses"));
+        }
+
+        var profile = new MaskingProfile(module, version, tables, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)))) { Nobody = nobody };
         var problems = profile.Problems();
         return problems.Count == 0 ? profile : throw new FormatException($"Masking profile {module} v{version}: " + string.Join("; ", problems));
     }
@@ -82,7 +139,7 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
     /// <summary>Everything wrong with the profile itself (before any database is looked at).</summary>
     public IReadOnlyList<string> Problems()
     {
-        var problems = new List<string>();
+        var problems = new List<string>(Nobody.Problems());
         foreach (var table in Tables)
         {
             if (table.Action is not (MaskingStrategies.Mask or MaskingStrategies.Clear))
@@ -108,6 +165,11 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
                 if (column.Strategy == MaskingStrategies.Keep && string.IsNullOrWhiteSpace(column.Reason))
                 {
                     problems.Add($"{where}: a kept column says why");
+                }
+
+                if (!column.Pairs && (column.Strategy is not (MaskingStrategies.Name or MaskingStrategies.LocalName) || string.IsNullOrWhiteSpace(column.Reason)))
+                {
+                    problems.Add($"{where}: pairs is for a name only, and says why it is off");
                 }
 
                 if (column.Strategy == MaskingStrategies.Set && column.Value is null)

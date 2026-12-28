@@ -30,7 +30,7 @@ public sealed class EnvironmentTests(TenancyFixture fx)
     private static string Marker(string kind) => "Zq" + kind + Guid.NewGuid().ToString("N")[..8];
 
     internal static EnvironmentService Service(TenancyFixture fx, AccessHarness h, string? backupFolder = null) =>
-        new(fx.Options, fx.Secrets, fx.Clock, fx.Migrations, [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], new LocalFolderFileStore(h.FilesRoot),
+        new(fx.ConsoleOptions, fx.Secrets, fx.Clock, fx.Migrations, [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], new LocalFolderFileStore(h.FilesRoot),
             backupFolder ?? Directory.CreateTempSubdirectory("erp-env-").FullName, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), Environment.GetEnvironmentVariable("ERP_PG_BIN"));
 
     internal static async Task LicenseAsync(TenancyFixture fx, string code) =>
