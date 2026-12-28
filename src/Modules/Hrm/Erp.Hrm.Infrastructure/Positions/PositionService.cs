@@ -272,6 +272,8 @@ internal sealed class PositionService(
                 return PeopleResult.Forbidden(AccessDeniedException.OutOfScope);
             }
 
+            await db.KeepUnseenAsync("hrm.positions", old, next, cancellationToken).ConfigureAwait(false); // R-3198
+
             // The old row ends first, so the exclusion constraint never sees two rows on one day.
             PersonMerger.Touch(db, old, request.RowVersion.Value, clock.UtcNow, actor.UserId);
             old.ValidTo = date;

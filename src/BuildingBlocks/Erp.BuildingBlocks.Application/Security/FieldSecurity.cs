@@ -659,7 +659,18 @@ public sealed record FieldCopy(string Resource, string Key, string CopyResource,
 /// The fields of all modules that keep a copy of another table's value, such as the old value of a bulk change (R-3202; FR-ADM-SEC-05): the class a customer gives the original holds for the copy, on every page,
 /// file and change history alike. Both hosts register it; the settings snapshot applies it.
 /// </summary>
-public sealed record FieldCopies(IReadOnlyList<FieldCopy> All);
+public sealed record FieldCopies(IReadOnlyList<FieldCopy> All)
+{
+    /// <summary>The tables whose rows each say which field they copy (R-3251): a row is judged by that field, not by the strictest class any of them has.</summary>
+    public IReadOnlyList<RowCopies> ByRow { get; init; } = [];
+}
+
+/// <summary>A table whose rows copy one field each, named by the row, such as the items of a bulk change (R-3251).</summary>
+/// <param name="CopyResource">The table with the copies.</param>
+/// <param name="CopyKeys">Its columns that hold the value.</param>
+/// <param name="Resource">The table the values come from.</param>
+/// <param name="Rows">The rows of the table (an <c>Expression&lt;Func&lt;T, bool&gt;&gt;</c>) that copy one of the fields named.</param>
+public sealed record RowCopies(string CopyResource, IReadOnlyList<string> CopyKeys, string Resource, Func<IReadOnlyCollection<string>, IScopeQuerySource, LambdaExpression> Rows);
 
 /// <summary>What the caller may not read of the fields a customer classed, for an answer that does not go row by row (R-3202).</summary>
 public static class ClosedFields
@@ -681,6 +692,31 @@ public static class ClosedFields
             ? await fields.ForEveryRowGrantedAsync(catalog, isScoped, catalog.Resource + ".read", catalog.Resource, cancellationToken).ConfigureAwait(false)
             : await fields.ForEveryRowAsync(catalog, isScoped, "read", companyId, cancellationToken).ConfigureAwait(false);
         return keys.Where(k => map?.Shows(k) != true).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>The same for a table that has no read permission of its own: the roles count that grant the first of <paramref name="readWith"/> the caller holds, on every row of <paramref name="scopeResource"/>.</summary>
+    public static async ValueTask<IReadOnlySet<string>> ClosedAsync(
+        this IFieldAccess fields, FieldCatalog catalog, bool isScoped, IPermissionChecker permissions, string scopeResource, IReadOnlyList<string> readWith, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(permissions);
+        ArgumentNullException.ThrowIfNull(readWith);
+        if (FieldClassOverlay.Current?.KeysOf(catalog.Resource) is not { Count: > 0 } keys)
+        {
+            return System.Collections.Frozen.FrozenSet<string>.Empty;
+        }
+
+        foreach (var permission in readWith)
+        {
+            if (await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false))
+            {
+                var map = await fields.ForEveryRowGrantedAsync(catalog, isScoped, permission, scopeResource, cancellationToken).ConfigureAwait(false);
+                return keys.Where(k => map?.Shows(k) != true).ToHashSet(StringComparer.Ordinal);
+            }
+        }
+
+        return keys.ToHashSet(StringComparer.Ordinal);
     }
 }
 

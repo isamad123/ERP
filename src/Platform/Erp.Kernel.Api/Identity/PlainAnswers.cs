@@ -30,8 +30,9 @@ internal sealed class PlainAnswers
     public Dictionary<string, IReadOnlyCollection<string>> NotTyped { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Null when the address shows nothing the customer classed.</summary>
-    public static async ValueTask<PlainAnswers?> OfAsync(HttpContext http, FieldClassOverlay classes, CancellationToken cancellationToken)
+    public static async ValueTask<PlainAnswers?> OfAsync(EndpointFilterInvocationContext call, FieldClassOverlay classes, CancellationToken cancellationToken)
     {
+        var http = call.HttpContext;
         var metadata = http.GetEndpoint()?.Metadata;
         if (metadata?.GetMetadata<PlainTablesMetadata>() is not { ByDesign: false } page || metadata.GetMetadata<GeneratedEndpointMetadata>() is not null)
         {
@@ -45,6 +46,12 @@ internal sealed class PlainAnswers
             if (keys.Count == 0)
             {
                 continue;
+            }
+
+            if (answers is null && page.Own is { } own
+                && await http.RequestServices.GetServices<IOwnRecord>().Single(o => o.Table == own).IsOwnAsync(Guid.TryParse(http.GetRouteValue("id")?.ToString(), out var mine) ? mine : null, [.. call.Arguments], cancellationToken).ConfigureAwait(false))
+            {
+                return null;
             }
 
             answers ??= new PlainAnswers();
@@ -61,6 +68,11 @@ internal sealed class PlainAnswers
                 closed = keys.Where(k => record?.Shows(k) != true).ToHashSet(StringComparer.Ordinal);
                 (answers._record, answers._recordTable) = (id, table.Table);
             }
+            else if (table.ReadWith is var (scope, permissions))
+            {
+                closed = await http.RequestServices.GetRequiredService<IFieldAccess>()
+                    .ClosedAsync(resource.Fields, resource.IsScoped, http.RequestServices.GetRequiredService<IPermissionChecker>(), scope, permissions, cancellationToken).ConfigureAwait(false);
+            }
             else
             {
                 closed = await http.RequestServices.GetRequiredService<IFieldAccess>().ClosedAsync(resource.Fields, resource.IsScoped, null, cancellationToken).ConfigureAwait(false);
@@ -70,7 +82,7 @@ internal sealed class PlainAnswers
             {
                 if (closed.Contains(key))
                 {
-                    answers._names.UnionWith(NamesOf(table, key));
+                    answers._names.UnionWith(table.NamesOf(key));
                 }
                 else
                 {
@@ -134,10 +146,6 @@ internal sealed class PlainAnswers
 
     public static IResult NotShown() => Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden");
 
-    /// <summary>The column's own name in JSON and those the page gives it.</summary>
-    internal static IEnumerable<string> NamesOf(PlainTable table, string key) =>
-        [CamelCase(key), .. table.Names.TryGetValue(key, out var more) ? more : []];
-
     /// <summary>
     /// Takes the names out at every depth. A list of records stays, each of them cut; an object or a list of plain values under such a name is left empty, so whoever reads the answer still finds its shape;
     /// a plain value goes, as a field the field rules hide does.
@@ -180,7 +188,7 @@ internal sealed class PlainAnswers
         foreach (var (table, keys) in _open)
         {
             var entry = _tables.First(t => t.Table == table);
-            var shown = keys.Select(k => (Key: k, Rows: NamesOf(entry, k).Max(n => Count(body, n)))).Where(k => k.Rows > 0).ToList();
+            var shown = keys.Select(k => (Key: k, Rows: entry.NamesOf(k).Max(n => Count(body, n)))).Where(k => k.Rows > 0).ToList();
             if (shown.Count > 0)
             {
                 await http.RequestServices.GetRequiredService<ISensitiveAccessLog>()
@@ -195,10 +203,4 @@ internal sealed class PlainAnswers
         JsonObject record => record.Sum(p => (p.Key == name && p.Value is not null and not JsonArray ? 1 : 0) + Count(p.Value, name)),
         _ => 0,
     };
-
-    private static string CamelCase(string column)
-    {
-        var parts = column.Split('_', StringSplitOptions.RemoveEmptyEntries);
-        return string.Concat(parts.Select((p, i) => i == 0 ? p : char.ToUpperInvariant(p[0]) + p[1..]));
-    }
 }

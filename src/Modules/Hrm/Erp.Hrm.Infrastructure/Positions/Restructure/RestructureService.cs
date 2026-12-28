@@ -200,6 +200,12 @@ internal sealed class RestructureService(
         {
             await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             var old = await db.Set<RestructureStep>().Where(s => s.RestructureId == id).ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (old.Count > 0 && (await db.UnseenAsync("hrm.restructure_steps", cancellationToken).ConfigureAwait(false)).Contains("plan")
+                && !(old.Count == rows.Count && old.OrderBy(s => s.StepNo).Zip(rows).All(p => p.First.Kind == p.Second.Kind && JsonElement.DeepEquals(p.First.Plan.RootElement, p.Second.Plan.RootElement))))
+            {
+                return PeopleResult.Forbidden(FieldShaping.NotEditable); // the steps in place hold what the person was not shown (R-3198)
+            }
+
             db.RemoveRange(old);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             db.AddRange(rows);

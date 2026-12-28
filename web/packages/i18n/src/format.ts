@@ -40,7 +40,7 @@ function separators(digits: Digits): { group: string; decimal: string; minus: st
 }
 
 /** What stands for a figure the server left out because the person may not read it (R-3202), instead of "NaN" or an error. */
-const LEFT_OUT = '–';
+export const LEFT_OUT = '–';
 const isLeftOut = (value: unknown): boolean => value === undefined || value === null || ['undefined', 'null', 'NaN'].includes(String(value));
 
 /**

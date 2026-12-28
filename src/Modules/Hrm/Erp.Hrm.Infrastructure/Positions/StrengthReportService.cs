@@ -101,7 +101,8 @@ internal sealed class StrengthReportService(
         var records = await Data.OrgRecordsAsync(rows.Where(r => r.Unit is not null).Select(r => r.Unit!.Value), rows.Where(r => r.Location is not null).Select(r => r.Location!.Value), cancellationToken).ConfigureAwait(false);
         var grades = await Data.GradesAsync(request.CompanyId, cancellationToken).ConfigureAwait(false);
         var figures = Figures.Of(request);
-        var shaped = rows.Select(r => Shape(r, records, grades, figures)).ToList();
+        var shaped = rows.Select(r => Shape(r, records, grades, r.ByGrade ? figures with { HasFilled = false } : figures)).ToList();
+        var totals = rows.Any(r => r.ByGrade) ? figures with { HasFilled = false } : figures;
         await request.Open.LogAsync(accessLog, "view", rows.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
@@ -112,12 +113,12 @@ internal sealed class StrengthReportService(
             rows = shaped,
             totals = new
             {
-                sanctioned = figures.Budget(rows.Sum(r => r.Sanctioned)),
-                filled = figures.Filled(rows.Sum(r => r.Filled)),
-                vacant = figures.Both(rows.Sum(r => r.Vacant)),
-                over = figures.Both(rows.Sum(r => r.Over)),
-                planned = figures.Budget(rows.Sum(r => r.Planned)),
-                frozen = figures.Budget(rows.Sum(r => r.Frozen)),
+                sanctioned = totals.Budget(rows.Sum(r => r.Sanctioned)),
+                filled = totals.Filled(rows.Sum(r => r.Filled)),
+                vacant = totals.Both(rows.Sum(r => r.Vacant)),
+                over = totals.Both(rows.Sum(r => r.Over)),
+                planned = totals.Budget(rows.Sum(r => r.Planned)),
+                frozen = totals.Budget(rows.Sum(r => r.Frozen)),
             },
         });
     }
@@ -155,6 +156,9 @@ internal sealed class StrengthReportService(
         public decimal Frozen { get; set; }
 
         public int Positions { get; set; }
+
+        /// <summary>The filled figure counts the people of some grades only, and the caller may not read grades (R-3250): it would say how many have them.</summary>
+        public bool ByGrade { get; init; }
     }
 
     private async Task<List<Row>> PositionRowsAsync(Request r, CancellationToken ct)
@@ -209,13 +213,14 @@ internal sealed class StrengthReportService(
                 Vacant = Math.Max(0, sanctioned - filled),
                 Over = Math.Max(0, filled - sanctioned),
                 Positions = 0,
+                ByGrade = !r.Open.Grade && group.Key.GradeId is not null,
             });
         }
 
         if (!r.Open.Grade)
         {
             // One line for each unit: a line for each grade would tell the grades apart (R-3202).
-            return [.. rows.GroupBy(x => x.Unit).OrderBy(g => g.Key).Select(g => new Row { Unit = g.Key, Sanctioned = g.Sum(x => x.Sanctioned), Filled = g.Sum(x => x.Filled), Vacant = g.Sum(x => x.Vacant), Over = g.Sum(x => x.Over) })];
+            return [.. rows.GroupBy(x => x.Unit).OrderBy(g => g.Key).Select(g => new Row { Unit = g.Key, Sanctioned = g.Sum(x => x.Sanctioned), Filled = g.Sum(x => x.Filled), Vacant = g.Sum(x => x.Vacant), Over = g.Sum(x => x.Over), ByGrade = g.Any(x => x.ByGrade) })];
         }
 
         return [.. rows.OrderBy(x => x.Unit).ThenBy(x => x.Grade)];

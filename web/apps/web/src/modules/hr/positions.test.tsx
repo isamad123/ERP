@@ -329,6 +329,25 @@ describe('FR-HRM-POS-02 the position form and the picker', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
+  it('R-3198 R-3252 shows what the server left out as empty and closed, names the post by its code and never sends such a field', async () => {
+    const user = userEvent.setup();
+    const seen = { ...row(), title: undefined, gradeId: undefined, budgetedFte: undefined }; // left out of the answer in JSON
+    const calls = serve({
+      'GET /api/hrm/positions/p1': () => json(seen),
+      'GET /api/hrm/positions': () => json({ items: [seen], next: null }),
+      'GET /api/hrm/positions/p1/holders': () => json({ position: seen, asOf: '2026-12-01', holders: [] }),
+      'POST /api/hrm/positions/p1/changes': () => json({ status: 409, title: 'errors.hrm.position.reporting_cycle' }, 409),
+    });
+    show('/hr/positions/:id', '/hr/positions/p1', <PositionForm />, shell([...READ, 'hrm.positions.update', 'hrm.positions.freeze', 'hrm.positions.close']));
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('FIN-1');
+    expect(document.body.textContent).not.toMatch(/undefined|NaN/);
+    expect((screen.getByRole('textbox', { name: /Title/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('textbox', { name: /budget/i }) as HTMLInputElement).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Save change from this date' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(Object.keys(calls.find((c) => c.method === 'POST')?.body as object).sort()).toEqual(['effectiveDate', 'rowVersion']);
+  });
+
   it('shows the not found state and hides every action from a person who may not change positions', async () => {
     serve({ 'GET /api/hrm/positions/gone': () => json({ status: 404, title: 'errors.data.not_found' }, 404) });
     show('/hr/positions/:id', '/hr/positions/gone', <PositionForm />);

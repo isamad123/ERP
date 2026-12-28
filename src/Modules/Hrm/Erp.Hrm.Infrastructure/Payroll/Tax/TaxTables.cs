@@ -119,6 +119,25 @@ internal static partial class TaxTableWriter
             ? Overlap
             : null;
 
+    /// <summary>
+    /// Whether the new version changes a value of the version before it that the person was not shown (R-3198): the lines are compared in their order, in the closed columns.
+    /// </summary>
+    public static async Task<bool> ChangesUnseenAsync(HrmDbContext db, TaxTablePlan plan, CancellationToken ct)
+    {
+        var unseen = await db.UnseenAsync("hrm.statutory_table_rows", ct).ConfigureAwait(false);
+        if (unseen.Count == 0 || await db.Set<StatutoryTable>().AsNoTracking().Where(t => t.Code == plan.Code && t.CompanyId == plan.CompanyId && t.ValidFrom < plan.ValidFrom).OrderByDescending(t => t.ValidFrom)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false) is not { } before)
+        {
+            return false;
+        }
+
+        var rows = await db.Set<StatutoryTableRow>().AsNoTracking().Where(r => r.TableId == before.Id).OrderBy(r => r.Seq).ToListAsync(ct).ConfigureAwait(false);
+        object?[] Closed(decimal? lower, decimal? upper, decimal? fixedAmount, decimal? rate, string? currency, string? key) =>
+            [.. new (string Column, object? Value)[] { ("lower_bound", lower), ("upper_bound", upper), ("fixed_amount", fixedAmount), ("rate", rate), ("currency_code", currency), ("key", key) }.Where(c => unseen.Contains(c.Column)).Select(c => c.Value)];
+        return rows.Count != plan.Rows.Count || !rows.Zip(plan.Rows.OrderBy(r => r.Seq)).All(p =>
+            Closed(p.First.LowerBound, p.First.UpperBound, p.First.FixedAmount, p.First.Rate, p.First.CurrencyCode, p.First.Key).SequenceEqual(Closed(p.Second.LowerBound, p.Second.UpperBound, p.Second.FixedAmount, p.Second.Rate, p.Second.CurrencyCode, p.Second.Key)));
+    }
+
     /// <summary>Writes the version on the context's open transaction and answers its id; the database's refusals come back as <see cref="PostgresException"/>.</summary>
     /// <summary>
     /// Ends the version in force at the new one's start and adds the new version with its rows, through the context so every change is in the change log
@@ -252,6 +271,12 @@ internal sealed partial class TaxPreviewService
                 {
                     result = PeopleResult.Conflict(conflict);
                     await tx.RollbackAsync(ct).ConfigureAwait(false);
+                    return;
+                }
+
+                if (await TaxTableWriter.ChangesUnseenAsync(db, plan, ct).ConfigureAwait(false))
+                {
+                    result = PeopleResult.Forbidden(FieldShaping.NotEditable);
                     return;
                 }
 

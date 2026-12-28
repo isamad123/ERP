@@ -233,7 +233,7 @@ internal sealed partial class ExecutiveIndicatorService
             return Missing(Reasons.Unavailable);
         }
 
-        if ((await leave.ClosedColumnsAsync(ct).ConfigureAwait(false)).Count > 0)
+        if (await leave.QuantitiesClosedAsync(ct).ConfigureAwait(false))
         {
             return Missing(Reasons.Unavailable); // R-3202
         }

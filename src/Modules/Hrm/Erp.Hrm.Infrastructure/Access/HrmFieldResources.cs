@@ -34,22 +34,35 @@ public static class HrmFieldResources
     public static IReadOnlyList<FieldCatalog> HandWritten { get; } =
         [.. Documents.RecordFileRules.HandWritten, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields];
 
+    private const string Job = "hrm.employment_assignments";
+    private const string Post = "hrm.positions";
+    private static readonly string[] BulkValues = ["old_value", "new_value", "replaced_value"];
+    private static readonly string[] BulkFields = [.. Application.Employments.BulkUpdateRules.Fields.Select(f => f.Code)];
+
     /// <summary>
     /// The fields that keep a copy of a person's job or of a post (R-3202): the class a customer gives the original holds for them. A new column that stores such a value for a person to read is added here.
     /// </summary>
     public static FieldCopies Copies { get; } = new(
     [
-        // A bulk change stores the value of the one field it changes, before and after, and the filter that found the people.
-        .. Application.Employments.BulkUpdateRules.Fields.Select(f => f.Code).SelectMany(c => new[] { "old_value", "new_value", "replaced_value" }.Select(copy => new FieldCopy(Job, c, "hrm.bulk_update_items", copy))
-            .Concat(new[] { "new_value", "selection" }.Select(copy => new FieldCopy(Job, c, "hrm.bulk_updates", copy)))),
+        // A bulk change stores the value of the one field it changes, before and after, and the filter that found the people. The rows are judged by the field each changes (ByRow).
+        .. BulkFields.SelectMany(c => BulkValues.Select(copy => new FieldCopy(Job, c, "hrm.bulk_update_items", copy)).Append(new FieldCopy(Job, c, "hrm.bulk_updates", "new_value"))),
+        .. new[] { "org_unit_id", "branch_id", "location_id", "position_id", "grade_id", "manager_employment_id", "pay_group_id" }.Select(c => new FieldCopy(Job, c, "hrm.bulk_updates", "selection")),
         new(Job, "grade_id", "hrm.strength_exceptions", "grade_id"),
         new(Post, "budgeted_fte", "hrm.restructure_steps", "plan"),
         new(Post, "title", "hrm.restructure_steps", "plan"),
         new(Post, "grade_id", "hrm.restructure_steps", "plan"),
+        new("hrm.scorecards", "overall", "hrm.applications", "score_summary"),
+        new("hrm.scorecard_scores", "rating", "hrm.applications", "score_summary"),
         new(Post, "budgeted_fte", "hrm.requisitions", "budget_check"),
         new(Job, "fte", "hrm.requisitions", "budget_check"),
-    ]);
+    ])
+    {
+        ByRow =
+        [
+            new("hrm.bulk_updates", ["new_value"], Job, (codes, _) => (System.Linq.Expressions.Expression<Func<Domain.Generated.BulkUpdate, bool>>)(b => codes.Contains(b.FieldCode))),
+            new("hrm.bulk_update_items", BulkValues, Job, (codes, source) => (System.Linq.Expressions.Expression<Func<Domain.Generated.BulkUpdateItem, bool>>)(
+                i => source.Rows<Domain.Generated.BulkUpdate>().Any(b => b.Id == i.BulkUpdateId && codes.Contains(b.FieldCode)))),
+        ],
+    };
 
-    private const string Job = "hrm.employment_assignments";
-    private const string Post = "hrm.positions";
 }

@@ -29,7 +29,7 @@ export function GoalFormDialog({ mode, onClose }: { mode: GoalFormMode; onClose:
   const weightLocked = goal !== null && mode.kind === 'version' && !weightMayChange(goal);
   const people = useQuery({ queryKey: ['hrm', 'performance', 'participants', cycleId], queryFn: ({ signal }) => performanceApi.participants(cycleId, signal), enabled: needsOwner });
   const patch = (change: Partial<GoalDraft>) => setDraft((d) => ({ ...d, ...change }));
-  const local: GoalErrors = tried ? checkGoal(draft, { needsOwner, weightLocked }) : {};
+  const local: GoalErrors = tried ? checkGoal(draft, { needsOwner, weightLocked, was: goal }) : {};
   const fromServer: GoalErrors = {};
   for (const [name, text] of Object.entries(problem?.fields ?? {})) { const field = goalFieldOf(name); if (field && !fromServer[field]) fromServer[field] = text; }
   const say = (field: keyof GoalErrors): string | null => (local[field] ? t(local[field] as MessageKey) : (fromServer[field] ?? null));
@@ -37,7 +37,7 @@ export function GoalFormDialog({ mode, onClose }: { mode: GoalFormMode; onClose:
   const save = useMutation({
     mutationFn: () => {
       if (mode.kind === 'add') return performanceApi.createGoal(goalBody(draft, { cycleId, owner: needsOwner }));
-      if (mode.kind === 'edit') return performanceApi.updateGoal(mode.goal.id, goalBody(draft, { rowVersion: mode.goal.rowVersion }));
+      if (mode.kind === 'edit') return performanceApi.updateGoal(mode.goal.id, goalBody(draft, { rowVersion: mode.goal.rowVersion, was: mode.goal }));
       return performanceApi.newVersion(mode.goal.id, versionBody(draft, mode.goal));
     },
     onSuccess: async () => {
@@ -50,7 +50,7 @@ export function GoalFormDialog({ mode, onClose }: { mode: GoalFormMode; onClose:
   });
   const submit = () => {
     setTried(true);
-    if (Object.keys(checkGoal(draft, { needsOwner, weightLocked })).length > 0) { setProblem({ message: t('perf.fix'), fields: {} }); return; }
+    if (Object.keys(checkGoal(draft, { needsOwner, weightLocked, was: goal })).length > 0) { setProblem({ message: t('perf.fix'), fields: {} }); return; }
     if (!changed) { setProblem({ message: t('perf.err.noChange'), fields: {} }); return; }
     setProblem(null);
     save.mutate();

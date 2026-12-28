@@ -77,8 +77,22 @@ public sealed record PlainTablesMetadata(IReadOnlyList<PlainTable> Tables)
     /// <summary>The address shows these fields by design, such as the caller's own records: nothing is left out for a class.</summary>
     public bool ByDesign { get; init; }
 
+    /// <summary>The table whose records are shown by design to the person they are about (R-3251): <see cref="IOwnRecord"/> says whether this request is about the caller.</summary>
+    public string? Own { get; init; }
+
     /// <summary>The table whose record the address names (<c>{id}</c>): its fields are judged for that record, not for every row.</summary>
     public string? Record { get; init; }
+}
+
+/// <summary>Whether a request is about the caller's own record (R-3251), answered by the module that owns the table.</summary>
+public interface IOwnRecord
+{
+    string Table { get; }
+
+    /// <param name="id">The record the address names (<c>{id}</c>), if any.</param>
+    /// <param name="arguments">What the endpoint was called with, the body included.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    ValueTask<bool> IsOwnAsync(Guid? id, IReadOnlyList<object?> arguments, CancellationToken cancellationToken);
 }
 
 /// <summary>One such table; <paramref name="Columns"/>: only these are shown (none named: any of its fields may be).</summary>
@@ -86,8 +100,21 @@ public sealed record PlainTable(string Table, params string[] Columns)
 {
     public bool Shows(string column) => Columns.Length == 0 || Columns.Contains(column, StringComparer.Ordinal);
 
+    /// <summary>
+    /// For a table without a read permission of its own (a part of another record): the permissions its pages ask, of which the first the caller holds decides, and the table whose data scope opens its rows.
+    /// </summary>
+    public (string Scope, string[] Permissions)? ReadWith { get; init; }
+
     /// <summary>The names in the answer that show the column, or a figure worked out from it, besides the column's own name in JSON (R-3202).</summary>
     public IReadOnlyDictionary<string, string[]> Names { get; init; } = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+    /// <summary>The column's own name in JSON and those the page gives it.</summary>
+    public IEnumerable<string> NamesOf(string column)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+        var parts = column.Split('_', StringSplitOptions.RemoveEmptyEntries);
+        return [string.Concat(parts.Select((p, i) => i == 0 ? p : char.ToUpperInvariant(p[0]) + p[1..])), .. Names.TryGetValue(column, out var more) ? more : []];
+    }
 
     /// <summary>Columns whose field rules the address's service asks itself (R-3202).</summary>
     public IReadOnlyList<string> Asked { get; init; } = [];

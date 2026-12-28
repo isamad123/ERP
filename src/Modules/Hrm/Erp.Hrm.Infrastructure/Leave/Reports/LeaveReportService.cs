@@ -147,30 +147,17 @@ internal sealed class LeaveReportService(
 
         var take = Math.Clamp(limit, 1, MostRows);
         var page = await report.RunAsync(new ReportContext(db, scope, Source), filters.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
-        var closed = await ClosedColumnsAsync(cancellationToken).ConfigureAwait(false);
-        return (page.Rows.Select(r => Cut((JsonObject)JsonSerializer.SerializeToNode(r, Json)!, closed)).ToList(), page.More ? offset + take : null);
+        return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null);
     }
 
-    /// <summary>The columns of the reports that add up a quantity the customer classed and the caller may not read for everybody (R-3202): a file leaves them empty. The page itself is cut by its address.</summary>
-    internal async Task<HashSet<string>> ClosedColumnsAsync(CancellationToken ct)
-    {
-        var ledger = await fields.ClosedAsync(LeaveLedgerAccess.Fields, LeaveLedgerAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
-        var days = await fields.ClosedAsync(LeaveRequestDayAccess.Fields, LeaveRequestDayAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
-        var requests = await fields.ClosedAsync(LeaveRequestAccess.Fields, LeaveRequestAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
-        return ledger.Contains("quantity") || days.Contains("quantity") || requests.Contains("days") || requests.Contains("hours") ? [.. Quantities] : [];
-    }
-
-    private static readonly string[] Quantities = ["added", "used", "adjusted", "removed", "balance", "taken", "unpaid", "days"];
-
-    private static JsonObject Cut(JsonObject row, HashSet<string> closed)
-    {
-        foreach (var column in closed.Where(row.ContainsKey))
-        {
-            row[column] = null;
-        }
-
-        return row;
-    }
+    /// <summary>
+    /// Whether the customer classed a leave quantity the caller may not read for everybody (R-3202, R-3205): what is worked out from the reports then says that it is not available. The report's own page and file
+    /// leave the figures out themselves.
+    /// </summary>
+    internal async Task<bool> QuantitiesClosedAsync(CancellationToken ct) =>
+        (await fields.ClosedAsync(LeaveLedgerAccess.Fields, LeaveLedgerAccess.Scope.IsScoped, null, ct).ConfigureAwait(false)).Contains("quantity")
+        || (await fields.ClosedAsync(LeaveRequestDayAccess.Fields, LeaveRequestDayAccess.Scope.IsScoped, null, ct).ConfigureAwait(false)).Contains("quantity")
+        || (await fields.ClosedAsync(LeaveRequestAccess.Fields, LeaveRequestAccess.Scope.IsScoped, null, ct).ConfigureAwait(false)).Overlaps(["days", "hours"]);
 
     /// <summary>
     /// The balance summary's rows of a leave year under the data scope of <paramref name="resource"/> (slice S1.69c, R-1390), added and used per unit, location, leave type and unit of

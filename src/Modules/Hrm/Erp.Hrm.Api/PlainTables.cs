@@ -1,3 +1,6 @@
+using Erp.Hrm.Application.Leave;
+using Erp.Hrm.Application.Recruitment;
+using Erp.Hrm.Contracts.Recruitment;
 using Erp.Kernel.Contracts.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -19,6 +22,9 @@ public static class PlainTables
     {
         /// <summary>Shown by design: the caller's own records (as their own pay), or a letter that states the title. The browser leaves nothing out.</summary>
         public bool ByDesign { get; init; }
+
+        /// <summary>The table whose records are shown by design to the person they are about (R-3251).</summary>
+        public string? Own { get; init; }
 
         /// <summary>The table of the record in the address, whose own rules then decide.</summary>
         public string? Record { get; init; }
@@ -44,14 +50,22 @@ public static class PlainTables
         new("/api/hrm/org-chart", Assignments with { Asked = AskedOfJob }, Positions with { Asked = AskedOfPost }),
         new("/api/hrm/strength-report", Assignments with { Asked = AskedOfJob }, Positions with { Asked = AskedOfPost }, new PlainTable("hrm.headcount_budgets") { Asked = ["sanctioned_count", "grade_id"] }),
         new("/api/hrm/positions", Assignments with { Asked = AskedOfJob }, Positions) { Record = "hrm.positions" },
-        new("/api/hrm/jobs", Positions),
+        new("/api/hrm/jobs", Positions, new PlainTable("hrm.jobs"), new PlainTable("hrm.job_versions")),
         new("/api/hrm/restructures", Assignments with { Names = Names(("fte", ["filledBefore", "filledAfter", "overBudget"])) },
             Positions with { Names = Names(("budgeted_fte", ["budgetBefore", "budgetAfter", "overBudget", "remainingFte"])) }, new PlainTable("hrm.restructure_steps")),
         new("/api/hrm/bulk-updates", Assignments, new PlainTable("hrm.bulk_updates") { Names = Names(("new_value", ["value"])) }),
-        new("/api/hrm/recruitment/requisitions", Assignments with { Names = Names(("fte", ["filled"])) }, Positions with { Names = Names(("budgeted_fte", ["budget"])) }, new PlainTable("hrm.requisitions") { Names = Names(("budget_check", ["check"])), WorkedOut = ["budget_check"] })
+        new("/api/hrm/recruitment/requisitions", Assignments with { Names = Names(("fte", ["filled"])) }, Positions with { Names = Names(("budgeted_fte", ["budget"])) }, new PlainTable("hrm.requisitions") { Names = Names(("budget_check", ["check"]), ("headcount", ["asked"])), WorkedOut = ["budget_check"] }, RequisitionCosts, Scores.Tables[0], Scores.Tables[1], Scores.Tables[2])
         {
             Record = "hrm.requisitions",
         },
+        new("/api/hrm/recruitment/reports", RequisitionCosts),
+
+        // What an applicant scored.
+        new("/api/hrm/recruitment/applications", Scores.Tables),
+        new("/api/hrm/recruitment/scorecards", Scores.Tables),
+        new("/api/hrm/recruitment/my/scorecards", Scores.Tables),
+        new("/api/hrm/recruitment/assessments", Scores.Tables),
+        new("/api/hrm/recruitment/postings", Scores.Tables),
         new("/api/hrm/planning/headcount-plans", new PlainTable("hrm.headcount_plans"), new PlainTable("hrm.headcount_plan_lines") { Names = Names(("planned_headcount", ["difference"])) }) { Record = "hrm.headcount_plans" },
 
         // What a course costs, and what it was to a person.
@@ -65,10 +79,10 @@ public static class PlainTables
         new("/api/hrm/pay/tax/tables", new PlainTable("hrm.statutory_tables"), new PlainTable("hrm.statutory_table_rows")),
         new("/api/hrm/pay/tax/classes", new PlainTable("hrm.taxpayer_class_records", "threshold")),
         new("/api/hrm/pay-periods", new PlainTable("hrm.pay_period_rates"), new PlainTable("hrm.exchange_rates")),
-        new("/api/hrm/expense-claims", new PlainTable("hrm.expense_claim_lines", "exchange_rate", "quantity"), new PlainTable("hrm.exchange_rates", "rate") { Names = Names(("rate", ["exchangeRate"])) }),
         new("/api/hrm/company-funds", new PlainTable("hrm.company_contributions") { WorkedOut = ["rate", "liability", "distributed", "undistributed"], Names = Names(("base_amount", ["steps"]), ("rate", ["steps"]), ("liability", ["steps"]), ("distributed", ["steps"]), ("undistributed", ["steps"])) },
             new PlainTable("hrm.company_contribution_shares")) { Record = "hrm.company_contributions" },
 
+        new("/api/hrm/parallel-runs", new PlainTable("hrm.parallel_runs", "tolerance_percent")) { Record = "hrm.parallel_runs" },
         new("/api/hrm/loans", Interest) { Record = "hrm.loans" },
         new("/api/hrm/loan-reports", Interest),
 
@@ -78,17 +92,18 @@ public static class PlainTables
         new("/api/hrm/performance/cycles/{id:guid}/goal-tree", Goals.Of, Goals.Updates),
 
         // Leave in days and hours.
-        new("/api/hrm/leave-requests", Leave.Requests, Leave.Days, Leave.Ledger) { Record = "hrm.leave_requests" },
-        new("/api/hrm/leave-ledger", Leave.Ledger),
-        new("/api/hrm/leave/reports", Leave.Requests, Leave.Days, Leave.Ledger),
-        new("/api/hrm/attendance/adjustments", Leave.Days, Leave.Ledger),
-        new("/api/hrm/leave-calendar", Leave.Requests, Leave.Days),
-        new("/api/hrm/me/leave", Leave.Requests, Leave.Days, Leave.Ledger) { ByDesign = true },
-        new("/api/hrm/my/leave-balances", Leave.Ledger) { ByDesign = true },
-        new("/api/hrm/employments/{id:guid}/leave-balances", Leave.Ledger),
-        new("/api/hrm/employments/{id:guid}/leave-ledger", Leave.Ledger),
-        new("/api/hrm/employments/{id:guid}/leave-transfer", Leave.Ledger),
-        new("/api/hrm/employments/{id:guid}/leave-recompute", Leave.Ledger),
+        new("/api/hrm/leave-requests", LeaveNames.Requests, LeaveNames.Days, LeaveNames.Ledger) { Record = "hrm.leave_requests", Own = "hrm.leave_requests" },
+        new("/api/hrm/leave-requests/{id:guid}/coverage", LeaveNames.Requests, LeaveNames.Days), // the leave of the team, not one's own
+        new("/api/hrm/leave-ledger", LeaveNames.Ledger),
+        new("/api/hrm/leave/reports", LeaveNames.Requests, LeaveNames.Days, LeaveNames.Ledger),
+        new("/api/hrm/attendance/adjustments", LeaveNames.Days, LeaveNames.Ledger),
+        new("/api/hrm/leave-calendar", LeaveNames.Requests, LeaveNames.Days),
+        new("/api/hrm/me/leave", LeaveNames.Requests, LeaveNames.Days, LeaveNames.Ledger) { ByDesign = true },
+        new("/api/hrm/my/leave-balances", LeaveNames.Ledger) { ByDesign = true },
+        new("/api/hrm/employments/{id:guid}/leave-balances", LeaveNames.Ledger),
+        new("/api/hrm/employments/{id:guid}/leave-ledger", LeaveNames.Ledger),
+        new("/api/hrm/employments/{id:guid}/leave-transfer", LeaveNames.Ledger),
+        new("/api/hrm/employments/{id:guid}/leave-recompute", LeaveNames.Ledger),
 
         // A letter states the person's job title by design, for whoever the letter is made for.
         new("/api/hrm/letters", new PlainTable("hrm.employment_assignments", "title")) { ByDesign = true },
@@ -97,35 +112,27 @@ public static class PlainTables
         new("/api/hrm/me/profile/summary", new PlainTable("hrm.employment_assignments", "title", "position_id", "grade_id", "org_unit_id", "branch_id", "location_id", "manager_employment_id")) { ByDesign = true },
     ];
 
+    private static PlainTable RequisitionCosts => RequisitionCostNames.Table;
+
+    private static class Scores
+    {
+        /// <summary>A scorecard has no read right of its own: whoever may read all cards, else the interviewer who fills one in.</summary>
+        private static readonly (string Scope, string[] Permissions)? Cards = ("hrm.applications", [RecruitmentPermissions.ScorecardsReadAll, RecruitmentPermissions.ScorecardsSubmit]);
+
+        public static readonly PlainTable[] Tables =
+        [
+            new("hrm.assessments", "score", "max_score"),
+            new("hrm.scorecards", "overall") { Names = Names(("overall", ["average", "spread", "byCompetency", "scoreSummary"])), WorkedOut = ["overall"], ReadWith = Cards },
+            new("hrm.scorecard_scores", "rating") { Names = Names(("rating", ["overall", "average", "spread", "byCompetency", "scoreSummary"])), WorkedOut = ["rating"], ReadWith = Cards },
+        ];
+    }
+
     private static PlainTable Interest => new("hrm.loans", "interest_rate") { Names = Names(("interest_rate", ["annualInterestPercent"])) };
 
     private static class Goals
     {
         public static readonly PlainTable Of = new("hrm.goals") { Names = Names(("progress_pct", ["progress"])), WorkedOut = ["progress_pct"] };
         public static readonly PlainTable Updates = new("hrm.goal_updates") { Names = Names(("progress_pct", ["progress"])) };
-    }
-
-    private static class Leave
-    {
-        /// <summary>What a balance is worked out from: the entries of the ledger, and the requests that wait.</summary>
-        private static readonly string[] Balance = ["balance", "after", "lowest", "balanceAfter"];
-
-        public static readonly PlainTable Requests = new("hrm.leave_requests")
-        {
-            WorkedOut = ["days"],
-            Names = Names(("days", ["total", "pending", "dayHours", "taken", "unpaid", "used", .. Balance]), ("hours", ["total", "pending", "dayHours", "taken", "unpaid", "used", .. Balance])),
-        };
-
-        public static readonly PlainTable Days = new("hrm.leave_request_days")
-        {
-            WorkedOut = ["quantity"],
-            Names = Names(("quantity", ["total", "days", "hours", "pending", "taken", "unpaid", "used", "givenBack", "daysCancelledAsUsual", .. Balance])),
-        };
-
-        public static readonly PlainTable Ledger = new("hrm.leave_ledger")
-        {
-            Names = Names(("quantity", ["totals", "balanceBefore", "givenBack", "automaticPosted", "automaticExpected", "expected", "posted", "added", "used", "adjusted", "removed", "taken", "unpaid", .. Balance])),
-        };
     }
 
     private static Dictionary<string, string[]> Names(params (string Column, string[] Shown)[] names) => names.ToDictionary(n => n.Column, n => n.Shown, StringComparer.Ordinal);
@@ -138,7 +145,7 @@ public static class PlainTables
         {
             if (builder is RouteEndpointBuilder { RoutePattern.RawText: { } route } && Of(route) is { } page)
             {
-                builder.Metadata.Add(new PlainTablesMetadata(page.Tables) { ByDesign = page.ByDesign, Record = page.Record });
+                builder.Metadata.Add(new PlainTablesMetadata(page.Tables) { ByDesign = page.ByDesign, Own = page.Own, Record = page.Record });
             }
         });
     }

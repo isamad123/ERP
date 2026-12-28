@@ -188,21 +188,29 @@ export const emptyGoal = (): GoalDraft => ({ ownerEmploymentId: '', framework: '
 
 export function goalDraftOf(g: Goal): GoalDraft {
   return {
-    ownerEmploymentId: g.ownerEmploymentId ?? '', framework: g.framework, title: g.title, description: g.description ?? '', weight: fractionToPercent(g.weight), targetValue: figureText(g.target.value),
-    unit: g.target.unit ?? '', direction: g.target.direction, start: figureText(g.target.start), dueDate: g.dueDate ?? '', perspective: g.perspective ?? '',
+    ownerEmploymentId: g.ownerEmploymentId ?? '', framework: g.framework, title: g.title ?? '', description: g.description ?? '', weight: fractionToPercent(g.weight), targetValue: figureText(g.target.value),
+    unit: g.target.unit ?? '', direction: g.target.direction ?? '', start: figureText(g.target.start), dueDate: g.dueDate ?? '', perspective: g.perspective ?? '',
   };
 }
 
-export function checkGoal(d: GoalDraft, options: { needsOwner?: boolean; weightLocked?: boolean } = {}): GoalErrors {
+/** What the server left out of the goal because the person may not read it (R-3198) and they left empty: it is not asked for and not sent, and the stored value stays. */
+const leftOut = (d: GoalDraft, was: Goal | null | undefined) => ({
+  title: !!was && (was.title as string | undefined) === undefined && d.title.trim() === '',
+  weight: !!was && (was.weight as number | undefined) === undefined && d.weight.trim() === '',
+  target: !!was && (was.target.direction as Direction | undefined) === undefined && d.direction === '',
+});
+
+export function checkGoal(d: GoalDraft, options: { needsOwner?: boolean; weightLocked?: boolean; was?: Goal | null } = {}): GoalErrors {
   const e: GoalErrors = {};
+  const out = leftOut(d, options.was);
   if (options.needsOwner && !d.ownerEmploymentId) e.owner = 'perf.err.owner';
   if (!d.framework) e.framework = 'perf.err.framework';
-  if (d.title.trim() === '') e.title = 'perf.err.title';
-  if (!options.weightLocked) {
+  if (d.title.trim() === '' && !out.title) e.title = 'perf.err.title';
+  if (!options.weightLocked && !out.weight) {
     const w = percentToFraction(d.weight);
     if (w === null || w <= 0) e.weight = 'perf.err.weight';
   }
-  if (!d.direction) e.direction = 'perf.err.direction';
+  if (!d.direction && !out.target) e.direction = 'perf.err.direction';
   if (d.direction && d.direction !== 'none') {
     if (!isNumberText(d.targetValue)) e.targetValue = 'perf.err.targetValue';
     if (d.direction === 'lower' && !isNumberText(d.start)) e.start = 'perf.err.start';
@@ -219,10 +227,11 @@ export function targetOf(d: GoalDraft): GoalTarget {
   return { value, unit: direction === 'none' || d.unit.trim() === '' ? null : d.unit.trim(), direction, ...(start === null ? {} : { start }) };
 }
 
-export function goalBody(d: GoalDraft, extra: { cycleId?: string; rowVersion?: number; owner?: boolean } = {}): GoalBody {
+export function goalBody(d: GoalDraft, extra: { cycleId?: string; rowVersion?: number; owner?: boolean; was?: Goal } = {}): GoalBody {
+  const out = leftOut(d, extra.was);
   return {
-    ...(extra.cycleId ? { cycleId: extra.cycleId } : {}), ...(extra.owner && d.ownerEmploymentId ? { ownerEmploymentId: d.ownerEmploymentId } : {}), framework: d.framework as Framework, title: d.title.trim(),
-    ...(d.description.trim() ? { description: d.description.trim() } : {}), weight: percentToFraction(d.weight) ?? 0, target: targetOf(d), ...(d.dueDate ? { dueDate: d.dueDate } : {}),
+    ...(extra.cycleId ? { cycleId: extra.cycleId } : {}), ...(extra.owner && d.ownerEmploymentId ? { ownerEmploymentId: d.ownerEmploymentId } : {}), framework: d.framework as Framework, ...(out.title ? {} : { title: d.title.trim() }),
+    ...(d.description.trim() ? { description: d.description.trim() } : {}), ...(out.weight ? {} : { weight: percentToFraction(d.weight) ?? 0 }), ...(out.target ? {} : { target: targetOf(d) }), ...(d.dueDate ? { dueDate: d.dueDate } : {}),
     ...(d.framework === 'scorecard' && d.perspective.trim() ? { perspective: d.perspective.trim() } : {}), ...(extra.rowVersion === undefined ? {} : { rowVersion: extra.rowVersion }),
   };
 }
@@ -230,12 +239,13 @@ export function goalBody(d: GoalDraft, extra: { cycleId?: string; rowVersion?: n
 /** The body of a new version: only what changed against the goal in force (the weight only when the goal has no parent and no sub-goals). */
 export function versionBody(d: GoalDraft, g: Goal): GoalBody {
   const body: GoalBody = {};
-  if (d.title.trim() !== g.title) body.title = d.title.trim();
+  const out = leftOut(d, g);
+  if (d.title.trim() !== g.title && !out.title) body.title = d.title.trim();
   if (d.description.trim() !== (g.description ?? '')) body.description = d.description.trim();
   const weight = percentToFraction(d.weight);
   if (weightMayChange(g) && weight !== null && weightUnits(weight) !== weightUnits(g.weight)) body.weight = weight;
   const target = targetOf(d);
-  if (JSON.stringify(target) !== JSON.stringify({ value: g.target.value, unit: g.target.unit, direction: g.target.direction, ...(g.target.start === null || g.target.start === undefined ? {} : { start: g.target.start }) })) body.target = target;
+  if (!out.target && JSON.stringify(target) !== JSON.stringify({ value: g.target.value, unit: g.target.unit, direction: g.target.direction, ...(g.target.start === null || g.target.start === undefined ? {} : { start: g.target.start }) })) body.target = target;
   if (d.dueDate !== (g.dueDate ?? '')) body.dueDate = d.dueDate;
   if (d.framework === 'scorecard' && d.perspective.trim() !== (g.perspective ?? '')) body.perspective = d.perspective.trim();
   return body;
