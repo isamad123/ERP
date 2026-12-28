@@ -239,7 +239,7 @@ The test does exactly this with `test`. How long it takes depends on the databas
 
 ClamAV with all signatures: 1,010 MB. Two documents printed at the same moment: 680 MB for some seconds. Both together at rest: about 3 GB.
 
-**Estimated** for days of work, not measured on such a machine: 
+**Estimated** for days of work, not measured on such a machine:
 | | Rest | Busy | Limit set |
 | --- | --- | --- | --- |
 | prod: PostgreSQL (`shared_buffers` 2 GB, 200 connections, `work_mem` 16 MB), API, worker, printing | 0.8 GB | 5 to 6.5 GB | at most 8 GB; 5 GB are kept for it when memory is short |

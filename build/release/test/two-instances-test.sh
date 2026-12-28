@@ -213,7 +213,11 @@ log "11. test is upgraded while prod is asked twice a second"
 prods="$(cat /etc/erp/prod/settings/api.env | sha256sum)"
 migrated() { psql -h "/run/erp-$1-db" -p "${PG[$1]}" -U postgres -d erp_t_acme -qAtXc "select count(*) from meta.schema_history"; }
 was_test="$(migrated test)" was_prod="$(migrated prod)"
-systemctl stop erp-api-test erp-worker-test; other 0.9.1; install test; smoke test
+other 0.9.1; units="$(cat /etc/systemd/system/erp-*-test.service /etc/erp/test/settings/*.env | sha256sum)"
+"${REL[test]}/deploy/install.sh" --profile saas --env /etc/erp/test/erp.env --generate-keys yes --control-plane-only yes > "$WORK/prepared" 2>&1 || { tail -5 "$WORK/prepared" >&2; die "preparing a release for a fleet run"; }
+is "a release prepared for a fleet run leaves the running one its settings and units" "$units" "$(cat /etc/systemd/system/erp-*-test.service /etc/erp/test/settings/*.env | sha256sum)"
+[ -f /etc/erp/test/release-0.9.1/erp-api-test.service ] && [ -f /etc/erp/test/release-0.9.1/api.env ] || die "the prepared settings are missing"
+systemctl stop erp-api-test erp-worker-test; install test; smoke test
 kill "$PROBE"; PROBE=""
 is "test runs the new release" "${REL[test]}/api" "$(systemctl show -p WorkingDirectory --value erp-api-test)"
 is "the upgrade brought the customer of test the script it lacked" "$((was_test + 1))" "$(migrated test)"

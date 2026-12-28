@@ -76,7 +76,7 @@ for v in ERP_PG_HOST ERP_PG_PORT ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD ERP
          ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_OPERATOR_EMAIL ERP_SMTP_USERNAME; do
   [[ "${!v:-}" != *"'"* ]] || fail "$v in $ENV_FILE holds a single quote; choose another value (nothing was changed)"
 done
-INSTANCE="${ERP_INSTANCE:-}"
+INSTANCE="${ERP_INSTANCE:-}" OWN=""
 SUFFIX="${INSTANCE:+-$INSTANCE}"
 SERVICE_USER="${ERP_SERVICE_USER:-erp$SUFFIX}"
 [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "ERP_SERVICE_USER is not a user name"
@@ -225,7 +225,7 @@ step "8. host settings"
 umask 077
 SETTINGS="$ERP_STATE"
 [ -z "$INSTANCE" ] || SETTINGS="$OWN/settings"
-[ "$CONTROL_PLANE_ONLY" = no ] || SETTINGS="${SETTINGS/%\/settings/}/release-$(cat "$HERE/VERSION")"
+[ "$CONTROL_PLANE_ONLY" = no ] || SETTINGS="${OWN:-$ERP_STATE}/release-$(cat "$HERE/VERSION")"
 mkdir -p "$SETTINGS"
 FILES_ROOT="${ERP_FILES_ROOT:-$ERP_STATE/files}"
 mkdir -p "$FILES_ROOT" "$ERP_STATE/backups" "$ERP_STATE/logs"
