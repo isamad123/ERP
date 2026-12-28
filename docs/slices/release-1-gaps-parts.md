@@ -34,7 +34,7 @@ Class B parts (rights, pay, bank accounts, salary in letters, licences) need a f
 | **G24** | Tax tables and the leaver's settlement | B | large | B96, B97, B99, B100, B101 | G6. B100 as ruled in R-3419. |
 | **G25** | Rosters and field duty | B | large | A19, A21, B102, B103, B104, B105, B106, B108 | G22 (the roster page opens again) and G2 (choosing people). B103 as ruled in R-3418. |
 | **G26** | Administration: approvals, roles and alerts | B | large | B109, B110, B113, B114, B115, B116, B117 | G1 (the same file of roles). B113 as ruled in R-3416. |
-| **G27** | Small wrong words and display faults | C | small | C168, C169, C176, C179, C185, C186 (moved to Release 1, R-3420) | After G22 to G26, or by whoever works on the page. |
+| **G27** | Small wrong words and display faults | C | small | C168, C169, C176, C179, C185, C186, C191 to C194, C198, C199, C205 to C207 (moved to Release 1, R-3420, R-3465) | After G22 to G26, or by whoever works on the page. |
 | **G28** | Authenticator app as a tick box of each user; the role Employee is an ordinary role | B | medium | B111, B112 (R-3417) | G1. Needs a slice file: the box on the page of a user, on the user import and for many people at once; what it starts with; what happens at the next sign-in after it is ticked; who may untick it; the present settings of the customer; the vendor console stays as it is. |
 | **G29** | Loans, claims, trips and funds: one's own money and what stops a payment | B | large | A31, A32, A33, B129, B130, B131, B132, B133, B134, B135 | G1 and G2 (the lists open and the forms can be filled in), G6 (the same checks of a pay run). |
 | **G30** | Joining and leaving: the exit form and the probation review | B | medium | B123, B124 | Nothing. A28 of G22 touches the same checklists. |
@@ -43,7 +43,7 @@ Class B parts (rights, pay, bank accounts, salary in letters, licences) need a f
 
 ## G1. Rights of the ready-made roles
 
-**Built** (CR-231, `docs/slices/G1-role-rights.md`): all eight lines, a ready-made role for shared check-in screens, and in the second instalment A17, A24, A25, A29, A30, B89, B98, B119 and the test R-3463 recommends (it found and repaired three more faults). What is left of B4: a template cannot be limited by job.
+**Built** (CR-231, `docs/slices/G1-role-rights.md`): all eight lines, a ready-made role for shared check-in screens, and in the second instalment A17, A24, A25, A29, A30, B89, B98, B119 and the test R-3463 recommends (it found and repaired three more faults, B132 of part G29 among them). What is left of B4: a template cannot be limited by job.
 
 Class B, medium. Depends on: Nothing. Do this first: other parts need the rights. A14 is ruled: two ready-made roles, one for cases and one for their auditor (R-3258). Add a test that compares, for each page, what it calls with what each ready-made role that opens it holds: it would have found all of these. A right of the auditor or of a masked role is reviewed one by one.
 
