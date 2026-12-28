@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Application.Tenancy;
+using Erp.Kernel.Application.Access;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Infrastructure.ControlPlane;
@@ -68,7 +69,7 @@ public sealed class WorkflowEscalationRunner(ControlPlaneOptions options, ITenan
 
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, mode, dataSource, licence);
-        await Erp.Kernel.Application.Access.FieldClassBinding.BindFieldClassesAsync(scope.ServiceProvider, ct).ConfigureAwait(false); // review S1.74a1 L5
+        FieldClassOverlay.Current = await FieldClassBinding.FieldClassesOfCustomerAsync(scope.ServiceProvider, ct).ConfigureAwait(false); // review S1.74a1 L5
         var run = await scope.ServiceProvider.GetRequiredService<WorkflowEngine>().EscalateAsync(ct).ConfigureAwait(false);
         return new EscalationOutcome(tenant.Code, run, null, null);
     }
@@ -96,6 +97,7 @@ public static class WorkflowEscalationRegistration
         services.AddSingleton<ILicenceResolver, LicenceResolver>();
         services.AddScoped<ILicensedFeatures, EntitlementFeatures>();
         services.AddScoped<ICurrentActor, SystemActor>();
+        services.AddScoped<IFieldClassOverlaySource, FieldClassOverlaySource>(); // R-3195
         services.AddKernelWorkflow();
         services.AddSingleton<WorkflowEscalationRunner>();
         return services;

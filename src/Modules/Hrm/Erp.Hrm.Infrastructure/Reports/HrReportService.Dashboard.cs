@@ -83,7 +83,7 @@ internal sealed partial class HrReportService
         var q = await EmployeesAsync(f, ct).ConfigureAwait(false);
         var total = await q.LongCountAsync(ct).ConfigureAwait(false);
         var units = await q.GroupBy(r => r.OrgUnitId).Select(g => new { Id = g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false);
-        var grades = await q.GroupBy(r => r.GradeId).Select(g => new { Id = g.Key, N = g.LongCount(), Code = g.Max(x => x.GradeCode), Name = g.Max(x => x.GradeName) }).ToListAsync(ct).ConfigureAwait(false);
+        var grades = await q.Maybe(await GradeReadableAsync(ct).ConfigureAwait(false)).GroupBy(r => r.GradeId).Select(g => new { Id = g.Key, N = g.LongCount(), Code = g.Max(x => x.GradeCode), Name = g.Max(x => x.GradeName) }).ToListAsync(ct).ConfigureAwait(false);
         var unitRows = units.Select(u => new StrengthRow { GroupBy = HrReportKinds.ByUnit, GroupId = u.Id, Headcount = u.N }).ToList();
         await NamesAsync(unitRows, ct).ConfigureAwait(false);
         string asOfText = f.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

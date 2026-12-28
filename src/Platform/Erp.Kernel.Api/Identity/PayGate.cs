@@ -3,6 +3,7 @@ using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Kernel.Contracts.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,35 +25,73 @@ public static class PayGate
     }
 
     /// <summary>
-    /// The same check decided per request (R-2698): what the generated addresses of <paramref name="group"/> answer is pay from the moment the customer says so, and the generator cannot know that. Asks
-    /// <see cref="ResourceAccess.HoldsPay"/> with the classes in force. An address that asks by its design does so itself; without a class of the customer's own nothing is looked up.
+    /// The same check decided per request (R-2698, R-3190), for all addresses of the application: what an address answers is pay from the moment the customer says so, and neither the generator nor a page written
+    /// by hand can know that. Without a class of the customer's own nothing is looked up. Three parts:
+    /// a generated address asks when its table holds pay with the classes in force (one that asks by its design does so itself); an address that shows a table without asking its field rules
+    /// (<see cref="PlainTablesMetadata"/>) asks when the customer made a field of that table pay; everywhere else the field rules leave the value out (<see cref="IPhoneFieldClosure"/>), and a change that is refused
+    /// because of it asks the phone for the check, not for a right the person already has.
     /// </summary>
-    /// <param name="group">The addresses.</param>
-    /// <param name="resource">For addresses written by hand: the table they answer. Null: the generated addresses of the group, each by its own table.</param>
-    public static RouteGroupBuilder AskWherePayIsClassed(this RouteGroupBuilder group, string? resource = null)
+    public static RouteGroupBuilder AskWherePayIsClassed(this RouteGroupBuilder group)
     {
         ArgumentNullException.ThrowIfNull(group);
         return group.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
-            if (FieldClassOverlay.Current is { IsEmpty: false } && http.GetEndpoint()?.Metadata is { } metadata && metadata.GetMetadata<DeviceGateMetadata>() is null
-                && Asked(metadata, resource) is var (table, permission)
-                && http.RequestServices.GetRequiredService<ResourceCatalog>().Find(table) is { HoldsPay: true }
-                // Without the right the address gives its ordinary refusal, whatever the phone's state.
-                && await http.RequestServices.GetRequiredService<IPermissionChecker>().HasPermissionAsync(permission, http.RequestAborted).ConfigureAwait(false)
-                && await RefusalAsync(http).ConfigureAwait(false) is { } refused)
+            if (FieldClassOverlay.Current is not { IsEmpty: false } classes || http.GetEndpoint() is not { Metadata: { } metadata } endpoint)
             {
-                return refused;
+                return await next(context).ConfigureAwait(false);
             }
 
-            return await next(context).ConfigureAwait(false);
+            if (metadata.GetMetadata<DeviceGateMetadata>() is null)
+            {
+                var asks = metadata.GetMetadata<GeneratedEndpointMetadata>() is { } generated
+                    ? await HoldsPayAsync(http, generated.Resource, generated.Permission).ConfigureAwait(false)
+                    : metadata.GetMetadata<PlainTablesMetadata>() is { } plain && plain.Tables.Any(t => classes.PayKeys(t.Table).Any(t.Shows));
+                if (asks && await RefusalAsync(http).ConfigureAwait(false) is { } refused)
+                {
+                    return refused;
+                }
+            }
+
+            var phone = http.RequestServices.GetRequiredService<IPhoneFieldClosure>();
+            phone.Deciding = endpoint is RouteEndpoint { RoutePattern.RawText: { } route } && Decisions.Any(d => route.StartsWith(d, StringComparison.Ordinal));
+            try
+            {
+                var answer = await next(context).ConfigureAwait(false);
+                return phone.Closed && answer is IValueHttpResult { Value: ProblemDetails { Title: FieldShaping.NotEditable } }
+                    ? await RefusalAsync(http).ConfigureAwait(false) ?? answer
+                    : answer;
+            }
+            catch (HiddenPayChangedException)
+            {
+                if (await RefusalAsync(http).ConfigureAwait(false) is { } refused)
+                {
+                    return refused;
+                }
+
+                throw;
+            }
         });
     }
 
-    private static (string Table, string Permission)? Asked(EndpointMetadataCollection metadata, string? resource) =>
-        resource is not null
-            ? metadata.GetMetadata<AccessEndpointMetadata>() is { } hand ? (resource, hand.Permission) : null
-            : metadata.GetMetadata<GeneratedEndpointMetadata>() is { } generated ? (generated.Resource, generated.Permission) : null;
+    /// <summary>For addresses written by hand that answer one table whole: the check when that table holds pay with the classes in force.</summary>
+    public static RouteGroupBuilder AskWherePayIsClassed(this RouteGroupBuilder group, string resource)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return group.AddEndpointFilter(async (context, next) =>
+            FieldClassOverlay.Current is { IsEmpty: false } && context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<AccessEndpointMetadata>() is { } hand
+                && await HoldsPayAsync(context.HttpContext, resource, hand.Permission).ConfigureAwait(false) && await RefusalAsync(context.HttpContext).ConfigureAwait(false) is { } refused
+                ? refused
+                : await next(context).ConfigureAwait(false));
+    }
+
+    /// <summary>Addresses that decide what another person asked for.</summary>
+    private static readonly string[] Decisions = ["/api/wf/", "/api/iam/maker-checker-requests"];
+
+    /// <summary>Whether the table holds pay now and the caller has the right to it: without the right the address gives its ordinary refusal, whatever the phone's state.</summary>
+    private static async Task<bool> HoldsPayAsync(HttpContext http, string table, string permission) =>
+        http.RequestServices.GetRequiredService<ResourceCatalog>().Find(table) is { HoldsPay: true }
+        && await http.RequestServices.GetRequiredService<IPermissionChecker>().HasPermissionAsync(permission, http.RequestAborted).ConfigureAwait(false);
 
     /// <summary>
     /// A generated address asks exactly the permission of its metadata, so a caller without it goes on to the ordinary refusal, whatever the phone's state (as in the HR module's <c>DeviceGate</c>). At a

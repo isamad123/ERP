@@ -163,9 +163,7 @@ public static class TenantResolution
             ((TenantContext)services.GetService(typeof(TenantContext))!).Bind(tenant, mode, dataSource, licence);
 
             // S1.74a (FR-ADM-SEC-05, R-1266): the classes the customer's administrators gave to fields apply to everything this request reads.
-            Erp.BuildingBlocks.Application.Security.FieldClassOverlay.Current = services.GetService(typeof(Erp.Kernel.Application.Access.IFieldClassOverlaySource)) is Erp.Kernel.Application.Access.IFieldClassOverlaySource classes
-                ? await classes.CurrentAsync(context.RequestAborted).ConfigureAwait(false)
-                : null;
+            Erp.BuildingBlocks.Application.Security.FieldClassOverlay.Current = await Erp.Kernel.Application.Access.FieldClassBinding.FieldClassesOfCustomerAsync(services, context.RequestAborted).ConfigureAwait(false);
             await next(context).ConfigureAwait(false);
         });
     }
