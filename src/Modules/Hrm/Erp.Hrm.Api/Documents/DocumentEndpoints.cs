@@ -43,12 +43,15 @@ public static class DocumentEndpoints
             PersonEndpoints.Answer(await s.RequestAsync(body, ct).ConfigureAwait(false))), "create", VaultPermissions.Request);
         Tag(app.MapGet("/api/hrm/document-types", async (IDocumentVaultService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.TypesAsync(ct).ConfigureAwait(false))), "catalog", VaultPermissions.Read);
-        Tag(app.MapPost("/api/hrm/document-types", async (DocumentTypeWrite body, IDocumentVaultService s, CancellationToken ct) =>
+        Wide(app.MapPost("/api/hrm/document-types", async (DocumentTypeWrite body, IDocumentVaultService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SaveTypeAsync(null, body, ct).ConfigureAwait(false))), "create", VaultPermissions.ManageTypes);
-        Tag(app.MapPut("/api/hrm/document-types/{code}", async (string code, DocumentTypeWrite body, IDocumentVaultService s, CancellationToken ct) =>
+        Wide(app.MapPut("/api/hrm/document-types/{code}", async (string code, DocumentTypeWrite body, IDocumentVaultService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.SaveTypeAsync(code, body, ct).ConfigureAwait(false))), "record_action", VaultPermissions.ManageTypes);
         return app;
     }
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string permission) =>
         endpoint.WithTags(Resource).WithMetadata(new HrmEndpointMetadata(kind, Resource, permission), Core);

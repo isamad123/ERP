@@ -208,6 +208,18 @@ jobs:
           python3 -m pip install --quiet openpyxl==3.1.5
           python3 tools/i18n-review/i18n_review.py --self-test
 
+      # S1.98 (CR-224, R-2308): the host writes its own list of endpoints, and every one of them is called by a page or stands on the reviewed list with its reason (docs/runbooks/endpoint-pages.md).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Every endpoint has a page or a reviewed reason
+        run: |
+          (cd web && corepack enable && pnpm install --frozen-lockfile)
+          node build/endpoint-pages.mjs --self-test
+          ERP_ENDPOINTS_OUT="$GITHUB_WORKSPACE/logs/endpoints.txt" dotnet test --project tests/Erp.IntegrationTests --no-build -c Release --filter-class "Erp.IntegrationTests.Tenancy.Isolation.EndpointPagesTests"
+          node build/endpoint-pages.mjs --endpoints logs/endpoints.txt
+
       - name: Upload full logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -639,9 +651,9 @@ jobs:
           - name: 1
             files: "access attendance-periods bulk-pay-group documents exports letters loans portal publications notify-templates sign-in timesheets trails"
           - name: 2
-            files: "checklists compliance custom-fields employee-changes employees field-tasks hr-dashboard leave-admin separations setup shell users"
+            files: "checklists compliance custom-fields employee-changes employees field-tasks hr-dashboard leave-admin security-pages separations setup shell users"
           - name: 3
-            files: "approvals assets-privacy imports leave-screens numbering-routes ops pay-runs early-salary platform-console tax"
+            files: "approvals assets-privacy imports leave-screens numbering-routes ops pay-runs early-salary platform-console self-service tax"
           - name: 4
             files: "attendance-screens attendance-days branches expenses language-texts languages learning manager-portal org-chart organization platform-customers settings"
           - name: 5

@@ -3,7 +3,7 @@
 // the history. A tab shows only to a person who may read its table; what is inside is whatever the server sent after its data scope and field security (a hidden field is not there, a masked one stays masked).
 // The timeline, the as-of date, changes, transfers and the user link are part b (S1.21b); later slices add tabs through `registerProfileTab`.
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CustomSection, HistoryPanel, customBody, customDefaults, customOf, customProblems, useCustomFields, useDocumentTitle, type FormValues, type TableMetadata } from '@erp/engine';
 import { Banner, Button, EmptyState, ErrorPanel, PageHeader, ScrollRegion, Skeleton, Tabs, useToast } from '@erp/ui';
@@ -16,6 +16,7 @@ import { orgUnits as unitApi } from '@erp/generated/api/org';
 import { ApiProblem } from '../../api/client';
 import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
+import ContractsTab, { ContractAfterHire } from './contracts-tab';
 import BankPanel from './employee-bank';
 import { personalSection, personSections, registrationSection, SectionPanel } from './employee-sections';
 import GratuityTab from '../payroll/gratuity-tab';
@@ -43,7 +44,7 @@ export default function ProfileScreen() {
   useDocumentTitle(t('emp.profile.title'));
   if (!can('hrm.employments.read')) return <div className="erp-page"><PageHeader title={t('emp.profile.title')} /><EmptyState title={t('emp.denied')} /></div>;
   if (employment.isPending) return <div className="erp-page"><PageHeader title={t('emp.profile.title')} /><Skeleton lines={6} /></div>;
-  if (employment.isError) {
+  if (employment.data === undefined) { // a later reading that fails takes nothing off the page: a form may be open on it (S1.95, R-3000)
     const gone = employment.error instanceof ApiProblem && (employment.error.status === 404 || employment.error.status === 403);
     return <div className="erp-page"><PageHeader title={t('emp.profile.title')} breadcrumbs={[{ label: t('emp.title'), href: EMPLOYEES_PATH }]} />{gone ? <EmptyState title={t('emp.profile.gone')}>{t('emp.profile.gone.body')}</EmptyState> : <ErrorPanel title={t('emp.error.load')} message={refusal(employment.error)} />}</div>;
   }
@@ -53,7 +54,8 @@ export default function ProfileScreen() {
 function Profile({ employmentId, personId, companyId }: { employmentId: string; personId: string; companyId: string }) {
   const { t } = useText();
   const { can } = useShell();
-  const [tab, setTab] = useState('personal');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') ?? 'personal');
   const [asOf, setAsOf] = useState('');
   const today = useToday();
   const sections = useMemo(() => personSections(personId), [personId]);
@@ -73,7 +75,7 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     { id: 'identifiers', permission: 'hrm.person_identifiers.read', title: t('emp.tab.identifiers'), content: <SectionPanel def={sections.identifiers} ownerKey={personId} canWrite={here('hrm.person_identifiers.create')} /> },
     { id: 'employment', permission: 'hrm.employments.read', title: t('emp.tab.employment'), content: <EmploymentTab employmentId={employmentId} companyId={companyId} asOf={asOf} /> },
     { id: 'timeline', permission: 'hrm.employment_events.read', title: t('chg.timeline.title'), content: <TimelineTab employmentId={employmentId} companyId={companyId} /> },
-    { id: 'contracts', permission: 'hrm.contracts.read', title: t('emp.tab.contracts'), content: <ContractsTab employmentId={employmentId} /> },
+    { id: 'contracts', permission: 'hrm.contracts.read', title: t('emp.tab.contracts'), content: <ContractsTab employmentId={employmentId} companyId={companyId} /> },
     { id: 'probation', permission: 'hrm.probation_records.read', title: t('emp.tab.probation'), content: <ProbationTab employmentId={employmentId} /> },
     { id: 'bank', permission: 'hrm.employee_bank_accounts.read', title: t('emp.tab.bank'), content: <BankPanel employmentId={employmentId} canWrite={here('hrm.employee_bank_accounts.create')} /> },
     { id: 'salary', permission: 'hrm.pay.compensation.read', title: t('emp.tab.salary'), content: <Suspense fallback={<Skeleton lines={4} />}><SalaryPanel employmentId={employmentId} companyId={companyId} /></Suspense> },
@@ -87,9 +89,12 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     ...profileTabs().map((x) => ({ id: x.id, permission: x.permission, title: x.title(), content: x.render({ employmentId, personId, companyId }) })),
   ].filter((e) => here(e.permission));
   const selected = entries.some((e) => e.id === tab) ? tab : entries[0]?.id;
+  const closed = tab === params.get('tab') && selected !== undefined && selected !== tab; // a notice led to a tab this person may not read (S1.95, R-3007)
   return (
     <div className="erp-page erp-emp-profile">
       <Header employmentId={employmentId} personId={personId} asOf={asOf} />
+      {params.has('hired') && <ContractAfterHire employmentId={employmentId} companyId={companyId} />}
+      {closed && <Banner tone="info">{t('emp.profile.tabClosed')}</Banner>}
       <AsOfBar asOf={asOf} today={today} onChange={setAsOf} />
       {entries.length === 0 ? <EmptyState title={t('emp.profile.nothing')} /> : (
         <Tabs label={t('emp.profile.tabs')} tabs={entries.map(({ id, title, content }) => ({ id, title, content }))} {...(selected ? { selectedKey: selected } : {})} onSelectionChange={setTab} />
@@ -169,30 +174,6 @@ function EmploymentTab({ employmentId, companyId, asOf }: { employmentId: string
       {group === '' && live && <Banner tone="warning">{t('emp.payGroup.warning')}</Banner>}
       <dl className="erp-emp-review">{rows.map(([k, v]) => (<div key={k}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>))}</dl>
       {asOf === '' && <EmployeeUserLink employmentId={employmentId} companyId={companyId} />}
-    </div>
-  );
-}
-
-function ContractsTab({ employmentId }: { employmentId: string }) {
-  const { t } = useText();
-  const { locale, timeZone, numbers } = useLocaleSettings();
-  const lang = locale === 'ur' ? 'ur' : 'en';
-  const refusal = useRefusal();
-  const list = useQuery({ queryKey: ['hrm', 'contracts', employmentId], queryFn: () => employeesApi.contracts(employmentId) });
-  const date = (d: string | null) => (d ? <bdi>{formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers)}</bdi> : '');
-  if (list.isPending) return <Skeleton />;
-  if (list.isError) return <ErrorPanel title={t('emp.error.load')} message={refusal(list.error)} />;
-  return (
-    <div className="erp-stack">
-      <h2 className="erp-emp-h3">{t('emp.tab.contracts')}</h2>
-      {list.data.items.length === 0 ? <EmptyState title={t('emp.contracts.empty')} /> : (
-        <ScrollRegion label={t('emp.tab.contracts')}>
-          <table className="erp-table erp-emp-table" aria-label={t('emp.tab.contracts')}>
-            <thead><tr><th scope="col">{t('emp.field.contractNo')}</th><th scope="col">{t('emp.field.startDate')}</th><th scope="col">{t('emp.field.endDate')}</th><th scope="col">{t('emp.col.status')}</th></tr></thead>
-            <tbody>{list.data.items.map((c) => (<tr key={c.id}><th scope="row"><bdi>{c.contractNo}</bdi></th><td>{date(c.startDate)}</td><td>{date(c.endDate)}</td><td>{t(`emp.contract.${c.status}` as MessageKey)}</td></tr>))}</tbody>
-          </table>
-        </ScrollRegion>
-      )}
     </div>
   );
 }

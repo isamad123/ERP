@@ -71,7 +71,7 @@
   "setup.messages.no_pack": "No country or industry pack is installed yet.",
   "setup.messages.numbering_missing": "{count} document types have no numbering scheme: {types}",
   "setup.messages.routes_missing": "{count} document types have no active approval route: {types}",
-  "setup.messages.other_administrator_missing": "Only one person can administer the system. Add a second administrator so nobody is locked out.",
+  "setup.messages.other_administrator_missing": "Only one person administers all companies. Give a second person the administrator role for all companies, so nobody is locked out and each can approve what the other asks.",
   "setup.messages.check_missing": "This item cannot be checked yet.",
   "setup.messages.check_failed": "The check could not run. Try again in a moment.",
   "setup.checklist.empty": "No checklist items",

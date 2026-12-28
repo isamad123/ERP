@@ -181,7 +181,7 @@ internal sealed record SodRuleEdit(
 
 /// <summary>
 /// The protected Tenant Admin role (product-owner ruling on R-008, CR-024): through tenant administration it can never
-/// lose Manage Roles or Assign Roles, and it cannot be archived (it can be renamed). A platform Super Admin repairs it
+/// lose Manage Roles or Assign Roles, nor the rights that switch the second person for role changes off and decide a waiting change (R-2987: the way out of R-2980 needs both), and it cannot be archived (it can be renamed). A platform Super Admin repairs it
 /// with the migrator's <c>tenant admin-role-repair</c>; nobody removes the mandatory permissions.
 /// </summary>
 internal static class ProtectedRoles
@@ -191,7 +191,11 @@ internal static class ProtectedRoles
 
     public static string TenantAdmin => ControlPlane.Provisioning.BaselineSeed.Current.AdminRole;
 
-    public static IReadOnlyList<string> Mandatory { get; } = [Contracts.Access.AccessControlPermissions.ManageRoles, Contracts.Access.AccessControlPermissions.AssignRoles];
+    public static IReadOnlyList<string> Mandatory { get; } = 
+    [
+        Contracts.Access.AccessControlPermissions.ManageRoles, Contracts.Access.AccessControlPermissions.AssignRoles,
+        Contracts.Access.AccessControlPermissions.ApproveChanges, Contracts.Settings.SettingsPermissions.Update,
+    ];
 
     public static bool IsProtected(string roleCode) => string.Equals(roleCode, TenantAdmin, StringComparison.OrdinalIgnoreCase);
 
@@ -204,6 +208,9 @@ internal static class ProtectedRoles
 internal static class AccessDb
 {
     public const string SystemRoleTenantAdmin = "tenant_admin";
+
+    /// <summary>The customer's company while exactly one exists, archived ones included, else null (R-2981, R-2986: archiving a company never widens a role; the same rule as <see cref="AccessSnapshot.Covers"/>).</summary>
+    public const string SoleCompanySql = "(select (array_agg(id))[1] from org.companies having count(*) = 1)";
 
     /// <summary>The event in the outbox and, in the same transaction, its audit rows (slice S1.07, <see cref="Audit.AuditTrail"/>).</summary>
     public static async Task RaiseAsync(NpgsqlConnection c, NpgsqlTransaction tx, string eventType, string aggregateType, Guid aggregateId, Guid actor, DateTimeOffset now, object payload, CancellationToken ct)

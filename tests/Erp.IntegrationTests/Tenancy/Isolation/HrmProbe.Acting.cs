@@ -38,14 +38,8 @@ public sealed partial class HrmProbe
         ["GET /api/hrm/employments/{id:guid}/task-activity"] = Own,
         ["POST /api/hrm/loan-change-requests"] = Own,
         ["POST /api/hrm/card-statements/read-file"] = "reads the file sent and names no record",
-        ["POST /api/hrm/attendance/location-purposes/suggested"] = "the register of purposes belongs to the whole customer",
-        ["POST /api/hrm/document-types"] = Customer,
-        ["POST /api/hrm/letter-types"] = Customer,
-        ["PUT /api/hrm/letter-types/{code}"] = Customer,
         ["POST /api/hrm/report-catalogue/{code}/clone"] = "a saved view of the person",
         ["GET /api/hrm/employments/{id:guid}/payslips"] = "a list: without the right it is empty (S1.40b)",
-        ["PUT /api/hrm/document-types/{code}"] = Customer,
-        ["PUT /api/hrm/attendance/location-purposes/{id:guid}"] = "the register of purposes belongs to the whole customer",
         ["POST /api/hrm/attendance/location-use/acknowledge"] = Own,
         ["GET /api/hrm/attendance/exceptions"] = "each part of the list by its own right (punches of unknown people: hrm.unmapped_punches.read)",
         ["POST /api/hrm/attendance/events"] = "an answer for each punch: refused for a person the right does not cover",
@@ -58,6 +52,7 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/assets/my/{id:guid}/return-request"] = Own,
         ["GET /api/hrm/checklist-tasks"] = Item,
         ["POST /api/hrm/checklist-tasks/{id:guid}/claim"] = Item,
+        ["POST /api/hrm/checklist-tasks/{id:guid}/start-form"] = Own,
         ["POST /api/hrm/checklist-tasks/{id:guid}/done"] = Item,
         ["POST /api/hrm/checklist-tasks/{id:guid}/not-applicable"] = Item,
         ["GET /api/hrm/tasks"] = WorkTasks,
@@ -131,7 +126,6 @@ public sealed partial class HrmProbe
     private const string Setup = "read by everybody who works with tasks in the company: any of four rights for it (S1.67a)";
     private const string Item = "the item waits for this person (S1.25a)";
     private const string WorkTasks = "the task's own people: who made it, who gave it and who does it (S1.67a)";
-    private const string Customer = "an option list of the whole customer";
     private const string Report = "a report shows the rows the reading right of its table covers (S1.30b, S1.51a)";
 
     /// <summary>What the member of a case may do comes from the case, never from a role (S1.72a): this "permission" is given by nobody.</summary>

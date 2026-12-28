@@ -826,6 +826,66 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 return Results.Problem(ex.ToString());
             }
         });
+        // S1.98: somebody who applied for a published job, as the careers page stores it; and what is left of them (the proof that erasing did what the page says).
+        app.MapPost("/candidate/seed", async () =>
+        {
+            try
+            {
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var mark = Guid.NewGuid().ToString("N")[..6];
+                var posting = await Erp.IntegrationTests.Recruitment.CareersSupport.PostingAsync(c, company, Ct, "published", "TEST clerk " + mark);
+                var id = Guid.CreateVersion7();
+                var email = $"cand-{mark}@probe.test";
+                var by = Erp.Kernel.Infrastructure.ControlPlane.Provisioning.BaselineSeed.SystemUserId;
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.candidates (id, first_name, last_name, email, email_hash, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'Khan', $3, $4, 'careers_page', now(), now(), $5, now(), $5, 1)
+                    """, Ct, id, "Zara" + mark, email, Guid.NewGuid().ToByteArray(), by);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, p.company_id, $2, p.id, p.requisition_id, r.org_unit_id, 'careers_page', now(), false, 'active', now(), $3, now(), $3, 1 from hrm.job_postings p join hrm.requisitions r on r.id = p.requisition_id where p.id = $4
+                    """, Ct, Guid.CreateVersion7(), id, by, posting.Posting);
+                return Results.Ok(new { id, name = $"Zara{mark} Khan", email });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+        app.MapGet("/candidate", async (Guid id) =>
+        {
+            await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+            await using var command = new NpgsqlCommand("select c.first_name, c.email, c.anonymised_at is not null, (select string_agg(a.status, ',') from hrm.applications a where a.candidate_id = c.id) from hrm.candidates c where c.id = $1", c) { Parameters = { new NpgsqlParameter { Value = id } } };
+            await using var r = await command.ExecuteReaderAsync(Ct);
+            await r.ReadAsync(Ct);
+            return Results.Ok(new { firstName = r.GetString(0), email = r.GetString(1), erased = r.GetBoolean(2), applications = r.IsDBNull(3) ? null : r.GetString(3) });
+        });
+
+        // S1.95: an open internal job of the customer's first company, with a question and a privacy notice in force, and a work e-mail address for the named employee (made by `/privacy/seed`).
+        app.MapPost("/internal-jobs/seed", async (PeopleSeedBody body) =>
+        {
+            try
+            {
+                var user = await UserIdAsync(code, body.Username);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_version", "\"test-notice-1\"", Ct); // the careers page itself stays closed
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_en", "\"We keep your application to consider you for the job. TEST notice.\"", Ct);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.SetAsync(c, "hrm.rec.privacy_notice_ur", "\"ہم آپ کی درخواست ملازمت پر غور کے لیے رکھتے ہیں۔\"", Ct);
+                var company = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select company_id::text from hrm.employments where user_ref = $1", Ct, user))!);
+                var posting = await Erp.IntegrationTests.Recruitment.CareersSupport.PostingAsync(c, company, Ct, "published", "Internal buyer " + Guid.NewGuid().ToString("N")[..5]);
+                await TenancyFixture.ExecAsync(c, "update hrm.job_postings set internal_only = true, published_at = $2 where id = $1", Ct, posting.Posting, clock.UtcNow.AddMinutes(-1));
+                await TenancyFixture.ExecAsync(c, """
+                    insert into hrm.person_contacts (id, person_id, kind, value, is_primary, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, person_id, 'email_work', $3, true, now(), $4, now(), $4, 1 from hrm.employments where user_ref = $2
+                    """, Ct, Guid.CreateVersion7(), user, body.Username.ToLowerInvariant() + "@work.test", BaselineSeed.SystemUserId);
+                return Results.Ok(new { title = posting.Title, id = posting.Posting });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
         // S1.89b: how many contact rows a person still has (the proof that an erasure did what the page says).
         app.MapGet("/privacy/contacts", async (Guid person) =>
         {

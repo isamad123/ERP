@@ -156,6 +156,7 @@
   "emp.profile.gone": "This employee cannot be shown",
   "emp.profile.gone.body": "It does not exist, or it is outside what you may see.",
   "emp.profile.nothing": "Nothing here is open to you",
+  "emp.profile.tabClosed": "The part of this page that the link leads to is not open to you. Ask HR about it.",
   "emp.profile.tabs": "Sections of the profile",
   "emp.profile.facts": "Key facts",
   "emp.profile.headerError": "The key facts could not be loaded.",

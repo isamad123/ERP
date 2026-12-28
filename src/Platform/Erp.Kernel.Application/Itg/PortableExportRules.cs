@@ -135,7 +135,7 @@ public static partial class PortableExportRules
         ["hrm.id_cards.verify_code"] = Security, ["iam.support_grant_mirrors.instruction"] = Security,
         // S1.93 (R-2844): older plans say how many records of a confidential category a person has.
         ["hrm.privacy_requests.plan"] = Confidential, ["hrm.privacy_requests.outcome"] = Confidential,
-        ["itg.webhook_deliveries.payload"] = CopiedValues, ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
+        ["itg.webhook_deliveries.payload"] = CopiedValues, ["wf.workflow_instances.context"] = CopiedValues, ["wf.workflow_instances.route_values"] = CopiedValues, ["wf.workflow_history.details"] = CopiedValues, ["wf.workflow_tasks.comment"] = CopiedValues,
     };
 
     /// <summary>

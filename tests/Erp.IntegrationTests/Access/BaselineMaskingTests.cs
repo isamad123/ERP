@@ -561,11 +561,11 @@ public sealed class BaselineMaskingTests(TenancyFixture fx) : IAsyncLifetime
         var manager = await _h.RoleIdAsync("line_manager", Ct, code);
         var summary = (await _h.GetAsync(admin, $"/api/iam/roles/{manager}/summary", Ct, code)).Json;
         var kept = summary.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!).Where(p => p != "hrm.attendance_events.read").ToArray();
+        var checker = await _h.UserAsync(Ct, code, "tenant_admin"); // before the request: one nobody could decide is refused at once (S1.94, R-2980)
         var edit = await _h.PutAsync(admin, $"/api/iam/roles/{manager}/permissions", new { permissions = kept, reason = "R-534 test: the customer's own edit" }, Ct, code);
         if (edit.Json.TryGetProperty("outcome", out var outcome) && outcome.GetString() == "pending")
         {
             // A role change waits for a second administrator (maker-checker): another tenant administrator approves it.
-            var checker = await _h.UserAsync(Ct, code, "tenant_admin");
             var approved = await _h.PostAsync(checker, $"/api/iam/maker-checker-requests/{edit.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "agreed" }, Ct, code);
             Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         }

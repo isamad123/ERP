@@ -11,6 +11,9 @@ const NotificationsPage = lazy(() => import('../pages/notifications'));
 const BranchesScreen = lazy(() => import('./kernel/branches'));
 // S1.12d: the approval inbox (workflow tasks and approvals of changes), loaded with its route.
 const ApprovalsScreen = lazy(() => import('./kernel/approvals'));
+// S1.95: the requests a person sent (with the questions of their approvers) and their own account.
+const SentRequestsScreen = lazy(() => import('./kernel/self-requests'));
+const AccountScreen = lazy(() => import('./kernel/self-account'));
 // S1.14a: companies, locations and holiday calendars (the units and the org chart follow in S1.14b).
 const CompaniesScreen = lazy(() => import('./organization/companies'));
 const LocationsScreen = lazy(() => import('./organization/locations'));
@@ -28,6 +31,11 @@ const FieldsScreen = lazy(() => import('./admin/fields'));
 const DelegationsScreen = lazy(() => import('./admin/delegations'));
 const ReportsScreen = lazy(() => import('./admin/reports'));
 const AuditScreen = lazy(() => import('./admin/audit'));
+// S1.98 (FR-ADM-SEC-01, -03, -05, FR-ADM-ROL-05): the security pages.
+const SecurityScreen = lazy(() => import('./admin/security'));
+const SecurityAlertsScreen = lazy(() => import('./admin/security-alerts'));
+const AccessCheckScreen = lazy(() => import('./admin/security-access'));
+const SensitiveFieldsScreen = lazy(() => import('./admin/security-fields'));
 // S1.15a: the settings centre, the feature flags and the sign-in page (login branding); numbering, routes and templates follow in S1.15c and d.
 const SettingsScreen = lazy(() => import('./admin/settings'));
 const FlagsScreen = lazy(() => import('./admin/flags'));
@@ -83,6 +91,8 @@ export const kernelComponents: ScreenComponents = {
   setup: SetupScreen,
   notifications: NotificationsPage,
   approvals: ApprovalsScreen,
+  'sent-requests': SentRequestsScreen,
+  account: AccountScreen,
   // S1.14a (ruling Q1: menu group Administration; each entry needs the permission to read what it shows).
   companies: CompaniesScreen,
   // S1.12c (FR-KRN-ORG-02): branches; `tables` lists what the screen shows, for the Urdu label check (Build item 15).
@@ -140,6 +150,10 @@ export const kernelComponents: ScreenComponents = {
   'system-health': HealthScreen,
   jobs: JobsScreen,
   audit: AuditScreen,
+  security: SecurityScreen,
+  'security-alerts': SecurityAlertsScreen,
+  'access-check': AccessCheckScreen,
+  'sensitive-fields': SensitiveFieldsScreen,
   exports: ExportsScreen,
   // S1.27c: the keys of connected systems, next to Exports in the Administration group.
   'api-clients': ApiClientsScreen,

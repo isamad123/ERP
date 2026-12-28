@@ -7,6 +7,7 @@
 using global::Microsoft.AspNetCore.Builder;
 using global::Microsoft.AspNetCore.Http;
 using global::Microsoft.AspNetCore.Routing;
+using global::Erp.Kernel.Api.Identity;
 
 namespace Erp.Kernel.Api.Generated.Itg;
 
@@ -54,8 +55,8 @@ internal static class JournalExportEndpoints
     public static void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/itg/journal-exports").WithTags(Resource);
-        group.MapGet("/", ListAsync).WithName("itg.journal_exports.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
-        group.MapGet("/{id:guid}", GetAsync).WithName("itg.journal_exports.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel"));
+        group.MapGet("/", ListAsync).WithName("itg.journal_exports.list").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel")).RequirePayGate();
+        group.MapGet("/{id:guid}", GetAsync).WithName("itg.journal_exports.get").WithMetadata(new global::Erp.BuildingBlocks.Contracts.Api.GeneratedEndpointMetadata(Resource, "read", "itg.journal_exports.read"), new global::Erp.BuildingBlocks.Contracts.Api.EntitlementMetadata("platform.base", "kernel")).RequirePayGate();
     }
 
     private static global::System.Threading.Tasks.Task<IResult> ListAsync([global::Microsoft.AspNetCore.Http.AsParameters] JournalExportListQuery query, global::Erp.Kernel.Application.Generated.Itg.IJournalExportRepository repository, global::Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, global::Erp.BuildingBlocks.Application.Security.IFieldAccess fields, global::Erp.BuildingBlocks.Application.Security.ISensitiveAccessLog accessLog, global::System.Threading.CancellationToken cancellationToken) =>
@@ -104,7 +105,7 @@ internal static class JournalExportEndpoints
 
         public bool IsTable => true;
 
-        public bool HoldsPay => false;
+        public bool HoldsPay => true;
 
         public bool LimitsToCompany => true;
 

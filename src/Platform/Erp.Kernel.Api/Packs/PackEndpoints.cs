@@ -33,16 +33,16 @@ public static class PackEndpoints
         Tag(g.MapGet("/{packId}/impact", (string packId, [FromQuery] string? version, [FromQuery] string? objectType, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, PackPermissions.Read, async () => Answer(await s.ImpactAsync(packId, version, objectType, ct).ConfigureAwait(false)), ct)),
             "query", PackPermissions.Read);
-        Tag(g.MapPost("/install", (PackInstallRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/install", (PackInstallRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, PackPermissions.Install, async () => Answer(await s.InstallAsync(body, ct).ConfigureAwait(false)), ct)),
             "action", PackPermissions.Install);
-        Tag(g.MapPost("/{packId}/upgrade", (string packId, PackInstallRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/{packId}/upgrade", (string packId, PackInstallRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, PackPermissions.Upgrade, async () => Answer(await s.UpgradeAsync(packId, body, ct).ConfigureAwait(false)), ct)),
             "action", PackPermissions.Upgrade);
-        Tag(g.MapPost("/items/{id:guid}/take-pack-value", (Guid id, PackReasonRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/items/{id:guid}/take-pack-value", (Guid id, PackReasonRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, PackPermissions.Upgrade, async () => Answer(await s.TakePackValueAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", PackPermissions.Upgrade);
-        Tag(g.MapPost("/items/{id:guid}/resolve", (Guid id, PackResolveRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
+        Wide(g.MapPost("/items/{id:guid}/resolve", (Guid id, PackResolveRequest body, IPackManager s, IPermissionChecker p, CancellationToken ct) =>
             RunAsync(p, PackPermissions.Upgrade, async () => Answer(await s.ResolveAsync(id, body, ct).ConfigureAwait(false)), ct)),
             "record_action", PackPermissions.Upgrade);
         return app;
@@ -59,6 +59,9 @@ public static class PackEndpoints
         await permissions.HasPermissionAsync(permission, cancellationToken).ConfigureAwait(false)
             ? await action().ConfigureAwait(false)
             : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "errors.access.forbidden");
+
+    /// <summary>A write of something that belongs to the whole customer: the right must cover all companies (S1.94, R-2860).</summary>
+    private static void Wide(RouteHandlerBuilder endpoint, string kind, string permission) => Tag(Generated.GeneratedEndpointSupport.ForAllCompanies(endpoint, permission), kind, permission);
 
     private static void Tag(RouteHandlerBuilder endpoint, string kind, string permission) =>
         endpoint.WithMetadata(new PackEndpointMetadata(kind, Resource, permission));

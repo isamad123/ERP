@@ -17,6 +17,8 @@ export const posTools = {
   createBulk: (body: { companyId: string; field: string; value?: string; clear?: boolean; kind: string; reasonCode: string; effectiveDate: string; reason?: string; selection: { mode: string; ids: string[] } }) =>
     requestJson<Row>('POST', '/api/hrm/bulk-updates', { body }),
   bulkAction: (id: string, action: 'submit' | 'cancel' | 'apply' | 'rollback', body: object = {}) => requestJson<unknown>('POST', `/api/hrm/bulk-updates/${id}/${action}`, { body }),
+  /** The card in force of an employment, or none: at most one is `issued` (a database rule). */
+  card: async (employmentId: string, signal?: AbortSignal) => (await requestJson<Page>('GET', `/api/hrm/id-cards?employmentId=${employmentId}&status=issued`, { signal })).items[0] ?? null,
   issueCard: (employmentId: string, language: string) => requestJson<Row>('POST', `/api/hrm/employments/${employmentId}/id-cards`, { body: { language } }),
   replaceCard: (id: string, language: string, reason: string) => requestJson<Row>('POST', `/api/hrm/id-cards/${id}/replace`, { body: { language, reason } }),
   endCard: (id: string, status: string, reason: string) => requestJson<Row>('POST', `/api/hrm/id-cards/${id}/end`, { body: { status, reason } }),

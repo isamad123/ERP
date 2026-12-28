@@ -43,7 +43,7 @@ public static class ExpenseEndpoints
         Tag(app.MapGet("/api/hrm/expense-claims/{id:guid}/detail", async (Guid id, IExpenseClaimService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Claims, ExpensePermissions.Read); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
         Tag(app.MapPost("/api/hrm/expense-claims/{id:guid}/line-decisions", async (Guid id, ExpenseDecisionsInput body, IExpenseClaimService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.DecideLinesAsync(id, body, ct).ConfigureAwait(false))), "record_action", Claims, ExpensePermissions.Decide);
+            PersonEndpoints.Answer(await s.DecideLinesAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Claims, ExpensePermissions.Decide);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/open-expense-claims", async (Guid id, IExpenseClaimService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.OpenClaimsAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.employments", ExpensePermissions.Read);
 
@@ -64,11 +64,11 @@ public static class ExpenseEndpoints
             return PersonEndpoints.Answer(await s.ReadFileAsync(new CardFileRequest(content.ToArray(), file.FileName, columns, Of("dateFormat")), ct).ConfigureAwait(false));
         }).DisableAntiforgery(), "create", Cards, CardStatementPermissions.Manage);
         Tag(app.MapGet("/api/hrm/card-statements/{id:guid}/lines", async (Guid id, string? status, ICardStatementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.LinesAsync(id, status, ct).ConfigureAwait(false))), "record_action", Cards, "hrm.card_statements.read");
+            PersonEndpoints.Answer(await s.LinesAsync(id, status, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Cards, "hrm.card_statements.read");
         Tag(app.MapPost("/api/hrm/card-statements/{id:guid}/rematch", async (Guid id, ICardStatementService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RematchAsync(id, ct).ConfigureAwait(false))), "record_action", Cards, CardStatementPermissions.Manage);
         Tag(app.MapGet("/api/hrm/card-statement-lines/{id:guid}/candidates", async (Guid id, ICardStatementService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CandidatesAsync(id, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
+            PersonEndpoints.Answer(await s.CandidatesAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", CardLines, CardStatementPermissions.Manage);
         Tag(app.MapPost("/api/hrm/card-statement-lines/{id:guid}/match", async (Guid id, CardMatchBody body, ICardStatementService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MatchAsync(id, body, ct).ConfigureAwait(false))), "record_action", CardLines, CardStatementPermissions.Manage);
         Tag(app.MapPost("/api/hrm/card-statement-lines/{id:guid}/unmatch", async (Guid id, ICardStatementService s, CancellationToken ct) =>
@@ -88,11 +88,11 @@ public static class ExpenseEndpoints
         Tag(app.MapGet("/api/hrm/travel-requests/{id:guid}/details", async (Guid id, ITravelRequestService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Trips, TravelPermissions.Read);
         Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/advance-decision", async (Guid id, TravelAdvanceDecision body, ITravelRequestService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.DecideAdvanceAsync(id, body, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Decide);
+            PersonEndpoints.Answer(await s.DecideAdvanceAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Trips, TravelPermissions.Decide);
         Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/advance-entries", async (Guid id, TravelAdvanceInput body, ITravelRequestService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.RecordAsync(id, body, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Settle);
+            PersonEndpoints.Answer(await s.RecordAsync(id, body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Trips, TravelPermissions.Settle);
         Tag(app.MapPost("/api/hrm/travel-requests/{id:guid}/close", async (Guid id, ITravelRequestService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.CloseAsync(id, ct).ConfigureAwait(false))), "record_action", Trips, TravelPermissions.Settle);
+            PersonEndpoints.Answer(await s.CloseAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Trips, TravelPermissions.Settle);
         return app;
     }
 

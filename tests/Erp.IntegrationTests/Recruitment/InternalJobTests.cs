@@ -69,6 +69,8 @@ public sealed partial class InternalJobTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("Inside only", detail.Json.GetProperty("description").GetString(), StringComparison.Ordinal);
         Assert.DoesNotContain("script", detail.Json.GetProperty("description").GetString(), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(CareersSupport.NoticeVersion, detail.Json.GetProperty("noticeVersion").GetString());
+        Assert.Contains("TEST notice", detail.Json.GetProperty("notice").GetProperty("en").GetString(), StringComparison.Ordinal); // S1.95 (R-3002): the text they agree to
+        Assert.NotEqual(string.Empty, detail.Json.GetProperty("notice").GetProperty("ur").GetString());
         Assert.Equal(1, detail.Json.GetProperty("questions").GetArrayLength());
 
         // The public careers page knows nothing of it: not in the list, and its own address answers "not found".
@@ -95,7 +97,8 @@ public sealed partial class InternalJobTests(TenancyFixture fx) : IAsyncLifetime
 
         // Consent, the notice version and the required answer are all asked for.
         Assert.Equal("consent", (await _h.PostAsync(s.Employee, url, Apply(consent: false, answers: new[] { new { questionId = question, value = true } }), Ct)).Json.GetProperty("errors").EnumerateObject().Single().Name);
-        Assert.Equal("noticeVersion", (await _h.PostAsync(s.Employee, url, Apply(version: "old", answers: new[] { new { questionId = question, value = true } }), Ct)).Json.GetProperty("errors").EnumerateObject().Single().Name);
+        var other = await _h.PostAsync(s.Employee, url, Apply(version: "old", answers: new[] { new { questionId = question, value = true } }), Ct);
+        Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.internal.notice_version"), (other.Status, other.Json.GetProperty("title").GetString()));
         Assert.StartsWith("answers.", (await _h.PostAsync(s.Employee, url, Apply(), Ct)).Json.GetProperty("errors").EnumerateObject().Single().Name, StringComparison.Ordinal);
         Assert.Equal(0, await _h.ScalarAsync<int>("select count(*)::int from hrm.candidates where email = $1", Ct, s.Email));
 
@@ -181,6 +184,49 @@ public sealed partial class InternalJobTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(s.Email, payload, StringComparison.Ordinal); // no address, no name
         await using var reset = await OwnerAsync(_h);
         await CareersSupport.SetAsync(reset, "hrm.rec.internal_notify_manager", "false", Ct);
+    }
+
+    /// <summary>S1.95 (review R-3002): a notice changed while the form was open is refused with its own words, nothing is recorded, and a notice nobody can read is not a notice.</summary>
+    [Fact]
+    public async Task FR_HRM_REC_15_S195_consent_counts_for_the_notice_in_force_only_and_a_notice_without_a_text_takes_no_application()
+    {
+        var s = await SetUpAsync();
+        var job = $"{Me}/internal-jobs/{s.Posting.Posting}";
+        var body = Apply(answers: new[] { new { questionId = s.Posting.Question, value = true } });
+        try
+        {
+            await using (var o = await OwnerAsync(_h))
+            {
+                await CareersSupport.SetAsync(o, "hrm.rec.privacy_notice_version", "\"later-notice\"", Ct);
+                await CareersSupport.SetAsync(o, "hrm.rec.privacy_notice_en", "\"Later text\"", Ct);
+                await CareersSupport.SetAsync(o, "hrm.rec.privacy_notice_ur", "\"\"", Ct);
+            }
+
+            var refused = await _h.PostAsync(s.Employee, job + "/apply", body, Ct);
+            Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.internal.notice_version"), (refused.Status, refused.Json.GetProperty("title").GetString()));
+            Assert.Equal(0, await _h.ScalarAsync<int>("select count(*)::int from hrm.applications where posting_id = $1", Ct, s.Posting.Posting));
+            var now = (await _h.GetAsync(s.Employee, job, Ct)).Json;
+            Assert.Equal(("later-notice", "Later text"), (now.GetProperty("noticeVersion").GetString(), now.GetProperty("notice").GetProperty("en").GetString()));
+            Assert.False(now.GetProperty("notice").TryGetProperty("ur", out _));
+
+            await using (var o = await OwnerAsync(_h))
+            {
+                await CareersSupport.SetAsync(o, "hrm.rec.privacy_notice_en", "\"\"", Ct);
+            }
+
+            var unreadable = (await _h.GetAsync(s.Employee, job, Ct)).Json;
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, JsonNullKind(unreadable, "noticeVersion"));
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, JsonNullKind(unreadable, "notice"));
+            var unpublished = await _h.PostAsync(s.Employee, job + "/apply", Apply(version: "later-notice", answers: new[] { new { questionId = s.Posting.Question, value = true } }), Ct);
+            Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.internal.notice_not_set"), (unpublished.Status, unpublished.Json.GetProperty("title").GetString()));
+        }
+        finally
+        {
+            await using var reset = await OwnerAsync(_h);
+            await CareersSupport.EnableAsync(reset, Ct);
+        }
+
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(s.Employee, job + "/apply", body, Ct)).Status);
     }
 
     private async Task<CareersPosting> CreateSecondPostingAsync(Setup s)

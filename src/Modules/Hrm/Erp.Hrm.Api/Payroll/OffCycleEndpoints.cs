@@ -30,7 +30,7 @@ public static class OffCycleEndpoints
         Tag(app.MapPost("/api/hrm/salary-holds/{id:guid}/release", async (Guid id, HoldReleaseRequest body, ISalaryHoldService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ReleaseAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.salary_holds", OffCyclePermissions.HoldManage);
         Tag(app.MapGet("/api/hrm/salary-hold-views", async ([FromQuery] string? status, [FromQuery] Guid? payGroupId, ISalaryHoldService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(status, payGroupId, ct).ConfigureAwait(false))), "catalog", "hrm.salary_holds", "hrm.salary_holds.read");
+            PersonEndpoints.Answer(await s.ListAsync(status, payGroupId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.salary_holds", "hrm.salary_holds.read");
 
         // Build item 9: reversal of one result before payment (FR-XM-27).
         Tag(app.MapPost("/api/hrm/pay-results/{id:guid}/reverse", async (Guid id, OffCycleReasonRequest body, IResultReversalService s, CancellationToken ct) =>
@@ -40,19 +40,19 @@ public static class OffCycleEndpoints
 
         // S1.82a (CR-201): the early salary releases of an early_salary run; the run itself is made by POST /api/hrm/pay-runs with its terms.
         Tag(app.MapGet("/api/hrm/pay-runs/{id:guid}/early-releases", async (Guid id, [FromQuery] int? limit, [FromQuery] int? offset, IEarlySalaryService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(id, limit, offset, ct).ConfigureAwait(false))), "record_action", "hrm.pay_runs", PayRunPermissions.ResultsRead);
+            PersonEndpoints.Answer(await s.ListAsync(id, limit, offset, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.pay_runs", PayRunPermissions.ResultsRead);
 
         // Build item 7: bonus batches (FR-HRM-PAY-08).
         Tag(app.MapPost("/api/hrm/bonus-batches/preview", async (BonusBatchInput body, IBonusBatchService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))), "create", "hrm.pay_inputs", OffCyclePermissions.BonusManage);
+            PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", "hrm.pay_inputs", OffCyclePermissions.BonusManage);
         Tag(app.MapPost("/api/hrm/bonus-batches", async (BonusBatchInput body, IBonusBatchService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.SubmitAsync(body, ct).ConfigureAwait(false))), "create", "hrm.pay_inputs", OffCyclePermissions.BonusManage);
+            PersonEndpoints.Answer(await s.SubmitAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", "hrm.pay_inputs", OffCyclePermissions.BonusManage);
         Tag(app.MapGet("/api/hrm/bonus-batches", async ([FromQuery] Guid? payPeriodId, IBonusBatchService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(payPeriodId, ct).ConfigureAwait(false))), "catalog", "hrm.pay_inputs", OffCyclePermissions.BonusManage);
+            PersonEndpoints.Answer(await s.ListAsync(payPeriodId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.pay_inputs", OffCyclePermissions.BonusManage);
 
         // Build item 10 and CR-112 S1.39a detail m: pending adjustments per pay group, deferral from a run and cancellation (held for a second person).
         Tag(app.MapGet("/api/hrm/retro-adjustment-views", async ([FromQuery] Guid? payGroupId, [FromQuery] string? status, IRetroAdjustmentService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ListAsync(payGroupId, status, ct).ConfigureAwait(false))), "catalog", "hrm.retro_adjustments", "hrm.retro_adjustments.read");
+            PersonEndpoints.Answer(await s.ListAsync(payGroupId, status, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.retro_adjustments", "hrm.retro_adjustments.read");
         Tag(app.MapPost("/api/hrm/retro-adjustments/{id:guid}/defer", async (Guid id, RetroAdjustmentChange body, IRetroAdjustmentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.DeferAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.retro_adjustments", OffCyclePermissions.RetroAdjust);
         Tag(app.MapPost("/api/hrm/retro-adjustments/{id:guid}/cancel", async (Guid id, RetroAdjustmentChange body, IRetroAdjustmentService s, CancellationToken ct) =>
@@ -60,9 +60,9 @@ public static class OffCycleEndpoints
 
         // S1.62b (Build item 13): what an expense payment run or a held-salary release run of a pay group would pay; the runs are made by POST /api/hrm/pay-runs with their kind.
         Tag(app.MapGet("/api/hrm/expense-payments/waiting", async ([FromQuery] Guid payGroupId, [FromQuery] Guid payPeriodId, IPaymentRunQueries s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.WaitingClaimsAsync(payGroupId, payPeriodId, ct).ConfigureAwait(false))), "catalog", "hrm.expense_claims", OffCyclePermissions.ExpensePaymentCreate);
+            PersonEndpoints.Answer(await s.WaitingClaimsAsync(payGroupId, payPeriodId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.expense_claims", OffCyclePermissions.ExpensePaymentCreate);
         Tag(app.MapGet("/api/hrm/held-releases/waiting", async ([FromQuery] Guid payGroupId, [FromQuery] Guid? payPeriodId, IPaymentRunQueries s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.WaitingHoldsAsync(payGroupId, payPeriodId, ct).ConfigureAwait(false))), "catalog", "hrm.salary_holds", OffCyclePermissions.HoldManage);
+            PersonEndpoints.Answer(await s.WaitingHoldsAsync(payGroupId, payPeriodId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", "hrm.salary_holds", OffCyclePermissions.HoldManage);
 
         // Build item 6: an off-cycle run made by mistake is cancelled before its review.
         Tag(app.MapPost("/api/hrm/pay-runs/{id:guid}/cancel", async (Guid id, OffCycleReasonRequest body, IOffCycleRunService s, CancellationToken ct) =>

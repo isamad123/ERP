@@ -35,11 +35,11 @@ public static class AssetEndpoints
         Tag(app.MapPost(Base + "/types/{id:guid}/retire", async (Guid id, IAssetService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RetireTypeAsync(id, ct).ConfigureAwait(false))), "record_action", Assets, AssetPermissions.Manage);
         Tag(app.MapGet(Base, async ([FromQuery] Guid? companyId, [FromQuery] string? status, [FromQuery] Guid? typeId, [FromQuery] string? search, [FromQuery] string? waiting, [FromQuery] int? limit, [FromQuery] int? offset, IAssetService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.AssetsAsync(companyId, status, typeId, search, waiting, limit, offset, ct).ConfigureAwait(false))), "catalog", Assets, AssetPermissions.Issue);
+            PersonEndpoints.Answer(await s.AssetsAsync(companyId, status, typeId, search, waiting, limit, offset, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Assets, AssetPermissions.Issue);
         Tag(app.MapPost(Base, async (AssetWrite body, IAssetService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateAssetAsync(body, ct).ConfigureAwait(false))), "create", Assets, AssetPermissions.Manage);
         Tag(app.MapGet(Base + "/{id:guid}", async (Guid id, IAssetService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.AssetAsync(id, ct).ConfigureAwait(false))), "record_action", Assets, AssetPermissions.Issue);
+            PersonEndpoints.Answer(await s.AssetAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", Assets, AssetPermissions.Issue);
         Tag(app.MapPut(Base + "/{id:guid}", async (Guid id, AssetWrite body, IAssetService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.UpdateAssetAsync(id, body, ct).ConfigureAwait(false))), "record_action", Assets, AssetPermissions.Manage);
         Tag(app.MapPost(Base + "/{id:guid}/retire", async (Guid id, IAssetService s, CancellationToken ct) =>
@@ -47,7 +47,7 @@ public static class AssetEndpoints
         Tag(app.MapPost(Base + "/import", async ([FromQuery] Guid? companyId, [FromBody] List<AssetWrite> rows, IAssetService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ImportAsync(companyId, rows, ct).ConfigureAwait(false))), "create", Assets, AssetPermissions.Manage);
         Tag(app.MapGet(Base + "/export", async ([FromQuery] Guid? companyId, IAssetService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ExportAsync(companyId, ct).ConfigureAwait(false))), "catalog", Assets, AssetPermissions.Manage);
+            PersonEndpoints.Answer(await s.ExportAsync(companyId, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "catalog", Assets, AssetPermissions.Manage);
         Tag(app.MapGet(Base + "/migration-template", async (IAssetService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MigrationTemplateAsync(ct).ConfigureAwait(false))), "catalog", Assets, AssetPermissions.Manage);
         Tag(app.MapGet(Base + "/link-report", async ([FromQuery] Guid? companyId, IAssetService s, CancellationToken ct) =>

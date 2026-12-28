@@ -9,7 +9,7 @@ import { json, shell, show } from './access-test-support';
 const ADMIN = ['iam.roles.read', 'iam.roles.manage', 'iam.access.preview'];
 interface Posted { method: string; url: string; body: unknown }
 
-function serve(posted: Posted[], options: { pending?: boolean; fail?: number; custom?: boolean } = {}) {
+function serve(posted: Posted[], options: { pending?: boolean; fail?: number; custom?: boolean; gone?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url;
     const method = init?.method ?? 'GET';
@@ -19,7 +19,7 @@ function serve(posted: Posted[], options: { pending?: boolean; fail?: number; cu
     }
     if (options.fail) return json({ status: options.fail, title: 'errors.access.forbidden' }, options.fail);
     if (path === '/api/iam/roles') return json({ items: [{ id: 'r1', code: 'hr_officer', nameI18n: { en: 'HR officer' }, isActive: true }], next: null });
-    if (path === '/api/iam/roles/r1/summary') return json({ id: 'r1', code: 'hr_officer', name: { en: 'HR officer' }, source: 'custom', baselineCode: null, isActive: true, rowVersion: 1, isPrivileged: false, permissions: [], dataScopes: [], fieldPolicies: [{ resource: 'iam.users', field: 'email', access: 'masked' }], userCount: 1 });
+    if (path === '/api/iam/roles/r1/summary') return json({ id: 'r1', code: 'hr_officer', name: { en: 'HR officer' }, source: 'custom', baselineCode: null, isActive: true, rowVersion: 1, isPrivileged: false, permissions: [], dataScopes: [], fieldPolicies: [{ resource: 'iam.users', field: 'email', access: 'masked' }, ...(options.gone ? [{ resource: 'iam.users', field: 'old_note', access: 'hidden' }] : [])], userCount: 1 });
     if (path === '/api/iam/roles/r1/field-preview') return json({ resource: 'iam.users', roleId: 'r1', fields: [{ field: 'email', fieldClass: 'personal', access: 'masked' }, { field: 'username', fieldClass: null, access: 'editable' }, { field: 'access_valid_to', fieldClass: null, access: 'hidden' }, ...(options.custom ? [{ field: 'custom.blood_group', fieldClass: null, access: 'read_only', label: { en: 'Blood group', ur: 'خون کا گروپ' } }] : [])] });
     return json({ status: 404, title: 'errors.data.not_found' }, 404);
   }));
@@ -52,6 +52,24 @@ describe('FR-ADM-ROL-07 field matrix', () => {
     expect(within(row).getByText('Blood group')).toBeTruthy();
     expect(within(row).getByText('custom.blood_group')).toBeTruthy();
     expect(within(row).getByRole('button', { name: /Default/ })).toBeTruthy();
+  });
+
+  it('R-2681: a rule for a field that no longer exists is shown and can only be removed', async () => {
+    const posted: Posted[] = [];
+    serve(posted, { gone: true });
+    open();
+    await choose('iam.users');
+    const row = await screen.findByRole('row', { name: /old_note/ });
+    expect(within(row).getByText(/no longer exists/)).toBeTruthy();
+    await userEvent.click(within(row).getByRole('button', { name: /Hidden/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Remove the rule', 'Hidden']);
+    await userEvent.click(screen.getByRole('option', { name: 'Remove the rule' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save 1 change' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await userEvent.type(within(dialog).getByRole('textbox'), 'Tidy up');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({ body: { fields: [{ resource: 'iam.users', field: 'old_note', access: null }], reason: 'Tidy up' } });
   });
 
   it('sends only the changed row, with a reason, and shows a pending answer as waiting', async () => {

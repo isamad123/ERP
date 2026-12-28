@@ -139,6 +139,25 @@ public sealed class AccessHarness
     /// <summary>A read that names the client in a request header (the answer must not depend on it: one set of services for every client, GHR-12).</summary>
     public Task<Answer> GetAsClientAsync(Guid user, string path, string client, CancellationToken ct) => SendAsync(HttpMethod.Get, user, path, null, null, ct, ("X-Client", client));
 
+    /// <summary>A registered phone of the user with a session of its own, the password not proven again (S1.74d, R-2684): its id, its session and a read as that phone.</summary>
+    public async Task<(Guid Device, Guid Session, Func<string, Task<Answer>> GetAsync)> PhoneAsync(Guid user, CancellationToken ct)
+    {
+        var (device, session, now) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Clock.UtcNow);
+        await ExecAsync("""
+            insert into iam.devices (id, user_id, install_id_hash, platform, app_version, label, trust_state, risk_signals, registered_at, last_seen_at, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, 'android', '1.4.0', 'Test phone', 'trusted', '{}'::jsonb, $4, $4, $4, $2, $4, $2)
+            """, ct, device, user, "h-" + Guid.NewGuid().ToString("N"), now);
+        await ExecAsync("""
+            insert into iam.sessions (id, user_id, issued_at, last_seen_at, expires_at, refresh_token_hash, device_id, created_at, created_by) values ($1, $2, $3, $3, $4, $5, $6, $3, $2)
+            """, ct, session, user, now, now.AddDays(30), "r-" + Guid.NewGuid().ToString("N"), device);
+        return (device, session, async path =>
+        {
+            using var client = TenancyFixture.Client(App, TenancyFixture.HostOf(Code), _fx.SessionToken(Code, user, session, device));
+            using var response = await client.GetAsync(new Uri(path, UriKind.Relative), ct);
+            return new Answer(response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+        });
+    }
+
     private async Task<Answer> SendAsync(HttpMethod method, Guid user, string path, object? body, string? code, CancellationToken ct, (string Name, string Value)? header = null)
     {
         using var client = TenancyFixture.Client(App, TenancyFixture.HostOf(code ?? Code), Token(user, code));
