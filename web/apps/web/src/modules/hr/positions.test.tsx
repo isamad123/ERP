@@ -127,6 +127,31 @@ const report = (model: 'position' | 'headcount' = 'position') => ({
   rows: [{ unitId: UNIT, unitCode: 'FIN', unitName: { en: 'Finance' }, gradeId: 'g1', gradeCode: 'G7', locationId: null, locationCode: null, locationName: null, sanctioned: 6, filled: 4, vacant: 2, over: 0.5, planned: 1, frozen: 0, positions: 3 }],
 });
 
+describe('FR-ADM-SEC-05 figures the person may not read (R-3202)', () => {
+  it('shows a dash in the strength report, and no status in its details', async () => {
+    const user = userEvent.setup();
+    const none = { filled: null, vacant: null, over: null };
+    const full = report();
+    serve({
+      'GET /api/hrm/strength-report': () => json({ ...full, totals: { ...full.totals, ...none }, rows: full.rows.map((r) => ({ ...r, ...none })) }),
+      'GET /api/hrm/strength-report/drill': () => json({ asOf: '2026-12-01', model: 'position', people: [], positions: [{ id: 'p1', code: 'FIN-1', title: null, unitId: UNIT, gradeId: null, locationId: null, budgetedFte: 2, filledFte: null, vacantFte: null, overFte: null, status: null, holders: [{ employmentId: 'e1', employeeNo: 'E-1', fte: null, isActing: false, name: 'Amna Khan' }] }] }),
+    });
+    show('/hr/strength-report', '/hr/strength-report', <StrengthScreen />);
+    const table = await screen.findByRole('table', { name: 'Strength report' });
+    expect(within(within(table).getAllByRole('row')[1] as HTMLElement).getAllByText('–')).toHaveLength(3);
+    await user.click(screen.getByRole('button', { name: 'Show details of Finance · G7' }));
+    const row = (await screen.findByText('FIN-1')).closest('tr') as HTMLElement;
+    expect(within(row).getAllByText('–')).toHaveLength(1);
+    expect(within(row).getByText('Amna Khan')).toBeTruthy();
+  });
+
+  it('shows the chart with codes where titles are left out, marks nothing vacant and still finds people', () => {
+    const shut = NODES.map((n) => ({ ...n, title: null, vacant: null, status: null, budgetedFte: null, filledFte: null, holders: n.holders.map((h) => ({ ...h, fte: null })) }));
+    expect([...searchMatches(shut, 'person clerk')]).toEqual(['clerk']);
+    expect(buildTree(shut).roots.map((r) => r.code)).toEqual(['BOSS']);
+  });
+});
+
 describe('FR-HRM-POS-03 the strength report screen', () => {
   it('shows sanctioned, filled, vacant and over with totals, and drills into the positions of a row', async () => {
     const user = userEvent.setup();

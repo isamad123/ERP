@@ -24,7 +24,7 @@ export function PositionPicker({ companyId, asOf, value, onChange, isDisabled }:
   const holders = useQuery({ queryKey: ['hrm', 'position', 'picker', 'full', value, asOf], enabled: value !== null, queryFn: () => positionsApi.holders(value as string, asOf) });
   const options = useMemo(() => [
     { id: ANY, label: t('pos.picker.none') },
-    ...(list.data?.items ?? []).filter((p) => p.status === 'open').map((p) => ({ id: p.id, label: p.title, detail: `${p.positionCode}${holders.data?.position.id === p.id && holders.data.vacantFte <= 0 ? ` · ${t('pos.picker.full')}` : ''}` })),
+    ...(list.data?.items ?? []).filter((p) => p.status === 'open').map((p) => ({ id: p.id, label: p.title, detail: `${p.positionCode}${holders.data?.position.id === p.id && (holders.data.vacantFte ?? 1) <= 0 ? ` · ${t('pos.picker.full')}` : ''}` })),
   ], [list.data, holders.data, t]);
   return (
     <SelectField label={t('pos.picker.label')} help={list.isError ? t('pos.picker.loadError') : t('pos.picker.help')} options={options} value={value ?? ANY}

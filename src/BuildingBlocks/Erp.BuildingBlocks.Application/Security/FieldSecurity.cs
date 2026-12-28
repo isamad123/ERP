@@ -613,6 +613,31 @@ public sealed class FieldClassOverlay
     public IReadOnlyCollection<string> PayKeys(string resource) =>
         _classes.Count == 0 ? [] : [.. _classes.Where(c => c.Key.Resource == resource && c.Value == "salary").Select(c => c.Key.Key)];
 
+    /// <summary>The product's own fields of a resource that the administrators gave any class (R-3202), a custom field not included.</summary>
+    public IReadOnlyCollection<string> KeysOf(string resource) =>
+        _classes.Count == 0 ? [] : [.. _classes.Keys.Where(k => k.Resource == resource && !k.Key.StartsWith(FieldAccessMap.CustomPrefix, StringComparison.Ordinal)).Select(k => k.Key)];
+
+    /// <summary>These classes with those of the fields that keep a copy of a classed value (R-3202); a copy that has a class of its own keeps it.</summary>
+    public FieldClassOverlay With(FieldCopies copies)
+    {
+        ArgumentNullException.ThrowIfNull(copies);
+        var all = _classes.ToDictionary(c => c.Key, c => c.Value);
+        foreach (var copy in copies.All)
+        {
+            if (_classes.TryGetValue((copy.Resource, copy.Key), out var given) && (!all.TryGetValue((copy.CopyResource, copy.CopyKey), out var has) || (!_classes.ContainsKey((copy.CopyResource, copy.CopyKey)) && Stricter(given, has))))
+            {
+                all[(copy.CopyResource, copy.CopyKey)] = given;
+            }
+        }
+
+        return all.Count == _classes.Count ? this : new FieldClassOverlay(all);
+
+        // One column may keep the values of several fields: it takes the class fewest people may read.
+        static bool Stricter(string a, string b) => Array.IndexOf(ByReach, a) > Array.IndexOf(ByReach, b);
+    }
+
+    private static readonly string[] ByReach = ["personal", "restricted", "salary"];
+
     /// <summary>The catalogue's fields with the administrators' classes in place where <see cref="MayGive"/> allows them.</summary>
     public IReadOnlyList<FieldInfo> Apply(FieldCatalog catalog)
     {
@@ -624,6 +649,38 @@ public sealed class FieldClassOverlay
 
         return _applied.GetOrAdd(catalog, c => [.. c.DesignFields.Select(f =>
             ClassOf(c.Resource, f.Key) is { } given && MayGive(f.FieldClass, given) && !f.IsCustom ? f with { FieldClass = given, DesignClass = f.FieldClass } : f)]);
+    }
+}
+
+/// <summary>A field that keeps a copy of another table's value (R-3202).</summary>
+public sealed record FieldCopy(string Resource, string Key, string CopyResource, string CopyKey);
+
+/// <summary>
+/// The fields of all modules that keep a copy of another table's value, such as the old value of a bulk change (R-3202; FR-ADM-SEC-05): the class a customer gives the original holds for the copy, on every page,
+/// file and change history alike. Both hosts register it; the settings snapshot applies it.
+/// </summary>
+public sealed record FieldCopies(IReadOnlyList<FieldCopy> All);
+
+/// <summary>What the caller may not read of the fields a customer classed, for an answer that does not go row by row (R-3202).</summary>
+public static class ClosedFields
+{
+    /// <summary>
+    /// The product's own fields of the table that the customer classed and the caller may not read on every row (of the company, when one is named). Empty, and nothing looked up, without such a class. For sums,
+    /// counts and answers that mix the rows of many people: a role that opens the field on some rows only does not open it there.
+    /// </summary>
+    public static async ValueTask<IReadOnlySet<string>> ClosedAsync(this IFieldAccess fields, FieldCatalog catalog, bool isScoped, Guid? companyId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        ArgumentNullException.ThrowIfNull(catalog);
+        if (FieldClassOverlay.Current?.KeysOf(catalog.Resource) is not { Count: > 0 } keys)
+        {
+            return System.Collections.Frozen.FrozenSet<string>.Empty;
+        }
+
+        var map = companyId is null
+            ? await fields.ForEveryRowGrantedAsync(catalog, isScoped, catalog.Resource + ".read", catalog.Resource, cancellationToken).ConfigureAwait(false)
+            : await fields.ForEveryRowAsync(catalog, isScoped, "read", companyId, cancellationToken).ConfigureAwait(false);
+        return keys.Where(k => map?.Shows(k) != true).ToHashSet(StringComparer.Ordinal);
     }
 }
 
@@ -644,9 +701,15 @@ public interface IPhoneFieldClosure
     bool Deciding { get; set; }
 
     ValueTask<IReadOnlyCollection<string>> ClosedAsync(string resource, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What the address in progress leaves out of its answer although its service does not ask the field rules (R-3202), by table; a browser's request included. The save guard refuses to change or empty such a
+    /// value; the field rules know nothing of it, because a service that asks them judges row by row.
+    /// </summary>
+    IDictionary<string, IReadOnlyCollection<string>> LeftOut { get; }
 }
 
-/// <summary>A phone that has not passed the check of pay would have changed or emptied a stored value it was not shown (R-3190): nothing is saved, and the phone is asked for the check.</summary>
+/// <summary>A request would have changed or emptied a stored value it was not shown (R-3190, R-3202): nothing is saved. A phone that has not passed the check of pay is asked for it; anybody else is told that the field is not theirs to change.</summary>
 public sealed class HiddenPayChangedException : Exception
 {
     public HiddenPayChangedException()

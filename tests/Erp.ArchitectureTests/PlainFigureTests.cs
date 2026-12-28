@@ -11,7 +11,7 @@ namespace Erp.ArchitectureTests;
 /// </summary>
 public sealed partial class PlainFigureTests
 {
-    private const string Listed = "its addresses are on the list PlainTables";
+    private const string Listed = "its addresses are on the list PlainTables, which names what they leave out (R-3202)";
     private const string Asks = "its addresses ask the check of pay by their own design (PayGateTests)";
     private const string Works = "works with the figure or stores it; what it answers does not hold it";
 
@@ -19,8 +19,7 @@ public sealed partial class PlainFigureTests
     {
         // Posts, people in them and requests for more
         ["RestructureRules.cs"] = Listed, ["RestructureService.cs"] = Listed, ["JobService.cs"] = Listed, ["OrgChartService.cs"] = Listed, ["PositionService.cs"] = Listed, ["StrengthData.cs"] = Listed,
-        ["StrengthReportService.cs"] = Listed, ["RequisitionService.cs"] = Listed, ["PlanningService.cs"] = Listed, ["BulkUpdateService.cs"] = Listed,
-        ["StrengthGuard.cs"] = "leaves the figures out of its refusal",
+        ["StrengthReportService.cs"] = Listed, ["RequisitionService.cs"] = Listed, ["PlanningService.cs"] = Listed,
         ["EmploymentApplier.cs"] = Works,
 
         // Courses and goals

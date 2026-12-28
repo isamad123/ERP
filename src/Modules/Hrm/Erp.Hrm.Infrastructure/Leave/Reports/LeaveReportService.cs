@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Leave;
@@ -27,6 +28,7 @@ internal sealed class LeaveReportService(
     IClock clock,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    IFieldAccess fields,
     EmploymentApplier applier) : ILeaveReportService
 {
     public const string RangeOrder = "errors.hrm.leave.report.range_order";
@@ -145,7 +147,29 @@ internal sealed class LeaveReportService(
 
         var take = Math.Clamp(limit, 1, MostRows);
         var page = await report.RunAsync(new ReportContext(db, scope, Source), filters.Value, Math.Max(0, offset), take, summary: false, cancellationToken).ConfigureAwait(false);
-        return (page.Rows.Select(r => (JsonObject)JsonSerializer.SerializeToNode(r, Json)!).ToList(), page.More ? offset + take : null);
+        var closed = await ClosedColumnsAsync(cancellationToken).ConfigureAwait(false);
+        return (page.Rows.Select(r => Cut((JsonObject)JsonSerializer.SerializeToNode(r, Json)!, closed)).ToList(), page.More ? offset + take : null);
+    }
+
+    /// <summary>The columns of the reports that add up a quantity the customer classed and the caller may not read for everybody (R-3202): a file leaves them empty. The page itself is cut by its address.</summary>
+    internal async Task<HashSet<string>> ClosedColumnsAsync(CancellationToken ct)
+    {
+        var ledger = await fields.ClosedAsync(LeaveLedgerAccess.Fields, LeaveLedgerAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
+        var days = await fields.ClosedAsync(LeaveRequestDayAccess.Fields, LeaveRequestDayAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
+        var requests = await fields.ClosedAsync(LeaveRequestAccess.Fields, LeaveRequestAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
+        return ledger.Contains("quantity") || days.Contains("quantity") || requests.Contains("days") || requests.Contains("hours") ? [.. Quantities] : [];
+    }
+
+    private static readonly string[] Quantities = ["added", "used", "adjusted", "removed", "balance", "taken", "unpaid", "days"];
+
+    private static JsonObject Cut(JsonObject row, HashSet<string> closed)
+    {
+        foreach (var column in closed.Where(row.ContainsKey))
+        {
+            row[column] = null;
+        }
+
+        return row;
     }
 
     /// <summary>

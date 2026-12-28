@@ -112,7 +112,7 @@ function Editor({ row, history }: { row: PositionRow | null; history: PositionRo
     onError: (e) => { setClosing(false); fail(e); },
   });
   const ready = Boolean(companyId) && title.trim() !== '' && unit !== '' && parsed !== null && (!creating || code.trim() !== '');
-  const num = (n: number) => formatDecimal(String(n), numbers);
+  const num = (n: number | null) => formatDecimal(String(n), numbers);
 
   if (companyId === null) return <div className="erp-page"><EmptyState title={t('pos.noCompany')}>{null}</EmptyState></div>;
   return (

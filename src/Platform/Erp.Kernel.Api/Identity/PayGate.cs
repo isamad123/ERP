@@ -30,6 +30,7 @@ public static class PayGate
     /// a generated address asks when its table holds pay with the classes in force (one that asks by its design does so itself); an address that shows a table without asking its field rules
     /// (<see cref="PlainTablesMetadata"/>) asks when the customer made a field of that table pay; everywhere else the field rules leave the value out (<see cref="IPhoneFieldClosure"/>), and a change that is refused
     /// because of it asks the phone for the check, not for a right the person already has.
+    /// For every caller, a browser's included, an address that shows a table without asking its field rules then leaves out what the caller may not read (<see cref="PlainAnswers"/>, R-3202).
     /// </summary>
     public static RouteGroupBuilder AskWherePayIsClassed(this RouteGroupBuilder group)
     {
@@ -53,20 +54,34 @@ public static class PayGate
                 }
             }
 
+            var plainly = await PlainAnswers.OfAsync(http, classes, http.RequestAborted).ConfigureAwait(false);
             var phone = http.RequestServices.GetRequiredService<IPhoneFieldClosure>();
+            if (plainly is not null)
+            {
+                foreach (var (table, keys) in plainly.NotTyped)
+                {
+                    phone.LeftOut[table] = keys;
+                }
+            }
+
             phone.Deciding = endpoint is RouteEndpoint { RoutePattern.RawText: { } route } && Decisions.Any(d => route.StartsWith(d, StringComparison.Ordinal));
             try
             {
                 var answer = await next(context).ConfigureAwait(false);
                 return phone.Closed && answer is IValueHttpResult { Value: ProblemDetails { Title: FieldShaping.NotEditable } }
                     ? await RefusalAsync(http).ConfigureAwait(false) ?? answer
-                    : answer;
+                    : plainly is null ? answer : await plainly.ApplyAsync(http, answer).ConfigureAwait(false);
             }
             catch (HiddenPayChangedException)
             {
                 if (await RefusalAsync(http).ConfigureAwait(false) is { } refused)
                 {
                     return refused;
+                }
+
+                if (plainly?.NotTyped.Count > 0)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: FieldShaping.NotEditable); // R-3202
                 }
 
                 throw;

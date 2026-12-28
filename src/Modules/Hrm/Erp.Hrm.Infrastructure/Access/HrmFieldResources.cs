@@ -33,4 +33,23 @@ public static class HrmFieldResources
     /// </summary>
     public static IReadOnlyList<FieldCatalog> HandWritten { get; } =
         [.. Documents.RecordFileRules.HandWritten, Documents.VaultAccess.PaperFields, Attendance.Location.LocationMapService.PositionFields, Tasks.TaskService.PointFields];
+
+    /// <summary>
+    /// The fields that keep a copy of a person's job or of a post (R-3202): the class a customer gives the original holds for them. A new column that stores such a value for a person to read is added here.
+    /// </summary>
+    public static FieldCopies Copies { get; } = new(
+    [
+        // A bulk change stores the value of the one field it changes, before and after, and the filter that found the people.
+        .. Application.Employments.BulkUpdateRules.Fields.Select(f => f.Code).SelectMany(c => new[] { "old_value", "new_value", "replaced_value" }.Select(copy => new FieldCopy(Job, c, "hrm.bulk_update_items", copy))
+            .Concat(new[] { "new_value", "selection" }.Select(copy => new FieldCopy(Job, c, "hrm.bulk_updates", copy)))),
+        new(Job, "grade_id", "hrm.strength_exceptions", "grade_id"),
+        new(Post, "budgeted_fte", "hrm.restructure_steps", "plan"),
+        new(Post, "title", "hrm.restructure_steps", "plan"),
+        new(Post, "grade_id", "hrm.restructure_steps", "plan"),
+        new(Post, "budgeted_fte", "hrm.requisitions", "budget_check"),
+        new(Job, "fte", "hrm.requisitions", "budget_check"),
+    ]);
+
+    private const string Job = "hrm.employment_assignments";
+    private const string Post = "hrm.positions";
 }

@@ -39,11 +39,16 @@ function separators(digits: Digits): { group: string; decimal: string; minus: st
   return digits === 'western' ? { group: ',', decimal: '.', minus: '-' } : { group: '٬', decimal: '٫', minus: '−' };
 }
 
+/** What stands for a figure the server left out because the person may not read it (R-3202), instead of "NaN" or an error. */
+const LEFT_OUT = '–';
+const isLeftOut = (value: unknown): boolean => value === undefined || value === null || ['undefined', 'null', 'NaN'].includes(String(value));
+
 /**
  * A decimal string (as the API sends it, e.g. "-1234567.5") shown with grouping and digits. `scale` pads or rounds the
  * fraction half away from zero on the string itself, so no precision is ever lost. Invalid input is shown unchanged.
  */
 export function formatDecimal(value: string, prefs: NumberPreferences = DEFAULT_NUMBERS, scale?: number): string {
+  if (isLeftOut(value)) return LEFT_OUT;
   const m = DECIMAL.exec(value.trim());
   if (!m) return value;
   const sign = m[1] ?? '';
@@ -95,7 +100,7 @@ export function currencyDecimals(currency: string): number {
 
 /** A whole number (count) with grouping and digits. */
 export function formatInteger(value: number | bigint, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
-  return formatDecimal(BigInt(value).toString(), prefs);
+  return isLeftOut(value) ? LEFT_OUT : formatDecimal(BigInt(value).toString(), prefs);
 }
 
 /** Day, month name and year in the person's language and time zone; digits follow the preference. */
