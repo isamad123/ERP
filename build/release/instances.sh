@@ -63,32 +63,49 @@ instance_collisions() {
 # The fingerprint of the entitlement key; kept in the unit (systemd ignores names that start with X-), because the settings of a running installation do not hold the key.
 instance_key_print() { openssl pkey -pubin -in "$ERP_ENTITLEMENT_PUBLIC_KEY" -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1; }
 
-# instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, but able to write only into these folders and /root (and in its share of
-# the machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine, the other installation's too
-# (R-3219). Its settings (every ERP_ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
+# instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, able to write into these folders only (and in its share of
+# the machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine (R-3219). So no folder of
+# root's whose name somebody could know may be among them. Its settings (every ERP_ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
 instance_sandbox() {
   local name="$1" writes="$2" v; shift 2
   { for v in "${!ERP_@}" Deployment__Mode; do [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}"; done; } \
-    | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p "ReadWritePaths=-${writes// / -}" -p "WorkingDirectory=$PWD" -p NoNewPrivileges=true \
-      -E DOTNET_CLI_TELEMETRY_OPTOUT=1 -E "HOME=${HOME:-/root}" -E "PATH=$PATH" /bin/bash -c '. /dev/stdin; exec "$@" < /dev/null' sandbox "$@"
+    | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p ProtectHome=read-only -p "ReadWritePaths=-${writes// / -}" -p "WorkingDirectory=$PWD" \
+      -p NoNewPrivileges=true -p ProtectKernelTunables=true -p ProtectControlGroups=true -E DOTNET_CLI_TELEMETRY_OPTOUT=1 -E DOTNET_EnableDiagnostics=0 -E "PATH=$PATH" \
+      /bin/bash -c '. /dev/stdin; exec "$@" < /dev/null' sandbox "$@"
 }
 
-# instances_firewall: no system user of one installation can open the database or the API port of another one on this machine (the passwords already stop it at the database; the API believes
-# callers from this machine about the address of the caller, which only the proxy may tell it). Written again at every install, loaded at every start of the machine.
+# instance_room <folder> <bytes> <what for>: refuses work that would leave less than a tenth of the folder's disk free.
+instance_room() {
+  local size free; read -r size free < <(df -B1 --output=size,avail "$1" | tail -1)
+  [ $((free - $2)) -ge $((size / 10)) ] && return 0
+  echo "$3 needs about $(($2 / 1048576)) MB on the disk of $1, which has $((free / 1048576)) MB free; a tenth of it must stay free" >&2; return 1
+}
+
+# instances_firewall: between the installations of this machine (R-3210, R-3321). Written again at every install, loaded at every start of the machine.
+#  1. No system user of one installation opens the database or the API port of another one. (At the database the passwords stop it already; the API believes callers from this machine about the
+#     address of the caller, which only the proxy may tell it.)
+#  2. An answer from one of these ports, or from the virus scanner's, leaves only when it comes from the program that belongs there: nobody can take a port's place while its owner restarts.
+#     (The other half, that nobody can occupy the port, is in the shares of the machine: SocketBindDeny in erp_<name>.slice.)
+#  3. No system service opens the pages of the proxy from this machine itself: the console lets this machine in, for the tunnel of a person.
 instances_firewall() {
-  local a b users ports file=/etc/erp/instances.nft unit="$INSTANCE_UNITS/erp-instances-firewall.service"
-  { echo "# Written by install.sh (CR-229, R-3210). Between the installations of this machine; the firewall to the outside is another one (ufw)."
+  local a b users db api file=/etc/erp/instances.nft unit="$INSTANCE_UNITS/erp-instances-firewall.service"
+  { echo "# Written by install.sh (CR-229, R-3210, R-3321). Between the installations of this machine; the firewall to the outside is another one (ufw)."
     echo "table inet erp_instances"; echo "delete table inet erp_instances"
     echo "table inet erp_instances {"; echo "  chain out {"; echo "    type filter hook output priority 0; policy accept;"
     for a in $(instance_list); do
       users="\"$(instance_unit_value "$a" User)\""; ! id "erp-$a-db" > /dev/null 2>&1 || users="$users, \"erp-$a-db\""
+      for api in $(instance_ports "$(instance_value "$a" ASPNETCORE_URLS)"); do echo "    oifname \"lo\" tcp sport $api meta skuid != \"$(instance_unit_value "$a" User)\" drop"; done
+      db="$(instance_cp_field "$a" Port)"
+      ! id "erp-$a-db" > /dev/null 2>&1 || echo "    oifname \"lo\" tcp sport $db meta skuid != \"erp-$a-db\" drop"
       for b in $(instance_list); do
         [ "$a" != "$b" ] || continue
-        ports="$(instance_ports "$(instance_value "$b" ASPNETCORE_URLS)" | paste -sd, -)"
-        case "$(instance_host "$(instance_cp_field "$b" Host)")" in 127.0.0.1) ports="${ports:+$ports,}$(instance_cp_field "$b" Port)" ;; esac
-        [ -z "$ports" ] || echo "    oifname \"lo\" meta skuid { $users } tcp dport { $ports } reject with tcp reset"
+        for api in $(instance_ports "$(instance_value "$b" ASPNETCORE_URLS)"); do echo "    oifname \"lo\" meta skuid { $users } tcp dport $api reject with tcp reset"; done
+        [ "$(instance_host "$(instance_cp_field "$b" Host)")" != 127.0.0.1 ] || echo "    oifname \"lo\" meta skuid { $users } tcp dport $(instance_cp_field "$b" Port) reject with tcp reset"
       done
     done
+    ! id clamav > /dev/null 2>&1 || echo "    oifname \"lo\" tcp sport 3310 meta skuid != { root, clamav } drop"
+    echo "    meta skuid 1-999 ip saddr 127.0.0.0/8 tcp dport { 80, 443 } reject with tcp reset"
+    echo "    meta skuid 1-999 ip6 saddr ::1 tcp dport { 80, 443 } reject with tcp reset"
     echo "  }"; echo "}"; } > "$file.new"
   nft -c -f "$file.new" || { echo "the rules between the installations are not accepted: $file.new" >&2; return 1; }
   mv "$file.new" "$file"

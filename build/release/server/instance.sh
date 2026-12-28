@@ -26,8 +26,9 @@ instance_name_ok "$I" || fail "--instance is a short name: lower-case letters an
 case "$SIZE" in production|test) ;; *) fail "--size is production or test" ;; esac
 case "$PROFILE" in onprem|saas) ;; *) fail "--profile is onprem or saas" ;; esac
 [[ "$PGP" =~ ^[0-9]{4,5}$ && "$API" =~ ^[0-9]{4,5}$ && "$VOLUME" =~ ^[0-9]+$ ]] || fail "--pg-port, --api-port and --volume-gb are numbers"
+[ "$PGP" -ge 1024 ] && [ "$PGP" -lt 32768 ] && [ "$API" -ge 1024 ] && [ "$API" -lt 32768 ] && [ "$PGP" != "$API" ] || fail "the two ports are different ones between 1024 and 32767"
 command -v pg_createcluster > /dev/null || fail "PostgreSQL 16 is not installed: run machine.sh first"
-HOME_DIR="/srv/erp-$I" DBUSER="erp-$I-db" CONF="/etc/erp/$I" UNIT="postgresql@16-$I.service" SOCKET="/run/erp-$I-db"
+HOME_DIR="/srv/erp-$I" DBUSER="erp-$I-db" HOSTS="erp-$I" CONF="/etc/erp/$I" UNIT="postgresql@16-$I.service" SOCKET="/run/erp-$I-db"
 
 # The ports of the other installations: said here, not after the database server was made.
 cluster() { [ -e "/etc/postgresql/16/$I/postgresql.conf" ]; }
@@ -35,9 +36,10 @@ if ! cluster; then
   [ -z "$(pg_lsclusters -h | awk -v p="$PGP" '$3 == p')" ] || fail "port $PGP is the port of another PostgreSQL server on this machine"
 fi
 
-step "folders and system user"
+step "folders and system users"
 cd /
 id "$DBUSER" > /dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$HOME_DIR/db" --shell /usr/sbin/nologin "$DBUSER"
+id "$HOSTS" > /dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$HOME_DIR/state" --shell /usr/sbin/nologin "$HOSTS"
 install -d -m 755 /etc/erp; install -d -m 700 "$CONF"; install -d -m 755 "$HOME_DIR"
 if [ "$VOLUME" != 0 ] && ! mountpoint -q "$HOME_DIR"; then
   image="/var/lib/erp-volumes/$I.img"
@@ -48,10 +50,17 @@ if [ "$VOLUME" != 0 ] && ! mountpoint -q "$HOME_DIR"; then
     # Written out at once (fallocate): the machine's disk is asked for the space now, not on the day it is needed.
     fallocate -l "${VOLUME}G" "$image" && chmod 600 "$image" && mkfs.ext4 -q -m 1 -L "erp-$I" "$image"
   fi
-  grep -q " $HOME_DIR ext4 " /etc/fstab || echo "$image $HOME_DIR ext4 loop,nodev,nosuid,noexec 0 2" >> /etc/fstab
+  # nofail: without this disk the machine still starts; only this installation does not (R-3323).
+  grep -q " $HOME_DIR ext4 " /etc/fstab || echo "$image $HOME_DIR ext4 loop,nodev,nosuid,noexec,nofail 0 2" >> /etc/fstab
   mount "$HOME_DIR"
 fi
 chmod 755 "$HOME_DIR"
+echo "$SIZE" > "$CONF/size"
+# Temporary files and the database's log count to the installation's own disk (R-3322); what lies there for ten days goes.
+{ echo "d $SOCKET 0750 $DBUSER $DBUSER -"; echo "d $HOME_DIR/tmp 0711 root root -"
+  echo "d $HOME_DIR/tmp/api 0700 $HOSTS $HOSTS 10d"; echo "d $HOME_DIR/tmp/worker 0700 $HOSTS $HOSTS 10d"; echo "d $HOME_DIR/tmp/db 0700 $DBUSER $DBUSER 10d"; echo "d $HOME_DIR/log 0700 $DBUSER $DBUSER -"; } > "/etc/tmpfiles.d/erp-$I.conf"
+systemd-tmpfiles --create "/etc/tmpfiles.d/erp-$I.conf"
+printf '%s\n' "$HOME_DIR/log/*.log {" "  su $DBUSER $DBUSER" "  weekly" "  maxsize 50M" "  rotate 8" "  compress" "  copytruncate" "  missingok" "  notifempty" "}" > "/etc/logrotate.d/erp-$I"
 
 step "share of the machine: erp_$I.slice"
 # The figures are for 12 GB and 6 processors (R-3211; measured and estimated: the runbook, section "Sizes"). To change one: edit the file, systemctl daemon-reload.
@@ -60,6 +69,8 @@ if [ ! -e "$slice" ]; then
   { echo "# Everything of the installation $I runs in here: its database server, API and worker (CR-229, R-3211). Made by instance.sh, never overwritten."
     echo "[Unit]"; echo "Description=ERP installation $I"
     echo "[Slice]"
+    # Nothing in here can take a port of another installation, or of anything else on this machine, while its owner restarts (R-3321).
+    echo "SocketBindDeny=1-32767"; echo "SocketBindAllow=ipv4:tcp:$API"; echo "SocketBindAllow=ipv4:tcp:$PGP"
     if [ "$SIZE" = production ]; then
       printf 'MemoryLow=5G\nMemoryMax=8G\nCPUWeight=500\nIOWeight=500\nTasksMax=2000\n'
     else
@@ -70,12 +81,14 @@ if [ ! -e "$slice" ]; then
 fi
 
 step "PostgreSQL server 16/$I on 127.0.0.1:$PGP as $DBUSER"
-echo "d $SOCKET 0750 $DBUSER $DBUSER -" > "/etc/tmpfiles.d/erp-$I.conf"; systemd-tmpfiles --create "/etc/tmpfiles.d/erp-$I.conf"
 mkdir -p "/etc/systemd/system/$UNIT.d"
-{ echo "[Unit]"; echo "RequiresMountsFor=$HOME_DIR"; echo "[Service]"; echo "Slice=erp_$I.slice"; echo "PIDFile=$SOCKET/server.pid"; } > "/etc/systemd/system/$UNIT.d/erp.conf"
+{ echo "[Unit]"; echo "RequiresMountsFor=$HOME_DIR"; echo "After=erp-instances-firewall.service"; echo "[Service]"; echo "Slice=erp_$I.slice"; echo "PIDFile=$SOCKET/server.pid"
+  # The database server's administrator can start programs: they stay inside, too.
+  printf '%s\n' "NoNewPrivileges=true" "ProtectSystem=strict" "ReadWritePaths=$HOME_DIR/db $HOME_DIR/log $HOME_DIR/tmp/db $SOCKET" "BindPaths=$HOME_DIR/tmp/db:/tmp $HOME_DIR/tmp/db:/var/tmp" \
+    "ProtectHome=true" "PrivateDevices=true" "ProtectControlGroups=true" "ProtectKernelModules=true" "ProtectKernelTunables=true" "RestrictSUIDSGID=true" "LimitCORE=0"; } > "/etc/systemd/system/$UNIT.d/erp.conf"
 systemctl daemon-reload
 if ! cluster; then
-  pg_createcluster 16 "$I" -u "$DBUSER" -g "$DBUSER" -d "$HOME_DIR/db" -p "$PGP" --socketdir "$SOCKET" --locale C.UTF-8 --start-conf manual -- \
+  pg_createcluster 16 "$I" -u "$DBUSER" -g "$DBUSER" -d "$HOME_DIR/db" -p "$PGP" --socketdir "$SOCKET" -l "$HOME_DIR/log/postgresql.log" --locale C.UTF-8 --start-conf manual -- \
     --username postgres --auth-local peer --auth-host scram-sha-256 --data-checksums > /dev/null
 fi
 conf="/etc/postgresql/16/$I"
@@ -100,7 +113,7 @@ chmod 700 "$HOME_DIR/db"
 systemctl enable -q "$UNIT"; systemctl start "$UNIT" # by its unit alone (start-conf manual), so that "systemctl disable" really switches it off
 admin() { runuser -u "$DBUSER" -- psql -h "$SOCKET" -p "$PGP" -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 for _ in $(seq 1 30); do admin -c "select 1" > /dev/null 2>&1 && break; sleep 1; done
-admin -c "select 1" > /dev/null || fail "the database server did not start: journalctl -u $UNIT and /var/log/postgresql/postgresql-16-$I.log"
+admin -c "select 1" > /dev/null || fail "the database server did not start: journalctl -u $UNIT and $HOME_DIR/log/postgresql.log"
 # Ubuntu's start program asks the server whether it is up under the name of the system user; the role can sign in and nothing else.
 admin -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = '$DBUSER') then create role \"$DBUSER\" login; end if; end \$\$"
 

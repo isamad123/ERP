@@ -59,6 +59,9 @@ if [ "$GENERATE" = "yes" ]; then
 fi
 unset ERP_INSTANCE # only the settings file names it
 set -a; . "$ENV_FILE"; set +a
+if [ -z "${ERP_INSTANCE:-}" ] && compgen -G "/etc/systemd/system/erp-api-*.service" > /dev/null; then
+  fail "this machine carries installations with names (docs/runbooks/single-server-ubuntu.md), and $ENV_FILE names none: ERP_INSTANCE is missing (nothing was changed)"
+fi
 for v in ERP_PG_HOST ERP_PG_PORT ERP_PG_ADMIN_USER ERP_PG_ADMIN_PASSWORD ERP_REGION ERP_CLUSTER_NAME ERP_SECRETS_FILE ERP_SECRETS_KEY ERP_BACKUP_KEY \
          ERP_PLATFORM_ADMIN_EMAIL ERP_PLATFORM_ADMIN_NAME ERP_CONSOLE_HOST ERP_AUTH_ISSUER ERP_STATE ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD ERP_CP_WORKER_PASSWORD \
          ERP_ENTITLEMENT_KEY_ID ERP_ENTITLEMENT_PUBLIC_KEY; do
@@ -91,7 +94,8 @@ if [ -n "$INSTANCE" ]; then
   for tool in systemd-run nft; do command -v $tool > /dev/null || fail "$tool is missing (deploy/server/machine.sh installs what several installations need)"; done
   . "$HERE/deploy/instances.sh"
   # Whoever can write into the programs owns every installation that runs them.
-  loose="$( (find "$HERE" ! -type l \( ! -user root -o -perm /022 \) -print -quit; d="$HERE"; while [ "$d" != / ]; do d="$(dirname "$d")"; find "$d" -maxdepth 0 \( ! -user root -o -perm /022 \); done) | head -1)"
+  loose="$(find "$HERE" ! -type l \( ! -user root -o -perm /022 \) -print -quit)"; d="$HERE"
+  while [ -z "$loose" ] && [ "$d" != / ]; do d="$(dirname "$d")"; loose="$(find "$d" -maxdepth 0 \( ! -user root -o -perm /022 \))"; done
   [ -z "$loose" ] || fail "$loose can be changed by somebody else than root: chown -R root: and chmod -R go-w the release folder, and see to the folders above it (nothing was changed)"
   instance_name_ok "$INSTANCE" || fail "ERP_INSTANCE is a short name: lower-case letters and digits, at most 12, a letter first"
   [ "$(id -u)" = 0 ] || fail "an installation with a name (ERP_INSTANCE) is installed as root: its service user must not be able to read another installation"
@@ -101,6 +105,11 @@ if [ -n "$INSTANCE" ]; then
   instance_key_print > /dev/null && [ -f "$ERP_ENTITLEMENT_PUBLIC_KEY" ] || fail "cannot read the entitlement key $ERP_ENTITLEMENT_PUBLIC_KEY"
   instance_collisions "$INSTANCE" || fail "two installations on one machine share nothing of the above; choose other values (nothing was changed)"
   [ ! -e "$ERP_STATE/api.env" ] || fail "$ERP_STATE holds an installation without a name; a name is given at the first installation only (nothing was changed)"
+  # Everything it writes stands below /srv/erp-<name>, which may be a disk of its own: so its share of the disk is a share (R-3322).
+  for folder in "$ERP_STATE" "$(dirname "$ERP_SECRETS_FILE")" "${ERP_FILES_ROOT:-$ERP_STATE/files}"; do
+    instance_inside "$folder" "/srv/erp-$INSTANCE" || fail "the folder $folder is not below /srv/erp-$INSTANCE, where everything of this installation stands (nothing was changed)"
+  done
+  [ -d "/srv/erp-$INSTANCE/tmp" ] || fail "/srv/erp-$INSTANCE is not prepared: deploy/server/instance.sh comes first (nothing was changed)"
   # The settings folder, beside the settings file: root's alone. The hosts get their settings from systemd and need no access; what root reads later was written by root (R-3219).
   OWN="$(cd "$(dirname "$ENV_FILE")" && pwd)"
   [ "$(stat -c '%U %a' "$OWN")" = "root 700" ] || fail "the folder $OWN must belong to root with the rights 700 (deploy/server/instance.sh makes it so)"
@@ -178,7 +187,6 @@ SQL
 step "3. control-plane database and its owner login"
 if [ -n "$INSTANCE" ]; then
   echo "$INSTANCE" > "$OWN/installed" # before the first login: a stopped install goes on
-  id "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$ERP_STATE" --shell /usr/sbin/nologin "$SERVICE_USER"
   for folder in "$ERP_STATE" "$SECRETS_DIR"; do [ -d "$folder" ] || install -d -m 700 -o "$SERVICE_USER" -g "$SERVICE_USER" "$folder"; done
 fi
 login erp_cp_owner "$ERP_CP_OWNER_PASSWORD" "createrole"
@@ -187,7 +195,12 @@ if [ "$(psql_admin -v db="$ERP_CP_DATABASE" <<< "select count(*) from pg_databas
 fi
 export ERP_CONTROL_PLANE="Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_owner;Password=$ERP_CP_OWNER_PASSWORD"
 mkdir -p "$(dirname "$ERP_SECRETS_FILE")" "$ERP_STATE"
-chmod 700 "$ERP_STATE"
+if [ -z "$INSTANCE" ] && [ "$(id -u)" = 0 ]; then
+  # The settings files stand in here, and root reads them again later: so the folder is root's. The service user's group may add files to it; the sticky bit keeps everybody from replacing
+  # what is not theirs (R-3328).
+  id "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$ERP_STATE" --shell /usr/sbin/nologin "$SERVICE_USER"
+  chown "root:$(id -g "$SERVICE_USER")" "$ERP_STATE"; chmod 1770 "$ERP_STATE"
+else chmod 700 "$ERP_STATE"; fi
 
 step "4. maintenance of each customer's licence against this release (FR-KRN-ENT-09; nothing replaced yet)"
 "${M[@]}" release maintenance-check \
@@ -227,8 +240,21 @@ SETTINGS="$ERP_STATE"
 [ -z "$INSTANCE" ] || SETTINGS="$OWN/settings"
 [ "$CONTROL_PLANE_ONLY" = no ] || SETTINGS="${OWN:-$ERP_STATE}/release-$(cat "$HERE/VERSION")"
 mkdir -p "$SETTINGS"
-FILES_ROOT="${ERP_FILES_ROOT:-$ERP_STATE/files}"
+if [ "$(id -u)" = 0 ] && [ "$SETTINGS" != "$ERP_STATE" ]; then
+  [ ! -L "$SETTINGS" ] && [ -d "$SETTINGS" ] || fail "$SETTINGS is not an ordinary folder"
+  chown root: "$SETTINGS"; chmod 700 "$SETTINGS"
+fi
+# put <file>: standard input becomes that file, in one step and as a new file, whatever stood there before under this name.
+put() { local new; new="$(mktemp "$(dirname "$1")/.new.XXXXXXXX")"; cat > "$new"; chmod "${2:-600}" "$new"; mv -fT "$new" "$1"; }
+quoted() { sed -E "s/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\\1='\\2'/"; }
+FILES_ROOT="${ERP_FILES_ROOT:-$ERP_STATE/files}" SECRETS_DIR="$(dirname "$ERP_SECRETS_FILE")"
 mkdir -p "$FILES_ROOT" "$ERP_STATE/backups" "$ERP_STATE/logs"
+# Values are single-quoted: a connection string holds ';', and a shell that sources the file must read '$' or '`' in a password literally, as systemd
+# does (finding 11). A value holding a single quote was refused at the start; migrator.env, which only a shell reads, may hold one ('\'').
+hosts_file() { # api|worker
+  local text; text="$(cat)"; case "$text" in *"'"*) fail "a setting of $1.env holds a single quote; choose another value" ;; esac
+  quoted <<< "$text" | put "$SETTINGS/$1.env"
+}
 common() {
   cat <<EOF
 ERP_SECRETS_FILE=$ERP_SECRETS_FILE
@@ -263,7 +289,7 @@ EOF
   echo "ERP_BACKUP_KEY=$ERP_BACKUP_KEY"
   echo "Network__TrustedProxies=$TRUSTED_PROXIES"
   echo "ASPNETCORE_URLS=$API_URLS"
-} > "$SETTINGS/api.env"
+} | hosts_file api
 {
   common
   # R-578: the worker's own login (role cp_worker: reads customers and licences, writes licence states, licence events, usage readings,
@@ -272,7 +298,7 @@ EOF
   echo "ERP_CONTROL_PLANE=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_worker;Password=$ERP_CP_WORKER_PASSWORD"
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
   echo "Alerts__OperatorEmail=${ERP_OPERATOR_EMAIL:-}"
-} > "$SETTINGS/worker.env"
+} | hosts_file worker
 {
   echo "ERP_CONTROL_PLANE=$ERP_CONTROL_PLANE"
   echo "ERP_SECRETS_FILE=$ERP_SECRETS_FILE"
@@ -282,25 +308,21 @@ EOF
   echo "ERP_PLATFORM_ADMIN_EMAIL=$ERP_PLATFORM_ADMIN_EMAIL" # `migrate` by hand asks for both
   echo "ERP_PLATFORM_ADMIN_NAME=$ERP_PLATFORM_ADMIN_NAME"
   echo "Deployment__Mode=$DEPLOYMENT_MODE"
-} > "$SETTINGS/migrator.env"
-# Values are single-quoted: a connection string holds ';', and a shell that sources the file must read '$' or '`' in a password literally, as systemd
-# does (finding 11). A value holding a single quote was refused at the start; migrator.env, which only a shell reads, may hold one ('\'').
-sed -i "s/'/'\\\\''/g" "$SETTINGS/migrator.env"
-sed -i -E "s/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\\1='\\2'/" "$SETTINGS/migrator.env"
-for f in api worker; do
-  if grep -q "^[A-Za-z_][A-Za-z0-9_]*=.*'" "$SETTINGS/$f.env"; then fail "a setting of $f.env holds a single quote; choose another value"; fi
-  sed -i -E "s/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/\\1='\\2'/" "$SETTINGS/$f.env"
-done
+} | sed "s/'/'\\\\''/g" | quoted | put "$SETTINGS/migrator.env"
 umask 022
 
-# The service user owns the state (finding 6): as root, the user is created when missing and given the state, secret, file and backup folders.
+# The hosts' own folders belong to the service user (finding 6), the settings files and units to root (R-3328).
 if [ "$(id -u)" = 0 ]; then
-  id "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$ERP_STATE" --shell /usr/sbin/nologin "$SERVICE_USER"
-  chown -R "$SERVICE_USER:" "$ERP_STATE" "$(dirname "$ERP_SECRETS_FILE")" "$FILES_ROOT"
+  if [ -n "$INSTANCE" ]; then chown -R "$SERVICE_USER:" "$ERP_STATE" "$SECRETS_DIR" "$FILES_ROOT"
+  else
+    find "$ERP_STATE" -mindepth 1 -maxdepth 1 ! -name '*.env' ! -name 'erp-*.service' ! -name '*.pid' ! -name 'release-*' -exec chown -hR "$SERVICE_USER:" {} +
+    find "$ERP_STATE" -mindepth 1 -maxdepth 1 -type d -name 'release-*' -exec chown -hR root: {} + -exec chmod 700 {} + # of releases before this rule
+    for folder in "$SECRETS_DIR" "$FILES_ROOT"; do [ "$(realpath "$folder")" = "$(realpath "$ERP_STATE")" ] || chown -hR "$SERVICE_USER:" "$folder"; done
+  fi
 else
   SERVICE_USER="$(id -un)" # not root: the hosts run as the user who installs
 fi
-echo "   written: $SETTINGS/api.env, worker.env, migrator.env (mode 600, owner $([ -n "$INSTANCE" ] && echo root || echo "$SERVICE_USER"); they hold secrets)"
+echo "   written: $SETTINGS/api.env, worker.env, migrator.env (mode 600, owner $(id -un); they hold secrets)"
 if [ -n "$INSTANCE" ]; then
   # The units are also how the other installations know this one (instances.sh), so they are always put in place, except while customers wait for a fleet run.
   UNITS="$INSTANCE_UNITS"; [ "$CONTROL_PLANE_ONLY" = no ] || UNITS="$SETTINGS"
@@ -308,7 +330,7 @@ if [ -n "$INSTANCE" ]; then
     sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" -e "s|^\(Description=.*\)|\1 ($INSTANCE)\nX-State=$ERP_STATE\nX-EntitlementKey=$(instance_key_print)|" \
       "$HERE/deploy/systemd/$unit.service" > "$UNITS/$unit-$INSTANCE.service"
     mkdir -p "$UNITS/$unit-$INSTANCE.service.d"
-    sed -e "s|@INSTANCE@|$INSTANCE|g" -e "s|@EXTRA@|$OWN/hosts-extra.env|g" -e "s|@WRITES@|$ERP_STATE $(dirname "$ERP_SECRETS_FILE") $FILES_ROOT|g" \
+    sed -e "s|@INSTANCE@|$INSTANCE|g" -e "s|@EXTRA@|$OWN/hosts-extra.env|g" -e "s|@WRITES@|$ERP_STATE $(dirname "$ERP_SECRETS_FILE") $FILES_ROOT|g" -e "s|@TMP@|/srv/erp-$INSTANCE/tmp/${unit#erp-}|g" \
       "$HERE/deploy/systemd/instance.conf" > "$UNITS/$unit-$INSTANCE.service.d/10-instance.conf"
   done
   systemctl daemon-reload
@@ -316,7 +338,7 @@ if [ -n "$INSTANCE" ]; then
   [ "$CONTROL_PLANE_ONLY" = yes ] || instances_firewall || fail "the installations are not shut off from each other; the hosts were not started"
 else
 for unit in erp-api erp-worker; do
-  sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" "$HERE/deploy/systemd/$unit.service" > "$SETTINGS/$unit.service"
+  sed -e "s|@RELEASE@|$HERE|g" -e "s|@STATE@|$SETTINGS|g" -e "s|@USER@|$SERVICE_USER|g" "$HERE/deploy/systemd/$unit.service" | put "$SETTINGS/$unit.service" 644
 done
 echo "   systemd units: $SETTINGS/erp-api.service, erp-worker.service (run as $SERVICE_USER; copy to /etc/systemd/system and enable them)"
 fi
@@ -335,14 +357,15 @@ elif [ "$START" = "yes" ]; then
   step "9. start the hosts (as $SERVICE_USER)"
   # As the systemd units start them: each host gets the settings of its own file and nothing else. This script's environment holds the database
   # administrator's and the control-plane owner's passwords; a host must never inherit them.
-  run_host='set -a; . "$1"; set +a; cd "$2" && exec dotnet "$3"'
+  # Whoever installs reads that file, the service user need not; the log is opened by the service user, in whose folder it stands.
+  run_host='set -a; . "$1"; set +a; cd "$2" && exec "${@:5}" bash -c '"'"'exec dotnet "$0" > "$1" 2>&1'"'"' "$3" "$4"'
   clean=(env -i "PATH=$PATH" "HOME=$ERP_STATE" "LANG=${LANG:-C.UTF-8}")
   [ -z "${DOTNET_ROOT:-}" ] || clean+=("DOTNET_ROOT=$DOTNET_ROOT")
   as_user=()
   [ "$(id -u)" != 0 ] || as_user=(runuser -u "$SERVICE_USER" --)
   for host in api worker; do
     dll="Erp.Host.$( [ $host = api ] && echo Api || echo Worker ).dll"
-    (nohup "${clean[@]}" "${as_user[@]}" bash -c "$run_host" host "$SETTINGS/$host.env" "$HERE/$host" "$dll" > "$ERP_STATE/logs/$host.log" 2>&1 & echo $! > "$ERP_STATE/$host.pid")
+    (nohup "${clean[@]}" bash -c "$run_host" host "$SETTINGS/$host.env" "$HERE/$host" "$dll" "$ERP_STATE/logs/$host.log" "${as_user[@]}" > /dev/null 2>&1 & echo $! | put "$ERP_STATE/$host.pid")
   done
   URL="$(set -a; . "$SETTINGS/api.env"; echo "${ASPNETCORE_URLS%%;*}")"
   for _ in $(seq 1 60); do
@@ -355,7 +378,9 @@ elif [ "$START" = "yes" ]; then
 fi
 
 step "next: activate the first platform admin (a person: password and authenticator app)"
+if [ -n "$INSTANCE" ]; then echo "   $HERE/deploy/server/migrator.sh $INSTANCE platform admin-link --email $ERP_PLATFORM_ADMIN_EMAIL --host $ERP_CONSOLE_HOST"; else
 echo "   (set -a; . $SETTINGS/migrator.env; set +a; dotnet $HERE/migrator/Erp.Host.Migrator.dll platform admin-link --email $ERP_PLATFORM_ADMIN_EMAIL --host $ERP_CONSOLE_HOST)"
+fi
 if [ "$PROFILE" = "onprem" ]; then
   echo "   then the admin invites a person with the provisioning role in the console (the admin role may not create customers; the link is e-mailed),"
   echo "   and that person provisions the customer: entitlement draft and sign (vendor), tenant provision ... --as <their e-mail> --otp <authenticator code>"

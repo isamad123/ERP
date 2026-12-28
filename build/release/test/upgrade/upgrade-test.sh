@@ -41,6 +41,7 @@ case "$PROFILE" in onprem|saas) ;; *) echo "--profile is onprem or saas" >&2; ex
 [ -f "$OLD" ] && [ -f "$NEW" ] && [ -f "$ENT_KEY" ] && [ -d "$PACKS/country-pk" ] && [ -n "$PGH" ] && [ -n "$PGP" ] && [ -n "$PGU" ] || { echo "see the usage in $0" >&2; exit 1; }
 WORK="${WORK:-$(mktemp -d)}"; mkdir -p "$WORK"; chmod 755 "$WORK"
 STATE="$WORK/state" ENV="$WORK/erp.env" KEYS="$WORK/keys" OUT="$WORK/report"
+SERVICE="${ERP_SERVICE_USER:-erp}" # the system user of the hosts, when this runs as root
 mkdir -p "$KEYS" "$OUT"; chmod 700 "$KEYS"
 CONSOLE="console.install.test" HOST="acme.install.test" CANARY_HOST="beta.install.test" URL="http://127.0.0.1:$API_PORT"
 SMTP_PORT=$((API_PORT + 1000)) SCAN_PORT=$((API_PORT + 2000))
@@ -63,9 +64,9 @@ trap finish EXIT
 
 start_host() { # api|worker, release folder, folder of the settings files [, name of the process, its address]: started as the systemd unit starts it, with its own file only
   local dll label as=(); dll="Erp.Host.$( [ "$1" = api ] && echo Api || echo Worker ).dll"; label="${4:-$1}"
-  [ "$(id -u)" != 0 ] || as=(runuser -u "$(stat -c %U "$STATE")" --)
-  (nohup env -i "PATH=$PATH" "HOME=$STATE" "LANG=${LANG:-C.UTF-8}" ${DOTNET_ROOT:+"DOTNET_ROOT=$DOTNET_ROOT"} "${as[@]}" \
-     bash -c 'set -a; . "$1"; [ -z "$4" ] || ASPNETCORE_URLS="$4"; set +a; cd "$2" && exec dotnet "$3"' host "$3/$1.env" "$2/$1" "$dll" "${5:-}" >> "$STATE/logs/$label.log" 2>&1 & echo $! > "$STATE/$label.pid")
+  [ "$(id -u)" != 0 ] || as=(runuser -u "$SERVICE" --) # root reads the settings, the service user does not
+  (nohup env -i "PATH=$PATH" "HOME=$STATE" "LANG=${LANG:-C.UTF-8}" ${DOTNET_ROOT:+"DOTNET_ROOT=$DOTNET_ROOT"} \
+     bash -c 'set -a; . "$1"; [ -z "$4" ] || ASPNETCORE_URLS="$4"; set +a; cd "$2" && exec "${@:5}" dotnet "$3"' host "$3/$1.env" "$2/$1" "$dll" "${5:-}" "${as[@]}" >> "$STATE/logs/$label.log" 2>&1 & echo $! > "$STATE/$label.pid")
 }
 wait_api() {
   for _ in $(seq 1 90); do curl -fsS -o /dev/null "$URL/health" 2>/dev/null && break; sleep 1; done
@@ -311,7 +312,7 @@ log "   the restored copy is opened with copies of the key store and the file st
 put_in_service erp_r_acme_after "$OUT/09-restore.txt"
 ELSEWHERE="$WORK/elsewhere"; mkdir -p "$ELSEWHERE"; cp -a "$STATE/secrets" "$STATE/files" "$ELSEWHERE/"
 cp -p "$NEW_SETTINGS/api.env" "$ELSEWHERE/api.env"; sed -i -e "s|$STATE/secrets/|$ELSEWHERE/secrets/|g" -e "s|$STATE/files|$ELSEWHERE/files|g" "$ELSEWHERE/api.env"
-[ "$(id -u)" != 0 ] || chown "$(stat -c %U "$STATE")" "$ELSEWHERE" "$ELSEWHERE/api.env"
+[ "$(id -u)" != 0 ] || chown "$SERVICE" "$ELSEWHERE"
 mv "$STATE/secrets" "$STATE/secrets.away"; mv "$STATE/files" "$STATE/files.away"
 start_host api "$NEW_RELEASE" "$ELSEWHERE"; wait_api
 customer read --out "$OUT/people-saw-copy.json"

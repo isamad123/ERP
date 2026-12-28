@@ -15,6 +15,7 @@ while [ $# -gt 0 ]; do case "$1" in --swap-gb) SWAP="$2" ;; --clamav) CLAM="$2" 
 [ "$(dpkg --print-architecture)" = amd64 ] || { echo "Google Chrome for Linux exists for x86-64 only" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
 step() { echo "== $*"; }
+trap 'echo "stopped in line $LINENO; the last lines of the package installation:" >&2; tail -5 /var/log/apt/term.log 2>/dev/null >&2' ERR
 
 step "packages"
 # Ubuntu would start a database server "main" that belongs to nobody: each installation gets a server of its own (instance.sh).
@@ -50,6 +51,10 @@ if [ "$CLAM" = yes ]; then
   # Both installations share it: it sees one file at a time, keeps none and knows no login. The socket unit of the package only knows the local socket.
   printf '[Service]\nMemoryMax=2G\nCPUWeight=50\nRestart=on-failure\nRestartSec=30\n' > /etc/systemd/system/clamav-daemon.service.d/erp.conf
 fi
+
+step "only root may leave work to cron and at"
+# Such work runs outside the share of the installation that left it, and goes on when that installation is switched off (R-3324).
+echo root > /etc/cron.allow; echo root > /etc/at.allow; chmod 644 /etc/cron.allow /etc/at.allow
 
 step "swap file and system log"
 if [ "$SWAP" != 0 ] && [ -z "$(swapon --noheadings --show=NAME)" ]; then
