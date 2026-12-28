@@ -9,6 +9,7 @@ using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.Policies;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Application.ControlPlane.Tenancy;
+using Erp.Kernel.Infrastructure.Access;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -885,14 +886,15 @@ public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
         await AssertScheduleMatchesLedgerAsync(loan, 6);
         Assert.Equal(2_000m, await _h.ScalarAsync<decimal>("select max(principal_amount) from hrm.loan_installments where loan_id = $1 and status = 'scheduled'", Ct, loan));
 
-        // HR holds one installment (payroll leaves it, the balance still counts it), releases it and moves it; every step has its reason and its row.
+        // The payroll manager holds one installment (payroll leaves it, the balance still counts it), releases it and moves it; every step has its reason and its row.
+        var manager = await PayrollManagerAsync();
         var one = await _h.ScalarAsync<Guid>("select id from hrm.loan_installments where loan_id = $1 and status = 'scheduled' order by seq limit 1", Ct, loan);
-        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(manager, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(staff.User, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = "my own" }, Ct)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = "Dispute with the employee" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(manager, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = "Dispute with the employee" }, Ct)).Status);
         Assert.Equal("held", await _h.ScalarAsync<string>("select status from hrm.loan_installments where id = $1", Ct, one));
         await AssertScheduleMatchesLedgerAsync(loan, 6);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "release", reason = "Settled" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(manager, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "release", reason = "Settled" }, Ct)).Status);
         Assert.Equal("scheduled", await _h.ScalarAsync<string>("select status from hrm.loan_installments where id = $1", Ct, one));
         Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from hrm.loan_adjustments where installment_id = $1", Ct, one));
 
@@ -922,20 +924,21 @@ public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
         var before = await _h.GetAsync(rig.Hr, $"{Loans}/{loan}/detail", Ct);
         Assert.Empty(before.Json.GetProperty("adjustmentNames").GetProperty("people").EnumerateArray());
 
-        // The one who acts has an employee number.
+        // The one who acts, the payroll manager (R-3147), has an employee number.
+        var manager = await PayrollManagerAsync();
         var clerk = await StaffAsync(rig, Today.AddYears(-1));
-        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, clerk.Employment, rig.Hr);
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, clerk.Employment, manager);
         var number = await _h.ScalarAsync<string>("select employee_no from hrm.employments where id = $1", Ct, clerk.Employment);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = "Dispute" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(manager, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = "Dispute" }, Ct)).Status);
         var target = await _h.ScalarAsync<Guid>("select pay_period_id from hrm.loan_installments where loan_id = $1 order by seq limit 1", Ct, loan);
-        var moved = await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "move", payPeriodId = target, reason = "Asked for" }, Ct);
+        var moved = await _h.PostAsync(manager, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "move", payPeriodId = target, reason = "Asked for" }, Ct);
         Assert.True(moved.Status == HttpStatusCode.OK, moved.Body);
 
         var rows = await _h.GetAsync(rig.Hr, $"/api/hrm/loan-adjustments/?loanId={loan}", Ct);
         Assert.Equal(["Asked for", "Dispute"], rows.Json.GetProperty("items").EnumerateArray().Select(r => r.GetProperty("reason").GetString()).Order(StringComparer.Ordinal));
         var names = (await _h.GetAsync(rig.Hr, $"{Loans}/{loan}/detail", Ct)).Json.GetProperty("adjustmentNames");
         var person = Assert.Single(names.GetProperty("people").EnumerateArray());
-        Assert.Equal(rig.Hr, person.GetProperty("userId").GetGuid());
+        Assert.Equal(manager, person.GetProperty("userId").GetGuid());
         Assert.Equal(number, person.GetProperty("employeeNo").GetString());
         Assert.Equal(new[] { from, target }.Order(), names.GetProperty("periods").EnumerateArray().Select(p => p.GetProperty("id").GetGuid()).Order());
 
@@ -1027,18 +1030,72 @@ public sealed partial class LoanTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.GetAsync(rig.Payroll, $"/api/hrm/loan-reports/benefit-facts?companyId={rig.Company}", Ct)).Status);
     }
 
+    private Task<Guid> PayrollManagerAsync() => _h.UserAsync(Ct, null, "payroll_manager");
+
+    [Trait("Requirement", "FR-ADM-ROL-03")]
+    [Fact]
+    public async Task R_3147_FR_HRM_LON_04_the_shipped_hr_admin_reads_the_changes_of_installments_and_makes_none()
+    {
+        var rig = await RigAsync();
+        var staff = await StaffAsync(rig, Today.AddYears(-2));
+        var loan = await ApplyAndApproveAsync(rig, staff, await TypeAsync(rig), 12_000m, 3);
+        await DisburseAsync(rig, loan);
+        var one = await _h.ScalarAsync<Guid>("select id from hrm.loan_installments where loan_id = $1 order by seq desc limit 1", Ct, loan);
+        var url = $"{Loans}/{loan}/installments/{one}/adjust";
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(rig.Hr, url, new { action = "hold", reason = "not mine to do" }, Ct)).Status);
+        Assert.Equal("scheduled", await _h.ScalarAsync<string>("select status from hrm.loan_installments where id = $1", Ct, one));
+        var done = await _h.PostAsync(await PayrollManagerAsync(), url, new { action = "hold", reason = "Dispute" }, Ct);
+        Assert.True(done.Status == HttpStatusCode.OK, done.Body);
+        Assert.Contains("Dispute", (await _h.GetAsync(rig.Hr, $"/api/hrm/loan-adjustments/?loanId={loan}", Ct)).Body, StringComparison.Ordinal);
+    }
+
+    [Trait("Requirement", "FR-ADM-ROL-03")]
+    [Fact]
+    public async Task R_3147_FR_ADM_ROL_03_an_upgrade_takes_the_right_from_an_untouched_hr_admin_and_names_an_edited_and_a_copied_one()
+    {
+        const string Right = "hrm.loans.installments_adjust";
+        const string Held = "select count(*) from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id where rp.role_id = $1 and p.code = $2";
+        var code = await _h.ProvisionAsync("lhr", Ct);
+        await using var owner = await _h.OwnerAsync(code, Ct);
+        var folders = fx.Migrations.AccessFolders(["hrm"]);
+        var role = await _h.RoleIdAsync("hr_admin", Ct, code);
+        Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, role, Right)); // a new customer
+        Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, await _h.RoleIdAsync("payroll_manager", Ct, code), Right));
+
+        // The customer as it was before, with a copy it made of the role.
+        async Task GiveAsync() => await AccessHarness.ExecAsync(owner, "insert into iam.role_permissions (role_id, permission_id) select $1, id from iam.permissions where code = $2 on conflict do nothing", Ct, role, Right);
+        await GiveAsync();
+        var copy = await _h.RoleAsync(Ct, [Right], code: code);
+        await AccessHarness.ExecAsync(owner, "update iam.roles set baseline_code = 'hr_admin' where id = $1", Ct, copy);
+        var before = await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.role_permissions where role_id = $1", Ct, role);
+        var upgrade = await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct);
+        Assert.Equal(1, upgrade.GrantsRevoked);
+        Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, role, Right));
+        Assert.Equal(before - 1, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.role_permissions where role_id = $1", Ct, role)); // and nothing else
+        Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, copy, Right)); // the customer's own role is named, never changed
+        Assert.EndsWith(" holds " + Right, Assert.Single(upgrade.RolesHoldingExcluded), StringComparison.Ordinal);
+
+        // A role the customer edited keeps it and is named.
+        await GiveAsync();
+        await AccessHarness.ExecAsync(owner, "update iam.roles set updated_by = $2 where id = $1", Ct, role, await _h.UserAsync(Ct, code, "tenant_admin"));
+        var edited = await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct);
+        Assert.Equal(0, edited.GrantsRevoked);
+        Assert.Contains("hr_admin holds " + Right, edited.RolesHoldingExcluded);
+    }
+
     [Fact]
     public async Task S1100_R_3161_FR_HRM_LON_04_a_borrower_with_a_payroll_role_reads_the_adjustments_of_others_and_never_their_own()
     {
         var rig = await RigAsync();
         var type = await TypeAsync(rig);
+        var manager = await PayrollManagerAsync();
         async Task<(Staff Staff, Guid Loan, Guid Row)> HeldAsync(string why)
         {
             var staff = await StaffAsync(rig, Today.AddYears(-2));
             var loan = await ApplyAndApproveAsync(rig, staff, type, 12_000m, 3);
             await DisburseAsync(rig, loan);
             var one = await _h.ScalarAsync<Guid>("select id from hrm.loan_installments where loan_id = $1 order by seq desc limit 1", Ct, loan);
-            var done = await _h.PostAsync(rig.Hr, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = why }, Ct);
+            var done = await _h.PostAsync(manager, $"{Loans}/{loan}/installments/{one}/adjust", new { action = "hold", reason = why }, Ct);
             Assert.True(done.Status == HttpStatusCode.OK, done.Body);
             return (staff, loan, await _h.ScalarAsync<Guid>("select id from hrm.loan_adjustments where loan_id = $1", Ct, loan));
         }
