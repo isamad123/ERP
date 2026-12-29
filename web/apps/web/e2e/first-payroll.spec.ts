@@ -87,7 +87,7 @@ test('FR-HRM-PAY-01 to PAY-07 PAY-10 to PAY-15 PAY-28 FR-XM-26 FR-XM-32 a first 
   await page.getByRole('button', { name: /^Readiness of period/ }).first().click();
   const ready = page.getByRole('dialog', { name: /^Readiness of period/ });
   await expect(ready.getByText('Not set up')).toBeVisible();
-  await expect(ready.getByRole('listitem')).toHaveCount(8);
+  await expect(ready.getByRole('listitem')).toHaveCount(9);
   await accessible(page, 'readiness of a period');
   await ready.getByRole('button', { name: 'Close' }).last().click();
 
