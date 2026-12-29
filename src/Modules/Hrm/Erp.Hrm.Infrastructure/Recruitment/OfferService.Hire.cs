@@ -418,10 +418,13 @@ internal sealed partial class OfferService
         return outcome;
     }
 
+    private async Task<string?> CurrencyOfAsync(Guid companyId, CancellationToken ct) =>
+        (await db.Database.SqlQuery<string>($"select base_currency_code::text as \"Value\" from org.companies where id = {companyId}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault()?.Trim();
+
     /// <summary>Refuses (409) lines in any currency but the company's: the threshold, the approval and the pay step all read amounts in the company's currency (review S1.66c M3).</summary>
     private async Task<PeopleResult?> CurrencyRefusalAsync(Guid companyId, IEnumerable<string> currencies, CancellationToken ct)
     {
-        var baseCode = (await db.Database.SqlQuery<string>($"select base_currency_code::text as \"Value\" from org.companies where id = {companyId}").ToListAsync(ct).ConfigureAwait(false)).FirstOrDefault()?.Trim();
+        var baseCode = await CurrencyOfAsync(companyId, ct).ConfigureAwait(false);
         return baseCode is null || currencies.Any(c => !string.Equals(c, baseCode, StringComparison.Ordinal))
             ? PeopleResult.Fields(new Dictionary<string, string[]> { ["lines"] = [CurrencyNotCompany] })
             : null;

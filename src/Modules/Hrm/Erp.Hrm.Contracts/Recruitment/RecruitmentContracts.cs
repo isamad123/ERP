@@ -65,6 +65,7 @@ public static class RecruitmentNames
     public const string InterviewInvitedEvent = "hrm.candidate.interview_invited";
     public const string InterviewCancelledEvent = "hrm.candidate.interview_cancelled";
     public const string StageUpdateEvent = "hrm.candidate.stage_update";
+    public const string NotSelectedEvent = "hrm.candidate.not_selected";
     public const string PanelInvitedEvent = "hrm.interview.panel_invited";
     public const string PanelChangedEvent = "hrm.interview.panel_changed";
     public const string PanelReminderEvent = "hrm.interview.reminder";

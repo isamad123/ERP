@@ -37,6 +37,9 @@ public interface IOfferService
 
     Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>What an offer for this application may be made of: the company's pay items that are paid, by code and name, and its currency; no amount (G15, R-3533).</summary>
+    Task<PeopleResult> PayItemsAsync(Guid applicationId, CancellationToken cancellationToken);
+
     Task<PeopleResult> CreateAsync(OfferWrite write, CancellationToken cancellationToken);
 
     Task<PeopleResult> UpdateAsync(Guid id, OfferWrite write, CancellationToken cancellationToken);

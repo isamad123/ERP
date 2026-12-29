@@ -132,17 +132,34 @@ internal sealed partial class CareersService(
         var page = Math.Max(1, query.Page);
         var size = Math.Clamp(query.PageSize, 1, 50);
         var total = await rows.CountAsync(cancellationToken).ConfigureAwait(false);
-        var items = await rows.OrderByDescending(p => p.PublishedAt).ThenBy(p => p.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var names = await NamesAsync(all.Select(a => a.LocationId).Concat(items.Select(i => i.LocationId)), all.Select(a => (Guid?)a.OrgUnitId), caller.Language, cancellationToken).ConfigureAwait(false);
+        var names = await NamesAsync(all.Select(a => a.LocationId), all.Select(a => (Guid?)a.OrgUnitId), caller.Language, cancellationToken).ConfigureAwait(false);
+        // Under headings (R-3536) the order is that of the names in the reader's language, so the page of a list that is longer than one page is cut from the sorted whole.
+        var group = gate.Current!.Group;
+        List<JobPosting> items;
+        if (group is "department" or "location")
+        {
+            var order = (await rows.Select(p => new { p.Id, p.OrgUnitId, p.LocationId, p.PublishedAt }).ToListAsync(cancellationToken).ConfigureAwait(false))
+                .Select(p => (p.Id, p.PublishedAt, Head: Name(names, group == "location" ? p.LocationId : p.OrgUnitId)))
+                .OrderBy(p => p.Head is null).ThenBy(p => p.Head, StringComparer.Ordinal).ThenByDescending(p => p.PublishedAt).ThenBy(p => p.Id).Skip((page - 1) * size).Take(size).Select(p => p.Id).ToList();
+            var found = await rows.Where(p => order.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken).ConfigureAwait(false);
+            items = [.. order.Where(found.ContainsKey).Select(id => found[id])];
+        }
+        else
+        {
+            items = await rows.OrderByDescending(p => p.PublishedAt).ThenBy(p => p.Id).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         var zones = await RecruitmentSupport.ZonesAsync(applier, items.Select(i => i.CompanyId), cancellationToken).ConfigureAwait(false);
         return new CareersResult(200, new
         {
             total,
             page,
             pageSize = size,
+            intro = caller.Language == "ur" && gate.Current.IntroUr.Length > 0 ? gate.Current.IntroUr : gate.Current.IntroEn,
+            groupBy = group is "department" or "location" ? group : null,
             items = items.Select(p => new
             {
-                publicId = p.PublicId, title = p.Title, location = Name(names, p.LocationId), department = Name(names, p.OrgUnitId), employmentType = p.EmploymentType,
+                publicId = p.PublicId, title = p.Title, location = Name(names, p.LocationId), department = Name(names, p.OrgUnitId), employmentType = TypeName(p.EmploymentType, caller.Language),
                 language = p.Language, publishedAt = PostingAudience.Since(p.PublishedAt, p.PublicFrom), closesAt = p.ClosesAt, closesOn = RecruitmentDays.Of(p.ClosesAt, zones[p.CompanyId]), summary = Summary(p.Description),
             }),
             filters = new
@@ -150,6 +167,7 @@ internal sealed partial class CareersService(
                 locations = all.Where(a => a.LocationId != null).Select(a => a.LocationId!.Value).Distinct().Select(id => new { id, name = Name(names, id) }).OrderBy(x => x.name, StringComparer.Ordinal),
                 departments = all.Select(a => a.OrgUnitId).Distinct().Select(id => new { id, name = Name(names, id) }).OrderBy(x => x.name, StringComparer.Ordinal),
                 employmentTypes = all.Where(a => a.EmploymentType != null).Select(a => a.EmploymentType!).Distinct().Order(StringComparer.Ordinal),
+                employmentTypeNames = all.Where(a => a.EmploymentType != null).Select(a => a.EmploymentType!).Distinct().ToDictionary(t => t, t => TypeName(t, caller.Language)),
             },
         }, Cacheable: true);
     }
@@ -176,7 +194,7 @@ internal sealed partial class CareersService(
             description = RichText.Sanitize(posting.Description),
             location = Name(names, posting.LocationId),
             department = Name(names, posting.OrgUnitId),
-            employmentType = posting.EmploymentType,
+            employmentType = TypeName(posting.EmploymentType, caller.Language),
             language = posting.Language,
             publishedAt = PostingAudience.Since(posting.PublishedAt, posting.PublicFrom),
             closesAt = posting.ClosesAt,
@@ -796,6 +814,11 @@ internal sealed partial class CareersService(
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>The kind of job in the reader's words; a code no list knows (typed before the list was offered) is shown as it is.</summary>
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(code))]
+    private static string? TypeName(string? code, string language) =>
+        EmploymentCatalogue.Default.EmployeeTypes.FirstOrDefault(t => t.Code == code)?.Name is { } names ? names.GetValueOrDefault(language) ?? names.GetValueOrDefault("en") ?? code : code;
 
     private IQueryable<JobPosting> Accepting(DateTimeOffset now) => db.Set<JobPosting>().AsNoTracking()
         .Where(p => p.Status == RecruitmentCodes.Published && (!p.InternalOnly || (p.PublicFrom != null && p.PublicFrom <= now)) && (p.OpensAt == null || p.OpensAt <= now) && (p.ClosesAt == null || p.ClosesAt > now));

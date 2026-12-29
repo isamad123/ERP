@@ -101,10 +101,11 @@ internal sealed class OfferPublicService(HrmDbContext db, IClock clock, CareersG
         }
 
         var lines = await db.Set<OfferLine>().AsNoTracking().Where(l => l.OfferId == offer.Id).OrderBy(l => l.ComponentCode).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var names = await RecruitmentText.ComponentNamesAsync(db, offer.ApplicationId, [.. lines.Select(l => l.ComponentCode)], cancellationToken).ConfigureAwait(false);
         return new CareersResult(200, new
         {
             terms = offer.TermsText,
-            lines = lines.Select(l => new { componentCode = l.ComponentCode, amount = l.Amount.ToString("0.####", CultureInfo.InvariantCulture), currencyCode = l.CurrencyCode }),
+            lines = lines.Select(l => new { componentCode = l.ComponentCode, name = names.TryGetValue(l.ComponentCode, out var name) ? RecruitmentText.In(name.RootElement, offer.Language) : null, amount = l.Amount.ToString("0.####", CultureInfo.InvariantCulture), currencyCode = l.CurrencyCode }),
             documentSha256 = offer.DocumentSha256,
         });
     }

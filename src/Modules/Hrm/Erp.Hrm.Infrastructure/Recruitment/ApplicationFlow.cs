@@ -1,10 +1,15 @@
 using System.Text.Json;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Recruitment;
+using Erp.Hrm.Contracts.Generated;
+using Erp.Hrm.Contracts.Recruitment;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Notifications;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using JobApplication = Erp.Hrm.Domain.Generated.Application;
 
 namespace Erp.Hrm.Infrastructure.Recruitment;
@@ -48,7 +53,7 @@ internal static class PipelineErrors
 /// What the pipeline services share: the pipeline that serves a posting, what is known about an application when its stage is judged, the stage history and
 /// automatic rejection (slice S1.66b, FR-HRM-REC-05). It never opens a transaction: the caller's own work and this one commit or roll back together.
 /// </summary>
-internal sealed class ApplicationFlow(HrmDbContext db, IClock clock, Erp.BuildingBlocks.Application.Security.ICurrentActor actor)
+internal sealed class ApplicationFlow(HrmDbContext db, IClock clock, Erp.BuildingBlocks.Application.Security.ICurrentActor actor, ISettings settings, IDirectEmails emails)
 {
     /// <summary>
     /// The pipeline that serves a posting: the active one of the company named for the posting's job type, else the company's default; none when the company has set
@@ -162,6 +167,31 @@ internal sealed class ApplicationFlow(HrmDbContext db, IClock clock, Erp.Buildin
         a.DispositionReason = "auto_reject";
         EmploymentApplier.Bump(a, now, actor.UserId);
         History(a, PipelineCodes.AutoReject, stage.Id, null, hit.ReasonCode, null, new { metric = hit.Metric, op = hit.Op, value = hit.Threshold, seen = hit.Seen });
+        await TellRejectedAsync(a, ct).ConfigureAwait(false);
         return true;
+    }
+
+    /// <summary>
+    /// Tells a candidate that they were not chosen (G15, R-3534; FR-HRM-REC-05), in the transaction of the rejection: the job's title and never a reason. Nothing is sent while the company has
+    /// switched the message off, or to a candidate whose data was erased.
+    /// </summary>
+    public async Task TellRejectedAsync(JobApplication a, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        if ((await settings.GetAsync(HrmSettingKeys.HrmRecRejectionMessage, new SettingContext(a.CompanyId, null), ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.True)
+        {
+            return;
+        }
+
+        var email = await db.Set<Candidate>().AsNoTracking().Where(c => c.Id == a.CandidateId && c.AnonymisedAt == null).Select(c => c.Email).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var posting = await db.Set<JobPosting>().AsNoTracking().Where(p => p.Id == a.PostingId).Select(p => new { p.Title, p.Language }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(email) || posting is null)
+        {
+            return;
+        }
+
+        var transaction = db.Database.CurrentTransaction?.GetDbTransaction() ?? throw new InvalidOperationException("The candidate's message is queued in the rejection's transaction.");
+        await emails.QueueAsync(new DirectEmail(email, RecruitmentNames.NotSelectedEvent, a.CompanyId, posting.Language is "ur" ? "ur" : "en",
+            new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["posting_title"] = JsonSerializer.SerializeToElement(posting.Title) }), transaction, ct).ConfigureAwait(false);
     }
 }

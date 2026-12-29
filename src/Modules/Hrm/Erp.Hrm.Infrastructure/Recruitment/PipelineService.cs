@@ -485,6 +485,7 @@ internal sealed class PipelineService(
             row.DispositionReason = reason;
             EmploymentApplier.Bump(row, now, actor.UserId);
             flow.History(row, PipelineCodes.Reject, stage, null, reject.ReasonCode, reason, null);
+            await flow.TellRejectedAsync(row, cancellationToken).ConfigureAwait(false);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done, Body: new { id = row.Id, status = row.Status, rowVersion = row.RowVersion });
         }, null, cancellationToken).ConfigureAwait(false);

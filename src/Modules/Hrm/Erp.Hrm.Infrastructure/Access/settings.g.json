@@ -5904,6 +5904,133 @@
       }
     },
     {
+      "key": "hrm.rec.careers_intro_en",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 4000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Careers page introduction (English)",
+        "ur": "کیریئر صفحے کا تعارف (انگریزی)"
+      },
+      "description": {
+        "en": "Your own words above the list of jobs: who you are and what it is like to work with you",
+        "ur": "ملازمتوں کی فہرست کے اوپر آپ کے اپنے الفاظ: آپ کون ہیں اور آپ کے ساتھ کام کرنا کیسا ہے"
+      },
+      "help": {
+        "en": "Plain text; an empty line starts a new paragraph. Leave it empty to show the list of jobs only.",
+        "ur": "سادہ متن؛ خالی سطر نیا پیراگراف شروع کرتی ہے۔ صرف ملازمتوں کی فہرست دکھانے کے لیے اسے خالی چھوڑ دیں۔"
+      }
+    },
+    {
+      "key": "hrm.rec.careers_intro_ur",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 4000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Careers page introduction (Urdu)",
+        "ur": "کیریئر صفحے کا تعارف (اردو)"
+      },
+      "description": {
+        "en": "The same introduction in Urdu; when empty the English one is shown on the Urdu page",
+        "ur": "یہی تعارف اردو میں؛ خالی ہونے پر اردو صفحے پر انگریزی تعارف دکھایا جاتا ہے"
+      },
+      "help": {
+        "en": "Plain text; an empty line starts a new paragraph.",
+        "ur": "سادہ متن؛ خالی سطر نیا پیراگراف شروع کرتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.rec.careers_group",
+      "module": "hrm",
+      "type": "choice",
+      "default": "none",
+      "validation": {
+        "choices": [
+          "none",
+          "department",
+          "location"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Group the jobs of the careers page",
+        "ur": "کیریئر صفحے کی ملازمتوں کو گروہ میں رکھیں"
+      },
+      "description": {
+        "en": "Whether the careers page lists the jobs newest first, or under a heading per department or per place",
+        "ur": "کیا کیریئر صفحہ ملازمتیں تازہ ترین پہلے دکھائے، یا ہر شعبے یا ہر مقام کے عنوان کے نیچے"
+      },
+      "help": {
+        "en": "Within a heading the newest job comes first. A job without a place stands last.",
+        "ur": "ہر عنوان کے نیچے تازہ ترین ملازمت پہلے آتی ہے۔ جس ملازمت کا مقام نہ ہو وہ آخر میں آتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.rec.rejection_message",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Tell candidates who were not chosen",
+        "ur": "غیر منتخب امیدواروں کو بتائیں"
+      },
+      "description": {
+        "en": "Whether a candidate gets an e-mail when an application is rejected",
+        "ur": "کیا درخواست مسترد ہونے پر امیدوار کو ای میل بھیجی جائے"
+      },
+      "help": {
+        "en": "The message names the job and never the reason. Its words can be changed with the other notification texts. Switch it off when your recruiters write to candidates themselves.",
+        "ur": "پیغام میں ملازمت کا نام ہوتا ہے، وجہ کبھی نہیں۔ اس کے الفاظ دوسرے اطلاعاتی متن کے ساتھ بدلے جا سکتے ہیں۔ اگر آپ کے بھرتی کرنے والے خود امیدواروں کو لکھتے ہیں تو اسے بند کر دیں۔"
+      }
+    },
+    {
       "key": "hrm.rec.internal_notify_manager",
       "module": "hrm",
       "type": "bool",

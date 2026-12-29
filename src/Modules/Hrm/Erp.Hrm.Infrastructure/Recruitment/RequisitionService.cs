@@ -412,6 +412,7 @@ internal sealed class RequisitionService(
             return PeopleResult.Fields(errors);
         }
 
+        var cleared = (write.Clear ?? []).ToHashSet(StringComparer.Ordinal);
         var companyId = company!.Value;
         var companies = await org.FindAsync(OrgRecordKind.Company, [companyId], ct).ConfigureAwait(false);
         if (companies.Count == 0)
@@ -419,10 +420,10 @@ internal sealed class RequisitionService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["companyId"] = [RecruitmentErrors.NotInCompany] });
         }
 
-        var positionId = write.PositionId ?? (creating ? null : row.PositionId);
+        var positionId = write.PositionId ?? (creating || cleared.Contains("positionId") ? null : row.PositionId);
         var unitId = write.OrgUnitId ?? (creating ? null : row.OrgUnitId);
-        var gradeId = write.GradeId ?? (creating ? null : row.GradeId);
-        var locationId = write.LocationId ?? (creating ? null : row.LocationId);
+        var gradeId = write.GradeId ?? (creating || cleared.Contains("gradeId") ? null : row.GradeId);
+        var locationId = write.LocationId ?? (creating || cleared.Contains("locationId") ? null : row.LocationId);
         if (positionId is { } p)
         {
             var position = await db.Set<Position>().AsNoTracking().Where(x => x.Id == p && x.CompanyId == companyId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
@@ -461,7 +462,7 @@ internal sealed class RequisitionService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["gradeId"] = [RecruitmentErrors.NotInCompany] });
         }
 
-        var managerId = write.HiringManagerEmploymentId ?? (creating ? null : row.HiringManagerEmploymentId);
+        var managerId = write.HiringManagerEmploymentId ?? (creating || cleared.Contains("hiringManagerEmploymentId") ? null : row.HiringManagerEmploymentId);
         if (managerId is { } m && !await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == m && e.CompanyId == companyId && CurrentEmployment.Contains(e.Status), ct).ConfigureAwait(false))
         {
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["hiringManagerEmploymentId"] = [RecruitmentErrors.NotEmployed] });
@@ -479,10 +480,10 @@ internal sealed class RequisitionService(
         row.GradeId = gradeId;
         row.LocationId = locationId;
         row.JobTitle = title!;
-        row.EmploymentType = string.IsNullOrEmpty(type) ? (creating ? null : row.EmploymentType) : type;
+        row.EmploymentType = string.IsNullOrEmpty(type) ? (creating || cleared.Contains("employmentType") ? null : row.EmploymentType) : type;
         row.Headcount = headcount!.Value;
-        row.NeededBy = write.NeededBy ?? (creating ? null : row.NeededBy);
-        row.Justification = justification ?? (creating ? null : row.Justification);
+        row.NeededBy = write.NeededBy ?? (creating || cleared.Contains("neededBy") ? null : row.NeededBy);
+        row.Justification = justification ?? (creating || cleared.Contains("justification") ? null : row.Justification);
         row.HiringManagerEmploymentId = managerId;
         row.RecruiterUserId = recruiter;
         return null;
@@ -516,12 +517,13 @@ internal sealed class RequisitionService(
             var filled = await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
                                 join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
                                 where a.CompanyId == row.CompanyId && a.PositionId != null && ids.Contains(a.PositionId.Value)
-                                      && a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day)
+                                      && (a.ValidTo == null || a.ValidTo > day)
                                       && CurrentEmployment.Contains(e.Status) && (e.SeparationDate == null || e.SeparationDate >= day)
-                                select (decimal?)a.Fte).SumAsync(ct).ConfigureAwait(false) ?? 0m;
+                                group a by a.EmploymentId into person
+                                select (decimal?)person.Max(a => a.Fte)).SumAsync(ct).ConfigureAwait(false) ?? 0m; // whoever holds the position or takes it later, each person once (G15, R-3535)
             var reserved = await db.Set<Requisition>().AsNoTracking()
                 .Where(x => x.Id != row.Id && x.CompanyId == row.CompanyId && x.PositionId != null && ids.Contains(x.PositionId.Value) && Reserving.Contains(x.Status))
-                .SumAsync(x => (int?)x.Headcount, ct).ConfigureAwait(false) ?? 0;
+                .SumAsync(x => (int?)(x.Headcount - db.Set<RequisitionHire>().Count(h => h.RequisitionId == x.Id)), ct).ConfigureAwait(false) ?? 0; // the places still sought: who was hired on it counts as a person
             return (RecruitmentRules.Decide(inForce.BudgetedFte, filled, reserved, row.Headcount), null);
         }
 
@@ -537,12 +539,12 @@ internal sealed class RequisitionService(
         var count = await (from a in db.Set<EmploymentAssignment>().AsNoTracking()
                            join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
                            where a.CompanyId == row.CompanyId && a.OrgUnitId == row.OrgUnitId && (row.GradeId == null || a.GradeId == row.GradeId)
-                                 && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)
+                                 && (a.ValidTo == null || a.ValidTo > today)
                                  && CurrentEmployment.Contains(e.Status) && (e.SeparationDate == null || e.SeparationDate >= today)
                            select a.EmploymentId).Distinct().CountAsync(ct).ConfigureAwait(false);
         var held = await db.Set<Requisition>().AsNoTracking()
             .Where(x => x.Id != row.Id && x.CompanyId == row.CompanyId && x.PositionId == null && x.OrgUnitId == row.OrgUnitId && x.GradeId == row.GradeId && Reserving.Contains(x.Status))
-            .SumAsync(x => (int?)x.Headcount, ct).ConfigureAwait(false) ?? 0;
+            .SumAsync(x => (int?)(x.Headcount - db.Set<RequisitionHire>().Count(h => h.RequisitionId == x.Id)), ct).ConfigureAwait(false) ?? 0; // the places still sought: who was hired on it counts as a person
         return (RecruitmentRules.Decide(budget, count, held, row.Headcount), null);
     }
 

@@ -3,7 +3,8 @@ using Erp.Hrm.Application.People;
 
 namespace Erp.Hrm.Application.Recruitment;
 
-/// <summary>A requisition as written by the hiring manager, recruiter or HR (create and change of a draft).</summary>
+/// <summary>A requisition as written by the hiring manager, recruiter or HR (create and change of a draft). A change leaves what it does not name; <paramref name="Clear"/> empties
+/// positionId, gradeId, locationId, employmentType, neededBy, justification or hiringManagerEmploymentId (G15).</summary>
 public sealed record RequisitionWrite(
     Guid? CompanyId,
     Guid? PositionId,
@@ -17,7 +18,8 @@ public sealed record RequisitionWrite(
     string? Justification,
     Guid? HiringManagerEmploymentId,
     Guid? RecruiterUserId,
-    long? RowVersion);
+    long? RowVersion,
+    IReadOnlyList<string>? Clear = null);
 
 /// <summary>Sending a draft for approval; the exception reason is needed when the vacancy or budget check fails.</summary>
 public sealed record RequisitionSubmit(string? ExceptionReason, long? RowVersion);
