@@ -116,7 +116,7 @@ Every conflict was looked at: both sides are kept in the settlement's sources an
 | Pay runs | 193, all passed |
 | Payments, payslips, separations, data design, privacy | 1,064, all passed (one needed QPDF and passed once it was installed) |
 | Tenant isolation: benefits, claims waiting for payment, settlements, pay runs | 66, all passed |
-| Access, devices | still running when this was written |
+| Access, devices | 258, all passed |
 | Web | types, lint, production build; 2,362 tests, of which six ran into the time limit on the loaded machine and passed alone; `benefits.spec.ts` and `pay-runs.spec.ts` in the browser |
 | Checks | texts in both languages, generator, scope ledger, test shards, every endpoint has a page |
 
