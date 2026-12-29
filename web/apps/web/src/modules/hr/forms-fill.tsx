@@ -5,6 +5,7 @@ import { CheckboxField, SelectField, TextAreaField, TextField } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import type { Answers, AnswerValue, FormBlock, FormView } from '../../api/forms';
 import { competency, labelIn } from './forms-model';
+import './forms-messages';
 
 export interface FillProps {
   view: FormView;

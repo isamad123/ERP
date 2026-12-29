@@ -74,6 +74,7 @@ public sealed partial class PlainFigureTests
         ["MeService.Mobile.cs"] = "the person's own job on the start page of the phone, by design; the address is on the list PlainTables",
         ["LetterMergeFields.cs"] = "a letter states the person's job title by design; the addresses of letters are on the list PlainTables",
         ["SalaryLetterFields.cs"] = "reads only how often the pay group pays, for a letter whose salary nobody gets who may not see it (G9, R-3302)",
+        ["ExecutiveIndicatorService.Sources.cs"] = "counts the people of each pay group (G33, R-3549); beside the pay totals it names the pay groups without a finished payroll, only from the smallest group up and only for who reads every amount added; never whose pay group it is",
         ["RosterService.Lines.cs"] = Job, ["AttendancePeriodLocks.cs"] = Job, ["MyAttendanceService.cs"] = Job, ["PolicyResolver.cs"] = Job, ["LoanFacts.cs"] = Job, ["LoanService.cs"] = Job, ["TravelRequestService.cs"] = Job,
         ["FundTransfers.cs"] = Job, ["LiabilityService.cs"] = Job, ["MovedLiability.cs"] = Job, ["ExpensePayrollInputs.cs"] = Job, ["EarlySalaryLedger.cs"] = Job, ["PayInputService.cs"] = Job, ["PaidMonths.cs"] = Job,
         ["PayReadiness.cs"] = Job, ["TaxElectionService.cs"] = Job, ["OffCycleRunCreator.cs"] = Job, ["OffCycleRunCreator.Payments.cs"] = Job, ["BonusBatchService.cs"] = Job, ["PayGroupService.cs"] = Job,

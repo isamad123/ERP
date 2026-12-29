@@ -10,7 +10,7 @@ using global::Microsoft.AspNetCore.Routing;
 
 namespace Erp.Hrm.Api.Generated;
 
-/// <summary>API view of hrm.review_participants. Encrypted and blind-index columns are never returned.</summary>
+/// <summary>API view of hrm.review_participants. Encrypted and blind-index columns are never returned, nor is what only a view of its own may show: peer_shown_at, all_round_shown_at (CR-213).</summary>
 public sealed class ReviewParticipantResponse
 {
     public global::System.Guid Id { get; init; }

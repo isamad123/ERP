@@ -1,0 +1,55 @@
+{
+  "code": "compensation",
+  "nameKey": "reports.exec.compensation.name",
+  "unit": "money",
+  "definition": {
+    "code": "compensation",
+    "nameKey": "reports.exec.compensation.name",
+    "definitionKey": "reports.exec.compensation.definition",
+    "source": "pay.results",
+    "measure": "pay_totals",
+    "unit": "money",
+    "values": [
+      "gross",
+      "net",
+      "employerCost"
+    ],
+    "rates": {},
+    "levels": [
+      "department",
+      "location",
+      "region"
+    ],
+    "individualReport": null,
+    "fieldClass": "salary",
+    "period": false,
+    "requirement": "FR-HRM-WSP-33"
+  },
+  "asOf": "2026-12-29T09:59:13+00:00",
+  "from": null,
+  "to": null,
+  "levels": [
+    "department",
+    "location",
+    "region"
+  ],
+  "individual": null,
+  "cacheable": false,
+  "available": false,
+  "reason": "no_payroll",
+  "about": {
+    "currency": null,
+    "periods": [],
+    "periodEnds": [],
+    "notYetPaid": [
+      {
+        "companyId": "01a2c13d-59c1-7bbd-ae31-8794bfebe525",
+        "code": "C105134",
+        "name": {
+          "en": "Plant"
+        }
+      }
+    ],
+    "smallNotYetPaid": 0
+  }
+}

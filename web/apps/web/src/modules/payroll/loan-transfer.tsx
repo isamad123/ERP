@@ -8,6 +8,7 @@ import { ApiProblem } from '../../api/client';
 import { loansApi, type LoanDetail, type LoanMoveItem } from '../../api/loans';
 import { useShell } from '../../shell/context';
 import { useRefusal } from './run-support';
+import './runs-messages';
 
 export function LoanTransferPanel({ d }: { d: LoanDetail }) {
   const { t } = useText();

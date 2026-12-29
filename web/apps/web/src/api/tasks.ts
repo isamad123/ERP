@@ -109,7 +109,7 @@ export type ReportCode = (typeof REPORT_CODES)[number];
 export interface ReportAnswer {
   code?: string; group: string | null; groups: string[]; columns: string[]; definitions: { code: string; definitionKey: string }[]; total: number; offset: number; items: Record<string, unknown>[];
 }
-export interface ReportFilter { companyId?: string; from?: string; to?: string; typeCode?: string; groupBy?: string; search?: string; limit?: number; offset?: number }
+export interface ReportFilter { companyId?: string; from?: string; to?: string; typeCode?: string; employmentId?: string; groupBy?: string; search?: string; limit?: number; offset?: number }
 
 const query = (values: Record<string, string | number | boolean | undefined | null>) => {
   const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
