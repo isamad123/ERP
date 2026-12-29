@@ -1,6 +1,6 @@
 # Release 1: the differences of the chapter reports in the list of gaps
 
-Made on 2026-12-28 (R-3410, R-3461, R-3467, R-3472). The functionality document is written chapter by chapter by using the running program; each chapter ends with its differences between plan and product. This page says which line of `release-1-gaps.md` each difference is. More chapters follow.
+Made on 2026-12-28 (R-3410, R-3461, R-3467, R-3472, R-3670). The functionality document is written chapter by chapter by using the running program; each chapter ends with its differences between plan and product. This page says which line of `release-1-gaps.md` each difference is. All fourteen chapters are joined.
 
 "Report" is the group the chapter proposed; "here" is the group in the list. Where they differ, the reason stands below.
 
@@ -405,6 +405,91 @@ Made on 2026-12-28 (R-3410, R-3461, R-3467, R-3472). The functionality document 
 | D33 | D | D25 | D | was in the list |
 | D34 | D | D47 | D | new |
 
+## Employee relations, help desk and engagement (29)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A14 | A | was in the list |
+| D2 | B | B179 | B | new |
+| D3 | B | B180 | B | new |
+| D4 | B | B46 | B | was in the list |
+| D5 | B | B181 | B | new |
+| D6 | B | B182 | B | new |
+| D7 | B | B183 | B | new |
+| D8 | B | B184 | B | new |
+| D9 | B | B60 | B | was in the list |
+| D10 | B | B185 | B | new |
+| D11 | B | B186 | B | new |
+| D12 | B | B47 | B | was in the list |
+| D13 | B | B187 | B | new |
+| D14 | B | B81 | B | was in the list |
+| D15 | C | C232 | C | new |
+| D16 | C | C72 | C | was in the list |
+| D17 | C | C233 | C | new |
+| D18 | C | B192 | B | new |
+| D19 | C | B192 | B | new |
+| D20 | C | C234 | C | new |
+| D21 | C | C235 | C | new |
+| D22 | C | C236, B192 | C | new |
+| D23 | C | C237 | C | new |
+| D24 | C | C238 | C | new |
+| D25 | C | C82, C101 | C | was in the list |
+| D26 | C | C73 | C | was in the list |
+| D27 | C | C99 | C | was in the list |
+| D28 | D | D48 | D | new |
+| D29 | D | D25 | D | was in the list |
+
+## Documents, assets, privacy and compliance (21)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A13 | A | was in the list |
+| D2 | A | A3 | A | was in the list |
+| D3 | B | B44 | B | was in the list |
+| D4 | B | B191 | B | new |
+| D5 | B | B45 | B | was in the list |
+| D6 | B | B43 | B | was in the list |
+| D7 | B | B98 | B | was in the list |
+| D8 | B | B82 | B | was in the list |
+| D9 | C | C239 | C | new |
+| D10 | C | A1 | A | was in the list |
+| D11 | C | B193 | B | new |
+| D12 | C | B193 | B | new |
+| D13 | C | B193 | B | new |
+| D14 | C | C110, C111, C112 | C | was in the list |
+| D15 | C | C68, C69, C70, C71 | C | was in the list |
+| D16 | C | C125 | C | was in the list |
+| D17 | C | C67 | C | was in the list |
+| D18 | D | D21, D22, D23 | D | was in the list |
+| D19 | D | D24 | D | was in the list |
+| D20 | D | D31 | D | was in the list |
+| D21 | D | D25 | D | was in the list |
+
+## Field tasks (20)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A15 | A | was in the list |
+| D2 | B | B188 | B | new |
+| D3 | B | B189 | B | new |
+| D4 | B | B190 | B | new |
+| D5 | B | B69 | B | was in the list |
+| D6 | B | B67 | B | was in the list |
+| D7 | B | B68 | B | was in the list |
+| D8 | B | B69 | B | was in the list |
+| D9 | B | B70 | B | was in the list |
+| D10 | B | B71 | B | was in the list |
+| D11 | B | B26 | B | was in the list |
+| D12 | B | B61 | B | was in the list |
+| D13 | C | B194 | B | new |
+| D14 | C | C240 | C | new |
+| D15 | C | C94 | C | was in the list |
+| D16 | C | C95 | C | was in the list |
+| D17 | C | C96 | C | was in the list |
+| D18 | C | B190 | B | new |
+| D19 | C | C86 | C | was in the list |
+| D20 | D | D25 | D | was in the list |
+
 ## Why a group is another one here
 
 - **Payroll D3 (B88) and D4 (B89): B, not A.** In D3 the program stops and says why, nothing is paid wrongly, and payroll can enter the amount by hand. D4 is how the roles are shipped on purpose (R-2418); the payroll manager can do it.
@@ -435,3 +520,7 @@ Made on 2026-12-28 (R-3410, R-3461, R-3467, R-3472). The functionality document 
 - **Reports D13: B65**, with the same cause: the shipped role of the manager may not read what stands behind the figures, so joiners, leavers and attrition on the dashboard are 0 as well. The repair in G1 is checked on the dashboard too.
 - **Reports D14: B66.** The chapter saw it on pages for senior management too; in the program that page counts the sections (ExecutiveIndicatorService.cs, the subtree). Whoever builds B66 looks again.
 - **Reports D8: B171, not part of A14.** The cause is the same, and the product owner decided for a ready-made role of its own (R-3476, part G35).
+- **Employee relations D18, D19 and a part of D22, documents D11 to D13, field tasks D13 and D18: B, not C.** Wrong words and display faults go into part G27 (R-3465); the names of field tasks into G37 with the names of the history.
+- **Documents D10: A1, not a line of its own.** The page has the button; it appears only for somebody who may save files, and that right is missing in the role of HR.
+- **Field tasks D1 and D5 to D10 are built** (part G11, on the branch of the release). The column with the long number (D5) went with B69: the page shows only the columns the server names (TaskReportService.cs), and the number is no longer among them.
+- **Documents D1, D3, D5 and D8 are built** (part G9) and wait to be joined.
