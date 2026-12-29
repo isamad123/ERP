@@ -49,7 +49,7 @@ Measured against `docs/slices/G31-console-installed.md`, CR-244 (R-3471, R-3500 
 | Build of the solution | 0 warnings, 0 errors |
 | Unit tests | 2,935 passed |
 | Architecture tests | 102 passed |
-| Platform console | 36 passed, none failed so far; the run is not finished (the result follows) |
+| Platform console | 46 passed |
 | Tenancy (without the isolation suite) | 71 passed |
 | Audit | 329 passed, 1 failed: the row maker of the tests for G11's table `hrm.task_recurrences`; not of this part, already repaired on the shared branch |
 | Fleet | 12 passed |
