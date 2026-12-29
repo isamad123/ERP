@@ -1,4 +1,4 @@
-// The leave year-end screen (slice S1.33b; FR-HRM-LVE-11, FR-XM-05, FR-XM-06, R-306): prepare a preview through the job centre, read the preview table and totals, confirm (posted at once, or held for
+// The leave year-end screen (slice S1.33b; FR-HRM-LVE-11, FR-XM-05, FR-XM-06, R-306): prepare a preview with HR's own right (CR-230), read the preview table and totals, confirm (posted at once, or held for
 // a second person), roll back a preview, an applied run is read-only and says the year is closed, and every refusal of the server is shown in words.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
@@ -27,7 +27,7 @@ const run = (id: string, status: string, extra: Record<string, unknown> = {}, su
   id, companyId: COMPANY, leaveYear: 2026, jobRunId: 'jr0', summary: { ...SUMMARY, ...summary }, status, createdAt: '2026-11-24T08:00:00Z', createdBy: 'u1', updatedAt: '2026-11-24T08:00:00Z', updatedBy: 'u1', rowVersion: 3, ...extra,
 });
 const TYPES = ['t-al', 't-sl'].map((id) => ({ id, companyId: COMPANY, code: id === 't-al' ? 'AL' : 'SL', nameI18n: { en: id === 't-al' ? 'Annual leave' : 'Sick leave' }, unit: 'day', colorToken: 'success', isActive: true, isDeleted: false, rowVersion: 1 }));
-const JOB_RUN = (status: string, extra: Record<string, unknown> = {}) => ({ id: 'jr1', definitionId: 'd1', code: 'hrm.leave_year_end', status, companyId: COMPANY, progressPct: 40, error: null, ...extra });
+const JOB_RUN = (status: string, extra: Record<string, unknown> = {}) => ({ jobRunId: 'jr1', status, companyId: COMPANY, progressPct: 40, error: null, ...extra });
 
 function rig(options: { runs?: unknown[]; one?: unknown; extra?: (method: string, url: string, body: Body) => Response | null } = {}) {
   serve((method, url, body) => {
@@ -36,7 +36,6 @@ function rig(options: { runs?: unknown[]; one?: unknown; extra?: (method: string
     if (url.startsWith('/api/hrm/leave-year-end-runs?')) return json({ items: options.runs ?? [run('r1', 'preview')], next: null });
     if (url.startsWith('/api/hrm/leave-year-end-runs/') && method === 'GET') return json(options.one ?? run('r1', 'preview'));
     if (url.includes('/api/hrm/leave-types')) return json({ items: TYPES, next: null });
-    if (url === '/api/jobs/definitions') return json([{ id: 'd1', code: 'hrm.leave_year_end' }]);
     return json({});
   });
 }
@@ -44,24 +43,25 @@ const open = (permissions = ALL, path = '/?run=r1', writable = true) => show(<Le
 const buttons = () => ({ confirm: screen.queryByRole('button', { name: 'Confirm the year-end' }), rollback: screen.queryByRole('button', { name: 'Roll back the preview' }) });
 
 describe('prepare a preview', () => {
-  it('FR-HRM-LVE-11 starts the year-end job for the company and leave year through the job centre, and shows its progress', async () => {
+  it('FR-HRM-LVE-11 starts the year-end job for the company and leave year with the right HR has, and never through the job centre (CR-230, R-3231)', async () => {
     rig({ extra: (method, url) => {
-      if (method === 'POST' && url === '/api/jobs/definitions/d1/run') return json(JOB_RUN('queued'), 202);
-      if (url === '/api/jobs/runs/jr1') return json({ run: JOB_RUN('running'), logs: [] });
+      if (method === 'POST' && url === '/api/hrm/leave-year-end-runs/prepare') return json({ jobRunId: 'jr1' }, 202);
+      if (url === '/api/hrm/leave-year-end-runs/preparations/jr1') return json(JOB_RUN('running'));
       return null;
     } });
     open(ALL, '/');
     await userEvent.type(await screen.findByRole('textbox', { name: /Leave year/ }), '2026');
     await userEvent.click(screen.getByRole('button', { name: 'Prepare the preview' }));
-    expect(await screen.findByText(/The preview is being prepared \(40 percent\)/)).toBeTruthy();
+    expect(await screen.findByText(/Working in the background: 40 percent/)).toBeTruthy();
     expect(posts()).toHaveLength(1);
-    expect(posts()[0]).toMatchObject({ url: '/api/jobs/definitions/d1/run', body: { companyId: COMPANY, parameters: { leave_year: 2026 } } });
+    expect(posts()[0]).toMatchObject({ url: '/api/hrm/leave-year-end-runs/prepare', body: { companyId: COMPANY, leaveYear: 2026 } });
+    expect(sent.some((c) => c.url.startsWith('/api/jobs'))).toBe(false);
   });
 
   it('FR-HRM-LVE-11 when the job has succeeded the list of runs is read again and the screen says the preview is ready', async () => {
     rig({ extra: (method, url) => {
-      if (method === 'POST' && url === '/api/jobs/definitions/d1/run') return json(JOB_RUN('queued'), 202);
-      if (url === '/api/jobs/runs/jr1') return json({ run: JOB_RUN('succeeded'), logs: [] });
+      if (method === 'POST' && url === '/api/hrm/leave-year-end-runs/prepare') return json({ jobRunId: 'jr1' }, 202);
+      if (url === '/api/hrm/leave-year-end-runs/preparations/jr1') return json(JOB_RUN('succeeded'));
       return null;
     } });
     open(ALL, '/');
@@ -75,8 +75,8 @@ describe('prepare a preview', () => {
 
   it('FR-HRM-LVE-11 shows why a failed job stopped, in words', async () => {
     rig({ extra: (method, url) => {
-      if (method === 'POST' && url === '/api/jobs/definitions/d1/run') return json(JOB_RUN('queued'), 202);
-      if (url === '/api/jobs/runs/jr1') return json({ run: JOB_RUN('failed', { error: 'errors.hrm.leave.year_end.already_applied' }), logs: [] });
+      if (method === 'POST' && url === '/api/hrm/leave-year-end-runs/prepare') return json({ jobRunId: 'jr1' }, 202);
+      if (url === '/api/hrm/leave-year-end-runs/preparations/jr1') return json(JOB_RUN('failed', { error: 'errors.hrm.leave.year_end.already_applied' }));
       return null;
     } });
     open(ALL, '/');

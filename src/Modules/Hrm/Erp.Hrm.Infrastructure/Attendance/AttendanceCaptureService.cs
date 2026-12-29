@@ -59,6 +59,8 @@ internal sealed class AttendanceCaptureService(
     public const string BadgeUnknown = "errors.hrm.attendance.badge_unknown";
     public const string BatchEmpty = "errors.hrm.attendance.batch_empty";
     public const string BatchTooLarge = "errors.hrm.attendance.batch_too_large";
+    /// <summary>Nobody enters punches of their own as HR (R-3239): they punch, or ask for a correction that somebody else approves.</summary>
+    public const string OwnEntry = "errors.hrm.attendance.own_entry";
     public const string SourceNotAllowed = "errors.hrm.attendance.source_not_allowed";
     public const string WebPunchOff = "errors.hrm.attendance.web_punch_off";
     public const string KioskPaused = "errors.hrm.attendance.kiosk_paused";
@@ -370,6 +372,7 @@ internal sealed class AttendanceCaptureService(
             }
         }
 
+        var own = await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
         var inputs = new List<AttendanceEventInput>();
         var early = new Dictionary<int, AttendanceEventOutcome>();
         for (var i = 0; i < items.Count; i++)
@@ -379,6 +382,10 @@ internal sealed class AttendanceCaptureService(
             if (item.EmploymentId is not { } employmentId || !allowed.Contains(employmentId))
             {
                 early[i] = new(key, AttendanceEventOutcome.Refused, null, false, AttendanceEventStore.EmploymentUnknown);
+            }
+            else if (own.Contains(employmentId))
+            {
+                early[i] = new(key, AttendanceEventOutcome.Refused, null, false, OwnEntry);
             }
             else if (item.Source is not (AttendanceSources.HrEntry or AttendanceSources.Import))
             {

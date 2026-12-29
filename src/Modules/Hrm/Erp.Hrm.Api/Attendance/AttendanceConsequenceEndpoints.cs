@@ -27,6 +27,8 @@ public static class AttendanceConsequenceEndpoints
 
         Tag(app.MapPost("/api/hrm/attendance/overtime-entries/{id:guid}/claim", async (Guid id, OvertimeClaimInput body, IAttendanceConsequenceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ClaimOvertimeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Overtime, AttendanceConsequencePermissions.OvertimeSubmit);
+        Tag(app.MapPost("/api/hrm/attendance/overtime-entries/{id:guid}/allow", async (Guid id, OvertimeAllowInput body, IAttendanceConsequenceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.AllowOvertimeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Overtime, AttendanceConsequencePermissions.OvertimeRead);
         Tag(app.MapPost("/api/hrm/attendance/overtime-requests", async (OvertimeRequestInput body, IAttendanceConsequenceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RequestOvertimeAsync(body, ct).ConfigureAwait(false))), "create", Overtime, AttendanceConsequencePermissions.OvertimeSubmit);
         Tag(app.MapPost("/api/hrm/attendance/penalties/{id:guid}/waiver", async (Guid id, PenaltyWaiverInput body, IAttendanceConsequenceService s, CancellationToken ct) =>

@@ -38,6 +38,9 @@ internal sealed class LeavePlan
 
     public decimal? Pending { get; set; }
 
+    /// <summary>What a change gives back of the approved leave it replaces, counted in <see cref="After"/>; null when it is no change or gives nothing back to this balance (R-3438).</summary>
+    public decimal? Returned { get; set; }
+
     public decimal? After { get; set; }
 
     public decimal? Lowest { get; set; }
@@ -63,6 +66,7 @@ internal sealed class LeavePlan
         leaveYear = Year?.Year,
         balance = Balance,
         pending = Pending,
+        returned = Returned,
         after = After,
         lowest = Lowest,
         negativeLimit = Rules?.NegativeAllowance,
@@ -92,6 +96,7 @@ internal sealed class LeaveRequestPlanner(
 {
     public const string AcrossYears = "errors.hrm.leave.request.across_years";
     public const string Overlap = "errors.hrm.leave.request.overlap";
+    public const string ChangeLocked = "errors.hrm.leave.request.change_locked";
     public const string YearClosed = "errors.hrm.leave.year_closed";
 
     public IAttendancePeriodLock Locks => locks;
@@ -173,11 +178,19 @@ internal sealed class LeaveRequestPlanner(
             return plan;
         }
 
+        // The approval takes the old leave back, so it must be possible: a change that can never be approved is not sent (R-3431; asked again at the approval).
+        if (modifies is not null && await LeaveCancellation.RefusalAsync(db, locks, modifies, ct).ConfigureAwait(false) is { Error: { } fixedLeave } because)
+        {
+            plan.Conflict = fixedLeave == LeaveLedgerService.PeriodLocked ? ChangeLocked : fixedLeave;
+            plan.Details = because.Extensions?.Where(x => x.Key != "adjustmentKind").ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+            return plan;
+        }
+
         var person = await db.Set<Person>().AsNoTracking().Where(p => p.Id == e.PersonId).Select(p => new { p.Gender }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var probation = await db.Set<ProbationRecord>().AsNoTracking()
             .AnyAsync(p => p.EmploymentId == e.Id && (p.Status == "in_progress" || p.Status == "extended") && p.StartDate <= ask.Start && (p.ExtendedTo ?? p.EndDate) >= ask.Start, ct).ConfigureAwait(false);
         var refusal = LeaveRequestChecks.Eligibility(rules, person?.Gender, EntitlementRules.ServiceMonths(e.ServiceStartDate, ask.Start), probation)
-            ?? (own ? LeaveRequestChecks.NoticeCheck(rules, today, ask.Start) : null)
+            ?? (own && await FirstNewDayAsync(type, count, modifies, ct).ConfigureAwait(false) is { } first ? LeaveRequestChecks.NoticeCheck(rules, today, first) : null)
             ?? LeaveRequestChecks.LongestCheck(rules, count.Total);
         if (refusal is not null)
         {
@@ -287,14 +300,17 @@ internal sealed class LeaveRequestPlanner(
             extra.Add(new LotLine(w.Id, w.StartDate, -(inHours ? w.Hours ?? 0m : w.Days), null, null, null, "usage"));
         }
 
-        // A change gives back what the request it replaces took, when that is of the same type and year (its usage is reversed on approval).
+        // A change gives back what the request it replaces took, when that is of the same type and year (its usage is reversed on approval). The balance of the first day holds that
+        // usage only when the old leave starts by then: leave moved to an earlier day gives nothing back to a balance it was never taken from (CR-230, D3).
+        var returned = 0m;
         if (modifies is not null && modifies.LeaveTypeId == type.Id && modifies.Status is "approved" or "cancel_requested"
             && await LeaveUsage.FindAsync(db, modifies.Id, ct).ConfigureAwait(false) is { } usage && usage.LeaveYear == year.Year)
         {
+            returned = usage.EntryDate <= start ? -usage.Quantity : 0m;
+            plan.Returned = returned == 0m ? null : returned;
             extra.Add(new LotLine(Guid.CreateVersion7(), usage.EntryDate < start ? usage.EntryDate : start, -usage.Quantity, null, usage.Id, null, "usage_reversal"));
         }
 
-        var returned = extra.Where(x => x.Kind == "usage_reversal").Sum(x => x.Quantity);
         plan.Balance = LeaveLots.Project(lines.Where(l => l.Date <= start), start).Closing;
         plan.Pending = -extra.Where(x => x.Kind == "usage").Sum(x => x.Quantity);
         plan.Lowest = LeaveLots.Project([.. lines, .. extra, new LotLine(Guid.Empty, start, -total, null, null, null, "usage")], year.End).LowestFrom(start);
@@ -304,6 +320,22 @@ internal sealed class LeaveRequestPlanner(
             plan.Conflict = LeaveLedgerService.BelowAllowed;
             plan.Details = new Dictionary<string, object?> { ["lowest"] = plan.Lowest, ["allowed"] = -plan.Rules.NegativeAllowance };
         }
+    }
+
+    /// <summary>
+    /// The day the notice is counted to: the first day of the leave, for a change the first day the approved leave of the same type does not hold already, or holds in part only (R-3437: somebody who comes
+    /// back earlier needs no notice); null when there is none.
+    /// </summary>
+    private async Task<DateOnly?> FirstNewDayAsync(LeaveType type, LeaveCount count, LeaveRequest? modifies, CancellationToken ct)
+    {
+        var days = count.Days.Where(d => d.Quantity > 0m).ToList();
+        if (modifies is null || modifies.LeaveTypeId != type.Id || days.Count == 0)
+        {
+            return count.Days.Select(d => (DateOnly?)d.Date).Min();
+        }
+
+        var held = await db.Set<LeaveRequestDay>().AsNoTracking().Where(d => d.LeaveRequestId == modifies.Id).ToDictionaryAsync(d => d.LeaveDate, d => d.Quantity, ct).ConfigureAwait(false);
+        return days.Where(d => held.GetValueOrDefault(d.Date) < d.Quantity).Select(d => (DateOnly?)d.Date).Min();
     }
 
     /// <summary>The first or last day of a stretch of off days next to <paramref name="from"/>: leave dated up to there touches the request.</summary>

@@ -201,6 +201,26 @@ public sealed class AttendanceCaptureTests(TenancyFixture fx) : IAsyncLifetime
 
     // ------------------------------------------------------------------ HR entry and the ingestion contract (DAT-01, DAT-02, ATT-03)
 
+    /// <summary>R-3239: HR enters punches for others only. One's own entry in a batch is refused and the rest is stored; another person with the right enters it.</summary>
+    [Fact]
+    public async Task FR_HRM_ATT_03_FR_XM_32_CR_230_nobody_enters_punches_of_their_own_as_HR()
+    {
+        var (company, place, hr) = await CompanyAsync();
+        var (_, mine) = await EmployeeAsync(company, place, hr);
+        var (_, colleague) = await EmployeeAsync(company, place, hr);
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, mine, hr);
+        var at = _h.Clock.UtcNow.AddHours(-2);
+        object Entry(Guid employment, string source, string key) => new { employmentId = employment, eventAt = at, direction = "in", source, idempotencyKey = key };
+        var sent = await _h.PostAsync(hr, $"{Base}/events", new { events = new[] { Entry(mine, "hr_entry", "o-1"), Entry(mine, "import", "o-2"), Entry(colleague, "hr_entry", "o-3") } }, Ct);
+        Assert.True(sent.Status == HttpStatusCode.OK, sent.Body);
+        Assert.Equal(["refused:errors.hrm.attendance.own_entry", "refused:errors.hrm.attendance.own_entry", "stored:"],
+            sent.Json.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("status").GetString() + ":" + r.GetProperty("error").GetString()));
+        Assert.Equal((0L, 1L), (await CountAsync(mine), await CountAsync(colleague)));
+
+        var second = await _h.UserAsync(Ct, null, "hr_admin");
+        Assert.Equal("stored", (await _h.PostAsync(second, $"{Base}/events", new { events = new[] { Entry(mine, "hr_entry", "o-4") } }, Ct)).Json.GetProperty("results")[0].GetProperty("status").GetString());
+    }
+
     [Fact]
     public async Task FR_HRM_DAT_02_a_late_batch_keeps_the_original_times_and_receipt_time_is_the_server_clock()
     {

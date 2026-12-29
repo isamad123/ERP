@@ -1,0 +1,26 @@
+using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Generated;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Hrm.Infrastructure.Employments;
+
+/// <summary>
+/// Whose record it is (CR-230, R-3230, R-3239): an employment is the user's own when it carries their sign-in, or when it belongs to the same person as one that does (an earlier or a second
+/// employment keeps no sign-in of its own). Whoever enters leave, punches or roster days by hand asks this first: somebody else does it for them. What jobs and approvals write is not asked.
+/// </summary>
+internal static class OwnEmployment
+{
+    public static async Task<bool> IsAsync(HrmDbContext db, Employment employment, Guid user, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(employment);
+        return employment.UserRef == user
+            || await db.Set<Employment>().AsNoTracking().AnyAsync(x => x.PersonId == employment.PersonId && x.UserRef == user, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Every employment of the person who is signed in; empty for a user without one.</summary>
+    public static async Task<HashSet<Guid>> IdsAsync(HrmDbContext db, Guid user, CancellationToken ct)
+    {
+        var mine = db.Set<Employment>().AsNoTracking();
+        return [.. await mine.Where(x => mine.Any(y => y.PersonId == x.PersonId && y.UserRef == user)).Select(x => x.Id).ToListAsync(ct).ConfigureAwait(false)];
+    }
+}

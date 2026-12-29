@@ -1,8 +1,9 @@
 // Parts the change, correction, transfer and rehire dialogs share (slice S1.21b Build items 7 and 8; FR-HRM-EMP-03, GHR-04, FR-XM-30): the job-detail fields as the server takes them (an empty field means "leave as it
 // is" on a change, "needed" on a transfer or rehire), the impact of a backdated date as the server's modules answered it, and the readable words of a refusal with the field errors next to their fields.
+import { everyPage } from '../../api/every-page';
 import { useQuery } from '@tanstack/react-query';
 import { grades as gradeApi } from '@erp/generated/api/hrm';
-import { Banner, SelectField, TextField, type Option } from '@erp/ui';
+import { Banner, TextField, type Option } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import type { ApiProblem } from '../../api/client';
 import type { ChangeAssignment, ImpactReport } from '../../api/employees';
@@ -10,6 +11,7 @@ import { EmployeePicker, nameOf, PayGroupField, useCompanyOptions } from './empl
 import { useDay } from './employees-common';
 import { PositionPicker } from './position-picker';
 import './employee-changes-messages';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export interface AssignmentDraft { orgUnitId: string; branchId: string; title: string; manager: Option | null; gradeId: string; positionId: string | null; payGroupId: string; fte: string }
 export const emptyAssignment = (): AssignmentDraft => ({ orgUnitId: '', branchId: '', title: '', manager: null, gradeId: '', positionId: null, payGroupId: '', fte: '' });
@@ -56,7 +58,7 @@ export function AssignmentFields({ companyId, draft, onChange, problem, asOf, on
   const lang = locale === 'ur' ? 'ur' : 'en';
   const units = useCompanyOptions('units', companyId);
   const branches = useCompanyOptions('branches', companyId);
-  const grades = useQuery({ queryKey: ['hrm', 'pick', 'grades', companyId], enabled: companyId !== '', queryFn: async () => (await gradeApi.list({ companyId, isActive: true, limit: 200, sort: 'code' })).items });
+  const grades = useQuery({ queryKey: ['hrm', 'pick', 'grades', companyId], enabled: companyId !== '', queryFn: () => everyPage((page) => gradeApi.list({ companyId, isActive: true, sort: 'code', ...page })) });
   const set = (patch: Partial<AssignmentDraft>) => onChange({ ...draft, ...patch });
   const show = (k: keyof AssignmentDraft) => !only || only.includes(k);
   const err = (name: string) => fieldError(problem, name, server);
@@ -64,10 +66,10 @@ export function AssignmentFields({ companyId, draft, onChange, problem, asOf, on
   return (
     <div className="erp-emp-grid">
       {show('title') && <TextField label={t('emp.field.title')} value={draft.title} onChange={(v) => set({ title: v })} error={err('title')} />}
-      {show('orgUnitId') && <SelectField label={t('emp.col.unit')} options={units.options} value={draft.orgUnitId} onChange={(v) => set({ orgUnitId: v })} error={err('orgUnitId')} isDisabled={units.isPending} />}
-      {show('branchId') && <SelectField label={t('emp.field.branch')} options={branches.options} value={draft.branchId} onChange={(v) => set({ branchId: v })} error={err('branchId')} isDisabled={branches.isPending} />}
+      {show('orgUnitId') && <RecordPicker label={t('emp.col.unit')} options={units.options} value={draft.orgUnitId} onChange={(v) => set({ orgUnitId: v })} error={err('orgUnitId')} isDisabled={units.isPending} />}
+      {show('branchId') && <RecordPicker label={t('emp.field.branch')} options={branches.options} value={draft.branchId} onChange={(v) => set({ branchId: v })} error={err('branchId')} isDisabled={branches.isPending} />}
       {show('manager') && <EmployeePicker label={t('emp.col.manager')} mode="employment" value={draft.manager} onChange={(o) => set({ manager: o })} error={err('managerEmploymentId')} />}
-      {show('gradeId') && <SelectField label={t('chg.field.grade')} options={gradeOptions} value={draft.gradeId} onChange={(v) => set({ gradeId: v })} error={err('gradeId')} isDisabled={grades.isPending} />}
+      {show('gradeId') && <RecordPicker label={t('chg.field.grade')} options={gradeOptions} value={draft.gradeId} onChange={(v) => set({ gradeId: v })} error={err('gradeId')} isDisabled={grades.isPending} />}
       {show('positionId') && <PositionPicker companyId={companyId} asOf={asOf || '2000-01-01'} value={draft.positionId} onChange={(v) => set({ positionId: v })} />}
       {show('payGroupId') && <PayGroupField companyId={companyId} value={draft.payGroupId} onChange={(v) => set({ payGroupId: v })} error={err('payGroupId')} fresh={!present} present={present?.payGroupId} recorded={recorded} />}
       {show('fte') && <TextField label={t('emp.field.fte')} help={t('chg.field.fte.help')} value={draft.fte} onChange={(v) => set({ fte: v })} error={err('fte')} inputMode="numeric" />}

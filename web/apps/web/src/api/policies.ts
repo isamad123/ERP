@@ -137,7 +137,6 @@ export interface Resolution {
   names: RuleNames;
 }
 
-export interface EmploymentOption { id: string; employeeNo: string; status: string; companyId: string }
 
 export const policiesApi = {
   types: () => requestJson<PolicyTypes>('GET', '/api/hrm/policy-types'),
@@ -167,7 +166,4 @@ export const policiesApi = {
   activateSet: (body: SetRequest) => requestJson<SetAnswer>('POST', '/api/hrm/policy-assignment-sets/activate', { body }),
   resolve: (employmentId: string, policyType: string, date?: string | null) =>
     requestJson<Resolution>('GET', `/api/hrm/policy-resolution?employmentId=${enc(employmentId)}&policyType=${enc(policyType)}${date ? `&date=${enc(date)}` : ''}`),
-  /** The company's current employments by number (the generated list has no search; at most 200 are offered, filtered as the person types). */
-  employments: async (companyId: string): Promise<EmploymentOption[]> =>
-    (await requestJson<{ items: EmploymentOption[] }>('GET', `/api/hrm/employments?companyId=${enc(companyId)}&limit=200&sort=employeeNo`)).items,
 };
