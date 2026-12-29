@@ -6,6 +6,7 @@ import {
   checkGoal, checkProgress, cycleActions, cycleBody, cycleDraftOf, cycleFieldOf, cycleFieldOpen, emptyCycle, emptyGoal, fractionToPercent, goalBody, goalDraftOf, goalFieldOf, groupByOwner, idAfter,
   percentToFraction, phaseOrderProblem, pickCycle, progressBody, ruleOf, sumUnits, unitsToPercent, versionBody, weightMayChange, weightSum, weightUnits, emptyProgress,
 } from './performance-model';
+import type { Goal } from '../../api/performance';
 import { cycle, goal, PHASES } from './performance-test-kit';
 
 describe('FR-HRM-PRF-02 percent and fraction', () => {
@@ -114,6 +115,20 @@ describe('FR-HRM-PRF-01 the cycle form', () => {
     expect(d.conditions).toEqual([{ attribute: 'unit', field: '', operator: 'in', values: ['u1'], subUnits: true }, { attribute: 'grade', field: '', operator: 'not_in', values: ['g1'], subUnits: false }]);
     expect(ruleOf(d.conditions)).toEqual(c.eligibilityRule);
     expect(ruleOf([{ attribute: 'grade', field: '', operator: 'in', values: ['g'], subUnits: true }]).conditions[0]).not.toHaveProperty('subUnits');
+  });
+  it('R-3198 a value the server left out is not asked for and not sent, one by one and all together', () => {
+    const whole = goal();
+    const cuts: [string, Goal][] = (['title', 'weight', 'dueDate', 'description', 'perspective'] as const).map((k) => [k, { ...whole, [k]: undefined } as unknown as Goal]);
+    cuts.push(['target', { ...whole, target: {} } as unknown as Goal]);
+    cuts.push(['all', { ...whole, title: undefined, weight: undefined, dueDate: undefined, description: undefined, perspective: undefined, target: {} } as unknown as Goal]);
+    for (const [name, g] of cuts) {
+      const d = goalDraftOf(g);
+      expect(checkGoal(d, { was: g }), name).toEqual({});
+      expect(versionBody(d, g), name).toEqual({});
+      const sent = goalBody(d, { rowVersion: 1, was: g });
+      if (name !== 'all') expect(sent, name).not.toHaveProperty(name);
+      else expect(Object.keys(sent).filter((k) => ['title', 'weight', 'target', 'dueDate', 'description', 'perspective'].includes(k))).toEqual([]);
+    }
   });
   it('maps the server field names to the form fields', () => {
     expect(cycleFieldOf('phases.sign_off')).toBe('sign_off');

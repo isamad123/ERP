@@ -10,6 +10,7 @@ export const toUnits = (value: number | string): number => Math.round(Number(val
 
 /** Whole units back to an exact decimal text without float artefacts ("7.5", "-0.25", "12"). */
 export function unitsToText(units: number): string {
+  if (Number.isNaN(units)) return 'NaN'; // a quantity the server left out: shown as a dash
   const sign = units < 0 ? '-' : '';
   const abs = Math.abs(units);
   const integer = Math.floor(abs / SCALE);

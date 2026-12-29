@@ -32,6 +32,7 @@ internal sealed class WorkTaskConfiguration : IEntityTypeConfiguration<global::E
         builder.Property(e => e.OrgUnitId).HasColumnName("org_unit_id").HasColumnType("uuid");
         builder.Property(e => e.LocationId).HasColumnName("location_id").HasColumnType("uuid");
         builder.Property(e => e.ProjectRef).HasColumnName("project_ref").HasColumnType("uuid");
+        builder.Property(e => e.ActivityCode).HasColumnName("activity_code").HasColumnType("text");
         builder.Property(e => e.AssignerUserId).HasColumnName("assigner_user_id").HasColumnType("uuid");
         builder.Property(e => e.ReviewerRule).HasColumnName("reviewer_rule").HasColumnType("text").IsRequired();
         builder.Property(e => e.ReviewerEmploymentId).HasColumnName("reviewer_employment_id").HasColumnType("uuid");

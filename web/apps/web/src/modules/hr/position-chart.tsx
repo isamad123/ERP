@@ -152,7 +152,7 @@ function ChartTree({ rows, total, matches, selectedId, zoom, open, setOpen, onSe
           const n = row.node;
           return (
             <div key={n.id} role="treeitem" aria-level={row.level} aria-posinset={row.posInSet} aria-setsize={row.setSize} {...(row.hasChildren ? { 'aria-expanded': row.expanded } : {})}
-              aria-selected={selectedId === n.id} aria-label={t('pos.chart.box', { title: n.title, code: n.code })} tabIndex={current === n.id ? 0 : -1}
+              aria-selected={selectedId === n.id} aria-label={t('pos.chart.box', { title: n.title ?? '', code: n.code })} tabIndex={current === n.id ? 0 : -1}
               ref={(el) => { if (el) refs.current.set(n.id, el); else refs.current.delete(n.id); }}
               className={`erp-pos-box${n.vacant ? ' erp-pos-box-vacant' : ''}${matches.has(n.id) ? ' erp-pos-box-match' : ''}`} style={{ marginInlineStart: `calc(${row.level - 1} * var(--space-4))` }}
               onKeyDown={(e) => { if (e.target === e.currentTarget) onKey(e, index); }} onFocus={(e) => { if (e.target === e.currentTarget) setFocusId(n.id); }} onClick={() => onSelect(n.id)} data-code={n.code}>
@@ -166,7 +166,7 @@ function ChartTree({ rows, total, matches, selectedId, zoom, open, setOpen, onSe
                 {n.holders.map((h) => (
                   <span key={h.employmentId}><bdi>{(locale === 'ur' && h.nameLocal) || h.name || h.employeeNo}</bdi>{h.isActing ? <span className="erp-muted"> ({t('pos.chart.acting')})</span> : null}</span>
                 ))}
-                {n.vacant && <span>{n.holders.length === 0 ? t('pos.chart.vacant') : t('pos.chart.vacantFte', { fte: formatDecimal(String(Math.round((n.budgetedFte - n.filledFte) * 10_000) / 10_000), numbers) })}</span>}
+                {n.vacant && <span>{n.holders.length === 0 ? t('pos.chart.vacant') : t('pos.chart.vacantFte', { fte: formatDecimal(String(Math.round(((n.budgetedFte ?? 0) - (n.filledFte ?? 0)) * 10_000) / 10_000), numbers) })}</span>}
               </span>
             </div>
           );

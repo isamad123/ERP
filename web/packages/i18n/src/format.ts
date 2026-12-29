@@ -39,11 +39,16 @@ function separators(digits: Digits): { group: string; decimal: string; minus: st
   return digits === 'western' ? { group: ',', decimal: '.', minus: '-' } : { group: '٬', decimal: '٫', minus: '−' };
 }
 
+/** What stands for a figure the server left out because the person may not read it (R-3202), instead of "NaN" or an error. */
+export const LEFT_OUT = '–';
+const isLeftOut = (value: unknown): boolean => value === undefined || value === null || ['undefined', 'null', 'NaN'].includes(String(value));
+
 /**
  * A decimal string (as the API sends it, e.g. "-1234567.5") shown with grouping and digits. `scale` pads or rounds the
  * fraction half away from zero on the string itself, so no precision is ever lost. Invalid input is shown unchanged.
  */
 export function formatDecimal(value: string, prefs: NumberPreferences = DEFAULT_NUMBERS, scale?: number): string {
+  if (isLeftOut(value)) return LEFT_OUT;
   const m = DECIMAL.exec(value.trim());
   if (!m) return value;
   const sign = m[1] ?? '';
@@ -95,12 +100,22 @@ export function currencyDecimals(currency: string): number {
 
 /** A whole number (count) with grouping and digits. */
 export function formatInteger(value: number | bigint, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
-  return formatDecimal(BigInt(value).toString(), prefs);
+  return isLeftOut(value) ? LEFT_OUT : formatDecimal(BigInt(value).toString(), prefs);
 }
 
 /** Day, month name and year in the person's language and time zone; digits follow the preference. A day without a time ("2027-01-10") is that day in every time zone. */
 export function formatDate(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
   return new Intl.DateTimeFormat(intlLocale(locale, prefs), { day: 'numeric', month: 'long', year: 'numeric', timeZone: typeof at === 'string' && at.length === 10 ? 'UTC' : timeZone }).format(new Date(at));
+}
+
+/** The name of a weekday, 0 (Sunday) to 6, in the person's language. */
+export function formatWeekday(day: number, locale: Locale, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
+  return new Intl.DateTimeFormat(intlLocale(locale, prefs), { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2023, 0, 1 + day)));
+}
+
+/** Month name and year of a `yyyy-MM` month, in the person's language; digits follow the preference. */
+export function formatMonth(month: string, locale: Locale, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
+  return new Intl.DateTimeFormat(intlLocale(locale, prefs), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
 }
 
 /** Date and time (hours and minutes) in the person's language and time zone. */

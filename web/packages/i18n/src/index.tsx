@@ -119,7 +119,7 @@ import type translationsEn from '../messages/translations.en.json';
 import type pageDesignEn from '../messages/pagedesign.en.json';
 import serverEn from './generated/server.en.json';
 import { pseudoCatalogue, pseudoText } from './pseudo';
-import { DEFAULT_NUMBERS, directionOf, type Locale, type NumberPreferences } from './format';
+import { DEFAULT_NUMBERS, directionOf, LEFT_OUT, type Locale, type NumberPreferences } from './format';
 
 export * from './format';
 export { pseudoText, pseudoCatalogue, PSEUDO_OPEN, PSEUDO_CLOSE } from './pseudo';
@@ -309,12 +309,21 @@ export function useLocaleSettings(): LocaleSettings & { direction: 'ltr' | 'rtl'
   return { ...settings, direction: directionOf(settings.locale), tag: localeTag(settings.locale, settings.numbers) };
 }
 
+type TextValues = Record<string, string | number | Date>;
+
+/** A value the server left out stands in a sentence as a dash, never as the word "undefined" or as "NaN people" (R-3252). */
+function sentence(format: (values?: TextValues) => string, values?: TextValues): string {
+  const missing = values && Object.keys(values).filter((name) => (values[name] ?? null) === null);
+  if (!missing?.length) return format(values);
+  return format({ ...values, ...Object.fromEntries(missing.map((name) => [name, LEFT_OUT])) }).replaceAll('NaN', LEFT_OUT);
+}
+
 /** `t(key, values)` for web texts and `server(key)` for server keys, in the current language. */
 export function useText() {
   const intl = useIntl();
   const { locale } = useContext(LocaleContext);
   return useMemo(() => ({
-    t: (key: MessageKey, values?: Record<string, string | number | Date>) => intl.formatMessage({ id: key }, values),
+    t: (key: MessageKey, values?: TextValues) => sentence((v) => intl.formatMessage({ id: key }, v), values),
     /** Whether there is such a web text (asking `t` for one that does not exist throws). */
     has: (key: string) => key in intl.messages,
     server: (key: string, values?: Record<string, string | number>) => serverText(key, locale, values),

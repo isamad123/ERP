@@ -123,8 +123,14 @@ internal sealed class LeaveRequestService(
             return PeopleResult.Conflict(NotApproved);
         }
 
-        // The change is for the same employment; only the leave itself changes.
-        var (e, type, ask, refusal) = await ReadInputAsync(input with { EmploymentId = old.EmploymentId, LeaveTypeId = input.LeaveTypeId ?? old.LeaveTypeId }, old.EmploymentId, "update", cancellationToken).ConfigureAwait(false);
+        // The change is for the same employment; only the leave itself changes. The hours stay as they are when the person was not shown them (R-3198).
+        var hidden = (await db.UnseenAsync("hrm.leave_requests", cancellationToken).ConfigureAwait(false)).Contains("hours");
+        if (hidden && input.Hours is { } typed && typed != old.Hours)
+        {
+            return PeopleResult.Forbidden(FieldShaping.NotEditable);
+        }
+
+        var (e, type, ask, refusal) = await ReadInputAsync(input with { EmploymentId = old.EmploymentId, LeaveTypeId = input.LeaveTypeId ?? old.LeaveTypeId, Hours = input.Hours ?? (hidden ? old.Hours : null) }, old.EmploymentId, "update", cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
@@ -165,7 +171,7 @@ internal sealed class LeaveRequestService(
             EndDate = input.EndDate ?? (input.StartDate is null ? row.EndDate : null),
             StartPart = input.StartPart ?? (input.StartDate is null ? row.StartPart : null),
             EndPart = input.EndPart ?? (input.StartDate is null ? row.EndPart : null),
-            Hours = input.Hours ?? (input.StartDate is null ? row.Hours : null),
+            Hours = input.Hours ?? (input.StartDate is null || (await db.UnseenAsync("hrm.leave_requests", cancellationToken).ConfigureAwait(false)).Contains("hours") ? row.Hours : null), // R-3198
         }, row.EmploymentId, "update", cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {

@@ -122,6 +122,19 @@ public static class TaskEndpoints
         Tag(app.MapGet("/api/hrm/task-blockers", async (ITaskService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.BlockersAsync(ct).ConfigureAwait(false))), "catalog", "hrm.tasks", TaskPermissions.Update);
 
+        Tag(app.MapGet("/api/hrm/task-activities", async (ITaskService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ActivitiesAsync(ct).ConfigureAwait(false))), "catalog", "hrm.tasks", TaskPermissions.Create); // G11, FR-HRM-TFA-03
+
+        // G11, FR-HRM-TFA-08: tasks that repeat
+        Tag(app.MapGet("/api/hrm/task-recurrences", async ([FromQuery] Guid? companyId, ITaskRecurrenceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ListAsync(companyId, ct).ConfigureAwait(false))), "catalog", "hrm.tasks", TaskPermissions.Assign);
+        Tag(app.MapPost("/api/hrm/task-recurrences", async (TaskRecurrenceWrite body, ITaskRecurrenceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SaveAsync(null, body, ct).ConfigureAwait(false))), "create", "hrm.tasks", TaskPermissions.Assign);
+        Tag(app.MapPut("/api/hrm/task-recurrences/{id:guid}", async (Guid id, TaskRecurrenceWrite body, ITaskRecurrenceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.SaveAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Assign);
+        Tag(app.MapPost("/api/hrm/task-recurrences/{id:guid}/stop", async (Guid id, TaskRecurrenceStop body, ITaskRecurrenceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.StopAsync(id, body, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Assign);
+
         // Part b (S1.67b): the employee's own views, the supervisor's views, the map, the reports and "refresh assignees"
         Tag(app.MapGet(Tasks + "/{id:guid}/visibility", async (Guid id, ITaskInsight s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.VisibilityAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.tasks", TaskPermissions.Update);

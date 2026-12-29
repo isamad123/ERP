@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Application.Audit;
 using Erp.Hrm.Application.Recruitment;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Jobs;
@@ -103,7 +104,7 @@ public static class RecruitmentServices
         services.AddScoped<Kernel.Contracts.Itg.IExportRowReader, CandidateExportReader>();
         foreach (var code in RecruitmentReportCodes.All)
         {
-            services.AddScoped<Kernel.Contracts.Itg.IExportRowReader>(sp => new RecruitmentReportExportReader(sp, code));
+            services.AddPlainExport(sp => new RecruitmentReportExportReader(sp, code), RequisitionCostNames.Table); // R-3199
         }
 
         return services;

@@ -104,13 +104,12 @@ public sealed class AuditReviewFixTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_KRN_AUD_03_R_2408_the_anchors_of_every_customer_are_copied_and_one_that_fails_is_named_without_stopping_the_others()
     {
+        // Each customer gets its old entry at once: an entry of today made meanwhile by a test that works on every customer (the fleet's) would put it on today's anchor (R-3220).
         var ready = await _h.ProvisionAsync("ra", Ct);
+        await AppendAsync(ready, _h.Clock.UtcNow.AddDays(-3));
         var closed = await _h.ProvisionAsync("rb", Ct);
+        await AppendAsync(closed, _h.Clock.UtcNow.AddDays(-3));
         var lost = await _h.ProvisionAsync("rc", Ct);
-        foreach (var code in new[] { ready, closed })
-        {
-            await AppendAsync(code, _h.Clock.UtcNow.AddDays(-3));
-        }
 
         await using var cp = await fx.OpenControlPlaneAsync(Ct);
         const string Row = "update cp.tenant_databases d set {0} from cp.tenants t where t.id = d.tenant_id and t.code = $1";

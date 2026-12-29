@@ -94,6 +94,7 @@ public static class WorkTaskAccess
         new("org_unit_id", "OrgUnitId", null),
         new("location_id", "LocationId", null),
         new("project_ref", "ProjectRef", null),
+        new("activity_code", "ActivityCode", null),
         new("assigner_user_id", "AssignerUserId", null),
         new("reviewer_rule", "ReviewerRule", null),
         new("reviewer_employment_id", "ReviewerEmploymentId", null),

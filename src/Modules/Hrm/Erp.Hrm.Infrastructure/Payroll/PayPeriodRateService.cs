@@ -175,6 +175,12 @@ internal sealed class PayPeriodRateService(HrmDbContext db, IPermissionChecker p
                 return;
             }
 
+            if (live is not null && live.Rate != plan.Rate && (await db.UnseenAsync("hrm.pay_period_rates", ct).ConfigureAwait(false)).Contains("rate"))
+            {
+                result = PeopleResult.Forbidden(FieldShaping.NotEditable); // the rate in place was not shown to them (R-3198)
+                return;
+            }
+
             var requestId = await held.SubmitAsync(new HeldChangeRequest(PayPeriodRateRules.ChangeKind, "hrm.pay_period_rates", subject, JsonSerializer.Serialize(plan, JsonSerializerOptions.Web),
                 string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim()), tx.GetDbTransaction(), ct).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
