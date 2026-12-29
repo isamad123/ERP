@@ -5,6 +5,7 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Forms;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Forms;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
@@ -34,10 +35,11 @@ internal sealed class FormService(
     public const string NotDraft = "errors.hrm.form.not_draft";
     public const string DraftOpen = "errors.hrm.form.draft_open";
     public const string Retired = "errors.hrm.form.retired";
+    public const string InUse = "errors.hrm.form.in_use";
 
     private const int CodeLength = 40;
     private const int NameLength = 200;
-    private static readonly string[] Purposes = ["appraisal", "probation_review", "goal_review", "custom"];
+    private static readonly string[] Purposes = ["appraisal", FormPurposes.ProbationReview, "goal_review", "custom"];
 
     private DbContextScopeSource Source => new(db);
 
@@ -270,9 +272,27 @@ internal sealed class FormService(
             return failure!;
         }
 
+        // A probation policy that names the form would leave every open review of the company without one (R-3708): the policy is put right first.
+        if (form.Purpose == FormPurposes.ProbationReview && await PoliciesNamingAsync(form, cancellationToken).ConfigureAwait(false) is { Count: > 0 } named)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(InUse, new Dictionary<string, object?> { ["policies"] = named });
+        }
+
         form.IsActive = false;
         EmploymentApplier.Bump(form, clock.UtcNow, actor.UserId);
         return await SaveAsync(form, created: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The codes of the company's probation policies whose version in force, or one that starts later, names this form.</summary>
+    private async Task<List<string>> PoliciesNamingAsync(FormDefinition form, CancellationToken ct)
+    {
+        var yesterday = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime).AddDays(-1); // every company's today is after it
+        var versions = await (from v in db.Set<PolicyVersion>().AsNoTracking()
+                              join p in db.Set<Policy>().AsNoTracking() on v.PolicyId equals p.Id
+                              where p.CompanyId == form.CompanyId && p.PolicyType == ProbationPolicy.Type && p.IsActive && !p.IsDeleted && v.Status != "draft" && (v.ValidTo == null || v.ValidTo > yesterday)
+                              select new { p.Code, v.Parameters }).ToListAsync(ct).ConfigureAwait(false);
+        return [.. versions.Where(v => ProbationPolicy.ReviewForm(v.Parameters.RootElement) == form.Code).Select(v => v.Code).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
     public async Task<PeopleResult> PreviewAsync(Guid versionId, IReadOnlyList<string>? roles, CancellationToken cancellationToken)

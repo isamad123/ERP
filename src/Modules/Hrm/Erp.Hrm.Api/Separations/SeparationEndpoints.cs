@@ -52,6 +52,11 @@ public static class SeparationEndpoints
             PersonEndpoints.Answer(await s.ListAsync(new ProbationQuery(q.Status, q.Waiting ?? false, q.Page ?? 1, q.PageSize ?? 50), ct).ConfigureAwait(false))), "catalog", Probations, SeparationPermissions.ProbationRead);
         Tag(app.MapPost("/api/hrm/probations/{id:guid}/proposal", async (Guid id, ProbationProposal body, IProbationReviewService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ProposeAsync(id, body, ct).ConfigureAwait(false))), "record_action", Probations, SeparationPermissions.ProbationPropose);
+        // G30 (FR-HRM-ONB-12): the form of the review, where the probation policy names one.
+        Tag(app.MapGet("/api/hrm/probations/{id:guid}/review-form", async (Guid id, IProbationReviewService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.FormAsync(id, ct).ConfigureAwait(false))), "record_action", Probations, SeparationPermissions.ProbationRead);
+        Tag(app.MapPost("/api/hrm/probations/{id:guid}/review-form", async (Guid id, bool? anew, IProbationReviewService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.StartFormAsync(id, anew ?? false, ct).ConfigureAwait(false))), "record_action", Probations, SeparationPermissions.ProbationPropose);
         return app;
     }
 

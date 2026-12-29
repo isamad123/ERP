@@ -108,7 +108,7 @@ export function formatInteger(value: number | bigint, prefs: NumberPreferences =
   return isLeftOut(value) ? LEFT_OUT : formatDecimal(BigInt(value).toString(), prefs);
 }
 
-/** Day, month name and year in the person's language and time zone; digits follow the preference. */
+/** Day, month name and year in the person's language and time zone; digits follow the preference. A day without a time ("2027-01-10") is that day in every time zone. */
 export function formatDate(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
   return dated(at, locale, timeZone, prefs, {});
 }
@@ -116,11 +116,12 @@ export function formatDate(at: Date | string, locale: Locale, timeZone: string, 
 /** The date, and after it the Hijri date where the person switched it on (R-379). */
 function dated(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences, more: Intl.DateTimeFormatOptions): string {
   const day = new Date(at);
-  const show = (tag: string, when: Date, extra: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'long', year: 'numeric', timeZone, ...extra }).format(when);
+  const zone = typeof at === 'string' && at.length === 10 ? 'UTC' : timeZone;
+  const show = (tag: string, when: Date, extra: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'long', year: 'numeric', timeZone: zone, ...extra }).format(when);
   const tag = intlLocale(locale, prefs);
   const shown = show(tag, day, more);
   const h = prefs.hijri;
-  return h ? `${shown} (${show(`${tag}-ca-islamic-${h.method === 'tabular' ? 'civil' : 'umalqura'}`, new Date(day.getTime() + h.offsetDays * 86_400_000), {})})` : shown;
+  return h ? `${shown} (${show(`${tag}-ca-islamic-${h.method === 'tabular' ? 'tbla' : 'umalqura'}`, new Date(day.getTime() + h.offsetDays * 86_400_000), {})})` : shown;
 }
 
 /** The name of a weekday, 0 (Sunday) to 6, in the person's language. */

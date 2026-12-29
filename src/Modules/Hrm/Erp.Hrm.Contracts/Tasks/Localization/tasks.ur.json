@@ -24,6 +24,7 @@
   "errors.hrm.task_recurrence.stopped": "یہ دہرایا جانے والا کام روک دیا گیا ہے۔",
   "errors.hrm.task.dependency_invalid": "اسی کمپنی کے زیادہ سے زیادہ 20 دوسرے کام بتائیں جن کا یہ کام انتظار کرتا ہے۔",
   "errors.hrm.task.dependency_open": "یہ کام تب ہی شروع ہوتا ہے جب وہ کام مکمل ہوں جن کا یہ انتظار کرتا ہے۔",
+  "errors.hrm.task.compulsory_step_missing": "اس قسم کے کام کے کچھ لازمی مراحل موجود نہیں یا اختیاری رکھے گئے ہیں۔",
   "errors.hrm.task.due_required": "کام دینے سے پہلے آخری تاریخ مقرر کریں۔",
   "errors.hrm.task.evidence_file_invalid": "وہ فائلیں چنیں جو آپ نے اس کام پر ثبوت کے طور پر اپ لوڈ کیں؛ دستخط، دستخط کی قسم کی تصویر ہونا چاہیے۔",
   "errors.hrm.task.evidence_rules_invalid": "ثبوت کے اصول تصاویر اور دستاویزات کی تعداد (0 سے 50) اور دستخط، خلاصے اور صرف شدہ وقت کے لیے ہاں یا نہیں کے طور پر دیں۔",

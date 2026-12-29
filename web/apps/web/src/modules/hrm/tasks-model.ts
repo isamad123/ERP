@@ -121,10 +121,23 @@ export function zonedInstant(date: string, time: string, timeZone: string): stri
   return new Date(at).toISOString();
 }
 
-export interface CheckpointDraft { title: string; required: boolean }
-/** The checkpoints of a form as the server takes them: titles trimmed, empty ones dropped, evidence kinds left to the type. */
+export interface CheckpointDraft { title: string; required: boolean; evidenceKinds?: string[] }
+/** The checkpoints of a form as the server takes them: titles trimmed, empty ones dropped; a step keeps the evidence it asks for. */
 export function checkpointWrites(rows: readonly CheckpointDraft[]): { title: string; required: boolean; evidenceKinds: string[] }[] {
-  return rows.map((r) => ({ title: r.title.trim(), required: r.required, evidenceKinds: [] })).filter((r) => r.title !== '');
+  return rows.map((r) => ({ title: r.title.trim(), required: r.required, evidenceKinds: r.evidenceKinds ?? [] })).filter((r) => r.title !== '');
+}
+
+const stepName = (s: CheckpointDraft) => s.title.trim().toLowerCase();
+/** The steps a kind of task (and a template over it) brings: the template's where it has its own, with the kind's compulsory ones (FR-HRM-TFA-07). */
+export function kindSteps(kind: readonly CheckpointDraft[] = [], template?: readonly CheckpointDraft[] | null): CheckpointDraft[] {
+  if (!template) return [...kind];
+  const missing = kind.filter((k) => k.required && !template.some((s) => s.required && stepName(s) === stepName(k)));
+  return [...template.filter((s) => !missing.some((k) => stepName(k) === stepName(s))), ...missing];
+}
+/** The steps after another kind is chosen: what the person added or changed stays, the untouched steps of the kind before give way to the new ones. */
+export function changeSteps(rows: readonly CheckpointDraft[], before: readonly CheckpointDraft[], after: readonly CheckpointDraft[]): CheckpointDraft[] {
+  const own = rows.filter((r) => !before.some((s) => stepName(s) === stepName(r) && s.required === r.required));
+  return [...after.filter((s) => !own.some((r) => stepName(r) === stepName(s))), ...own];
 }
 
 /** A fraction of four places as text (`0.8333`) shifted two places to a percentage text (`83.33`), by moving the point in the text: never through a float. */

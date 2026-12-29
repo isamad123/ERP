@@ -57,7 +57,7 @@ describe('FR-HRM-REC-02 a posting description is shown through an allow-list onl
 
 describe('FR-HRM-REC-03 the public careers page', () => {
   it('lists the open postings, sends the search and filters, and never sends a cookie or a customer id', async () => {
-    serve(() => json({ total: 1, page: 1, pageSize: 20, items: [{ publicId: 'a'.repeat(32), title: 'TEST Clerk', location: 'Head office', department: 'Accounts', employmentType: 'permanent', language: 'en', publishedAt: '2026-12-01T00:00:00Z', closesAt: null, summary: 'Short text' }],
+    serve(() => json({ total: 1, page: 1, pageSize: 20, items: [{ publicId: 'a'.repeat(32), title: 'TEST Clerk', location: 'Head office', department: 'Accounts', employmentType: 'permanent', language: 'en', publishedAt: '2026-12-01T00:00:00Z', closesAt: null, closesOn: null, summary: 'Short text' }],
       filters: { locations: [], departments: [], employmentTypes: [] } }));
     publicPage('/careers');
     const list = await screen.findByRole('list', { name: 'Open jobs' });
@@ -83,7 +83,7 @@ describe('FR-HRM-REC-03 the public careers page', () => {
       if (url.includes('/form')) return json(FORM);
       if (method === 'POST' && url.includes('/codes')) return json({ received: true }, 202);
       if (method === 'POST' && url.includes('/applications')) return json({ received: true }, 202);
-      return json({ publicId: 'b'.repeat(32), title: 'TEST Driver', description: '<p>Drive <strong>safely</strong></p>', location: null, department: null, employmentType: null, language: 'en', publishedAt: '2026-12-01T00:00:00Z', closesAt: null });
+      return json({ publicId: 'b'.repeat(32), title: 'TEST Driver', description: '<p>Drive <strong>safely</strong></p>', location: null, department: null, employmentType: null, language: 'en', publishedAt: '2026-12-01T00:00:00Z', closesAt: null, closesOn: null });
     });
     publicPage(`/careers/${'b'.repeat(32)}`);
     expect(await screen.findByRole('heading', { level: 1, name: 'TEST Driver' })).toBeTruthy();
@@ -108,7 +108,7 @@ describe('FR-HRM-REC-03 the public careers page', () => {
     serve((method, url) => {
       if (url.includes('/form')) return json({ ...FORM, questions: [{ id: 'n1', kind: 'number', required: false, text: { en: 'Expected salary' }, options: null }] });
       if (method === 'POST') return json({ received: true }, 202);
-      return json({ publicId: 'c'.repeat(32), title: 'TEST Clerk', description: '<p>x</p>', location: null, department: null, employmentType: null, language: 'en', publishedAt: '2026-12-01T00:00:00Z', closesAt: null });
+      return json({ publicId: 'c'.repeat(32), title: 'TEST Clerk', description: '<p>x</p>', location: null, department: null, employmentType: null, language: 'en', publishedAt: '2026-12-01T00:00:00Z', closesAt: null, closesOn: null });
     });
     publicPage(`/careers/${'c'.repeat(32)}`);
     await userEvent.type(await screen.findByRole('textbox', { name: /First name/ }), 'Test');
@@ -168,6 +168,45 @@ describe('FR-HRM-REC-01 the internal recruitment screen', () => {
     serve(() => json({}));
     show(<RecruitmentScreen />, shell([]));
     expect(await screen.findByText(en['rec.denied'])).toBeTruthy();
+  });
+});
+
+describe('FR-HRM-REC-15 who sees a job (G15, R-3530)', () => {
+  const JOB = { id: 'p1', companyId: 'c1', requisitionId: 'r1', publicId: 'a'.repeat(32), title: 'TEST Clerk', description: '<p>x</p>', orgUnitId: 'u1', locationId: null, employmentType: null, templateCode: 'standard', language: 'en',
+    opensAt: null, closesAt: '2027-01-10T18:59:59Z', closesOn: '2027-01-10', audience: 'public', publicOn: null, isPublic: true, status: 'draft', rowVersion: 4, applications: 0, questions: [] };
+  const open = async (job: Record<string, unknown>) => {
+    serve((method, url) => (url.includes('/requisitions') ? json({ total: 0, items: [] }) : url.includes('/postings/p1') ? json(job) : method === 'GET' ? json({ total: 1, page: 1, pageSize: 200, items: [{ ...job, publishedAt: null, toReview: 0 }] }) : json(job)));
+    show(<RecruitmentScreen />, shell(['hrm.requisitions.read', 'hrm.job_postings.read', 'hrm.job_postings.manage']));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Job postings' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    return screen.findByRole('dialog');
+  };
+
+  it('FR-HRM-REC-15_G15_a_recruiter_chooses_own_people_first_with_a_day', async () => {
+    const dialog = await open(JOB);
+    await userEvent.click(await within(dialog).findByRole('button', { name: /Who sees this job/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Own people first, then everybody' }));
+    const save = () => within(dialog).getAllByRole('button', { name: 'Save' })[0]!;
+    expect(save().getAttribute('aria-disabled') === 'true' || save().hasAttribute('disabled')).toBe(true); // a day is needed
+    const day = within(dialog).getByRole('group', { name: /On the careers page from/ });
+    await userEvent.type(within(day).getByRole('spinbutton', { name: /day/i }), '5');
+    await userEvent.type(within(day).getByRole('spinbutton', { name: /month/i }), '1');
+    await userEvent.type(within(day).getByRole('spinbutton', { name: /year/i }), '2027');
+    await userEvent.click(save());
+    const { sent } = await import('../hrm/leave-test-kit');
+    await vi.waitFor(() => expect(sent.find((c) => c.method === 'PUT')?.body).toMatchObject({ audience: 'internal_first', publicOn: '2027-01-05', rowVersion: 4 }));
+    expect(sent.find((c) => c.method === 'PUT')?.body).not.toHaveProperty('closesOn'); // the closing day nobody touched is not sent again
+  });
+
+  it('FR-HRM-REC-15_G15_a_job_on_the_careers_page_keeps_who_sees_it_and_one_for_own_people_has_no_public_link', async () => {
+    const shown = await open({ ...JOB, status: 'published' });
+    const choice = await within(shown).findByRole('button', { name: /Who sees this job/ });
+    expect(choice.hasAttribute('disabled') || choice.getAttribute('aria-disabled') === 'true').toBe(true);
+    expect(within(shown).getByRole('link')).toBeTruthy();
+    cleanup();
+    const own = await open({ ...JOB, status: 'published', audience: 'internal', isPublic: false });
+    expect((await within(own).findByRole('button', { name: /Who sees this job/ })).hasAttribute('disabled')).toBe(false);
+    expect(within(own).queryByRole('link')).toBeNull();
   });
 });
 

@@ -154,13 +154,20 @@ export function ComboBoxField({ label, help, error, search, value, onChange, onU
   const [text, setText] = useState(value?.label ?? '');
   // Typed by hand (the browser's input event comes first) or put there by the field itself, which writes the name of what was chosen.
   const typing = useRef(false);
+  const chosen = useRef(value?.id ?? null);
   const change = (next: string) => {
     onUnchosen?.(typing.current && next.trim() !== '');
+    // Emptying the box by hand takes the choice away.
+    if (typing.current && next === '' && value) {
+      chosen.current = null;
+      onChange?.(null);
+    }
+    // The list of the letters before goes at once: Enter pressed before the answer chose its first entry, somebody else (R-3791).
+    if (typing.current && next !== text) setItems([]);
     typing.current = false;
     setText(next);
   };
   // A choice put there by the page (a saved record whose name arrives after the field) is written into the box; typing is never overwritten.
-  const chosen = useRef(value?.id ?? null);
   useEffect(() => {
     const id = value?.id ?? null;
     if (id === chosen.current) return;
@@ -169,25 +176,32 @@ export function ComboBoxField({ label, help, error, search, value, onChange, onU
     else if (value === null) setText('');
   }, [value]);
   const [items, setItems] = useState<Option[]>(value ? [value] : []);
-  const [loading, setLoading] = useState(false);
+  // "No matches" is said only once a search has answered (R-3791): the first one waits for nobody's typing, a later one says "Searching" from the first letter.
+  const [loading, setLoading] = useState(true);
   const latest = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
+    const first = latest.current === null;
     latest.current?.abort();
     latest.current = controller;
+    setLoading(true);
     const timer = window.setTimeout(() => {
-      setLoading(true);
       search(text, controller.signal)
         .then((found) => { if (!controller.signal.aborted) setItems(found); })
         .catch(() => { if (!controller.signal.aborted) setItems([]); })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    }, 250);
+    }, first ? 0 : 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [text, search]);
   return (
     <AriaComboBox {...props} className="erp-field" isInvalid={!!error} validationBehavior="aria" items={items} inputValue={text} onInputChange={change}
       allowsEmptyCollection selectedKey={value?.id ?? null}
       onSelectionChange={(key: Key | null) => {
+        // Leaving the field reports the standing choice once more, or nobody when the latest search no longer lists it: the choice stays and its name stands in the box.
+        if (value && (key === null || key === value.id)) {
+          setText(value.label);
+          return;
+        }
         chosen.current = key === null ? null : String(key);
         const picked = items.find((i) => i.id === key) ?? null;
         if (picked) setText(picked.label); // the box names what was chosen, not the letters typed to find it

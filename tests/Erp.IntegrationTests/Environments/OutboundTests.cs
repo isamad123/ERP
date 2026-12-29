@@ -37,7 +37,7 @@ public sealed class OutboundTests(TenancyFixture fx)
         await fx.SetClaimAsync(rig.Code, "addons", new JsonArray("platform.environments"), Ct);
         await rig.ExecAsync("drop schema job_test cascade", Ct); // the rig's scratch table is not part of a customer database (the backup login cannot read it)
         var files = Directory.CreateTempSubdirectory("erp-env-files-").FullName;
-        var service = new EnvironmentService(fx.Options, fx.Secrets, fx.Clock, fx.Migrations, [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], new LocalFolderFileStore(files),
+        var service = new EnvironmentService(fx.ConsoleOptions, fx.Secrets, fx.Clock, fx.Migrations, [.. KernelAuditCatalog.All, .. HrmAuditCatalog.All], new LocalFolderFileStore(files),
             Directory.CreateTempSubdirectory("erp-env-").FullName, System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), Environment.GetEnvironmentVariable("ERP_PG_BIN"));
         var copy = await service.CreateAsync(fx.Admin, new EnvironmentRequest(rig.Code, "sandbox", [], "tester@qa.example.test", [], 7), null, Ct);
         rig.Codes.Add(copy.Code);

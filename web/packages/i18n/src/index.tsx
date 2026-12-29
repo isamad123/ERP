@@ -287,7 +287,11 @@ export function localeTag(locale: UiLocale, numbers: NumberPreferences = DEFAULT
   return `${base}-u-nu-${numbers.digits === 'western' ? 'latn' : 'arabext'}`;
 }
 
-export function I18nRoot({ locale, timeZone = 'Asia/Karachi', numbers = DEFAULT_NUMBERS, overrides = NO_OVERRIDES, children }: { locale: UiLocale; timeZone?: string; numbers?: NumberPreferences; overrides?: LabelOverrides; children: ReactNode }) {
+/**
+ * The texts of everything inside. A text that does not exist is an error and stops the page in development and in every test, so it is found there. At a customer (`forgiving`, only the production build) the page
+ * goes on and shows the key of that one text (R-3444); any other fault of a text stays an error.
+ */
+export function I18nRoot({ locale, timeZone = 'Asia/Karachi', numbers = DEFAULT_NUMBERS, overrides = NO_OVERRIDES, forgiving = false, children }: { locale: UiLocale; timeZone?: string; numbers?: NumberPreferences; overrides?: LabelOverrides; forgiving?: boolean; children: ReactNode }) {
   const effective = locale === 'pseudo' ? NO_OVERRIDES : overrides;
   const settings = useMemo(() => ({ locale, timeZone, numbers, overrides: effective }), [locale, timeZone, numbers, effective]);
   const registered = useSyncExternalStore(subscribe, version, version);
@@ -297,7 +301,7 @@ export function I18nRoot({ locale, timeZone = 'Asia/Karachi', numbers = DEFAULT_
   return (
     <LocaleContext.Provider value={settings}>
       <IntlProvider locale={localeTag(locale, numbers)} messages={messages} defaultLocale="en-PK" timeZone={timeZone}
-        onError={(e) => { if (e.code !== 'MISSING_TRANSLATION' || locale !== 'pseudo') throw e; }}>
+        onError={(e) => { if (e.code !== 'MISSING_TRANSLATION' || (locale !== 'pseudo' && !forgiving)) throw e; }}>
         {children}
       </IntlProvider>
     </LocaleContext.Provider>
@@ -331,7 +335,7 @@ export function useText() {
   const { locale } = useContext(LocaleContext);
   return useMemo(() => ({
     t: (key: MessageKey, values?: TextValues) => sentence((v) => intl.formatMessage({ id: key }, v), values),
-    /** Whether there is such a web text (asking `t` for one that does not exist throws). */
+    /** Whether there is such a web text (asking `t` for one that does not exist throws, but in the production build). */
     has: (key: string) => key in intl.messages,
     server: (key: string, values?: Record<string, string | number>) => serverText(key, locale, values),
   }), [intl, locale]);

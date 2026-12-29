@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Erp.Hrm.Application.People;
+using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,9 @@ internal static class RecruitmentErrors
     public const string ClosesBeforeOpens = "errors.hrm.posting.closes_before_opens";
     public const string QuestionInvalid = "errors.hrm.posting.question_invalid";
     public const string TooManyQuestions = "errors.hrm.posting.too_many_questions";
+    public const string AudienceFixed = "errors.hrm.posting.audience_fixed";
+    public const string PublicInPast = "errors.hrm.posting.public_in_past";
+    public const string PublicAfterClosing = "errors.hrm.posting.public_after_closing";
     public const string NotPublished = "errors.hrm.posting.not_published";
     public const string NotInReview = "errors.hrm.application.not_in_review";
     public const string NotActive = "errors.hrm.application.not_active";
@@ -40,6 +44,18 @@ internal static class RecruitmentSupport
     public static JsonElement Json(object? value) => JsonSerializer.SerializeToElement(value, Web);
 
     public static JsonDocument Doc(object value) => JsonSerializer.SerializeToDocument(value, Web);
+
+    /// <summary>The time zone of each company named, asked once per company (R-3532).</summary>
+    public static async Task<Dictionary<Guid, TimeZoneInfo>> ZonesAsync(EmploymentApplier applier, IEnumerable<Guid> companies, CancellationToken ct)
+    {
+        var zones = new Dictionary<Guid, TimeZoneInfo>();
+        foreach (var company in companies.Distinct())
+        {
+            zones[company] = await applier.ZoneAsync(company, ct).ConfigureAwait(false);
+        }
+
+        return zones;
+    }
 
     public static (int Page, int Size) Paging(int page, int size) => (Math.Max(1, page), Math.Clamp(size, 1, 200));
 

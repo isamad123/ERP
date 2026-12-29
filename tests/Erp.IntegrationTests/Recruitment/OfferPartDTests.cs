@@ -151,7 +151,7 @@ public sealed partial class OfferTests
     {
         // Review S1.66c L7 (R-1318).
         var (c, offer) = await CountersignedAsync();
-        var structure = await StructureAsync(c);
+        var structure = await StructureAsync(_h, c);
         var moved = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", new
         {
             hire = new { person = new { firstName = "Ayesha", lastName = "Khan", gender = "female" }, employeeType = "permanent", assignment = new { branchId = c.Rig.Place.Branch, orgUnitId = Guid.NewGuid() } },
@@ -179,7 +179,7 @@ public sealed partial class OfferTests
     {
         // Review S1.66c M5 (R-1325): the offer's own answer says where the pay step stands.
         var (c, offer) = await CountersignedAsync();
-        var structure = await StructureAsync(c);
+        var structure = await StructureAsync(_h, c);
         await using (var o = await OwnerAsync(_h))
         {
             await CareersSupport.SetAsync(o, "hrm.pay.change_approval", "true", Ct);

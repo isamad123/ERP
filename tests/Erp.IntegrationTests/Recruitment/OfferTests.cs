@@ -248,7 +248,7 @@ public sealed partial class OfferTests(TenancyFixture fx) : IAsyncLifetime
         var hired = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", new
         {
             hire = new { person = new { firstName = "Ayesha", lastName = "Khan", gender = "female" }, employeeType = "permanent", joiningDate = "2020-01-01", assignment = new { branchId = c.Rig.Place.Branch, title = "Someone else" } },
-            structureId = await StructureAsync(c),
+            structureId = await StructureAsync(_h, c),
             reasonCode = "initial_pay",
             rowVersion = await VersionAsync(_h, offer),
         }, Ct);
@@ -312,7 +312,7 @@ public sealed partial class OfferTests(TenancyFixture fx) : IAsyncLifetime
             await CareersSupport.ExecAsync(o, "update hrm.requisitions set status = 'closed' where id = $1", Ct, requisition);
         }
 
-        var closed = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", HireBody(c, await VersionAsync(_h, offer), await StructureAsync(c)), Ct);
+        var closed = await _h.PostAsync(c.Rig.Hr, $"{Staff}/offers/{offer}/hire", HireBody(c, await VersionAsync(_h, offer), await StructureAsync(_h, c)), Ct);
         Assert.Equal(HttpStatusCode.Conflict, closed.Status);
         Assert.Equal("errors.hrm.offer.requisition_not_open", closed.Json.GetProperty("title").GetString());
         Assert.Equal(0, await OwnerScalarAsync<int>(_h, "select count(*)::int from hrm.requisition_hires where requisition_id = $1", requisition));
@@ -323,7 +323,7 @@ public sealed partial class OfferTests(TenancyFixture fx) : IAsyncLifetime
     {
         // Review S1.66c M5: with the pay change held for a second person, asking for the pay step again makes no second request.
         var (c, offer) = await CountersignedAsync();
-        var structure = await StructureAsync(c);
+        var structure = await StructureAsync(_h, c);
         await using (var o = await OwnerAsync(_h))
         {
             await CareersSupport.SetAsync(o, "hrm.pay.change_approval", "true", Ct);
@@ -337,28 +337,5 @@ public sealed partial class OfferTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.hrm.offer.compensation_pending", again.Json.GetProperty("title").GetString());
         await using var reset = await OwnerAsync(_h);
         await CareersSupport.SetAsync(reset, "hrm.pay.change_approval", "false", Ct);
-    }
-
-    /// <summary>A salary structure with the offer's pay component in it, made through the real pay set-up API.</summary>
-    private async Task<Guid> StructureAsync(OfferCase c)
-    {
-        await using (var o = await OwnerAsync(_h))
-        {
-            await CareersSupport.SetAsync(o, "hrm.pay.change_approval", "false", Ct); // the structure and the first pay of a hire are written at once in this test
-        }
-
-        var admin = await _h.UserAsync(Ct, null, "payroll_manager");
-        var today = _h.Today;
-        var component = await _h.ScalarAsync<Guid>("select id from hrm.pay_components where company_id = $1 and code = $2", Ct, c.Rig.Company, c.Component);
-        var structure = await _h.PostAsync(admin, "/api/hrm/salary-structures", new { companyId = c.Rig.Company, code = "S" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Structure", ur = "ڈھانچہ" } }, Ct);
-        Assert.True(structure.Status == HttpStatusCode.Created, structure.Body);
-        var id = structure.Json.GetProperty("id").GetGuid();
-        var set = await _h.PutAsync(admin, $"/api/hrm/salary-structures/{id}", new
-        {
-            rowVersion = await _h.ScalarAsync<long>("select row_version from hrm.salary_structures where id = $1", Ct, id),
-            components = new { validFrom = today.AddYears(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), items = new[] { new { componentId = component, evaluationOrder = 1, defaultAmount = (decimal?)1m, defaultPercent = (decimal?)null, isMandatory = true } } },
-        }, Ct);
-        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
-        return id;
     }
 }

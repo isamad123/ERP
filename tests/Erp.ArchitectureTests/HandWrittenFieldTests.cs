@@ -40,7 +40,7 @@ public sealed class HandWrittenFieldTests
         [
             "AccessAdministrationService.cs", // the custom fields of the comparison itself (S1.84b)
             "HrmFieldResources.cs", "RecordFileRules.cs", "VaultAccess.cs", "LocationMapService.cs", "TaskService.Insight.cs", "TrailViews.cs", // static lists, checked above
-            "PortableExportJob.cs", // the two paper fields of VaultAccess, by the same resource and keys
+            "PortableExportJob.cs", // the two paper fields of VaultAccess and the letters' hr_letters, by the same resources and keys
         ];
         var found = Directory.EnumerateFiles(RepositoryLayout.Src, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.EndsWith(".g.cs", StringComparison.Ordinal) && !f.Split(Path.DirectorySeparatorChar).Any(p => p is "obj" or "bin"))

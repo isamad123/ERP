@@ -1,14 +1,181 @@
 {
   "module": "hrm",
-  "version": 2,
-  "about": "S1.72a (CR-161, R-1201): the four case tables are cleared in a test copy (no confidential case reaches a copy); case types are configuration and kept. Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column). S1.67a (CR-151): the task tables' free text is replaced, a submission's answers and a history row's details are masked as JSON, the recipient's typed name is a masked name, and the sealed task point and field-duty area are re-sealed under the copy's key. S1.66b (CR-148): the stage history, interview, scorecard, assessment and reference check tables and the consent note.",
+  "version": 3,
+  "about": "S1.72a (CR-161, R-1201): the four case tables are cleared in a test copy (no confidential case reaches a copy); case types are configuration and kept. Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column). S1.67a (CR-151): the task tables' free text is replaced, a submission's answers and a history row's details are masked as JSON, the recipient's typed name is a masked name, and the sealed task point and field-duty area are re-sealed under the copy's key. S1.66b (CR-148): the stage history, interview, scorecard, assessment and reference check tables and the consent note. A new column that holds only names of things (nobody of the list below) is named under nobody, else one word of a name found there refuses the copy (G31, R-3502; test G31_a_word_a_person_shares_with_a_bank).",
+  "nobody": {
+    "reason": "Names of things, not of people: job titles, pay components, policies, courses, forms, notices, templates, insurers, schools, employers. A word of a person's name often stands in them (Habib Bank, Iqbal Day), so one word there is no proof that a real person's value is left. In things, two neighbouring words of one person's name still are; in businesses (often called after people) names are not compared. Addresses, phone numbers and numbers of people are searched for everywhere. A column not listed is searched word by word (G31, R-3502). The question for each column: can somebody be named in it? What people write in their own words (descriptions, notes, reasons, instructions, the body of a notice or an article) gets a masking rule instead, and in doubt too (review G31 M1).",
+    "reasons": {
+      "hrm.bulk_update_items.message": "the key of a shipped text (why an item was refused), never a typed one"
+    },
+    "things": [
+      "*.*_no",
+      "*.*_number",
+      "*.applies_rule",
+      "*.eligibility_rule",
+      "*.scheme",
+      "hrm.applications.source",
+      "hrm.attendance_days.explanation",
+      "hrm.attendance_devices.model",
+      "hrm.attendance_penalties.explanation",
+      "hrm.benefit_enrollments.coverage_level",
+      "hrm.benefit_plans.coverage",
+      "hrm.bulk_update_items.message",
+      "hrm.bulk_update_items.new_value",
+      "hrm.bulk_update_items.old_value",
+      "hrm.bulk_update_items.replaced_value",
+      "hrm.bulk_updates.new_value",
+      "hrm.calibration_adjustments.new_rating",
+      "hrm.calibration_adjustments.original_rating",
+      "hrm.candidate_consents.channel",
+      "hrm.candidates.source",
+      "hrm.case_types.forms",
+      "hrm.case_types.outcomes",
+      "hrm.case_types.routing",
+      "hrm.case_types.stages",
+      "hrm.case_types.templates",
+      "hrm.certification_reminders.stage",
+      "hrm.checklist_items.action_ref",
+      "hrm.checklist_items.reminder_stage",
+      "hrm.checklist_template_items.action_ref",
+      "hrm.company_contributions.calculation",
+      "hrm.compliance_obligations.recurrence",
+      "hrm.compliance_tasks.period_label",
+      "hrm.compliance_tasks.reminder_stage",
+      "hrm.courses.awards_certification",
+      "hrm.courses.competencies",
+      "hrm.employment_assignments.title",
+      "hrm.employment_assignments.work_schedule",
+      "hrm.expense_categories.tax_treatment",
+      "hrm.expense_claim_lines.policy_flags",
+      "hrm.final_settlement_items.source",
+      "hrm.final_settlement_lines.steps",
+      "hrm.form_versions.schema",
+      "hrm.goals.perspective",
+      "hrm.grades.defaults",
+      "hrm.helpdesk_canned.title_i18n",
+      "hrm.helpdesk_categories.routing",
+      "hrm.increment_cycles.guidelines",
+      "hrm.increment_cycles.name",
+      "hrm.increment_proposals.rating",
+      "hrm.job_postings.title",
+      "hrm.job_versions.competencies",
+      "hrm.job_versions.title",
+      "hrm.kb_article_versions.keywords",
+      "hrm.kb_article_versions.title",
+      "hrm.learning_records.result",
+      "hrm.learning_records.title",
+      "hrm.leave_restrictions.leave_types",
+      "hrm.location_notices.title",
+      "hrm.location_purposes.access_roles",
+      "hrm.offers.job_title",
+      "hrm.parallel_runs.column_map",
+      "hrm.parallel_runs.legacy_label",
+      "hrm.pay_component_versions.formula",
+      "hrm.pay_component_versions.pro_rata_params",
+      "hrm.pay_component_versions.statutory_flags",
+      "hrm.pay_component_versions.tax_treatment",
+      "hrm.pay_run_employees.snapshot",
+      "hrm.pay_run_employees.validation_flags",
+      "hrm.pay_traces.trace",
+      "hrm.person_qualifications.grade_or_level",
+      "hrm.person_qualifications.title",
+      "hrm.person_relations.gender",
+      "hrm.person_relations.relation",
+      "hrm.persons.marital_status",
+      "hrm.persons.religion",
+      "hrm.pipeline_stages.auto_reject",
+      "hrm.pipeline_stages.owner_role",
+      "hrm.pipeline_stages.required_actions",
+      "hrm.policy_assignments.rule",
+      "hrm.policy_publications.audience_rule",
+      "hrm.policy_publications.title_i18n",
+      "hrm.policy_versions.parameters",
+      "hrm.positions.title",
+      "hrm.posting_questions.knockout",
+      "hrm.posting_questions.options",
+      "hrm.privacy_requests.categories",
+      "hrm.requisitions.job_title",
+      "hrm.review_assignments.source",
+      "hrm.review_cycles.calibration_guideline",
+      "hrm.review_cycles.grid_rules",
+      "hrm.review_cycles.name",
+      "hrm.review_cycles.outcome_rules",
+      "hrm.review_cycles.phases",
+      "hrm.review_cycles.review_types",
+      "hrm.review_participants.final_rating",
+      "hrm.salary_structures.assign_rule",
+      "hrm.scorecard_templates.competencies",
+      "hrm.shifts.segments",
+      "hrm.site_applicability.rule",
+      "hrm.statutory_return_templates.field_sources",
+      "hrm.statutory_return_templates.layout",
+      "hrm.statutory_returns.period_label",
+      "hrm.statutory_table_rows.attributes",
+      "hrm.succession_candidates.readiness",
+      "hrm.talent_placements.performance_band",
+      "hrm.talent_placements.potential_band",
+      "hrm.task_checkpoints.evidence_kinds",
+      "hrm.task_types.evidence_rules",
+      "hrm.task_types.location_policy",
+      "hrm.trail_notices.title",
+      "hrm.trail_notices.who_sees",
+      "hrm.trail_policies.viewers",
+      "hrm.training_requirements.reminder_stage"
+    ],
+    "businesses": [
+      "hrm.assessments.provider",
+      "hrm.benefit_plans.provider",
+      "hrm.card_statements.card_issuer",
+      "hrm.compliance_obligations.authority",
+      "hrm.course_sessions.venue",
+      "hrm.courses.provider",
+      "hrm.person_qualifications.institution",
+      "hrm.previous_employer_income.employer_name",
+      "hrm.statutory_return_templates.authority"
+    ]
+  },
   "tables": {
-    "hrm.parallel_runs": {"columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
-    "hrm.previous_employer_income": {"columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
-    "hrm.duty_requests": {"columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
-    "hrm.benefit_claims": {"columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}}},
+    "hrm.parallel_runs": {
+      "columns": {
+        "file_id": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        }
+      }
+    },
+    "hrm.previous_employer_income": {
+      "columns": {
+        "file_id": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        }
+      }
+    },
+    "hrm.duty_requests": {
+      "columns": {
+        "file_ids": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
+        "purpose": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.benefit_claims": {
+      "columns": {
+        "file_ids": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        }
+      }
+    },
     "hrm.persons": {
-      "columns": {"photo_file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
+      "columns": {
+        "photo_file_id": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
         "first_name": {
           "strategy": "name"
         },
@@ -384,7 +551,11 @@
       }
     },
     "hrm.leave_requests": {
-      "columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
+      "columns": {
+        "file_ids": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
         "reason": {
           "strategy": "text"
         },
@@ -394,7 +565,11 @@
       }
     },
     "hrm.regularization_requests": {
-      "columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
+      "columns": {
+        "file_ids": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
         "reason": {
           "strategy": "text"
         }
@@ -462,8 +637,23 @@
         }
       }
     },
-    "hrm.timesheets": {"columns": {"correction_reason": {"strategy": "text"}, "return_note": {"strategy": "text"}}},
-    "hrm.timesheet_entries": {"columns": {"note": {"strategy": "text"}}},
+    "hrm.timesheets": {
+      "columns": {
+        "correction_reason": {
+          "strategy": "text"
+        },
+        "return_note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.timesheet_entries": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
     "hrm.travel_requests": {
       "columns": {
         "purpose": {
@@ -516,7 +706,11 @@
       }
     },
     "hrm.tax_elections": {
-      "columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
+      "columns": {
+        "file_ids": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
         "note": {
           "strategy": "text"
         },
@@ -531,6 +725,9 @@
           "strategy": "text"
         },
         "rejected_reason": {
+          "strategy": "text"
+        },
+        "title": {
           "strategy": "text"
         }
       }
@@ -613,8 +810,7 @@
           "strategy": "json_text"
         },
         "description": {
-          "strategy": "keep",
-          "reason": "the job's public description on the careers page, written about the job and not about a person (S1.63c, R-846)"
+          "strategy": "text"
         }
       }
     },
@@ -626,7 +822,11 @@
       }
     },
     "hrm.learning_records": {
-      "columns": {"certificate_file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
+      "columns": {
+        "certificate_file_id": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
         "feedback": {
           "strategy": "json_text"
         }
@@ -650,6 +850,9 @@
       "columns": {
         "notes": {
           "strategy": "text"
+        },
+        "title_i18n": {
+          "strategy": "json_text"
         }
       }
     },
@@ -684,6 +887,9 @@
     "hrm.goals": {
       "columns": {
         "description": {
+          "strategy": "text"
+        },
+        "title": {
           "strategy": "text"
         }
       }
@@ -744,6 +950,9 @@
         },
         "exception_reason": {
           "strategy": "text"
+        },
+        "justification": {
+          "strategy": "text"
         }
       }
     },
@@ -755,7 +964,11 @@
       }
     },
     "hrm.statutory_returns": {
-      "columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
+      "columns": {
+        "file_id": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
         "reason": {
           "strategy": "text"
         }
@@ -764,6 +977,9 @@
     "hrm.restructures": {
       "columns": {
         "reason": {
+          "strategy": "text"
+        },
+        "name": {
           "strategy": "text"
         }
       }
@@ -793,7 +1009,11 @@
       }
     },
     "hrm.id_cards": {
-      "columns": {"file_id": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, 
+      "columns": {
+        "file_id": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
         "end_reason": {
           "strategy": "text"
         },
@@ -823,49 +1043,179 @@
         }
       }
     },
-    "hrm.cases": {"action": "clear", "reason": "confidential employee-relations cases (S1.72a, R-1201): a test copy holds no case, its parties or its sealed summary"},
-    "hrm.case_members": {"action": "clear", "reason": "the teams of confidential cases (S1.72a, R-1201)"},
-    "hrm.case_notes": {"action": "clear", "reason": "the sealed, hash-chained notes and decisions of confidential cases (S1.72a, R-1201)"},
-    "hrm.case_stage_log": {"action": "clear", "reason": "the stage history and reasons of confidential cases (S1.72a, R-1201)"},
-    "hrm.case_actions": {"action": "clear", "reason": "the disciplinary actions proposed by decided confidential cases (S1.72b, R-1201)"},
-    "hrm.case_exports": {"action": "clear", "reason": "the exports of confidential cases and their case-specific reasons (S1.72b, R-1201)"},
-    "hrm.assets": {"action": "clear", "reason": "the asset register holds sealed serial numbers and recovery values (S1.72d, R-1565)"},
-    "hrm.helpdesk_tickets": {"action": "clear", "reason": "the requests employees sent to HR and what they are about (S1.72c, R-1451)"},
-    "hrm.helpdesk_messages": {"action": "clear", "reason": "the sealed conversation of helpdesk tickets (S1.72c, R-1451)"},
-    "hrm.helpdesk_ticket_links": {"action": "clear", "reason": "links between helpdesk tickets of named people (S1.72c, R-1451)"},
-    "hrm.helpdesk_ratings": {"action": "clear", "reason": "the satisfaction answers and comments of helpdesk requesters (S1.72c, R-1451)"},
-    "hrm.helpdesk_queue_members": {"action": "clear", "reason": "the HR agents of helpdesk queues (S1.72c, R-1451)"},
-    "hrm.kb_votes": {"action": "clear", "reason": "which person found which article helpful (S1.72c, R-1451)"},
-    "hrm.announcement_audience": {"action": "clear", "reason": "who an announcement reached and acknowledged (S1.72c, R-1551)"},
-    "hrm.poll_receipts": {"action": "clear", "reason": "who voted in a poll (S1.72c, R-1551)"},
-    "hrm.poll_votes": {"action": "clear", "reason": "votes, named in an open poll (S1.72c, R-1551)"},
-    "hrm.survey_invites": {"action": "clear", "reason": "who a survey asked and who finished (S1.72c, R-1551)"},
-    "hrm.survey_holds": {"action": "clear", "reason": "anonymous answers waiting for the close (S1.72c, R-1566)"},
-    "hrm.poll_holds": {"action": "clear", "reason": "anonymous votes waiting for the close (S1.72c, R-1566)"},
-    "hrm.survey_responses": {"action": "clear", "reason": "survey answers with their segment (S1.72c, R-1551)"},
-    "hrm.asset_issues": {"action": "clear", "reason": "who holds which asset (S1.72d, R-1565)"},
-    "hrm.asset_returns": {"action": "clear", "reason": "who received an asset back and a note (S1.72d, R-1565)"},
-    "hrm.resource_assignments": {"action": "clear", "reason": "who booked a resource and what for (S1.72d, R-1565)"},
-    "hrm.consumable_issues": {"action": "clear", "reason": "who received which consumable (S1.72d, R-1565)"},
-    "hrm.case_anonymous_reporters": {"action": "clear", "reason": "the keyed codes of anonymous reporters (S1.72b, finding 5)"},
-    "hrm.location_evidence": {"action": "clear", "reason": "positions and device facts of people's phone punches (S1.64b); the punches in a copy keep only their verdicts"},
-    "hrm.field_journeys": {"columns": {"note": {"strategy": "text"}}},
-    "hrm.attendance_exceptions": {"columns": {"file_ids": {"strategy": "keep", "reason": "which file belongs to the record; the copy replaces the contents and names of files"}, "reason": {"strategy": "text"}, "distance_m": {"strategy": "null"}}},
-    "hrm.trail_points": {"action": "clear", "reason": "where people were during work (S1.81b, CR-199)"},
-    "hrm.trail_gaps": {"action": "clear", "reason": "when and why people were not recorded (S1.81b)"},
-    "hrm.trail_sessions": {"action": "clear", "reason": "when people were recorded and by which phone (S1.81b)"},
-    "hrm.trail_acknowledgements": {"action": "clear", "reason": "people's answers to the trail notice: a copy records nobody (S1.81b)"},
-    "hrm.trail_use_acknowledgements": {"action": "clear", "reason": "who accepted the acceptable use of trails (S1.81b)"},
-    "hrm.trail_assignment_members": {"action": "clear", "reason": "who may be recorded: a copy records nobody (S1.81b)"},
-    "hrm.trail_assignments": {"action": "clear", "reason": "who may be recorded and why, in free text (S1.81b)"},
-    "hrm.trail_protected_members": {"action": "clear", "reason": "whom the company protects (S1.81b)"},
-    "hrm.trail_policies": {"columns": {"reason": {"strategy": "text"}}},
+    "hrm.cases": {
+      "action": "clear",
+      "reason": "confidential employee-relations cases (S1.72a, R-1201): a test copy holds no case, its parties or its sealed summary"
+    },
+    "hrm.case_members": {
+      "action": "clear",
+      "reason": "the teams of confidential cases (S1.72a, R-1201)"
+    },
+    "hrm.case_notes": {
+      "action": "clear",
+      "reason": "the sealed, hash-chained notes and decisions of confidential cases (S1.72a, R-1201)"
+    },
+    "hrm.case_stage_log": {
+      "action": "clear",
+      "reason": "the stage history and reasons of confidential cases (S1.72a, R-1201)"
+    },
+    "hrm.case_actions": {
+      "action": "clear",
+      "reason": "the disciplinary actions proposed by decided confidential cases (S1.72b, R-1201)"
+    },
+    "hrm.case_exports": {
+      "action": "clear",
+      "reason": "the exports of confidential cases and their case-specific reasons (S1.72b, R-1201)"
+    },
+    "hrm.assets": {
+      "action": "clear",
+      "reason": "the asset register holds sealed serial numbers and recovery values (S1.72d, R-1565)"
+    },
+    "hrm.helpdesk_tickets": {
+      "action": "clear",
+      "reason": "the requests employees sent to HR and what they are about (S1.72c, R-1451)"
+    },
+    "hrm.helpdesk_messages": {
+      "action": "clear",
+      "reason": "the sealed conversation of helpdesk tickets (S1.72c, R-1451)"
+    },
+    "hrm.helpdesk_ticket_links": {
+      "action": "clear",
+      "reason": "links between helpdesk tickets of named people (S1.72c, R-1451)"
+    },
+    "hrm.helpdesk_ratings": {
+      "action": "clear",
+      "reason": "the satisfaction answers and comments of helpdesk requesters (S1.72c, R-1451)"
+    },
+    "hrm.helpdesk_queue_members": {
+      "action": "clear",
+      "reason": "the HR agents of helpdesk queues (S1.72c, R-1451)"
+    },
+    "hrm.kb_votes": {
+      "action": "clear",
+      "reason": "which person found which article helpful (S1.72c, R-1451)"
+    },
+    "hrm.announcement_audience": {
+      "action": "clear",
+      "reason": "who an announcement reached and acknowledged (S1.72c, R-1551)"
+    },
+    "hrm.poll_receipts": {
+      "action": "clear",
+      "reason": "who voted in a poll (S1.72c, R-1551)"
+    },
+    "hrm.poll_votes": {
+      "action": "clear",
+      "reason": "votes, named in an open poll (S1.72c, R-1551)"
+    },
+    "hrm.survey_invites": {
+      "action": "clear",
+      "reason": "who a survey asked and who finished (S1.72c, R-1551)"
+    },
+    "hrm.survey_holds": {
+      "action": "clear",
+      "reason": "anonymous answers waiting for the close (S1.72c, R-1566)"
+    },
+    "hrm.poll_holds": {
+      "action": "clear",
+      "reason": "anonymous votes waiting for the close (S1.72c, R-1566)"
+    },
+    "hrm.survey_responses": {
+      "action": "clear",
+      "reason": "survey answers with their segment (S1.72c, R-1551)"
+    },
+    "hrm.asset_issues": {
+      "action": "clear",
+      "reason": "who holds which asset (S1.72d, R-1565)"
+    },
+    "hrm.asset_returns": {
+      "action": "clear",
+      "reason": "who received an asset back and a note (S1.72d, R-1565)"
+    },
+    "hrm.resource_assignments": {
+      "action": "clear",
+      "reason": "who booked a resource and what for (S1.72d, R-1565)"
+    },
+    "hrm.consumable_issues": {
+      "action": "clear",
+      "reason": "who received which consumable (S1.72d, R-1565)"
+    },
+    "hrm.case_anonymous_reporters": {
+      "action": "clear",
+      "reason": "the keyed codes of anonymous reporters (S1.72b, finding 5)"
+    },
+    "hrm.location_evidence": {
+      "action": "clear",
+      "reason": "positions and device facts of people's phone punches (S1.64b); the punches in a copy keep only their verdicts"
+    },
+    "hrm.field_journeys": {
+      "columns": {
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.attendance_exceptions": {
+      "columns": {
+        "file_ids": {
+          "strategy": "keep",
+          "reason": "which file belongs to the record; the copy replaces the contents and names of files"
+        },
+        "reason": {
+          "strategy": "text"
+        },
+        "distance_m": {
+          "strategy": "null"
+        }
+      }
+    },
+    "hrm.trail_points": {
+      "action": "clear",
+      "reason": "where people were during work (S1.81b, CR-199)"
+    },
+    "hrm.trail_gaps": {
+      "action": "clear",
+      "reason": "when and why people were not recorded (S1.81b)"
+    },
+    "hrm.trail_sessions": {
+      "action": "clear",
+      "reason": "when people were recorded and by which phone (S1.81b)"
+    },
+    "hrm.trail_acknowledgements": {
+      "action": "clear",
+      "reason": "people's answers to the trail notice: a copy records nobody (S1.81b)"
+    },
+    "hrm.trail_use_acknowledgements": {
+      "action": "clear",
+      "reason": "who accepted the acceptable use of trails (S1.81b)"
+    },
+    "hrm.trail_assignment_members": {
+      "action": "clear",
+      "reason": "who may be recorded: a copy records nobody (S1.81b)"
+    },
+    "hrm.trail_assignments": {
+      "action": "clear",
+      "reason": "who may be recorded and why, in free text (S1.81b)"
+    },
+    "hrm.trail_protected_members": {
+      "action": "clear",
+      "reason": "whom the company protects (S1.81b)"
+    },
+    "hrm.trail_policies": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
     "hrm.geo_fences": {
       "columns": {
         "geometry": {
           "strategy": "rekey",
           "encrypted": true,
           "purpose": "hrm.geo_fences.geometry"
+        },
+        "label": {
+          "strategy": "text"
         }
       }
     },
@@ -965,6 +1315,9 @@
       "columns": {
         "note": {
           "strategy": "text"
+        },
+        "title": {
+          "strategy": "text"
         }
       }
     },
@@ -990,7 +1343,9 @@
           "strategy": "json"
         },
         "recipient_name": {
-          "strategy": "name"
+          "strategy": "name",
+          "pairs": false,
+          "reason": "who received the work is often a place (Front Desk), which is the name of a unit too"
         },
         "decision_comment": {
           "strategy": "text"
@@ -1192,6 +1547,12 @@
       "columns": {
         "assumptions": {
           "strategy": "text"
+        },
+        "name": {
+          "strategy": "text"
+        },
+        "scenario": {
+          "strategy": "text"
         }
       }
     },
@@ -1206,6 +1567,230 @@
       "columns": {
         "rationale": {
           "strategy": "text"
+        }
+      }
+    },
+    "hrm.announcements": {
+      "columns": {
+        "title": {
+          "strategy": "text"
+        },
+        "body": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.polls": {
+      "columns": {
+        "question": {
+          "strategy": "text"
+        },
+        "options": {
+          "strategy": "json_keys",
+          "value": "text"
+        }
+      }
+    },
+    "hrm.course_sessions": {
+      "columns": {
+        "trainer": {
+          "strategy": "text"
+        },
+        "cancel_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.company_contributions": {
+      "columns": {
+        "reverse_reason": {
+          "strategy": "text"
+        },
+        "base_source": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.leave_restrictions": {
+      "columns": {
+        "reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.increment_cycles": {
+      "columns": {
+        "exception_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.policy_publications": {
+      "columns": {
+        "withdraw_reason": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.compliance_obligations": {
+      "columns": {
+        "description": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.job_versions": {
+      "columns": {
+        "change_reason": {
+          "strategy": "text"
+        },
+        "description": {
+          "strategy": "text"
+        },
+        "responsibilities": {
+          "strategy": "text"
+        },
+        "qualifications": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.kb_article_versions": {
+      "columns": {
+        "body": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.location_purposes": {
+      "columns": {
+        "purpose": {
+          "strategy": "text"
+        },
+        "data_category": {
+          "strategy": "text"
+        },
+        "legal_basis": {
+          "strategy": "text"
+        },
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.task_templates": {
+      "columns": {
+        "title": {
+          "strategy": "text"
+        },
+        "instructions": {
+          "strategy": "text"
+        },
+        "deliverables": {
+          "strategy": "text"
+        },
+        "checkpoints": {
+          "strategy": "json_keys",
+          "value": "title"
+        }
+      }
+    },
+    "hrm.task_types": {
+      "columns": {
+        "description": {
+          "strategy": "text"
+        },
+        "checkpoints": {
+          "strategy": "json_keys",
+          "value": "title"
+        }
+      }
+    },
+    "hrm.pay_period_rates": {
+      "columns": {
+        "source_text": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.location_notices": {
+      "columns": {
+        "body": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.trail_notices": {
+      "columns": {
+        "body": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.surveys": {
+      "columns": {
+        "title": {
+          "strategy": "text"
+        },
+        "questions": {
+          "strategy": "json_keys",
+          "value": "text"
+        }
+      }
+    },
+    "hrm.rosters": {
+      "columns": {
+        "name": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.parallel_run_lines": {
+      "columns": {
+        "explanation": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.helpdesk_canned": {
+      "columns": {
+        "body_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.posting_questions": {
+      "columns": {
+        "text_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.pipeline_stages": {
+      "columns": {
+        "message_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.checklist_template_items": {
+      "columns": {
+        "title_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.courses": {
+      "columns": {
+        "description_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.statutory_tables": {
+      "columns": {
+        "description_i18n": {
+          "strategy": "json_text"
         }
       }
     }
