@@ -61,7 +61,7 @@ Head `03d573cb44cc00263662e31b27459f8afba7a0cc`. Every step of the first review 
 | L1 (R-3494) | **Closed.** A month closed before answers 1, not 0 (run); the waiver of a penalty is counted (the builder's test, which fails without it). |
 | L2 (R-3495) | **Closed, run.** A tax part, an empty part and an allowance of 1 silence nothing. |
 | L3 (R-3496) | **Closed, run.** Named again. Somebody who was in a group only before the accepted month stays accepted. |
-| L4 (R-3497) | **Closed, run.** 15 breakages on purpose in two broken copies, the four of the first review among them: each one was noticed. |
+| L4 (R-3497) | **Closed, run.** 13 different breakages on purpose, in three broken copies so that none hides another, the four of the first review among them: each one was noticed. |
 | L5 (R-3498) | **Closed, run.** The companies without the check are counted and named. |
 
 ## New finding
