@@ -4,17 +4,19 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, DateField, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, TextField } from '@erp/ui';
+import { Banner, Button, DateField, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, TextField, type Option } from '@erp/ui';
 import { formatDecimal, formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import type { DateValue } from 'react-aria-components';
 import { REPORT_CODES, tasksApi, type ReportCode } from '../../api/tasks';
 import { useShell } from '../../shell/context';
+import { EmployeePicker } from '../hr/employee-pickers';
 import { useCompanyChoice } from './live-parts';
 import { fractionToPercent, MINUTE_COLUMNS, RATE_COLUMNS } from './tasks-model';
 import { isDenied, TASKS_KEY, useRefusal, useWhen } from './tasks-parts';
 import './tasks-messages';
 
 const PAGE = 100;
+const ONE_PERSON: ReportCode = 'employee_activity';
 
 export default function TaskReportsScreen() {
   const { t, server } = useText();
@@ -30,8 +32,12 @@ export default function TaskReportsScreen() {
   const [to, setTo] = useState<DateValue | null>(null);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const filter = { companyId: company, from: from?.toString(), to: to?.toString(), groupBy: group || undefined, search: search.trim() || undefined, limit: PAGE, offset: page * PAGE };
-  const report = useQuery({ queryKey: [...TASKS_KEY, 'report', code, filter], queryFn: ({ signal }) => tasksApi.report(code, filter, signal), enabled: can('hrm.tasks.reports.read') && !!company, retry: false });
+  const [person, setPerson] = useState<Option | null>(null);
+  // The activity of one person is for who may see the figures of individuals; it is asked for only once the person is chosen (G33).
+  const codes = REPORT_CODES.filter((c) => c !== ONE_PERSON || can('hrm.tasks.analytics_individual'));
+  const ofOne = code === ONE_PERSON;
+  const filter = { companyId: company, from: from?.toString(), to: to?.toString(), groupBy: group || undefined, employmentId: ofOne ? person?.id : undefined, search: search.trim() || undefined, limit: PAGE, offset: page * PAGE };
+  const report = useQuery({ queryKey: [...TASKS_KEY, 'report', code, filter], queryFn: ({ signal }) => tasksApi.report(code, filter, signal), enabled: can('hrm.tasks.reports.read') && !!company && (!ofOne || !!person), retry: false });
   if (!can('hrm.tasks.reports.read')) return <div className="erp-page"><PageHeader title={t('tf.reports.title')} /><EmptyState title={t('tf.reports.denied')} /></div>;
   const data = report.data;
   const cell = (column: string, value: unknown): React.ReactNode => {
@@ -49,14 +55,15 @@ export default function TaskReportsScreen() {
       <Banner tone="info" title={t('tf.reports.notProductivity')}>{t('tf.reports.notProductivity.body')}</Banner>
       <form className="erp-row erp-wrap" role="search" aria-label={t('tf.filters')} onSubmit={(e) => e.preventDefault()}>
         {options.length > 1 && <SelectField label={t('tf.filter.company')} options={options} value={company} onChange={(v) => { setCompany(v); setPage(0); }} />}
-        <SelectField label={t('tf.reports.report')} value={code} onChange={(v) => { setCode(v as ReportCode); setGroup(''); setPage(0); }} options={REPORT_CODES.map((c) => ({ id: c, label: t(`tf.report.${c}` as MessageKey) }))} />
+        <SelectField label={t('tf.reports.report')} value={code} onChange={(v) => { setCode(v as ReportCode); setGroup(''); setPage(0); }} options={codes.map((c) => ({ id: c, label: t(`tf.report.${c}` as MessageKey) }))} />
+        {ofOne && <EmployeePicker label={t('tf.reports.person')} help={t('tf.reports.person.help')} mode="employment" value={person} onChange={(v) => { setPerson(v); setPage(0); }} isRequired />}
         {data && data.groups.length > 0 && <SelectField label={t('tf.reports.groupBy')} value={group || data.group || data.groups[0] || ''} onChange={(v) => { setGroup(v); setPage(0); }} options={data.groups.map((g) => ({ id: g, label: t(`tf.reports.group.${g}` as MessageKey) }))} />}
         <DateField label={t('tf.map.from')} value={from} onChange={(v) => { setFrom(v); setPage(0); }} />
         <DateField label={t('tf.map.to')} value={to} onChange={(v) => { setTo(v); setPage(0); }} />
         <TextField label={t('tf.filter.search')} value={search} onChange={(v) => { setSearch(v); setPage(0); }} maxLength={100} />
       </form>
       <p className="erp-small">{t(`tf.report.${code}.about` as MessageKey)}</p>
-      {report.isPending && <Skeleton lines={6} />}
+      {ofOne && !person ? <EmptyState title={t('tf.reports.person.choose')} /> : report.isPending && <Skeleton lines={6} />}
       {report.isError && <ErrorPanel title={t('tf.loadError')} message={isDenied(report.error) ? t('tf.reports.refused') : refusal(report.error)} />}
       {data && data.items.length === 0 && <EmptyState title={t('tf.reports.empty')} />}
       {data && data.items.length > 0 && (

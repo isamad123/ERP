@@ -13,6 +13,7 @@ import TaskFormScreen from './task-form';
 import TaskAssignScreen from './task-assign';
 import TaskSetupScreen from './task-setup';
 import TaskMapScreen from './task-map';
+import ACTIVITY from '../../../../../../tests/WebAnswers/task-employee-activity.json';
 import TaskReportsScreen from './task-reports';
 import TaskReviewCard from './task-approval-card';
 import { MyTasksWidget } from './tasks-widgets';
@@ -435,13 +436,30 @@ describe('FR-HRM-TFA-55 to -58 the task reports', () => {
     expect(screen.getByRole('link', { name: 'Export a report from the export centre' })).toBeTruthy();
   });
   it('asks the server for the chosen report and explains a refusal for a report that names people', async () => {
-    serve((_m, url) => (url.includes('employee-activity') ? problem('errors.access.forbidden', 403) : json(answer)));
+    serve((_m, url) => (url.includes('/overdue') ? problem('errors.access.forbidden', 403) : json(answer)));
     show(<TaskReportsScreen />, shell(['hrm.tasks.reports.read']));
     await screen.findByRole('table', { name: 'Assignment and completion' });
     await userEvent.click(screen.getByRole('button', { name: /Report/ }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Employee activity' }));
+    expect(screen.queryByRole('option', { name: 'Employee activity' })).toBeNull(); // G33: one person's activity is not offered to somebody who may not see individual figures
+    await userEvent.click(await screen.findByRole('option', { name: 'Overdue tasks' }));
     expect(await screen.findByText('This report needs a right you do not hold.')).toBeTruthy();
-    expect(sent.some((c) => c.url.includes('/api/hrm/task-reports/employee-activity'))).toBe(true);
+    expect(sent.some((c) => c.url.includes('/api/hrm/task-reports/overdue'))).toBe(true);
+  });
+  it('G33 (B170) asks for the person first, then shows the activity the server answers', async () => {
+    serve((_m, url) => (url.includes('employee-activity') ? json(ACTIVITY) : url.startsWith('/api/hrm/employee-list') ? json({ total: 1, items: [{ id: 'e7', personId: 'p7', employeeNo: 'E-7', person: { firstName: 'Sana', lastName: 'Worker' }, title: 'Technician' }] }) : json(answer)));
+    show(<TaskReportsScreen />, shell(['hrm.tasks.reports.read', 'hrm.tasks.analytics_individual']));
+    const user = userEvent.setup();
+    await screen.findByRole('table', { name: 'Assignment and completion' });
+    await user.click(screen.getByRole('button', { name: /Report/ }));
+    await user.click(await screen.findByRole('option', { name: 'Employee activity' }));
+    expect(await screen.findByText('Choose an employee to see their task activity.')).toBeTruthy();
+    expect(sent.some((c) => c.url.includes('employee-activity'))).toBe(false); // without a person the server can only refuse
+    await user.type(screen.getByRole('combobox', { name: /^Employee/ }), 'Sana');
+    await user.click(await screen.findByRole('option', { name: /Sana Worker/ }, { timeout: 3000 }));
+    const table = await screen.findByRole('table', { name: 'Employee activity' });
+    expect(within(table).getAllByRole('row')).toHaveLength(ACTIVITY.items.length + 1);
+    expect(within(table).getAllByText('In progress').length).toBeGreaterThan(0);
+    expect(new URL(sent.find((c) => c.url.includes('employee-activity'))!.url, 'http://test').searchParams.get('employmentId')).toBe('e7');
   });
   it('is denied without the reports right', async () => {
     show(<TaskReportsScreen />, shell([]));

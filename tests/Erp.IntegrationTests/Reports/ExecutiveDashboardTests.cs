@@ -5,6 +5,7 @@ using Erp.IntegrationTests.Access;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Employments;
 using Erp.IntegrationTests.Tenancy;
+using Erp.IntegrationTests.Web;
 
 namespace Erp.IntegrationTests.Reports;
 
@@ -328,6 +329,122 @@ public sealed class ExecutiveDashboardTests(TenancyFixture fx) : IAsyncLifetime
         var byDepartment = (await OkAsync(paid, $"{Exec}/indicators/compensation?companyId={r.Org.Company}&level=department")).GetProperty("groups");
         Assert.Equal("600015.75", Group(byDepartment, r.UnitA).GetProperty("values").GetProperty("gross").GetString()); // 6 x 100000.125 + (0 + ... + 5)
         Assert.True(Group(byDepartment, r.UnitB).GetProperty("suppressed").GetBoolean());
+    }
+
+    /// <summary>A pay group with a finished regular payroll for each period given, of the people given with these amounts (gross; net is 10 less, the employer pays 1).</summary>
+    private async Task<(Guid Group, List<Guid> Runs)> PayGroupAsync(Rig r, string name, string currency, IReadOnlyList<Guid> people, params (DateOnly From, DateOnly To, decimal Gross, IReadOnlyList<Guid> Paid)[] paid)
+    {
+        var group = (Guid)(await _h.RowAsync("hrm.pay_groups", r.Org.Company, new Dictionary<string, object?> { ["currency_code"] = currency, ["name_i18n"] = JsonSerializer.Serialize(new { en = name }) }, Ct))["id"]!;
+        await _h.ExecAsync("update hrm.employment_assignments set pay_group_id = $2 where employment_id = any($1)", Ct, people.ToArray(), group);
+        var runs = new List<Guid>();
+        foreach (var (from, to, gross, who) in paid)
+        {
+            var period = (Guid)(await _h.RowAsync("hrm.pay_periods", r.Org.Company, new Dictionary<string, object?>
+            {
+                ["pay_group_id"] = group, ["start_date"] = from, ["end_date"] = to, ["cut_off_date"] = to, ["payment_date"] = to, ["period_no"] = runs.Count + 1, ["tax_year"] = 2026,
+            }, Ct))["id"]!;
+            var run = (Guid)(await _h.RowAsync("hrm.pay_runs", r.Org.Company, new Dictionary<string, object?>
+            {
+                ["pay_group_id"] = group, ["pay_period_id"] = period, ["kind"] = "regular", ["status"] = "calculated", ["currency_code"] = currency,
+            }, Ct))["id"]!;
+            foreach (var employment in who)
+            {
+                await _h.RowAsync("hrm.pay_results", r.Org.Company, new Dictionary<string, object?>
+                {
+                    ["pay_run_id"] = run, ["pay_period_id"] = period, ["employment_id"] = employment, ["gross"] = gross, ["net"] = gross - 10m, ["employer_cost"] = 1m,
+                }, Ct);
+            }
+
+            await _h.ExecAsync("update hrm.pay_runs set status = 'locked' where id = $1", Ct, run);
+            runs.Add(run);
+        }
+
+        return (group, runs);
+    }
+
+    [Fact]
+    public async Task G33_FR_HRM_WSP_33_the_pay_totals_add_up_the_newest_payroll_of_every_pay_group_each_person_once_and_say_what_is_missing()
+    {
+        var r = await SetUpAsync();
+        var (office, small, plant) = (r.People[..6], r.People[6..8], r.People[8..]);
+        DateOnly D(int month, int day) => new(2026, month, day);
+
+        // The office is paid for the month, the plant for half months; one person moved from the plant to the office on 1 November and is in the newest payroll of both. Two people have no payroll yet.
+        await PayGroupAsync(r, "Office", "PKR", office, (D(10, 1), D(10, 31), 999m, office), (D(11, 1), D(11, 30), 1000m, office));
+        await PayGroupAsync(r, "Plant", "PKR", plant, (D(10, 16), D(10, 31), 100.0125m, [.. plant, office[0]]));
+        await PayGroupAsync(r, "Directors", "PKR", small);
+        var paid = await _h.UserAsync(Ct);
+        await _h.AssignAsync(paid, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, _h.Today.AddDays(-1), null, Ct);
+        var dashboard = $"{Exec}/dashboard?companyId={r.Org.Company}&codes=compensation";
+
+        var tile = Tile(await OkAsync(paid, dashboard), "compensation");
+        Assert.Equal("6500.0625", tile.GetProperty("values").GetProperty("gross").GetString()); // 6 x 1000 + 5 x 100.0125, not one of the two and nobody twice
+        Assert.Equal("6390.0625", tile.GetProperty("values").GetProperty("net").GetString());
+        Assert.Equal("11", tile.GetProperty("values").GetProperty("employerCost").GetString());
+        Assert.Equal(11, tile.GetProperty("people").GetInt64());
+        var about = tile.GetProperty("about");
+        Assert.Equal(["2026-10-16/2026-10-31", "2026-11-01/2026-11-30"], about.GetProperty("periods").EnumerateArray().Select(p => p.GetProperty("from").GetString() + "/" + p.GetProperty("to").GetString()));
+        Assert.Equal(0, about.GetProperty("notYetPaid").GetArrayLength()); // two people are under the floor of 5: counted, not named
+        Assert.Equal(1, about.GetProperty("smallNotYetPaid").GetInt32());
+        Assert.DoesNotContain("Directors", tile.GetRawText(), StringComparison.Ordinal);
+
+        // Down to the departments the same results count, under the same pattern.
+        var departments = (await OkAsync(paid, $"{Exec}/indicators/compensation?companyId={r.Org.Company}&level=department")).GetProperty("groups");
+        Assert.Equal("6000", Group(departments, r.UnitA).GetProperty("values").GetProperty("gross").GetString());
+        Assert.Equal("500.0625", Group(departments, r.UnitC).GetProperty("values").GetProperty("gross").GetString());
+
+        await SetAsync(r, "hrm.exec.min_group_size", 2);
+        var named = Tile(await OkAsync(paid, dashboard), "compensation");
+        Assert.Equal("Directors", Assert.Single(named.GetProperty("about").GetProperty("notYetPaid").EnumerateArray()).GetProperty("name").GetProperty("en").GetString());
+        Assert.Equal(0, named.GetProperty("about").GetProperty("smallNotYetPaid").GetInt32());
+        WebAnswers.Same("executive-pay", named, "code", "available", "currency", "gross", "net", "employerCost");
+
+        // The salary right is asked for every result added up: with the office's alone there is no figure, not the readable part of it; and the shipped role of senior management reads no pay at all.
+        var partly = await _h.UserAsync(Ct);
+        var unitA = await _h.ScopeAsync("org_units", new { org_unit_ids = new[] { r.UnitA } }, Ct);
+        await _h.AssignAsync(partly, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read", "hrm.pay_results.read"], [("hrm.executive_dashboard", "all"), ("hrm.pay_results", unitA)], [("*", "class:salary", "read_only")]), null, _h.Today.AddDays(-1), null, Ct);
+        foreach (var user in new[] { partly, r.Executive })
+        {
+            Assert.DoesNotContain(Tile0(await OkAsync(user, dashboard)), c => c == "compensation");
+            Assert.Equal(HttpStatusCode.NotFound, (await _h.GetAsync(user, $"{Exec}/indicators/compensation?companyId={r.Org.Company}&level=department", Ct)).Status);
+        }
+    }
+
+    [Fact]
+    public async Task G33_FR_HRM_WSP_33_pay_groups_of_different_currencies_are_two_figures_and_never_a_sum()
+    {
+        var r = await SetUpAsync();
+        var (office, small, plant) = (r.People[..6], r.People[6..8], r.People[8..]);
+        DateOnly D(int month, int day) => new(2026, month, day);
+        string[] codes = ["PKR", "USD", "XTS"];
+        foreach (var code in codes)
+        {
+            if (await _h.ScalarAsync<long>("select count(*) from ref.currencies where code = $1", Ct, code) == 0)
+            {
+                await _h.RowAsync("ref.currencies", Guid.Empty, new Dictionary<string, object?> { ["code"] = code }, Ct);
+            }
+        }
+
+        await PayGroupAsync(r, "Office", codes[0], office, (D(11, 1), D(11, 30), 1000m, office));
+        await PayGroupAsync(r, "Abroad", codes[1], plant, (D(11, 1), D(11, 30), 70m, plant));
+        await PayGroupAsync(r, "Two people", codes[2], small, (D(11, 1), D(11, 30), 55m, small));
+        var paid = await _h.UserAsync(Ct);
+        await _h.AssignAsync(paid, await _h.RoleAsync(Ct, ["hrm.executive_dashboard.read", "hrm.pay_results.read"], [("*", "all")], [("*", "class:salary", "read_only")]), null, _h.Today.AddDays(-1), null, Ct);
+
+        var tile = Tile(await OkAsync(paid, $"{Exec}/dashboard?companyId={r.Org.Company}&codes=compensation"), "compensation");
+        Assert.False(tile.GetProperty("available").GetBoolean());
+        Assert.Equal("mixed_currency", tile.GetProperty("reason").GetString());
+        Assert.False(tile.TryGetProperty("values", out _));
+        Assert.Equal([$"{codes[0]} 6000 6", $"{codes[1]} 350 5"], tile.GetProperty("byCurrency").EnumerateArray().Select(c =>
+            $"{c.GetProperty("currency").GetString()} {c.GetProperty("values").GetProperty("gross").GetString()} {c.GetProperty("people").GetInt64()}"));
+        Assert.True(tile.GetProperty("partial").GetBoolean()); // two people paid in a third currency: left out and said so, the currency not named
+        Assert.DoesNotContain(codes[2], tile.GetRawText(), StringComparison.Ordinal);
+        Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.pay_results' and 'gross' = any(fields)", Ct, paid) >= 1);
+        WebAnswers.Same("executive-pay-currencies", tile, "code", "available", "reason", "currency", "gross", "net", "employerCost");
+
+        var drill = await OkAsync(paid, $"{Exec}/indicators/compensation?companyId={r.Org.Company}&level=department");
+        Assert.False(drill.GetProperty("available").GetBoolean());
+        Assert.False(drill.TryGetProperty("groups", out _));
     }
 
     private static IEnumerable<string?> Tile0(JsonElement dashboard) => dashboard.GetProperty("tiles").EnumerateArray().Select(t => t.GetProperty("code").GetString());

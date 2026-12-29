@@ -109,7 +109,7 @@
   "reports.exec.workforce_trend.name": "Workforce trend",
   "reports.exec.workforce_trend.definition": "For each of the last twelve months: the headcount at the month's end (today for this month), the joiners and the leavers of the month. A month with fewer people than the smallest group shown has no number.",
   "reports.exec.compensation.name": "Compensation totals",
-  "reports.exec.compensation.definition": "Gross pay, net pay and employer cost of the latest finalized regular payroll run of each company, for the people in your scope. Shown only when your role reads the pay of every one of them; every view is recorded in the access log.",
+  "reports.exec.compensation.definition": "Gross pay, net pay and employer cost of the newest finished regular payroll of every pay group, for the people in your scope, each person once. The web page says which pay periods are added up and which pay groups have no finished payroll yet. Different currencies are never added up. Shown only when your role reads the pay of every one of them; every view is recorded in the access log.",
   "errors.hrm.exec.level_required": "Choose a level: department, location, region or individuals.",
   "errors.hrm.exec.map_purpose_required": "Say why you need to see the location summary.",
   "reports.rec.time_to_fill.name": "Time to fill",

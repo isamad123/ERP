@@ -26,6 +26,7 @@ namespace Erp.Hrm.Infrastructure.Reports.Executive;
 internal sealed partial class ExecutiveIndicatorService
 {
     private static readonly string[] FinalRun = ["locked", "paid", "posted", "closed"];
+    private static readonly string[] PaidToday = ["active", "on_notice"];
 
     /// <summary>The leave type unit counted in hours (<c>hrm.leave_types.unit</c>: day, half_day, hour).</summary>
     private const string HourUnit = "hour";
@@ -46,9 +47,12 @@ internal sealed partial class ExecutiveIndicatorService
 
     /// <summary>
     /// What an evaluator answers: the facts; or why the figure is not available; the categories a tile lists (grades, employee types, leave types) as a function of the placed facts and the
-    /// floor; the monthly series of the trend.
+    /// floor; the monthly series of the trend. <c>About</c> says of the facts that are shown what stands behind them; <c>ByCurrency</c> holds the facts of each currency when there is more than one, which
+    /// are never added up (<c>Unavailable</c> says so).
     /// </summary>
-    private sealed record Evaluated(IReadOnlyList<ExecutiveFact> Facts, string? Unavailable = null, Func<IReadOnlyList<ExecutiveFact>, int, object>? Categories = null, object? Series = null, object? About = null);
+    private sealed record Evaluated(
+        IReadOnlyList<ExecutiveFact> Facts, string? Unavailable = null, Func<IReadOnlyList<ExecutiveFact>, int, object>? Categories = null, object? Series = null,
+        Func<IReadOnlyList<ExecutiveFact>, object>? About = null, IReadOnlyList<(string Currency, List<ExecutiveFact> Facts)>? ByCurrency = null);
 
     private static Evaluated Missing(string reason) => new([], reason);
 
@@ -294,78 +298,97 @@ internal sealed partial class ExecutiveIndicatorService
     // ------------------------------------------------------------------ compensation (item 14)
 
     /// <summary>
-    /// Pay totals of the latest finalized regular run of each company in view (R-1395; WSP-33, GHR-06): the results of the people of the executive scope, offered only when the caller may read every
-    /// one of them, by the pay results' own data scope and the salary class of field security (the payroll reports' rule), never the readable part passed off as the whole. Exact decimals.
+    /// Pay totals of the newest finished regular run of every pay group in view (R-1395, R-3549; WSP-33, GHR-06): the results of the people of the executive scope, each person once, offered only when the
+    /// caller may read every result that is added up, by the pay results' own data scope and the salary class of field security (the payroll reports' rule), never the readable part passed off as the whole.
+    /// The answer says which pay periods are added up and which pay groups have no finished payroll yet. Exact decimals; one figure for each currency, never a sum of different ones.
     /// </summary>
     private async Task<Evaluated> PayAsync(ViewOf v, CancellationToken ct)
     {
         var source = new DbContextScopeSource(db);
         var people = (await scope.ApplyAsync(db.Set<Employment>().AsNoTracking(), ExecutiveEmployments, "read", source, ct).ConfigureAwait(false)).Select(e => e.Id);
         var companies = v.Query.CompanyId is { } one ? [one] : v.People.Select(p => p.CompanyId).Distinct().ToList();
-        var runs = new List<(Guid Run, DateOnly End, string Currency)>();
-        foreach (var company in companies)
-        {
-            var latest = await (from r in db.Set<PayRun>().AsNoTracking()
-                                join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
-                                where r.CompanyId == company && r.Kind == PayRunKinds.Regular && FinalRun.Contains(r.Status)
-                                orderby p.EndDate descending, r.CreatedAt descending
-                                select new { r.Id, p.EndDate, r.CurrencyCode }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-            if (latest is not null)
-            {
-                runs.Add((latest.Id, latest.EndDate, latest.CurrencyCode));
-            }
-        }
-
-        if (runs.Count == 0)
+        var finished = await (from r in db.Set<PayRun>().AsNoTracking()
+                              join p in db.Set<PayPeriod>().AsNoTracking() on r.PayPeriodId equals p.Id
+                              where companies.Contains(r.CompanyId) && r.Kind == PayRunKinds.Regular && FinalRun.Contains(r.Status)
+                              select new ExecutivePayRun(r.Id, r.CompanyId, r.PayGroupId, p.StartDate, p.EndDate, r.CurrencyCode, r.CreatedAt)).ToListAsync(ct).ConfigureAwait(false);
+        if (finished.Count == 0)
         {
             return Missing(Reasons.NoData);
         }
 
-        var runIds = runs.Select(r => r.Run).ToList();
+        // Who belongs to which pay group today: everybody of the companies (a group in use), and the people in view (a group of theirs without a finished payroll).
+        var members = from a in db.Set<EmploymentAssignment>().AsNoTracking()
+                      join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
+                      where companies.Contains(e.CompanyId) && a.PayGroupId != null && PaidToday.Contains(e.Status) && a.ValidFrom <= v.Today && (a.ValidTo == null || a.ValidTo > v.Today)
+                      select new { a.EmploymentId, e.CompanyId, PayGroup = a.PayGroupId!.Value };
+        var inUse = (await members.Select(m => m.PayGroup).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var runs = ExecutivePayRules.Newest(finished, inUse).ToDictionary(r => r.Run);
+        var runIds = runs.Keys.ToList();
         var inView = db.Set<PayResult>().AsNoTracking().Where(r => runIds.Contains(r.PayRunId) && people.Contains(r.EmploymentId));
-        var readable = (await scope.ApplyAsync(inView, PayResultAccess.Scope, "read", source, ct).ConfigureAwait(false))
-            .Where((await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", source, ct).ConfigureAwait(false)).RowsWhere("gross", FieldAccessLevel.ReadOnly))
-            .Where((await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", source, ct).ConfigureAwait(false)).RowsWhere("net", FieldAccessLevel.ReadOnly))
-            .Where((await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", source, ct).ConfigureAwait(false)).RowsWhere("employer_cost", FieldAccessLevel.ReadOnly));
-        var all = await inView.CountAsync(ct).ConfigureAwait(false);
-        if (all == 0)
+        var counted = ExecutivePayRules.OncePerPerson(await inView.Select(r => new { r.Id, r.EmploymentId, r.PayRunId }).ToListAsync(ct).ConfigureAwait(false), r => r.EmploymentId, r => runs[r.PayRunId]);
+        if (counted.Count == 0)
         {
             return Missing(Reasons.NoData);
         }
 
-        if (await readable.CountAsync(ct).ConfigureAwait(false) != all)
+        var plan = await fields.PlanAsync(PayResultAccess.Fields, PayResultAccess.Scope, "read", source, ct).ConfigureAwait(false);
+        var readable = await (await scope.ApplyAsync(inView, PayResultAccess.Scope, "read", source, ct).ConfigureAwait(false))
+            .Where(plan.RowsWhere("gross", FieldAccessLevel.ReadOnly)).Where(plan.RowsWhere("net", FieldAccessLevel.ReadOnly)).Where(plan.RowsWhere("employer_cost", FieldAccessLevel.ReadOnly))
+            .Select(r => new { r.Id, r.EmploymentId, r.PayRunId, r.Gross, r.Net, r.EmployerCost }).ToDictionaryAsync(r => r.Id, ct).ConfigureAwait(false);
+        if (counted.Any(r => !readable.ContainsKey(r.Id)))
         {
             return Missing(Reasons.SalaryClass); // not every result in view is readable with the salary class: no figure, the tile is not offered
         }
 
-        // Amounts of different currencies are never added up (R-1395): the caller chooses one company.
-        if (runs.Select(r => r.Currency).Distinct(StringComparer.Ordinal).Count() > 1)
-        {
-            return Missing(Reasons.MixedCurrency);
-        }
-
-        var ends = runs.ToDictionary(r => r.Run, r => r.End);
-        var rows = await readable.Select(r => new { r.Id, r.EmploymentId, r.PayRunId, r.Gross, r.Net, r.EmployerCost }).ToListAsync(ct).ConfigureAwait(false);
         // S1.82a (R-2177): the month's net before "already paid": what was paid early is pay of the month, not a smaller net.
         var early = await Payroll.EarlySalary.EarlySalaryLedger.TakenByRunsAsync(db, runIds, ct).ConfigureAwait(false);
-        var results = rows.Select(r => new { r.EmploymentId, r.PayRunId, r.Gross, Net = r.Net + early.GetValueOrDefault(r.Id), r.EmployerCost }).ToList();
-        var ids = results.Select(r => r.EmploymentId).Distinct().ToList();
+        var ids = counted.Select(r => r.EmploymentId).ToList();
         var assignments = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => ids.Contains(a.EmploymentId))
             .Select(a => new { a.EmploymentId, a.ValidFrom, a.ValidTo, a.OrgUnitId, a.LocationId }).ToListAsync(ct).ConfigureAwait(false);
         var byPerson = assignments.ToLookup(a => a.EmploymentId);
-        var about = new { currency = runs[0].Currency, periodEnds = runs.Select(r => r.End).Distinct().OrderBy(d => d).ToList() };
-        return new(About: about, Facts: [.. results.Select(r =>
+        var runOf = counted.ToDictionary(r => r.EmploymentId, r => runs[r.PayRunId]);
+        var facts = counted.Select(r =>
         {
-            var end = ends[r.PayRunId];
+            var pay = readable[r.Id];
+            var end = runs[r.PayRunId].End;
             var place = byPerson[r.EmploymentId].Where(a => a.ValidFrom <= end && (a.ValidTo == null || a.ValidTo > end)).OrderByDescending(a => a.ValidFrom).FirstOrDefault()
                 ?? byPerson[r.EmploymentId].OrderByDescending(a => a.ValidFrom).FirstOrDefault();
             return new ExecutiveFact(r.EmploymentId, 1, place?.OrgUnitId, place?.LocationId, new Dictionary<string, decimal>(StringComparer.Ordinal)
             {
-                ["gross"] = r.Gross,
-                ["net"] = r.Net,
-                ["employerCost"] = r.EmployerCost,
+                ["gross"] = pay.Gross,
+                ["net"] = pay.Net + early.GetValueOrDefault(r.Id),
+                ["employerCost"] = pay.EmployerCost,
             });
-        })]);
+        }).ToList();
+
+        // The pay groups of the people in view without a finished payroll. A company whose own figure is hidden (fewer people than the floor) is named nowhere, not even by a pay group (R-1399).
+        var paidGroups = finished.Select(r => r.PayGroup).ToHashSet();
+        var waiting = (await members.Where(m => people.Contains(m.EmploymentId)).GroupBy(m => new { m.CompanyId, m.PayGroup }).Select(g => new { g.Key.CompanyId, g.Key.PayGroup, People = g.LongCount() })
+                .ToListAsync(ct).ConfigureAwait(false)).Where(g => !paidGroups.Contains(g.PayGroup)).Select(g => new ExecutiveUnpaidGroup(g.CompanyId, g.PayGroup, g.People)).ToList();
+        var waitingIds = waiting.Select(g => g.PayGroup).ToList();
+        var names = await db.Set<PayGroup>().AsNoTracking().Where(g => waitingIds.Contains(g.Id)).Select(g => new { g.Id, g.Code, g.NameI18n }).ToDictionaryAsync(g => g.Id, ct).ConfigureAwait(false);
+        var withPay = runOf.Values.Select(r => r.Company).ToHashSet();
+        var unpaidCompanies = companies.Where(c => !withPay.Contains(c) && v.People.Where(p => p.CompanyId == c).Sum(p => p.People) >= v.Floor).ToHashSet();
+
+        object About(IReadOnlyList<ExecutiveFact> shown)
+        {
+            var behind = shown.Select(f => runOf[f.EmploymentId!.Value]).DistinctBy(r => r.Run).ToList();
+            var visible = behind.Select(r => r.Company).Concat(unpaidCompanies).ToHashSet();
+            var (named, smaller) = ExecutivePayRules.Unpaid(waiting.Where(g => visible.Contains(g.Company)), v.Floor);
+            var currencies = behind.Select(r => r.Currency).Distinct(StringComparer.Ordinal).ToList();
+            return new
+            {
+                currency = currencies.Count == 1 ? currencies[0] : null,
+                periods = behind.Select(r => (r.Start, r.End)).Distinct().OrderBy(p => p.End).ThenBy(p => p.Start).Select(p => new { from = p.Start, to = p.End }).ToList(),
+                periodEnds = behind.Select(r => r.End).Distinct().OrderBy(d => d).ToList(),
+                notYetPaid = named.Select(g => new { companyId = g.Company, code = names[g.PayGroup].Code, name = names[g.PayGroup].NameI18n.RootElement }).ToList(),
+                smallNotYetPaid = smaller,
+            };
+        }
+
+        // Amounts of different currencies are never added up (R-1395): each currency is a figure of its own.
+        var byCurrency = facts.GroupBy(f => runOf[f.EmploymentId!.Value].Currency, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => (g.Key, g.ToList())).ToList();
+        return byCurrency.Count > 1 ? new([], Reasons.MixedCurrency, About: About, ByCurrency: byCurrency) : new(facts, About: About);
     }
 
     private AttendanceReportService Attendance() => (AttendanceReportService)services.GetRequiredServiceOf<IAttendanceReportService>();

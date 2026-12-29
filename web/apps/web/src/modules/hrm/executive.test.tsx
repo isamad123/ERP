@@ -6,6 +6,8 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { formatMoney, serverTextsReady } from '@erp/i18n';
 import type { ExecDashboard, ExecDefinition, ExecTile } from '../../api/executive';
+import CURRENCIES from '../../../../../../tests/WebAnswers/executive-pay-currencies.json';
+import PAY from '../../../../../../tests/WebAnswers/executive-pay.json';
 import ExecutiveScreen, { individualHref } from './executive';
 import { COMPANY, UNIT, json, sent, serve, shell, showAt } from './hr-test-support';
 
@@ -35,7 +37,7 @@ const DASHBOARD: ExecDashboard = {
     tile('task_completion', { people: null, suppressed: true, values: null, rates: null }),
     tile('compensation', {
       unit: 'money', cacheable: false, values: { gross: '1300079.625', net: '1170000.8125', employerCost: '65000.0013' },
-      definition: def('compensation', { values: ['gross', 'net', 'employerCost'], fieldClass: 'salary', requirement: 'FR-HRM-WSP-33' }), about: { currency: 'PKR', periodEnds: ['2026-11-30'] },
+      definition: def('compensation', { values: ['gross', 'net', 'employerCost'], fieldClass: 'salary', requirement: 'FR-HRM-WSP-33' }), about: { currency: 'PKR', periods: [{ from: '2026-11-01', to: '2026-11-30' }], periodEnds: ['2026-11-30'], notYetPaid: [], smallNotYetPaid: 0 },
     }),
   ],
   map: { offered: false, reason: 'permission' },
@@ -125,6 +127,34 @@ describe('Executive dashboard', () => {
     expect(within(pay).getByText(formatMoney('1300079.625', 'PKR', 'en'))).toBeTruthy(); // money in the locale's form (review L5)
     expect(within(pay).getByText('This figure needs a connection; it is never kept offline.')).toBeTruthy();
     expect(within(await region('Total headcount')).getByText('This figure may be kept on the phone for offline viewing.')).toBeTruthy();
+  });
+
+  const onlyPay = (tile: unknown) => serveExec({ ...DASHBOARD, tiles: [tile as ExecTile] });
+
+  it('G33 (A42) the pay tile says which pay periods are added up and which pay groups have no finished payroll', async () => {
+    onlyPay(PAY);
+    await open();
+    const pay = await region('Compensation totals');
+    expect(within(pay).getByText(formatMoney(PAY.values.gross, 'PKR', 'en'))).toBeTruthy();
+    const said = pay.textContent ?? '';
+    expect(said).toMatch(/Different pay periods are added up here.*Oct.*2026.*; .*Nov.*2026/);
+    expect(within(pay).getByText('Not in these figures, because no payroll is finished yet: Directors.')).toBeTruthy();
+    cleanup();
+    onlyPay({ ...PAY, about: { ...PAY.about, periods: PAY.about.periods.slice(1), notYetPaid: [], smallNotYetPaid: 2 } });
+    await open();
+    const one = await region('Compensation totals');
+    expect(one.textContent).toMatch(/Pay period: .*Nov.*2026/);
+    expect(within(one).getByText('2 small pay groups have no finished payroll yet and are not in these figures.')).toBeTruthy();
+    expect(one.textContent).not.toMatch(/because no payroll is finished yet/);
+  });
+
+  it('G33 (A42) different currencies are figures of their own, never a sum', async () => {
+    onlyPay(CURRENCIES);
+    await open();
+    const pay = await region('Compensation totals');
+    expect(within(pay).getByText('Pay in different currencies is never added up.')).toBeTruthy();
+    for (const c of CURRENCIES.byCurrency) expect(within(within(pay).getByRole('group', { name: c.currency })).getByText(formatMoney(c.values.gross, c.currency, 'en'))).toBeTruthy();
+    expect(within(pay).getByText(/Small groups \(fewer than 5 people\) are left out/)).toBeTruthy();
   });
 
   it('FR-HRM-WSP-30 the location summary is absent unless offered, and when offered asks why and shows counts per site', async () => {
