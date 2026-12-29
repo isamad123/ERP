@@ -46,7 +46,7 @@ test('FR-HRM-SSP-01 FR-HRM-EMP-06 my own account: masked, in full on a press, go
   const card = page.getByRole('region', { name: 'Accounts your pay goes to' });
   await expect(card.getByText(seed.bank)).toBeVisible();
   await expect(page.locator('body')).not.toContainText(seed.iban);
-  await expect(card.getByText(/Ask HR or payroll/)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Ask for a new account' })).toBeVisible();
   await accessible(page, 'own accounts');
 
   await card.getByRole('button', { name: 'Show the full number' }).press('Enter');
@@ -68,6 +68,47 @@ test('FR-HRM-SSP-01 FR-HRM-EMP-06 my own account: masked, in full on a press, go
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }) + location.href + document.title)).not.toContain(seed.number);
   await onAPhone(page, 'last-own-account', () => expect(page.getByRole('button', { name: 'مکمل نمبر دکھائیں' })).toBeVisible());
   noProblems(page);
+});
+
+test('FR-HRM-MOB-62 FR-HRM-EMP-06 FR-XM-32 I ask for a second account for a quarter of my pay; HR approves it, nobody else can', async () => {
+  const page = me.page;
+  const number = `77${Math.random().toString().slice(2, 12)}`;
+  await page.goto('/me/profile');
+  const card = page.getByRole('region', { name: 'Accounts your pay goes to' });
+  await card.getByRole('button', { name: 'Ask for a new account' }).click();
+  const form = dialog(page);
+  await form.getByRole('button', { name: / Bank$/ }).click();
+  await page.getByRole('option', { name: seed.bank }).click();
+  await form.getByRole('textbox', { name: /Name on the account/ }).fill('Emad Employee');
+  await form.getByRole('textbox', { name: /^Account number/ }).fill(number);
+  await expect(form.getByRole('button', { name: /What happens to/ })).toBeVisible(); // the whole pay: the account before has to make room
+  await accessible(page, 'ask for an account');
+  await shot(page, 'own-account-ask-en-1280');
+  await form.getByRole('button', { name: /What goes to this account/ }).click();
+  await page.getByRole('option', { name: 'A percentage of the pay' }).click();
+  await form.getByRole('textbox', { name: /^Percent/ }).fill('25');
+  await form.getByRole('button', { name: 'Send the request' }).click();
+  await expect(card.getByText(/waits for approval/)).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(number);
+  await expect(card.getByRole('button', { name: 'Ask for a new account' })).toHaveCount(0);
+  await accessible(page, 'own request waits');
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }) + location.href + document.title)).not.toContain(number);
+
+  const desk = hr.page;
+  await desk.goto('/approvals/changes');
+  const asked = desk.getByRole('listitem', { name: /asks to change their own payment account/ }).filter({ hasText: `****${number.slice(-4)}` });
+  await expect(asked).not.toContainText(number);
+  await accessible(desk, 'approval of an own account request');
+  await asked.getByRole('button', { name: 'Approve' }).click();
+  await dialog(desk).getByRole('button', { name: 'Approve' }).click();
+  await expect(asked).toHaveCount(0);
+
+  await page.reload();
+  await expect(card.getByText('25 percent of the pay')).toBeVisible();
+  await expect(card.getByText(/was approved/)).toBeVisible();
+  await onAPhone(page, 'own-account-approved', () => expect(page.getByRole('button', { name: 'نئے اکاؤنٹ کی درخواست کریں' })).toBeVisible());
+  noProblems(page);
+  noProblems(desk);
 });
 
 test('FR-HRM-REC-12 the consents of a candidate with the notice, when given and when withdrawn', async () => {

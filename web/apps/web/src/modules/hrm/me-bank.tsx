@@ -103,8 +103,8 @@ function Request({ request: r, bankOf, reread }: { request: OwnBankRequest; bank
   const date = useDates();
   const change = useChange(useAnswerWords(t('bnk.failed')), reread);
   const said = (c: OwnBankRequest['changes'][number]) => {
-    if (c.action === 'end') return t('bnk.act.end', { date: date(c.validTo ?? r.requestedAt) });
     const account = [c.paymentMode && t(`me.bank.mode.${c.paymentMode}` as MessageKey), bankOf(c.bankId), c.accountTitle, c.last4 && `****${c.last4}`].filter(Boolean).join(' · ');
+    if (c.action === 'end') return t('bnk.act.end', { account: isolate(account), date: date(c.validTo ?? r.requestedAt) });
     return `${t(c.action === 'add' ? 'bnk.act.add' : 'bnk.act.change', { account: isolate(account) })}${c.from ? ` · ${t('bnk.from', { date: date(c.from) })}` : ''}`;
   };
   const waits = r.status === 'pending';

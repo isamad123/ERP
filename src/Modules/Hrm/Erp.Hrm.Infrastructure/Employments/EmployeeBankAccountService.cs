@@ -172,6 +172,18 @@ internal sealed partial class EmployeeBankAccountService(
         }
     }
 
+    private static string? StoredLast4(byte[]? ciphertext, string purpose, IFieldEncryptor enc)
+    {
+        try
+        {
+            return ciphertext is null ? null : BankAccountPlanner.Last4(BankAccountPlanner.NormalizeNumber(Encoding.UTF8.GetString(enc.Decrypt(ciphertext, purpose))));
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return null; // under another key: the account can still be ended
+        }
+    }
+
     public async Task<PeopleResult> RevealAsync(Guid accountId, CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(EmploymentPermissions.BankAccountsReveal, cancellationToken).ConfigureAwait(false)
@@ -512,7 +524,18 @@ internal sealed partial class EmployeeBankAccountService(
                     return (null, NotEditable(denied));
                 }
 
-                ops.Add(new BankOp { Action = "end", Id = row!.Id, RowVersion = row.RowVersion, ValidTo = input.ValidTo, Priority = row.Priority });
+                // Which account it is, for whoever approves it (G4): a request may stop one account and start another.
+                ops.Add(new BankOp
+                {
+                    Action = "end",
+                    Id = row!.Id,
+                    RowVersion = row.RowVersion,
+                    ValidTo = input.ValidTo,
+                    Priority = row.Priority,
+                    AccountTitle = row.AccountTitle,
+                    AccountNumberLast4 = StoredLast4(row.AccountNumber, BankAccountPlanner.NumberPurpose, enc),
+                    IbanLast4 = StoredLast4(row.Iban, BankAccountPlanner.IbanPurpose, enc),
+                });
                 continue;
             }
 

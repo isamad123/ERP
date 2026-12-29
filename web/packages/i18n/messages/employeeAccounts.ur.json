@@ -61,7 +61,7 @@
   "bnk.req.withdrawn": "درخواست واپس لے لی گئی۔",
   "bnk.act.add": "نیا اکاؤنٹ: {account}",
   "bnk.act.change": "بدلا ہوا اکاؤنٹ: {account}",
-  "bnk.act.end": "{date} سے ایک اکاؤنٹ میں تنخواہ نہیں جائے گی",
+  "bnk.act.end": "{date} سے {account} میں تنخواہ نہیں جائے گی",
   "bnk.from": "{date} سے",
   "bnk.until": "{date} سے ایک دن پہلے تک",
   "bnk.own.add": "نئے اکاؤنٹ کی درخواست کریں",

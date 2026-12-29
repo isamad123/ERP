@@ -13107,7 +13107,7 @@ Constraints:
 
 - `ck_maker_checker_requests_action_type_code` CHECK ((((length(action_type) >= 1) AND (length(action_type) <= 40)) AND (action_type = btrim(action_type))))
 - `ck_maker_checker_requests_decided_by_rule` CHECK ((decided_by <> requested_by))
-- `ck_maker_checker_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text])))
+- `ck_maker_checker_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text, 'withdrawn'::text])))
 - `fk_maker_checker_requests_decided_by` FOREIGN KEY (decided_by) REFERENCES iam.users(id)
 - `fk_maker_checker_requests_requested_by` FOREIGN KEY (requested_by) REFERENCES iam.users(id)
 - `pk_maker_checker_requests` PRIMARY KEY (id)

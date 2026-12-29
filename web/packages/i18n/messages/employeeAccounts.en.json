@@ -61,7 +61,7 @@
   "bnk.req.withdrawn": "The request is taken back.",
   "bnk.act.add": "New account: {account}",
   "bnk.act.change": "Changed account: {account}",
-  "bnk.act.end": "No more pay to an account from {date}",
+  "bnk.act.end": "No more pay to {account} from {date}",
   "bnk.from": "from {date}",
   "bnk.until": "until the day before {date}",
   "bnk.own.add": "Ask for a new account",

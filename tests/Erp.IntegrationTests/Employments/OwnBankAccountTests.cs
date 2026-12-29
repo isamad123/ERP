@@ -87,6 +87,7 @@ public sealed class OwnBankAccountTests(TenancyFixture fx) : IAsyncLifetime
 
     private async Task<Guid> AskAsync(Guid user, params object[] changes)
     {
+        _h.Clock.Advance(TimeSpan.FromSeconds(1)); // the clock of the tests stands still: two requests never carry the same moment
         var asked = await _h.PostAsync(user, Ask, new { changes, reason = "my new bank" }, Ct);
         Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
         return asked.Json.GetProperty("requestId").GetGuid();
@@ -192,6 +193,7 @@ public sealed class OwnBankAccountTests(TenancyFixture fx) : IAsyncLifetime
         // One that starts later is told apart from the accounts of today.
         var now = (await MineAsync(r.User)).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("splitKind").GetString() == "remainder");
         var later = await AskAsync(r.User, new { action = "end", id = now.GetProperty("id").GetGuid(), rowVersion = now.GetProperty("rowVersion").GetInt64(), validTo = Iso(10) }, Add(NewIban(), from: today.AddDays(10)));
+        Assert.Contains((await CardAsync(r.Hr, later)).GetProperty("details").EnumerateArray(), d => d.GetProperty("text").GetString() == "****" + second[^4..]); // the approver reads which account stops
         var hr = await _h.GetAsync(r.Hr, $"/api/hrm/employments/{r.Employment}/bank-accounts", Ct);
         Assert.Equal(3, hr.Json.GetProperty("items").GetArrayLength());
         Web.WebAnswers.Same("bank-accounts", hr.Json, "paymentMode", "splitKind", "byEmployee");
