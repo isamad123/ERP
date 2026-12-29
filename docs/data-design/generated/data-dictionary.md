@@ -6122,6 +6122,7 @@ A job posting of an approved requisition: the text the careers page shows, dates
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| public_from | timestamp with time zone | yes |  | an internal posting is also on the careers page from this moment on (own people first; G15, R-3530); empty means never |
 
 Constraints:
 
@@ -9628,6 +9629,7 @@ Which hire filled which requisition: the application, the offer and the employme
 | filled_at | timestamp with time zone | no |  |  |
 | created_at | timestamp with time zone | no |  |  |
 | created_by | uuid | no |  |  |
+| is_move | boolean | no | false | default false; the request was filled by a move of an own employee (an employment event), not by a new employment (G15, R-3531) |
 
 Constraints:
 
@@ -9637,12 +9639,13 @@ Constraints:
 - `fk_requisition_hires_requisition_id` FOREIGN KEY (requisition_id) REFERENCES hrm.requisitions(id)
 - `pk_requisition_hires` PRIMARY KEY (id)
 - `uq_requisition_hires_application_id` UNIQUE (application_id)
-- `uq_requisition_hires_employment_id` UNIQUE (employment_id)
 
 Indexes:
 
+- `ix_requisition_hires_employment_id` CREATE INDEX ix_requisition_hires_employment_id ON hrm.requisition_hires USING btree (employment_id)
 - `ix_requisition_hires_offer_id` CREATE INDEX ix_requisition_hires_offer_id ON hrm.requisition_hires USING btree (offer_id)
 - `ix_requisition_hires_requisition_id` CREATE INDEX ix_requisition_hires_requisition_id ON hrm.requisition_hires USING btree (requisition_id)
+- `uq_requisition_hires_employment_id` CREATE UNIQUE INDEX uq_requisition_hires_employment_id ON hrm.requisition_hires USING btree (employment_id) WHERE (NOT is_move)
 
 Triggers:
 
