@@ -211,6 +211,8 @@ public sealed partial class PayGateTests
         ],
         ["Field tasks: titles, places, times, evidence and states."] =
         [
+            "GET /api/hrm/task-activities", "GET /api/hrm/task-recurrences", "POST /api/hrm/task-recurrences", "PUT /api/hrm/task-recurrences/{id:guid}",
+            "POST /api/hrm/task-recurrences/{id:guid}/stop",
             "GET /api/hrm/task-map", "GET /api/hrm/task-reports/{code}", "GET /api/hrm/task-setup/export", "POST /api/hrm/task-setup/import", "GET /api/hrm/task-templates",
             "POST /api/hrm/task-templates", "GET /api/hrm/task-templates/{id:guid}", "POST /api/hrm/task-templates/{id:guid}/retire", "POST /api/hrm/task-templates/{id:guid}/versions",
             "GET /api/hrm/task-types", "POST /api/hrm/task-types", "GET /api/hrm/task-types/{id:guid}", "POST /api/hrm/task-types/{id:guid}/retire",

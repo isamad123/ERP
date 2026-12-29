@@ -58,6 +58,7 @@
   "uses.benefit_plan": "{count, plural, one {# benefit plan} other {# benefit plans}}",
   "uses.leave_restriction": "{count, plural, one {# leave restriction} other {# leave restrictions}}",
   "uses.site_rule": "{count, plural, one {# rule of who belongs to an attendance site} other {# rules of who belongs to an attendance site}}",
+  "uses.task_recurrence": "{count, plural, one {# repeating task} other {# repeating tasks}}",
   "uses.field_journey": "{count, plural, one {# field journey assignment} other {# field journey assignments}}",
   "uses.trail_assignment": "{count, plural, one {# work trail assignment} other {# work trail assignments}}",
   "preview.tab": "Preview",
