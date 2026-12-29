@@ -146,7 +146,7 @@ export interface BankRequest {
   status: string;
   requestedAt: string | null;
   reason: string | null;
-  /** The last four characters of the new accounts, never more. */
+  /** The last four characters of the accounts the pay shall go to, never more; not of one that stops. */
   last4: string[];
 }
 
@@ -169,7 +169,7 @@ export function readOwnBank(raw: unknown): OwnBank {
   const r = obj(body.request);
   return {
     accounts: bankAccounts(body.items), upcoming: bankAccounts(body.upcoming), firstDay: str(body.firstDay) ?? '', mayAsk: body.mayAsk === true,
-    request: str(r.id) ? { id: str(r.id) ?? '', status: str(r.status) ?? '', requestedAt: str(r.requestedAt), reason: str(r.reason), last4: list(r.changes).map((c) => str(c.last4)).filter((x): x is string => x !== null) } : null,
+    request: str(r.id) ? { id: str(r.id) ?? '', status: str(r.status) ?? '', requestedAt: str(r.requestedAt), reason: str(r.reason), last4: list(r.changes).filter((c) => c.action !== 'end').map((c) => str(c.last4)).filter((x): x is string => x !== null) } : null,
   };
 }
 

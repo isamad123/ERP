@@ -163,7 +163,7 @@ describe('one\'s own bank accounts and the request to change them (G4; FR-HRM-MO
   const form = (patch: Partial<BankForm> = {}): BankForm => ({ paymentMode: 'bank_transfer', bankId: 'k9', title: ' Ayesha Khan ', iban: ' PK1 ', number: '', from: '2027-01-10', share: 'remainder', value: '', other: 'none', otherValue: '', ...patch });
 
   it('reads what the company allows and the last request; a missing part of an older server means: not here', async () => {
-    const bank = await own([main, small], { request: { id: 'r1', status: 'rejected', requestedAt: '2027-01-02T04:00:00Z', reason: 'Not your name', changes: [{ last4: '7654' }, { last4: null }] } });
+    const bank = await own([main, small], { request: { id: 'r1', status: 'rejected', requestedAt: '2027-01-02T04:00:00Z', reason: 'Not your name', changes: [{ action: 'add', last4: '7654' }, { action: 'end', last4: '1111' }, { action: 'add', last4: null }] } });
     expect(bank).toMatchObject({ mayAsk: true, firstDay: '2027-01-10', request: { status: 'rejected', reason: 'Not your name', last4: ['7654'] } });
     expect(bank.accounts.map((a) => [a.share, a.value])).toEqual([['remainder', null], ['percent', '25']]);
     expect(await fetchOwnBank(rig([json(200, { items: [main] })]).api)).toMatchObject({ mayAsk: false, request: null, upcoming: [] });
