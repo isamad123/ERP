@@ -86,3 +86,15 @@ At the first review Git joined the two without a conflict. With #501 at `9e71fde
 - Web: types, lint, 2,304 tests. Browser: `leave-screens`, `leave-admin`. Phone: types, lint, 769 tests, size budget. (In a first run two phone tests failed while the machine was overloaded, one of them seen to be a time limit; the whole suite passed when repeated alone.) Text gate: 0 failures.
 
 Not checked: that the new cases fail on the code before the repair (the builder reports 7 failing); a phone; the other isolation shards and browser scenarios; how natural the new Urdu texts read. The CI run of this head was cancelled.
+
+---
+
+# The join (2026-12-29)
+
+Head `a79b6498c8e5fb3e7007e892c83fbe1d4303ef77`, joined with #501, #502, #505 (`1be72610`), #508 and #511. Looked at: what was decided by hand in the two joins, not the other pull requests themselves. **Verdict: do not merge yet.** High 0, Medium 1, Low 0.
+
+- **J1 (Medium, run, new in the join; the coordinator gives it a number):** one condition in `LeaveOwnAndAmounts.cs`. Details with the coordinator. The repair is one condition; it was tried together with a new case and the class of tests passes (4 of 4).
+- **R-3433 is done otherwise.** The three figures are on the list; `hours` follow the same rule as `days`; of the three titles of a request the closed one wins; the check at start-up looks at all of them.
+- The rest of the two joins keeps both sides (roster tests and texts, registers).
+
+Run on this head: build without warnings; unit 2,927; architecture 102; integration: leave 79, rosters and settlements 40, classed pages, approvals and gates 31 of 32; web types and 194 tests of leave, rosters and requests; text gate 0 failures. The one failure is `PayGateTests` for the addresses of #511, known and not of this part. Not run: isolation, browser, phone, year simulation (they passed on `8c5147cf`).
