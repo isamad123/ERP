@@ -17,6 +17,7 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/attendance/location-notice/acknowledge"] = Own,
         ["POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit"] = Own,
         ["POST /api/hrm/attendance/punch"] = Own,
+        ["POST /api/hrm/attendance/overtime-entries/{id:guid}/allow"] = Item,
         ["POST /api/hrm/attendance/qr-punch"] = Own,
         ["POST /api/hrm/attendance/mobile-punches"] = Own,
         ["GET /api/hrm/trails/my"] = Own,

@@ -340,6 +340,12 @@ public sealed record OpenApprovals(IReadOnlyList<OpenApprovalTask> TasksToDecide
 public interface IWorkflowQueries
 {
     Task<OpenApprovals> OpenApprovalsOfAsync(Guid userId, DbTransaction? transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether a task of the document waits for the signed-in person now, by the very rule of their inbox: assigned to them, delegated to them, or a queue of a role they
+    /// hold; never their own request (additive, G10, FR-HRM-ATT-12, R-3559).
+    /// </summary>
+    Task<bool> AwaitsCallerAsync(string documentType, Guid documentId, CancellationToken cancellationToken);
 }
 
 /// <summary>
