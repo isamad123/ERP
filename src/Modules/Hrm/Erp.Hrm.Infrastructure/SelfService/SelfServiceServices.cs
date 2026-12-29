@@ -3,6 +3,7 @@ using Erp.Hrm.Infrastructure.SelfService.Workspaces;
 using Erp.Kernel.Contracts.Documents;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Erp.Hrm.Infrastructure.SelfService;
 
@@ -45,6 +46,10 @@ public static class SelfServiceServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IWorkflowOutcomeHandler, ChangeRequestHandler>();
+
+        // G14: files of a change and of a request, in both hosts (the privacy purge in the worker asks every owner).
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, ChangeRequestFileOwner>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAttachmentOwner, ServiceRequestFileOwner>());
         return services;
     }
 }

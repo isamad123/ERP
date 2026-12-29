@@ -235,6 +235,9 @@ public sealed record WorkflowDocumentType(
 {
     /// <summary>The title without the fields that repeat a stored value (R-3252, additive; manifest <c>"closed_title"</c>): shown when a customer classed one of them, because everybody who sees the request reads its title.</summary>
     public IReadOnlyDictionary<string, string>? ClosedTitle { get; init; }
+
+    /// <summary>Where the "sent back" notice leads the person who asked, when their page is not the approvers' (G14, additive; manifest <c>"requester_link"</c>).</summary>
+    public string? RequesterLink { get; init; }
 }
 
 /// <summary>A module's document types, registered by the host (like numbering's <c>IDocumentTypeSource</c>).</summary>

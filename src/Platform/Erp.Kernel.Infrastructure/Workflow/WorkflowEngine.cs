@@ -1169,7 +1169,7 @@ public sealed partial class WorkflowEngine(
 
         List<Guid> people = request.Type.TellSubjects ? [.. request.Instance.SubjectUserIds.Prepend(request.Instance.RequesterUserId).Distinct()] : [request.Instance.RequesterUserId];
         await work.RaiseAsync(outcome == WorkflowOutcomes.Returned ? WorkflowEvents.InstanceReturned : WorkflowEvents.InstanceCompleted, "wf.workflow_instance", request.Instance.Id,
-            Payload(request, null, people, outcome), ct).ConfigureAwait(false);
+            Payload(request, null, people, outcome, outcome == WorkflowOutcomes.Returned ? request.Type.RequesterLink : null), ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1303,7 +1303,7 @@ public sealed partial class WorkflowEngine(
     private static IReadOnlyDictionary<string, string> StepName(Request request, string key) =>
         request.Route.Steps.FirstOrDefault(s => s.Key == key)?.Name ?? new Dictionary<string, string>();
 
-    private static object Payload(Request request, Guid? taskId, IReadOnlyList<Guid> recipients, string? outcome) => new
+    private static object Payload(Request request, Guid? taskId, IReadOnlyList<Guid> recipients, string? outcome, string? link = null) => new
     {
         instance_id = request.Instance.Id,
         task_id = taskId,
@@ -1313,7 +1313,7 @@ public sealed partial class WorkflowEngine(
         requester_user_id = request.Instance.RequesterUserId,
         recipients,
         outcome,
-        link = Link(request),
+        link = link is null ? Link(request) : WorkflowCatalog.Render(link, request.Instance.DocumentId, request.Values),
     };
 
     private static string? Trim(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();

@@ -1099,6 +1099,25 @@ settings:
     description: {en: "Each kind of personal data an employee may ask to change, and whether it applies at once (direct) or waits for HR (approval)", ur: "ذاتی معلومات کی ہر قسم جسے ملازم بدلنے کی درخواست کر سکتا ہے، اور آیا وہ فوراً نافذ ہوتی ہے (direct) یا ایچ آر کی منظوری کا انتظار کرتی ہے (approval)"}
     help: {en: "Entries look like contact:direct or address:approval. A kind that is not listed cannot be changed by the employee. Kinds: contact (phone, personal e-mail), emergency_contact, address, dependent, marital_status. Names, identifiers and employment data are never changed here. Changing this setting needs a second person.", ur: "اندراجات contact:direct یا address:approval کی طرح ہیں۔ جو قسم درج نہ ہو اسے ملازم نہیں بدل سکتا۔ قسمیں: contact (فون، ذاتی ای میل)، emergency_contact، address، dependent، marital_status۔ نام، شناختی نمبر اور ملازمت کا ڈیٹا یہاں کبھی نہیں بدلتا۔ اس ترتیب کی تبدیلی کے لیے دوسرا شخص درکار ہے۔"}
   # S1.68c (CR-157, R-1111; FR-HRM-MOB-63): the profile photo asked for from the phone app.
+  # G14 (FR-HRM-SSP-02, ruling R-378): colleagues' birthdays, day and month only, to one's own team and unit.
+  - key: hrm.ssp.birthdays_enabled
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Show colleagues' birthdays", ur: "ساتھیوں کی سالگرہیں دکھائیں"}
+    description: {en: "Shows the birthdays of one's own team and unit, day and month only", ur: "اپنی ٹیم اور یونٹ کی سالگرہیں دکھاتا ہے، صرف دن اور مہینہ"}
+    help: {en: "When on, an employee and a manager see the name, day and month of the birthdays of the next 30 days in their own team and unit. The year and the age are never shown.", ur: "آن ہونے پر ملازم اور مینیجر کو اپنی ٹیم اور یونٹ میں اگلے 30 دنوں کی سالگرہوں کا نام، دن اور مہینہ نظر آتا ہے۔ سال اور عمر کبھی نہیں دکھائی جاتی۔"}
+  # G14 (FR-HRM-SSP-08, ruling R-379): a person's own choice, off at the start; the ordinary date is always shown.
+  - key: hrm.ssp.hijri_dates
+    type: bool
+    default: false
+    layers: [tenant, user]
+    self_service: true
+    area: localisation
+    name: {en: "Show Hijri dates", ur: "ہجری تاریخیں دکھائیں"}
+    description: {en: "Shows the Hijri date after the ordinary date on a person's own pages", ur: "اپنے صفحات پر عام تاریخ کے بعد ہجری تاریخ دکھاتا ہے"}
+    help: {en: "Each person switches this for themselves on My profile. The ordinary date is always shown; the Hijri date is added for information only, with the company's correction for the moon sighting.", ur: "ہر شخص یہ ترتیب \"میرا پروفائل\" پر اپنے لیے بدلتا ہے۔ عام تاریخ ہمیشہ دکھائی جاتی ہے؛ ہجری تاریخ صرف معلومات کے لیے، چاند دیکھنے کی کمپنی کی تصحیح کے ساتھ، شامل کی جاتی ہے۔"}
   - key: hrm.ssp.photo_requires_approval
     type: bool
     default: true

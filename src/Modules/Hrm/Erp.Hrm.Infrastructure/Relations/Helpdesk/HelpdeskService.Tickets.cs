@@ -244,6 +244,23 @@ internal sealed partial class HelpdeskService
         return agent || requester ? (t, agent, requester) : null;
     }
 
+    /// <summary>What the signed-in person may do with a ticket's files: the same people as the ticket itself (G14).</summary>
+    internal async Task<Erp.Kernel.Contracts.Documents.AttachmentOwnerAccess?> FileAccessAsync(Guid id, CancellationToken ct)
+    {
+        var company = await db.Set<HelpdeskTicket>().AsNoTracking().Where(t => t.Id == id).Select(t => (Guid?)t.CompanyId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (company is not { } of)
+        {
+            return null;
+        }
+
+        if (await ReadableAsync(id, ct).ConfigureAwait(false) is not { } r)
+        {
+            return new(of, false, false, false);
+        }
+
+        return new(of, true, r.Ticket.Status is not (HelpdeskCodes.Closed or HelpdeskCodes.Merged), true);
+    }
+
     public async Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         if (await ReadableAsync(id, cancellationToken).ConfigureAwait(false) is not { } r)

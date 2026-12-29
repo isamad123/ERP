@@ -36,6 +36,7 @@ public sealed class AttachmentOwnerTests
         ["hrm.reference_checks"] = "ReferenceChecks",
         ["hrm.parallel_runs"] = "ParallelRuns",
         ["hrm.expense_claims"] = "ExpenseClaims", // a receipt marked sensitive; an ordinary one is a paper of the company's spending
+        ["hrm.change_requests"] = "ChangeRequests", // G14: the proof of a change of personal data
         ["hrm.compliance_tasks"] = "ComplianceTasks", // a filing marked sensitive; an ordinary one is the company's proof that it filed (S1.46a)
     };
 
@@ -56,6 +57,8 @@ public sealed class AttachmentOwnerTests
         ["hrm.policy_publications"] = "a policy the company publishes to its people (S1.24c)",
         ["org.companies"] = "the company's logo (S1.14a)",
         ["cfg.branding"] = "the sign-in logo (S1.15a)",
+        ["hrm.service_requests"] = "the person who asked, and hrm.service_requests.handle for that very request (G14)",
+        ["hrm.helpdesk_tickets"] = "the requester and the agents of the ticket's queue only, as the ticket itself (G14)",
     };
 
     private static IReadOnlyList<Type> Owners() =>

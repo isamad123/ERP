@@ -10,7 +10,7 @@ public sealed record AnnouncementWrite(Guid? CompanyId, string? Title, string? B
 public sealed record ChoiceWrite(string? Code, string? Text);
 
 /// <summary>A poll draft.</summary>
-public sealed record PollWrite(Guid? CompanyId, string? Question, IReadOnlyList<ChoiceWrite>? Options, bool? Multiple, bool? Anonymous, JsonElement? AudienceRule, DateOnly? ClosesOn);
+public sealed record PollWrite(Guid? CompanyId, string? Question, IReadOnlyList<ChoiceWrite>? Options, bool? Multiple, bool? Anonymous, JsonElement? AudienceRule, DateOnly? ClosesOn, long? RowVersion = null);
 
 /// <summary>A vote: the codes ticked.</summary>
 public sealed record PollVoteWrite(IReadOnlyList<string>? Choices);
@@ -19,7 +19,7 @@ public sealed record PollVoteWrite(IReadOnlyList<string>? Choices);
 public sealed record SurveyQuestionWrite(string? Code, string? Text, string? Type, IReadOnlyList<ChoiceWrite>? Options);
 
 /// <summary>A survey draft. Answers are always stored without a person (R-1552), so <c>Anonymous</c> must be true.</summary>
-public sealed record SurveyWrite(Guid? CompanyId, string? Kind, string? Title, IReadOnlyList<SurveyQuestionWrite>? Questions, JsonElement? SegmentRule, bool? Anonymous, DateOnly? OpensOn, DateOnly? ClosesOn, string? BreakdownBy = null);
+public sealed record SurveyWrite(Guid? CompanyId, string? Kind, string? Title, IReadOnlyList<SurveyQuestionWrite>? Questions, JsonElement? SegmentRule, bool? Anonymous, DateOnly? OpensOn, DateOnly? ClosesOn, string? BreakdownBy = null, long? RowVersion = null);
 
 /// <summary>A survey answer sheet: a value per question code (a number, a choice code or text).</summary>
 public sealed record SurveyAnswerWrite(IReadOnlyDictionary<string, JsonElement>? Answers);
@@ -47,6 +47,11 @@ public interface IEngagementService
 
     Task<PeopleResult> CreatePollAsync(PollWrite write, CancellationToken cancellationToken);
 
+    /// <summary>A draft corrected (G14, R-3690): the rules of making one; an opened poll never changes.</summary>
+    Task<PeopleResult> UpdatePollAsync(Guid id, PollWrite write, CancellationToken cancellationToken);
+
+    Task<PeopleResult> DeletePollAsync(Guid id, long? rowVersion, CancellationToken cancellationToken);
+
     Task<PeopleResult> OpenPollAsync(Guid id, CancellationToken cancellationToken);
 
     Task<PeopleResult> ClosePollAsync(Guid id, CancellationToken cancellationToken);
@@ -60,6 +65,10 @@ public interface IEngagementService
     Task<PeopleResult> SurveysAsync(Guid? companyId, CancellationToken cancellationToken);
 
     Task<PeopleResult> CreateSurveyAsync(SurveyWrite write, CancellationToken cancellationToken);
+
+    Task<PeopleResult> UpdateSurveyAsync(Guid id, SurveyWrite write, CancellationToken cancellationToken);
+
+    Task<PeopleResult> DeleteSurveyAsync(Guid id, long? rowVersion, CancellationToken cancellationToken);
 
     Task<PeopleResult> OpenSurveyAsync(Guid id, CancellationToken cancellationToken);
 

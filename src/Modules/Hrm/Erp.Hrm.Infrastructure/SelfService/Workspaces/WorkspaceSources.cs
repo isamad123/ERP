@@ -5,6 +5,8 @@ using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts.SelfService;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Documents;
+using Erp.Kernel.Contracts.Documents;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.SelfService.Workspaces;
@@ -56,7 +58,7 @@ internal sealed class ServiceRequestSource(WorkspaceReader r) : IWorkspaceSource
 /// Change requests of employees that wait for a decision (the decision itself is the approvals inbox). The verification state is shown for the kinds that carry proof
 /// (<see cref="ChangeProof.Kinds"/>): <c>proof_attached</c> when the request has a file, <c>proof_missing</c> when it has none (slice S1.69b, WSP-17; a recommendation, R-900).
 /// </summary>
-internal sealed class ChangeRequestSource(WorkspaceReader r) : IWorkspaceSource
+internal sealed class ChangeRequestSource(WorkspaceReader r, IServiceProvider services) : IWorkspaceSource
 {
     public string Code => "change_requests";
 
@@ -75,8 +77,16 @@ internal sealed class ChangeRequestSource(WorkspaceReader r) : IWorkspaceSource
         var who = await r.WhoAsync(rows.Select(x => x.EmploymentId).ToList(), ct).ConfigureAwait(false);
         var local = await r.LocalDateAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
         var age = await r.AgeInDaysAsync(rows.Select(x => x.CompanyId), ct).ConfigureAwait(false);
+        // G14: a waiting request names its files only at the decision, so the queue counts what is on it now.
+        var files = services.GetService<IRecordFiles>();
+        var attached = new Dictionary<Guid, int>();
+        foreach (var c in rows.Where(c => ChangeProof.Kinds.Contains(c.EntityType, StringComparer.Ordinal)))
+        {
+            attached[c.Id] = files is null ? c.FileIds.Length : (await files.CurrentAsync(SelfServiceNames.ChangeFiles, c.Id, null, ct).ConfigureAwait(false)).Count;
+        }
+
         return new WorkspaceSourceResult(Code, total, rows.Select(c => new WorkspaceItem(Code, c.EntityType, c.Id.ToString(), who.GetValueOrDefault(c.EmploymentId)?.EmployeeNo, who.GetValueOrDefault(c.EmploymentId)?.Name,
-            "role:approver", null, null, c.Status, "/approvals", "open", local(c.CompanyId, c.CreatedAt), ChangeProof.StateOf(c.EntityType, c.FileIds.Length), age(c.CompanyId, local(c.CompanyId, c.CreatedAt)))).ToList());
+            "role:approver", null, null, c.Status, "/approvals", "open", local(c.CompanyId, c.CreatedAt), ChangeProof.StateOf(c.EntityType, attached.GetValueOrDefault(c.Id)), age(c.CompanyId, local(c.CompanyId, c.CreatedAt)))).ToList());
     }
 }
 

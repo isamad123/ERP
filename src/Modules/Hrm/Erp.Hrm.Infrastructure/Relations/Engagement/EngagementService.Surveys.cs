@@ -61,20 +61,42 @@ internal sealed partial class EngagementService
             return PeopleResult.NotFound;
         }
 
+        var (error, draft) = await CheckSurveyAsync(company, write, cancellationToken).ConfigureAwait(false);
+        if (error is not null)
+        {
+            return PeopleResult.Invalid(error);
+        }
+
+        var now = Now();
+        var row = new Survey { Id = Guid.CreateVersion7(now), CompanyId = company, Status = "draft", Anonymous = true, RowVersion = 1, CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId };
+        draft!(row);
+        if (!await AllowedAsync(row, SurveyAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        db.Add(row);
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return Done(Body(row));
+    }
+
+    /// <summary>What a survey must hold, for a new one and a corrected draft: the error, or what writes it onto the row.</summary>
+    private async Task<(string? Error, Action<Survey>? Write)> CheckSurveyAsync(Guid company, SurveyWrite write, CancellationToken ct)
+    {
         if (!(write.Anonymous ?? true))
         {
-            return PeopleResult.Invalid(NamedSurvey); // answers are never stored with a person (R-1552)
+            return (NamedSurvey, null); // answers are never stored with a person (R-1552)
         }
 
         var title = Clean(write.Title, EngagementRules.MaxTitle);
         if (title is null || write.Kind is null || !EngagementRules.SurveyKinds.Contains(write.Kind))
         {
-            return PeopleResult.Invalid(TitleInvalid);
+            return (TitleInvalid, null);
         }
 
         if (write.Questions is not { Count: > 0 and <= EngagementRules.MaxQuestions } questions)
         {
-            return PeopleResult.Invalid(QuestionsInvalid);
+            return (QuestionsInvalid, null);
         }
 
         var stored = new List<object>();
@@ -85,7 +107,7 @@ internal sealed partial class EngagementService
             var text = Clean(q.Text, 500);
             if (code is null || !CodePattern.IsMatch(code) || !seen.Add(code) || text is null || q.Type is null || !EngagementRules.QuestionTypes.Contains(q.Type))
             {
-                return PeopleResult.Invalid(QuestionsInvalid);
+                return (QuestionsInvalid, null);
             }
 
             if (q.Type == "choice")
@@ -93,7 +115,7 @@ internal sealed partial class EngagementService
                 var options = Choices(q.Options);
                 if (options is null)
                 {
-                    return PeopleResult.Invalid(QuestionsInvalid);
+                    return (QuestionsInvalid, null);
                 }
 
                 stored.Add(new { code, text, type = q.Type, options = options.Select(o => new { code = o.Code, text = o.Text }) });
@@ -107,34 +129,62 @@ internal sealed partial class EngagementService
         var (rule, valid) = CheckRule(write.SegmentRule);
         if (!valid)
         {
-            return PeopleResult.Invalid(AudienceInvalid);
+            return (AudienceInvalid, null);
         }
 
         if (write.BreakdownBy is not null && !EngagementSupport.SegmentKeys.Contains(write.BreakdownBy))
         {
-            return PeopleResult.Invalid(ByInvalid);
+            return (ByInvalid, null);
         }
 
-        var today = await TodayAsync(company, cancellationToken).ConfigureAwait(false);
+        var today = await TodayAsync(company, ct).ConfigureAwait(false);
         if (write.OpensOn is not { } opens || write.ClosesOn is not { } closes || closes < opens || closes < today)
         {
-            return PeopleResult.Invalid(ScheduleInvalid);
+            return (ScheduleInvalid, null);
         }
 
-        var now = Now();
-        var row = new Survey
+        return (null, row =>
         {
-            Id = Guid.CreateVersion7(now), CompanyId = company, Status = "draft", Kind = write.Kind, Title = title, Questions = JsonSerializer.SerializeToDocument(stored),
-            SegmentRule = JsonSerializer.SerializeToDocument(rule), Anonymous = true, BreakdownBy = write.BreakdownBy, OpensOn = opens, ClosesOn = closes, RowVersion = 1, CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId,
-        };
-        if (!await AllowedAsync(row, SurveyAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
+            row.Kind = write.Kind;
+            row.Title = title;
+            row.Questions = JsonSerializer.SerializeToDocument(stored);
+            row.SegmentRule = JsonSerializer.SerializeToDocument(rule);
+            row.BreakdownBy = write.BreakdownBy;
+            row.OpensOn = opens;
+            row.ClosesOn = closes;
+        });
+    }
+
+    public async Task<PeopleResult> UpdateSurveyAsync(Guid id, SurveyWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        var (row, failure) = await DraftAsync<Survey>(id, EngagementPermissions.SurveysManage, SurveyAccess.Scope, s => s.Status, s => s.RowVersion, write.RowVersion, cancellationToken).ConfigureAwait(false);
+        if (row is null)
         {
-            return PeopleResult.NotFound;
+            return failure!;
         }
 
-        db.Add(row);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return Done(Body(row));
+        var (error, draft) = await CheckSurveyAsync(row.CompanyId, write, cancellationToken).ConfigureAwait(false);
+        if (error is not null)
+        {
+            return PeopleResult.Invalid(error);
+        }
+
+        draft!(row);
+        EmploymentApplier.Bump(row, Now(), actor.UserId);
+        return await SaveDraftAsync(Body(row), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> DeleteSurveyAsync(Guid id, long? rowVersion, CancellationToken cancellationToken)
+    {
+        var (row, failure) = await DraftAsync<Survey>(id, EngagementPermissions.SurveysManage, SurveyAccess.Scope, s => s.Status, s => s.RowVersion, rowVersion, cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return failure!;
+        }
+
+        db.Remove(row);
+        return await SaveDraftAsync(new { id }, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<PeopleResult> OpenSurveyAsync(Guid id, CancellationToken cancellationToken)

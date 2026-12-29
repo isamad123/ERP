@@ -96,6 +96,44 @@ internal sealed partial class EngagementService(
 
     private static PeopleResult Done(object body) => new(PeopleOutcome.Done, Body: body);
 
+    /// <summary>A draft the caller may manage, as they last saw it (G14, R-3690); an opened or closed one is never changed or removed.</summary>
+    private async Task<(T? Row, PeopleResult? Failure)> DraftAsync<T>(Guid id, string permission, ScopeTarget<T> target, Func<T, string> status, Func<T, long> version, long? seen, CancellationToken ct)
+        where T : class, Erp.BuildingBlocks.Domain.Entities.IEntity
+    {
+        if (!await MayAsync(permission, ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.Forbidden());
+        }
+
+        var row = await db.Set<T>().FirstOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
+        if (row is null || !await AllowedAsync(row, target, "manage", ct).ConfigureAwait(false))
+        {
+            return (null, PeopleResult.NotFound);
+        }
+
+        if (status(row) != "draft")
+        {
+            return (null, PeopleResult.Conflict(NotDraft));
+        }
+
+        return seen is { } v && v == version(row) ? (row, null) : (null, PeopleResult.Conflict(Stale));
+    }
+
+    private async Task<PeopleResult> SaveDraftAsync(object body, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(Stale); // opened, changed or removed by somebody else in between
+        }
+
+        return Done(body);
+    }
+
     private static string? Clean(string? text, int max) => text is null ? null : text.Trim() is { Length: > 0 } t && t.Length <= max ? t : null;
 
     private static JsonElement Rule(JsonElement? rule) => rule is { ValueKind: JsonValueKind.Object } r ? r : JsonDocument.Parse("{}").RootElement;

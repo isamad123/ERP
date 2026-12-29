@@ -3690,6 +3690,66 @@
       }
     },
     {
+      "key": "hrm.ssp.birthdays_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Show colleagues' birthdays",
+        "ur": "ساتھیوں کی سالگرہیں دکھائیں"
+      },
+      "description": {
+        "en": "Shows the birthdays of one's own team and unit, day and month only",
+        "ur": "اپنی ٹیم اور یونٹ کی سالگرہیں دکھاتا ہے، صرف دن اور مہینہ"
+      },
+      "help": {
+        "en": "When on, an employee and a manager see the name, day and month of the birthdays of the next 30 days in their own team and unit. The year and the age are never shown.",
+        "ur": "آن ہونے پر ملازم اور مینیجر کو اپنی ٹیم اور یونٹ میں اگلے 30 دنوں کی سالگرہوں کا نام، دن اور مہینہ نظر آتا ہے۔ سال اور عمر کبھی نہیں دکھائی جاتی۔"
+      }
+    },
+    {
+      "key": "hrm.ssp.hijri_dates",
+      "module": "hrm",
+      "type": "bool",
+      "default": false,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "user"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": true,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "localisation",
+      "unit": null,
+      "name": {
+        "en": "Show Hijri dates",
+        "ur": "ہجری تاریخیں دکھائیں"
+      },
+      "description": {
+        "en": "Shows the Hijri date after the ordinary date on a person's own pages",
+        "ur": "اپنے صفحات پر عام تاریخ کے بعد ہجری تاریخ دکھاتا ہے"
+      },
+      "help": {
+        "en": "Each person switches this for themselves on My profile. The ordinary date is always shown; the Hijri date is added for information only, with the company's correction for the moon sighting.",
+        "ur": "ہر شخص یہ ترتیب \"میرا پروفائل\" پر اپنے لیے بدلتا ہے۔ عام تاریخ ہمیشہ دکھائی جاتی ہے؛ ہجری تاریخ صرف معلومات کے لیے، چاند دیکھنے کی کمپنی کی تصحیح کے ساتھ، شامل کی جاتی ہے۔"
+      }
+    },
+    {
       "key": "hrm.ssp.photo_requires_approval",
       "module": "hrm",
       "type": "bool",
