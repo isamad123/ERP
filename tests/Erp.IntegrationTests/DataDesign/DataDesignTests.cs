@@ -137,7 +137,7 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "one_time_tokens");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "mfa_recovery_codes");
         Assert.Contains(design, t => t.Schema == "iam" && t.Name == "user_group_roles");
-        Assert.Equal(34, design.Count(t => t.Database == "control_plane")); // S1.74b added cp.tenant_pack_versions; S1.74a added cp.tenant_moves and cp.licence_revocations; 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables, S1.63b the masking profiles and support grants, and S1.77a the six push relay tables
+        Assert.Equal(35, design.Count(t => t.Database == "control_plane")); // G19 added cp.tenant_offboardings; S1.74b added cp.tenant_pack_versions; S1.74a added cp.tenant_moves and cp.licence_revocations; 15 before S1.17a, which added the four platform sign-in tables, S1.17b two more, S1.63a the two fleet tables, S1.63b the masking profiles and support grants, and S1.77a the six push relay tables
         Assert.Equal(24, MigratedDatabases.Catalog.Tables.Count(t => t.Name is "outbox_messages" or "inbox_messages"));
     }
 
