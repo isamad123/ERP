@@ -122,6 +122,16 @@ describe('HR dashboard', () => {
     expect(within(leave).getByRole('link', { name: 'Open the leave report' }).getAttribute('href')).toBe('/time/leave-admin/reports');
   });
 
+  it('R-3221 the leave tile names the leave year that runs, and both when companies or leave types begin theirs in different months', async () => {
+    dash();
+    const { unmount } = open();
+    expect(within(await screen.findByRole('region', { name: 'Leave liability' })).getByText('Leave year 2026')).toBeTruthy();
+    unmount();
+    dash(json({ ...DASH, tiles: { ...DASH.tiles, leaveLiability: { ...DASH.tiles.leaveLiability, leaveYears: [2026, 2027] } } }));
+    open();
+    expect(within(await screen.findByRole('region', { name: 'Leave liability' })).getByText('Leave years 2026, 2027: the one running for each company and leave type')).toBeTruthy();
+  });
+
   it('FR-UX-A11Y-09 every tile has a table alternative with the same numbers, reachable by keyboard', async () => {
     dash();
     open();
