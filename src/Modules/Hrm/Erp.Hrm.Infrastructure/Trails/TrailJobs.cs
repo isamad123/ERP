@@ -257,14 +257,15 @@ internal sealed class TrailDeviceEndsConsumer(IServiceProvider services, IClock 
 }
 
 /// <summary>
-/// The consumer <c>hrm.trail_cover_ends</c> (X1, R-3336): somebody hired into, or moved to or from, a unit or a rule can end the cover of others or their own. It ends the running sessions nobody's
-/// assignment covers from the time of the change on, so what was recorded before stays and nothing after it is kept. Runs once per event in the dispatcher's transaction.
+/// The consumer <c>hrm.trail_cover_ends</c> (X1, R-3336): somebody hired into, or moved to or from, a unit or a rule can end the cover of others or their own, and a unit moved to another place that
+/// of everybody in it. It ends the sessions nobody's assignment covers from the time of the change on, also one checked out of before the event came, so what was recorded before stays and nothing
+/// after it is kept. Runs once per event in the dispatcher's transaction; a hire or a move that can touch no session, as in an import of many people, reads nobody else.
 /// </summary>
 internal sealed class TrailCoverEndsConsumer(IServiceProvider services, IClock clock) : IEventConsumer
 {
     public string Name => TrailNames.CoverEndsConsumer;
 
-    public bool Accepts(string eventType) => eventType is EmploymentEvents.EmployeeHired or EmploymentEvents.EmployeeChanged;
+    public bool Accepts(string eventType) => eventType is EmploymentEvents.EmployeeHired or EmploymentEvents.EmployeeChanged or OrgEvents.UnitMoved;
 
     public async Task HandleAsync(OutboxEvent message, DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
     {
@@ -278,12 +279,14 @@ internal sealed class TrailCoverEndsConsumer(IServiceProvider services, IClock c
         await using var db = new HrmDbContext(services.GetRequiredService<DbContextOptions<HrmDbContext>>());
         db.Database.SetDbConnection(connection, contextOwnsConnection: false);
         await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
-        if (!await db.Set<TrailSession>().AnyAsync(s => s.CompanyId == company && s.ClosedAt == null, ct).ConfigureAwait(false))
+        var at = message.OccurredAt;
+        if (!await db.Set<TrailSession>().AnyAsync(s => s.CompanyId == company && s.OpenedAt <= at && (s.ClosedAt == null || s.ClosedAt > at), ct).ConfigureAwait(false))
         {
-            return; // nobody is recorded now: the ordinary case, also of an import of many people
+            return; // nobody was recorded then: the ordinary case
         }
 
         var zone = await new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).ZoneAsync(company, ct).ConfigureAwait(false);
-        await new TrailCoverage(db, services.GetRequiredService<IOrgStructure>()).CloseAsync(company, zone, message.OccurredAt, clock.UtcNow, services.GetRequiredService<ICurrentActor>().UserId, ct).ConfigureAwait(false);
+        await new TrailCoverage(db, services.GetRequiredService<IOrgStructure>()).CloseAsync(company, zone, at, clock.UtcNow, services.GetRequiredService<ICurrentActor>().UserId, ct,
+            about: message.EventType == OrgEvents.UnitMoved ? null : message.AggregateId).ConfigureAwait(false);
     }
 }
