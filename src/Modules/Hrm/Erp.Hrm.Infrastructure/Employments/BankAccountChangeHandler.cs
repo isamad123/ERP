@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
@@ -21,20 +20,23 @@ namespace Erp.Hrm.Infrastructure.Employments;
 /// scope (read and update). Everything is checked again on the approval's transaction: the employment is still current, no account
 /// changed since the request (else the request is void: "changed meanwhile"), and the split rule holds on every date.
 /// </summary>
-internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor, IFieldAccess fields) : IHeldChangeHandler
+internal class BankAccountChangeHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor, IFieldAccess fields) : IHeldChangeHandler
 {
     public const string OwnAccount = "errors.hrm.bank_account.own_account";
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
-    public string Kind => BankAccountPlanner.Kind;
+    public virtual string Kind => BankAccountPlanner.Kind;
+
+    /// <summary>Whether the employee asked for it themselves (<see cref="OwnBankAccountRequestHandler"/>).</summary>
+    protected virtual bool Own => false;
 
     public string ApprovePermission => EmploymentPermissions.BankAccountsApprove;
 
     public async Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
-        if (Read(change) is not { } plan)
+        if (BankPlan.Read(change.Payload) is not { } plan)
         {
             return false;
         }
@@ -57,7 +59,7 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
     {
         ArgumentNullException.ThrowIfNull(change);
         ArgumentNullException.ThrowIfNull(transaction);
-        if (Read(change) is not { } plan)
+        if (BankPlan.Read(change.Payload) is not { } plan)
         {
             return new HeldChangeProblem("errors.data.invalid_request");
         }
@@ -107,7 +109,7 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
         }
 
         var others = await BankAccountPlanner.OtherPersonsAsync(db, employment.PersonId, indexes, cancellationToken).ConfigureAwait(false);
-        if (others.Except(plan.Matched ?? []).Any())
+        if (!Own && others.Except(plan.Matched ?? []).Any())
         {
             return new HeldChangeProblem(BankAccountPlanner.DuplicateSince);
         }
@@ -137,7 +139,7 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
     public async Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
-        if (Read(change) is not { } plan)
+        if (BankPlan.Read(change.Payload) is not { } plan)
         {
             return new HeldChangeDescription(null, []);
         }
@@ -207,7 +209,8 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
 
         // The ghost-employee warning the requester answered: the other person (named only when the approver may read them) and the
         // answer, so the approver decides knowing it (review S1.20d finding 1).
-        if (plan.Matched is { Count: > 0 } matched)
+        var matched = Own ? await SameAccountAsync(db, plan, cancellationToken).ConfigureAwait(false) : plan.Matched ?? [];
+        if (matched.Count > 0)
         {
             var source = new DbContextScopeSource(db);
             foreach (var other in await db.Set<Person>().AsNoTracking().Where(p => matched.Contains(p.Id)).OrderBy(p => p.PersonNo).ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -221,10 +224,18 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
                     : new HeldChangeDetail("hrm.bank_account.detail.same_account", "key", Text: "hrm.bank_account.detail.person_not_shown"));
             }
 
-            details.Add(new HeldChangeDetail("hrm.bank_account.detail.answer", "key", Text: "hrm.bank_account.answer." + (plan.Answer ?? "review")));
+            details.Add(new HeldChangeDetail("hrm.bank_account.detail.answer", "key", Text: "hrm.bank_account.answer." + (Own ? BankAccountPlanner.OwnAnswer : plan.Answer ?? "review")));
         }
 
         return new HeldChangeDescription(subject, details, Shown: shown.Count == 0 ? null : [new HeldChangeShown(EmployeeBankAccountAccess.Scope.Resource, plan.EmploymentId, [.. shown])]);
+    }
+
+    /// <summary>The other persons who have an account of this change today.</summary>
+    private static async Task<IReadOnlyList<Guid>> SameAccountAsync(HrmDbContext db, BankPlan plan, CancellationToken ct)
+    {
+        var person = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == plan.EmploymentId).Select(e => e.PersonId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var current = await db.Set<EmployeeBankAccount>().AsNoTracking().Where(a => a.EmploymentId == plan.EmploymentId).ToListAsync(ct).ConfigureAwait(false);
+        return await BankAccountPlanner.OtherPersonsAsync(db, person, BankAccountPlanner.NewIndexes(current, plan.Ops), ct).ConfigureAwait(false);
     }
 
     /// <summary>An HR context on the approval's connection and transaction, so the rows and their audit entries commit with the decision.</summary>
@@ -235,16 +246,16 @@ internal sealed class BankAccountChangeHandler(IServiceProvider services, IDataS
         await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
         return db;
     }
+}
 
-    private static BankPlan? Read(HeldChange change)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<BankPlan>(change.Payload, JsonSerializerOptions.Web);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+/// <summary>
+/// The approval of a change the employee asked for about their own accounts (slice G4, R-3620, R-3621; FR-HRM-MOB-62, FR-XM-32): the same checks, rights and application. Who else has the account
+/// is looked up when the approver reads it and again when it is applied, because the person asking was never told and cannot answer; each opens a review case.
+/// </summary>
+internal sealed class OwnBankAccountRequestHandler(IServiceProvider services, IDataScopeFilter scope, IClock clock, ICurrentActor actor, IFieldAccess fields)
+    : BankAccountChangeHandler(services, scope, clock, actor, fields)
+{
+    public override string Kind => BankAccountPlanner.OwnKind;
+
+    protected override bool Own => true;
 }

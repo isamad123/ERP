@@ -1107,6 +1107,15 @@ settings:
     name: {en: "A new profile photo waits for HR's approval", ur: "نئی پروفائل تصویر کے لیے ایچ آر کی منظوری ضروری ہے"}
     description: {en: "On: a photo an employee sends from the phone app becomes their profile photo only after HR approves it (the change request route). Off: it applies at once", ur: "آن: فون ایپ سے بھیجی گئی تصویر ایچ آر کی منظوری کے بعد ہی پروفائل تصویر بنتی ہے (تبدیلی کی درخواست کا راستہ)۔ آف: وہ فوراً نافذ ہو جاتی ہے"}
     help: {en: "Default on, so nobody's picture changes without a second person looking at it. Names, identifiers and employment data are never changed from the phone.", ur: "ڈیفالٹ آن ہے تاکہ کسی کی تصویر دوسرے شخص کے دیکھے بغیر نہ بدلے۔ نام، شناختی نمبر اور ملازمت کا ڈیٹا فون سے کبھی نہیں بدلتا۔"}
+  # G4 (CR-250, R-3623; FR-HRM-MOB-62): whether employees ask for a change of their own payment account in the portal and the app. That it waits for a second person is a rule, not a setting.
+  - key: hrm.ssp.bank_account_requests
+    type: bool
+    default: true
+    layers: [tenant, company]
+    area: hr.employment
+    name: {en: "Employees may ask to change their own bank account", ur: "ملازمین اپنا بینک اکاؤنٹ بدلنے کی درخواست کر سکتے ہیں"}
+    description: {en: "On: an employee asks for a change of the account their pay goes to on My profile or in the phone app, and a second person decides. Off: the page says to ask HR or payroll", ur: "آن: ملازم میری پروفائل یا فون ایپ میں اس اکاؤنٹ کی تبدیلی کی درخواست کرتا ہے جس میں تنخواہ جاتی ہے، اور دوسرا شخص فیصلہ کرتا ہے۔ آف: صفحہ کہتا ہے کہ ایچ آر یا پے رول سے رابطہ کریں"}
+    help: {en: "Such a request always waits for somebody who may approve changes of payment accounts, whatever the setting for changes made by HR says. The employee can never approve it.", ur: "ایسی درخواست ہمیشہ کسی ایسے شخص کا انتظار کرتی ہے جو ادائیگی کے اکاؤنٹس کی تبدیلیاں منظور کر سکتا ہے، چاہے ایچ آر کی تبدیلیوں کی ترتیب کچھ بھی ہو۔ ملازم اسے خود کبھی منظور نہیں کر سکتا۔"}
   # S1.26b (CR-084 S1.26b detail; slice S1.26 Q6, FR-HRM-SSP-10): a function of the self-service portal can be switched off for the web client. The mobile keys (.mobile) are reserved names for Release 1.1.
   - key: hrm.ssp.function.profile.web
     type: bool

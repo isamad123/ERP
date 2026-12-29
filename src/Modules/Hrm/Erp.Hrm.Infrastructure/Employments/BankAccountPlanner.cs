@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Domain.Generated;
@@ -65,7 +66,20 @@ internal sealed record BankOp
 /// (<c>review</c> or <c>distinct</c>): the approver is shown both, the cases are written when the change is approved (review S1.20d
 /// findings 1 and 7), and a person who got the same account after the request voids it.
 /// </summary>
-internal sealed record BankPlan(Guid EmploymentId, Guid CompanyId, IReadOnlyList<BankOp> Ops, IReadOnlyList<Guid>? Matched = null, string? Answer = null);
+internal sealed record BankPlan(Guid EmploymentId, Guid CompanyId, IReadOnlyList<BankOp> Ops, IReadOnlyList<Guid>? Matched = null, string? Answer = null)
+{
+    public static BankPlan? Read(string payload)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<BankPlan>(payload, JsonSerializerOptions.Web);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
 
 /// <summary>
 /// The rules of payment accounts shared by the service and the approval of held changes: the result of a set of changes on an
@@ -75,6 +89,13 @@ internal sealed record BankPlan(Guid EmploymentId, Guid CompanyId, IReadOnlyList
 internal static class BankAccountPlanner
 {
     public const string Kind = "hrm.employee_bank_accounts.change";
+
+    /// <summary>A change the employee asked for themselves (G4, R-3620): always held, and told apart so that the approver, the notices and the person's own page know it.</summary>
+    public const string OwnKind = "hrm.employee_bank_accounts.own_request";
+
+    /// <summary>Instead of an answer to the warning: the person was not told that somebody else has the account (R-3621).</summary>
+    public const string OwnAnswer = "own";
+
     public const string NumberPurpose = "hrm.employee_bank_accounts.account_number";
     public const string IbanPurpose = "hrm.employee_bank_accounts.iban";
     public const string SplitConstraint = "hrm.tg_employee_bank_accounts_split";

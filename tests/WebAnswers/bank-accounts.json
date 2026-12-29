@@ -1,0 +1,62 @@
+{
+  "items": [
+    {
+      "id": "01a2c0a6-7098-750e-9b46-92f894435d28",
+      "companyId": "01a2c0a6-7355-7dd7-a6aa-261a00999c39",
+      "employmentId": "01a2c0a6-7098-7dd1-968c-4a51cec50a96",
+      "paymentMode": "bank_transfer",
+      "bankId": "01a2c0a6-2094-700a-bc5b-c90feb59d9fd",
+      "accountTitle": "Ayesha Khan",
+      "accountNumber": null,
+      "iban": "****9228",
+      "splitKind": "remainder",
+      "splitValue": null,
+      "priority": 1,
+      "validFrom": "2026-11-29",
+      "validTo": "2026-12-29",
+      "rowVersion": 2
+    },
+    {
+      "id": "01a2c0a6-7098-782d-a4bd-2d18b5709815",
+      "companyId": "01a2c0a6-7355-7dd7-a6aa-261a00999c39",
+      "employmentId": "01a2c0a6-7098-7dd1-968c-4a51cec50a96",
+      "paymentMode": "bank_transfer",
+      "bankId": "01a2c0a6-2094-700a-bc5b-c90feb59d9fd",
+      "accountTitle": "Ayesha Khan",
+      "accountNumber": null,
+      "iban": "****9228",
+      "splitKind": "percent",
+      "splitValue": 25.0000,
+      "priority": 1,
+      "validFrom": "2026-12-29",
+      "validTo": null,
+      "rowVersion": 1
+    },
+    {
+      "id": "01a2c0a6-7098-774f-90b1-53e096226ef2",
+      "companyId": "01a2c0a6-7355-7dd7-a6aa-261a00999c39",
+      "employmentId": "01a2c0a6-7098-7dd1-968c-4a51cec50a96",
+      "paymentMode": "bank_transfer",
+      "bankId": "01a2c0a6-2094-700a-bc5b-c90feb59d9fd",
+      "accountTitle": "Ayesha Khan",
+      "accountNumber": null,
+      "iban": "****8064",
+      "splitKind": "remainder",
+      "splitValue": null,
+      "priority": 2,
+      "validFrom": "2026-12-29",
+      "validTo": null,
+      "rowVersion": 1
+    }
+  ],
+  "pending": [
+    {
+      "requestId": "01a2c0a6-7098-796c-abc9-ff7836b6aaf7",
+      "requestedAt": "2026-12-29T07:14:23+00:00",
+      "mine": false,
+      "byEmployee": true
+    }
+  ],
+  "firstDay": "2026-12-29",
+  "revealSeconds": 15
+}

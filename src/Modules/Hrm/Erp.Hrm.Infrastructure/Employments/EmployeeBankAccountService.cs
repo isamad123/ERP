@@ -27,7 +27,7 @@ namespace Erp.Hrm.Infrastructure.Employments;
 /// another person is a warning answered by HR (the "ghost employee" check, FR-HRM-EMP-18). Numbers are encrypted with blind indexes,
 /// always shown masked in lists, and in full only through the reveal action with its permission, in the access log.
 /// </summary>
-internal sealed class EmployeeBankAccountService(
+internal sealed partial class EmployeeBankAccountService(
     HrmDbContext db,
     IClock clock,
     ICurrentActor actor,
@@ -98,8 +98,17 @@ internal sealed class EmployeeBankAccountService(
         var items = rows.Select((r, i) => View(r, maps[i], enc)).ToList();
         // Changes still waiting for their second person (R-233): said, not shown: no content, so no new number or IBAN is given away.
         var waiting = (await held.PendingAsync(BankAccountPlanner.Kind, employmentId, cancellationToken).ConfigureAwait(false))
-            .Select(p => new { requestId = p.RequestId, requestedAt = p.RequestedAt, mine = p.Mine }).ToList();
-        return new PeopleResult(PeopleOutcome.Done, Body: new { items, pending = waiting });
+            .Select(p => new { requestId = p.RequestId, requestedAt = p.RequestedAt, mine = p.Mine, byEmployee = false }).ToList();
+        // G4: what the employee asked for themselves waits beside it, just as unspoken.
+        waiting.AddRange((await held.PendingAsync(BankAccountPlanner.OwnKind, employmentId, cancellationToken).ConfigureAwait(false))
+            .Select(p => new { requestId = p.RequestId, requestedAt = p.RequestedAt, mine = p.Mine, byEmployee = true }));
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            items,
+            pending = waiting,
+            firstDay = await FirstDayAsync(employment, cancellationToken).ConfigureAwait(false),
+            revealSeconds = await RevealSecondsAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false),
+        });
     }
 
     /// <summary>
@@ -217,146 +226,16 @@ internal sealed class EmployeeBankAccountService(
         return new PeopleResult(PeopleOutcome.Done, Body: new { id = row.Id, accountNumber = number, iban });
     }
 
-    // ================================================================== the person's own accounts (S1.68c, R-1113)
-
-    public async Task<PeopleResult> OwnAsync(Guid? employmentId, CancellationToken cancellationToken)
-    {
-        var employment = await OwnEmploymentAsync(employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment is null)
-        {
-            return PeopleResult.NotFound;
-        }
-
-        var zone = await applier.ZoneAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false);
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, zone).DateTime);
-        var rows = await db.Set<EmployeeBankAccount>().AsNoTracking().Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today))
-            .OrderBy(a => a.Priority).ThenBy(a => a.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new
-        {
-            employmentId = employment.Id,
-            // S1.100 (R-3141): how long a page shows a full number, the same for the phone and the web.
-            revealSeconds = await RevealSecondsAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false),
-            items = rows.Select(r => new
-            {
-                id = r.Id,
-                paymentMode = r.PaymentMode,
-                bankId = r.BankId,
-                accountTitle = r.AccountTitle,
-                accountNumber = Masked(r.AccountNumber, BankAccountPlanner.NumberPurpose, enc),
-                iban = Masked(r.Iban, BankAccountPlanner.IbanPurpose, enc),
-                validFrom = r.ValidFrom,
-            }),
-        });
-    }
-
-    private async Task<int> RevealSecondsAsync(Guid companyId, CancellationToken ct)
-    {
-        var value = (await settings.GetAsync(HrmSettingKeys.HrmMobileBankRevealSeconds, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
-        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var seconds) ? seconds : 15; // the setting's own default
-    }
-
-    public async Task<PeopleResult> RevealOwnAsync(Guid accountId, CancellationToken cancellationToken)
-    {
-        var row = await db.Set<EmployeeBankAccount>().AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken).ConfigureAwait(false);
-        var employment = row is null ? null : await OwnEmploymentAsync(row.EmploymentId, cancellationToken).ConfigureAwait(false);
-        if (row is null || employment is null)
-        {
-            return PeopleResult.NotFound; // another person's account is "not found", never "forbidden"
-        }
-
-        var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
-        string? Plain(byte[]? value, string purpose) => value is null ? null : Encoding.UTF8.GetString(enc.Decrypt(value, purpose));
-        string? number, iban;
-        try
-        {
-            number = Plain(row.AccountNumber, BankAccountPlanner.NumberPurpose);
-            iban = Plain(row.Iban, BankAccountPlanner.IbanPurpose);
-        }
-        catch (System.Security.Cryptography.CryptographicException)
-        {
-            return PeopleResult.Conflict(Unreadable);
-        }
-
-        var shown = new List<string>();
-        if (row.AccountNumber is not null)
-        {
-            shown.Add("account_number");
-        }
-
-        if (row.Iban is not null)
-        {
-            shown.Add("iban");
-        }
-
-        if (shown.Count > 0)
-        {
-            await accessLog.RecordAsync(EmployeeBankAccountAccess.Fields.Resource, row.Id, shown, "view", 1, cancellationToken).ConfigureAwait(false); // before the answer (GHR-02)
-        }
-
-        return new PeopleResult(PeopleOutcome.Done, Body: new { id = row.Id, accountNumber = number, iban });
-    }
-
-    private async Task<Employment?> OwnEmploymentAsync(Guid? employmentId, CancellationToken ct)
-    {
-        var user = actor.UserId;
-        var query = db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == user && CurrentStatuses.Contains(e.Status));
-        if (employmentId is { } id && id != Guid.Empty)
-        {
-            query = query.Where(e => e.Id == id);
-        }
-
-        return await query.OrderByDescending(e => e.IsPrimary).ThenBy(e => e.EmployeeNo).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-    }
-
     // ================================================================== changes
 
     public async Task<PeopleResult> ChangeAsync(Guid employmentId, BankAccountsRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var inputs = request.Changes ?? [];
-        if (inputs.Count == 0)
-        {
-            return PeopleResult.Fields(new Dictionary<string, string[]> { ["changes"] = [ChangesRequired] });
-        }
-
-        if (inputs.Count > MaxChanges)
-        {
-            return PeopleResult.Fields(new Dictionary<string, string[]> { ["changes"] = [TooMany] });
-        }
-
-        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        foreach (var (input, i) in inputs.Select((x, i) => (x, i)))
-        {
-            if (input is null || !Actions.Contains(input.Action ?? string.Empty, StringComparer.Ordinal))
-            {
-                errors[$"changes[{i}].action"] = [UnknownAction];
-            }
-            else if (input.Action != "add" && (input.Id is null || input.RowVersion is null))
-            {
-                errors[$"changes[{i}].{(input.Id is null ? "id" : "rowVersion")}"] = [input.Id is null ? PersonService.Required : PersonService.RowVersionRequired];
-            }
-        }
-
-        if (inputs.Where(x => x?.Id is not null).GroupBy(x => x.Id).Any(g => g.Count() > 1))
-        {
-            errors["changes"] = [Repeated];
-        }
-
         var reason = request.Reason?.Trim();
-        if (reason is { Length: > ReasonLength })
+        if (Shape(inputs, reason, request.Duplicates) is { } wrong)
         {
-            errors["reason"] = [PersonService.TooLong];
-        }
-
-        if (request.Duplicates is not null and not ("distinct" or "review"))
-        {
-            errors["duplicates"] = [PersonService.DuplicatesAnswer];
-        }
-
-        if (errors.Count > 0)
-        {
-            return PeopleResult.Fields(errors);
+            return wrong;
         }
 
         var asked = inputs.Select(x => x.Action switch
@@ -399,6 +278,61 @@ internal sealed class EmployeeBankAccountService(
             return PeopleResult.Forbidden();
         }
 
+        return await RunAsync(employment, inputs, reason, request.Duplicates, own: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What is wrong with a request before anything is read; the same for HR's change and the person's own request.</summary>
+    private static PeopleResult? Shape(IReadOnlyList<BankAccountChangeInput> inputs, string? reason, string? duplicates)
+    {
+        if (inputs.Count == 0)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["changes"] = [ChangesRequired] });
+        }
+
+        if (inputs.Count > MaxChanges)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["changes"] = [TooMany] });
+        }
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var (input, i) in inputs.Select((x, i) => (x, i)))
+        {
+            if (input is null || !Actions.Contains(input.Action ?? string.Empty, StringComparer.Ordinal))
+            {
+                errors[$"changes[{i}].action"] = [UnknownAction];
+            }
+            else if (input.Action != "add" && (input.Id is null || input.RowVersion is null))
+            {
+                errors[$"changes[{i}].{(input.Id is null ? "id" : "rowVersion")}"] = [input.Id is null ? PersonService.Required : PersonService.RowVersionRequired];
+            }
+        }
+
+        if (inputs.Where(x => x?.Id is not null).GroupBy(x => x.Id).Any(g => g.Count() > 1))
+        {
+            errors["changes"] = [Repeated];
+        }
+
+        if (reason is { Length: > ReasonLength })
+        {
+            errors["reason"] = [PersonService.TooLong];
+        }
+
+        if (duplicates is not null and not ("distinct" or "review"))
+        {
+            errors["duplicates"] = [PersonService.DuplicatesAnswer];
+        }
+
+        return errors.Count > 0 ? PeopleResult.Fields(errors) : null;
+    }
+
+    /// <summary>
+    /// The one way a change is checked, tried and applied or held. <paramref name="own"/>: the person asks for their own accounts (G4, R-3620). Then the rights, scopes and field rules of HR do
+    /// not come into it (the caller found the employment from the sign-in), narrower rules do (<see cref="OwnBankChanges"/>), the change is always held, and nothing about another person with
+    /// the same account is answered.
+    /// </summary>
+    private async Task<PeopleResult> RunAsync(Employment employment, IReadOnlyList<BankAccountChangeInput> inputs, string? reason, string? duplicates, bool own, CancellationToken cancellationToken)
+    {
+        var employmentId = employment.Id;
         if (!CurrentStatuses.Contains(employment.Status))
         {
             return PeopleResult.Conflict(EmploymentService.NotCurrent);
@@ -411,8 +345,13 @@ internal sealed class EmployeeBankAccountService(
         {
             await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.employments where id = {employmentId} for update", cancellationToken).ConfigureAwait(false);
+            if (own && await held.LatestAsync(BankAccountPlanner.OwnKind, employmentId, cancellationToken, tx.GetDbTransaction()).ConfigureAwait(false) is { Status: "pending" })
+            {
+                return await RollbackAsync(tx, PeopleResult.Conflict(OwnWaiting), cancellationToken).ConfigureAwait(false); // one at a time (R-3622), decided under the lock
+            }
+
             var current = await db.Set<EmployeeBankAccount>().Where(a => a.EmploymentId == employmentId).ToListAsync(cancellationToken).ConfigureAwait(false);
-            var (ops, problem) = await PlanAsync(employment, current, inputs, today, enc, cancellationToken).ConfigureAwait(false);
+            var (ops, problem) = await PlanAsync(employment, current, inputs, today, enc, own, cancellationToken).ConfigureAwait(false);
             if (problem is not null)
             {
                 return await RollbackAsync(tx, problem, cancellationToken).ConfigureAwait(false);
@@ -430,18 +369,23 @@ internal sealed class EmployeeBankAccountService(
                 return await RollbackAsync(tx, new PeopleResult(PeopleOutcome.Invalid, split.ErrorKey, Extensions: new Dictionary<string, object?> { ["date"] = split.Date }), cancellationToken).ConfigureAwait(false);
             }
 
+            if (own && !after!.Exists(r => r.ValidTo is null))
+            {
+                return await RollbackAsync(tx, PeopleResult.Conflict(OwnNoneLeft), cancellationToken).ConfigureAwait(false);
+            }
+
             // The same account on another person: a warning HR answers (FR-HRM-EMP-18, the "ghost employee" check). The blind indexes are
             // locked first, so two writes giving one account to two persons run one after the other (review S1.20d findings 1 and 8).
             var indexes = BankAccountPlanner.NewIndexes(current, ops!);
             await BankAccountPlanner.LockIndexesAsync(db, indexes, cancellationToken).ConfigureAwait(false);
             var others = await BankAccountPlanner.OtherPersonsAsync(db, employment.PersonId, indexes, cancellationToken).ConfigureAwait(false);
-            if (others.Count > 0 && request.Duplicates is null)
+            if (others.Count > 0 && duplicates is null && !own)
             {
                 return await RollbackAsync(tx, await WarningAsync(others, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
             }
 
-            var answer = others.Count > 0 ? request.Duplicates : null;
-            if (approval.Value.ValueKind != JsonValueKind.False)
+            var answer = others.Count > 0 ? own ? BankAccountPlanner.OwnAnswer : duplicates : null;
+            if (own || approval.Value.ValueKind != JsonValueKind.False)
             {
                 // The change is tried against the database rules (bank, bank fields, priorities, split) and rolled back, so a request that
                 // could never be approved is refused now (review S1.20d finding 3).
@@ -457,10 +401,16 @@ internal sealed class EmployeeBankAccountService(
                 // Held for a second person; the kernel refuses the requester as approver (FR-XM-32). The warning and its answer travel
                 // with the change: the approver sees them, and the review cases are written only when the change is approved.
                 var payload = JsonSerializer.Serialize(new BankPlan(employment.Id, employment.CompanyId, ops!, others, answer), JsonSerializerOptions.Web);
-                var requestId = await held.SubmitAsync(new HeldChangeRequest(BankAccountPlanner.Kind, EmploymentAccess.Scope.Resource, employment.Id, payload, string.IsNullOrEmpty(reason) ? null : reason),
+                var requestId = await held.SubmitAsync(new HeldChangeRequest(own ? BankAccountPlanner.OwnKind : BankAccountPlanner.Kind, EmploymentAccess.Scope.Resource, employment.Id, payload, string.IsNullOrEmpty(reason) ? null : reason),
                     tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                if (own)
+                {
+                    TellHr(employment, requestId);
+                    await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-                return new PeopleResult(PeopleOutcome.Pending, Body: new { status = "pending", requestId, sameAccountPersons = others.Count });
+                return new PeopleResult(PeopleOutcome.Pending, Body: own ? new { status = "pending", requestId } : new { status = "pending", requestId, sameAccountPersons = others.Count });
             }
 
             if (await BankAccountPlanner.ApplyAsync(db, employment.CompanyId, employment.Id, current, ops!, clock.UtcNow, actor.UserId, cancellationToken).ConfigureAwait(false) is { } refused)
@@ -503,13 +453,13 @@ internal sealed class EmployeeBankAccountService(
     /// The ops with the final values of each row, after the caller's permission per action, data scope of each row before and after,
     /// and field security of the fields set; else the refusal.
     /// </summary>
-    private async Task<(List<BankOp>? Ops, PeopleResult? Problem)> PlanAsync(Employment employment, List<EmployeeBankAccount> current, IReadOnlyList<BankAccountChangeInput> inputs, DateOnly today, IFieldEncryptor enc, CancellationToken ct)
+    private async Task<(List<BankOp>? Ops, PeopleResult? Problem)> PlanAsync(Employment employment, List<EmployeeBankAccount> current, IReadOnlyList<BankAccountChangeInput> inputs, DateOnly today, IFieldEncryptor enc, bool own, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         void Fail(int i, string field, string key) => errors.TryAdd($"changes[{i}].{field}", [key]);
         var ops = new List<BankOp>();
         var now = clock.UtcNow;
-        var createMap = await fields.ForAsync(EmployeeBankAccountAccess.Fields, "create", employment.CompanyId, ct).ConfigureAwait(false);
+        var createMap = own ? null : await fields.ForAsync(EmployeeBankAccountAccess.Fields, "create", employment.CompanyId, ct).ConfigureAwait(false);
         var nextPriority = Math.Min(99, (current.Count == 0 ? 0 : current.Max(r => r.Priority)) + 1);
         foreach (var (input, i) in inputs.Select((x, i) => (x, i)))
         {
@@ -517,7 +467,7 @@ internal sealed class EmployeeBankAccountService(
             if (input.Action != "add")
             {
                 row = current.FirstOrDefault(r => r.Id == input.Id);
-                if (row is null || !await scope.AllowsAsync(row, EmployeeBankAccountAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+                if (row is null || !(own || await scope.AllowsAsync(row, EmployeeBankAccountAccess.Scope, "read", Source, ct).ConfigureAwait(false)))
                 {
                     return (null, PeopleResult.NotFound);
                 }
@@ -528,10 +478,16 @@ internal sealed class EmployeeBankAccountService(
                 }
 
                 var action = input.Action == "remove" ? "delete" : "update";
-                if (!await scope.AllowsAsync(row, EmployeeBankAccountAccess.Scope, action, Source, ct).ConfigureAwait(false))
+                if (!own && !await scope.AllowsAsync(row, EmployeeBankAccountAccess.Scope, action, Source, ct).ConfigureAwait(false))
                 {
                     return (null, PeopleResult.Forbidden(AccessDeniedException.OutOfScope));
                 }
+            }
+
+            if (own && OwnBankChanges.Check(input, today) is { } mayNot)
+            {
+                Fail(i, mayNot.Field, mayNot.ErrorKey);
+                continue;
             }
 
             if (input.Action == "remove")
@@ -551,7 +507,7 @@ internal sealed class EmployeeBankAccountService(
                     Fail(i, "validTo", PersonService.DateOrder);
                 }
 
-                if (await NotEditableAsync(row!, ["valid_to"], ct).ConfigureAwait(false) is { Count: > 0 } denied)
+                if (!own && await NotEditableAsync(row!, ["valid_to"], ct).ConfigureAwait(false) is { Count: > 0 } denied)
                 {
                     return (null, NotEditable(denied));
                 }
@@ -748,13 +704,13 @@ internal sealed class EmployeeBankAccountService(
                     Priority = priority,
                 };
                 var probe = new EmployeeBankAccount { CompanyId = employment.CompanyId, EmploymentId = employment.Id, PaymentMode = mode, SplitKind = kind ?? string.Empty, ValidFrom = from };
-                if (!await scope.AllowsAsync(probe, EmployeeBankAccountAccess.Scope, "create", Source, ct).ConfigureAwait(false))
+                if (!own && !await scope.AllowsAsync(probe, EmployeeBankAccountAccess.Scope, "create", Source, ct).ConfigureAwait(false))
                 {
                     return (null, PeopleResult.Forbidden(AccessDeniedException.OutOfScope));
                 }
 
                 keysSet.AddRange(["payment_mode", "split_kind", "priority"]);
-                if (keysSet.Distinct().Where(k => EmployeeBankAccountAccess.Fields.Find(k) is not null && !createMap.CanEdit(k)).ToList() is { Count: > 0 } denied)
+                if (keysSet.Distinct().Where(k => EmployeeBankAccountAccess.Fields.Find(k) is not null && createMap?.CanEdit(k) == false).ToList() is { Count: > 0 } denied)
                 {
                     return (null, NotEditable(denied));
                 }
@@ -771,13 +727,14 @@ internal sealed class EmployeeBankAccountService(
                 Fail(i, input.ValidFrom is not null ? "validFrom" : "validTo", DatesOnChange);
             }
 
-            var effective = input.EffectiveFrom ?? row!.ValidFrom;
+            // A person changes from today on, never the days before (R-3622); HR may correct the whole row.
+            var effective = input.EffectiveFrom ?? (own && today > row!.ValidFrom ? today : row!.ValidFrom);
             if (effective < row!.ValidFrom || (row.ValidTo is { } end && effective >= end))
             {
                 Fail(i, "effectiveFrom", EffectiveFrom);
             }
 
-            if (await NotEditableAsync(row, keysSet.Distinct().ToList(), ct).ConfigureAwait(false) is { Count: > 0 } notEditable)
+            if (!own && await NotEditableAsync(row, keysSet.Distinct().ToList(), ct).ConfigureAwait(false) is { Count: > 0 } notEditable)
             {
                 return (null, NotEditable(notEditable));
             }

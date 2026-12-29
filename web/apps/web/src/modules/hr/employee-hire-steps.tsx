@@ -5,6 +5,7 @@ import { Banner, CheckboxField, SelectField, TextField, type Option } from '@erp
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
+import { hasBank } from './employee-accounts-model';
 import { CatalogueSelect, EmployeePicker, IsoDateField, nameOf, PayGroupField, useBankOptions, useCompanyOptions, usePayGroups } from './employee-pickers';
 import type { HireForm, Problems, Step } from './employee-hire-model';
 import './employees-messages';
@@ -134,7 +135,7 @@ function BankStep({ form, set, error }: StepProps) {
       {form.bankUse && (
         <div className="erp-emp-grid">
           <SelectField label={t('emp.field.paymentMode')} options={PAYMENT_MODES.map((m) => ({ id: m, label: t(`emp.payment.${m}` as MessageKey) }))} value={form.paymentMode} onChange={(v) => set({ paymentMode: v })} error={error('paymentMode')} />
-          {form.paymentMode === 'bank_transfer' && <SelectField label={t('emp.field.bank')} isRequired options={banks} value={form.bankId} onChange={(v) => set({ bankId: v })} error={error('bankId')} />}
+          {hasBank(form.paymentMode) && <SelectField label={t('emp.field.bank')} isRequired options={banks} value={form.bankId} onChange={(v) => set({ bankId: v })} error={error('bankId')} />}
           <TextField label={t('emp.field.accountTitle')} isRequired value={form.accountTitle} onChange={(v) => set({ accountTitle: v })} error={error('accountTitle')} />
           <TextField label={t('emp.field.iban')} value={form.iban} onChange={(v) => set({ iban: v })} error={error('iban')} isCode autoComplete="off" />
           <TextField label={t('emp.field.accountNumber')} value={form.accountNumber} onChange={(v) => set({ accountNumber: v })} error={error('accountNumber')} isCode autoComplete="off" />

@@ -56,6 +56,7 @@ public static class AccessEvents
     public const string ChangeApproved = "iam.maker_checker_approved";
     public const string ChangeRejected = "iam.maker_checker_rejected";
     public const string ChangeExpired = "iam.maker_checker_expired";
+    public const string ChangeWithdrawn = "iam.maker_checker_withdrawn"; // G4: taken back by who asked, while it waited
     public const string PermissionsRegistered = "iam.permissions_registered";
 
     // Review S1.06 follow-up (CR-025): data scopes are created by the access service; iam.* settings change only there.

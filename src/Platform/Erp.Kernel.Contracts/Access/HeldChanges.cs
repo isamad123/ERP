@@ -39,6 +39,13 @@ public sealed record HeldChangeShown(string Resource, Guid? EntityId, IReadOnlyL
 public sealed record PendingHeldChange(Guid RequestId, DateTimeOffset RequestedAt, bool Mine);
 
 /// <summary>
+/// The last change of one kind asked for about one record, whatever became of it (additive, slice G4, CR-250). <paramref name="Status"/> is <c>pending</c>, <c>approved</c>, <c>rejected</c>,
+/// <c>expired</c> (also when its time is over and the daily job has not been there yet) or <c>withdrawn</c>. <paramref name="Reason"/> is the decision's reason once a second person gave one,
+/// else the reason it was asked for. The payload is the module's own.
+/// </summary>
+public sealed record HeldChangeRecord(Guid RequestId, Guid RequestedBy, string Status, DateTimeOffset RequestedAt, DateTimeOffset ExpiresAt, DateTimeOffset? DecidedAt, string? Reason, string Payload);
+
+/// <summary>
 /// A change of the whole customer asked for while nobody else could decide it for all companies (review S1.94, R-2980): it is refused at once (400) instead of waiting for ever.
 /// <see cref="Exception.Message"/> is the localization key, which says what to do. Raised by <see cref="IHeldChanges.SubmitAsync"/>; the caller's transaction must not commit.
 /// </summary>
@@ -58,6 +65,15 @@ public interface IHeldChanges
     /// raises <c>iam.maker_checker_requested</c>. Returns the request id. A handler for the kind must be registered.
     /// </summary>
     Task<Guid> SubmitAsync(HeldChangeRequest request, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>The last change of <paramref name="kind"/> asked for about one record, or null (G4). The caller has already checked that the signed-in person may know of it. With a transaction it is read in it, so a caller that holds the record's lock sees the request made just before.</summary>
+    Task<HeldChangeRecord?> LatestAsync(string kind, Guid subjectId, CancellationToken cancellationToken, DbTransaction? transaction = null);
+
+    /// <summary>
+    /// Takes back a waiting change in the caller's open transaction (G4) and raises <c>iam.maker_checker_withdrawn</c>. False, and nothing is written, unless it is of <paramref name="kind"/> about
+    /// <paramref name="subjectId"/>, was asked for by the signed-in person and still waits: a decision made at the same moment wins.
+    /// </summary>
+    Task<bool> WithdrawAsync(string kind, Guid subjectId, Guid requestId, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>

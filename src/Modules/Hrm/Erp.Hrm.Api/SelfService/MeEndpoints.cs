@@ -36,6 +36,11 @@ public static class MeEndpoints
             "catalog", "hrm.employee_bank_accounts", "hrm.persons.read");
         Tag(app.MapGet("/api/hrm/me/bank-accounts/{id:guid}/reveal", async (Guid id, IEmployeeBankAccountService s, CancellationToken ct) => PersonEndpoints.Answer(await s.RevealOwnAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.BankAccountReveal),
             "record_action", "hrm.employee_bank_accounts", "hrm.persons.read");
+        // G4 (R-3620, FR-HRM-MOB-62): the person asks for a change of their own payment accounts, which always waits for a second person. A phone proves the password first, as for the full number.
+        Tag(app.MapPost("/api/hrm/me/bank-accounts/requests", async (OwnBankAccountsRequest body, IEmployeeBankAccountService s, CancellationToken ct) => PersonEndpoints.Answer(await s.RequestOwnAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.BankAccountReveal),
+            "create", "hrm.employee_bank_accounts", SelfServicePermissions.ChangeCreate);
+        Tag(app.MapPost("/api/hrm/me/bank-accounts/requests/{id:guid}/withdraw", async (Guid id, IEmployeeBankAccountService s, CancellationToken ct) => PersonEndpoints.Answer(await s.WithdrawOwnAsync(id, ct).ConfigureAwait(false))),
+            "record_action", "hrm.employee_bank_accounts", SelfServicePermissions.ChangeCreate);
         Tag(app.MapGet("/api/hrm/me/home", async (Guid? employmentId, IMeService s, CancellationToken ct) => PersonEndpoints.Answer(await s.HomeAsync(employmentId, ct).ConfigureAwait(false))),
             "catalog", "hrm.employments", "hrm.employments.read");
 

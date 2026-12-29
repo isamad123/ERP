@@ -344,6 +344,9 @@ public static class HrmSettingKeys
     /// <summary>On: a photo an employee sends from the phone app becomes their profile photo only after HR approves it (the change request route). Off: it applies at once.</summary>
     public const string HrmSspPhotoRequiresApproval = "hrm.ssp.photo_requires_approval";
 
+    /// <summary>On: an employee asks for a change of the account their pay goes to on My profile or in the phone app, and a second person decides. Off: the page says to ask HR or payroll.</summary>
+    public const string HrmSspBankAccountRequests = "hrm.ssp.bank_account_requests";
+
     /// <summary>Shows the My profile function of the self-service portal on the web.</summary>
     public const string HrmSspFunctionProfileWeb = "hrm.ssp.function.profile.web";
 

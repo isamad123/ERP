@@ -299,12 +299,21 @@ public sealed partial class AccessAdministrationService
         await using (var command = IdentityDb.Command(c, tx, """
             update iam.maker_checker_requests set status = 'expired', updated_at = $1, updated_by = $2, row_version = row_version + 1
             where status = 'pending' and created_at <= $3
-            returning id
+            returning id, action_type, requested_by
             """, now, by, now.AddDays(-days)))
         {
-            foreach (var id in await AccessDb.IdsAsync(command, ct).ConfigureAwait(false))
+            var ended = new List<(Guid Id, string Action, Guid RequestedBy)>();
+            await using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
             {
-                await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeExpired, "iam.maker_checker_request", id, by, now, new { expiry_days = days }, ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    ended.Add((reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2)));
+                }
+            }
+
+            foreach (var (id, action, requestedBy) in ended)
+            {
+                await AccessDb.RaiseAsync(c, tx, AccessEvents.ChangeExpired, "iam.maker_checker_request", id, by, now, new { expiry_days = days, action, requested_by = requestedBy }, ct).ConfigureAwait(false);
                 expired++;
             }
         }

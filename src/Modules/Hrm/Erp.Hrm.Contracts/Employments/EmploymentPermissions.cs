@@ -106,6 +106,9 @@ public static class EmploymentEvents
     /// <summary>A person's main employment changed (slice S1.73a, FR-HRM-EMP-13; ids only): {employmentId, personId, companyId, fromEmploymentId}.</summary>
     public const string PrimaryChanged = "hrm.employment.primary_changed";
 
+    /// <summary>An employee asked for a change of their own payment accounts, which waits for a second person (G4; ids and the employee number only): {request_id, employment_id, company_id, employee_no, requested_by}.</summary>
+    public const string OwnBankAccountRequested = "hrm.bank_account.change_requested";
+
     /// <summary>An ID card was issued (slice S1.73a, FR-HRM-EMP-14; ids only): {cardId, employmentId, companyId}.</summary>
     public const string IdCardIssued = "hrm.id_card.issued";
 

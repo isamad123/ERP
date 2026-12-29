@@ -456,7 +456,7 @@
 - table: iam.maker_checker_requests
   purpose: Sensitive changes held for a second person
   traits: [std]
-  status: [pending, approved, rejected, expired]
+  status: [pending, approved, rejected, expired, withdrawn]
   columns:
     - [action_type, code, req]
     - [subject_type, text, req]
@@ -470,6 +470,8 @@
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: requested_by}
   api_actions: [read]
+  # G4 (CR-250; generator name S1.06-r3: a follow-up of the slice that made the table): a change taken back by who asked for it, while it waited (an employee's request about their own pay account).
+  enum_added_in: {S1.06-r3: {status: [withdrawn]}}
   # S1.84a (R-2281): a held change repeats what it would write (the account title of a bank account); amounts and numbers are sealed by the module that holds it.
   field_class: {payload: personal}
   field_class_no_subject: [payload]

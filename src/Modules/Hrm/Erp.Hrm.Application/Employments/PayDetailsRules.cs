@@ -106,3 +106,31 @@ public static class PaySplit
     public static string Describe(string kind, decimal? value) =>
         value is { } v ? string.Create(CultureInfo.InvariantCulture, $"{kind} {v:0.####}") : kind;
 }
+
+/// <summary>A field of a change a person may not ask for, and why.</summary>
+public sealed record OwnChangeProblem(string Field, string ErrorKey);
+
+/// <summary>
+/// What a person may ask about their own payment accounts (slice G4, R-3622): add one, change one or stop one, from today on. The days before are what was paid by, and correcting or removing them
+/// is HR's.
+/// </summary>
+public static class OwnBankChanges
+{
+    public const string NoRemoval = "errors.hrm.bank_account.own_no_removal";
+    public const string FromToday = "errors.hrm.bank_account.own_from_today";
+
+    /// <param name="input">The change asked for.</param>
+    /// <param name="today">Today in the company.</param>
+    public static OwnChangeProblem? Check(BankAccountChangeInput input, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return input.Action switch
+        {
+            "remove" => new OwnChangeProblem("action", NoRemoval),
+            "add" when input.ValidFrom < today => new OwnChangeProblem("validFrom", FromToday),
+            "end" when input.ValidTo < today => new OwnChangeProblem("validTo", FromToday),
+            "change" when input.EffectiveFrom < today => new OwnChangeProblem("effectiveFrom", FromToday),
+            _ => null,
+        };
+    }
+}

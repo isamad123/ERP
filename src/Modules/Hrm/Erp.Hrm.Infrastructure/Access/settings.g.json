@@ -3720,6 +3720,36 @@
       }
     },
     {
+      "key": "hrm.ssp.bank_account_requests",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.employment",
+      "unit": null,
+      "name": {
+        "en": "Employees may ask to change their own bank account",
+        "ur": "ملازمین اپنا بینک اکاؤنٹ بدلنے کی درخواست کر سکتے ہیں"
+      },
+      "description": {
+        "en": "On: an employee asks for a change of the account their pay goes to on My profile or in the phone app, and a second person decides. Off: the page says to ask HR or payroll",
+        "ur": "آن: ملازم میری پروفائل یا فون ایپ میں اس اکاؤنٹ کی تبدیلی کی درخواست کرتا ہے جس میں تنخواہ جاتی ہے، اور دوسرا شخص فیصلہ کرتا ہے۔ آف: صفحہ کہتا ہے کہ ایچ آر یا پے رول سے رابطہ کریں"
+      },
+      "help": {
+        "en": "Such a request always waits for somebody who may approve changes of payment accounts, whatever the setting for changes made by HR says. The employee can never approve it.",
+        "ur": "ایسی درخواست ہمیشہ کسی ایسے شخص کا انتظار کرتی ہے جو ادائیگی کے اکاؤنٹس کی تبدیلیاں منظور کر سکتا ہے، چاہے ایچ آر کی تبدیلیوں کی ترتیب کچھ بھی ہو۔ ملازم اسے خود کبھی منظور نہیں کر سکتا۔"
+      }
+    },
+    {
       "key": "hrm.ssp.function.profile.web",
       "module": "hrm",
       "type": "bool",

@@ -15,7 +15,7 @@ import { VersionChangesPanel } from '../admin/configure-changes';
 const KINDS = ['iam.role.set_permissions', 'iam.role.set_data_scopes', 'iam.role.set_field_policies', 'iam.role.assign', 'iam.role.end_assignment',
   'iam.group.assign', 'iam.group.end_role', 'iam.group.add_member', 'iam.group.remove_member', 'iam.setting.set', 'cfg.setting.change',
   'wf.version.activate', 'iam.user.change_email', 'org.bank_account.save', 'org.bank_account.delete', 'hrm.person.merge',
-  'hrm.policy.version_activation', 'hrm.policy.assignment_activation', 'iam.sod_rule.change'] as const;
+  'hrm.policy.version_activation', 'hrm.policy.assignment_activation', 'iam.sod_rule.change', 'hrm.employee_bank_accounts.change', 'hrm.employee_bank_accounts.own_request'] as const;
 
 /** Held activations of a draft: the second person sees what it changes, as the first one did (FR-ADM-NAV-07). */
 const PUBLISHES: Partial<Record<string, 'route' | 'policy'>> = { 'wf.version.activate': 'route', 'hrm.policy.version_activation': 'policy' };

@@ -78,7 +78,7 @@ function Profile({ employmentId, personId, companyId }: { employmentId: string; 
     { id: 'timeline', permission: 'hrm.employment_events.read', title: t('chg.timeline.title'), content: <TimelineTab employmentId={employmentId} companyId={companyId} /> },
     { id: 'contracts', permission: 'hrm.contracts.read', title: t('emp.tab.contracts'), content: <ContractsTab employmentId={employmentId} companyId={companyId} /> },
     { id: 'probation', permission: 'hrm.probation_records.read', title: t('emp.tab.probation'), content: <ProbationTab employmentId={employmentId} /> },
-    { id: 'bank', permission: 'hrm.employee_bank_accounts.read', title: t('emp.tab.bank'), content: <BankPanel employmentId={employmentId} canWrite={here('hrm.employee_bank_accounts.create')} /> },
+    { id: 'bank', permission: 'hrm.employee_bank_accounts.read', title: t('emp.tab.bank'), content: <BankPanel employmentId={employmentId} canWrite={here('hrm.employee_bank_accounts.create')} canChange={here('hrm.employee_bank_accounts.update')} /> },
     { id: 'salary', permission: 'hrm.pay.compensation.read', title: t('emp.tab.salary'), content: <Suspense fallback={<Skeleton lines={4} />}><SalaryPanel employmentId={employmentId} companyId={companyId} /></Suspense> },
     { id: 'previousIncome', permission: 'hrm.previous_employer_income.read', title: t('emp.tab.previousIncome'), content: <Suspense fallback={<Skeleton lines={4} />}><PreviousIncomePanel employmentId={employmentId} companyId={companyId} /></Suspense> },
     { id: 'statutory', permission: 'hrm.employment_statutory_registrations.read', title: t('emp.tab.statutory'), content: <SectionPanel def={statutory} ownerKey={employmentId} canWrite={write('hrm.employment_statutory_registrations')} /> },
