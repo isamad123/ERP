@@ -7476,6 +7476,7 @@ Requirements: ATT-12, LVE-08. Source: hrm-time.yaml.
 | reason | text | yes |  | why the overtime is asked for or claimed (S1.29b) |
 | policy_version_id | uuid | yes |  | fk hrm.policy_versions; the attendance policy version whose overtime rule gave the multiplier (S1.29b) |
 | comp_off_minutes | integer | yes |  | minutes converted to compensatory off: what the comp-off leave type can earn in its unit; the rest of the approved minutes is paid (S1.29b review) |
+| allowed_minutes | integer | yes |  | the most minutes the person deciding the overtime allows, set before approving (G10, FR-HRM-ATT-12); null allows what was asked or worked |
 
 Constraints:
 

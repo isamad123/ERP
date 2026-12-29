@@ -3,11 +3,11 @@
 // refuses a placement beyond the budget (409 errors.hrm.strength.*) and the dialog then offers "Ask for a strength exception".
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { SelectField } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { positionsApi } from '../../api/positions';
 import { ANY } from './positions-parts';
 import './positions-messages';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export interface PositionPickerProps {
   companyId: string;
@@ -27,7 +27,7 @@ export function PositionPicker({ companyId, asOf, value, onChange, isDisabled }:
     ...(list.data?.items ?? []).filter((p) => p.status === 'open').map((p) => ({ id: p.id, label: p.title ?? p.positionCode, detail: `${p.positionCode}${holders.data?.position.id === p.id && (holders.data.vacantFte ?? 1) <= 0 ? ` · ${t('pos.picker.full')}` : ''}` })),
   ], [list.data, holders.data, t]);
   return (
-    <SelectField label={t('pos.picker.label')} help={list.isError ? t('pos.picker.loadError') : t('pos.picker.help')} options={options} value={value ?? ANY}
+    <RecordPicker emptyId={ANY} label={t('pos.picker.label')} help={list.isError ? t('pos.picker.loadError') : t('pos.picker.help')} options={options} value={value ?? ANY}
       onChange={(id) => onChange(id === ANY ? null : id)} isDisabled={isDisabled ?? list.isPending} />
   );
 }

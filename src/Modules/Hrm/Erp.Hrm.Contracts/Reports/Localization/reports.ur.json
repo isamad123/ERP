@@ -31,6 +31,8 @@
   "reports.hr.att_location_weeks.description": "فی مقام اور ہفتہ فون حاضریاں اور جگہ کی استثنائیں، اور استثنا والی حاضریوں کا حصہ۔ صرف گنتی، کبھی کوئی جگہ یا فرد نہیں۔",
   "reports.hr.att_device_sync.name": "ڈیوائس سنک",
   "reports.hr.att_device_sync.description": "حاضری کی ڈیوائسز، ان کی حالت اور آخری سنک۔",
+  "reports.hr.att_overtime.name": "اوور ٹائم",
+  "reports.hr.att_overtime.description": "کیا گیا، مانگا گیا، منظور شدہ اور ابھی نہ مانگا گیا اوور ٹائم۔",
   "reports.hr.att_exception_ageing.name": "استثنا کی عمر",
   "reports.hr.att_exception_ageing.description": "کھلے حاضری استثنا عمر کے لحاظ سے۔",
   "reports.hr.pay_register.name": "پے رول رجسٹر",

@@ -58,7 +58,7 @@ function Assignments({ company, manage }: { company: string; manage: boolean }) 
   const refusal = useRefusal();
   const [cancelling, setCancelling] = useState<Duty | null>(null);
   const list = useQuery({ queryKey: ['hrm', 'field-duty', company], queryFn: ({ signal }) => requestJson<{ items: Duty[] }>('GET', `${BASE}?companyId=${company}`, { signal }) });
-  const ids = [...new Set((list.data?.items ?? []).map((d) => d.employmentId))].sort().slice(0, 100);
+  const ids = [...new Set((list.data?.items ?? []).map((d) => d.employmentId))].sort();
   const people = useQuery({ queryKey: ['hrm', 'field-duty', 'people', ids], enabled: ids.length > 0 && can('hrm.employments.read'), gcTime: 0, queryFn: async ({ signal }) => (await employeesApi.byIds(ids, signal)).items });
   const sites = useSiteNames(company);
   const who = (id: string) => { const p = people.data?.find((x) => x.id === id); return p ? `${personName(p) || p.employeeNo} · ${p.employeeNo}` : t('tf.duty.someone'); };

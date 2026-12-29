@@ -36,7 +36,7 @@ internal sealed partial class YearCompany
         }
 
         Foreign = (await _h.ScalarAsync<string>("select code::text from ref.currencies where code <> $1 order by code limit 1", Ct, Currency)).Trim();
-        var component = await Pay.ComponentAsync("earning", 50, new { validFrom = Iso(RulesFrom), method = "fixed", proRataRule = "calendar_days", statutoryFlags = new { } });
+        var component = await Pay.ComponentAsync("earning", 50, new { validFrom = Iso(RulesFrom), method = "fixed", proRataRule = "calendar_days", statutoryFlags = new { taxable = false } });
         Components[Parts.Abroad] = component;
         var created = await PostAsync(Pay.Manager, "/api/hrm/salary-structures", new { companyId = Company, code = PayRunRig.Code("S"), nameI18n = new { en = "TEST pay abroad", ur = "ٹیسٹ بیرونی تنخواہ" } }, Ct);
         Assert.True(created.Status == HttpStatusCode.Created, created.Body);

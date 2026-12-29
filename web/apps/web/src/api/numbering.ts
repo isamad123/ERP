@@ -2,6 +2,7 @@
 // through the generated client (`numberingSchemes.list`); changes go through these purpose-built endpoints. No number is ever
 // handed out through the API. The server checks every request again; the screens show its answers as confirmed, never assumed.
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -72,4 +73,4 @@ export async function allSchemes(): Promise<SchemeRow[]> {
 }
 
 export const branchesOf = async (companyId: string): Promise<BranchRow[]> =>
-  (await requestJson<{ items: BranchRow[] }>('GET', `/api/org/branches?companyId=${enc(companyId)}&isActive=true&limit=200&sort=code`)).items;
+  everyRow<BranchRow>(`/api/org/branches?companyId=${enc(companyId)}&isActive=true&sort=code`);

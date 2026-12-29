@@ -189,5 +189,14 @@
   "sal.str.until": "Already ends on {day}. If you change nothing here, it still does.",
   "sal.give.locked": "Payroll has already locked the months until {day} without this employee. This salary pays nothing for them, and payroll does not work it out later. Pay those months with one-time inputs.",
   "sal.give.without": "Also in this salary, without a value here: {codes}. Payroll works them out, or they are entered for each period.",
-  "sal.in.either": "Give an amount or units, not both."
+  "sal.in.either": "Give an amount or units, not both.",
+  "sal.word.added": "{word}: added to the taxable income",
+  "sal.word.taken_off": "{word}: taken off the taxable income",
+  "sal.word.left_out": "{word}: left out of the taxable income",
+  "sal.word.other": "{word}: named by a scheme or an exemption",
+  "sal.word.notTaxed": "Not taxed, on purpose",
+  "sal.word.notTaxed.help": "Without a mark and without this, payroll warns that nobody has said whether the part is taxed.",
+  "sal.word.unknown": "Not a word of your tax rule or contribution schemes: {words}. Check the spelling.",
+  "sal.word.no": "{word}: no",
+  "sal.ver.tax.kinds": "Your tax rule knows: {kinds}."
 }

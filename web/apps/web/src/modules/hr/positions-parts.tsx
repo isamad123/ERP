@@ -9,6 +9,7 @@ import { systemClock } from '../../session/clock';
 import { companyName, useShell } from '../../shell/context';
 import './positions-messages';
 import './positions.css';
+import { everyPage } from '../../api/every-page';
 
 export const todayIso = () => new Date(systemClock.now()).toISOString().slice(0, 10);
 
@@ -29,16 +30,16 @@ const name = (names: Record<string, string> | null | undefined, locale: string, 
 export function useUnitOptions(companyId: string | null) {
   const { locale } = useLocaleSettings();
   const query = useQuery({ queryKey: ['org', 'units', 'choices', companyId], enabled: companyId !== null, staleTime: 60_000,
-    queryFn: () => unitApi.list({ companyId: companyId as string, isActive: true, limit: 200, sort: 'code' }) });
-  const options = useMemo<Option[]>(() => (query.data?.items ?? []).map((u) => ({ id: u.id, label: name(u.nameI18n, locale, u.code), detail: u.code })), [query.data, locale]);
+    queryFn: () => everyPage((page) => unitApi.list({ companyId: companyId as string, isActive: true, sort: 'code', ...page })) });
+  const options = useMemo<Option[]>(() => (query.data ?? []).map((u) => ({ id: u.id, label: name(u.nameI18n, locale, u.code), detail: u.code })), [query.data, locale]);
   return { options, isPending: query.isPending, isError: query.isError };
 }
 
 export function useLocationOptions(companyId: string | null) {
   const { locale } = useLocaleSettings();
   const query = useQuery({ queryKey: ['org', 'locations', 'choices', companyId], enabled: companyId !== null, staleTime: 60_000,
-    queryFn: () => locationApi.list({ companyId: companyId as string, isActive: true, limit: 200, sort: 'code' }) });
-  const options = useMemo<Option[]>(() => (query.data?.items ?? []).map((l) => ({ id: l.id, label: name(l.nameI18n, locale, l.code), detail: l.code })), [query.data, locale]);
+    queryFn: () => everyPage((page) => locationApi.list({ companyId: companyId as string, isActive: true, sort: 'code', ...page })) });
+  const options = useMemo<Option[]>(() => (query.data ?? []).map((l) => ({ id: l.id, label: name(l.nameI18n, locale, l.code), detail: l.code })), [query.data, locale]);
   return { options, isPending: query.isPending };
 }
 

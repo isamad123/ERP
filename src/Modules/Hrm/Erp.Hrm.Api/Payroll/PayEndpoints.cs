@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
+using Erp.Hrm.Application.Choices;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Employments;
@@ -33,6 +34,8 @@ public static class PayEndpoints
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        Tag(app.MapGet("/api/hrm/pay-groups/bank-accounts", async (Guid companyId, IFormChoiceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PayGroupBankAccountsAsync(companyId, ct).ConfigureAwait(false))), "catalog", "hrm.pay_groups", "hrm.pay_groups.update");
         Tag(app.MapPost("/api/hrm/pay-groups", async (JsonElement body, IPayGroupService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateAsync(PayGroupRequest.Parse(body), ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "create", Groups, PayPermissions.GroupsCreate);
         Tag(app.MapPut("/api/hrm/pay-groups/{id:guid}", async (Guid id, JsonElement body, IPayGroupService s, CancellationToken ct) =>

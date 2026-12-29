@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { grades as gradeApi, strengthExceptions } from '@erp/generated/api/hrm';
-import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast, type Option, type Status } from '@erp/ui';
+import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, Skeleton, StatusChip, TextAreaField, useToast, type Option, type Status } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, requestJson } from '../../api/client';
 import { employeesApi } from '../../api/employees';
@@ -11,6 +11,8 @@ import { useShell } from '../../shell/context';
 import { EmployeePicker, IsoDateField, nameOf, personName, useCompanyOptions } from './employee-pickers';
 import { PositionPicker } from './position-picker';
 import './positions-messages';
+import { everyPage } from '../../api/every-page';
+import { RecordPicker } from '../organization/org-record-picker';
 
 const TONE: Record<string, Status> = { pending_approval: 'pending', approved: 'approved', rejected: 'rejected', cancelled: 'inactive', used: 'info' };
 const NO_GRADE = '__none';
@@ -22,7 +24,7 @@ export default function StrengthExceptions({ companyId, positions }: { companyId
   const lang = locale === 'ur' ? 'ur' : 'en';
   const [asking, setAsking] = useState(false);
   const units = useCompanyOptions('units', companyId);
-  const list = useQuery({ queryKey: ['hrm', 'strength', 'exceptions', companyId], queryFn: async () => (await strengthExceptions.list({ companyId, limit: 100 })).items });
+  const list = useQuery({ queryKey: ['hrm', 'strength', 'exceptions', companyId], queryFn: () => everyPage((page) => strengthExceptions.list({ companyId, ...page })) });
   const ids = [...new Set((list.data ?? []).map((x) => x.employmentId))].sort();
   const people = useQuery({ queryKey: ['hrm', 'strength', 'exception-people', ids], enabled: ids.length > 0 && can('hrm.employments.read'), gcTime: 0, queryFn: async ({ signal }) => (await employeesApi.byIds(ids, signal)).items });
   const who = (id: string) => {
@@ -62,7 +64,7 @@ function NewException({ companyId, positions, onClose }: { companyId: string; po
   const toast = useToast();
   const client = useQueryClient();
   const units = useCompanyOptions('units', companyId);
-  const gradeList = useQuery({ queryKey: ['hrm', 'strength', 'grades', companyId], queryFn: async () => (await gradeApi.list({ companyId, limit: 200, sort: 'code' })).items });
+  const gradeList = useQuery({ queryKey: ['hrm', 'strength', 'grades', companyId], queryFn: () => everyPage((page) => gradeApi.list({ companyId, sort: 'code', ...page })) });
   const [person, setPerson] = useState<Option | null>(null);
   const [unit, setUnit] = useState('');
   const [grade, setGrade] = useState(NO_GRADE);
@@ -83,8 +85,8 @@ function NewException({ companyId, positions, onClose }: { companyId: string; po
       <div className="erp-stack">
         {save.isError && <Banner tone="danger">{problem ?? t('pos.loadError')}</Banner>}
         <EmployeePicker label={t('pos.exc.person')} mode="employment" value={person} onChange={setPerson} isRequired />
-        <SelectField label={t('pos.unit')} isRequired options={units.options} value={unit || null} onChange={setUnit} />
-        <SelectField label={t('pos.grade')} options={[{ id: NO_GRADE, label: t('pos.exc.noGrade') }, ...(gradeList.data ?? []).map((g) => ({ id: g.id, label: nameOf(g.nameI18n, lang, g.code), detail: g.code }))]} value={grade} onChange={setGrade} />
+        <RecordPicker label={t('pos.unit')} isRequired options={units.options} value={unit || null} onChange={setUnit} />
+        <RecordPicker emptyId={NO_GRADE} label={t('pos.grade')} options={[{ id: NO_GRADE, label: t('pos.exc.noGrade') }, ...(gradeList.data ?? []).map((g) => ({ id: g.id, label: nameOf(g.nameI18n, lang, g.code), detail: g.code }))]} value={grade} onChange={setGrade} />
         <IsoDateField label={t('pos.exc.date')} value={date} onChange={setDate} isRequired />
         {positions && date && <PositionPicker companyId={companyId} asOf={date} value={position} onChange={setPosition} />}
         <TextAreaField label={t('pos.exc.reason')} isRequired value={reason} onChange={setReason} maxLength={500} />

@@ -128,6 +128,7 @@ function BalanceCard({ balance: b, language }: { balance: LeaveBalance; language
     <Card title={title}>
       <Text accessibilityRole="header" style={styles.big}>{amountText(t, language, b.unit, b.balance)}</Text>
       {b.yearStart && b.yearEnd ? <Body muted>{t('lv.balance.year', { from: formatDay(language, b.yearStart), to: formatDay(language, b.yearEnd) })}</Body> : null}
+      {b.ahead !== 0 ? <Body>{t('lv.balance.ahead', { value: amountText(t, language, b.unit, b.ahead), after: amountText(t, language, b.unit, b.afterAhead) })}</Body> : null}
       {b.pending !== null && b.pending > 0 ? <Body>{t('lv.balance.pending', { value: amountText(t, language, b.unit, b.pending) })}</Body> : null}
       {b.expiring.map((lot) => <Body key={lot.expiresOn}>{t('lv.balance.expiring', { value: amountText(t, language, b.unit, lot.quantity), date: formatDay(language, lot.expiresOn) })}</Body>)}
       {b.policy ? <Body muted>{t('lv.balance.policy', { code: b.policy.code })}</Body> : <Body>{t('lv.balance.no_policy')}</Body>}
@@ -185,6 +186,10 @@ function RequestRow({ row, language, onOpen, onEdit, onChange, onChanged, onMess
   const [confirming, setConfirming] = useState<'cancel' | 'withdraw' | null>(null);
   const [reason, setReason] = useState('');
   const act = async (action: 'submit' | 'cancel' | 'withdraw') => {
+    if (action === 'cancel' && !reason.trim()) {
+      onMessage(t('lv.action.why_needed'));
+      return;
+    }
     const outcome = await controller.act(row, action, reason);
     if (outcome.kind === 'done') {
       onMessage(t(`lv.action.done.${outcome.action}` as MessageKey));
@@ -193,6 +198,7 @@ function RequestRow({ row, language, onOpen, onEdit, onChange, onChanged, onMess
     } else if (outcome.kind === 'offline') onMessage(t('lv.reason.offline'));
     else if (outcome.kind === 'refused') onMessage(reasonText(t, outcome.code));
   };
+  const reasonLabel = confirming === 'cancel' ? 'lv.action.why' : 'lv.action.reason'; // the server asks a reason of a cancellation (CR-230, D17)
   const name = nameOf(row.leaveTypeName, language, '');
   const label = `${name}. ${datesText(t, language, row)}. ${textOf(t, `lv.chip.${leaveChip(row.status).code}`, 'lv.chip.other')}`;
   return (
@@ -211,7 +217,7 @@ function RequestRow({ row, language, onOpen, onEdit, onChange, onChanged, onMess
       </Row>
       {confirming ? (
         <View style={styles.gap}>
-          <TextInput accessibilityLabel={t('lv.action.reason')} placeholder={t('lv.action.reason')} value={reason} onChangeText={setReason} maxLength={500} style={inputStyle} />
+          <TextInput accessibilityLabel={t(reasonLabel)} placeholder={t(reasonLabel)} value={reason} onChangeText={setReason} maxLength={500} style={inputStyle} />
           <Row>
             <Button label={t(confirming === 'cancel' ? 'lv.action.confirm_cancel' : 'lv.action.withdraw')} danger onPress={() => void act(confirming)} />
             <Button label={t('lv.action.keep')} secondary onPress={() => setConfirming(null)} />
@@ -249,7 +255,7 @@ function RequestScreen({ controller, proof, id, onBack, onEdit, onChange }: { co
         <Body muted>{amountText(t, language, detail.unit, detail.hours !== null ? detail.hours : detail.days)}</Body>
         {detail.reason ? <Body>{detail.reason}</Body> : null}
         {detail.status === 'submitted' ? <Body muted>{t('lv.track.decided_note')}</Body> : null}
-        {detail.impact && detail.impact.after !== null ? <Body>{t('lv.decide.balance', { balance: formatNumber(language, detail.impact.balance ?? 0), after: formatNumber(language, detail.impact.after) })}</Body> : null}
+        <Impact of={detail.impact} />
       </Card>
       <NoteList notes={notes} language={language} />
       <DayList detail={detail} language={language} />
@@ -348,7 +354,7 @@ function ApplyScreen({ controller, mode, onDone }: { controller: LeaveController
     setBusy(true);
     setMessage(null);
     try {
-      const out = await controller.preview(input());
+      const out = await controller.preview(input(), mode.kind === 'change' ? { modifiesRequestId: mode.row.id } : mode.kind === 'draft' ? { requestId: mode.row.id } : undefined);
       if (out.kind === 'gaps') setMessage(t(`lv.apply.gap.${out.gaps[0]}` as MessageKey));
       else if (out.kind === 'offline') setMessage(t('lv.needs_connection'));
       else if (out.kind === 'error') setMessage(reasonText(t, out.code));
@@ -407,16 +413,31 @@ function PartPicker({ label, value, onChange }: { label: string; value: LeavePar
   );
 }
 
+/** What a change gives back of the leave it replaces, else the balance after it does not add up for the reader (R-3438). */
+function GivenBack({ of }: { of: { returned: number | null } }) {
+  const { t, language } = useLook();
+  return of.returned ? <Body>{`${t('lv.preview.returned')}: ${formatNumber(language, of.returned)}`}</Body> : null;
+}
+
+function Impact({ of }: { of: LeaveDetail['impact'] }) {
+  const { t, language } = useLook();
+  return of && of.after !== null
+    ? <><GivenBack of={of} /><Body>{t('lv.decide.balance', { balance: formatNumber(language, of.balance ?? 0), after: formatNumber(language, of.after) })}</Body></> : null;
+}
+
 function PreviewCard({ preview, language }: { preview: LeavePreview; language: Language }) {
   const { t } = useLook();
   return (
     <Card title={t('lv.preview.title')}>
       <Chip label={`${preview.allowed ? '✓' : '!'} ${t(preview.allowed ? 'lv.preview.ok' : 'lv.preview.refused')}`} tone={preview.allowed ? 'ok' : 'bad'} />
       {!preview.allowed && preview.error ? <Body>{reasonText(t, preview.error)}</Body> : null}
+      {!preview.allowed && preview.noticeDays !== null ? <Body>{t('lv.preview.notice', { value: formatNumber(language, preview.noticeDays) })}</Body> : null}
+      {!preview.allowed && preview.because ? <Body>{t('lv.preview.because', { reason: preview.because })}</Body> : null}
       {!preview.allowed && preview.errors ? Object.values(preview.errors).flat().map((code) => <Body key={code}>{reasonText(t, code)}</Body>) : null}
       <Body>{`${t('lv.preview.total')}: ${amountText(t, language, preview.unit, preview.total)}`}</Body>
       {preview.balance !== null ? <Body>{`${t('lv.preview.balance')}: ${formatNumber(language, preview.balance)}`}</Body> : null}
       {preview.pending !== null && preview.pending > 0 ? <Body>{`${t('lv.preview.pending')}: ${formatNumber(language, preview.pending)}`}</Body> : null}
+      <GivenBack of={preview} />
       {preview.after !== null ? <Body>{`${t('lv.preview.after')}: ${formatNumber(language, preview.after)}`}</Body> : null}
       {preview.days.length > 0 ? <Body muted>{t('lv.preview.days')}</Body> : null}
       {preview.days.map((d) => (
@@ -464,7 +485,7 @@ export function LeaveDecisionScreen({ controller, taskId }: { controller: LeaveC
         <Body>{datesText(t, language, detail)}</Body>
         <Body muted>{amountText(t, language, detail.unit, detail.hours !== null ? detail.hours : detail.days)}</Body>
         {detail.reason ? <Body>{detail.reason}</Body> : null}
-        {detail.impact && detail.impact.after !== null ? <Body>{t('lv.decide.balance', { balance: formatNumber(language, detail.impact.balance ?? 0), after: formatNumber(language, detail.impact.after) })}</Body> : null}
+        <Impact of={detail.impact} />
         <StatusChip status={detail.status} />
         <QuestionTrail items={task.questions} />
       </Card>

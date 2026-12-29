@@ -118,6 +118,8 @@ internal sealed partial class SettlementService
             problems.Add(runProblem);
         }
 
+        // G6 (line B31, R-3288; FR-HRM-PAY-26): the leaver's provident fund is paid out by the fund's own rules, not by the settlement; until that is done the page says so. A reminder, never an open item.
+        var fund = row.Status == SettlementStatuses.Cancelled ? [] : (await funds.ForAsync([row.EmploymentId], await applier.TodayAsync(row.CompanyId, clock.UtcNow, ct).ConfigureAwait(false), ct).ConfigureAwait(false)).Where(b => b.Balance > 0m).ToList();
         if (salary)
         {
             await accessLog.RecordAsync("hrm.final_settlements", row.Id, ["net_amount", "lines.amount", "lines.steps"], "view", 1, ct).ConfigureAwait(false);
@@ -152,6 +154,7 @@ internal sealed partial class SettlementService
                 workflowInstanceId = i.WorkflowInstanceId, resolvedAt = i.ResolvedAt, resolvedBy = i.ResolvedBy,
             }).ToList(),
             problems,
+            fundsNotPaidOut = fund.Select(b => b.SchemeCode).ToList(), // the schemes only: the balance is read on the fund's own page, with its own right
             documents = new
             {
                 statementLetterId = await SettlementLetters.LiveAsync(db, row.StatementLetterId, ct).ConfigureAwait(false), finalLetterId = await SettlementLetters.LiveAsync(db, row.FinalLetterId, ct).ConfigureAwait(false), statementDocumentId = row.StatementDocumentId, acknowledgedAt = row.AcknowledgedAt,

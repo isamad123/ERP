@@ -12,6 +12,7 @@ import { REQUIREMENT_FILTERS, reasonOk } from './training-model';
 import { RequirementChip, useCourseOptions, useUnitOptions } from './training-parts';
 import './learning.css';
 import './training-messages';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export function RequiredTab() {
   const { t } = useText();
@@ -36,8 +37,8 @@ export function RequiredTab() {
       <div className="erp-lrn-fields">
         <SelectField label={t('trn.filter.status')} value={status} onChange={setStatus}
           options={REQUIREMENT_FILTERS.map((s) => ({ id: s, label: s ? t(`trn.status.${s}` as MessageKey) : t('trn.filter.all') }))} />
-        <SelectField label={t('trn.filter.unit')} value={unitId} onChange={setUnitId} options={units} />
-        <SelectField label={t('trn.filter.course')} value={courseId} onChange={setCourseId} options={courses.options} />
+        <RecordPicker label={t('trn.filter.unit')} emptyId="" value={unitId} onChange={setUnitId} options={units} />
+        <RecordPicker label={t('trn.filter.course')} emptyId="" value={courseId} onChange={setCourseId} options={courses.options} />
       </div>
       {list.isPending && <Skeleton lines={6} />}
       {list.isError && <ErrorPanel title={t('trn.req.error')} message={isForbidden(list.error) ? t('trn.denied.body') : refusal(list.error)} action={<Button onPress={() => { void list.refetch(); }}>{t('trn.retry')}</Button>} />}

@@ -87,6 +87,18 @@ describe('FR-HRM-PAY-26 the settlement list', () => {
 });
 
 describe('FR-XM-29 the settlement page', () => {
+  it('G6 FR-HRM-PAY-26 reminds of a provident fund that still holds money, and is silent without one', async () => {
+    serveAll({ detail: DETAIL({ fundsNotPaidOut: ['test_pf'] }) });
+    show(routed(), shell([...MANAGE, 'hrm.provident_fund_accounts.read']), '/payroll/settlements/s1');
+    expect(await screen.findByText(/The provident fund still holds money of this person/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'test_pf' }).getAttribute('href')).toBe('/payroll/fund');
+    cleanup();
+    serveAll({ detail: DETAIL({ fundsNotPaidOut: [] }) });
+    show(routed(), shell(MANAGE), '/payroll/settlements/s1');
+    await screen.findByRole('table', { name: 'Settlement lines' });
+    expect(screen.queryByText(/provident fund still holds/)).toBeNull();
+  });
+
   it('shows a missing rule as rule not configured, the working of each line and everything that stops completion', async () => {
     serveAll();
     show(routed(), shell(MANAGE), '/payroll/settlements/s1');

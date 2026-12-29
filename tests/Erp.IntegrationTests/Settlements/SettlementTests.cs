@@ -280,6 +280,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_HRM_CMP_07_FR_XM_29_FR_XM_05_S183b_the_lock_of_a_settlement_releases_what_was_set_aside_for_the_leaver_once_also_when_it_paid_nothing_and_nobody_elses()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-1)); // both months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         await r.GratuityPolicyAsync(false, "termination"); // TEST ONLY: a termination earns none
         var leaveCode = SettlementRig.Code("TL");
@@ -438,6 +439,37 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>
+    /// CR-230, R-3234: a leaving recorded late. The nightly job had let 10 days lapse after the last day; the settlement pays 8 of them (TEST ONLY: 2,000 a day), so the lapse is taken back and the leave year ends
+    /// at what was never paid, never below zero. A lapse from before the last day stays.
+    /// </summary>
+    [Fact]
+    public async Task FR_HRM_PAY_26_FR_HRM_LVE_04_CR_230_days_that_lapsed_after_the_last_day_and_are_paid_by_the_settlement_leave_the_account_once()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync(true);
+        var type = await PayableLeaveAsync(r, new { cap = 8, rateBasis = "basic" }, null);
+        var year = r.Today.Year - 1;
+        var leaver = (await r.HireAsync(new DateOnly(year - 1, 1, 1), 60_000m)).Employment;
+        await LeaveEntryAsync(r, leaver, type, 3m, new DateOnly(year, 5, 1), new DateOnly(year, 6, 30));
+        await LeaveEntryAsync(r, leaver, type, 10m, new DateOnly(year, 6, 1), new DateOnly(year, 8, 15), "grant");
+        await using (var jobs = await Jobs.JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
+        {
+            await jobs.QueueAsync("hrm.leave_expiry", ct: Ct);
+            await jobs.RunUntilIdleAsync(jobs.Worker(), Ct);
+        }
+
+        Assert.Equal(0m, await BalanceAsync());
+        var id = await r.OpenAsync(await r.SeparationAsync(leaver, "retirement", new DateOnly(year, 7, 1), 0, new DateOnly(year, 7, 31), completed: true));
+        Assert.Equal(16_000m, SettlementRig.Line(await r.CalculateAsync(id), "leave_encashment").GetProperty("amount").GetDecimal());
+        await SettledAsync(r, id);
+        Assert.Equal(2m, await BalanceAsync()); // 13 in, 3 lapsed before the last day, 8 paid
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.leave_ledger where employment_id = $1 and reverses_entry_id is not null", Ct, leaver));
+
+        Task<decimal> BalanceAsync() => _h.ScalarAsync<decimal>("select sum(quantity) from hrm.leave_ledger where employment_id = $1 and leave_year = $2", Ct, leaver, year);
+    }
+
+    /// <summary>
     /// Re-check of S1.83b, M3 (R-2147): somebody leaves on 10 January with 15 days of the old leave year. TEST ONLY: up to 8 days paid out at 2,000 a day, up to 5 carried over. With the year end confirmed first the
     /// 5 carried days are 10,000 (the 8 are paid by payroll, 2 lapse). Settled before it, the line waits and names the year end: nothing can be sent, nothing is released, the old year's days stay owed; after the
     /// year end it pays the same 10,000.
@@ -487,6 +519,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_HRM_CMP_07_S183b_a_release_is_no_accrual_of_its_month_and_never_clears_leave_that_no_policy_decided_on()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-2)); // the three months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         await r.GratuityPolicyAsync();
         var type = await PayableLeaveAsync(r, new { cap = 10 }, null);
@@ -528,6 +561,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_HRM_CMP_07_FR_HRM_LVE_13_S183d_days_no_policy_decided_on_keep_their_set_aside_when_another_leave_type_is_paid()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-2)); // the three months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         await r.GratuityPolicyAsync();
         var (m0, m1) = (r.LastMonth.AddMonths(-2), r.LastMonth.AddMonths(-1));
@@ -595,9 +629,9 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         return type.Json.GetProperty("id").GetGuid();
     }
 
-    private async Task LeaveEntryAsync(SettlementRig r, Guid employment, Guid type, decimal days, DateOnly date)
+    private async Task LeaveEntryAsync(SettlementRig r, Guid employment, Guid type, decimal days, DateOnly date, DateOnly? expires = null, string kind = "opening")
     {
-        var entry = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{employment}/leave-ledger", new { leaveTypeId = type, kind = "opening", quantity = days, entryDate = Iso(date), reason = "TEST taken over" }, Ct);
+        var entry = await _h.PostAsync(r.Hr, $"/api/hrm/employments/{employment}/leave-ledger", new { leaveTypeId = type, kind, quantity = days, entryDate = Iso(date), expiresOn = expires is { } e ? Iso(e) : null, reason = "TEST taken over" }, Ct);
         Assert.True(entry.Status == HttpStatusCode.Created, entry.Body);
     }
 
@@ -753,6 +787,59 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
         Assert.Equal("approved", await StatusAsync(id));
         await RefusedAsync("ck_final_settlements_approval_needs_clearance", "update hrm.final_settlements set clearance_status = 'pending' where id = $1", id);
+    }
+
+    /// <summary>
+    /// G6 (lines B26 and B31, R-3288): a field task nobody else works on is an open item until somebody else has it; the provident fund that still holds money of the leaver is a reminder on the page and holds nothing up.
+    /// </summary>
+    [Fact]
+    public async Task G6_FR_XM_29_FR_HRM_TFA_23_FR_HRM_PAY_26_an_open_field_task_holds_the_settlement_up_and_an_open_provident_fund_only_reminds()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        var (leaver, leaverUser) = await r.HireAsync(r.Today.AddYears(-2), 90_000m);
+        var (colleague, _) = await r.HireAsync(r.Today.AddYears(-3), 45_000m);
+        async Task<Guid> FieldTaskAsync(string status, params Guid[] people)
+        {
+            var task = (Guid)(await _h.RowAsync("hrm.tasks", r.Company, new Dictionary<string, object?> { ["status"] = status, ["closure_reason"] = status == "closed" ? "cancelled" : null }, Ct))["id"]!;
+            foreach (var person in people)
+            {
+                await _h.RowAsync("hrm.task_assignees", r.Company, new Dictionary<string, object?> { ["task_id"] = task, ["employment_id"] = person, ["active"] = true }, Ct);
+            }
+
+            return task;
+        }
+
+        var alone = await FieldTaskAsync("in_progress", leaver);
+        await FieldTaskAsync("in_progress", leaver, colleague); // somebody else works on it too
+        await FieldTaskAsync("submitted", leaver);              // handed in: the reviewer has it
+        await FieldTaskAsync("closed", leaver);
+        var separation = await r.SeparationAsync(leaver, "resignation", r.Today.AddDays(-10), 0, r.Today.AddDays(5), completed: false);
+        var id = await r.OpenAsync(separation);
+        var d = await r.CalculateAsync(id);
+        var item = d.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("source").GetString() == "field_tasks");
+        Assert.Equal((alone.ToString(), "open"), (item.GetProperty("key").GetString(), item.GetProperty("status").GetString()));
+        Assert.Contains("errors.hrm.settlement.items_open", d.GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(HttpStatusCode.Conflict, (await r.ResolveAsync(id, item.GetProperty("id").GetGuid(), "reassigned", "TEST", r.Hr)).Status); // a field task is given away on its own page
+
+        // Somebody else has the task: the item is gone at the next calculation.
+        await _h.RowAsync("hrm.task_assignees", r.Company, new Dictionary<string, object?> { ["task_id"] = alone, ["employment_id"] = colleague, ["active"] = true }, Ct);
+        d = await r.CalculateAsync(id);
+        Assert.DoesNotContain(d.GetProperty("items").EnumerateArray(), i => i.GetProperty("source").GetString() == "field_tasks" && i.GetProperty("status").GetString() == "open");
+        Assert.DoesNotContain("errors.hrm.settlement.items_open", d.GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+
+        // The fund: no word without an account or with an empty one; with a balance the page names the scheme, and nothing is held up.
+        Assert.Equal(0, d.GetProperty("fundsNotPaidOut").GetArrayLength());
+        var account = (Guid)(await _h.RowAsync("hrm.provident_fund_accounts", r.Company, new Dictionary<string, object?> { ["employment_id"] = leaver, ["scheme_code"] = "test_pf", ["status"] = "active", ["opened_on"] = r.Today.AddYears(-1), ["closed_on"] = null }, Ct))["id"]!;
+        Assert.Equal(0, (await r.DetailAsync(id)).GetProperty("fundsNotPaidOut").GetArrayLength());
+        await _h.ExecAsync("""
+            insert into hrm.provident_fund_ledger (id, company_id, account_id, entry_date, kind, amount, source_type, source_id, created_at, created_by)
+            select gen_random_uuid(), company_id, id, opened_on, 'employee_contribution', 1000, 'test', gen_random_uuid(), now(), created_by from hrm.provident_fund_accounts where id = $1
+            """, Ct, account);
+        d = await r.CalculateAsync(id);
+        Assert.Equal("test_pf", d.GetProperty("fundsNotPaidOut").EnumerateArray().Single().GetString());
+        Assert.DoesNotContain("errors.hrm.settlement.items_open", d.GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+        Assert.NotEqual(Guid.Empty, leaverUser);
     }
 
     [Fact]

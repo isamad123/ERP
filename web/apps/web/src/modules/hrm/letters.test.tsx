@@ -1,5 +1,5 @@
 // The letter screens (slice S1.24b; FR-HRM-DOC-04, -05, -07): HR's list and actions (a letter that needs approval is sent, one that does not is issued; cancelling an issued letter needs a reason),
-// drafting by employee number, the employee's page (accept with the row version, ask for a self-service letter), the denied states and the texts in both languages.
+// drafting for a chosen employee, the employee's page (accept with the row version, ask for a self-service letter), the denied states and the texts in both languages.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -30,7 +30,7 @@ function serveLetters(items: unknown[]) {
     if (url.includes('/api/hrm/letter-types')) return json({ items: [...TYPES, ...G9] });
     if (method === 'GET' && /letters\/l\d+$/.test(url)) return json({ letter: letter(), data: { letter: { text: 'As agreed on Monday.' } } });
     if (url.includes('/api/hrm/letters') && method === 'GET') return json({ items, total: items.length });
-    if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1' }] });
+    if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', person: { firstName: 'Ali', lastName: 'Khan' } }], next: null });
     return json(letter({ status: 'issued' }), 200);
   });
 }
@@ -94,7 +94,8 @@ describe('G9 FR-HRM-DOC-04 DOC-08 own words and the salary', () => {
   const open = async () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Draft a letter' }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.type(within(dialog).getByRole('textbox', { name: /Employee number/ }), 'E-1');
+    await userEvent.type(within(dialog).getByRole('combobox', { name: /Employee/ }), 'E-1');
+    await userEvent.click(await screen.findByRole('option', { name: /Ali Khan/ }));
     return dialog;
   };
   const make = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Draft' }) as HTMLButtonElement;

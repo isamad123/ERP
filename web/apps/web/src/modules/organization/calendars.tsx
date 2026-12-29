@@ -23,6 +23,7 @@ import { useShell } from '../../shell/context';
 import { useProblemText } from '../admin/users-parts';
 import { useDates } from './org-parts';
 import '../hrm/rosters-messages';
+import { everyPage } from '../../api/every-page';
 
 const metadata = metadataJson as TableMetadata;
 const schema = schemaJson as ValidationSchema;
@@ -119,8 +120,8 @@ function HolidaysPanel({ calendarId, editable, creatable }: { calendarId: string
   const [year, setYear] = useState(thisYear);
   const [dialog, setDialog] = useState<Holiday | 'new' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const list = useQuery({ queryKey: holidaysKey(calendarId), queryFn: () => holidayApi.list({ calendarId, limit: 500, sort: 'holidayDate' }) });
-  const all = useMemo(() => list.data?.items ?? [], [list.data]);
+  const list = useQuery({ queryKey: holidaysKey(calendarId), queryFn: () => everyPage((page) => holidayApi.list({ calendarId, sort: 'holidayDate', ...page })) });
+  const all = useMemo(() => list.data ?? [], [list.data]);
   const years = useMemo(() => [...new Set([thisYear, thisYear + 1, ...all.map((h) => Number(h.holidayDate.slice(0, 4)))])].sort((a, b) => a - b), [all, thisYear]);
   const rows = useMemo(() => all.filter((h) => h.holidayDate.startsWith(String(year))), [all, year]);
   // S1.28b (FR-HRM-ATT-15): the Hijri date of each holiday, worked out by HR from the company's correction; shown only to people who may see holidays there.
@@ -223,17 +224,17 @@ function UsedBy({ calendarId }: { calendarId: string }) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
   const { can } = useShell();
-  const companies = useQuery({ queryKey: ['org', 'calendar-companies', calendarId], queryFn: () => companyApi.list({ holidayCalendarId: calendarId, limit: 100 }), enabled: can('org.companies.read') });
-  const locations = useQuery({ queryKey: ['org', 'calendar-locations', calendarId], queryFn: () => locationApi.list({ holidayCalendarId: calendarId, limit: 100 }), enabled: can('org.locations.read') });
+  const companies = useQuery({ queryKey: ['org', 'calendar-companies', calendarId], queryFn: () => everyPage((page) => companyApi.list({ holidayCalendarId: calendarId, ...page })), enabled: can('org.companies.read') });
+  const locations = useQuery({ queryKey: ['org', 'calendar-locations', calendarId], queryFn: () => everyPage((page) => locationApi.list({ holidayCalendarId: calendarId, ...page })), enabled: can('org.locations.read') });
   const name = (n: Record<string, string>, code: string) => n[locale] ?? n.en ?? code;
-  const none = (companies.data?.items.length ?? 0) === 0 && (locations.data?.items.length ?? 0) === 0;
+  const none = (companies.data?.length ?? 0) === 0 && (locations.data?.length ?? 0) === 0;
   return (
     <section className="erp-section" aria-labelledby="cal-used">
       <h2 id="cal-used" className="erp-h2">{t('calendars.usedBy')}</h2>
       {none ? <p>{t('calendars.usedBy.none')}</p> : (
         <ul className="erp-plain-list">
-          {(companies.data?.items ?? []).map((c) => <li key={c.id}>{t('calendars.usedBy.company')}: <Link href={`/organization/companies/${c.id}`}><bdi>{name(c.nameI18n, c.code)}</bdi></Link></li>)}
-          {(locations.data?.items ?? []).map((l) => <li key={l.id}>{t('calendars.usedBy.location')}: <Link href={`/organization/locations/${l.id}`}><bdi>{name(l.nameI18n, l.code)}</bdi></Link></li>)}
+          {(companies.data ?? []).map((c) => <li key={c.id}>{t('calendars.usedBy.company')}: <Link href={`/organization/companies/${c.id}`}><bdi>{name(c.nameI18n, c.code)}</bdi></Link></li>)}
+          {(locations.data ?? []).map((l) => <li key={l.id}>{t('calendars.usedBy.location')}: <Link href={`/organization/locations/${l.id}`}><bdi>{name(l.nameI18n, l.code)}</bdi></Link></li>)}
         </ul>
       )}
     </section>

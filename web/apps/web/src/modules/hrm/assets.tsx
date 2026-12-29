@@ -36,7 +36,7 @@ export function useTypes(companyId: string) {
 /** The names behind employment ids, as far as this person may read them (the employee list applies its own rules). */
 export function usePeople(ids: string[]) {
   const { can } = useShell();
-  const wanted = [...new Set(ids)].sort().slice(0, 100);
+  const wanted = [...new Set(ids)].sort();
   const people = useQuery({ queryKey: [...ASSETS_KEY, 'people', wanted], queryFn: async ({ signal }) => (await salaryApi.people(wanted, signal)).items, enabled: wanted.length > 0 && can('hrm.employments.read'), ...CONFIDENTIAL });
   return (id: string, no: string | null) => {
     const p = people.data?.find((x) => x.id === id)?.person;
