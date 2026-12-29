@@ -1,6 +1,40 @@
 # Review of G33: reviews and dashboards that do not open or mislead (pull request #515)
 
-Fresh review, class B, high effort. Reviewed head `73e5ff63d594495aeb30e899b41a8c6e364e9e19`, compared with `951f31a8` of the coordinator's branch: only what G33 adds. The review began on `91712c2a`; the head moved while it ran (R-3557), and every check below was repeated on the new head unless a line says otherwise. Numbers R-3581 to R-3589 (used: R-3581 to R-3588).
+**Verdict after the repairs: MERGE `32688ca077386a1edfe44fb440e6c5f7a4ba21a4`**, once its full CI is green (none has run on it). Open: High 0, Medium 0, Low 1 (R-3589). The first look is below, unchanged but for its title.
+
+## Second look: the repairs (2026-12-29)
+
+Reviewed: `32688ca077386a1edfe44fb440e6c5f7a4ba21a4`, what changed since `73e5ff63`, compared with `main` (`32c6e2ef`), which is joined in. The tests ran on `5e41e56d`; the last commit after it changes one line of the handoff note only. The scenarios of the first look were repeated on this head, and new ones were tried at the repaired places. No product code was changed; the scenarios are not in the repository.
+
+| No | Then | Now |
+|---|---|---|
+| **R-3581** | High, closed | Still closed, run again |
+| **R-3582** | Medium | **Closed**, run with four roles. Details with the coordinator (R-2640) |
+| **R-3583** | Medium | **Closed**, run. A department, a location and a region without a payroll say "No payroll is finished yet for these people" and name the pay group concerned, or count it when it is smaller than the smallest group. No 0 and no empty line about pay periods. Narrowed to another department, a pay group of others is not named any more. Roles without the salary right still see nothing, also not that a payroll is missing. A small rest: R-3589 |
+| **R-3584** | Low | **Closed**, run. Details with the coordinator (R-2640) |
+| **R-3585** | Low | **Closed**, read: the window uses the shared rule for answers that are not clear, stays open and cannot be closed while it runs |
+| **R-3586** | Low | **Closed**, read: "Not shown", "Not used" or the number |
+| **R-3587** | Low | **Closed.** The three lists named then are entered. The rule itself still misses about as many single words as before (233 of 1,299), but with R-3444 a missing text no longer stops a page at a customer: only the production build goes on and shows the key; tests and development still stop |
+| **R-3588** | Low, of G11 | **Closed**: `PayGateTests` is green |
+
+**The two new columns** (`hrm.review_participants`, when a combined result was first shown): twelve first readers at once all got their answer, and one change was written. The time is in no generated record. A signed-off review and a closed round are read without a write, and "Stop asking" still works in a closed round. The migration only adds; the check of frozen migrations is green.
+
+| No | Severity | Where | What happens | Proposed repair |
+|---|---|---|---|---|
+| **R-3589** | Low, run | `ExecutiveIndicatorService.cs`, `IndicatorAsync` | A company pays in two currencies. For a department without a payroll the dashboard says "no payroll is finished yet" and names the pay group; the drill-down of the same department says "Pay in different currencies is never added up" (reason `mixed_currency`, without `about`). The register says that the drill-down gives the same reason. No figure is wrong and nothing is shown that should not be. | Ask the same question in the drill-down before the reason of the currencies. Can wait for the next change there |
+
+**Run on this head**
+
+- Solution build without warnings; unit 2,998; architecture 102; web types, lint with the text gate, and 2,372 tests; production build within the allowances (performance 82 of 82 KB; no allowance changed): all passed.
+- Integration: performance, reports and talent 88; `PayGateTests` and `BaselineMaskingTests` 19: all passed. Field tasks, data design and portable exports 1,075: all passed.
+- Tenant isolation: 47 addresses of performance, 12 of the dashboards, task reports and feedback: all passed.
+- Browser: `hr-dashboard` and `talent`: passed.
+
+Not run: the other tenant-isolation shards, the phone contract, the speed tests, the full CI.
+
+# First look (`73e5ff63`)
+
+Fresh review, class B, high effort. Reviewed head `73e5ff63d594495aeb30e899b41a8c6e364e9e19`, compared with `951f31a8` of the coordinator's branch: only what G33 adds. The review began on `91712c2a`; the head moved while it ran (R-3557), and every check below was repeated on the new head unless a line says otherwise. Numbers R-3581 to R-3589 (used: R-3581 to R-3589).
 Measured against `docs/slices/G33-reviews-dashboards.md`, CR-246, R-3548 to R-3557 and the ruling R-3571.
 **Run** means tried on the real API and PostgreSQL 16 with throwaway scenarios and, unless said, the **shipped roles**. **Read** means from the code alone. No product code was changed; the scenarios are not in the repository.
 
