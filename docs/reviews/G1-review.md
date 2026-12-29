@@ -4,7 +4,7 @@ Fresh review, class B, high effort. Reviewed head `db4e6590cd9a4b4e7b7c86294fddb
 Measured against `docs/slices/G1-role-rights.md`, CR-231, R-3258, R-3261 to R-3269, R-3415, R-3463, FR-XM-32 and GHR-06.
 **Run** means tried with the shipped roles through the real API and PostgreSQL 16 with throwaway tests, which are not in the repository. **Read** means from the code alone. No product code was changed.
 
-**The latest verdict is at the end of this page: DO NOT MERGE YET `dae7353f121cb4f0c07463e4903467acee43bfdc`, one medium point left.**
+**The latest verdict is at the end of this page: MERGE `52e49044b3f1c64fe2c7f81476fe1751ed26836a`.**
 
 **Verdict of the first round (`db4e6590`): DO NOT MERGE YET.** High 0, Medium 6, Low 3. R-3608 to R-3612 are new with this part and small to repair. R-3613 needs the product owner's word.
 
@@ -100,3 +100,34 @@ Nineteen trials, each noticed by at least one test: the six faults of the first 
 - Integration, 1818 tests in 18 areas: Access 214, PayRuns 169, Payslips 18, Payments 10, Settlements 15, ParallelRuns 11, Reports 35, Compliance 23, ImportCentre 33, Relations 79, Journeys 6, Compensation 34, Fleet 12, Api 18, Sod 13, DataDesign 1001, Expenses 35, Recruitment 92. One failed: the payslip test that needs QPDF, which is missing on this machine.
 - Year simulation 98 of 98. Tenant isolation of the changed addresses 31 of 31. Page check: 233 pages, 18 roles, no finding.
 - Not run: the other integration areas, the rest of the isolation suite, most browser files, the secret scan. The full CI run of the joined pull request is still needed.
+
+## Dispositions of the re-check (build session, 2026-12-29)
+| Point | Repair | Test that fails without it |
+|---|---|---|
+| R-3612, medium | The two kinds wait as long as their pay period is open (kernel contract `IHeldUntilClosed`; the job, the decision, the list and the count all follow it). Once it is closed they end and their maker is told. One that ended all the same is undecided for flag, readiness and lock until its maker enters it again or takes it back | `PayRunLockTests.Undecided.cs`: `…_an_entry_waits_longer_than_a_week_…`, `…_when_the_period_is_closed_…`, `…_what_ended_undecided_…` (the real daily job) |
+| R-3612, low | The lock asks about people whose salary is on hold, and an input approved for them after the calculation sends the run back like any other | `PayRunLockTests.Undecided.cs`: `…_the_lock_asks_about_somebody_whose_salary_is_on_hold_too` |
+
+## Second re-check: `52e49044b3f1c64fe2c7f81476fe1751ed26836a` (2026-12-29)
+
+**Verdict: MERGE.** Both points left of R-3612 are repaired, and all nine findings are closed. No new finding. The full CI run of the joined pull request must be green first, as for every merge.
+
+| Point | What was seen |
+|---|---|
+| R-3612, medium | A one-time input, or the cancellation of one, now waits as long as its pay period is open. The real daily job leaves it alone and still ends a change of another kind of the same age. The list and the count of approvals keep showing it, and it can still be decided. When the period is closed it ends and its maker gets one notice, without a name or an amount. One that ended all the same still holds the lock until its maker enters it again or takes it back. |
+| R-3612, low | The lock asks about people whose salary is on hold. |
+
+**Repairs taken away on purpose:** five trials (the longer wait, the notice, the count of ended ones, and the two places where the lock asks about held salaries). Each was noticed by a test.
+
+**What the repair might have broken, tried:** the lock now sends a run back when an input is approved for somebody on hold. Had the recalculation left held people out, such a run could never have been locked. It does not: with 750 approved after the calculation the run went back, was recalculated (gross 50,750, still on hold), approved again and locked. The new test stops at "sent back"; the rest was tried by hand.
+
+### Evidence
+- Build without a warning. Unit 2962, architecture 102, generator drift none. Page check: 233 pages, 18 roles, no finding.
+- Integration, 1645 tests in 12 areas: Workflow 84, Access 214, Api 18, PayRuns 188, DataDesign 1001, Payments 10, Settlements 17, Jobs 28, Sod 13, Notifications 32, Journeys 6, Compensation 34. Two of Access failed, see below. The import of pay inputs besides: 4 of 4.
+- Year simulation 98 of 98. Tenant isolation of the changed addresses 24 of 24.
+- Web types, lint and texts clean. Web tests 2365: three ran into the 5-second limit on the crowded machine; their two files passed alone (49 of 49).
+- Browser files `first-payroll`, `salary` and `shipped-roles`: six of seven scenarios at the first go. `first-payroll` clicked a list before its choices had loaded, on a page this part does not touch, and passed alone from start to finish.
+- The branch merges with `main` without a conflict.
+- Not run: the other integration areas and browser files, the rest of the isolation suite, the secret scan. The whole import suite was still running when this was written.
+
+### Not of this part: two tests that fail in the evening
+`ClosedVersionTests…R3198…` and `ClosedPagesTests…R3202…` were red here at about 20:00 UTC and green in the morning. They date a restructure by the harness's own day, which is yesterday in Karachi between 19:00 and 24:00 UTC (`errors.hrm.restructure.date_in_past`). Tests and code are the same in `main`. A CI run in these hours will show them red; they should take the company's day.
