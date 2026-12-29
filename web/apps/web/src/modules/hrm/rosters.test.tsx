@@ -128,7 +128,7 @@ describe('roster grid', () => {
       if (url.includes('/api/hrm/roster-lines')) return json({ items: LINES, next: null });
       if (url.match(/\/api\/hrm\/rosters\/r1$/)) return json(ROSTER);
       if (url.includes('/api/hrm/shifts')) return json({ items: [{ id: 's1', code: 'DAY', nameI18n: { en: 'Day' } }], next: null });
-      if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
+      if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
       return json({ companyId: COMPANY, holidays: [] });
     });
     showGrid([...GRID_PERMISSIONS, 'hrm.attendance_sites.read']);

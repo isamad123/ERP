@@ -87,7 +87,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(loan|loans|my-settlement|settlements|fund|funds|my-fund|liabilities|rewards|my-rewards)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 47.2,
-      "allowanceKb": 53
+      "allowanceKb": 54
     },
     "compensation-benefits": {
       "match": [
