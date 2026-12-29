@@ -4,7 +4,9 @@ Fresh review, class B, high effort. Reviewed head `3475441a314e232e823facb7b3087
 Measured against `docs/slices/X1-attendance-rules.md`, R-3330 to R-3335 and the rules of S1.64 and S1.81.
 **Run** means reproduced with throwaway tests on the real API host, the real worker and PostgreSQL 16 with the shipped roles. **Read** means from the code alone. No product code was changed; the throwaway tests are not in the repository.
 
-**Verdict: DO NOT MERGE YET.** High 0, Medium 3, Low 6. R-3599 and R-3600 are to be repaired first. R-3601 lies outside this part and does not hold it up; it needs an owner.
+**The latest verdict is at the end of this page: DO NOT MERGE YET `f457bac50f698e90f80fca2a70a5143d29285ae1`.**
+
+**Verdict of the first round: DO NOT MERGE YET.** High 0, Medium 3, Low 6. R-3599 and R-3600 are to be repaired first. R-3601 lies outside this part and does not hold it up; it needs an owner.
 
 ## Findings
 
@@ -39,3 +41,33 @@ Measured against `docs/slices/X1-attendance-rules.md`, R-3330 to R-3335 and the 
 
 ## Scope
 One's own punches and roster days are not in the reviewed head: they come with #506 (R-3239). They were looked at on the local join only; see R-3601.
+
+# Re-check of the repairs
+
+Head `f457bac50f698e90f80fca2a70a5143d29285ae1`, `main` (`32c6e2ef`) joined. Looked at: the repairs (`a7be86b0`, rulings R-3336 to R-3339) and what they touch. R-3601 was left out on the coordinator's word.
+
+**Verdict: DO NOT MERGE YET.** R-3599 is repaired in the main and still open in two ways. Everything else that held the merge is repaired.
+
+| No | State |
+|---|---|
+| **R-3599** | Medium, run. Repaired for a further assignment, a lower number, a hire, a move and a check-in that arrives late. Two ways remain; details with the coordinator (R-2640). |
+| **R-3600** | Repaired. The four faults of the first round were put in again, one at a time; the tests noticed each. |
+| **R-3602** | Repaired but for one case (Low, run); details with the coordinator (R-2640). |
+| **R-3603** | Repaired. |
+| **R-3604** | Repaired. |
+| **R-3605** | Repaired. |
+| **R-3606** | Repaired for the ordinary batch: with 10,000 people it reads nobody else, about 90 ms on the test machine. Three rarer steps still read the whole company (Low, for later): details with the coordinator. |
+| **R-3607** | Repaired. |
+
+**Faults put in on purpose:** 14, one at a time. The tests noticed 12; the other two are Low and for later, details with the coordinator.
+
+| Check | Result |
+|---|---|
+| Build, generator, scope ledger, Urdu texts, shard list | no warnings, no drift, clean |
+| Unit / architecture tests | 2,970 / 102 passed |
+| Trails / location | 32 / 61 passed |
+| Capture, alerts, organisation units, phone gate, worker registration | 50 passed |
+| Employments / the import of employees | 71 / 3 passed |
+| Tenant isolation of the addresses touched | 39 passed |
+
+**Not run:** the whole integration and isolation suites, web, browser and phone tests (the repairs change no page), the rest of the import centre (stopped before its end, no failure until then), the year simulation, the size and speed tests.
