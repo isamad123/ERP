@@ -72,7 +72,7 @@ function Planned() {
               <thead><tr><th scope="col">{t('ros.my.day')}</th><th scope="col">{t('ros.field.shift')}</th><th scope="col">{t('ros.my.hours')}</th><th scope="col">{t('ros.my.place')}</th></tr></thead>
               <tbody>{data.days.map((d) => (
                 <tr key={d.date}>
-                  <th scope="row">{weekday(d.date)}, {date(d.date)}
+                  <th scope="row">{weekday(d.date)} · {date(d.date)}
                     {d.date === data.today && <> <StatusChip status="info" label={t('ros.my.today')} /></>}
                     {d.date === day && asked === data.employmentId && d.date !== data.today && <> <StatusChip status="info" label={t('ros.my.asked')} /></>}</th>
                   <td>{d.dayType === 'working' ? <bdi>{nameOf(d.shiftName, lang, d.shiftCode ?? t('ros.dayType.working'))}</bdi>

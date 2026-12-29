@@ -211,7 +211,7 @@ public sealed class AttendanceRequestTests(TenancyFixture fx) : IAsyncLifetime
         // The correction is a new punch from the request; the original punch is as it was (the database refuses edits of events).
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_events where employment_id = $1 and source = 'regularization' and direction = 'out' and supersedes_event_id is null", employment));
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_events where id = $1 and direction = 'in' and source = 'hr_entry' and not is_duplicate", originalIn));
-        Assert.Equal(1, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.days_requeued' and aggregate_id = $1", employment));
+        Assert.Equal(1, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.days_requeued' and aggregate_id = $1 and payload->>'reason' <> 'roster_changed'", employment)); // besides the event of the set-up's roster, which is published after its day (G25, R-3782)
 
         await DispatchAsync(async () => await CountAsync("select count(*) from hrm.attendance_days where employment_id = $1", employment) >= 2);
         Assert.Equal("present", await _h.ScalarAsync<string>("select result from hrm.attendance_days where employment_id = $1 and work_date = $2 and superseded_at is null", Ct, employment, day));

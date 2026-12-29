@@ -142,20 +142,20 @@ test('G25 FR-HRM-ATT-07 FR-HRM-ATT-39 a planner gives a shift to chosen people, 
   await expect(page.getByRole('button', { name: new RegExp(`^${seed.punchedNo}, `) }).first()).toBeVisible();
 
   // Who may not publish says that it is ready; HR sees the mark and publishes.
-  await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Ready to publish' }).click();
   await expect(page.getByText(/^Marked as ready to publish on/)).toBeVisible();
   const address = page.url();
   await hr.page.goto(address);
   await expect(hr.page.getByText(/^Marked as ready to publish on/)).toBeVisible();
   await accessible(hr.page, 'roster ready to publish');
-  await hr.page.getByRole('button', { name: 'Publish' }).click();
+  await hr.page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(hr.page.getByRole('button', { name: 'Add people' })).toBeVisible();
 
   // The copy goes to the whole next month, and a draft nobody needs is thrown away.
   await page.reload();
   await page.getByRole('button', { name: 'Copy forward' }).click();
-  await expect(dialog.getByRole('spinbutton').nth(4)).toHaveText('31');
+  await expect(dialog.getByRole('spinbutton', { name: /^day/ }).nth(1)).toHaveText('31');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(page).not.toHaveURL(address);
   await page.getByRole('button', { name: 'Throw away' }).click();

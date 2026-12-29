@@ -285,7 +285,7 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, noReason.Status);
         Assert.Equal("errors.hrm.roster.reason_required", noReason.Json.GetProperty("errors").GetProperty("changes[0].reason")[0].GetString());
         var assignLate = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/assign", new { shiftId = shift.Id, employmentIds = new[] { someone }, replace = true }, Ct);
-        Assert.Equal("errors.hrm.roster.not_draft", assignLate.Json.GetProperty("title").GetString());
+        Assert.Equal("errors.hrm.roster.reason_required", assignLate.Json.GetProperty("errors").GetProperty("reason")[0].GetString()); // since G25 (R-3781) people come onto a published roster, with a reason like every change of it
         var changed = await _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", new { reason = "Swapped with a colleague", changes = new[] { new { employmentId = someone, workDate = Iso(changeDay), dayType = "weekly_off" } } }, Ct);
         Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
         Assert.Equal("weekly_off", await _h.ScalarAsync<string>("select day_type from hrm.roster_lines where roster_id = $1 and employment_id = $2 and work_date = $3", Ct, roster.Id, someone, changeDay));
