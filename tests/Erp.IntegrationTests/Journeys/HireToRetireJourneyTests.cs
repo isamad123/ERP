@@ -86,10 +86,7 @@ public sealed class HireToRetireJourneyTests(TenancyFixture fx) : IAsyncLifetime
         await using (var rig = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
         {
             var dispatcher = rig.Provider().GetRequiredService<EventDispatcher>();
-            for (var pass = 0; pass < 5; pass++)
-            {
-                await dispatcher.DispatchOnceAsync(_h.Code, Ct);
-            }
+            await dispatcher.DrainAsync(_h.Code, Ct);
         }
 
         var waiting = await _h.GetAsync(r.Hr, $"/api/hrm/journals/waiting?companyId={r.Company}", Ct);

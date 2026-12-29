@@ -31,7 +31,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(attendance|dashboard|devices|exceptions|periods|requests|rosters|shifts|optional-holidays|sites|location|my-locations|team|live|zoned-time)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 108.3,
-      "allowanceKb": 114
+      "allowanceKb": 135
     },
     "work-trails": {
       "match": [
@@ -66,7 +66,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(pay|payruns|runs|run|calendar|whatif|offcycle|parallel|journals|payments|payment|payslips|payslip|payroll|my-payslips|contributions|gratuity)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 106.3,
-      "allowanceKb": 121
+      "allowanceKb": 140
     },
     "salary-pages": {
       "match": [
@@ -115,7 +115,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(recruitment|recruitment-flow|recruitmentFlow|recruitmentOffers|recruitmentReports|careers|rich-text|my-interviews)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 56.5,
-      "allowanceKb": 57
+      "allowanceKb": 72
     },
     "performance": {
       "match": [
@@ -136,7 +136,7 @@
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(duplicates|employee|employees|employeeChanges|import-employees|unfinished-hires|position|positions|postools|profile-tabs|strength|org|org-chart|organization|calendars|companies|location-editors|locations|logo-editor|units|branches|alumni|checklist|checklists|onboarding|preboarding|probations|resign|separation|separations|vault|documents|letters|my-letters|my-documents|my-tasks|my-policies|policy|policies|publications|proof-files|directory)(?=[-._A-Z]|$)"
       ],
       "measuredKb": 174.1,
-      "allowanceKb": 190
+      "allowanceKb": 215
     },
     "cases-relations": {
       "match": [

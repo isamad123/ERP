@@ -9,7 +9,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 
 | Who | Lines |
 | --- | --- |
-| Product owner | A1 to A19 |
+| Product owner | A1 to A20 |
 | Payroll and tax professional | B1 to B12 |
 | Accountant | C1 to C5 |
 | Lawyer | D1 to D8 |
@@ -17,7 +17,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Outside security tester | F1 |
 | Hosting and operations | G1 to G17 |
 | Firebase, Google Play, a real phone | H1 to H10 |
-| The customer's own people | I1 to I16 |
+| The customer's own people | I1 to I20 |
 | Build team, final round | J1 to J14 |
 
 ## A. Product owner: decisions
@@ -42,6 +42,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | A17 | Confirm that every function of the phone app has its server part on the version that is released. | R | The report of the assurance run (`docs/release/`), read by you | FR-HRM-ROA-01 |
 | A18 | **A loan that moves with a person to another company of the group** loses its guarantor, and the pauses already used count again from zero. Keep it so, or change it? | C (if people move) | A ruling | R-3253, list D20 |
 | A19 | Choose a map service and an address search, and pay for them. Until then maps show an empty grid without streets, and a work site is placed by hand. | C (if location is used) | `cfg.map.tile_url` is set and the streets show; or "no map" in writing | R-802, R-803, R-884 |
+| A20 | **What the editions Starter, Business and Enterprise hold**: which parts of HR, how many people, which support. Today they are an example. | R | The list is given; the build team enters it | R-3468, list D45 |
 
 ## B. Payroll and tax professional
 Nobody qualified has checked a statutory value yet. The build may not decide any of these.
@@ -50,7 +51,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | B1 | **Check the Pakistan values** (tax slabs, surcharge, minimum wage, EOBI, social security, gratuity and fund rules) and mark every cell that says "confirm". | R | Signed sheet; their name, qualification and date are inside the signed pack | 1.0: 2; R-460, R-580 |
 | B2 | **Five to ten worked examples** (low earner, high earner above the surcharge line, mid-year joiner, a bonus month; province; filer or not). The build team loads them as tests. | R | All examples give the same figures; run again on the customer's own set-up before its first payroll | 1.0: 2 |
 | B3 | **Confirm the pay conventions** the program had to choose: the 30-day rule for joiners and leavers, arrears and recoveries in one month, how holds and reversals work, gratuity service counting, minimum wage for part months. | R | A yes or a correction per line | R-175, R-242, R-442 to R-449, R-487 to R-500, R-503 to R-508, R-518 |
-| B4 | **Tax treatment of special payments**: bonus and advance runs, correction runs, notice pay, leave paid out, elected arrears, and a locked month paid later to somebody who was not in it (S1.88 waits for this). Until it is given, the program stops such a person instead of guessing. | R | Treatment per kind of payment, entered in the pack | R-245, R-445, R-446, R-463, R-2421 |
+| B4 | **Tax treatment of special payments**: bonus and advance runs, correction runs, notice pay, leave paid out, elected arrears, whether arrears count for contributions in the month they are paid, and a locked month paid later to somebody who was not in it (S1.88 waits for this). Until it is given, the program stops such a person instead of guessing. | R | Treatment per kind of payment, entered in the pack | R-245, R-441, R-445, R-446, R-463, R-2421 |
 | B5 | Pay in another currency: how it enters tax and contributions. Until then such an employee cannot be calculated if the pay counts for tax. | C (if foreign pay) | Rule given | R-2057, R-2066 |
 | B6 | Interest when a loan is repaid early, and tax on low-interest loans. Not worked out by the program today. | C (if loans with interest) | Rule given, or handled by hand | R-182, R-2053, R-2054 |
 | B7 | **Official layouts for returns and tax certificates**, one at a time, each with a test file and the expected result. Until then returns are filed outside the program. | C | A signed pack per layout | 1.0: 5; R-560, R-191, R-562 |
@@ -113,6 +114,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | G15 | Measure again on the real servers for a customer above 10,000 people: payroll of everyone, reports, a neighbour customer during payroll, database size. Plan disk by `sizing-guide.md` (70 GB for 50,000 people and 24 months). | C (if above 10,000 people) | Figures added to the load report | 1.0: 6; R-528, R-570 |
 | G16 | A time window for upgrading a large customer (filling the monthly attendance totals took 42 to 49 s for 9 million day rows on a database made before S1.52b). Very large one-step jobs, such as comparing a run of 10,000 people with the old system, are run outside working hours. | C (if large) | Window agreed | 1.0: 7; R-572, R-1816, R-1892 |
 | G17 | **Somebody outside the server watches that the background program lives**: it sends the alerts, so it cannot report its own end. | C | The watch rings when the program is stopped once on purpose | R-025 |
+| G18 | **Production and test on one server** (`docs/runbooks/single-server-ubuntu.md`): the owner knows that one fault stops both (R-3212), has decided how much work may be lost (R-3215), and has the settings and keys in the vault, proved by a trial restore with the copy from there (R-3320). | C (if one server) | Both smoke tests, one trial restore of each, the Monday e-mail of the daily check, the two decisions written down | CR-229 |
 
 ## H. Firebase, Google Play, a real phone
 | # | What | Who | When | Done when | Behind it |
@@ -146,7 +148,11 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | I13 | A line manager signs in and checks that the screens show what they need and nothing more. | A line manager | C | Notes | 1.0: 9b; R-615 |
 | I14 | **The rules for gratuity, notice pay and leave paid out are entered and checked** before the first final settlement; without them no settlement can be completed. | Payroll with the tax professional | C | A test settlement gives the figures worked out by hand | R-185, R-239, R-463 |
 | I15 | Compare the 20 banks of the package with the State Bank's list, and the holidays of 2027 with the government's notice; both were typed in without a source. | Administrator and HR | C | Both compared; corrections are told to the build team | R-368, R-370 |
-| I16 | **The choices only the customer can make**: which details employees may change; weekly days off and holidays before leave opens; whether staff is planned by posts or by headcount; sign-ins linked to employees; how much of a salary a loan may take. | HR and payroll | C | Each setting looked at and set | R-119, R-137, R-141, R-181, R-220 |
+| I16 | **The choices only the customer can make**: which details employees may change; weekly days off and holidays before leave opens; whether staff is planned by posts or by headcount; sign-ins linked to employees; how much of a salary a loan may take; the public web address for the check of ID cards. | HR and payroll | C | Each setting looked at and set | R-119, R-137, R-141, R-181, R-220 |
+| I17 | **The real limits and interest of loans and expenses, the insurance premiums and the rules of the provident fund** (who may take money out, how profit is shared) are entered; what the program holds until then is invented. | Payroll with the trustees of the fund | C | Each value on paper, signed by who decided it, and entered | R-3462 |
+| I18 | **Notice periods, probation, the kinds of employee and the reasons for a change** are entered or confirmed; the program has no values for the first two and marks the lists "provisional". | HR with a labour-law professional | C | Each value on paper, with its source, and entered | R-3468, list D46 |
+| I19 | **The figures of senior management**: from how many people on a group is shown, who may see pay totals, and what "employer cost" shall mean. | Customer with the accountant | C | Written down; the settings and the right are entered | R-3473, list D47 |
+| I20 | **Employee cases**: the stages, the days for an answer, the letters and the notice for reports without a name are written with a lawyer and entered before the first case; what the program holds are examples. | HR with a lawyer | C (if cases) | Entered and read once | R-3670, list D48 |
 
 ## J. Build team: the final round, on the finished code
 | # | What | State on 2026-12-26 | Behind it |

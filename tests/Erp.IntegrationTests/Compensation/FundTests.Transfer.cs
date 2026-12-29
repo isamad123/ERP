@@ -42,10 +42,7 @@ public sealed partial class FundTests
     {
         await using var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
         var dispatcher = jobs.Provider().GetRequiredService<EventDispatcher>();
-        for (var pass = 0; pass < 5; pass++)
-        {
-            await dispatcher.DispatchOnceAsync(_h.Code, Ct);
-        }
+        await dispatcher.DrainAsync(_h.Code, Ct);
     }
 
     /// <summary>What the fund page of the company says of an account: its status, and why it stays after a move.</summary>

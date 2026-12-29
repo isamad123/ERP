@@ -34,7 +34,7 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// first check, and the roles, data scope and field rules of the request are then those valid on that date.
 /// </para>
 public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, IWorkforceDirectory workforce, Jobs.JobRunContext? job = null, ApiClientContext? client = null,
-    Application.Sync.AccessAsOf? asOf = null, SupportGrantContext? support = null, IPhoneFieldClosure? phone = null)
+    Application.Sync.AccessAsOf? asOf = null, SupportGrantContext? support = null, IPhoneFieldClosure? phone = null, FieldCopies? copies = null)
     : IPermissionChecker, IDataScopeFilter, IFieldAccess, ICallerAccess, ICallerRoles
 {
     private static readonly MethodInfo GuidContains = ContainsOf<Guid?>();
@@ -330,6 +330,11 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         // Reading is different: no scope check follows in a reader that judges a whole company, so what has a class stays closed (S1.84b, R-2297).
         var map = roles.Count > 0 ? Merge(catalog, roles)
             : Merge(catalog, granting.Select(g => g.Role).Distinct().ToList()) is var others && IsRead(action) ? Closed(catalog, others) : others;
+        if (IsRead(action) && RowCopiesOf(catalog) is { } byRow)
+        {
+            map = FieldAccessMap.Merge([map, WithClass(catalog, map, roles, byRow, null)]); // the upper bound: some rows copy a field without a class (R-3251)
+        }
+
         return OnPhone(map, await PhoneClosedAsync(catalog, cancellationToken).ConfigureAwait(false));
     }
 
@@ -386,20 +391,20 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         var parts = new List<FieldAccessPart<T>>();
         foreach (var grant in grants)
         {
-            var map = OnPhone(Merge(catalog, [grant.Role]), closed);
-            if (!target.IsScoped)
-            {
-                parts.Add(new FieldAccessPart<T>(null, map));
-                continue;
-            }
-
-            var covers = await GrantsPredicateAsync(target, [grant], source, cancellationToken).ConfigureAwait(false);
+            var map = Merge(catalog, [grant.Role]);
+            var covers = target.IsScoped ? await GrantsPredicateAsync(target, [grant], source, cancellationToken).ConfigureAwait(false) : null;
             if (covers is { Body: ConstantExpression { Value: false } })
             {
                 continue; // this assignment opens no row
             }
 
-            parts.Add(new FieldAccessPart<T>(covers, map, ThroughParent: target.Via is not null));
+            if (reading && source is not null && RowCopiesOf(catalog) is { } byRow)
+            {
+                parts.AddRange(ByFieldCopied(catalog, grant.Role, map, covers, byRow, source, closed));
+                continue;
+            }
+
+            parts.Add(new FieldAccessPart<T>(covers, OnPhone(map, closed), ThroughParent: target.Via is not null));
         }
 
         if (parts.Count == 0)
@@ -417,6 +422,46 @@ public sealed class AccessEngine(ITenantConnectionProvider tenant, IClock clock,
         // The parts stay with a uniform answer: a reader that closes uncovered rows still needs to know which rows they cover (S1.84a, R-2285).
         return new FieldAccessPlan<T>(parts.TrueForAll(p => p.Map.SameAs(parts[0].Map)) ? parts[0].Map : null, parts, uncovered: reading ? Closed(catalog, FieldAccessMap.Merge(parts.Select(p => p.Map).ToList())) : null);
     }
+
+    /// <summary>The rule of a table whose rows each copy one field of another (R-3251), once the customer classed one of those fields; else null.</summary>
+    private RowCopies? RowCopiesOf(FieldCatalog catalog) =>
+        copies?.ByRow.FirstOrDefault(c => c.CopyResource == catalog.Resource) is { } rule && FieldClassOverlay.Current?.KeysOf(rule.Resource).Count > 0 ? rule : null;
+
+    /// <summary>
+    /// The part of one role split by the class of the field a row copies (R-3251): the value of a change of the workplace is not closed because the customer classed the grade. Together the pieces cover the same
+    /// rows as before.
+    /// </summary>
+    private static IEnumerable<FieldAccessPart<T>> ByFieldCopied<T>(FieldCatalog catalog, RoleRules role, FieldAccessMap map, Expression<Func<T, bool>>? covers, RowCopies rule, IScopeQuerySource source,
+        IReadOnlyCollection<string> closedOnPhone)
+        where T : class
+    {
+        var overlay = FieldClassOverlay.Current!;
+        var classed = overlay.KeysOf(rule.Resource);
+        foreach (var group in classed.GroupBy(k => overlay.ClassOf(rule.Resource, k), StringComparer.Ordinal))
+        {
+            var closed = group.Key == "salary" ? closedOnPhone : [.. closedOnPhone.Except(rule.CopyKeys, StringComparer.Ordinal)];
+            yield return new FieldAccessPart<T>(And(covers, (Expression<Func<T, bool>>)rule.Rows([.. group], source)), OnPhone(WithClass(catalog, map, [role], rule, group.Key), closed), ThroughParent: true);
+        }
+
+        var others = (Expression<Func<T, bool>>)rule.Rows(classed, source);
+        yield return new FieldAccessPart<T>(And(covers, Expression.Lambda<Func<T, bool>>(Expression.Not(others.Body), others.Parameters)),
+            OnPhone(WithClass(catalog, map, [role], rule, null), [.. closedOnPhone.Except(rule.CopyKeys, StringComparer.Ordinal)]), ThroughParent: true);
+    }
+
+    /// <summary>The access with the columns that hold the copy judged as a field of that class.</summary>
+    private static FieldAccessMap WithClass(FieldCatalog catalog, FieldAccessMap map, List<RoleRules> roles, RowCopies rule, string? fieldClass)
+    {
+        var levels = new Dictionary<string, FieldAccessLevel>(map.Levels, StringComparer.Ordinal);
+        foreach (var key in rule.CopyKeys)
+        {
+            levels[key] = roles.Count == 0 ? FieldAccessLevel.Hidden : roles.Max(r => r.FieldLevel(catalog.Resource, key, fieldClass));
+        }
+
+        return new FieldAccessMap(levels);
+    }
+
+    private static Expression<Func<T, bool>> And<T>(Expression<Func<T, bool>>? first, Expression<Func<T, bool>> second) =>
+        first is null ? second : Expression.Lambda<Func<T, bool>>(Expression.AndAlso(new Rebind(first.Parameters[0], second.Parameters[0]).Visit(first.Body), second.Body), second.Parameters);
 
     /// <summary>What the customer made pay and this phone may not see yet (R-3190). For every action, not only reading: what the phone was not shown it cannot change either.</summary>
     private ValueTask<IReadOnlyCollection<string>> PhoneClosedAsync(FieldCatalog catalog, CancellationToken cancellationToken) =>

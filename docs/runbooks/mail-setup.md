@@ -16,6 +16,9 @@ Set these environment variables on every **worker** host (the API host does not 
 | `Mail:From` | Sender address of the relay, for example `no-reply@mail.example.com` | none |
 | `Alerts:OperatorEmail` | Also e-mail the "background server stopped" alert to this address | none |
 
+The relay's password (R-3216): `read -rsp 'password: ' ERP_MAIL_PASSWORD; export ERP_MAIL_PASSWORD; dotnet <release>/migrator/Erp.Host.Migrator.dll mail relay-password; unset ERP_MAIL_PASSWORD` (typed, so it stands in no history of commands) stores it as `platform/mail-smtp-password`; that is the value of `Mail:Smtp:PasswordRef`. The installer does
+both by itself when the settings file names `ERP_SMTP_USERNAME` and `ERP_SMTP_PASSWORD`. The API host needs the same settings: it sends the console's invitations.
+
 The customer sets the **sender name** (`ntf.email.sender_name`) and the **reply-to address** (`ntf.email.reply_to`) in
 their settings. The rate is `ntf.email.per_minute` (default 60 a minute per customer).
 

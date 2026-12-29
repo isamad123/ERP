@@ -571,10 +571,7 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
         await using (var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct))
         {
             var dispatcher = jobs.Provider().GetRequiredService<EventDispatcher>();
-            for (var pass = 0; pass < 5; pass++)
-            {
-                await dispatcher.DispatchOnceAsync(_h.Code, Ct);
-            }
+            await dispatcher.DrainAsync(_h.Code, Ct);
         }
 
         var facts = await _h.ScalarAsync<string>("""

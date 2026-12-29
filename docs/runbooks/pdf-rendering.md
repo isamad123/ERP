@@ -8,6 +8,7 @@ request, batches in the worker).
 ## 1. Install Chromium (every API and worker server)
 Any current stable Chromium or Google Chrome build works.
 - Debian or Ubuntu: `sudo apt-get install -y chromium` (package name varies: `chromium-browser` on some releases).
+- **Ubuntu 24.04: use Google Chrome** from Google's package source (`deploy/server/machine.sh` shows how). Its own `chromium` is a snap, which needs a home folder and a login session and does not run in a service (CR-229).
 - Container images: install the same package in the image of both hosts.
 - GitHub Actions runners (`ubuntu-latest`) already ship Google Chrome at `/usr/bin/google-chrome`; the integration tests use it.
 

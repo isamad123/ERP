@@ -110,5 +110,7 @@
   "dev.source.biometric": "Device",
   "dev.source.hr_entry": "HR entry",
   "dev.source.import": "Import",
+  "dev.source.mobile": "Phone app",
+  "dev.source.regularization": "Approved correction",
   "dev.counted.no": "Duplicate"
 }
