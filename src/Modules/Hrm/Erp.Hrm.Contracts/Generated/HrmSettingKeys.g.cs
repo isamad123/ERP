@@ -275,7 +275,7 @@ public static class HrmSettingKeys
     /// <summary>The day the legal review was confirmed, as year-month-day, for example 2026-12-24.</summary>
     public const string HrmTrailLegalReviewOn = "hrm.trail.legal_review_on";
 
-    /// <summary>An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
+    /// <summary>An assignment of field journeys with which one person would have assigned more people than this waits for a second person; 0 means not set, and then every assignment waits.</summary>
     public const string HrmAttJourneyApprovalAbove = "hrm.att.journey_approval_above";
 
     /// <summary>On: employees enter each week how many hours they worked on which project, and their line manager approves the week. Off: the page does not exist and nothing can be entered.</summary>

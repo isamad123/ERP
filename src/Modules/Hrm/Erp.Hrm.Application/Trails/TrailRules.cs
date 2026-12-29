@@ -61,7 +61,8 @@ public sealed record TrailRecording(
 
 /// <summary>
 /// A version of an assignment as the rules read it: whom it names, its first day, the day after its last one, the instant it was ended before that, and the two people who made it so.
-/// <paramref name="Rule"/> is the rule of a rule or unit version; null for named employees.
+/// <paramref name="Rule"/> is the rule of a rule or unit version; null for named employees. <paramref name="Members"/> are the named employees, or who a rule or unit version named when one person alone
+/// made it (X1, R-3335).
 /// </summary>
 public sealed record TrailVersion(Guid Id, PolicyRule? Rule, IReadOnlySet<Guid> Members, DateOnly From, DateOnly To, DateTimeOffset? EndedAt, Guid Maker, Guid? Approver);
 
@@ -150,6 +151,16 @@ public static class TrailRules
         ArgumentNullException.ThrowIfNull(version);
         ArgumentNullException.ThrowIfNull(who);
         return version.Rule is null ? version.Members.Contains(who.EmploymentId) : who.HasAssignment && PolicyRules.Evaluate(version.Rule, who, subtrees).Met;
+    }
+
+    /// <summary>
+    /// Whether the version goes on taking in people without a second person having read that it does: a rule or a unit one person made alone (X1, R-3335). <see cref="TrailVersion.Members"/> are then the
+    /// people counted when it was made; the others wait while its maker has assigned more people than one person may.
+    /// </summary>
+    public static bool MadeAlone(TrailVersion version)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        return version.Rule is not null && version.Approver is null;
     }
 
     /// <summary>

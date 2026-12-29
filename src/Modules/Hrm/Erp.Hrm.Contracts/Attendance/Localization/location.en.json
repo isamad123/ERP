@@ -78,6 +78,8 @@
   "errors.hrm.field_journey.approval_too_late": "The last day of this assignment has come, so it can no longer be approved. Ask for a new one.",
   "errors.hrm.field_journey.employment_required": "Choose the employee.",
   "hrm.field_journey.detail.people": "People on field journeys",
+  "hrm.field_journey.detail.in_all": "People assigned by the same person in all",
+  "hrm.field_journey.detail.grown": "Joined since and waiting for this approval",
   "hrm.field_journey.detail.employees": "Employees",
   "hrm.field_journey.detail.unit": "Unit",
   "hrm.field_journey.detail.unit_and_below": "Unit with its sub-units",

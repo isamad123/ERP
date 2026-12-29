@@ -26,6 +26,7 @@ public static class SelfServiceServices
         services.AddScoped<IWorkspaceSource, ChangeRequestSource>();
         services.AddScoped<IWorkspaceSource, LeaveRequestSource>(); // S1.69b
         services.AddScoped<IWorkspaceSource, AttendanceExceptionSource>(); // S1.69b
+        services.AddScoped<IWorkspaceSource, LocationNoticeSource>(); // X1 (FR-HRM-PRV-06)
         services.AddScoped<IWorkspaceSource, HelpdeskSource>(); // S1.72c instalment 2 (WSP-17)
         services.AddScoped<IWorkspaceSource, DocumentSource>();
         services.AddScoped<IWorkspaceSource, ContractEndSource>();

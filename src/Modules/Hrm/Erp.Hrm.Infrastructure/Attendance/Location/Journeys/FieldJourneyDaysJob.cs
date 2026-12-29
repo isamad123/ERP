@@ -5,6 +5,7 @@ using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Jobs;
 using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,8 @@ namespace Erp.Hrm.Infrastructure.Attendance.Location.Journeys;
 /// is covered by which version on the day that has just begun (<c>hrm.field_journey_days</c>, <c>hrm.field_journey_day_people</c>, append-only), so a detail corrected later neither opens nor
 /// closes that day; and tells each person whose journeys start, go on under another version or end, compared with the day recorded before. A day the job did not reach is not filled in
 /// later: people's details of that day are no longer known for certain, so a rule or a unit covers nobody on it. The record and its notices are one transaction per company, and the unique
-/// company day makes a second run write nothing. The log holds counts only.
+/// company day makes a second run write nothing. The log holds counts only. X1 (R-3335): with the day it also asks for a second person where a rule or a unit one person made alone has come to name more
+/// people than one person may assign.
 /// </summary>
 internal sealed class FieldJourneyDaysJob(IClock clock) : IJobHandler
 {
@@ -29,7 +31,7 @@ internal sealed class FieldJourneyDaysJob(IClock clock) : IJobHandler
         var context = new DocumentJobContext(job, clock);
         var companies = await job.Services.GetRequiredService<HrmDbContext>().Set<FieldJourney>().AsNoTracking().Select(j => j.CompanyId).Distinct().OrderBy(c => c)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var (days, people, told) = (0, 0, 0);
+        var (days, people, told, asked) = (0, 0, 0, 0);
         foreach (var company in companies)
         {
             await job.CommitChunkAsync(async (connection, transaction, ct) =>
@@ -43,7 +45,9 @@ internal sealed class FieldJourneyDaysJob(IClock clock) : IJobHandler
                     return;
                 }
 
-                var pairs = await new FieldJourneyCoverage(db, job.Services.GetRequiredService<IOrgStructure>()).PairsAsync(company, today, today, ct).ConfigureAwait(false);
+                var coverage = new FieldJourneyCoverage(db, job.Services.GetRequiredService<IOrgStructure>(), new AttendanceSettingReader(context.Settings));
+                asked += await AskAsync(job.Services.GetRequiredService<IHeldChanges>(), db, coverage, company, today, context.Now, transaction, ct).ConfigureAwait(false);
+                var pairs = await coverage.PairsAsync(company, today, today, ct).ConfigureAwait(false);
                 var last = await db.Set<FieldJourneyDay>().AsNoTracking().Where(d => d.CompanyId == company && d.WorkDate < today).OrderByDescending(d => d.WorkDate)
                     .Select(d => (Guid?)d.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
                 var before = (last is null ? [] : await db.Set<FieldJourneyDayPeople>().AsNoTracking().Where(p => p.CompanyId == company && p.DayId == last)
@@ -92,6 +96,38 @@ internal sealed class FieldJourneyDaysJob(IClock clock) : IJobHandler
             }, null, null, cancellationToken).ConfigureAwait(false);
         }
 
-        await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"company days recorded: {days}; people covered: {people}; people told: {told}"), cancellationToken).ConfigureAwait(false);
+        await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"company days recorded: {days}; people covered: {people}; people told: {told}; second persons asked: {asked}"), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asks once per version (<c>growth_asked_at</c>): the version again, unchanged, from tomorrow, held for a second person in the name of whoever made it. Until it is approved the newcomers wait
+    /// (<see cref="FieldJourneyCoverage.WaitingAsync"/>).
+    /// </summary>
+    private static async Task<int> AskAsync(IHeldChanges held, HrmDbContext db, FieldJourneyCoverage coverage, Guid company, DateOnly today, DateTimeOffset now, System.Data.Common.DbTransaction transaction, CancellationToken ct)
+    {
+        var tomorrow = today.AddDays(1);
+        var rows = await db.Set<FieldJourney>().AsNoTracking()
+            .Where(j => j.CompanyId == company && j.WithdrawnAt == null && j.ApprovedBy == null && j.TargetKind != FieldJourneyTargets.Employees && j.GrowthAskedAt == null && j.ValidFrom <= today
+                && (j.ValidTo == null || j.ValidTo > tomorrow) && !db.Set<FieldJourney>().Any(n => n.SeriesId == j.SeriesId && n.VersionNo > j.VersionNo && n.WithdrawnAt == null))
+            .OrderBy(j => j.CreatedAt).ToListAsync(ct).ConfigureAwait(false);
+        var asked = 0;
+        foreach (var version in await coverage.ReadAsync(rows, ct).ConfigureAwait(false))
+        {
+            var named = await coverage.NamedAsync(company, version, today, ct).ConfigureAwait(false);
+            var row = rows.First(r => r.Id == version.Id);
+            if (named.Exists(p => p.User == version.Maker) || (await coverage.WaitingAsync(company, version, named, today, ct).ConfigureAwait(false)).Count == 0
+                || (await held.PendingAsync(LocationNames.JourneyAssignKind, row.SeriesId, ct).ConfigureAwait(false)).Count > 0)
+            {
+                continue; // nobody waits, somebody is asked already, or the maker has come under it: then they make no request about themselves (R-1917)
+            }
+
+            var plan = new FieldJourneyPlan(row.SeriesId, company, row.Id, row.RowVersion, row.TargetKind, [], row.Rule?.RootElement, row.OrgUnitId, row.IncludeSubUnits, tomorrow, row.ValidTo, row.Note, version.Maker);
+            await held.SubmitAsync(new HeldChangeRequest(LocationNames.JourneyAssignKind, Application.Generated.FieldJourneyAccess.Scope.Resource, row.SeriesId,
+                System.Text.Json.JsonSerializer.Serialize(plan, System.Text.Json.JsonSerializerOptions.Web), row.Note), transaction, ct).ConfigureAwait(false);
+            await db.Database.ExecuteSqlInterpolatedAsync($"update hrm.field_journeys set growth_asked_at = {now} where id = {row.Id}", ct).ConfigureAwait(false);
+            asked++;
+        }
+
+        return asked;
     }
 }

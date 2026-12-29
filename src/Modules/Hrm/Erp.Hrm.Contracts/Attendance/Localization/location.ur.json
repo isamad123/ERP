@@ -78,6 +78,8 @@
   "errors.hrm.field_journey.approval_too_late": "اس تفویض کا آخری دن آ چکا ہے، اس لیے اب اس کی منظوری نہیں ہو سکتی۔ نئی درخواست کریں۔",
   "errors.hrm.field_journey.employment_required": "ملازم چنیں۔",
   "hrm.field_journey.detail.people": "فیلڈ سفر پر لوگ",
+  "hrm.field_journey.detail.in_all": "اسی فرد کے تفویض کردہ کل لوگ",
+  "hrm.field_journey.detail.grown": "بعد میں شامل ہوئے اور اس منظوری کے منتظر",
   "hrm.field_journey.detail.employees": "ملازمین",
   "hrm.field_journey.detail.unit": "یونٹ",
   "hrm.field_journey.detail.unit_and_below": "یونٹ اپنے ذیلی یونٹس کے ساتھ",

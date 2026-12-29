@@ -85,6 +85,7 @@
   "ws.hr.more": "Show more",
   "ws.hr.source.leave": "Leave requests",
   "ws.hr.source.attendance_exceptions": "Attendance exceptions",
+  "ws.hr.source.location_notice": "Location notice out of date",
   "ws.hr.source.change_requests": "Data change requests",
   "ws.hr.source.service_requests": "Service requests",
   "ws.hr.source.other": "Other",

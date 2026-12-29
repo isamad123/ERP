@@ -149,7 +149,7 @@ internal sealed class TrailGate(HrmDbContext db, ILicensedFeatures licences, Att
 
 /// <summary>
 /// Whom a trail assignment covers and when (slice S1.81b; R-1930 to R-1933): the versions in force, matched on the person's own details of the day. Reads under no permission of the caller; the
-/// services decide what may be shown.
+/// services decide what may be shown. A rule or a unit one person made alone covers newcomers only while everybody its maker has assigned is no more than one person may assign (X1, R-3335).
 /// </summary>
 internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
 {
@@ -168,7 +168,16 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
         var policy = await TrailRows.PolicyAsync(db, person.CompanyId, ct).ConfigureAwait(false);
         var isProtected = policy is not null && await db.Set<TrailProtectedMember>().AsNoTracking().AnyAsync(m => m.PolicyId == policy.Id && m.EmploymentId == person.Id, ct).ConfigureAwait(false);
         var subtrees = await SubtreesAsync(versions, day, ct).ConfigureAwait(false);
-        return [.. versions.Where(v => TrailRules.Covers(v, who, person.UserRef, isProtected, subtrees)).Select(v => (v, TrailRules.InForce(v, zone)))];
+        var covering = versions.FindAll(v => TrailRules.Covers(v, who, person.UserRef, isProtected, subtrees));
+        foreach (var version in covering.Where(v => TrailRules.MadeAlone(v) && !v.Members.Contains(person.Id)).ToList())
+        {
+            if (await BeyondAsync(person.CompanyId, version.Maker, day, ct).ConfigureAwait(false))
+            {
+                covering.Remove(version);
+            }
+        }
+
+        return [.. covering.Select(v => (v, TrailRules.InForce(v, zone)))];
     }
 
     /// <summary>
@@ -185,12 +194,53 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
         }
 
         var guarded = await TrailRows.ProtectedAsync(db, (await TrailRows.PolicyAsync(db, companyId, ct).ConfigureAwait(false))?.Id, ct).ConfigureAwait(false);
-        return [.. (await MatchAsync(companyId, versions, TrailRows.Shown, day, (v, who, user, trees) => TrailRules.Covers(v, who, user, guarded.Contains(who.EmploymentId), trees), ct).ConfigureAwait(false)).Select(p => p.Id)];
+        var beyond = new HashSet<Guid>();
+        foreach (var maker in versions.Where(TrailRules.MadeAlone).Select(v => v.Maker).Distinct())
+        {
+            if (await BeyondAsync(companyId, maker, day, ct).ConfigureAwait(false))
+            {
+                beyond.Add(maker);
+            }
+        }
+
+        bool Waits(TrailVersion v, Guid employment) => TrailRules.MadeAlone(v) && beyond.Contains(v.Maker) && !v.Members.Contains(employment);
+        return [.. (await MatchAsync(companyId, versions, TrailRows.Shown, day, (v, who, user, trees) => TrailRules.Covers(v, who, user, guarded.Contains(who.EmploymentId), trees) && !Waits(v, who.EmploymentId), ct)
+            .ConfigureAwait(false)).Select(p => p.Id)];
     }
 
     /// <summary>Everybody a version would name on a day, its maker included, with their users.</summary>
     public Task<List<(Guid Id, Guid? User)>> NamedAsync(Guid companyId, TrailVersion version, DateOnly day, CancellationToken ct) =>
         MatchAsync(companyId, [version], TrailRows.Current, day, (v, who, _, trees) => TrailRules.Names(v, who, trees), ct);
+
+    /// <summary>
+    /// Everybody the assignments one person made name, started or planned, approved ones too, each once (X1, R-3334): as they stand on <paramref name="day"/>, a planned one on its first day.
+    /// <paramref name="except"/> is the assignment being changed, which counts as it will be.
+    /// </summary>
+    public async Task<HashSet<Guid>> AssignedByAsync(Guid companyId, Guid maker, DateOnly day, Guid? except, CancellationToken ct)
+    {
+        var rows = await db.Set<TrailAssignment>().AsNoTracking()
+            .Where(a => a.CompanyId == companyId && a.CreatedBy == maker && a.WithdrawnAt == null && a.EndedAt == null && a.ValidTo > day && (except == null || a.SeriesId != except)).ToListAsync(ct).ConfigureAwait(false);
+        var people = new HashSet<Guid>();
+        foreach (var version in await ReadAsync(rows, ct).ConfigureAwait(false))
+        {
+            people.UnionWith((await NamedAsync(companyId, version, version.From > day ? version.From : day, ct).ConfigureAwait(false)).Select(p => p.Id));
+        }
+
+        return people;
+    }
+
+    /// <summary>Whether one person has assigned more people than one person may (X1, R-3334, R-3335).</summary>
+    private async Task<bool> BeyondAsync(Guid companyId, Guid maker, DateOnly day, CancellationToken ct) =>
+        TrailRules.NeedsSecondPerson((await AssignedByAsync(companyId, maker, day, null, ct).ConfigureAwait(false)).Count,
+            (await TrailRows.PolicyAsync(db, companyId, ct).ConfigureAwait(false))?.ApprovalAbove, anyProtected: false);
+
+    /// <summary>The ones among the people a version names who wait for a second person's approval because the assignment has grown (X1, R-3335).</summary>
+    public async Task<HashSet<Guid>> WaitingAsync(Guid companyId, TrailVersion version, IReadOnlyCollection<(Guid Id, Guid? User)> people, DateOnly day, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        var newcomers = TrailRules.MadeAlone(version) ? people.Select(p => p.Id).Where(p => !version.Members.Contains(p)).ToHashSet() : [];
+        return newcomers.Count > 0 && await BeyondAsync(companyId, version.Maker, day, ct).ConfigureAwait(false) ? newcomers : [];
+    }
 
     private async Task<List<(Guid Id, Guid? User)>> MatchAsync(Guid companyId, List<TrailVersion> versions, string[] statuses, DateOnly day,
         Func<TrailVersion, PolicyAttributes, Guid?, IReadOnlyDictionary<Guid, IReadOnlySet<Guid>>, bool> matches, CancellationToken ct)
@@ -213,7 +263,14 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
     private async Task<List<TrailVersion>> VersionsAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var rows = await db.Set<TrailAssignment>().AsNoTracking().Where(a => a.CompanyId == companyId && a.WithdrawnAt == null && a.ValidFrom <= to && a.ValidTo > from).ToListAsync(ct).ConfigureAwait(false);
-        var ids = rows.Where(r => r.TargetKind == TrailTargets.Employees).Select(r => r.Id).ToList();
+        return await ReadAsync(rows, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Stored versions as the rules read them, with the people they name or that were counted when they were made.</summary>
+    public async Task<List<TrailVersion>> ReadAsync(IReadOnlyCollection<TrailAssignment> rows, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var ids = rows.Select(r => r.Id).ToList();
         var members = ids.Count == 0 ? [] : await db.Set<TrailAssignmentMember>().AsNoTracking().Where(m => ids.Contains(m.AssignmentId)).Select(m => new { m.AssignmentId, m.EmploymentId }).ToListAsync(ct).ConfigureAwait(false);
         var byVersion = members.ToLookup(m => m.AssignmentId, m => m.EmploymentId);
         // A stored rule that no longer reads covers nobody.
