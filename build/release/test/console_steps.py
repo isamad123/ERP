@@ -51,14 +51,14 @@ def main():
         return signed["accessToken"]
 
     def answers(wanted):
-        """Waits until the customer's own address answers (or no longer answers); the hosts look again every 30 seconds."""
+        """Waits until the customer's pages are served or refused: without a session 401 or, while suspended, 403 (the sign-in page itself stays open). The hosts look again every 30 seconds."""
         for _ in range(60):
             try:
-                with urllib.request.urlopen(urllib.request.Request(a.url + "/api/kernel/branding", headers={"Host": a.customer_host}), timeout=30) as response:
-                    served = response.status == 200
-            except urllib.error.HTTPError:
-                served = False
-            if served == wanted:
+                urllib.request.urlopen(urllib.request.Request(a.url + "/api/kernel/menu", headers={"Host": a.customer_host}), timeout=30).close()
+                status = 200
+            except urllib.error.HTTPError as error:
+                status = error.code
+            if status == (401 if wanted else 403):
                 return True
             time.sleep(1)
         return False
@@ -90,8 +90,8 @@ def main():
         asked = must(f"the customer: {step} is asked for", call("POST", f"/api/platform/customers/{a.code}/{step}-request", provisioning, {"reason": "install test"}))
         must("an administrator approves it", call("POST", f"/api/platform/requests/{asked.get('id') or asked['request']['id']}/approve", second, {}))
         if not answers(wanted):
-            sys.exit(f"after {step} the customer's address " + ("still does not answer" if wanted else "still answers"))
-        print("  ok    the customer's address " + ("answers again" if wanted else "no longer answers"), flush=True)
+            sys.exit(f"after {step} the customer's pages are " + ("still refused" if wanted else "still served"))
+        print("  ok    the customer's pages are " + ("served again" if wanted else "refused"), flush=True)
 
     for attempt in ("a test copy is asked for", "the same test copy is asked for again"):
         must(attempt, call("POST", f"/api/platform/customers/{a.code}/environments", provisioning, {"kind": "uat", "adminEmail": "copy.admin@install.test"}))
