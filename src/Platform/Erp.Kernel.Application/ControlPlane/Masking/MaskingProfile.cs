@@ -266,8 +266,9 @@ public static class MaskingStrategies
     public const string Json = "json";
 
     /// <summary>
-    /// A json value whose structure stays and whose text leaves are replaced by a placeholder (review H1, R-759): ids, ISO dates, decimal amounts, numbers and
-    /// yes-or-no values stay, so approval routes and custom fields keep their shape; names, addresses, numbers written as text and free text go.
+    /// A json value whose structure stays and whose text leaves are replaced by a placeholder (review H1, R-759): ids, decimal amounts, short numbers and yes-or-no values stay, ISO dates
+    /// move like the date columns and long whole numbers get other digits (G31; in custom fields every number), so approval routes and custom fields keep their shape; names, addresses,
+    /// numbers written as text and free text go.
     /// </summary>
     public const string JsonText = "json_text";
 

@@ -87,6 +87,9 @@ public sealed class MaskingEngine
     // checked and scanned without a change here.
 
     private readonly MaskingValues _values;
+
+    /// <summary>What the json rules derive their dates and digits from: random letters and digits of this pass, never kept (the copy's secret itself is never sent to the database).</summary>
+    private readonly string _salt = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
     private readonly Reservoir _sample = new();
 
     /// <summary>Two neighbouring words of one person's name, for the columns where one word says nothing.</summary>
@@ -531,41 +534,76 @@ public sealed class MaskingEngine
     }
 
     /// <summary>
-    /// The <see cref="MaskingStrategies.JsonText"/> rule as a function of the pass's session only (review H1): the structure and keys stay; a text leaf stays only
-    /// when it is an id, an ISO date or time, or a decimal amount, and every other text becomes the placeholder.
+    /// The <see cref="MaskingStrategies.JsonText"/> rule as functions of the pass's session only (review H1): the structure and keys stay; of the text leaves an id stays, an ISO date or time is
+    /// moved by the row's days, a decimal amount stays, and every other text becomes the placeholder. G31: dates move as the date columns do, all dates of one row by the same days (so a leave
+    /// still ends after it starts), and a whole number of <c>fewest</c> digits or more (an identity, phone or account number written as a number) gets other digits; in the customer's own
+    /// custom fields, which nothing calculates with, every number does.
     /// </summary>
     private const string JsonTextFunction = """
-        create or replace function pg_temp.erp_mask_json_text(j jsonb) returns jsonb language plpgsql immutable as $f$
+        create or replace function pg_temp.erp_mask_digits(v text, salt text) returns text language plpgsql immutable as $f$
+        declare h bytea := sha256(convert_to(salt || v, 'UTF8')); r text := ''; ch text; d int; last int := 0;
+        begin
+            for i in 1..length(v) loop
+                ch := substr(v, i, 1);
+                if ch between '0' and '9' then
+                    d := get_byte(h, i % 32) % 10;
+                    if d = 0 and r in ('', '-') and i < length(v) then d := 1 + get_byte(h, (i + 7) % 32) % 9; end if;
+                    r := r || d::text;
+                    last := i;
+                else r := r || ch; end if;
+            end loop;
+            if r = v and last > 0 then
+                d := (substr(r, last, 1)::int + 1) % 10;
+                if d = 0 and last = 1 and length(v) > 1 then d := 1; end if;
+                r := overlay(r placing d::text from last for 1);
+            end if;
+            return r;
+        end
+        $f$;
+        create or replace function pg_temp.erp_mask_days(id text, salt text) returns int language sql immutable as $f$
+            select (1 + (get_byte(h, 0) * 256 + get_byte(h, 1)) % 180) * case when get_byte(h, 2) % 2 = 0 then 1 else -1 end from sha256(convert_to(salt || 'days:' || id, 'UTF8')) as h
+        $f$;
+        create or replace function pg_temp.erp_mask_json_text(j jsonb, days int, salt text, fewest int) returns jsonb language plpgsql immutable as $f$
+        declare t text := j #>> '{}';
         begin
             return case jsonb_typeof(j)
-                when 'object' then coalesce((select jsonb_object_agg(e.key, pg_temp.erp_mask_json_text(e.value)) from jsonb_each(j) as e), '{}'::jsonb)
-                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_text(a.value) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
+                when 'object' then coalesce((select jsonb_object_agg(e.key, pg_temp.erp_mask_json_text(e.value, days, salt, fewest)) from jsonb_each(j) as e), '{}'::jsonb)
+                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_text(a.value, days, salt, fewest) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
+                when 'number' then case
+                    when t ~ '^-?[0-9]+$' and length(ltrim(t, '-')) >= fewest or fewest = 1 then pg_temp.erp_mask_digits(t, salt)::jsonb
+                    else j end
                 when 'string' then case
-                    when (j #>> '{}') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then j
-                    when (j #>> '{}') ~ '^\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$' then j
-                    when (j #>> '{}') ~ '^-?\d+\.\d+$' then j
-                    when (j #>> '{}') = '' then j
+                    when t ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then j
+                    when t ~ '^[0-8]\d{3}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$' then to_jsonb(to_char(substr(t, 1, 10)::date + days, 'YYYY-MM-DD') || substr(t, 11))
+                    when t ~ '^9999-12-31' and length(t) <= 40 then to_jsonb('9999-12-31'::text)
+                    when t ~ '^-?\d+\.\d+$' then case when fewest = 1 then to_jsonb(pg_temp.erp_mask_digits(t, salt)) else j end
+                    when t = '' then j
                     else to_jsonb('[masked]'::text) end
                 else j end;
+        exception when datetime_field_overflow or invalid_datetime_format then
+            return to_jsonb('[masked]'::text);
         end
         $f$
         """;
 
-    /// <summary>The <see cref="MaskingStrategies.JsonKeys"/> rule: the text under the named keys, at any depth, goes as <see cref="JsonTextFunction"/> does it; the rest of the value stays.</summary>
+    /// <summary>The fewest digits of a whole number in a json value that get other digits: shorter ones are counts, days and amounts, longer ones can be somebody's number.</summary>
+    private const int LongNumber = 7;
+
+    /// <summary>The <see cref="MaskingStrategies.JsonKeys"/> rule: the values under the named keys, at any depth, go as <see cref="JsonTextFunction"/> does it; the rest of the value stays.</summary>
     private const string JsonKeysFunction = """
-        create or replace function pg_temp.erp_mask_json_keys(j jsonb, keys text[]) returns jsonb language plpgsql immutable as $f$
+        create or replace function pg_temp.erp_mask_json_keys(j jsonb, keys text[], days int, salt text, fewest int) returns jsonb language plpgsql immutable as $f$
         begin
             return case jsonb_typeof(j)
-                when 'object' then coalesce((select jsonb_object_agg(e.key, case when e.key = any (keys) then pg_temp.erp_mask_json_text(e.value) else pg_temp.erp_mask_json_keys(e.value, keys) end)
+                when 'object' then coalesce((select jsonb_object_agg(e.key, case when e.key = any (keys) then pg_temp.erp_mask_json_text(e.value, days, salt, fewest) else pg_temp.erp_mask_json_keys(e.value, keys, days, salt, fewest) end)
                                              from jsonb_each(j) as e), '{}'::jsonb)
-                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_keys(a.value, keys) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
+                when 'array' then coalesce((select jsonb_agg(pg_temp.erp_mask_json_keys(a.value, keys, days, salt, fewest) order by a.n) from jsonb_array_elements(j) with ordinality as a(value, n)), '[]'::jsonb)
                 else j end;
         end
         $f$
         """;
 
     /// <summary>The strategies done in one statement per column (they need no original): empty, placeholder text, empty json, a fixed value, a random secret.</summary>
-    private static async Task<long> MaskSetBasedAsync(NpgsqlConnection c, NpgsqlTransaction tx, TableRule table, IReadOnlyDictionary<string, ColumnInfo> present, CancellationToken ct)
+    private async Task<long> MaskSetBasedAsync(NpgsqlConnection c, NpgsqlTransaction tx, TableRule table, IReadOnlyDictionary<string, ColumnInfo> present, CancellationToken ct)
     {
         long changed = 0;
         foreach (var rule in table.Columns)
@@ -573,13 +611,14 @@ public sealed class MaskingEngine
             var column = Sql.Identifier(rule.Column);
             var target = Qualified(table.Table);
             var except = table.Except is { } x ? $" and not coalesce({Sql.Identifier(x)}, false)" : string.Empty;
+            var row = $"pg_temp.erp_mask_days(id::text, '{_salt}'), '{_salt}', {(rule.Column == "custom" ? 1 : LongNumber).ToString(CultureInfo.InvariantCulture)}";
             var (sql, value) = rule.Strategy switch
             {
                 MaskingStrategies.Null => ($"update {target} set {column} = null where {column} is not null{except}", (object?)null),
                 MaskingStrategies.Text => ($"update {target} set {column} = $1 where {column} is not null and {column} <> ''{except}", MaskingValues.TextPlaceholder),
                 MaskingStrategies.Json => ($"update {target} set {column} = case jsonb_typeof({column}) when 'array' then '[]'::jsonb else '{{}}'::jsonb end where {column} is not null{except}", null),
-                MaskingStrategies.JsonText => ($"update {target} set {column} = pg_temp.erp_mask_json_text({column}) where {column} is not null{except}", null),
-                MaskingStrategies.JsonKeys => ($"update {target} set {column} = pg_temp.erp_mask_json_keys({column}, string_to_array($1, ',')) where {column} is not null{except}", rule.Value),
+                MaskingStrategies.JsonText => ($"update {target} set {column} = pg_temp.erp_mask_json_text({column}, {row}) where {column} is not null{except}", null),
+                MaskingStrategies.JsonKeys => ($"update {target} set {column} = pg_temp.erp_mask_json_keys({column}, string_to_array($1, ','), {row}) where {column} is not null{except}", rule.Value),
                 MaskingStrategies.Set => ($"update {target} set {column} = $1::{present[rule.Column].Type} where {column} is distinct from $1::{present[rule.Column].Type}{except}", rule.Value),
                 MaskingStrategies.RandomSecret => ($"update {target} set {column} = 'masked:' || replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') where {column} is not null{except}", null),
                 _ => (null, null),

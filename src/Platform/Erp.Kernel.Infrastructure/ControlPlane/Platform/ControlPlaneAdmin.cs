@@ -177,6 +177,7 @@ public sealed class ControlPlaneAdmin(ControlPlaneOptions options, ISecretStore 
         ("cp.platform_saved_views", "select, insert, update, delete"), // S1.17b: a person's own customer-list filters
         ("cp.fleet_runs", "select"), // S1.63a: the fleet dashboard reads with the sign-in login; the console login writes
         ("cp.fleet_run_tenants", "select"),
+        ("cp.audit_anchors", "select (tenant_id, day, last_hash)"), // G31: the check of a customer's change history compares its daily anchors with the vendor's copies
         ("cp.masking_profiles", "select"), // S1.63b: the environments page reads the profiles and reports
         ("cp.support_grants", "select, insert, update"), // S1.63b (R-760): support grants are asked, decided, used and revoked through the API host
         // S1.77a (R-778): the console's push relay page reads the relay's records and blocks, unblocks, revokes and raises limits; it never sends or deletes.

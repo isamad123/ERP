@@ -4,6 +4,8 @@ using Erp.IntegrationTests.Packs;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.ControlPlane.Environments;
 using Erp.Kernel.Infrastructure.ControlPlane.Masking;
+using Erp.Kernel.Infrastructure.Documents;
+using Erp.Kernel.Infrastructure.Identity;
 using Erp.Kernel.Infrastructure.Packs;
 using Npgsql;
 
@@ -34,6 +36,18 @@ public sealed class EnvironmentRepeatTests(TenancyFixture fx)
         return await TenancyFixture.CountAsync(server, "select count(*) from pg_database where datname = $1", Ct, database) > 0;
     }
 
+    /// <summary>Whose storage is removed: a copy's, by a name no customer can have; anything else is refused before a store is asked.</summary>
+    [Fact]
+    public void FR_KRN_TEN_05_G31_only_the_storage_of_a_copy_is_ever_removed()
+    {
+        Assert.Equal(("tenants/acme-uat/", "tenants/acme-uat/", "tenant/acme-uat/"), EnvironmentService.StorageOf("acme", "uat"));
+        Assert.Throws<InvalidOperationException>(() => EnvironmentService.StorageOf("acme", "production"));
+        Assert.Throws<InvalidOperationException>(() => EnvironmentService.StorageOf("acme", ""));
+        Assert.ThrowsAny<ArgumentException>(() => EnvironmentService.StorageOf("", "uat"));
+        Assert.ThrowsAny<ArgumentException>(() => EnvironmentService.StorageOf("acme-uat", "uat")); // no customer has a dash in the code
+        Assert.ThrowsAny<ArgumentException>(() => EnvironmentService.StorageOf("..", "uat"));
+    }
+
     /// <summary>A37: made, retired, made again; the retired row stays as history. Before, the second one failed at the first step on the key of the database name.</summary>
     [Fact]
     [Trait("Requirement", "FR-KRN-INT-08")]
@@ -44,8 +58,34 @@ public sealed class EnvironmentRepeatTests(TenancyFixture fx)
         var service = EnvironmentTests.Service(fx, h);
         var first = await service.CreateAsync(fx.Admin, Sandbox(h.Code), null, Ct);
         Assert.Equal(EnvironmentErrors.Exists, (await Assert.ThrowsAsync<EnvironmentException>(() => service.CreateAsync(fx.Admin, Sandbox(h.Code), null, Ct))).Code);
+
+        // Its files and its secrets go with it, and nothing of the customer's or of a customer whose code begins alike does (a tester's file and secret beside the copy's own).
+        var store = new Erp.Kernel.Infrastructure.Documents.LocalFolderFileStore(h.FilesRoot);
+        string[] theirs = [$"tenants/{h.Code}/files/kept", $"tenants/{h.Code}x-sandbox/files/kept"];
+        foreach (var key in theirs.Append($"tenants/{first.Code}/files/tester").Append($"tenants/{first.Code}/uploads/part/0"))
+        {
+            await store.PutAsync(key, [1, 2, 3], Ct);
+            await fx.Secrets.PutAsync(key, "value", Ct);
+        }
+
+        var copyKey = await fx.Secrets.GetAsync(TenantFieldKeys.Reference(first.Code), Ct);
+        Assert.NotNull(copyKey);
         await service.RetireAsync(fx.Admin, first.Code, "test over", Ct);
         Assert.False(await DatabaseExistsAsync(first.DatabaseName));
+        Assert.False(Directory.Exists(Path.Combine(h.FilesRoot, "tenants", first.Code)));
+        foreach (var gone in new[] { TenantFieldKeys.Reference(first.Code), TenantFileKeys.Reference(first.Code), $"tenant/{first.Code}/owner", $"tenants/{first.Code}/files/tester" })
+        {
+            Assert.Null(await fx.Secrets.GetAsync(gone, Ct));
+        }
+
+        foreach (var key in theirs)
+        {
+            Assert.True(await store.ExistsAsync(key, Ct), key);
+            Assert.Equal("value", await fx.Secrets.GetAsync(key, Ct));
+        }
+
+        Assert.NotNull(await fx.Secrets.GetAsync(TenantFieldKeys.Reference(h.Code), Ct));
+        Assert.NotNull(await fx.Secrets.GetAsync($"tenant/{h.Code}/owner", Ct));
 
         // The host stopped while the next one was being made: its row says "creating", its database holds production's values and its host name is taken.
         await using (var cp = await fx.OpenControlPlaneAsync(Ct))
@@ -77,6 +117,7 @@ public sealed class EnvironmentRepeatTests(TenancyFixture fx)
 
         var again = await service.CreateAsync(fx.Admin, Sandbox(h.Code), null, Ct);
         Assert.Equal(first.Hosts, again.Hosts);
+        Assert.NotEqual(copyKey, await fx.Secrets.GetAsync(TenantFieldKeys.Reference(again.Code), Ct)); // a new copy has new keys
         Assert.Empty(again.Report.Found);
         Assert.Equal((1, 2, 0), (await CopiesAsync(h.Code, "ready"), await CopiesAsync(h.Code, "retired"), await CopiesAsync(h.Code, "creating")));
         await using (var cp = await fx.OpenControlPlaneAsync(Ct))

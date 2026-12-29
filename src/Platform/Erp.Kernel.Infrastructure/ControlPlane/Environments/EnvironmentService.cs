@@ -98,8 +98,9 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         var step = "backup";
         try
         {
-            // What an earlier copy left when it could not be dropped (its row is retired): this run's row and claim say that the name is nobody else's.
+            // What an earlier copy left when it could not be removed (its row is retired): this run's row and claim say that the name is nobody else's.
             await DropAsync(plan.Cluster, plan.DatabaseName, cancellationToken).ConfigureAwait(false);
+            await RemoveStorageAsync(plan.CustomerCode, plan.EnvType, cancellationToken).ConfigureAwait(false);
             var backup = new TenantBackup(options, secrets, clock, postgresBin);
             await backup.BackupAsync(actor, plan.CustomerCode, backupFile, backupKey, cancellationToken).ConfigureAwait(false);
             var takenAt = clock.UtcNow;
@@ -208,6 +209,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         var database = TenantLogins.EnvironmentDatabaseName(code, env);
         await DropAsync(cluster, database, ct).ConfigureAwait(false);
         await DropLoginsAsync(cluster, code, env, ct).ConfigureAwait(false);
+        await RemoveStorageAsync(code, env, ct).ConfigureAwait(false);
         await using var after = await OpenControlPlaneAsync(ct).ConfigureAwait(false);
         await using var tx = await after.BeginTransactionAsync(ct).ConfigureAwait(false);
         await RetireRowAsync(after, tx, actor, row.Id, ct).ConfigureAwait(false);
@@ -535,6 +537,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
             {
                 await DropAsync(plan.Cluster, plan.DatabaseName, ct).ConfigureAwait(false);
                 await DropLoginsAsync(plan.Cluster, plan.CustomerCode, plan.EnvType, ct).ConfigureAwait(false);
+                await RemoveStorageAsync(plan.CustomerCode, plan.EnvType, ct).ConfigureAwait(false);
             }
         }
         finally
@@ -598,6 +601,36 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
 
         await DropAsync(cluster, database, cancellationToken).ConfigureAwait(false);
         await DropLoginsAsync(cluster, customer, env, cancellationToken).ConfigureAwait(false);
+        await RemoveStorageAsync(customer, env, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The folders of the file store and the secret store that belong to one copy and to nobody else: its runtime code is the customer's code, a dash and the kind of copy, and a customer's code
+    /// never holds a dash (<see cref="TenantCodes.Validate"/>), so the name can never be a customer's. Anything that is not a copy is refused.
+    /// </summary>
+    internal static (string Files, string Keys, string Logins) StorageOf(string customer, string env)
+    {
+        TenantCodes.Validate(customer);
+        if (!EnvironmentTypes.Copies.Contains(env, StringComparer.Ordinal))
+        {
+            throw new InvalidOperationException("Only the files and secrets of a UAT or sandbox copy are ever removed.");
+        }
+
+        var runtime = EnvironmentCodes.Of(customer, env);
+        return ($"tenants/{runtime}/", $"tenants/{runtime}/", $"tenant/{runtime}/");
+    }
+
+    /// <summary>The copy's files and its secrets: field and file keys, the passwords of its logins, and whatever its testers stored there.</summary>
+    private async Task RemoveStorageAsync(string customer, string env, CancellationToken ct)
+    {
+        var (filesFolder, keys, logins) = StorageOf(customer, env);
+        if (files is not null)
+        {
+            await files.DeleteFolderAsync(filesFolder, ct).ConfigureAwait(false);
+        }
+
+        await secrets.RemoveFolderAsync(keys, ct).ConfigureAwait(false);
+        await secrets.RemoveFolderAsync(logins, ct).ConfigureAwait(false);
     }
 
     private async Task DropLoginsAsync(ClusterInfo cluster, string customer, string env, CancellationToken ct)
@@ -632,7 +665,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
                 await RetireAsync(new PlatformActor(by, string.Empty, "expiry"), code, "sandbox expired", cancellationToken).ConfigureAwait(false);
                 retired.Add(code);
             }
-            catch (Exception ex) when (ex is NpgsqlException or EnvironmentException or InvalidOperationException)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Review L9: one sandbox that cannot be retired now (another host retiring it, a busy database) does not stop the others; the next run tries again.
             }
