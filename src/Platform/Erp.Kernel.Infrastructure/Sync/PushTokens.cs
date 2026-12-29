@@ -136,8 +136,8 @@ public sealed class PushTokenService(
 /// </summary>
 internal static class PushOutbox
 {
-    public static async Task<int> QueueAsync(NpgsqlConnection c, NpgsqlTransaction tx, string eventCode, Guid? companyId, Guid userId, string language, string? link,
-        string dedupBase, DateTimeOffset createdAt, DateTimeOffset now, CancellationToken ct)
+    public static async Task<int> QueueAsync(NpgsqlConnection c, NpgsqlTransaction tx, string eventCode, string titleCode, Guid? companyId, Guid userId, string language, string? link,
+        string dedupBase, DateTimeOffset createdAt, DateTimeOffset now, DateTimeOffset? sendAt, CancellationToken ct)
     {
         var tokens = await NotificationConsumer.ReadAsync(c, tx, """
             select t.id from ntf.push_tokens t join iam.devices d on d.id = t.device_id
@@ -147,13 +147,13 @@ internal static class PushOutbox
         var queued = 0;
         foreach (var token in tokens)
         {
-            var payload = new JsonObject { ["titleKey"] = "notifications.push." + eventCode, ["link"] = link, ["language"] = language };
+            var payload = new JsonObject { ["titleKey"] = "notifications.push." + titleCode, ["link"] = link, ["language"] = language };
             queued += await IdentityDb.ExecuteAsync(c, tx, """
-                insert into ntf.outbound_messages (id, created_at, channel, recipient, payload, dedup_key, attempts, status, user_id, event_code, company_id, created_by, updated_at, updated_by, row_version)
-                values ($1, $2, 'push', $3, $4, $5, 0, 'queued', $6, $7, $8, $9, $10, $9, 1)
+                insert into ntf.outbound_messages (id, created_at, channel, recipient, payload, dedup_key, attempts, status, user_id, event_code, company_id, created_by, updated_at, updated_by, row_version, next_attempt_at)
+                values ($1, $2, 'push', $3, $4, $5, 0, 'queued', $6, $7, $8, $9, $10, $9, 1, $11)
                 on conflict do nothing
                 """, ct, Guid.CreateVersion7(now), createdAt, token.ToString("D"), new JsonPayload(payload.ToJsonString()), dedupBase + ":push:" + token.ToString("N"), userId, eventCode,
-                companyId, BaselineSeed.SystemUserId, now).ConfigureAwait(false);
+                companyId, BaselineSeed.SystemUserId, now, sendAt).ConfigureAwait(false);
         }
 
         return queued;

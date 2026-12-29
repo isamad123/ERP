@@ -809,6 +809,22 @@
       "schedule_editable": true
     },
     {
+      "code": "hrm.case_intake_check",
+      "name": {"en": "Complaint intake check", "ur": "شکایت وصول کرنے والوں کی جانچ"},
+      "description": {"en": "Tells HR, at most once a week for each kind of complaint, when nobody is left to take it in.", "ur": "جب کسی قسم کی شکایت وصول کرنے والا کوئی نہ رہے تو ایچ آر کو ہر قسم کے لیے ہفتے میں زیادہ سے زیادہ ایک بار بتاتا ہے۔"},
+      "schedule": {"daily": {"at": "07:20"}},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 900,
+      "priority": 50,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.relations",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
+    },
+    {
       "code": "hrm.case_deadlines",
       "name": {"en": "Case stage deadlines", "ur": "کیس کے مرحلے کی آخری تاریخیں"},
       "description": {"en": "Tells the owner and the committee of a case once when the deadline of its current stage has passed. Nothing about the case is changed and no outcome is ever applied; a stage without a deadline set by the customer has none.", "ur": "کیس کے مالک اور کمیٹی کو ایک بار بتاتا ہے جب اس کے موجودہ مرحلے کی آخری تاریخ گزر جائے۔ کیس میں کچھ تبدیل نہیں ہوتا اور کوئی نتیجہ کبھی لاگو نہیں ہوتا؛ جس مرحلے کی آخری تاریخ گاہک نے مقرر نہ کی ہو اس کی کوئی آخری تاریخ نہیں۔"},

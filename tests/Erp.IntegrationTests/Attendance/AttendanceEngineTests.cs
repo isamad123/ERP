@@ -310,6 +310,8 @@ public sealed class AttendanceEngineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_exceptions where employment_id = $1 and work_date = $2 and kind = 'outside_tolerance' and status = 'open'", e, d[11]));
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_exceptions where employment_id = $1 and work_date = $2 and kind = 'unscheduled' and status = 'open'", e, d[12]));
         Assert.Equal(3, await CountAsync("select count(*) from hrm.attendance_exceptions where employment_id = $1", e));
+        // FR-HRM-NTF-02, part G12 (B78): the event names the screen and, only for a recent day, who is told.
+        Assert.Equal(1, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.exception_raised' and payload->>'employmentId' = $1 and payload->>'kind' = 'missing_out' and payload->>'link' = '/time/attendance' and payload ? 'userId'", e.ToString()));
         Assert.Equal(3, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.attendance.exception_raised' and payload->>'employmentId' = $1", e.ToString()));
         Assert.Equal(1, await CountAsync("select count(*) from hrm.attendance_periods where pay_group_id = $1 and status = 'open' and $2 between period_start and period_end", o.PayGroup, d[0]));
 

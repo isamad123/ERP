@@ -523,6 +523,8 @@ internal sealed partial class CareersService(
                 UpdatedBy = by,
                 RowVersion = 1,
             });
+            // Part G12 (B52, R-3644): the recruiter is told; the posting's title, never the candidate.
+            db.Add(RecruiterNotices.Event(RecruitmentNames.RecruiterApplicationEvent, "hrm.application", applicationId, now, posting.CompanyId, posting.Title, [requisition.RecruiterUserId], null));
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
             foreach (var (questionId, value) in form.Answers)

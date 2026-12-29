@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Erp.Kernel.Application.Notifications;
 using Erp.Kernel.Domain.Notifications;
 using Erp.Kernel.Domain.Workflow;
 
@@ -46,7 +47,9 @@ public sealed record NotificationEventSpec(
     IReadOnlyDictionary<string, NotificationTextSpec> Texts,
     bool Direct = false,
     bool Push = false,
-    bool Webhook = false)
+    bool Webhook = false,
+    string? PushTitle = null,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, NotificationGroupName>>? Labels = null)
 {
     /// <summary>
     /// A direct entry (the identity e-mails of slice S1.11b2) comes from no outbox event: the identity services queue its
@@ -66,14 +69,35 @@ public sealed record NotificationManifestSource(string Json);
 
 /// <summary>
 /// The catalogue of notifiable events of the installed modules (the kernel's is embedded). A host fails to start when a
-/// manifest is wrong, like the job catalogue. Preference groups follow ruling Q11: approvals, my requests, documents and
-/// system.
+/// manifest is wrong, like the job catalogue. Preference groups follow ruling Q11 (approvals, my requests, documents and
+/// system), and since part G12 (R-3641) pay, time and attendance, work tasks, learning and performance, and news, which were
+/// all "system" before: a choice a person made for "system" holds for them until the person chooses for them.
 /// </summary>
 public sealed partial class NotificationCatalog
 {
     public const string FileName = "notification-events.json";
 
-    public static IReadOnlyList<string> Groups { get; } = ["approvals", "my_requests", "documents", "system"];
+    public static string KernelJson { get; } = LoadKernel();
+
+    public static IReadOnlyList<string> Groups { get; } = ["approvals", "my_requests", "documents", "pay", "time", "work", "talent", "news", SystemGroup];
+
+    public const string SystemGroup = "system";
+
+    /// <summary>The general titles a pushed event may carry instead of its own (R-3642): each is a text <c>notifications.push.&lt;title&gt;</c> of the phone app.</summary>
+    public static IReadOnlyList<string> PushTitles { get; } = ["approval", "request", "task", "attendance", "pay"];
+
+    /// <summary>The group whose stored choice holds for <paramref name="group"/> while the person has made none of its own (R-3641); null for the groups of release 1.0.</summary>
+    public static string? FallbackGroup(string group) => group is "pay" or "time" or "work" or "talent" or "news" ? SystemGroup : null;
+
+    /// <summary>The names of the groups in English and Urdu, for screens and the phone (the kernel catalogue's <c>groups</c>).</summary>
+    public static IReadOnlyDictionary<string, NotificationGroupName> GroupNames { get; } = ReadGroupNames(KernelJson);
+
+    private static Dictionary<string, NotificationGroupName> ReadGroupNames(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.GetProperty("groups").EnumerateArray().ToDictionary(
+            g => g.GetProperty("code").GetString()!, g => new NotificationGroupName(g.GetProperty("en").GetString()!, g.GetProperty("ur").GetString()!), StringComparer.Ordinal);
+    }
 
     private readonly Dictionary<string, NotificationEventSpec> _byCode;
 
@@ -105,7 +129,6 @@ public sealed partial class NotificationCatalog
 
     public bool Accepts(string eventType) => _byCode.Values.Any(s => s.Source == eventType);
 
-    public static string KernelJson { get; } = LoadKernel();
 
     private static string LoadKernel()
     {
@@ -142,6 +165,7 @@ public sealed partial class NotificationCatalog
         {
             var fields = new List<NotificationField>();
             var choices = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+            var labels = new Dictionary<string, IReadOnlyDictionary<string, NotificationGroupName>>(StringComparer.Ordinal);
             foreach (var f in e.GetProperty("fields").EnumerateArray())
             {
                 var name = f.GetProperty("name").GetString()!;
@@ -149,6 +173,12 @@ public sealed partial class NotificationCatalog
                 if (f.TryGetProperty("choices", out var c))
                 {
                     choices[name] = [.. c.EnumerateArray().Select(x => x.GetString()!)];
+                }
+
+                // Part G12 (B62): what a text shows instead of an internal word, in both languages.
+                if (f.TryGetProperty("labels", out var shown))
+                {
+                    labels[name] = shown.EnumerateObject().ToDictionary(x => x.Name, x => new NotificationGroupName(x.Value.GetProperty("en").GetString()!, x.Value.GetProperty("ur").GetString()!), StringComparer.Ordinal);
                 }
             }
 
@@ -186,7 +216,9 @@ public sealed partial class NotificationCatalog
                 texts,
                 e.TryGetProperty("direct", out var direct) && direct.GetBoolean(),
                 e.TryGetProperty("push", out var push) && push.GetBoolean(), // S1.61b: the people the event names are also told by push
-                e.TryGetProperty("webhook", out var webhook) && webhook.GetBoolean())); // S1.74b: customers may subscribe a webhook endpoint to it
+                e.TryGetProperty("webhook", out var webhook) && webhook.GetBoolean(), // S1.74b: customers may subscribe a webhook endpoint to it
+                e.TryGetProperty("push_title", out var pushTitle) ? pushTitle.GetString() : null, // part G12 (R-3642): a general phone title
+                labels));
         }
 
         return specs;
@@ -229,6 +261,11 @@ public sealed partial class NotificationCatalog
         if (spec.Webhook && (spec.Direct || spec.Fields.Any(f => !string.Equals(f.FieldClass, "general", StringComparison.Ordinal))))
         {
             problems.Add("a webhook event is not direct and declares only fields of class general");
+        }
+
+        if (spec.PushTitle is { } title && (!spec.Push || !PushTitles.Contains(title, StringComparer.Ordinal)))
+        {
+            problems.Add("push_title belongs to a pushed event and is one of " + string.Join(", ", PushTitles));
         }
 
         var map = spec.FieldMap;

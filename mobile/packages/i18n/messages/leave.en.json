@@ -172,5 +172,6 @@
   "lv.q.question": "Question: {text}",
   "lv.q.answer": "Answer: {text}",
   "lv.q.asked": "Your question was sent.",
-  "lv.q.need": "Write your question in the box first."
+  "lv.q.need": "Write your question in the box first.",
+  "notifications.push.approval": "Something waits for your approval"
 }

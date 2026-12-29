@@ -172,5 +172,6 @@
   "lv.q.question": "سوال: {text}",
   "lv.q.answer": "جواب: {text}",
   "lv.q.asked": "آپ کا سوال بھیج دیا گیا۔",
-  "lv.q.need": "پہلے خانے میں اپنا سوال لکھیں۔"
+  "lv.q.need": "پہلے خانے میں اپنا سوال لکھیں۔",
+  "notifications.push.approval": "آپ کی منظوری درکار ہے"
 }

@@ -199,5 +199,6 @@
   "att.returned.note": "جائزہ لینے والے نے آپ سے دوبارہ وضاحت مانگی ہے۔ اپنا جواب لکھیں اور ممکن ہو تو ثبوت شامل کریں۔",
   "att.returned.answer": "جواب دیں",
   "att.returned.send": "میرا جواب بھیجیں",
-  "att.returned.sent": "آپ کا جواب جائزہ لینے والے کو بھیج دیا گیا۔"
+  "att.returned.sent": "آپ کا جواب جائزہ لینے والے کو بھیج دیا گیا۔",
+  "notifications.push.attendance": "حاضری دیکھیں"
 }

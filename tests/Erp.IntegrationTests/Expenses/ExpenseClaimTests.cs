@@ -700,6 +700,8 @@ public sealed partial class ExpenseClaimTests(TenancyFixture fx) : IAsyncLifetim
         Assert.True(await InCustomerScopeAsync(sp => sp.GetRequiredService<IExpensePaymentReturn>().RecordAsync(new ExpensePaymentReturn(id, "paid", "BATCH-2", now), null, Ct)));
         Assert.Equal("reimbursed", await _h.ScalarAsync<string>("select status from hrm.expense_claims where id = $1", Ct, id));
         Assert.Equal("BATCH-2", await _h.ScalarAsync<string>("select payment_reference from hrm.expense_claims where id = $1", Ct, id));
+        // FR-HRM-EXP-06, part G12 (B136): one event tells the person it was paid, whatever number of times the payment answers; it carries no amount.
+        Assert.Equal(1, await CountAsync("select count(*) from hrm.outbox_messages where event_type = 'hrm.expense_claim.reimbursed' and aggregate_id = $1", id));
         Assert.True(await InCustomerScopeAsync(sp => sp.GetRequiredService<IExpensePaymentReturn>().RecordAsync(new ExpensePaymentReturn(id, "paid", "BATCH-2", now), null, Ct)));
         Assert.False(await InCustomerScopeAsync(sp => sp.GetRequiredService<IExpensePaymentReturn>().RecordAsync(new ExpensePaymentReturn(id, "failed", "late", now), null, Ct)));
         Assert.False(await InCustomerScopeAsync(sp => sp.GetRequiredService<IExpensePaymentReturn>().RecordAsync(new ExpensePaymentReturn(Guid.CreateVersion7(), "paid", null, now), null, Ct)));

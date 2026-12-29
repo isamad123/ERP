@@ -123,6 +123,10 @@ version and lets the person resubmit with a new key.
   without a restart (add the new key in Google, put it in the secret store, wait 5 minutes, then delete the old key in Google). On-premises installations never
   hold this key: they set `Push:Provider=relay` and send through the vendor's relay (S1.77b, `docs/runbooks/push-relay.md`).
 
+- **Titles (part G12, R-3642).** Besides `notifications.push.<event code>` the server sends one of five general titles: `notifications.push.approval|request|task|attendance|pay`.
+- **Choices (R-3640).** `GET /api/ntf/centre/preferences` has a row per group and channel `push` and the group names (`groupNames`); `PUT` `{preferences: [{eventGroup, channel: "push", enabled}]}`. A switched-off group and quiet hours hold the alert; mandatory notices ignore both.
+- **Page of notices.** `GET /api/ntf/centre/items?limit=20&offset=`, `POST .../items/{id}/read`, `POST .../items/read-all`. Online only; link `erpmobile://home.notices[/<id>]`.
+
 ## 8. Stable error codes the app maps to text
 Texts in `src/Platform/Erp.Kernel.Contracts/Sync/Localization/sync.{en,ur}.json` and `Identity/Localization/identity.{en,ur}.json`:
 `errors.sync.device_required`, `errors.sync.idempotency_key_invalid`, `errors.sync.idempotency_key_reused`, `errors.sync.idempotency_not_supported`, `errors.sync.in_progress`,

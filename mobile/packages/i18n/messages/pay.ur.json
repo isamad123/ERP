@@ -107,5 +107,6 @@
   "py.matrix.summary": "تنخواہ: کنکشن درکار ہے (مختصر محفوظ نقل صرف وہاں جہاں کمپنی اجازت دے)",
   "py.matrix.files": "پے سلپ اور ٹیکس سرٹیفکیٹ کی فائلیں: کنکشن درکار ہے",
   "notifications.push.hrm.payslip.available": "آپ کی پے سلپ تیار ہے",
-  "py.payslip.employment": "ملازمت {number}"
+  "py.payslip.employment": "ملازمت {number}",
+  "notifications.push.pay": "تنخواہ کی خبر"
 }

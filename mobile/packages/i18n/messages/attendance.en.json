@@ -199,5 +199,6 @@
   "att.returned.note": "The reviewer asked you to explain again. Write your answer and add proof if you can.",
   "att.returned.answer": "Answer",
   "att.returned.send": "Send my answer",
-  "att.returned.sent": "Your answer was sent to the reviewer."
+  "att.returned.sent": "Your answer was sent to the reviewer.",
+  "notifications.push.attendance": "Check your attendance"
 }

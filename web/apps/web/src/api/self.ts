@@ -50,9 +50,9 @@ export const account = {
 };
 
 // ---------------------------------------------------------------------- my notifications
-export interface Preference { eventGroup: string; channel: 'in_app' | 'email'; enabled: boolean; mandatory: boolean }
+export interface Preference { eventGroup: string; channel: 'in_app' | 'email' | 'push'; enabled: boolean; mandatory: boolean }
 export interface QuietHours { enabled: boolean; from: string; to: string }
-export interface Preferences { preferences: Preference[]; quietHours: QuietHours }
+export interface Preferences { preferences: Preference[]; quietHours: QuietHours; groupNames?: Record<string, { en: string; ur: string }> }
 export const notificationChoices = {
   read: (signal?: AbortSignal) => requestJson<Preferences>('GET', '/api/ntf/centre/preferences', { signal }),
   save: (body: { preferences: { eventGroup: string; channel: string; enabled: boolean }[]; quietHours: QuietHours }) => requestJson<Preferences>('PUT', '/api/ntf/centre/preferences', { body }),

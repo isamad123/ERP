@@ -116,6 +116,32 @@ public sealed class EscalationTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Requirement", "FR-HRM-WSP-05")]
+    public async Task FR_HRM_WSP_05_G12_an_approver_is_reminded_once_half_way_to_the_time_limit()
+    {
+        var admin = await _w.AdminAsync(Ct);
+        var (requester, approver) = (await _w.UserAsync(Ct, "business_user"), await _w.UserAsync(Ct, "approver"));
+        await _w.ActivateRouteAsync(admin, Expense, Route(Step("one", UserApprover(approver))), Ct);
+        var instance = InstanceOf(await _w.StartAsync(requester, Expense, await _w.H.DefaultCompanyAsync(Ct), new { amount = "1" }, ct: Ct));
+        var task = Assert.Single(await _w.OpenTasksAsync(instance, Ct));
+        var due = await _w.TaskTimeAsync(task, "due_at", Ct);
+        Assert.NotNull(due);
+        var created = await _w.TaskTimeAsync(task, "created_at", Ct);
+        var half = created!.Value + ((due!.Value - created.Value) / 2);
+        Task<long> Reminders() => _w.H.ScalarAsync<long>("select count(*) from wf.outbox_messages where event_type = 'kernel.workflow.task_reminder' and aggregate_id = $1", Ct, task);
+
+        _w.ClockAt(half.AddMinutes(-1));
+        await _w.EscalateAsync(Ct);
+        Assert.Equal(0L, await Reminders());
+        _w.ClockAt(half.AddMinutes(1));
+        await _w.EscalateAsync(Ct);
+        await _w.EscalateAsync(Ct);
+        Assert.Equal(1L, await Reminders());
+        Assert.Contains(approver.ToString(), await _w.H.ScalarAsync<string>("select payload::text from wf.outbox_messages where event_type = 'kernel.workflow.task_reminder' and aggregate_id = $1", Ct, task), StringComparison.Ordinal);
+        Assert.Equal("pending", await _w.TaskValueAsync<string>(task, "status", Ct)); // only a reminder
+    }
+
+    [Fact]
     public async Task FR_XM_32_a_task_with_nobody_above_stays_open_is_handled_once_and_is_listed_as_overdue_for_administrators()
     {
         var admin = await _w.AdminAsync(Ct);

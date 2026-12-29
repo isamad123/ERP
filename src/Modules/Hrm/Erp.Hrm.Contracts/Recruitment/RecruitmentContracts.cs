@@ -86,6 +86,12 @@ public static class RecruitmentNames
     // Part d (slice S1.66d, review S1.66c L4): the answer to an offer has an event of its own for each word, so no word is built in code. offer_decided stays in the catalogue (a published
     // event) but is no longer queued.
     public const string InternalApplicationEvent = "hrm.rec.internal_application";
+
+    /// <summary>Somebody applied through the careers page (part G12, B52): the recruiter is told.</summary>
+    public const string RecruiterApplicationEvent = "hrm.rec.new_application";
+
+    /// <summary>A candidate accepted or declined an offer (part G12, B52): the recruiter and the offer's maker are told.</summary>
+    public const string RecruiterOfferAnsweredEvent = "hrm.rec.offer_answered";
     public const string OfferAcceptedEvent = "hrm.candidate.offer_accepted";
     public const string OfferDeclinedEvent = "hrm.candidate.offer_declined";
     public const string OfferTemplateList = "hrm.offer_templates";

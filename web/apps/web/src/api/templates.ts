@@ -8,6 +8,9 @@ const enc = encodeURIComponent;
 
 export type Channel = 'in_app' | 'email';
 export const CHANNELS: readonly Channel[] = ['in_app', 'email'];
+/** A rule may also send a phone alert (part G12, B81); a text is kept only for the two channels above. */
+export type RuleChannel = Channel | 'push';
+export const RULE_CHANNELS: readonly RuleChannel[] = [...CHANNELS, 'push'];
 export type FieldClass = 'general' | 'personal' | 'salary';
 
 export interface CatalogueField { name: string; type: string; fieldClass: FieldClass }
@@ -16,8 +19,8 @@ export interface NotificationText { id: string; eventCode: string; channel: Chan
 export interface TextEdit { eventCode: string; channel: Channel; language: string; subject: string; body: string }
 export interface TextPreview { subject: string | null; body: string }
 export interface Audience { users: string[] | null; roles: string[] | null; groups: string[] | null; relationships: string[] | null }
-export interface Rule { id: string; name: string | null; eventCode: string; companyId: string | null; condition: unknown; audience: Audience; channels: Channel[]; mandatory: boolean; rowVersion: number }
-export interface RuleWrite { name: string | null; eventCode: string; companyId: string | null; condition: unknown; audience: Audience; channels: Channel[]; mandatory: boolean; rowVersion?: number }
+export interface Rule { id: string; name: string | null; eventCode: string; companyId: string | null; condition: unknown; audience: Audience; channels: RuleChannel[]; mandatory: boolean; rowVersion: number }
+export interface RuleWrite { name: string | null; eventCode: string; companyId: string | null; condition: unknown; audience: Audience; channels: RuleChannel[]; mandatory: boolean; rowVersion?: number }
 
 export const notifyApi = {
   catalogue: () => requestJson<CatalogueEvent[]>('GET', '/api/ntf/catalogue'),

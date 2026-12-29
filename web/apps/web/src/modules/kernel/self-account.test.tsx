@@ -17,7 +17,9 @@ const step = (id: string, extra: Record<string, unknown> = {}) => ({ id, kind: '
 const EDGE = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0';
 const session = (id: string, isCurrent: boolean, userAgent: string | null = EDGE) => ({ id, issuedAt: AT, lastSeenAt: AT, expiresAt: AT, ipAddress: '203.0.113.7', userAgent, isCurrent });
 const choices = { preferences: [{ eventGroup: 'approvals', channel: 'in_app', enabled: true, mandatory: true }, { eventGroup: 'approvals', channel: 'email', enabled: true, mandatory: false },
-  { eventGroup: 'system', channel: 'in_app', enabled: true, mandatory: true }, { eventGroup: 'system', channel: 'email', enabled: true, mandatory: true }], quietHours: { enabled: false, from: '22:00', to: '07:00' } };
+  { eventGroup: 'approvals', channel: 'push', enabled: true, mandatory: false },
+  { eventGroup: 'system', channel: 'in_app', enabled: true, mandatory: true }, { eventGroup: 'system', channel: 'email', enabled: true, mandatory: true }], quietHours: { enabled: false, from: '22:00', to: '07:00' },
+  groupNames: { approvals: { en: 'Approvals', ur: 'منظوریاں' }, system: { en: 'System', ur: 'سسٹم' } } };
 
 let client: QueryClient;
 function open(path = '/account', permissions = RIGHTS, writable = true, required = false) {
@@ -305,7 +307,7 @@ describe('FR-KRN-AUD-02 my own sign-ins', () => {
   });
 });
 
-describe('FR-KRN-NTF-04 FR-HRM-NTF-04 what comes by e-mail', () => {
+describe('FR-KRN-NTF-04 FR-HRM-NTF-04 what comes by e-mail and to the phone', () => {
   it('sends only what changed, says what is always sent, and checks the hours', async () => {
     let saved: Record<string, unknown> | undefined;
     answer((method, _url, body) => { if (method !== 'PUT') return undefined; saved = body; return json({ ...choices, preferences: choices.preferences.map((p) => (p.eventGroup === 'approvals' && p.channel === 'email' ? { ...p, enabled: false } : p)), quietHours: body?.quietHours }); });
@@ -313,7 +315,7 @@ describe('FR-KRN-NTF-04 FR-HRM-NTF-04 what comes by e-mail', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('switch', { name: 'By e-mail: Approvals' }));
     expect(screen.getAllByText(/always sent, whatever you choose/)).toHaveLength(1);
-    await user.click(screen.getByRole('switch', { name: /Hold e-mails back/ }));
+    await user.click(screen.getByRole('switch', { name: /Hold e-mails and phone alerts back/ }));
     await accessible();
     const from = screen.getByRole('textbox', { name: /^From/ });
     await user.clear(from);
@@ -329,13 +331,23 @@ describe('FR-KRN-NTF-04 FR-HRM-NTF-04 what comes by e-mail', () => {
     expect((screen.getByRole('switch', { name: 'By e-mail: Approvals' }) as HTMLInputElement).checked).toBe(false);
   });
 
+  it('FR-HRM-NTF-01 FR-HRM-NTF-04 switches the phone alert of a group off by itself', async () => {
+    let saved: Record<string, unknown> | undefined;
+    answer((method, _url, body) => { if (method !== 'PUT') return undefined; saved = body; return json(choices); });
+    open('/account/notifications');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('switch', { name: 'On the phone: Approvals' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved).toMatchObject({ preferences: [{ eventGroup: 'approvals', channel: 'push', enabled: false }] }));
+  });
+
   it('R-3000 R-3001 keeps the choices when saving got no answer', async () => {
     let down = false;
     answer((method) => { if (method === 'PUT') down = true; return down ? lost() : undefined; });
     open('/account/notifications');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('switch', { name: 'By e-mail: Approvals' }));
-    await user.click(screen.getByRole('switch', { name: /Hold e-mails back/ }));
+    await user.click(screen.getByRole('switch', { name: /Hold e-mails and phone alerts back/ }));
     await user.clear(screen.getByRole('textbox', { name: /^From/ }));
     await user.type(screen.getByRole('textbox', { name: /^From/ }), '20:15');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -349,7 +361,7 @@ describe('FR-KRN-NTF-04 FR-HRM-NTF-04 what comes by e-mail', () => {
     answer((method) => (method === 'PUT' ? problem('errors.notification.quiet_hours_invalid', 400) : undefined));
     open('/account/notifications');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('switch', { name: /Hold e-mails back/ }));
+    await user.click(await screen.findByRole('switch', { name: /Hold e-mails and phone alerts back/ }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/Quiet hours need a start and an end time/)).toBeTruthy();
   });
