@@ -107,12 +107,12 @@ describe('requests screen', () => {
 
   it('FR-HRM-ATT-11 the correction form cannot be sent until a time and a reason are given', async () => {
     requests({ reg: [] });
-    show(<RequestsScreen />, shell(READ));
+    show(<RequestsScreen />, shell([...READ, 'hrm.employments.read']));
     expect(await screen.findByText('No requests yet')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Ask for a correction' }));
     const send = await screen.findByRole('button', { name: 'Send request' });
     expect((send as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByLabelText(/Employee number/)).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: /^Employee/ })).toBeTruthy();
   });
 
   it('FR-HRM-ATT-11 a person without the permission is told so and nothing is sent', () => {
@@ -154,7 +154,7 @@ describe('exception queue screen', () => {
     show(<ExceptionsScreen />, shell(READ));
     await userEvent.click(await screen.findByRole('button', { name: 'Ask for a correction' }));
     expect(await screen.findByRole('button', { name: 'Send request' })).toBeTruthy();
-    expect(screen.queryByLabelText(/Employee number/)).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /^Employee/ })).toBeNull();
     expect(screen.queryByText('Day to correct')).toBeNull();
   });
 

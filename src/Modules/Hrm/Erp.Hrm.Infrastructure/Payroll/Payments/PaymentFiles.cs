@@ -20,6 +20,8 @@ internal sealed record CompanyAccountRow(Guid Id, Guid CompanyId, string Currenc
 /// Reads of the company's bank accounts and bank file templates (kernel tables, read as the HR module reads other kernel facts, see <c>org.companies</c>) and the permission
 /// the file store asks when the payment service stores a bank file (slice S1.40a): a person who may download the bank file may read it again, and the service alone may add it.
 /// </summary>
+internal sealed record BankTemplateChoice(Guid Id, string Code, string Language);
+
 internal sealed class PaymentFiles(HrmDbContext db, IFieldEncryptorProvider keys)
 {
     private readonly HashSet<Guid> _allowed = [];
@@ -56,6 +58,14 @@ internal sealed class PaymentFiles(HrmDbContext db, IFieldEncryptorProvider keys
 
         return (Plain(number, "org.company_bank_accounts.account_number"), Plain(iban, "org.company_bank_accounts.iban"));
     }
+
+    /// <summary>The active bank file layouts this company may use, by name (gap part G2).</summary>
+    public async Task<List<BankTemplateChoice>> BankTemplatesAsync(Guid companyId, CancellationToken ct) =>
+        await db.Database.SqlQuery<BankTemplateChoice>($"""
+            select id as "Id", code::text as "Code", language::text as "Language" from doc.templates
+            where kind = 'bank_file' and entity_type = {PaymentEvents.OwnerType} and is_active and active_version_id is not null and (company_id is null or company_id = {companyId})
+            order by code, language, id
+            """).ToListAsync(ct).ConfigureAwait(false);
 
     /// <summary>Whether the template is an active bank file template of the batch's record type that this company may use (its own or one for all companies).</summary>
     public async Task<bool> IsBankTemplateAsync(Guid templateId, Guid companyId, CancellationToken ct) =>

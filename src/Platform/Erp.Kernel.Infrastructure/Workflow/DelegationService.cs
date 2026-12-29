@@ -49,7 +49,18 @@ public sealed class DelegationService(ITenantConnectionProvider tenant, IClock c
         var zone = await ZoneAsync(work, cancellationToken).ConfigureAwait(false);
         var rows = await RowsAsync(work, "(from_user_id = $1 or to_user_id = $1) and valid_to > $2 - interval '400 days' order by valid_from desc, id desc limit 500",
             cancellationToken, work.Actor, work.Now).ConfigureAwait(false);
-        return new MyDelegations([.. rows.Where(r => r.From == work.Actor).Select(r => View(r, zone, work.Now))], [.. rows.Where(r => r.To == work.Actor).Select(r => View(r, zone, work.Now))]);
+        var names = new Dictionary<Guid, string>();
+        await using (var command = work.Command("select id, display_name from iam.users where id = any($1)", rows.SelectMany(r => new[] { r.From, r.To }).Distinct().ToArray()))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                names[reader.GetGuid(0)] = reader.GetString(1);
+            }
+        }
+
+        DelegationView Named(Row r) => View(r, zone, work.Now) with { FromUserName = names.GetValueOrDefault(r.From), ToUserName = names.GetValueOrDefault(r.To) };
+        return new MyDelegations([.. rows.Where(r => r.From == work.Actor).Select(Named)], [.. rows.Where(r => r.To == work.Actor).Select(Named)]);
     }
 
     public Task<DelegationView> CreateMineAsync(DelegationRequest request, CancellationToken cancellationToken) =>

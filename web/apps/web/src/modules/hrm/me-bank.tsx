@@ -10,6 +10,7 @@ import { ApiProblem } from '../../api/client';
 import { meApi, type OwnAccount } from '../../api/me';
 import { useShell } from '../../shell/context';
 import { ME_KEY, nameOf, useRefusal } from './me-parts';
+import { everyPage } from '../../api/every-page';
 
 /** A 4xx is a refusal also when its key has no text here (R-3145): the page then names the key instead of asking to try again. */
 function useSaid() {
@@ -24,7 +25,7 @@ export function MyBankAccounts({ employmentId }: { employmentId: string | undefi
   const { locale, numbers } = useLocaleSettings();
   const refusal = useSaid();
   const list = useQuery({ queryKey: [...ME_KEY, 'bank', employmentId ?? ''], queryFn: ({ signal }) => meApi.bankAccounts(employmentId, signal), gcTime: 0, retry: false });
-  const banks = useQuery({ queryKey: [...ME_KEY, 'bank-names'], queryFn: async () => (await bankApi.list({ limit: 200 })).items, enabled: can('ref.banks.read'), staleTime: 60_000, retry: false });
+  const banks = useQuery({ queryKey: [...ME_KEY, 'bank-names'], queryFn: () => everyPage((page) => bankApi.list(page)), enabled: can('ref.banks.read'), staleTime: 60_000, retry: false });
   const bankOf = (id: string | null) => { const b = banks.data?.find((x) => x.id === id); return b ? nameOf({ code: b.code, name: b.nameI18n }, locale) : null; };
   const data = list.data;
   return (

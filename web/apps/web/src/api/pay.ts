@@ -2,7 +2,9 @@
 // period's dates before it opens, the payroll calendar and the readiness checklist. Pay groups and their periods are read (and pay
 // groups written) through the generated routes by the engine. The server checks every request again; the screens show its
 // answers as confirmed, never assumed (spec 13 STA-06). No amount of a pay group is part of these answers (GHR-06).
+import type { CompanyAccountChoice } from './payments';
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -54,7 +56,9 @@ export interface CompanyPayRow {
 }
 
 export const payApi = {
-  groups: () => requestJson<{ items: GroupOption[] }>('GET', '/api/hrm/pay-groups?limit=200'),
+  groups: async () => ({ items: await everyRow<GroupOption>('/api/hrm/pay-groups') }),
+  /** The company's own bank accounts as a pay group's form offers them (R-3271). */
+  bankAccounts: (companyId: string, signal?: AbortSignal) => requestJson<{ accounts: CompanyAccountChoice[] }>('GET', `/api/hrm/pay-groups/bank-accounts?companyId=${enc(companyId)}`, { ...(signal ? { signal } : {}) }),
   calendar: (payGroupId: string | null, taxYear: number | null) => {
     const params = new URLSearchParams();
     if (payGroupId) params.set('payGroupId', payGroupId);

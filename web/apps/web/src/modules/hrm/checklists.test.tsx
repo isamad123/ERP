@@ -95,7 +95,7 @@ describe('FR-HRM-ONB-04 HR onboarding overview', () => {
     if (url.includes('/api/hrm/onboarding/checklists')) return json({ items: [checklist(), checklist({ id: 'c2', employeeNo: 'E-2', status: 'completed', progress: { total: 2, closed: 2, overdue: 0 } })], total: 2 });
     if (url.includes('/api/hrm/checklist-tasks') && method === 'GET') return json({ items: [task({ unclaimed: false, ownerKind: 'hr' }), task({ id: 't2', status: 'done', ownerKind: 'employee', title: { en: 'Fill in the forms' } })], total: 2 });
     if (url.includes('/api/hrm/checklist-setup/templates')) return json({ items: [template()] });
-    if (url.includes('/api/hrm/employments?')) return json({ items: [{ id: 'e1', employeeNo: 'E-1' }, { id: 'e9', employeeNo: 'E-9' }] });
+    if (url.includes('/api/hrm/employee-list?')) return json({ items: [{ id: 'e1', employeeNo: 'E-1' }, { id: 'e9', employeeNo: 'E-9' }] });
     if (url.endsWith('/waive')) return json(task({ status: 'waived' }));
     if (url.endsWith('/cancel')) return json(checklist({ status: 'cancelled' }));
     if (url.endsWith('/checklists') && method === 'POST') return json(checklist(), 201);
@@ -146,17 +146,14 @@ describe('FR-HRM-ONB-04 HR onboarding overview', () => {
     expect(TASKS.items.some((x) => !x.mine)).toBe(true);
   });
 
-  it('starts a checklist by employee number: a number not found is named, and the chosen template is sent', async () => {
+  it('starts a checklist for the employee chosen in the search, with the chosen template', async () => {
     hr();
-    show(<OnboardingScreen />, shell(HR));
+    show(<OnboardingScreen />, shell([...HR, 'hrm.employments.read']));
     await screen.findByRole('region', { name: 'Onboarding and offboarding checklists' });
     await userEvent.click(screen.getByRole('button', { name: 'Start a checklist' }));
-    const number = await screen.findByRole('textbox', { name: /Employee number/ });
-    await userEvent.type(number, 'E-7');
-    expect(await screen.findByText('Not found in this company: E-7')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Start the checklist' }) as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.clear(number);
-    await userEvent.type(number, 'e-9');
+    await userEvent.type(await screen.findByRole('combobox', { name: /^Employee/ }), 'E-9');
+    await userEvent.click(await screen.findByRole('option', { name: 'E-9' }, { timeout: 3000 }));
+    expect(sent.some((c) => c.url.includes('/api/hrm/employee-list?') && c.url.includes('search=E-9'))).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Start the checklist' }));
     await vi.waitFor(() => expect(sent.some((c) => c.method === 'POST' && c.url.endsWith('/api/hrm/employments/e9/checklists'))).toBe(true));
     expect(sent.find((c) => c.url.endsWith('/employments/e9/checklists'))!.body).toEqual({});

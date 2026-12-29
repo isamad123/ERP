@@ -49,7 +49,7 @@ function Requests() {
     getNextPageParam: (last) => last.next ?? undefined,
   });
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
-  const name = useNames(rows.slice(0, 100).map((r) => r.employmentId));
+  const name = useNames(rows.map((r) => r.employmentId));
   const all = { id: '-', label: t('prv.all') };
   return (
     <section className="erp-stack" aria-label={t('prv.tab.requests')}>

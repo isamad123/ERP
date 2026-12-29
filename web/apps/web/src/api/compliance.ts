@@ -1,6 +1,7 @@
 // Hand-written client of the compliance calendar and registers (slice S1.46a; FR-HRM-CPL-01, CPL-02, CPL-04). Obligations, tasks, register templates and the register runs go through these
 // endpoints, which check access again. Texts in answers are server keys, shown through `useText().server(key)`. No statutory value is held here.
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 export type TaskStatus = 'upcoming' | 'due' | 'filed' | 'overdue' | 'not_applicable';
 export const FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'half_yearly', 'annual'] as const;
@@ -78,7 +79,7 @@ export const complianceApi = {
   run: (templateId: string, filter: { from?: string; to?: string; payRunId?: string; search?: string }, page: { limit: number; offset: number }, signal?: AbortSignal) =>
     requestJson<RegisterRun>('GET', `${root}/registers/${templateId}/run${query({ ...filter, ...page })}`, { signal }),
   finalRuns: async (signal?: AbortSignal): Promise<RunOption[]> =>
-    (await requestJson<{ items: RunOption[] }>('GET', '/api/hrm/pay-runs?limit=100', { signal })).items.filter((r) => ['locked', 'paid', 'posted', 'closed'].includes(r.status)),
+    (await everyRow<RunOption>('/api/hrm/pay-runs?sort=-runNo', signal)).filter((r) => ['locked', 'paid', 'posted', 'closed'].includes(r.status)),
   packs: (signal?: AbortSignal) => requestJson<PackOverview>('GET', '/api/cfg/packs/', { signal }),
   impact: (packId: string, signal?: AbortSignal) => requestJson<Impact>('GET', `/api/cfg/packs/${encodeURIComponent(packId)}/impact?objectType=statutory_return_template`, { signal }),
 };

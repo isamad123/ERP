@@ -80,19 +80,35 @@ function gridServer(errors: string[]) {
     if (url.includes('/api/hrm/roster-lines')) return json({ items: LINES, next: null });
     if (url.match(/\/api\/hrm\/rosters\/r1$/)) return json(ROSTER);
     if (url.includes('/api/hrm/shifts')) return json({ items: [{ id: 's1', code: 'DAY', nameI18n: { en: 'Day' } }], next: null });
-    if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
+    if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
     if (url.includes('/api/hrm/holidays')) return json({ companyId: COMPANY, calendarId: 'c1', year: 2026, hijriOffsetDays: 0, holidays: [HOLIDAY] });
     return json({}, 404);
   });
 }
 
-const GRID_PERMISSIONS = ['hrm.rosters.read', 'hrm.rosters.update', 'hrm.rosters.publish', 'hrm.rosters.create', 'hrm.holidays.read'];
+const GRID_PERMISSIONS = ['hrm.rosters.read', 'hrm.rosters.update', 'hrm.rosters.publish', 'hrm.rosters.create', 'hrm.holidays.read', 'hrm.employments.read'];
 
 function showGrid(permissions: string[], locale: 'en' | 'ur' = 'en') {
   show(<Routes><Route path="/time/rosters/*" element={<RostersScreen />} /></Routes>, shell(permissions), '/time/rosters/r1', locale);
 }
 
 describe('roster grid', () => {
+  it('FR-HRM-ATT-07 names the people by number and name, and never shows a piece of an internal number', async () => {
+    serve((_method, url) => {
+      if (url.includes('/checks')) return json({ messages: [] });
+      if (url.includes('/api/hrm/roster-lines')) return json({ items: [...LINES, { ...LINES[0], id: 'l9', employmentId: '0190a000-0000-7000-8000-00000000abcd' }], next: null });
+      if (url.match(/\/api\/hrm\/rosters\/r1$/)) return json(ROSTER);
+      if (url.includes('/api/hrm/shifts')) return json({ items: [{ id: 's1', code: 'DAY', nameI18n: { en: 'Day' } }], next: null });
+      if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY, person: { firstName: 'Ayesha', lastName: 'Khan' } }] });
+      if (url.includes('/api/hrm/holidays')) return json({ companyId: COMPANY, calendarId: 'c1', year: 2026, hijriOffsetDays: 0, holidays: [] });
+      return json({}, 404);
+    });
+    showGrid(GRID_PERMISSIONS);
+    expect(await screen.findByRole('button', { name: /E-1 Ayesha Khan, .*: DAY\./ })).toBeTruthy();
+    expect(screen.getAllByText(/^Hidden 2$/).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain('0190a000');
+  });
+
   it('FR-HRM-ATT-07 shows each person day by day, with the weekly off, and the holiday in the header with its Hijri date', async () => {
     gridServer([]);
     showGrid(GRID_PERMISSIONS);
@@ -193,7 +209,7 @@ describe('roster grid', () => {
 
   it('FR-HRM-ATT-07 disables every change for a person who may only read', async () => {
     gridServer([]);
-    showGrid(['hrm.rosters.read']);
+    showGrid(['hrm.rosters.read', 'hrm.employments.read']);
     const cell = await screen.findByRole('button', { name: /E-1, .*: DAY\./ });
     expect((cell as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Assign a shift' }) as HTMLButtonElement).disabled).toBe(true);

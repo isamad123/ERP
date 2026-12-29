@@ -13,12 +13,16 @@ public sealed partial class PayGateTests
         [
             "GET /api/hrm/executive/dashboard", "GET /api/hrm/executive/definitions", "GET /api/hrm/executive/indicators/{code}", "GET /api/hrm/executive/map",
         ],
+        ["Names a form chooses from (gap part G2): pay parts and policies by code and name, and the company's own bank accounts by bank, title and currency; no amount and no person."] =
+        [
+            "GET /api/hrm/loan-types/choices", "GET /api/hrm/expense-categories/choices", "GET /api/hrm/pay-groups/bank-accounts",
+        ],
         ["Rules and rates of the company or the law, about nobody: tax tables, exchange rates, pay bands of grades, pay components and formulas, kinds of loans and benefits."] =
         [
             "GET /api/hrm/comp/bands", "POST /api/hrm/comp/bands", "GET /api/hrm/comp/benefit-plans", "POST /api/hrm/comp/benefit-plans", "PUT /api/hrm/comp/benefit-plans/{id:guid}",
             "POST /api/hrm/loan-types", "PUT /api/hrm/loan-types/{id:guid}", "POST /api/hrm/pay-components", "PUT /api/hrm/pay-components/{id:guid}",
             "GET /api/hrm/pay-components/{id:guid}/detail", "POST /api/hrm/pay-components/{id:guid}/versions", "POST /api/hrm/pay-formulas/check", "GET /api/hrm/pay-input-names",
-            "GET /api/hrm/pay-periods/{id:guid}/rates", "POST /api/hrm/pay-periods/{id:guid}/rates", "GET /api/hrm/pay-periods/{id:guid}/reference-rates", "GET /api/hrm/pay/tax/tables",
+            "GET /api/hrm/pay-periods/{id:guid}/rates", "POST /api/hrm/pay-periods/{id:guid}/rates", "GET /api/hrm/pay-periods/{id:guid}/reference-rates", "GET /api/hrm/pay/tax/rules", "GET /api/hrm/pay/tax/tables",
             "POST /api/hrm/pay/tax/tables",
         ],
         ["What the company spends on hiring, by post and month; nobody's pay."] =

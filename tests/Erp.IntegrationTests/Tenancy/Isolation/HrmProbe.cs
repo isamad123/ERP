@@ -3389,6 +3389,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/learning/records" => ("/api/hrm/learning/records", Json(new { employmentId = m.LockedEmployment, title = "Probe learning", completedOn = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1)) })),
             "POST /api/hrm/learning/records/{id:guid}/correct" => ($"/api/hrm/learning/records/{m.LearningRecord}/correct", Json(new { title = "Probe learning corrected", completedOn = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1)), outcome = "passed" })),
             // S1.41: loan types, the application and its preview, the detail, cancel, payout, repayment and the two reports.
+            // Gap part G2 (R-3255, R-3256): the choices a form offers by name, for A's company, and the colleague lookup of feedback.
+            "GET /api/hrm/loan-types/choices" => ($"/api/hrm/loan-types/choices?companyId={m.Org.Company}", null),
+            "GET /api/hrm/expense-categories/choices" => ($"/api/hrm/expense-categories/choices?companyId={m.Org.Company}", null),
+            "GET /api/hrm/pay-groups/bank-accounts" => ($"/api/hrm/pay-groups/bank-accounts?companyId={m.Org.Company}", null),
+            "GET /api/hrm/pay/tax/rules" => ("/api/hrm/pay/tax/rules", null),
+            "GET /api/hrm/feedback/colleagues" => ("/api/hrm/feedback/colleagues?search=Probe", null),
             "POST /api/hrm/loan-types" => ("/api/hrm/loan-types", Json(new { companyId = m.Org.Company, code = "LT" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe type" }, kind = "advance", policyId = m.LoanPolicy, deductionComponentId = m.LoanDeduction })),
             "PUT /api/hrm/loan-types/{id:guid}" => ($"/api/hrm/loan-types/{m.LoanType}", Json(new { rowVersion = m.LoanTypeVersion, isActive = true })),
             "POST /api/hrm/loans/preview" => ("/api/hrm/loans/preview", Json(new { employmentId = m.LoanEmployment, loanTypeId = m.LoanType, principal = 1000m, installments = 2 })),

@@ -17,6 +17,7 @@ import { useOffCycleCodes } from './offcycle-support';
 import './pay-messages';
 import './runs-messages';
 import { EarlyStartFields, useEarlyStart } from './payroll-early-start';
+import { everyPage } from '../../api/every-page';
 
 const metadata = metadataJson as TableMetadata;
 const api: EngineApi = { send: sendText };
@@ -82,8 +83,8 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
   const componentOptions: Option[] = (components.data?.items ?? []).filter((c) => c.isActive !== false && (c.kind === 'earning' || c.kind === 'reimbursement')).map((c) => ({ id: c.id, label: c.code }));
   const kindOptions: Option[] = ['regular', 'correction', 'advance', 'early_salary'].map((k) => ({ id: k, label: kinds.kind(k) }));
   // What the server accepts: every period that is not closed (the first period of a pay group is never "open": only closing the one before opens the next, R-2428, R-2544) and, for a regular run, that has none yet (review L1).
-  const taken = useQuery({ queryKey: ['hrm', 'pay', 'regular-runs', group], queryFn: () => payRuns.list({ payGroupId: group ?? '', sort: '-runNo', limit: 200 }), enabled: group !== null });
-  const paid = kind === 'regular' ? (taken.data?.items ?? []).filter((r) => r.kind === 'regular' && r.status !== 'cancelled').map((r) => r.payPeriodId) : [];
+  const taken = useQuery({ queryKey: ['hrm', 'pay', 'regular-runs', group], queryFn: () => everyPage((page) => payRuns.list({ payGroupId: group ?? '', sort: '-runNo', ...page })), enabled: group !== null });
+  const paid = kind === 'regular' ? (taken.data ?? []).filter((r) => r.kind === 'regular' && r.status !== 'cancelled').map((r) => r.payPeriodId) : [];
   const periods = (calendar.data?.items ?? []).filter((p) => p.status !== 'closed' && !paid.includes(p.id));
   const period = periods.find((p) => p.id === picked)?.id ?? null;
   const periodOptions: Option[] = periods.map((p) => ({ id: p.id, label: `${p.periodNo} · ${day(p.startDate)} – ${day(p.endDate)}` }));

@@ -6,7 +6,6 @@ import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import type { AssignmentRow, PolicyType } from '../../api/policies';
-import { policiesApi } from '../../api/policies';
 import { journeysApi, type JourneyAssignment, type JourneyPreview, type JourneyTarget, type JourneyWrite } from '../../api/location-journeys';
 import type { RuleCondition } from '../../api/sites';
 import { useShell } from '../../shell/context';
@@ -15,6 +14,7 @@ import { useTypes } from '../hr/policies-common';
 import { draftOf, toInputs, type DraftCondition } from '../hr/policies-model';
 import { useCompanyChoice, useOrgNames } from './live-parts';
 import { LOCATION_KEY, useLocationFormat, useLocationRefusal } from './location-parts';
+import { numbersIn, useEmployeeNumbers } from '../hr/employee-numbers';
 
 const ATTRIBUTES: PolicyType['attributes'] = ['unit', 'location', 'branch', 'grade', 'employee_type'];
 const STATE: Record<JourneyAssignment['state'], Status> = { planned: 'pending', active: 'active', ended: 'inactive', withdrawn: 'inactive' };
@@ -104,13 +104,12 @@ function AssignmentDialog({ company, today, row, known, onClose }: { company: st
   const [last, setLast] = useState<CalendarDate | null>(row?.validTo ? parseDate(row.validTo).subtract({ days: 1 }) : null);
   const [note, setNote] = useState(row?.note ?? '');
   const [preview, setPreview] = useState<JourneyPreview | null>(null);
-  const employments = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: kind === 'employees', staleTime: 60_000 });
-  const typed = numbers.split(/[,،\s]+/).filter(Boolean);
-  const byNo = new Map([...(employments.data ?? []).map((e) => [e.employeeNo.toLowerCase(), e.id] as const), ...known.map((p) => [p.employeeNo.toLowerCase(), p.employmentId] as const)]);
-  const unknown = employments.isPending ? [] : typed.filter((n) => !byNo.has(n.toLowerCase()));
+  const typed = numbersIn(numbers);
+  const looked = useEmployeeNumbers(company, kind === 'employees' ? numbers : '', row?.employmentIds ?? [], known, ['hrm', 'policy-employments']);
+  const unknown = looked.unknown;
   const body = (): JourneyWrite => ({
     companyId: company, targetKind: kind, validFrom: from?.toString() ?? null, validTo: endOf(last), note: note.trim() || null, ...(row ? { rowVersion: row.rowVersion } : {}),
-    ...(kind === 'employees' ? { employmentIds: [...typed.map((n) => byNo.get(n.toLowerCase())).filter((id): id is string => !!id), ...kept] }
+    ...(kind === 'employees' ? { employmentIds: [...looked.found, ...kept] }
       : kind === 'unit' ? { ...(unit ? { orgUnitId: unit } : {}), includeSubUnits: below }
         : { rule: { conditions: (toInputs([{ key: 'rule', policyId: '', precedence: 1, conditions }])[0]?.rule.conditions ?? []) as RuleCondition[] } }),
   });
@@ -121,7 +120,7 @@ function AssignmentDialog({ company, today, row, known, onClose }: { company: st
   });
   const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPreview(null); };
   const failed = save.error ?? look.error;
-  const incomplete = !from || (kind === 'employees' ? typed.length + kept.length === 0 || unknown.length > 0 : kind === 'unit' ? unit === '' : conditions.length === 0);
+  const incomplete = !from || (kind === 'employees' ? typed.length + kept.length === 0 || unknown.length > 0 || looked.pending : kind === 'unit' ? unit === '' : conditions.length === 0);
   return (
     <Dialog title={t(row ? 'loc.jny.change' : 'loc.jny.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>

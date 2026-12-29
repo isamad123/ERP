@@ -1,7 +1,7 @@
 // "Out of office" (slice S1.26a Build item 4; FR-HRM-SSP-07, FR-HRM-ROL-05, FR-XM-32): a person hands their approvals to a colleague for dates they choose. The kernel's delegation service decides
 // everything: the delegate acts with the delegator's approval rights only, only inside the days (whole days in the company's time zone), never for the delegator's own requests, and every
 // change is audited and shown on the history link. This page lists what I handed on and what was handed to me, creates a delegation and revokes one that has not ended.
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
@@ -9,7 +9,6 @@ import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPane
 import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { meApi, type Delegation } from '../../api/me';
-import { users } from '../../api/users';
 import { systemClock } from '../../session/clock';
 import { companyName, useShell } from '../../shell/context';
 import { PersonPicker } from '../admin/users-parts';
@@ -30,10 +29,9 @@ function MyDelegationScreenInner({ embedded = false }: { embedded?: boolean }) {
   const [revoking, setRevoking] = useState<Delegation | null>(null);
   const refusal = useRefusal();
   const list = useQuery({ queryKey: KEY, queryFn: ({ signal }) => meApi.delegations(signal), enabled: can('iam.delegations.read'), refetchOnMount: 'always' });
-  const people = useQuery({ queryKey: [...KEY, 'names'], queryFn: ({ signal }) => users.people('', signal), enabled: can('iam.delegations.create'), staleTime: 60_000 });
-  const names = useMemo(() => new Map((people.data ?? []).map((p) => [p.id, p.displayName])), [people.data]);
   if (!can('iam.delegations.read')) return embedded ? <EmptyState title={t('me.denied')} /> : <div className="erp-page"><PageHeader title={t('me.delegation.title')} /><EmptyState title={t('me.denied')} /></div>;
-  const who = (id: string) => names.get(id) ?? t('me.delegation.someone');
+  // The server names both people of the caller's own delegations (gap part G2): no list of users is read, so nobody is left unnamed in a large company.
+  const who = (name: string | null | undefined) => name ?? t('me.delegation.someone');
   const newButton = can('iam.delegations.create') ? <Button variant="primary" isDisabled={!writable} onPress={() => setCreating(true)}>{t('me.delegation.new')}</Button> : undefined;
   return (
     <div className={embedded ? 'erp-stack' : 'erp-page'}>
@@ -42,12 +40,12 @@ function MyDelegationScreenInner({ embedded = false }: { embedded?: boolean }) {
         {list.isPending && <Skeleton />}
         {list.isError && <ErrorPanel title={t('me.loadError')} message={refusal(list.error)} />}
         {list.data && <>
-          <Group title={t('me.delegation.given')} empty={t('me.delegation.given.empty')} rows={list.data.given} person={(r) => who(r.toUserId)} onRevoke={can('iam.delegations.update') && writable ? setRevoking : undefined} />
-          <Group title={t('me.delegation.received')} empty={t('me.delegation.received.empty')} rows={list.data.received} person={(r) => who(r.fromUserId)} />
+          <Group title={t('me.delegation.given')} empty={t('me.delegation.given.empty')} rows={list.data.given} person={(r) => who(r.toUserName)} onRevoke={can('iam.delegations.update') && writable ? setRevoking : undefined} />
+          <Group title={t('me.delegation.received')} empty={t('me.delegation.received.empty')} rows={list.data.received} person={(r) => who(r.fromUserName)} />
         </>}
       </div>
       {creating && <CreateDialog onOpenChange={(o) => { if (!o) setCreating(false); }} />}
-      {revoking && <RevokeDialog row={revoking} person={who(revoking.toUserId)} onOpenChange={(o) => { if (!o) setRevoking(null); }} />}
+      {revoking && <RevokeDialog row={revoking} person={who(revoking.toUserName)} onOpenChange={(o) => { if (!o) setRevoking(null); }} />}
     </div>
   );
 }
