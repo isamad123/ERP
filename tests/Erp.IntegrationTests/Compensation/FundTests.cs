@@ -352,7 +352,7 @@ public sealed partial class FundTests(TenancyFixture fx) : IAsyncLifetime
         var accountA = await AccountOfAsync(a);
         var accountB = await AccountOfAsync(b);
         var reader = await _h.UserAsync(Ct, null, "payroll_officer");
-        var statement = await _h.GetAsync(reader, $"/api/hrm/pf/accounts/{accountA}/statement", Ct);
+        var statement = await _h.GetAsync(reader, $"/api/hrm/pf/accounts/{accountA}/statement?from={Iso(s.Rig.Period.Start)}", Ct); // without a start the statement is this year's, and in January the paid month is last year's (R-3220)
         Assert.True(statement.Status == HttpStatusCode.OK, statement.Body);
         Assert.True(statement.Json.GetProperty("moneyVisible").GetBoolean());
         Assert.Equal(await BalanceAsync(accountA), statement.Json.GetProperty("closing").GetDecimal());

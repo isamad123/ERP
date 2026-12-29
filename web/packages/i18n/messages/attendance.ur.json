@@ -28,6 +28,8 @@
   "att.source.biometric": "آلہ",
   "att.source.hr_entry": "ایچ آر اندراج",
   "att.source.import": "درآمد",
+  "att.source.mobile": "موبائل ایپ",
+  "att.source.regularization": "منظور شدہ درستی",
   "att.counted.yes": "شمار ہوا",
   "att.counted.no": "دہرا، شمار نہیں",
   "att.done.in": "{time} پر آمد درج ہو گئی۔",

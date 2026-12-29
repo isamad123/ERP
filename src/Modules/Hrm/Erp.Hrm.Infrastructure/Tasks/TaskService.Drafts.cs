@@ -24,6 +24,7 @@ internal sealed partial class TaskService
     public const string DependencyInvalid = "errors.hrm.task.dependency_invalid";
     public const string DatesInvalid = "errors.hrm.task.dates_invalid";
     public const string ReviewerRequired = "errors.hrm.task.reviewer_required";
+    public const string ActivityInvalid = "errors.hrm.task.activity_invalid";
 
     private const int MaxDependencies = 20;
 
@@ -111,7 +112,7 @@ internal sealed partial class TaskService
             return PeopleResult.Conflict(NotDraft);
         }
 
-        var plan = await PlanAsync(stored.CompanyId, write with { CompanyId = stored.CompanyId }, stored.Id, cancellationToken).ConfigureAwait(false);
+        var plan = await PlanAsync(stored.CompanyId, write with { CompanyId = stored.CompanyId }, stored, cancellationToken).ConfigureAwait(false);
         if (plan.Refusal is not null)
         {
             return plan.Refusal;
@@ -167,12 +168,13 @@ internal sealed partial class TaskService
         string ReviewerRule,
         string Mode,
         GeoPoint? Point,
-        IReadOnlyList<Guid> DependsOn)
+        IReadOnlyList<Guid> DependsOn,
+        Guid? TemplateId = null)
     {
         public static DraftPlan Refused(PeopleResult refusal) => new(refusal, null!, null, null!, TaskLocationPolicy.None, TaskEvidenceRules.None, [], false, "normal", "line_manager", "each", null, []);
     }
 
-    private async Task<DraftPlan> PlanAsync(Guid company, TaskWrite w, Guid? self, CancellationToken ct)
+    private async Task<DraftPlan> PlanAsync(Guid company, TaskWrite w, WorkTask? stored, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         TaskTemplate? template = null;
@@ -223,7 +225,9 @@ internal sealed partial class TaskService
             errors["locationPolicy"] = [TaskRules.LocationPolicyInvalid];
         }
 
-        var evidence = TaskEvidenceRules.Parse((template?.EvidenceRules ?? type.EvidenceRules).RootElement).Rules;
+        // A draft changed without naming a template again keeps the template it was made from and the evidence rules fixed then (G11; a change of type starts again from the type).
+        var keptTemplate = template is null && stored?.TemplateId is not null && stored.TypeId == type.Id;
+        var evidence = TaskEvidenceRules.Parse((keptTemplate ? stored!.EvidenceRules : template?.EvidenceRules ?? type.EvidenceRules).RootElement).Rules;
         var checkpointSource = w.Checkpoints is { ValueKind: not JsonValueKind.Null } ? w.Checkpoints : (template?.Checkpoints ?? type.Checkpoints).RootElement;
         var (checkpoints, checkpointsValid) = TaskRules.ParseCheckpoints(checkpointSource);
         if (!checkpointsValid)
@@ -276,7 +280,7 @@ internal sealed partial class TaskService
         }
 
         var depends = (w.DependsOn ?? []).Distinct().ToList();
-        if (depends.Count > MaxDependencies || (self is { } me && depends.Contains(me))
+        if (depends.Count > MaxDependencies || (stored is not null && depends.Contains(stored.Id))
             || (depends.Count > 0 && await db.Set<WorkTask>().CountAsync(t => depends.Contains(t.Id) && t.CompanyId == company, ct).ConfigureAwait(false) != depends.Count))
         {
             errors["dependsOn"] = [DependencyInvalid];
@@ -297,16 +301,24 @@ internal sealed partial class TaskService
             errors["locationId"] = ["errors.data.not_found"];
         }
 
+        if (w.ActivityCode is { } activity && activity != stored?.ActivityCode
+            && !(await optionLists.ItemsAsync(TaskNames.ActivityList, true, ct).ConfigureAwait(false)).Any(i => i.Code == activity))
+        {
+            errors["activityCode"] = [ActivityInvalid];
+        }
+
         return errors.Count > 0
             ? DraftPlan.Refused(PeopleResult.Fields(errors))
-            : new DraftPlan(null, type, template, w, location, evidence, checkpoints, w.CheckpointsOrdered ?? type.CheckpointsOrdered, priority, reviewerRule, mode, point, depends);
+            : new DraftPlan(null, type, template, w, location, evidence, checkpoints, w.CheckpointsOrdered ?? type.CheckpointsOrdered, priority, reviewerRule, mode, point, depends,
+                template?.Id ?? (keptTemplate ? stored!.TemplateId : null));
     }
 
     private async Task FillAsync(WorkTask task, DraftPlan plan, CancellationToken ct)
     {
         var w = plan.Write;
         task.TypeId = plan.Type.Id;
-        task.TemplateId = plan.Template?.Id;
+        task.TemplateId = plan.TemplateId;
+        task.ActivityCode = w.ActivityCode;
         task.Title = (w.Title ?? plan.Template?.Title)!.Trim();
         task.Description = Clean(w.Description);
         task.Instructions = Clean(w.Instructions ?? plan.Template?.Instructions);

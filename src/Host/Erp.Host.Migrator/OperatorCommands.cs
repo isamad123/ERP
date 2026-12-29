@@ -151,6 +151,8 @@ public static class OperatorCommands
                                                          the customer's own mail server (on-premises); password from ERP_MAIL_PASSWORD [as]
           mail clear --tenant <code>                     back to the operator relay and its sender address [as]
           mail show --tenant <code>
+          mail relay-password                            stores ERP_MAIL_PASSWORD as the password of the operator's own relay (host-only);
+                                                         the hosts read it through Mail__Smtp__PasswordRef=platform/mail-smtp-password (R-3216)
           connector sftp-set --tenant <code> --connector <code> --name <n> --host <h> [--port 22] --username <u> --fingerprint <SHA256:...>
                              --auth password|key       an SFTP server for file exchange: address, user, host key and credential together;
                                                          ERP_SFTP_PASSWORD, or ERP_SFTP_KEY_FILE (a key without a passphrase)  [as]
@@ -266,6 +268,7 @@ public static class OperatorCommands
                     }
                 }).ConfigureAwait(false),
                 "mail show" => await MailShowAsync(context, cancellationToken).ConfigureAwait(false),
+                "mail relay-password" => await RelayPasswordAsync(context, cancellationToken).ConfigureAwait(false),
                 "connector sftp-set" or "connector sftp-clear" or "connector list" => await SftpAsync(context, command, cancellationToken).ConfigureAwait(false),
                 "fleet plan" or "fleet start" or "fleet status" or "fleet pause" or "fleet resume" or "fleet abort" or "fleet retry" or "fleet hold" or "fleet maintenance" or "fleet rollback"
                     => await FleetCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock, Context.Migrations,
@@ -882,6 +885,15 @@ public static class OperatorCommands
         var actor = await c.AuthorizedAsync(PlatformPermissions.TenantsMail, command, CancellationToken.None).ConfigureAwait(false);
         await action(new MailSetup(Context.ControlPlane, c.Secrets, c.Clock, Context.Migrations), actor.Email).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"{c.Option("tenant")}: mail connector saved").ConfigureAwait(false);
+        return 0;
+    }
+
+    /// <summary>CR-229 (R-3216): the one writer of the operator relay's password. Host-only like <c>cluster add</c>: whoever can run it holds the secret store's key already.</summary>
+    private static async Task<int> RelayPasswordAsync(Context c, CancellationToken cancellationToken)
+    {
+        await c.ActorAsync(cancellationToken).ConfigureAwait(false);
+        await c.Secrets.PutAsync(MailSetup.RelayPasswordReference, Required(Env("ERP_MAIL_PASSWORD"), "ERP_MAIL_PASSWORD"), cancellationToken).ConfigureAwait(false);
+        await c.Output.WriteLineAsync($"the relay's password is stored as {MailSetup.RelayPasswordReference}").ConfigureAwait(false);
         return 0;
     }
 

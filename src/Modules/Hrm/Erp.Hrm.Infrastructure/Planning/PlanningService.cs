@@ -266,6 +266,19 @@ internal sealed class PlanningService(
             return PeopleResult.Invalid(TalentRules.TextTooLong);
         }
 
+        // A planned number the person was not shown comes from the line they send back (R-3198): the same post or grade of the same request.
+        var unseen = await db.UnseenAsync("hrm.headcount_plan_lines", cancellationToken).ConfigureAwait(false);
+        var before = unseen.Contains("planned_headcount") ? await db.Set<HeadcountPlanLine>().AsNoTracking().Where(l => l.PlanId == id).ToListAsync(cancellationToken).ConfigureAwait(false) : [];
+        HeadcountPlanLine? Same(HeadcountLineInput l) => before.Find(b => b.PositionId == l.PositionId && b.GradeId == l.GradeId && b.RequisitionId == l.RequisitionId);
+        if (before.Count > 0)
+        {
+            lines = [.. lines.Select(l => l with { PlannedHeadcount = l.PlannedHeadcount ?? Same(l)?.PlannedHeadcount })];
+            if (lines.Any(l => Same(l) is { } b && b.PlannedHeadcount != l.PlannedHeadcount))
+            {
+                return PeopleResult.Forbidden(FieldShaping.NotEditable);
+            }
+        }
+
         var budgets = new List<decimal?>();
         for (var i = 0; i < lines.Count; i++)
         {

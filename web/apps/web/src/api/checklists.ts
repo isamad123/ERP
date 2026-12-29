@@ -36,8 +36,9 @@ export interface ChecklistRow {
   anchorDate: string | null; separationId: string | null; createdAt: string; completedAt: string | null; progress: Progress; rowVersion: number; items: Task[] | null;
 }
 
+// A false is sent: `mine` left out means "my own tasks" to the server (G22, A28).
 const query = (values: Record<string, string | number | boolean | undefined>) => {
-  const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== '' && v !== false).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
+  const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
   return q ? `?${q}` : '';
 };
 

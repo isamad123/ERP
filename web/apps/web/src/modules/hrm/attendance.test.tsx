@@ -2,6 +2,7 @@
 // direction (never a person), a refusal is shown as the server's text, the kiosk forgets what was typed, the QR screen draws the code the server
 // gave, and a person without the permission sees "denied" and sends nothing.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import MY_DAY from '../../../../../../tests/WebAnswers/my-day.json';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -109,6 +110,16 @@ describe('punch screen', () => {
     expect((await screen.findAllByText('Counted')).length).toBe(2); // the column and the counted punch
     expect(screen.getByText('Duplicate, not counted')).toBeTruthy();
     expect(screen.getByText('QR code')).toBeTruthy();
+  });
+});
+
+describe('punch screen, the real answer of the server', () => {
+  it('G22 FR-HRM-SSP-01 FR-HRM-MOB-40 shows the day after a punch from the phone and an approved correction', async () => {
+    serve(() => json(MY_DAY));
+    show(<PunchScreen />, shell(['hrm.attendance.punch']));
+    expect(await screen.findByText('Phone app')).toBeTruthy();
+    expect(screen.getByText('Approved correction')).toBeTruthy();
+    expect(screen.getByText('You are checked in. Check out when you leave.')).toBeTruthy();
   });
 });
 

@@ -126,6 +126,21 @@ tables:
         check: { name: ck_task_checkpoints_sort_order, sql: "sort_order >= 1" }
       - text: "(completed_at is null) = (completed_by is null)"
         check: { name: ck_task_checkpoints_completed, sql: "(completed_at is null) = (completed_by is null)" }
+  # G11 (FR-HRM-TFA-08): repeating tasks.
+  hrm.task_recurrences:
+    checks:
+      - text: "frequency <> 'monthly' or month_day between 1 and 31"
+        check: { name: ck_task_recurrences_month_day, sql: "frequency <> 'monthly' or (month_day is not null and month_day between 1 and 31)" }
+      - text: "jsonb_typeof(assignees) = 'array' and jsonb_typeof(weekdays) = 'array' and jsonb_typeof(custom_values) = 'object'"
+        check: { name: ck_task_recurrences_json, sql: "jsonb_typeof(assignees) = 'array' and jsonb_typeof(weekdays) = 'array' and jsonb_typeof(custom_values) = 'object'" }
+      - text: "due_after_days between 0 and 366"
+        check: { name: ck_task_recurrences_due, sql: "due_after_days between 0 and 366" }
+      - text: "ends_on is null or ends_on >= starts_on"
+        check: { name: ck_task_recurrences_dates, sql: "ends_on is null or ends_on >= starts_on" }
+  hrm.task_recurrence_runs:
+    checks:
+      - text: "(task_id is null) <> (error_key is null)"
+        check: { name: ck_task_recurrence_runs_outcome, sql: "(task_id is null) <> (error_key is null)" }
   hrm.task_activity:
     checks:
       - text: "work_minutes is null or work_minutes between 0 and 100000"
@@ -7306,6 +7321,23 @@ functions:
       drop trigger if exists tg_field_duty_assignments_never_deleted on hrm.field_duty_assignments;
       create trigger tg_field_duty_assignments_never_deleted before delete on hrm.field_duty_assignments
           for each row execute function hrm.tg_tasks_never_deleted();
+
+  # G11 (CR-234, FR-HRM-TFA-08, FR-XM-05; R-3617): a rule of a repeating task is stopped, never deleted (design key never_deleted): the tasks it made stay explained.
+  - slice: S1.67a-r1
+    name: hrm.tg_task_recurrences_never_deleted
+    purpose: "The rule of a repeating task is never deleted, it is stopped (FR-XM-05); refused with constraint ck_task_recurrences_never_deleted."
+    triggers: [[hrm.task_recurrences, tg_task_recurrences_never_deleted]]
+    sql: |
+      create or replace function hrm.tg_task_recurrences_never_deleted() returns trigger
+      language plpgsql as $fn$
+      begin
+          raise exception 'hrm.task_recurrences %: the rule of a repeating task is never deleted; stop it (FR-XM-05)', old.id
+              using errcode = '23514', constraint = 'ck_task_recurrences_never_deleted';
+      end
+      $fn$;
+      drop trigger if exists tg_task_recurrences_never_deleted on hrm.task_recurrences;
+      create trigger tg_task_recurrences_never_deleted before delete on hrm.task_recurrences
+          for each row execute function hrm.tg_task_recurrences_never_deleted();
 
   # S1.67b (CR-154; slice S1.67 Build item 14, FR-HRM-TFA-55 to -58, RPT-06; R-1055): the read-only views of the seven task reports of spec section 13A.2, in the HR schema over
   # HR tables only, expand-only, run with the rights of the reader (security_invoker). The data scope (the assignees' employments), the permission and the names of units,
