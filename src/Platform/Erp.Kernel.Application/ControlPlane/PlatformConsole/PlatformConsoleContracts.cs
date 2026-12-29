@@ -32,6 +32,8 @@ public sealed record PlatformEnrolment(Guid DeviceId, string Email, string Displ
 /// <summary>Error keys of the platform console (texts in the console's lazy catalogues and the server catalogues).</summary>
 public static class PlatformErrors
 {
+    /// <summary>G31: a test copy is being made or retired at this moment.</summary>
+    public const string EnvironmentBusy = "errors.platform.environment.busy";
     public const string SignInFailed = "errors.platform.sign_in_failed";
     public const string CodeInvalid = "errors.platform.code_invalid";
     public const string Forbidden = "errors.platform.forbidden";
@@ -41,6 +43,9 @@ public static class PlatformErrors
     public const string EmailInvalid = "errors.platform.email_invalid";
     public const string RoleInvalid = "errors.platform.role_invalid";
     public const string ReasonRequired = "errors.platform.reason_required";
+
+    /// <summary>Review G31 M2: a new link from this colleague would leave nobody who may approve what the colleague asks for; the link comes from the server.</summary>
+    public const string LinkOnServer = "errors.platform.link_on_server";
     public const string LastAdmin = "errors.platform.last_admin";
     public const string Self = "errors.platform.not_on_yourself";
     public const string SessionEnded = "errors.platform.session_ended";
@@ -54,7 +59,9 @@ public static class PlatformErrors
     public const string ViewInvalid = "errors.platform.view_invalid";
 }
 
-public sealed record PlatformUserRow(Guid Id, string Email, string DisplayName, string Role, string Status, bool Activated, bool Locked, DateTimeOffset? LastSignInAt, DateTimeOffset CreatedAt);
+/// <summary>A person of the console. <c>LinkOnServer</c>: the reader may not send this person a new activation link (<see cref="PlatformErrors.LinkOnServer"/>).</summary>
+public sealed record PlatformUserRow(Guid Id, string Email, string DisplayName, string Role, string Status, bool Activated, bool Locked, DateTimeOffset? LastSignInAt, DateTimeOffset CreatedAt,
+    bool LinkOnServer = false);
 
 /// <summary>An activation link's token and end; the endpoint turns it into a link on the platform host it was asked on.</summary>
 public sealed record PlatformActivation(Guid UserId, string Token, DateTimeOffset ExpiresAt);

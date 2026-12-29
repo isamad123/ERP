@@ -4,6 +4,7 @@ using Erp.Hrm.Application.Separations;
 using Erp.Hrm.Contracts.Checklists;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Checklists;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
@@ -67,7 +68,7 @@ internal sealed class SeparationLifecycle(HrmDbContext db, EmploymentApplier app
         separation.Status = status;
         EmploymentApplier.Bump(separation, now, actor);
         var payload = Payload(separation, employment, extra: new Dictionary<string, object?>(StringComparer.Ordinal) { ["outcome"] = status });
-        KeepFromPerson(payload, separation, employment);
+        KeepFromPerson(payload, separation, employment, await OwnRows.UsersOfAsync(db, employment.PersonId, ct).ConfigureAwait(false));
         applier.RaiseFor(SeparationEvents.Closed, SeparationEvents.AggregateType, separation.Id, now, actor, payload);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
@@ -101,7 +102,7 @@ internal sealed class SeparationLifecycle(HrmDbContext db, EmploymentApplier app
     /// <summary>
     /// An exit HR recorded that was not accepted is never announced to the person (R-1748): they are not named, and they are kept out when their role or a customer's rule names them (R-1752).
     /// </summary>
-    public static void KeepFromPerson(Dictionary<string, object?> payload, Separation separation, Employment employment)
+    public static void KeepFromPerson(Dictionary<string, object?> payload, Separation separation, Employment employment, IReadOnlyCollection<Guid> users)
     {
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(separation);
@@ -109,7 +110,7 @@ internal sealed class SeparationLifecycle(HrmDbContext db, EmploymentApplier app
         if (!MyExitRules.SentByPerson(separation.Kind, separation.CreatedBy, employment.UserRef))
         {
             payload["employee_user_id"] = null;
-            payload["withheld_from"] = employment.UserRef;
+            payload["withheld_from"] = users;
         }
     }
 

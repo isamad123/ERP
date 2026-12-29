@@ -81,11 +81,15 @@ export const server = {
   privacySeed: (username: string) => call<{ name: string; number: string; leaver: string; leaverId: string }>('POST', '/privacy/seed', { username }),
   contacts: async (person: string) => (await call<{ count: number }>('GET', `/privacy/contacts?person=${person}`)).count,
   /** S1.95: an open internal job in the company of the named employee (after `privacySeed`), a work e-mail address for them and the privacy notice in force (clear `hrm.rec.privacy_notice_version` afterwards). */
+  /** G15: an accepted and countersigned offer with pay, and a structure that takes it; `staff` works here already. */
+  offerSeed: () => call<{ offer: string; name: string; structure: string; title: string; job: string; second: string; component: string; staff: string; staffNo: string }>('POST', '/offer/seed', {}),
   internalJob: (username: string) => call<{ title: string; id: string }>('POST', '/internal-jobs/seed', { username }),
   /** S1.100: for the named employee (after `privacySeed`) a sealed bank account and an active loan; and a candidate with consents, one withdrawn. */
   lastFunctionsSeed: (username: string) => call<{ loan: string; loanNo: string; candidate: string; bank: string; iban: string; number: string }>('POST', '/last-functions/seed', { username }),
   payrollSeed: (foreign = false, kind?: 'early_salary') => call<{ company: string; group: string; period: string; run: string }>('POST', `/payroll/seed?foreign=${foreign}${kind ? `&kind=${kind}` : ''}`, {}),
   /** S1.86: a monthly pay group with this month's open period and one employee in it, without a salary; `worker` runs what the screens queued (the host runs no worker). */
+  /** G30: the employee under the line manager, in probation with a review form named by the policy, and leaving with an exit form on the offboarding checklist. */
+  reviewFormSeed: (manager: string, employee: string) => call<{ number: string; form: string; exitForm: string }>('POST', '/review-form/seed', { manager, employee }),
   salarySeed: () => call<{ employment: string; name: string; group: string; start: string; today: string }>('POST', '/salary/seed', {}),
   worker: () => call<undefined>('POST', '/worker/pass', {}),
   /** S1.17a: a platform user of the role with a one-time activation link on the console host (`/activate?token=...`). */

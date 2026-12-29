@@ -68,6 +68,7 @@ sudo sed -i \
  -e 's|^ERP_PG_ADMIN_PASSWORD=.*|ERP_PG_ADMIN_PASSWORD=postgres|' \
  -e 's|^ERP_CONSOLE_HOST=.*|ERP_CONSOLE_HOST=console.erp.local|' \
  -e 's|^ERP_PLATFORM_ADMIN_EMAIL=.*|ERP_PLATFORM_ADMIN_EMAIL=admin@erp.local|' \
+ -e 's|^ERP_PLATFORM_ADMIN2_EMAIL=.*|ERP_PLATFORM_ADMIN2_EMAIL=admin2@erp.local|' -e 's|^ERP_PLATFORM_ADMIN2_NAME=.*|ERP_PLATFORM_ADMIN2_NAME="Second Admin"|' \
  -e 's|^ERP_ENTITLEMENT_KEY_ID=.*|ERP_ENTITLEMENT_KEY_ID=ent-local-1|' \
  -e 's|^ERP_SMTP_HOST=.*|ERP_SMTP_HOST=127.0.0.1|' -e 's|^ERP_SMTP_PORT=.*|ERP_SMTP_PORT=2525|' -e 's|^ERP_SMTP_SECURITY=.*|ERP_SMTP_SECURITY=none|' \
  -e 's|^ERP_MAIL_FROM=.*|ERP_MAIL_FROM=no-reply@erp.local|' -e 's|^ERP_OPERATOR_EMAIL=.*|ERP_OPERATOR_EMAIL=admin@erp.local|' \
@@ -90,14 +91,15 @@ Notepad as Administrator, open `C:\Windows\System32\drivers\etc\hosts`, add at t
 ```
 Test in Windows: `http://console.erp.local:5080/health` shows OK.
 
-## 8. First platform admin
+## 8. The two platform admins
 ```bash
 sudo -s   # the settings files are root's
 M="dotnet /opt/erp/erp-1.0.0/migrator/Erp.Host.Migrator.dll"
 set -a; . /var/lib/erp/migrator.env; set +a
 $M platform admin-link --email admin@erp.local --host console.erp.local
+$M platform admin-link --email admin2@erp.local --host console.erp.local   # what one asks for, the other approves
 ```
-The link starts with `https://console.erp.local/activate?...`. In the browser **change the start to `http://console.erp.local:5080/activate?...`** (no HTTPS here).
+Each link starts with `https://console.erp.local/activate?...`. In the browser **change the start to `http://console.erp.local:5080/activate?...`** (no HTTPS here).
 Choose a password, scan the authenticator code with a phone app. Then in the console (Platform users) invite **a second person with the role `provisioning`**,
 for example `prov@erp.local`. The admin role may not create customers. The invitation arrives as a file in `~/mails`: `grep -o 'https://[^ ]*activate[^ ]*' ~/mails/*.eml`,
 open it with the same `http://...:5080` change, choose a password, and scan that person's authenticator code too (a second entry in the same phone app).

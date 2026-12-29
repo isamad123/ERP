@@ -130,7 +130,7 @@ if [ ! -e "$CONF/erp.env" ]; then
   mv "$CONF/erp.env.new" "$CONF/erp.env"
   { echo "# Where the encrypted backups of $I go (deploy/server/backup.sh). The password is the only way to open them: copy it to the vault."
     echo "RESTIC_REPOSITORY="; echo "RESTIC_PASSWORD=$(openssl rand -hex 24)"; echo "AWS_ACCESS_KEY_ID="; echo "AWS_SECRET_ACCESS_KEY="; } > "$CONF/backup.env"
-  echo "   written with new passwords. Still to fill in by hand: region, console address, issuer, administrator, mail, entitlement key (the runbook, step 5)"
+  echo "   written with new passwords. Still to fill in by hand: region, console address, issuer, the two administrators, mail, entitlement key (the runbook, step 5)"
 else echo "   kept"; fi
 # The server's administrator has the password of the settings file, also when that file came back from the vault after the machine was lost.
 [ "$(. "$CONF/erp.env"; echo "$ERP_PG_PORT")" = "$PGP" ] || fail "$CONF/erp.env names another database port than --pg-port $PGP"

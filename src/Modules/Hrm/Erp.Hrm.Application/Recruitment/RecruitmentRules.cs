@@ -310,9 +310,9 @@ public static class RecruitmentRules
     /// <summary>Whether a public posting id is well formed (32 lower-case hexadecimal characters).</summary>
     public static bool IsPublicId(string? value) => value is { Length: 32 } && value.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f');
 
-    /// <summary>Whether the posting takes applications at <paramref name="now"/>: published, public, opened and not closed.</summary>
-    public static bool Accepting(string status, bool internalOnly, DateTimeOffset? opensAt, DateTimeOffset? closesAt, DateTimeOffset now) =>
-        status == RecruitmentCodes.Published && !internalOnly && (opensAt is null || opensAt <= now) && (closesAt is null || closesAt > now);
+    /// <summary>Whether the posting takes applications from the careers page at <paramref name="now"/>: published, for everybody by then (<see cref="PostingAudience"/>), opened and not closed.</summary>
+    public static bool Accepting(string status, bool internalOnly, DateTimeOffset? publicFrom, DateTimeOffset? opensAt, DateTimeOffset? closesAt, DateTimeOffset now) =>
+        status == RecruitmentCodes.Published && PostingAudience.IsPublic(internalOnly, publicFrom, now) && (opensAt is null || opensAt <= now) && (closesAt is null || closesAt > now);
 
     /// <summary>Whether an internal posting (shown to employees only) takes applications now (S1.66d, item 22): published, <c>internal_only</c> and inside its dates.</summary>
     public static bool AcceptingInternal(string status, bool internalOnly, DateTimeOffset? opensAt, DateTimeOffset? closesAt, DateTimeOffset now) =>

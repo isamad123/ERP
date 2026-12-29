@@ -2078,8 +2078,8 @@
         "ur": "آن: فون ایپ سے لگی حاضری جگہ کے اصولوں کے مطابق جانچی جاتی ہے اور اس کی جگہ ثبوت کے طور پر رکھی جاتی ہے۔ آف: فون کی حاضری صرف وقت اور آلہ درج کرتی ہے"
       },
       "help": {
-        "en": "Switch it off for a company or country where location must not be taken. Nobody is followed between punches: the position is taken only at the moment of a punch. Before switching it on, publish a location notice and assign the attendance location rules.",
-        "ur": "جس کمپنی یا ملک میں جگہ نہیں لی جا سکتی وہاں اسے بند رکھیں۔ دو حاضریوں کے درمیان کسی کا پیچھا نہیں کیا جاتا: جگہ صرف حاضری کے لمحے لی جاتی ہے۔ آن کرنے سے پہلے جگہ کا نوٹس شائع کریں اور حاضری کی جگہ کے اصول تفویض کریں۔"
+        "en": "Switch it off for a company or country where location must not be taken. The position is taken at the moment of a punch and, with field tasks, at the task events your company has chosen. Nobody is followed between them, unless work-time trails are switched on as well (a setting of their own) and the employee has accepted their notice. Before switching it on, publish a location notice and assign the attendance location rules.",
+        "ur": "جس کمپنی یا ملک میں جگہ نہیں لی جا سکتی وہاں اسے بند رکھیں۔ جگہ حاضری کے لمحے لی جاتی ہے اور فیلڈ کے کاموں میں کام کے ان لمحوں پر جو آپ کی کمپنی نے چنے ہوں۔ ان کے درمیان کسی کا پیچھا نہیں کیا جاتا، سوائے اس کے کہ اوقاتِ کار کے راستے بھی (اپنی الگ ترتیب سے) چالو ہوں اور ملازم نے ان کا نوٹس قبول کیا ہو۔ آن کرنے سے پہلے جگہ کا نوٹس شائع کریں اور حاضری کی جگہ کے اصول تفویض کریں۔"
       }
     },
     {
@@ -5997,6 +5997,133 @@
       "help": {
         "en": "The customer sets this, never the product. The lines are added as typed (one currency per offer). Changing it needs a second person.",
         "ur": "یہ حد صارف طے کرتا ہے، پروڈکٹ نہیں۔ لائنیں جیسی لکھی ہوں ویسی جمع ہوتی ہیں (ہر پیشکش میں ایک کرنسی)۔ اسے بدلنے کے لیے دوسرے شخص کی منظوری درکار ہے۔"
+      }
+    },
+    {
+      "key": "hrm.rec.careers_intro_en",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 4000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Careers page introduction (English)",
+        "ur": "کیریئر صفحے کا تعارف (انگریزی)"
+      },
+      "description": {
+        "en": "Your own words above the list of jobs: who you are and what it is like to work with you",
+        "ur": "ملازمتوں کی فہرست کے اوپر آپ کے اپنے الفاظ: آپ کون ہیں اور آپ کے ساتھ کام کرنا کیسا ہے"
+      },
+      "help": {
+        "en": "Plain text; an empty line starts a new paragraph. Leave it empty to show the list of jobs only.",
+        "ur": "سادہ متن؛ خالی سطر نیا پیراگراف شروع کرتی ہے۔ صرف ملازمتوں کی فہرست دکھانے کے لیے اسے خالی چھوڑ دیں۔"
+      }
+    },
+    {
+      "key": "hrm.rec.careers_intro_ur",
+      "module": "hrm",
+      "type": "text",
+      "default": "",
+      "validation": {
+        "max_length": 4000
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Careers page introduction (Urdu)",
+        "ur": "کیریئر صفحے کا تعارف (اردو)"
+      },
+      "description": {
+        "en": "The same introduction in Urdu; when empty the English one is shown on the Urdu page",
+        "ur": "یہی تعارف اردو میں؛ خالی ہونے پر اردو صفحے پر انگریزی تعارف دکھایا جاتا ہے"
+      },
+      "help": {
+        "en": "Plain text; an empty line starts a new paragraph.",
+        "ur": "سادہ متن؛ خالی سطر نیا پیراگراف شروع کرتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.rec.careers_group",
+      "module": "hrm",
+      "type": "choice",
+      "default": "none",
+      "validation": {
+        "choices": [
+          "none",
+          "department",
+          "location"
+        ]
+      },
+      "layers": [
+        "tenant"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Group the jobs of the careers page",
+        "ur": "کیریئر صفحے کی ملازمتوں کو گروہ میں رکھیں"
+      },
+      "description": {
+        "en": "Whether the careers page lists the jobs newest first, or under a heading per department or per place",
+        "ur": "کیا کیریئر صفحہ ملازمتیں تازہ ترین پہلے دکھائے، یا ہر شعبے یا ہر مقام کے عنوان کے نیچے"
+      },
+      "help": {
+        "en": "Within a heading the newest job comes first. A job without a place stands last.",
+        "ur": "ہر عنوان کے نیچے تازہ ترین ملازمت پہلے آتی ہے۔ جس ملازمت کا مقام نہ ہو وہ آخر میں آتی ہے۔"
+      }
+    },
+    {
+      "key": "hrm.rec.rejection_message",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.recruitment",
+      "unit": null,
+      "name": {
+        "en": "Tell candidates who were not chosen",
+        "ur": "غیر منتخب امیدواروں کو بتائیں"
+      },
+      "description": {
+        "en": "Whether a candidate gets an e-mail when an application is rejected",
+        "ur": "کیا درخواست مسترد ہونے پر امیدوار کو ای میل بھیجی جائے"
+      },
+      "help": {
+        "en": "The message names the job and never the reason. Its words can be changed with the other notification texts. Switch it off when your recruiters write to candidates themselves.",
+        "ur": "پیغام میں ملازمت کا نام ہوتا ہے، وجہ کبھی نہیں۔ اس کے الفاظ دوسرے اطلاعاتی متن کے ساتھ بدلے جا سکتے ہیں۔ اگر آپ کے بھرتی کرنے والے خود امیدواروں کو لکھتے ہیں تو اسے بند کر دیں۔"
       }
     },
     {

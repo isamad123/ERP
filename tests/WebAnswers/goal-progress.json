@@ -1,0 +1,41 @@
+{
+  "goalId": "01a2bf8f-2c68-7a99-a7c2-688d4e3b0431",
+  "items": [
+    {
+      "id": "01a2bf8f-3438-7c01-8370-4848ceca01b0",
+      "goalId": "01a2bf8f-2c68-7a99-a7c2-688d4e3b0431",
+      "progress": 1.000000,
+      "actual": {
+        "value": 5
+      },
+      "comment": null,
+      "fileIds": [],
+      "createdAt": "2026-12-29T02:09:23+00:00",
+      "createdBy": "01a2bf8f-55ea-768e-bdad-5797ce3e0061"
+    },
+    {
+      "id": "01a2bf8f-3050-7b66-a656-1539e1a8dbdc",
+      "goalId": "01a2bf8f-2c68-7a99-a7c2-688d4e3b0431",
+      "progress": 0.666667,
+      "actual": {
+        "value": 2
+      },
+      "comment": "Second",
+      "fileIds": [],
+      "createdAt": "2026-12-29T02:09:22+00:00",
+      "createdBy": "01a2bf8f-55ea-768e-bdad-5797ce3e0061"
+    },
+    {
+      "id": "01a2bf8f-2c68-7d14-9f1b-523182d7d28f",
+      "goalId": "01a2bf8f-2c68-7a99-a7c2-688d4e3b0431",
+      "progress": 0.333333,
+      "actual": {
+        "value": 1
+      },
+      "comment": "First deal",
+      "fileIds": [],
+      "createdAt": "2026-12-29T02:09:21+00:00",
+      "createdBy": "01a2bf8f-55ea-768e-bdad-5797ce3e0061"
+    }
+  ]
+}

@@ -30,6 +30,7 @@ internal sealed class JobPostingConfiguration : IEntityTypeConfiguration<global:
         builder.Property(e => e.OpensAt).HasColumnName("opens_at").HasColumnType("timestamptz");
         builder.Property(e => e.ClosesAt).HasColumnName("closes_at").HasColumnType("timestamptz");
         builder.Property(e => e.InternalOnly).HasColumnName("internal_only").HasColumnType("boolean");
+        builder.Property(e => e.PublicFrom).HasColumnName("public_from").HasColumnType("timestamptz");
         builder.Property(e => e.PublishedAt).HasColumnName("published_at").HasColumnType("timestamptz");
         builder.Property(e => e.PublishedBy).HasColumnName("published_by").HasColumnType("uuid");
         builder.Property(e => e.ClosedAt).HasColumnName("closed_at").HasColumnType("timestamptz");
