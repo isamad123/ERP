@@ -9,8 +9,14 @@ namespace Erp.Hrm.Infrastructure.Leave.Reports;
 internal sealed record LeaveFilters(
     Guid? CompanyId, Guid? UnitId, Guid? EmploymentId, Guid? LeaveTypeId, int? LeaveYear, DateOnly? From, DateOnly? To, DateOnly Today, string? Search, string? Status)
 {
+    /// <summary>The chosen unit and every unit below it (FR-HRM-RPT-02, R-3299); null when no unit is chosen.</summary>
+    public IReadOnlyCollection<Guid?>? Units { get; init; }
+
     /// <summary>The balance rows of the leave years in force (R-3221), when no leave year was asked for.</summary>
     public System.Linq.Expressions.Expression<Func<LeaveBalanceRow, bool>>? InForce { get; init; }
+
+    /// <summary>The leave taken since the leave years in force began (R-3221), when no first day was asked for.</summary>
+    public System.Linq.Expressions.Expression<Func<LeaveTakenRow, bool>>? TakenInForce { get; init; }
 }
 
 /// <summary>One page of a leave report: the rows, whether more follow, the number of rows in scope and the groups of the report (over every row of the filter).</summary>

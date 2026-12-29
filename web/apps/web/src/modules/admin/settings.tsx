@@ -21,6 +21,7 @@ import { SettingsCompare } from './settings-compare';
 import './config-messages';
 import './users.css';
 import './settings.css';
+import { everyPage } from '../../api/every-page';
 
 const api: EngineApi = { send: sendText };
 
@@ -51,8 +52,8 @@ export function useWaitingKeys(): Set<string> {
 /** Names of the people who changed things, for the "who" columns (needs the right to read users; otherwise a dash). */
 export function usePeopleNames(): Map<string, string> {
   const { can } = useShell();
-  const people = useQuery({ queryKey: ['cfg', 'people-names'], queryFn: ({ signal }) => users.list({ limit: 200 }, signal), enabled: can('iam.users.read'), staleTime: 60_000 });
-  return useMemo(() => new Map((people.data?.items ?? []).map((p) => [p.id, p.displayName])), [people.data]);
+  const people = useQuery({ queryKey: ['cfg', 'people-names'], queryFn: ({ signal }) => everyPage(({ limit, after }) => users.list({ limit, cursor: after }, signal)), enabled: can('iam.users.read'), staleTime: 60_000 });
+  return useMemo(() => new Map((people.data ?? []).map((p) => [p.id, p.displayName])), [people.data]);
 }
 
 function SettingsCentre() {

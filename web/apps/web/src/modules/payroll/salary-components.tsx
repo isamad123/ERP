@@ -110,7 +110,7 @@ function Versions({ id }: { id: string }) {
                 <td>{code('method', v.method)}</td>
                 <td><bdi className="erp-code">{needs(v)}</bdi></td>
                 <td>{code('proRata', v.proRataRule)}{v.proRataParams && ` (${shown.decimal(String(v.proRataParams.divisor))}, ${code('proRata', v.proRataParams.count)})`}</td>
-                <td><bdi>{Object.keys(v.statutoryFlags).filter((f) => v.statutoryFlags[f]).join(', ')}</bdi></td>
+                <td><bdi>{Object.entries(v.statutoryFlags).map(([word, on]) => (on ? word : t('sal.word.no', { word }))).join(', ')}</bdi></td>
                 <td><bdi>{v.taxTreatment}</bdi></td>
               </tr>
             ))}</tbody>
@@ -138,7 +138,14 @@ function NewVersion({ component, others, serverText, onClose }: { component: Com
   const [divisor, setDivisor] = useState(String(last?.proRataParams?.divisor ?? ''));
   const [count, setCount] = useState(last?.proRataParams?.count ?? 'calendar_days');
   const [engineFlags, setEngineFlags] = useState(lastFlags.filter((f) => ENGINE_FLAGS.includes(f)));
-  const [flags, setFlags] = useState(lastFlags.filter((f) => !ENGINE_FLAGS.includes(f)).join(', '));
+  // G6 (R-3282): the words the company's own rules look for are offered, so none is misspelt; "not taxed, on purpose" writes a plain no to every word that would add the part to the taxable income.
+  const words = component.words ?? { tax: [], other: [], kinds: [] };
+  const offered = [...words.tax.map((w) => w.word), ...words.other];
+  const adds = words.tax.filter((w) => w.effect === 'added').map((w) => w.word);
+  const [marks, setMarks] = useState(lastFlags.filter((f) => offered.includes(f)));
+  const [notTaxed, setNotTaxed] = useState(adds.length > 0 && adds.every((w) => last?.statutoryFlags[w] === false));
+  const [flags, setFlags] = useState(lastFlags.filter((f) => !ENGINE_FLAGS.includes(f) && !offered.includes(f)).join(', '));
+  const unknown = offered.length > 0 ? codesOf(flags).filter((f) => !offered.includes(f)) : [];
   const [tax, setTax] = useState(last?.taxTreatment ?? '');
   const [tried, setTried] = useState(false);
   const badDivisor = rule === 'custom' && !/^\d{1,3}$/.test(divisor.trim());
@@ -147,7 +154,10 @@ function NewVersion({ component, others, serverText, onClose }: { component: Com
     validFrom: from, method, proRataRule: rule,
     ...(method === 'formula' ? { formula: formula.trim() } : {}), ...(method === 'percent_of' ? { baseComponentIds: bases } : {}), ...(method === 'table_lookup' ? { statutoryTableCode: table.trim() } : {}),
     ...(rule === 'custom' ? { proRataParams: { divisor: Number(divisor.trim()), count } } : {}),
-    statutoryFlags: Object.fromEntries([...engineFlags, ...codesOf(flags)].map((f) => [f, true])), ...(tax.trim() ? { taxTreatment: tax.trim() } : {}),
+    statutoryFlags: Object.fromEntries([
+      ...Object.entries(last?.statutoryFlags ?? {}).filter(([f, on]) => !on && !adds.includes(f)), ...(notTaxed ? adds.map((f): [string, boolean] => [f, false]) : []),
+      ...[...engineFlags, ...marks, ...codesOf(flags)].map((f): [string, boolean] => [f, true]),
+    ]), ...(tax.trim() ? { taxTreatment: tax.trim() } : {}),
   });
   return (
     <ChangeDialog title={t('sal.ver.new')} action={t('sal.ver.save')} help={t(last ? 'sal.ver.help.next' : 'sal.ver.help.first')} onClose={onClose}
@@ -171,9 +181,15 @@ function NewVersion({ component, others, serverText, onClose }: { component: Com
       )}
       <fieldset className="erp-stack"><legend>{t('sal.ver.flags')}</legend>
         {ENGINE_FLAGS.map((f) => <CheckboxField key={f} label={t(`sal.flag.${f as 'statutory'}`)} isSelected={engineFlags.includes(f)} onChange={(on) => setEngineFlags(toggle(engineFlags, f, on))} />)}
+        {words.tax.map((w) => (
+          <CheckboxField key={w.word} label={t(`sal.word.${w.effect}`, { word: w.word })} isSelected={marks.includes(w.word)} onChange={(on) => { setMarks(toggle(marks, w.word, on)); if (on && w.effect === 'added') setNotTaxed(false); }} />
+        ))}
+        {adds.length > 0 && <CheckboxField label={t('sal.word.notTaxed')} help={t('sal.word.notTaxed.help')} isSelected={notTaxed} onChange={(on) => { setNotTaxed(on); if (on) setMarks(marks.filter((w) => !adds.includes(w))); }} />}
+        {words.other.map((w) => <CheckboxField key={w} label={t('sal.word.other', { word: w })} isSelected={marks.includes(w)} onChange={(on) => setMarks(toggle(marks, w, on))} />)}
         <TextField label={t('sal.ver.flags.other')} isCode maxLength={400} value={flags} onChange={setFlags} help={t('sal.ver.flags.help')} />
+        <div role="status">{unknown.length > 0 && <Banner tone="info">{t('sal.word.unknown', { words: unknown.join(', ') })}</Banner>}</div>
       </fieldset>
-      <TextField label={t('sal.ver.tax')} isCode maxLength={40} value={tax} onChange={setTax} help={t('sal.ver.tax.help')} />
+      <TextField label={t('sal.ver.tax')} isCode maxLength={40} value={tax} onChange={setTax} help={words.kinds.length > 0 ? `${t('sal.ver.tax.help')} ${t('sal.ver.tax.kinds', { kinds: words.kinds.join(', ') })}` : t('sal.ver.tax.help')} />
     </ChangeDialog>
   );
 }

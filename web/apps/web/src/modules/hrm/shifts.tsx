@@ -11,6 +11,7 @@ import schemaJson from '@erp/generated/validation/hrm.shifts.json';
 import { sendText } from '../../api/client';
 import { companyName, useShell } from '../../shell/context';
 import './rosters-messages';
+import { ShiftSegmentsEditor } from './shifts-segments';
 
 const metadata = metadataJson as TableMetadata;
 const schema = schemaJson as ValidationSchema;
@@ -70,8 +71,9 @@ function ShiftForm() {
   const defaults = { companyId: inHand?.id ?? creatable[0]?.id ?? null, isActive: true, crossesMidnight: false, nameI18n: {}, segments: [] };
   return (
     <FormPage metadata={metadata} schema={schema} id={id ?? null}
-      fields={['companyId', 'code', 'nameI18n', 'shiftType', 'startTime', 'endTime', 'coreStart', 'coreEnd', 'crossesMidnight', 'minFullDayMinutes', 'validFrom', 'isActive']}
+      fields={['companyId', 'code', 'nameI18n', 'shiftType', 'startTime', 'endTime', 'coreStart', 'coreEnd', 'crossesMidnight', 'segments', 'minFullDayMinutes', 'validFrom', 'isActive']}
       defaults={defaults} companies={creating ? creatable : all}
+      editors={{ segments: (props) => <ShiftSegmentsEditor {...props} /> }}
       canCreate={writable && creatable.length > 0} canUpdate={writable && can('hrm.shifts.update')} canDelete={false}
       canHistory={can('aud.history.view')} recordTitle={title} help={{ validFrom: t('ros.shifts.help.validFrom') }}
       onSaved={(row, created, how) => {

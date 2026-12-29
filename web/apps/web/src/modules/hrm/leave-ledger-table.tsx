@@ -33,6 +33,7 @@ export function LineSection({ line, name, token, filter, canReverse, onReverse }
         <span className="erp-muted">{t('lled.line.balance')} </span>
         <strong className="erp-leave-balance" aria-label={t('lled.line.balance.aria', { name, value: `${num(line.balance)} ${unit}` })}><bdi dir="ltr">{num(line.balance)}</bdi></strong> {unit}
       </p>
+      {!!line.approvedAhead && <p className="erp-muted">{t('lled.line.ahead', { value: num(line.approvedAhead), after: num(line.afterApproved ?? 0) })}</p>}
       {!check.matches && <Banner tone="warning" title={t('lled.mismatch.title')}>{t('lled.mismatch.body', { screen: formatDecimal(check.computed, numbers), server: formatDecimal(check.server, numbers) })}</Banner>}
       {line.noPolicy && <p className="erp-muted">{server(line.noPolicy.message) ?? t('lled.noPolicy')}</p>}
       {shown.length === 0 ? <p className="erp-muted">{t(rows.length === 0 ? 'lled.entries.none' : 'lled.entries.filtered')}</p> : (

@@ -94,13 +94,16 @@ test('G22 FR-HRM-ATT-07 a roster that gives somebody a second shift opens, names
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  const found = page.getByRole('listitem').filter({ hasText: 'Two shifts on the same day' }).filter({ hasText: seed.meNo });
+  // The planner belongs to the group too and is left out of it: nobody plans their own days (R-3239).
+  const twice = page.getByRole('listitem').filter({ hasText: 'Two shifts on the same day' });
+  const found = twice.filter({ hasText: seed.punchedNo });
   await expect(found.getByText('Also in the roster:')).toBeVisible();
+  await expect(twice.filter({ hasText: seed.meNo })).toHaveCount(0);
   await accessible(page, 'roster with a second shift');
   await shot(page, 'roster-second-shift-en-1280');
 
   // It can be corrected: the day of the person becomes a day off, and the finding is gone.
-  await page.getByRole('button', { name: new RegExp(`^${seed.meNo}, `) }).click();
+  await page.getByRole('button', { name: new RegExp(`^${seed.punchedNo}, `) }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Day/ }).click();
   await page.getByRole('option', { name: 'Weekly off' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();

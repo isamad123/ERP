@@ -83,7 +83,7 @@ export const BackLink = () => { const { t } = useText(); return <Link href={PRIV
 /** The names behind the requests of a page, as far as this person may read them. */
 export function useNames(employments: (string | null)[]) {
   const { can } = useShell();
-  const wanted = [...new Set(employments.filter((x): x is string => !!x))].sort().slice(0, 100);
+  const wanted = [...new Set(employments.filter((x): x is string => !!x))].sort();
   const people = useQuery({ queryKey: [...PRIVACY_KEY, 'names', wanted], queryFn: async ({ signal }) => (await salaryApi.people(wanted, signal)).items, enabled: wanted.length > 0 && can('hrm.employments.read'), ...CONFIDENTIAL });
   return (employment: string | null) => {
     const row = people.data?.find((x) => x.id === employment);

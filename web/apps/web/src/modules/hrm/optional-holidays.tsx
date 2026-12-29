@@ -2,16 +2,16 @@
 // holidays of their calendar with Hijri dates; the optional ones can be chosen up to the company's yearly limit and until its cut-off. The
 // second tab answers what the employee works on a day and why (roster, weekly off, holiday, Ramzan or seasonal timing). Employee self-service
 // for choosing holidays belongs to S1.26 and calls the same service.
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { parseDate, type CalendarDate } from '@internationalized/date';
-import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, Tabs, TextField, useToast, ScrollRegion } from '@erp/ui';
+import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, Tabs, TextField, useToast, ScrollRegion, type Option } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, requestJson } from '../../api/client';
-import { policiesApi } from '../../api/policies';
 import { holidayApi, type ChoiceRow, type HijriDate } from '../../api/rosters';
 import { companyName, useShell } from '../../shell/context';
+import { PersonPicker } from './talent-parts';
 import './rosters-messages';
 
 interface EffectiveAnswer {
@@ -25,27 +25,19 @@ export default function OptionalHolidaysScreen() {
   const { locale } = useLocaleSettings();
   useDocumentTitle(t('ros.optional.title'));
   const [company, setCompany] = useState<string>(activeCompany?.id ?? me.companies[0]?.id ?? '');
-  const [filter, setFilter] = useState('');
-  const [employee, setEmployee] = useState('');
+  const [chosen, setChosen] = useState<Option | null>(null);
   const [tab, setTab] = useState('holidays');
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company && can('hrm.holidays.read'), staleTime: 60_000 });
-  const found = useMemo(() => {
-    const needle = filter.trim().toLowerCase();
-    return (people.data ?? []).filter((e) => !needle || e.employeeNo.toLowerCase().includes(needle)).slice(0, 50).map((e) => ({ id: e.id, label: e.employeeNo }));
-  }, [people.data, filter]);
-  const chosen = (people.data ?? []).find((e) => e.id === employee);
   if (!can('hrm.holidays.read')) return <div className="erp-page"><PageHeader title={t('ros.optional.title')} /><EmptyState title={t('ros.optional.denied')} /></div>;
   const companies = me.companies.map((c) => ({ id: c.id, label: companyName(c, locale) }));
   return (
     <div className="erp-page">
       <PageHeader title={t('ros.optional.title')} description={t('ros.optional.description')} />
       <div className="erp-stack">
-        {companies.length > 1 && <SelectField label={t('ros.optional.company')} options={companies} value={company} onChange={(v) => { setCompany(v); setEmployee(''); setFilter(''); }} />}
-        <TextField label={t('ros.optional.employee')} help={t('ros.optional.employee.help')} value={filter} onChange={(v) => { setFilter(v); setEmployee(''); }} isCode />
-        <SelectField label={t('ros.field.employee')} options={found} value={employee} onChange={setEmployee} />
+        {companies.length > 1 && <SelectField label={t('ros.optional.company')} options={companies} value={company} onChange={(v) => { setCompany(v); setChosen(null); }} />}
+        <PersonPicker label={t('ros.field.employee')} help={t('ros.optional.employee.help')} from="employees" companyId={company} value={chosen} onChange={setChosen} />
         {chosen && (
           <Tabs label={t('ros.optional.title')} selectedKey={tab} onSelectionChange={setTab} tabs={[
-            { id: 'holidays', title: t('ros.optional.title'), content: <Holidays employmentId={chosen.id} /> },
+            { id: 'holidays', title: t('ros.optional.title'), content: <Holidays key={chosen.id} employmentId={chosen.id} /> },
             { id: 'effective', title: t('ros.effective.title'), content: <Effective employmentId={chosen.id} /> },
           ]} />
         )}
@@ -61,7 +53,7 @@ function useHijri(): (h: HijriDate | null) => string {
 
 function Holidays({ employmentId }: { employmentId: string }) {
   const { t, server } = useText();
-  const { can, writable } = useShell();
+  const { writable } = useShell();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const hijri = useHijri();
   const toast = useToast();
@@ -73,6 +65,7 @@ function Holidays({ employmentId }: { employmentId: string }) {
   const key = ['hrm', 'employment-holidays', employmentId, year];
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => holidayApi.forEmployment(employmentId, Number(year), signal), enabled: /^\d{4}$/.test(year) });
   const rows = query.data?.holidays ?? [];
+  const mayChoose = writable && !!query.data?.mayChoose;
   const selected = draft ?? new Set(rows.filter((r) => r.chosen).map((r) => r.holiday.id));
   const save = useMutation({
     mutationFn: () => holidayApi.choose(employmentId, Number(year), [...selected]),
@@ -90,6 +83,7 @@ function Holidays({ employmentId }: { employmentId: string }) {
       {query.data && (
         <>
           <p>{query.data.optionalLimit === 0 ? t('ros.optional.limitZero') : t('ros.optional.summary', { chosen: selected.size, limit: query.data.optionalLimit, days: query.data.cutoffDays })}</p>
+          {!query.data.mayChoose && <Banner tone="info">{t('ros.optional.lookOnly')}</Banner>}
           {refusal && <Banner tone="danger" title={refusal}>{null}</Banner>}
           {rows.length === 0 ? <EmptyState title={t('ros.optional.empty')}>{t('ros.optional.empty.body')}</EmptyState> : (
             <ScrollRegion label={t('ros.optional.col.name')}>
@@ -100,15 +94,15 @@ function Holidays({ employmentId }: { employmentId: string }) {
                     <td><bdi>{day(r.holiday.date)}</bdi></td>
                     <td><bdi>{hijri(r.holiday.hijri)}</bdi></td>
                     <td><bdi>{r.holiday.name[lang] ?? r.holiday.name.en ?? ''}</bdi></td>
-                    <td>{t(`ros.kind.${r.holiday.kind}` as MessageKey)}</td>
+                    <td>{t(`ros.kind.${r.holiday.kind}` as MessageKey)}{r.holiday.isTentative && <> ({t('ros.optional.tentative')})</>}</td>
                     <td>{r.holiday.isOptional
-                      ? <CheckboxField label={t('ros.optional.pick', { holiday: r.holiday.name[lang] ?? r.holiday.name.en ?? '' })} isSelected={selected.has(r.holiday.id)} isDisabled={!writable || !can('hrm.optional_holidays.choose') || (!r.open && selected.has(r.holiday.id) === r.chosen)} onChange={(on) => toggle(r.holiday.id, on)} />
+                      ? <CheckboxField label={t('ros.optional.pick', { holiday: r.holiday.name[lang] ?? r.holiday.name.en ?? '' })} isSelected={selected.has(r.holiday.id)} isDisabled={!mayChoose || (!r.open && selected.has(r.holiday.id) === r.chosen)} onChange={(on) => toggle(r.holiday.id, on)} />
                       : null}</td>
                   </tr>))}</tbody>
               </table>
             </ScrollRegion>
           )}
-          <div><Button variant="primary" isPending={save.isPending} isDisabled={!writable || !can('hrm.optional_holidays.choose') || draft === null} onPress={() => save.mutate()}>{t('ros.save')}</Button></div>
+          <div><Button variant="primary" isPending={save.isPending} isDisabled={!mayChoose || draft === null} onPress={() => save.mutate()}>{t('ros.save')}</Button></div>
         </>
       )}
     </div>

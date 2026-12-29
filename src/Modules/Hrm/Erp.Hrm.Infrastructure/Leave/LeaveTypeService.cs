@@ -124,12 +124,18 @@ internal sealed partial class LeaveTypeService(HrmDbContext db, IClock clock, IC
             errors["companyId"] = [PersonService.CannotClear];
         }
 
-        var (code, counting, unit) = (row.Code, row.Counting, row.Unit);
+        var (code, counting, unit, paid, deduction) = (row.Code, row.Counting, row.Unit, row.IsPaid, row.IsUnpaidDeduction);
         Apply(row, request, creating: false, errors);
         if ((!string.Equals(row.Code, code, StringComparison.OrdinalIgnoreCase) || row.Counting != counting || row.Unit != unit)
             && await db.Set<LeaveLedger>().AsNoTracking().AnyAsync(l => l.LeaveTypeId == row.Id, cancellationToken).ConfigureAwait(false))
         {
             errors[!string.Equals(row.Code, code, StringComparison.OrdinalIgnoreCase) ? "code" : row.Counting != counting ? "counting" : "unit"] = [FixedOnceUsed];
+        }
+
+        // G6 (line B23, R-3289; FR-HRM-LVE-01, FR-XM-05): once somebody took such leave, whether it is paid and whether payroll deducts it are part of days already decided and paid; a new kind of leave is made instead.
+        if ((row.IsPaid != paid || row.IsUnpaidDeduction != deduction) && await UsedAsync(row.Id, cancellationToken).ConfigureAwait(false))
+        {
+            errors[row.IsPaid != paid ? "isPaid" : "isUnpaidDeduction"] = [FixedOnceUsed];
         }
 
         if (errors.Count > 0)
@@ -141,6 +147,11 @@ internal sealed partial class LeaveTypeService(HrmDbContext db, IClock clock, IC
         EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
         return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Whether the type has any entry in the leave ledger or any request that was ever sent (leave without an entitlement writes no ledger entry before its days are approved).</summary>
+    private async Task<bool> UsedAsync(Guid leaveTypeId, CancellationToken ct) =>
+        await db.Set<LeaveLedger>().AsNoTracking().AnyAsync(l => l.LeaveTypeId == leaveTypeId, ct).ConfigureAwait(false)
+        || await db.Set<LeaveRequest>().AsNoTracking().AnyAsync(r => r.LeaveTypeId == leaveTypeId && r.Status != "draft", ct).ConfigureAwait(false);
 
     /// <summary>Copies the request into the row, collecting field errors (the rules between fields are checked on the result).</summary>
     private static void Apply(LeaveType row, LeaveTypeRequest r, bool creating, Dictionary<string, string[]> errors)

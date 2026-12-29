@@ -143,7 +143,7 @@ describe('leave reports screen', () => {
     await screen.findByRole('table', { name: 'By unit and leave type' });
     await pick(/Report/, 'Leave taken by type and month');
     const matrix = await screen.findByRole('table', { name: 'By leave type and month' });
-    expect(within(matrix).getAllByRole('columnheader').length).toBe(4);
+    expect(within(matrix).getAllByRole('columnheader').map((c) => c.textContent).slice(2)).toEqual(['October 2026', 'November 2026']); // a month, not its first day (CR-230, D21)
     expect(within(matrix).getByText('Annual leave')).toBeTruthy();
     expect(within(matrix).getByText('9')).toBeTruthy();
     expect(within(matrix).getByText(/4\.5 · 1 unpaid/)).toBeTruthy();

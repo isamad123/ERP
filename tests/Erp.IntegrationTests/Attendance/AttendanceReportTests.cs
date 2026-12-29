@@ -74,6 +74,66 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
     private static string Id(JsonElement item, string name = "employmentId") => item.GetProperty(name).GetGuid().ToString();
 
     [Fact]
+    public async Task G10_FR_HRM_RPT_02_FR_HRM_ATT_18_choosing_a_department_counts_the_people_of_its_sections()
+    {
+        var o = await ReportOrg.CreateAsync(_h);
+        var section = await o.SectionAsync();
+        var shift = await o.ShiftAsync("09:00", "18:00");
+        var day = o.Today.AddDays(-4);
+        var (direct, _) = await o.HireAsync();
+        var (below, _) = await o.HireAsync(place: section);
+        foreach (var e in new[] { direct, below })
+        {
+            await o.RosterAsync(e, shift, day);
+            await o.PunchAsync(e, (ReportOrg.At(day, "09:00"), "in")); // no way out: an open exception
+            await o.ProcessAsync(e, day, day);
+        }
+
+        async Task<List<string>> IdsAsync(string url)
+        {
+            var answer = await _h.GetAsync(o.Hr, url, Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            return [.. Items(answer.Json).Select(r => Id(r)).Distinct().Order()];
+        }
+
+        var department = $"companyId={o.Company}&unitId={o.Place.OrgUnit}";
+        var range = $"&from={ReportOrg.Iso(day)}&to={ReportOrg.Iso(day)}";
+        var both = new[] { direct.ToString(), below.ToString() }.Order().ToList();
+        Assert.Equal(both, await IdsAsync($"{Reports}/muster_daily?{department}{range}"));
+        Assert.Equal(both, await IdsAsync($"{Reports}/muster_monthly?{department}{range}"));
+        Assert.Equal([below.ToString()], await IdsAsync($"{Reports}/muster_daily?companyId={o.Company}&unitId={section.OrgUnit}{range}"));
+        Assert.Equal(both, await IdsAsync($"/api/hrm/hr-reports/employee_master?{department}"));
+        Assert.Equal(both, await IdsAsync($"/api/hrm/attendance/exceptions?{department}&status=open"));
+        var live = await _h.GetAsync(o.Hr, $"/api/hrm/attendance/dashboard/people?{department}&status=not_scheduled", Ct);
+        Assert.True(live.Status == HttpStatusCode.OK, live.Body);
+        Assert.Equal(both, [.. Items(live.Json).Select(r => Id(r)).Order()]);
+    }
+
+    [Fact]
+    public async Task G10_FR_HRM_ATT_18_FR_HRM_WSP_02_on_a_flexible_shift_the_live_page_counts_late_from_the_core_hours()
+    {
+        ReportOrg.AvoidMidnight(_h);
+        var o = await ReportOrg.CreateAsync(_h);
+        // Core hours began five minutes ago (inside the 10 minutes of grace); the shift itself began three hours before them.
+        var code = "F" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var now = o.Now;
+        var (start, core, end) = (now.AddHours(-3), now.AddMinutes(-5), now.AddHours(3));
+        var created = await _h.PostAsync(o.Hr, "/api/hrm/shifts", new
+        {
+            companyId = o.Company, code, nameI18n = new { en = code, ur = code }, shiftType = "flexible", startTime = ReportOrg.Hhmm(start), endTime = ReportOrg.Hhmm(end),
+            coreStart = ReportOrg.Hhmm(core), coreEnd = ReportOrg.Hhmm(now.AddHours(1)), crossesMidnight = end < start, minFullDayMinutes = 1,
+        }, Ct);
+        Assert.True(created.Status == HttpStatusCode.Created, created.Body);
+        var (person, _) = await o.HireAsync();
+        await o.RosterAsync(person, created.Json.GetProperty("id").GetGuid(), o.Today);
+        await o.PunchAsync(person, (_h.Clock.UtcNow, "in"));
+
+        var live = await _h.GetAsync(o.Hr, $"/api/hrm/attendance/dashboard/people?companyId={o.Company}&status=present", Ct);
+        Assert.True(live.Status == HttpStatusCode.OK, live.Body);
+        Assert.Equal("present", Items(live.Json).Single(r => Id(r) == person.ToString()).GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task S130b_FR_HRM_ATT_19_the_daily_muster_has_one_row_per_person_and_day_with_totals_filters_and_search()
     {
         var d = await SetUpAsync();
@@ -296,9 +356,9 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(d.OnTimeUser, Reports, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(d.OnTimeUser, $"{Reports}/muster_daily", Ct)).Status);
         var catalogue = await _h.GetAsync(d.ManagerUser, Reports, Ct);
-        // Nine since S1.64c: the catalogue lists by permission, and the two location reports count a whole company, so a team scope gets none of their rows
+        // Ten since G10 (the overtime report); nine since S1.64c: the catalogue lists by permission, and the two location reports count a whole company, so a team scope gets none of their rows
         // (LocationEvidenceTests proves it with real punches).
-        Assert.Equal(9, catalogue.Json.GetProperty("reports").GetArrayLength());
+        Assert.Equal(10, catalogue.Json.GetProperty("reports").GetArrayLength());
         Assert.Empty(Items(await ReportAsync(d.ManagerUser, d, "location_sites")));
         Assert.Empty(Items(await ReportAsync(d.ManagerUser, d, "location_weeks")));
 
@@ -306,7 +366,7 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         var other = await _h.CompanyAsync(Ct);
         var viewer = await _h.UserAsync(Ct);
         await _h.AssignAsync(viewer, await _h.RoleAsync(Ct, ["hrm.attendance_reports.read", "hrm.attendance_days.read", "hrm.attendance_events.read", "hrm.attendance_exceptions.read", "hrm.attendance_devices.read"], [("*", "all")]), other, _h.Today.AddDays(-1), null, Ct);
-        foreach (var code in new[] { "muster_daily", "muster_monthly", "absenteeism", "late_early", "punch_log", "device_sync", "exception_ageing" })
+        foreach (var code in new[] { "muster_daily", "muster_monthly", "absenteeism", "late_early", "punch_log", "device_sync", "exception_ageing", "overtime" })
         {
             Assert.Empty(Items(await ReportAsync(viewer, d, code, $"&from={day}&to={day}")));
         }

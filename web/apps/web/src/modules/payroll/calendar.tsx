@@ -20,7 +20,7 @@ const api: EngineApi = { send: sendText };
 const ALL = 'all';
 
 const PERIOD_CHIP: Record<PeriodStatus, Status> = { future: 'draft', open: 'info', processing: 'pending', closed: 'approved' };
-const READINESS_CHIP: Record<ReadinessStatus, Status> = { passed: 'approved', failed: 'blocked', not_available: 'on_hold' };
+const READINESS_CHIP: Record<ReadinessStatus, Status> = { passed: 'approved', failed: 'blocked', not_available: 'on_hold', not_configured: 'draft' };
 
 export default function CalendarScreen() {
   return <EngineProvider api={api}><Calendar /></EngineProvider>;
@@ -204,8 +204,10 @@ function ChangeDialog({ period, onClose }: { period: CalendarPeriod; onClose: ()
 }
 
 function ReadinessDialog({ period, onClose, locale }: { period: CalendarPeriod; onClose: () => void; locale: string }) {
-  const { t, server } = useText();
+  const { t, has, server } = useText();
   const { numbers } = useLocaleSettings();
+  // A16 (R-3412): a word this page does not know is shown as it is; asking for a text that does not exist would take the whole page away.
+  const status = (code: string) => { const key = `pay.readiness.status.${code}`; return has(key) ? t(key as MessageKey) : code; };
   const check = useQuery({ queryKey: ['hrm', 'pay', 'readiness', period.id], queryFn: () => payApi.readiness(period.id), refetchOnMount: 'always' });
   const problem = check.error instanceof ApiProblem ? check.error : null;
   return (
@@ -224,11 +226,12 @@ function ReadinessDialog({ period, onClose, locale }: { period: CalendarPeriod; 
               {check.data.items.map((item) => (
                 <li key={item.code} className="erp-stack">
                   <span className="erp-row erp-wrap">
-                    <StatusChip status={READINESS_CHIP[item.status]} label={t(`pay.readiness.status.${item.status}`)} />
+                    <StatusChip status={READINESS_CHIP[item.status] ?? 'on_hold'} label={status(item.status)} />
                     <span>{server(item.labelKey) ?? item.code}</span>
                   </span>
+                  {item.optional && item.status !== 'passed' && <span className="erp-small erp-muted">{t('pay.readiness.optional')}</span>}
                   {item.status === 'not_available' && <span className="erp-small erp-muted">{t('pay.readiness.notAvailable', { slice: item.slice })}</span>}
-                  {item.status === 'failed' && (
+                  {item.status === 'failed' && item.count > 0 && (
                     <span className="erp-small">
                       {t('pay.readiness.missing', { count: formatInteger(item.count, numbers) })}
                       {item.employees.length > 0 && <> {item.employees.map((e) => e.employeeNo).join(', ')}{item.count > item.employees.length ? ' …' : ''}</>}

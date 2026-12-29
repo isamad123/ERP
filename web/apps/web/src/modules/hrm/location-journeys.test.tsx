@@ -41,7 +41,7 @@ function server(answers: { people?: unknown[]; journey?: (url: string) => Respon
     if (url.includes('/journey-assignments')) return json({ today: '2027-03-10', approvalAbove: null, truncated: false, items: answers.assignments ?? [], people: [PERSON] });
     if (url.includes('/location-use/acknowledge')) return json({ version: 1, acknowledged: true }, 201);
     if (url.includes('/location-use')) return json(USE);
-    if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-101' }, { id: 'e2', employeeNo: 'E-102' }] });
+    if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-101' }, { id: 'e2', employeeNo: 'E-102' }] });
     return json({ items: [] });
   });
 }
@@ -140,7 +140,6 @@ describe('Field journeys', () => {
     await openAssignments(user);
     await user.click(await screen.findByRole('button', { name: 'New assignment' }));
     const dialog = await screen.findByRole('dialog', { name: 'New assignment' });
-    await waitFor(() => expect(sent.some((c) => c.url.includes('/api/hrm/employments'))).toBe(true));
     await user.type(within(dialog).getByRole('textbox', { name: /Employee numbers/ }), 'E-101');
     await user.click(within(dialog).getByRole('button', { name: 'Check who this covers' }));
     expect(await within(dialog).findByText(/You are one of them/)).toBeTruthy();

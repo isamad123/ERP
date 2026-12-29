@@ -141,6 +141,7 @@ public sealed class LeaveLiabilityAccrualTests(TenancyFixture fx) : IAsyncLifeti
     public async Task FR_HRM_LVE_13_FR_HRM_CMP_07_S183b_a_liability_that_falls_to_zero_keeps_the_currency_of_the_pay_group_on_the_row_and_in_the_event()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-1)); // both months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         var type = await PayableTypeAsync(r, 10);
         var (e, _) = await r.HireAsync(r.LastMonth.AddYears(-3), 60_000m);

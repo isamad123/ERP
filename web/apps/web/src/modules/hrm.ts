@@ -122,6 +122,7 @@ registerHomeWidget({ id: 'my-field-tasks', permission: 'hrm.tasks.update', compo
 registerApprovalCard('hrm.bulk_update', lazy(() => import('./hr/employee-bulk-card')));
 registerApprovalCard('hrm.bulk_update_rollback', lazy(() => import('./hr/employee-bulk-card')));
 registerApprovalCard('hrm.review_signoff', lazy(() => import('./hrm/reviews-approval-card')));
+registerApprovalCard('hrm.overtime', lazy(() => import('./hrm/attendance-overtime-card')));
 registerApprovalCard('hrm.task_review', lazy(() => import('./hrm/task-approval-card')));
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));

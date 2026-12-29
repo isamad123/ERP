@@ -20,7 +20,6 @@
   "lcal.coverage.cell": "{away} of {size} away on {date}",
   "lcal.coverage.warn": "{away} of {size} away on {date}; limit setting {limit} percent",
   "lcal.coverage.percent": "{percent} percent",
-  "lcal.coverage.warnMark": "Over the limit",
   "lcal.coverage.none": "No team members on {date}",
   "lcal.cell.off": "Off",
   "lcal.cell.holiday": "Hol",
@@ -44,12 +43,10 @@
   "lcal.legend.half": "Half day",
   "lcal.legend.off": "Weekly off",
   "lcal.legend.holiday": "Holiday",
-  "lcal.legend.today": "Today",
   "lcal.legend.warn": "Coverage over the limit",
   "lcal.legend.sandwich": "Counted over an off day (dotted)",
   "lcal.paging": "Showing {from} to {to} of {total}",
   "lcal.paging.prev": "Previous people",
   "lcal.paging.next": "Next people",
-  "lcal.people": "People",
   "lcal.unknownType": "Leave"
 }

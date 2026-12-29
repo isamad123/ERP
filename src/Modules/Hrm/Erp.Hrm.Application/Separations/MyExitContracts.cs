@@ -42,5 +42,5 @@ public static class MyExitRules
     /// <summary>The settlement's state for the leaver: being prepared until it is approved, then approved or paid.</summary>
     public static string Settlement(string status) => status is "approved" or "paid" ? status : "in_preparation";
 
-    private static string Group(string source, string approvalSource) => source == approvalSource ? Approvals : source == "asset_custody" ? "assets" : source;
+    private static string Group(string source, string approvalSource) => source == approvalSource ? Approvals : source switch { "asset_custody" => "assets", "field_tasks" => "tasks", _ => source }; // G6: field tasks are tasks to hand over
 }

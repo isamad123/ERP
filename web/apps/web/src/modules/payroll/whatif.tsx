@@ -17,6 +17,8 @@ import { todayIn } from '../hr/policies-model';
 import { MOST_CHANGES, SCREEN_KINDS, canAsk, emptyDraft, problem, toChange, type Draft } from './whatif-model';
 import { WhatIfResult } from './whatif-result';
 import './whatif-messages';
+import { byOffset } from '../../api/every-page';
+import { useEmployeeLabels } from '../hr/employee-numbers';
 import './contributions.css';
 
 const CALCULATED = new Set(['calculated', 'validated', 'in_review', 'approved', 'locked', 'paid', 'posted', 'closed']);
@@ -40,7 +42,8 @@ export default function WhatIfScreen() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [next, setNext] = useState(1);
   const runs = useQuery({ queryKey: ['hrm', 'whatif-runs'], queryFn: ({ signal }) => contributionsApi.runs(signal), retry: false, enabled: can('hrm.pay.simulate') });
-  const people = useQuery({ queryKey: ['hrm', 'whatif-people', run], enabled: run !== '', retry: false, queryFn: ({ signal }) => offCycleApi.results(run, 0, 200, '', signal) });
+  const people = useQuery({ queryKey: ['hrm', 'whatif-people', run], enabled: run !== '', retry: false, queryFn: ({ signal }) => byOffset((offset) => offCycleApi.results(run, offset, 500, '', signal), 500) });
+  const labels = useEmployeeLabels((people.data ?? []).map((p) => p.employmentId), can('hrm.employments.read'));
   const versions = useQuery({
     queryKey: ['hrm', 'whatif-versions', company], enabled: company !== '' && can('hrm.policies.read'), retry: false,
     queryFn: async ({ signal }): Promise<VersionChoice[]> => {
@@ -60,7 +63,7 @@ export default function WhatIfScreen() {
   const change = (key: number, patch: Partial<Draft>) => { setDrafts((all) => all.map((d) => (d.key === key ? { ...d, ...patch } : d))); ask.reset(); };
   const add = (kind: Draft['kind']) => { setDrafts((all) => [...all, emptyDraft(next, kind)]); setNext(next + 1); ask.reset(); };
   const refusal = (error: unknown): string => (error instanceof ApiProblem && error.status !== 0 ? server(error.errors[0] ?? error.key) ?? server(error.key) ?? t('wif.error') : t('wif.error'));
-  const peopleOptions: Option[] = (people.data?.items ?? []).map((p) => ({ id: p.employmentId, label: p.employeeNo ?? p.employmentId }));
+  const peopleOptions: Option[] = (people.data ?? []).map((p) => ({ id: p.employmentId, label: labels.get(p.employmentId) ?? p.employeeNo ?? t('engine.value.hidden') }));
 
   return (
     <div className="erp-page">

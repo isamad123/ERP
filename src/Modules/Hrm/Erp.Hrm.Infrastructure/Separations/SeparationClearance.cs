@@ -155,6 +155,28 @@ internal sealed class TaskOpenItemSource(HrmDbContext db) : ISeparationOpenItemS
 }
 
 /// <summary>
+/// The leaver's open field tasks (S1.67a) as an open-item source (slice G6, line B26, R-3288; FR-XM-29, FR-HRM-TFA-23): a task they work on and nobody else does. It is closed at its place: the task is given to somebody
+/// else, handed in or cancelled there, and the item is gone; the settlement itself can only write it off with approval, because giving a field task away is the assigner's right.
+/// </summary>
+internal sealed class FieldTaskOpenItemSource(HrmDbContext db) : ISeparationOpenItemSource
+{
+    public const string SourceCode = "field_tasks";
+
+    public string Code => SourceCode;
+
+    public async Task<IReadOnlyList<SeparationOpenItem>> OpenItemsAsync(Guid employmentId, CancellationToken cancellationToken)
+    {
+        var open = Tasks.TaskModel.Machine.Open.ToList();
+        var assignees = db.Set<TaskAssignee>().AsNoTracking().Where(a => a.Active);
+        var rows = await db.Set<WorkTask>().AsNoTracking()
+            .Where(t => open.Contains(t.Status) && assignees.Any(a => a.TaskId == t.Id && a.EmploymentId == employmentId)
+                && !assignees.Any(a => a.TaskId == t.Id && a.EmploymentId != employmentId && db.Set<Employment>().Any(e => e.Id == a.EmploymentId && e.Status != "separated" && e.Status != "cancelled")))
+            .OrderBy(t => t.DueAt).ThenBy(t => t.Id).Select(t => new { t.Id, t.TaskNo, t.DueAt }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(t => new SeparationOpenItem(SourceCode, t.Id.ToString(), "hrm.separation.open.field_task", null, t.TaskNo, $"/tasks/{t.Id}", true, t.DueAt is { } due ? DateOnly.FromDateTime(due.UtcDateTime) : null))];
+    }
+}
+
+/// <summary>
 /// The leaver's open compliance tasks (S1.46a) as an open-item source (slice S1.43, review finding 11): a task they own that is not filed or not applicable. Closed by handing it
 /// to a named person or written off with approval.
 /// </summary>
