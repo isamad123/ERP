@@ -330,6 +330,7 @@ is "it was switched on without a restart of a database server" "$servers" "$(sys
 for i in prod test; do is "the database server's user of $i reads neither the login nor the password of the store" "" "$(for f in /etc/erp/$i/backup.env /var/lib/erp-backup/$i.continuous/bases; do runuser -u erp-$i-db -- cat $f 2>/dev/null; done)"; done
 [ "$(($(date +%s) - $(cat /var/lib/erp-backup/prod.copy)))" -lt 300 ] && ok "the copy is up to date" || die "the copy of prod"
 systemctl start erp-copy-prod.service erp-base-prod.service && ok "both jobs run as systemd starts them" || { journalctl -n 20 --no-pager -u erp-copy-prod -u erp-base-prod >&2; die "the jobs of the continuous copy"; }
+systemctl start --no-block erp-copy-prod.service; sleep 0.3; asked=$(date +%s); continuous prod --run copy > /dev/null; [ "$(cat /var/lib/erp-backup/prod.copy)" -ge "$asked" ] && ok "a copy asked for while another one runs is made after it" || die "a copy that was asked for was left out"
 watch() { "$NEW/deploy/server/check.sh" --watch yes --mail prod > "$WORK/watch" 2>&1 || true; }
 letters() { grep -l "continuous copy of test $1" "$WORK"/mails/*.eml 2>/dev/null | wc -l; }
 watch; is "while the copy works nobody gets an e-mail" 0 "$(letters "")"
@@ -399,6 +400,9 @@ is "so is the file handed in last" "handed in just now" "$(runuser -u erp-test -
 python3 "$HERE/platform_admin.py" signin --url "http://127.0.0.1:5180" --host console-test.two.test --email prov@test.two.test --password "Two-Prov-2026!" --state "$WORK/prov-test.json" > /dev/null && ok "a person signs in" || die "sign-in after the second rebuild"
 [ -z "$(ls -A /srv/erp-test/restore-work 2>/dev/null)" ] && ok "no work folder is left" || die "a work folder was left"
 continuous test --start yes > /dev/null && ok "the continuous copy goes on from there" || die "the continuous copy after the rebuild"
+
+continuous test --stop yes > /dev/null; is "switched off, the database server keeps no log for it any more" "/bin/true 0" "$(psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qAtXc "show archive_command") $(ls /srv/erp-test/log-out | wc -l)"
+continuous test --start yes > /dev/null
 
 log "12b. one customer goes back to the minute before a mistake"
 data "insert into public.moments values (3)"; people="$(data "select count(*) from iam.users")"; sleep 2; moment="$(date -u '+%F %T')"; sleep 2

@@ -39,6 +39,7 @@ CLOCK='^([01][0-9]|2[0-3]):[0-5][0-9]$'
 if [ "$STOP" = yes ]; then
   systemctl disable -q --now "erp-copy-$I.timer" "erp-base-$I.timer" 2> /dev/null || true
   systemctl stop "erp-copy-$I.service" "erp-base-$I.service" 2> /dev/null || true
+  for run in copy base; do exec 9> "/run/erp-$run-$I.lock"; flock -w 120 9 || fail "a $run is still running; the timers are off, run this again when it has ended"; done
   rm -f "$PGCONF"; sql "select pg_reload_conf()" > /dev/null || fail "the timers are off, but the database server does not answer: it reads its settings at the next start"
   rm -rf "$LAST" "$NOTES"; rm -f "$OUT"/*.gz "$OUT/gap"
   echo "no continuous copy of $I any more; what lies at the other place stays"; exit 0
@@ -74,7 +75,9 @@ if [ -z "${ERP_IN_SLICE:-}" ]; then
   # Behind everything people do: the lowest share of processor and disk. A run that hangs is ended, and the alarm sees that the last copy is old.
   instance_apart "$I" -p "RuntimeMaxSec=$limit" -p MemoryMax=1500M -p CPUWeight=10 -p IOWeight=10 "$SELF" --instance "$I" --run "$RUN"; exit
 fi
-exec 9> "/run/erp-$RUN-$I.lock"; flock -n 9 || { echo "one is running already"; exit 0; }
+# A copy waits for the one before it: whoever asks for a copy now wants the work of now in it. A second base copy is not needed.
+exec 9> "/run/erp-$RUN-$I.lock"
+if [ "$RUN" = copy ]; then flock -w 900 9 || fail "the copy before this one has not ended for 15 minutes"; else flock -n 9 || { echo "a base copy is being made already"; exit 0; }; fi
 set -a; . "$CONF/backup.env"; set +a
 export RESTIC_REPOSITORY="$RESTIC_REPOSITORY_CONTINUOUS" RESTIC_CACHE_DIR="/var/cache/erp-backup-$I" RESTIC_PROGRESS_FPS=0.01 GOGC=20 GOMAXPROCS=2
 FILES="$(instance_value "$I" Files__Root)"; SECRETS="$(instance_value "$I" ERP_SECRETS_FILE)"
