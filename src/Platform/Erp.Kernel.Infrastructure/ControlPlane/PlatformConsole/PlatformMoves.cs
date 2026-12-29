@@ -105,6 +105,7 @@ public sealed class PlatformMoves(PlatformConsoleOptions console, ControlPlaneOp
     {
         ArgumentNullException.ThrowIfNull(caller);
         var key = Key(code);
+        var run = registry.Find(Kind, key)?.State(); // before the rows: a move that ends in between is read again, never shown as ended with the rows of before
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
         if (await PlatformDb.ScalarAsync<Guid?>(c, null, "select id from cp.tenants where code = $1", cancellationToken, key).ConfigureAwait(false) is null)
         {
@@ -114,7 +115,6 @@ public sealed class PlatformMoves(PlatformConsoleOptions console, ControlPlaneOp
         var cluster = await PlatformDb.ScalarAsync<string>(c, null, """
             select s.name from cp.tenant_databases d join cp.db_clusters s on s.id = d.db_cluster_id join cp.tenants t on t.id = d.tenant_id where t.code = $1 and d.env_type = 'production'
             """, cancellationToken, key).ConfigureAwait(false);
-        var run = registry.Find(Kind, key)?.State();
         return new PlatformMoveView(cluster, await ApprovedAsync(c, key, cancellationToken).ConfigureAwait(false), await CutOffAsync(c, key, cancellationToken).ConfigureAwait(false), run);
     }
 

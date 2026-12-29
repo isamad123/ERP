@@ -45,11 +45,13 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
     public async Task<PlatformOffboardingView?> GetAsync(PlatformCaller caller, string code, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
+        // Whether it runs is asked before the rows are read: a deletion that ends in between is then shown as still running and read again, never as ended with the rows of before.
+        var running = registry.Find(Kind, code.Trim().ToLowerInvariant())?.State().Status == "running";
         await using var c = await PlatformDb.OpenAsync(o.Api, cancellationToken).ConfigureAwait(false);
-        return await OffboardingStore.FindAsync(c, null, code, cancellationToken).ConfigureAwait(false) is { } customer ? await ViewAsync(c, customer, cancellationToken).ConfigureAwait(false) : null;
+        return await OffboardingStore.FindAsync(c, null, code, cancellationToken).ConfigureAwait(false) is { } customer ? await ViewAsync(c, customer, running, cancellationToken).ConfigureAwait(false) : null;
     }
 
-    private async Task<PlatformOffboardingView> ViewAsync(NpgsqlConnection c, LeavingCustomer t, CancellationToken ct)
+    private async Task<PlatformOffboardingView> ViewAsync(NpgsqlConnection c, LeavingCustomer t, bool running, CancellationToken ct)
     {
         var closing = t.Closing;
         var live = closing is { Status: OffboardingStatuses.Closed or OffboardingStatuses.Deleting };
@@ -57,7 +59,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
         return new PlatformOffboardingView(t.Code, t.Name, t.Status, t.LegalHold, OffboardingRules.FloorDays, o.LegalKeepDays,
             live && closing!.Repeats is null ? OffboardingRules.FirstDay(closing.ClosedAt, o.LegalKeepDays, closing.AgreedUntil) : null, t.HeldSinceClosing, t.CountedAt, Unmet(t),
             await OffboardingStore.OpenRequestAsync(c, null, t.Id, [PlatformRequestKinds.TenantClose, PlatformRequestKinds.TenantDelete, PlatformRequestKinds.TenantResume], o.Clock.UtcNow, ct).ConfigureAwait(false),
-            registry.Find(Kind, t.Code)?.State().Status == "running", OffboardingSteps.All,
+            running, OffboardingSteps.All,
             closing is null ? null : new PlatformClosing(closing.Id, closing.Status, closing.ClosedAt, closing.Reason, closing.ContactName, closing.ContactEmail, closing.AgreedUntil, closing.NoticeSentAt,
                 closing.CopyState is null ? null : new PlatformCopyStatement(closing.CopyState, closing.CopyVia!, closing.CopyBy!, closing.CopyStatement, closing.CopyAt!.Value, closing.CopyManifest),
                 closing.OutsideUntil, closing.OutsideNote, closing.OutsideConfirmedAt, closing.OutsideConfirmedBy, closing.StartedAt, closing.StartedBy, progress.Steps, progress.Found, closing.ErrorCode, progress.Places,

@@ -17292,6 +17292,7 @@ A customer who leaves: the closing, the copy handed over or declined, the deleti
 | tenant_id | uuid | no |  | fk cp.tenants |
 | close_request_id | uuid | no |  | fk cp.platform_requests; the approved tenant_close request |
 | closed_at | timestamp with time zone | no |  | the waiting time runs from here |
+| status_before | text | no |  | what the customer was when they were closed, and is again if they stay (R-3725) |
 | reason | text | no |  |  |
 | contact_name | text | no |  | the customer's contact for the leaving |
 | contact_email | text | no |  |  |
@@ -17340,6 +17341,7 @@ Constraints:
 - `ck_tenant_offboardings_proof` CHECK (((status <> 'deleted'::text) OR ((deleted_at IS NOT NULL) AND (certificate IS NOT NULL) AND (certificate_signature IS NOT NULL))))
 - `ck_tenant_offboardings_repeats_certificate_no_code` CHECK ((((length(repeats_certificate_no) >= 1) AND (length(repeats_certificate_no) <= 40)) AND (repeats_certificate_no = btrim(repeats_certificate_no))))
 - `ck_tenant_offboardings_status` CHECK ((status = ANY (ARRAY['closed'::text, 'deleting'::text, 'deleted'::text, 'cancelled'::text])))
+- `ck_tenant_offboardings_status_before` CHECK ((status_before = ANY (ARRAY['active'::text, 'suspended'::text])))
 - `fk_tenant_offboardings_close_request_id` FOREIGN KEY (close_request_id) REFERENCES cp.platform_requests(id)
 - `fk_tenant_offboardings_delete_request_id` FOREIGN KEY (delete_request_id) REFERENCES cp.platform_requests(id)
 - `fk_tenant_offboardings_deletion_started_by` FOREIGN KEY (deletion_started_by) REFERENCES cp.platform_users(id)
