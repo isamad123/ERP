@@ -23,8 +23,8 @@ export function AdvertText({ label, value, onChange, isDisabled }: { label: stri
   return (
     <div className="erp-stack erp-recruit-text">
       <TextAreaField label={label} help={t('rec.text.help')} value={value} isDisabled={isDisabled ?? false} onChange={onChange} maxLength={18000} />
-      <div><Button variant="quiet" aria-expanded={look} aria-label={t('rec.text.lookNamed', { name: label })} onPress={() => setLook(!look)}>{t(look ? 'rec.text.hide' : 'rec.text.look')}</Button></div>
-      {look && <section aria-label={t('rec.text.lookNamed', { name: label })}><RichTextView className="erp-careers-description erp-careers-notice" html={textToHtml(value)} /></section>}
+      <div><Button variant="quiet" aria-expanded={look} aria-label={t(look ? 'rec.text.hideNamed' : 'rec.text.lookNamed', { name: label })} onPress={() => setLook(!look)}>{t(look ? 'rec.text.hide' : 'rec.text.look')}</Button></div>
+      {look && <section aria-label={t('rec.text.preview', { name: label })}><RichTextView className="erp-careers-description erp-careers-notice" html={textToHtml(value)} /></section>}
     </div>
   );
 }

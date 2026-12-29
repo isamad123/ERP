@@ -135,7 +135,7 @@ describe('FR-HRM-REC-10 the texts and the offer', () => {
     const box = within(dialog).getByRole('textbox', { name: /Text in English/ });
     await userEvent.clear(box);
     await userEvent.type(box, '# New');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Preview: Text in English' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'See how it looks: Text in English' }));
     expect(await within(dialog).findByRole('heading', { name: 'New' })).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(sent.find((c) => c.method === 'PUT')?.body).toEqual({ kind: 'posting', name: template.name, textEn: '<h3>New</h3>', textUr: template.textUr, isActive: true, rowVersion: 6 }));

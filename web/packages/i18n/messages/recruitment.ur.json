@@ -252,7 +252,7 @@
   "rec.text.help": "خالی سطر نیا پیراگراف شروع کرتی ہے۔ \"# \" سے شروع ہونے والی سطر عنوان ہے، \"- \" فہرست اور \"1. \" نمبر والی فہرست۔ **دو ستارے** لفظ موٹا کرتے ہیں اور [متن](https://…) لنک بناتا ہے۔",
   "rec.text.look": "دیکھیں کیسا لگتا ہے",
   "rec.text.hide": "پیش منظر چھپائیں",
-  "rec.text.lookNamed": "پیش منظر: {name}",
+  "rec.text.lookNamed": "دیکھیں کیسا لگتا ہے: {name}",
   "rec.q.flagNone": "کبھی نہیں",
   "rec.q.optionEn": "انتخاب {n} انگریزی میں",
   "rec.q.optionUr": "انتخاب {n} اردو میں",
@@ -281,5 +281,8 @@
   "rec.tpl.word.job_title": "پیشکش کا عہدہ",
   "rec.tpl.word.start_date": "کام شروع ہونے کا دن",
   "rec.tpl.word.expires": "پیشکش کا جواب کب تک دیا جا سکتا ہے",
-  "rec.tpl.word.lines": "تنخواہ کی مدیں اور ان کی رقمیں"
+  "rec.tpl.word.lines": "تنخواہ کی مدیں اور ان کی رقمیں",
+  "rec.text.hideNamed": "پیش منظر چھپائیں: {name}",
+  "rec.text.preview": "پیش منظر: {name}",
+  "rec.tpl.edit": "بدلیں"
 }

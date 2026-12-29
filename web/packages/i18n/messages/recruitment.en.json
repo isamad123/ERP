@@ -252,7 +252,7 @@
   "rec.text.help": "An empty line starts a new paragraph. A line that starts with \"# \" is a heading, \"- \" a list and \"1. \" a numbered list. **Two stars** make bold and [text](https://…) a link.",
   "rec.text.look": "See how it looks",
   "rec.text.hide": "Hide the preview",
-  "rec.text.lookNamed": "Preview: {name}",
+  "rec.text.lookNamed": "See how it looks: {name}",
   "rec.q.flagNone": "Never",
   "rec.q.optionEn": "Choice {n} in English",
   "rec.q.optionUr": "Choice {n} in Urdu",
@@ -281,5 +281,8 @@
   "rec.tpl.word.job_title": "The job title of the offer",
   "rec.tpl.word.start_date": "The day the work starts",
   "rec.tpl.word.expires": "Until when the offer can be answered",
-  "rec.tpl.word.lines": "The pay items with their amounts"
+  "rec.tpl.word.lines": "The pay items with their amounts",
+  "rec.text.hideNamed": "Hide the preview: {name}",
+  "rec.text.preview": "Preview: {name}",
+  "rec.tpl.edit": "Change"
 }

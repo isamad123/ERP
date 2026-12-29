@@ -101,7 +101,7 @@ public sealed class RecruitmentFormsTests(TenancyFixture fx) : IAsyncLifetime
         object Offer(string template) => new
         {
             applicationId = application, jobTitle = "افسر", startDate = _h.Today.AddDays(40).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), expiresAt = Iso(_h.Clock.UtcNow.AddDays(7)),
-            language = "ur", termsTemplateCode = template, lines = new[] { new { componentCode = component, amount = 90000m, currencyCode = Currency } },
+            language = "ur", termsTemplateCode = template, lines = new[] { new { componentCode = component, amount = "90000.50", currencyCode = Currency } }, // the page sends the digits typed, never a floating number
         };
 
         // The form offers the pay items by name with the company's currency, and no amount.
@@ -121,6 +121,7 @@ public sealed class RecruitmentFormsTests(TenancyFixture fx) : IAsyncLifetime
         var terms = await _h.ScalarAsync<string>("select terms_text from hrm.offers where id = $1", Ct, offer);
         Assert.Contains("بنیادی", terms, StringComparison.Ordinal);
         Assert.DoesNotContain(component, terms, StringComparison.Ordinal);
+        Assert.Equal(90000.50m, await _h.ScalarAsync<decimal>("select amount from hrm.offer_lines where offer_id = $1", Ct, offer));
         Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from ntf.outbound_messages where recipient = $1 and event_code = 'hrm.candidate.offer_link' and payload ->> 'language' = 'ur'", Ct, email));
     }
 
@@ -232,6 +233,9 @@ public sealed class RecruitmentFormsTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(emptied.Status == HttpStatusCode.OK, emptied.Body);
         Assert.All(new[] { "employmentType", "neededBy", "justification" }, f => Assert.Equal(JsonValueKind.Null, emptied.Json.GetProperty(f).ValueKind));
         Assert.Equal("Officer", emptied.Json.GetProperty("jobTitle").GetString());
+        var named = (await _h.GetAsync(rig.Recruiter, $"{Staff}/requisitions/{id}", Ct)).Json.GetProperty("names");
+        Assert.True(named.GetProperty("unit").GetProperty("en").GetString()!.Length > 0);
+        Assert.Equal(JsonValueKind.Null, named.GetProperty("employmentType").ValueKind);
         Assert.Equal("ok", await CheckAsync());
     }
 }

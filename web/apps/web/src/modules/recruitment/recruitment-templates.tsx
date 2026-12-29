@@ -40,7 +40,7 @@ export default function TextTemplates() {
                 return (
                   <li key={x.id} className="erp-board-card"><strong>{name}</strong>{x.isActive ? '' : ` · ${t('rec.tpl.off')}`}
                     <div className="erp-muted">{[x.textEn && t('language.en'), x.textUr && t('language.ur')].filter(Boolean).join(' · ')}</div>
-                    <Button variant="quiet" aria-label={t('rec.tpl.changeNamed', { name: isolate(name) })} onPress={() => setOpen(x)}>{t('rec.tpl.change')}</Button></li>
+                    <Button variant="quiet" aria-label={t('rec.tpl.changeNamed', { name: isolate(name) })} onPress={() => setOpen(x)}>{t('rec.tpl.edit')}</Button></li>
                 );
               })}</ul>
             )}

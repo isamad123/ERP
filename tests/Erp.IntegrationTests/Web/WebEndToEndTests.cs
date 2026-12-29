@@ -907,13 +907,23 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
                     insert into hrm.offer_lines (id, offer_id, component_code, amount, currency_code, created_at, created_by, updated_at, updated_by, row_version) values (gen_random_uuid(), $1, $2, 150000, $3, now(), $4, now(), $4, 1)
                     """, Ct, offer, "BAS" + mark.ToUpperInvariant(), currency!, by);
+                // Somebody else who applied for the same job and has no offer yet.
+                var second = Guid.CreateVersion7();
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.candidates (id, first_name, last_name, email, email_hash, profile, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'Raza', $3, $4, '{"education":["Diploma in retail"],"experience":[],"skills":["Till"]}'::jsonb, 'careers_page', now(), now(), $5, now(), $5, 1)
+                    """, Ct, second, "Bilal" + mark, $"second-{mark}@probe.test", Guid.NewGuid().ToByteArray(), by);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, p.company_id, $2, p.id, p.requisition_id, p.org_unit_id, 'careers_page', now(), false, 'active', now(), $3, now(), $3, 1 from hrm.job_postings p where p.id = $4
+                    """, Ct, Guid.CreateVersion7(), second, by, posting.Posting);
                 foreach (var step in new[] { "status = 'pending'", "status = 'approved', decided_at = now(), decided_by = $2", "status = 'sent', sent_at = now(), sent_by = $2, token_hash = $3, document_sha256 = repeat('a', 64)", "status = 'accepted', responded_at = now(), token_hash = null, evidence = '{\"codeChecked\": true}'::jsonb", "countersigned_at = now(), countersigned_by = $2" })
                 {
                     object?[] values = [offer, .. (step.Contains("$2", StringComparison.Ordinal) ? new object?[] { by } : []), .. (step.Contains("$3", StringComparison.Ordinal) ? new object?[] { Guid.NewGuid().ToByteArray() } : [])];
                     await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, $"update hrm.offers set {step}, row_version = row_version + 1 where id = $1", Ct, values);
                 }
 
-                return Results.Ok(new { offer, name = "Zara" + mark, structure = "Office staff " + mark, title = "Officer " + mark });
+                return Results.Ok(new { offer, name = "Zara" + mark, structure = "Office staff " + mark, title = "Officer " + mark, job = "TEST officer " + mark, second = "Bilal" + mark, component = "BAS" + mark.ToUpperInvariant() });
             }
             catch (Exception ex)
             {

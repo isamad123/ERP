@@ -91,8 +91,8 @@ internal sealed class RequisitionService(
     /// <summary>One request with the names of what it asks for, so whoever may read it needs no right to the lists behind them (G15).</summary>
     private async Task<object> NamedAsync(Requisition row, CancellationToken ct)
     {
-        var unit = (await org.FindAsync(OrgRecordKind.OrgUnit, [row.OrgUnitId], ct).ConfigureAwait(false)).FirstOrDefault();
-        var location = row.LocationId is { } l ? (await org.FindAsync(OrgRecordKind.Location, [l], ct).ConfigureAwait(false)).FirstOrDefault() : null;
+        var unit = (await org.FindAsync(OrgRecordKind.OrgUnit, [row.OrgUnitId], ct).ConfigureAwait(false)) is [var u] ? u : null;
+        var location = row.LocationId is { } l && (await org.FindAsync(OrgRecordKind.Location, [l], ct).ConfigureAwait(false)) is [var place] ? place : null;
         var grade = row.GradeId is { } g ? await db.Set<Grade>().AsNoTracking().Where(x => x.Id == g).Select(x => x.NameI18n).FirstOrDefaultAsync(ct).ConfigureAwait(false) : null;
         var position = row.PositionId is { } p ? await db.Set<Position>().AsNoTracking().Where(x => x.Id == p).Select(x => new { code = x.PositionCode, title = x.Title }).FirstOrDefaultAsync(ct).ConfigureAwait(false) : null;
         var body = JsonSerializer.SerializeToNode(Body(row), JsonSerializerOptions.Web)!.AsObject();

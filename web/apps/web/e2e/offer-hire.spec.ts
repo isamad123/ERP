@@ -8,7 +8,7 @@ const who = (browser: Browser, baselineRole: string, displayName: string) => per
 async function pick(scope: Locator, name: RegExp, option: RegExp | string) {
   const wanted = scope.page().getByRole('option', { name: option }).first();
   await expect(async () => {
-    if (!(await wanted.isVisible())) { await scope.page().keyboard.press('Escape'); await scope.getByRole('button', { name }).first().click(); }
+    if (!(await wanted.isVisible())) { if (await scope.page().getByRole('listbox').isVisible()) await scope.page().keyboard.press('Escape'); await scope.getByRole('button', { name }).first().click(); }
     await expect(wanted).toBeVisible({ timeout: 1500 });
   }).toPass({ timeout: 15_000 });
   await wanted.click();
@@ -69,4 +69,73 @@ test('FR-HRM-REC-11 the HR administrator hires from the offer and the payroll ma
   await expect(hr.page.getByRole('dialog').getByText('The pay was assigned.')).toBeVisible();
   await hr.context.close();
   await payroll.context.close();
+});
+
+test('FR-HRM-REC-02 FR-HRM-REC-10 HR writes the text, the recruiter makes the advert and the offer from it without a code', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const seed = await server.offerSeed();
+  const name = `Shop staff ${seed.second}`;
+  const hr = await who(browser, 'hr_admin', 'Hina Hr');
+  let page = hr.page;
+  await page.goto('/recruitment');
+  await page.getByRole('tab', { name: 'Set-up' }).click();
+  await page.getByRole('tab', { name: 'Texts' }).click();
+  await page.getByRole('button', { name: 'New text' }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: /Short name/ }).fill(`shop_${seed.component.toLowerCase()}`);
+  await dialog.getByRole('textbox', { name: /Name in English/ }).fill(name);
+  await dialog.getByRole('textbox', { name: /Text in English/ }).fill('# The work\n\n- Serve people\n- Keep the till <script>x</script>');
+  await dialog.getByRole('button', { name: 'See how it looks: Text in English' }).click();
+  await expect(dialog.getByRole('heading', { name: 'The work' })).toBeVisible();
+  await accessible(page, 'text template');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(name)).toBeVisible();
+  noProblems(page);
+  await hr.context.close();
+
+  const recruiter = await who(browser, 'recruiter', 'Rafi Recruiter');
+  page = recruiter.page;
+  await page.goto('/recruitment');
+  await expect(page.getByRole('tab', { name: 'Hiring requests' })).toBeVisible();
+  await page.getByRole('row').filter({ hasText: seed.job }).getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Write a posting' }).click();
+  dialog = page.getByRole('dialog', { name: 'Write a posting' });
+  await pick(dialog, /Start from/, name);
+  await dialog.getByRole('button', { name: 'Make the draft' }).click();
+  dialog = page.getByRole('dialog', { name: 'Job posting' });
+  await expect(dialog.getByRole('textbox', { name: /Description/ })).toHaveValue('# The work\n\n- Serve people\n- Keep the till <script>x</script>'); // what looks like code is text
+  await dialog.getByRole('button', { name: 'Add a question' }).click();
+  await pick(dialog, /Kind of answer/, 'Choice');
+  await dialog.getByRole('textbox', { name: 'Question in English' }).fill('When can you start?');
+  await dialog.getByRole('textbox', { name: 'Choice 1 in English' }).fill('At once');
+  await dialog.getByRole('textbox', { name: 'Choice 2 in English' }).fill('Next year');
+  await pick(dialog, /when the choice is/, 'Next year');
+  await accessible(page, 'posting with questions');
+  await dialog.getByRole('button', { name: 'Save questions' }).click();
+  await dialog.getByRole('button', { name: 'Publish' }).click();
+  await expect(dialog.getByText('Published · 0 applications')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('tab', { name: 'Offers' }).click();
+  await page.getByRole('button', { name: 'New offer' }).click();
+  dialog = page.getByRole('dialog', { name: 'New offer' });
+  await pick(dialog, /Application/, new RegExp(seed.second));
+  await dialog.getByRole('textbox', { name: /Job title/ }).fill('Till keeper');
+  for (const [group, day] of [[/Start date/, '20'], [/Open until/, '10']] as const) {
+    const box = dialog.getByRole('group', { name: group });
+    for (const [type, text] of [['day', day], ['month', '12'], ['year', '2033']] as const) {
+      await box.locator(`[data-type="${type}"]`).focus();
+      await page.keyboard.type(text);
+    }
+  }
+  await dialog.getByRole('button', { name: /Pay item/ }).click();
+  await expect(page.getByRole('option').first()).toBeVisible();
+  await page.getByRole('option').first().click();
+  await dialog.getByRole('textbox', { name: /^Amount/ }).fill('85,000.50');
+  await accessible(page, 'offer by names');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog', { name: 'Job offer' }).getByText(/85000\.5/)).toBeVisible();
+  noProblems(page);
+  await recruiter.context.close();
 });
