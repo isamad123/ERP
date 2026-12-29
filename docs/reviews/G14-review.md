@@ -6,7 +6,7 @@ Date: 2026-12-29. Reviewer: a fresh session that did not build it. The part was 
 **Method.** Read against the slice, R-3690 to R-3696, R-378, R-379 and `CLAUDE.md`; eleven attack tests of my own on the real API with PostgreSQL 16 (not committed); eight faults put into a copy to see
 whether the tests notice; a page test with a lost answer; the Hijri date of every day from 1950 to 2059 worked out by the server's class and by the browser's formatter.
 
-## Verdict: do not merge yet
+## Verdict on `8a254c63`: do not merge yet (the re-check at the end says: merge `206e19c1`)
 No High finding. Five Medium findings and five Low ones. For R-3750 and for one further point: details with the coordinator.
 
 ## Findings
@@ -94,3 +94,46 @@ All on the reviewed head, PostgreSQL 16, no failure and nothing skipped.
 Not run by me: the browser tests, the whole web and phone suites, lint and size budgets, the year simulation, and every other integration namespace. They are CI's.
 
 The size allowances named in the pull request are not judged here (R-3568).
+
+# Re-check of the repairs, 2026-12-29
+
+Head `206e19c1deca62c3c6905e51dd43a5a6045a78bf`; the repairs are `68671e7c` and `206e19c1`. I read them line by line and ran my attack tests again.
+
+## Verdict: merge
+All ten findings are repaired, R-3758 for the person who asked. Nothing High or Medium is left in this part. Three Low remarks remain; none of them holds the merge.
+
+| Finding | Result (run on the real API unless it says otherwise) |
+| --- | --- |
+| R-3750 | Repaired. Details with the coordinator. |
+| R-3751 | Repaired: the holder of a role queue, the named approver and the deputy open the proof. |
+| R-3752 | Repaired: `tabular` uses `islamic-tbla`, which agreed with the server on every day from 1950 to 2059. The page test compares both methods with days the server wrote. |
+| R-3753 | Repaired: an old version, or none, is refused (409). In every order of opening, correcting and deleting at once, one wins and the other gets 409; no 500, and no notice for a draft that was not opened. |
+| R-3754 | Repaired (page test): a lost answer is "not known", the page is read again, the second press says that the record changed, and the button is gone after closing. |
+| R-3755 | Repaired: on a phone waiting for approval the file HR added is refused like the payslip; one's own papers still open. |
+| R-3756 | Repaired: deleting, replacing and restoring the other side's paper is refused on requests, tickets and changes. |
+| R-3757 | Repaired: a closed kind is refused. Eight rounds of sending again and withdrawing at once ended without a deadlock, always in one clear state. |
+| R-3758 | Repaired for the manager, whose notice opens the request. For the employee see N1. |
+| R-3759 | Repaired: eight faults put in at once, three of the first round and five against the repairs, made eight of the 14 cases fail, each fault its own case. |
+
+## Remarks (Low)
+- **N1.** The "sent back" notice has one link for everybody. For a change a manager asked for, the employee now also gets `/sent-requests/{id}`, which answers 404 to them; before, My requests listed it. Give each
+  recipient their own link.
+- **N2 (read).** When the phone refuses the list of files because it is not approved, `ProofSection` shows nothing at all. Say why, as it already does when adding a file is refused.
+- **N3 (read).** No page test covers a lost answer when sending again or publishing a draft.
+
+## Condition for the merge check
+On this head alone `PayGateTests` (case R2680) fails on five recruitment addresses of the starting branch, not on this part. Joined with `71bdd692` of the starting branch, which merges without a conflict, the
+class is green (7 of 7). Merge the two together.
+
+## What I ran
+| Suite | Tests |
+| --- | --- |
+| Build, unit, architecture | clean, 3066, 102 |
+| Self-service; privacy; relations; workflow | 44; 13; 79; 84 |
+| Documents group, whole | 48 |
+| Vault and letters; candidate retention, file owners and baseline masking; phone contracts and notifications | 62; 56; 12 |
+| Pay gate, phone endpoints and devices | 39, one failure as described above |
+| Tenant isolation of what the repairs touch (files, engagement, helpdesk, own pages, workflow, team, privacy, vault, leave requests) | 247 |
+| Web pages concerned; phone: profile, requests and files; Urdu gate | 56; 42; 0 failures |
+
+Not run by me on this head: the rest of the isolation suite, the browser tests, the whole web and phone suites, size budgets, the year simulation, and the other parts that came with the starting branch.
