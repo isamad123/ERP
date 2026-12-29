@@ -85,6 +85,7 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         foreach (var e in new[] { direct, below })
         {
             await o.RosterAsync(e, shift, day);
+            await o.PunchAsync(e, (ReportOrg.At(day, "09:00"), "in")); // no way out: an open exception
             await o.ProcessAsync(e, day, day);
         }
 
@@ -102,6 +103,7 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(both, await IdsAsync($"{Reports}/muster_monthly?{department}{range}"));
         Assert.Equal([below.ToString()], await IdsAsync($"{Reports}/muster_daily?companyId={o.Company}&unitId={section.OrgUnit}{range}"));
         Assert.Equal(both, await IdsAsync($"/api/hrm/hr-reports/employee_master?{department}"));
+        Assert.Equal(both, await IdsAsync($"/api/hrm/attendance/exceptions?{department}&status=open"));
         var live = await _h.GetAsync(o.Hr, $"/api/hrm/attendance/dashboard/people?{department}&status=not_scheduled", Ct);
         Assert.True(live.Status == HttpStatusCode.OK, live.Body);
         Assert.Equal(both, [.. Items(live.Json).Select(r => Id(r)).Order()]);

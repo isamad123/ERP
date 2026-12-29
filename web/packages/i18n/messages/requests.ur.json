@@ -122,5 +122,11 @@
   "req.proof.delete": "{name} حذف کریں",
   "req.proof.deleted": "فائل حذف کر دی گئی۔",
   "req.proof.downloadError": "فائل ڈاؤن لوڈ نہیں ہو سکی۔",
-  "req.proof.versions": "{name} کے ورژن"
+  "req.proof.versions": "{name} کے ورژن",
+  "exc.filter.site": "جگہ",
+  "exc.many.all": "یہاں فیصلہ ہو سکنے والے تمام {count} منتخب کریں",
+  "exc.many.tick": "{employee} ({day})",
+  "exc.many.accept": "منتخب منظور کریں ({count})",
+  "exc.many.reject": "منتخب مسترد کریں ({count})",
+  "exc.many.done": "{count, plural, one {# کا فیصلہ ہو گیا۔} other {# کے فیصلے ہو گئے۔}}"
 }
