@@ -69,6 +69,7 @@
   "lrep.value.counts": "{people} people: {valued} valued, {notPayable} not paid out, {cannotValue} cannot be valued",
   "lrep.value.total": "Total value",
   "lrep.value.noAmounts": "Amounts need access to salary information. Units and counts are shown.",
+  "lrep.value.notAvailable": "The leave value is not available to you: it is worked out from quantities you may not see.",
   "lrep.value.tooLarge": "Too many people to value at once. Choose a unit or leave type to narrow the report.",
   "lrep.value.error": "The leave value could not be loaded.",
   "lrep.value.col.person": "Person",

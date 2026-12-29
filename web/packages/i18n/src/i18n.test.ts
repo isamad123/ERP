@@ -5,9 +5,15 @@ import en from '../messages/en.json';
 import ur from '../messages/ur.json';
 import configEn from '../messages/config.en.json';
 import configUr from '../messages/config.ur.json';
-import { applyTextOverrides, directionOf, formatDecimal, formatMoney, isolate, roundTo, loadLocale, registerMessages, serverText, serverTextsReady, webMessages, PSEUDO_OPEN, pseudoText } from './index';
+import { applyTextOverrides, directionOf, formatDecimal, formatInteger, formatMoney, isolate, roundTo, loadLocale, registerMessages, serverText, serverTextsReady, webMessages, PSEUDO_OPEN, pseudoText } from './index';
 
 describe('FR-KRN-LOC-01 number and money formatting (Q6)', () => {
+  it('shows a dash for a figure the server left out, never "NaN" (R-3202)', () => {
+    for (const none of [undefined, null, 'undefined', 'null', 'NaN'] as unknown as string[]) expect(formatDecimal(none)).toBe('–');
+    expect(formatInteger(undefined as unknown as number)).toBe('–');
+    expect(formatMoney(undefined as unknown as string, 'PKR', 'en')).toContain('–');
+  });
+
   it('groups internationally by default and in lakh and crore when chosen', () => {
     expect(formatDecimal('1234567')).toBe('1,234,567');
     expect(formatDecimal('1234567', { digits: 'western', grouping: 'lakh_crore' })).toBe('12,34,567');

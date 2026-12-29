@@ -214,7 +214,7 @@ public sealed class SettingsReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         var key = await SettingAsync();
         var (source, tenant) = await CacheSourceAsync();
         await using var _ = source;
-        var cache = new SettingsCache(new SettingsCacheOptions(TimeSpan.FromHours(1)), TimeProvider.System);
+        var cache = new SettingsCache(new SettingsCacheOptions(TimeSpan.FromHours(1)), TimeProvider.System, new Erp.BuildingBlocks.Application.Security.FieldCopies([]));
         Assert.Null(CachedTenantValue(await cache.GetAsync(tenant, source.DataSource, Ct), key));
 
         await _h.ExecAsync("""
@@ -232,7 +232,7 @@ public sealed class SettingsReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         var key = await SettingAsync();
         var (source, tenant) = await CacheSourceAsync();
         await using var _ = source;
-        var cache = new SettingsCache(new SettingsCacheOptions(TimeSpan.FromHours(1)), TimeProvider.System);
+        var cache = new SettingsCache(new SettingsCacheOptions(TimeSpan.FromHours(1)), TimeProvider.System, new Erp.BuildingBlocks.Application.Security.FieldCopies([]));
         await cache.GetAsync(tenant, source.DataSource, Ct);
         cache.Invalidate(tenant);
 
@@ -268,7 +268,7 @@ public sealed class SettingsReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         var builder = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = owner.Database, MaxPoolSize = 1, Timeout = 120 };
         await using var source = NpgsqlDataSource.Create(builder.ConnectionString);
         var tenant = "r523-" + Guid.NewGuid().ToString("N")[..8];
-        var cache = new SettingsCache(new SettingsCacheOptions(withInterval ? TimeSpan.FromTicks(1) : TimeSpan.Zero), TimeProvider.System);
+        var cache = new SettingsCache(new SettingsCacheOptions(withInterval ? TimeSpan.FromTicks(1) : TimeSpan.Zero), TimeProvider.System, new Erp.BuildingBlocks.Application.Security.FieldCopies([]));
         var first = await cache.GetAsync(tenant, source, Ct);
 
         var held = await source.OpenConnectionAsync(Ct); // the pool's only connection, as a transaction at the peak holds one
@@ -303,7 +303,7 @@ public sealed class SettingsReviewFixTests(TenancyFixture fx) : IAsyncLifetime
         var builder = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = owner.Database, MaxPoolSize = 1, Timeout = 120 };
         await using var source = NpgsqlDataSource.Create(builder.ConnectionString);
         await using var companion = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(builder.ConnectionString) { ApplicationName = "erp-test-settings" }.ConnectionString);
-        var cache = new SettingsCache(new SettingsCacheOptions(TimeSpan.FromSeconds(1)), TimeProvider.System, new CompanionOf(source, companion));
+        var cache = new SettingsCache(new SettingsCacheOptions(TimeSpan.FromSeconds(1)), TimeProvider.System, new Erp.BuildingBlocks.Application.Security.FieldCopies([]), new CompanionOf(source, companion));
         var tenant = "r523c-" + Guid.NewGuid().ToString("N")[..8];
 
         await using var held = await source.OpenConnectionAsync(Ct); // the pool's only connection

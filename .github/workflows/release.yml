@@ -2,7 +2,7 @@ name: release
 
 # Slice S1.53b (Build item 8, ruling Q7): the release package, started by hand ("Run workflow"); never a required check, never on a push or pull request.
 # It builds the plain archive twice and compares the bytes (reproducible), installs it from scratch on a fresh PostgreSQL 16 server in the on-premises and
-# the SaaS profile and runs the smoke suite (build/release/test/install-test.sh), and builds the three container images from the release folder.
+# the SaaS profile and runs the smoke suite (build/release/test/install-test.sh), puts two installations on one machine (CR-229), and builds the three container images from the release folder.
 # SHA256SUMS (archive and images) is signed once, after the comparison, as the detached SHA256SUMS.sig: with the vendor's key when the repository holds
 # it as the secret RELEASE_SIGNING_KEY (PEM) with RELEASE_KEY_ID, otherwise with a throw-away key (a test build), so the signed path is always exercised. Artifacts: the archive, SHA256SUMS, the image tarballs and the install logs. Runbook: docs/runbooks/release-and-install.md.
 on:
@@ -158,8 +158,28 @@ jobs:
           path: ${{ runner.temp }}/install/state/logs
           retention-days: 14
 
-  # S1.76d: a fictional customer made and filled by the older release is upgraded to this one; every table, total and payslip is compared, the customer goes on
-  # working, the backup is restored and the way back is tried (docs/runbooks/release-and-install.md, "The upgrade rehearsal").
+  # CR-229 (R-3217): a production and a test installation on one machine, on a new virtual Ubuntu 24.04 server: that they share nothing and cannot reach each other, limits, proxy, backup with a trial
+  # restore, an upgrade of one while the other works, a rebuild from the backup (docs/runbooks/single-server-ubuntu.md).
+  two-installations:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ inputs.version }}
+          path: release
+      - name: The virtual machine's programs
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils genisoimage
+          sudo chmod 666 /dev/kvm
+      - name: Two installations on one Ubuntu 24.04 server
+        run: build/release/test/on-ubuntu-vm.sh --archive "release/erp-${{ inputs.version }}-onprem.tar.gz" --memory 11264 --workdir "$RUNNER_TEMP/vm"
+      - name: The machine's console
+        if: failure()
+        run: tail -100 "$RUNNER_TEMP/vm/console.log"
+
   older-release:
     if: inputs.upgrade_from != ''
     runs-on: ubuntu-latest
@@ -235,14 +255,19 @@ jobs:
           OLD_VERSION: ${{ inputs.upgrade_from_version }}
           PROFILE: ${{ matrix.profile }}
         run: |
-          build/release/test/upgrade/upgrade-test.sh --old "older/erp-$OLD_VERSION-onprem.tar.gz" --new "newer/erp-$VERSION-onprem.tar.gz" --profile "$PROFILE" --packs packs \
-            --entitlement-key release-test/ent-private.pem --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir "$RUNNER_TEMP/upgrade"
+          # As root, as the runbook says, so the rights of the service user are tested too (R-3328); in a folder that user can reach.
+          # The runner's /etc/environment sends every user's browser settings into the runner's own home (XDG_CONFIG_HOME), and the installer of 1.0 hands root's home to the servers it starts
+          # (today's does not, R-2406): the service user's browser could write into neither.
+          sudo sed -i '/^XDG_/d' /etc/environment
+          sudo env HOME=/tmp "PATH=$PATH" "DOTNET_ROOT=${DOTNET_ROOT:-/usr/share/dotnet}" build/release/test/upgrade/upgrade-test.sh --old "older/erp-$OLD_VERSION-onprem.tar.gz" --new "newer/erp-$VERSION-onprem.tar.gz" --profile "$PROFILE" --packs packs \
+            --entitlement-key release-test/ent-private.pem --pg-host 127.0.0.1 --pg-port 5432 --pg-admin-user postgres --pg-admin-password install-test-only --workdir /opt/upgrade
+      - name: The reports for everybody
+        if: always()
+        run: mkdir -p "$RUNNER_TEMP/upgrade" && for f in report state/logs; do sudo cp -r --parents "/opt/upgrade/$f" "$RUNNER_TEMP/upgrade/" || true; done; sudo chown -R "$USER" "$RUNNER_TEMP/upgrade"
       - name: Reports and host logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: upgrade-report-${{ matrix.profile }}
-          path: |
-            ${{ runner.temp }}/upgrade/report
-            ${{ runner.temp }}/upgrade/state/logs
+          path: ${{ runner.temp }}/upgrade/opt/upgrade
           retention-days: 14

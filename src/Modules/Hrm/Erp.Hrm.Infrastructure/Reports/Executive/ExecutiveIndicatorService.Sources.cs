@@ -233,6 +233,11 @@ internal sealed partial class ExecutiveIndicatorService
             return Missing(Reasons.Unavailable);
         }
 
+        if (await leave.QuantitiesClosedAsync(ct).ConfigureAwait(false))
+        {
+            return Missing(Reasons.Unavailable); // R-3202
+        }
+
         var (use, people) = await leave.ExecutiveBalancesAsync(v.Query.CompanyId, ExecutivePermissions.Resource, ct).ConfigureAwait(false);
         var facts = people.Select(p => new ExecutiveFact(null, p.People, p.UnitId, p.LocationId, new Dictionary<string, decimal>(StringComparer.Ordinal))).ToList();
         // The totals are days (day and half-day types); hours are never added to days (R-1409): an hour-based type appears only in its own row of the leave types.

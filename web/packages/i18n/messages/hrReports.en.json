@@ -68,6 +68,7 @@
   "hrDash.leave.balance": "Balance",
   "hrDash.leave.balanceOf": "{value} {unit}",
   "hrDash.leave.unit.day": "days",
+  "hrDash.leave.unit.half_day": "half days",
   "hrDash.leave.unit.hour": "hours",
   "hrDash.leave.value.onRequest": "The value of unused leave is worked out when you ask for it, in the leave report.",
   "hrDash.leave.value.link": "Open the leave report",
