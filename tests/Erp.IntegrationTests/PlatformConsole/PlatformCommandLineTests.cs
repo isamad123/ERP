@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Erp.Host.Migrator;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Domain.ControlPlane;
@@ -216,6 +217,23 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
             var alone = await Run(null, "migrate", "--control-plane-only", "yes");
             Assert.True(alone.Exit == 0, alone.Errors);
             Assert.Contains("nobody can approve", alone.Output, StringComparison.Ordinal);
+
+            // Review L3: the address belongs to somebody with another role, or to somebody switched off. Nobody is made, and the warning says why instead of asking for what is set.
+            await using var cp = new Npgsql.NpgsqlConnection(scratch.ConnectionString);
+            await cp.OpenAsync(ct);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.platform_users (id, email, display_name, role, mfa_enrolled, status, created_at, created_by, updated_at, updated_by)
+                select gen_random_uuid(), x.email, 'Somebody', x.role, false, x.status, now(), u.id, now(), u.id
+                from cp.platform_users u, (values ('provider@vendor.test', 'provisioning', 'active'), ('left@vendor.test', 'platform_admin', 'disabled')) x(email, role, status) where u.email = $1
+                """, ct, First);
+            foreach (var (taken, why) in new[] { ("Provider@vendor.test", "already has the role provisioning"), ("left@vendor.test", "is switched off") })
+            {
+                var other = await Run(taken, "migrate", "--control-plane-only", "yes");
+                Assert.True(other.Exit == 0, other.Errors);
+                Assert.Contains(why, other.Output, StringComparison.Ordinal);
+                Assert.Contains("name another person", other.Output, StringComparison.Ordinal);
+            }
+
             var both = await Run(Second, "migrate", "--control-plane-only", "yes");
             Assert.True(both.Exit == 0, both.Errors);
             Assert.Contains("platform administrators: 2", both.Output, StringComparison.Ordinal);
@@ -233,6 +251,14 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
             }
 
             var one = await LinkAndActivate(First);
+
+            // Review M2: a new link from the colleague would bar the second from approving anything the first asks for, and nobody else could: the page offers none and the server refuses it.
+            async Task<JsonElement> SeenBy(PlatformPerson reader, string email) =>
+                (await host.GetConsoleAsync("/api/platform/users", reader.AccessToken, ct)).Json.EnumerateArray().Single(u => u.GetProperty("email").GetString() == email);
+            var waiting = await SeenBy(one, Second);
+            Assert.True(waiting.GetProperty("linkOnServer").GetBoolean());
+            var refusedLink = await host.PostConsoleAsync($"/api/platform/users/{waiting.GetProperty("id").GetGuid()}/activation-link", new { }, one.AccessToken, ct);
+            Assert.Equal((HttpStatusCode.BadRequest, "errors.platform.link_on_server"), (refusedLink.Status, refusedLink.Text("title")));
             _ = await Run(Second, "platform", "admin-link", "--email", Second, "--host", TenancyFixture.ConsoleHost); // a lost link: the next one takes its place
             var two = await LinkAndActivate(Second); // the first can sign in already; no "recovery" needed
             Assert.Equal(2, (await Run(Second, "platform", "admin-link", "--email", Second, "--host", TenancyFixture.ConsoleHost)).Exit); // who has activated is recovered, with a reason
@@ -248,9 +274,22 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
                 Assert.True(approved.Status == HttpStatusCode.OK && approved.Text("status") == "applied", approved.Body);
             }
 
+            Assert.False((await SeenBy(one, Second)).GetProperty("linkOnServer").GetBoolean());
+
+            // The way back of the runbook, when it happened all the same (here: written into the audit): the barred one asks for a third administrator, the first approves, and the third approves the first.
+            var system = await TenancyFixture.ScalarTextAsync(cp, "select id::text from cp.platform_users where email = $1", ct, First);
+            var barred = await TenancyFixture.ScalarTextAsync(cp, "select id::text from cp.platform_users where email = $1", ct, Second);
+            await TenancyFixture.ExecAsync(cp, """
+                insert into cp.platform_audit (id, platform_user_id, action, outcome, occurred_at, details, created_at, created_by)
+                values (gen_random_uuid(), $1::uuid, 'platform.users.activation_link', 'success', now(), jsonb_build_object('change', jsonb_build_object('user', $2::text)), now(), $1::uuid)
+                """, ct, system, barred);
+            var third = await host.ActivateAsync(Guid.Empty, PlatformRoles.PlatformAdmin + "@vendor.test", host.TokenMailedTo(PlatformRoles.PlatformAdmin + "@vendor.test")!, ct);
+            var wanted = await host.PostConsoleAsync("/api/platform/users", new { email = "wanted@vendor.test", displayName = "Wanted", role = PlatformRoles.Licensing }, one.AccessToken, ct);
+            var its = wanted.Json.GetProperty("requestId").GetGuid();
+            Assert.Equal(HttpStatusCode.Forbidden, (await host.PostConsoleAsync($"/api/platform/requests/{its}/approve", new { }, two.AccessToken, ct)).Status);
+            Assert.Equal(HttpStatusCode.OK, (await host.PostConsoleAsync($"/api/platform/requests/{its}/approve", new { }, third.AccessToken, ct)).Status);
+
             // The settings still name the second person after they were disabled and another came: `migrate` does not bring them back.
-            await using var cp = new Npgsql.NpgsqlConnection(scratch.ConnectionString);
-            await cp.OpenAsync(ct);
             await TenancyFixture.ExecAsync(cp, "update cp.platform_users set status = 'disabled', is_deleted = true where email = $1", ct, Second);
             Assert.Equal(0, (await Run(Second, "migrate", "--control-plane-only", "yes")).Exit);
             Assert.Equal(0, await TenancyFixture.CountAsync(cp, "select count(*) from cp.platform_users where email = $1 and not is_deleted", ct, Second));
