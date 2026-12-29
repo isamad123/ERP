@@ -42,6 +42,8 @@ export interface Birthdays { enabled: boolean; from: string; items: Birthday[] }
 export interface DateDisplay { hijri: boolean; offsetDays: number; method: string }
 export interface Delegation {
   id: string; fromUserId: string; toUserId: string; from: string; to: string; validFrom: string; validTo: string; documentTypes: string[]; companyIds: string[]; reason: string | null; status: string; inForce: boolean; rowVersion: number;
+  /** Named on the caller's own delegations. */
+  fromUserName?: string | null; toUserName?: string | null;
 }
 export interface MyDelegations { given: Delegation[]; received: Delegation[] }
 

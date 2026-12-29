@@ -15,6 +15,7 @@ import { AssigneeRows, useAssignees, type AssigneeRow } from './task-assign';
 import { textOf } from './tasks-model';
 import { TASKS_KEY, useRefusal, useWhen } from './tasks-parts';
 import './tasks-messages';
+import { useEmployeeLabels } from '../hr/employee-numbers';
 
 const NONE = 'none';
 const FREQUENCIES = ['daily', 'weekly', 'monthly'];
@@ -99,7 +100,8 @@ export function Repeats({ company }: { company: string }) {
   const queryClient = useQueryClient();
   const [edit, setEdit] = useState<{ rule: Recurrence | null; rows?: AssigneeRow[] } | null>(null);
   const list = useQuery({ queryKey: [...TASKS_KEY, 'repeats', company], queryFn: ({ signal }) => tasksApi.repeats(company, signal), enabled: !!company, retry: false });
-  const people = useAssignees(company).people;
+  // The people a rule is for, named by id so that a rule about anybody can be changed (gap part G2).
+  const labels = useEmployeeLabels((list.data ?? []).flatMap((r) => r.assignees.filter((a) => a.kind !== 'department').map((a) => a.id)), can('hrm.employments.read'));
   const stop = useMutation({
     mutationFn: (r: Recurrence) => tasksApi.stopRepeat(r.id, r.rowVersion),
     onSuccess: async () => { toast.success(t('tf.repeat.stopped')); await queryClient.invalidateQueries({ queryKey: TASKS_KEY }); },
@@ -107,7 +109,7 @@ export function Repeats({ company }: { company: string }) {
   });
   const often = (r: Recurrence) => (r.frequency === 'weekly' ? r.weekdays.map((d) => formatWeekday(d, when.lang, numbers)).join(', ')
     : r.frequency === 'monthly' ? t('tf.repeat.onDay', { n: formatInteger(r.monthDay ?? 1, numbers) }) : t('tf.repeat.daily'));
-  const rowsOf = (r: Recurrence): AssigneeRow[] => r.assignees.map((a) => ({ kind: a.kind, value: a.kind === 'department' ? a.id : (people.data ?? []).find((e) => e.id === a.id)?.employeeNo ?? '' }));
+  const rowsOf = (r: Recurrence): AssigneeRow[] => r.assignees.map((a) => (a.kind === 'department' ? { kind: a.kind, value: a.id, person: null } : { kind: a.kind, value: '', person: { id: a.id, label: labels.get(a.id) ?? t('engine.value.hidden') } }));
   const mayMake = can('hrm.tasks.create') && can('hrm.tasks.assign');
   return (
     <>
@@ -128,7 +130,7 @@ export function Repeats({ company }: { company: string }) {
                 <td>{t(r.status === 'active' ? 'tf.repeat.on' : 'tf.repeat.off')}{r.lastError && <div role="alert">{server(r.lastError) ?? r.lastError}</div>}</td>
                 <td>{r.status === 'active' && (
                   <div className="erp-row">
-                    {r.mine && mayMake && <Button variant="quiet" isDisabled={!writable || people.isPending} onPress={() => setEdit({ rule: r, rows: rowsOf(r) })}>{t('tf.repeat.change')}</Button>}
+                    {r.mine && mayMake && <Button variant="quiet" isDisabled={!writable} onPress={() => setEdit({ rule: r, rows: rowsOf(r) })}>{t('tf.repeat.change')}</Button>}
                     <Button variant="quiet" isDisabled={!writable} isPending={stop.isPending} onPress={() => stop.mutate(r)}>{t('tf.repeat.stop')}</Button>
                   </div>)}</td>
               </tr>))}</tbody>

@@ -213,6 +213,7 @@ public interface IWorkflowAmountAccess
 /// themselves, are told its outcome and may find it in the administrators' monitor. The requester always is.
 /// <see cref="OwnCancelNotice"/> (S1.99, R-3122; additive, manifest <c>"own_cancel_notice"</c>): when an administrator cancels a request of this type something is left to do, so the module's own notice
 /// tells the sender instead of the general one.
+/// <see cref="TitleWhen"/> (CR-230, R-3236; additive, manifest <c>"title_when"</c>): another title for a request that has a value in the named field, for a thing that is counted in two ways.
 /// </summary>
 public sealed record WorkflowDocumentType(
     string Code,
@@ -231,7 +232,8 @@ public sealed record WorkflowDocumentType(
     string? SubjectEmploymentField = null,
     bool Confidential = false,
     bool TellSubjects = true,
-    bool OwnCancelNotice = false)
+    bool OwnCancelNotice = false,
+    WorkflowTitleWhen? TitleWhen = null)
 {
     /// <summary>The title without the fields that repeat a stored value (R-3252, additive; manifest <c>"closed_title"</c>): shown when a customer classed one of them, because everybody who sees the request reads its title.</summary>
     public IReadOnlyDictionary<string, string>? ClosedTitle { get; init; }
@@ -239,6 +241,9 @@ public sealed record WorkflowDocumentType(
     /// <summary>Where the "sent back" notice leads the person who asked, when their page is not the approvers' (G14, additive; manifest <c>"requester_link"</c>).</summary>
     public string? RequesterLink { get; init; }
 }
+
+/// <summary>The title of a request that has a value in <paramref name="Field"/> (CR-230, R-3236), in English and Urdu, with the same placeholders as the ordinary title.</summary>
+public sealed record WorkflowTitleWhen(string Field, IReadOnlyDictionary<string, string> Title);
 
 /// <summary>A module's document types, registered by the host (like numbering's <c>IDocumentTypeSource</c>).</summary>
 public interface IWorkflowDocumentTypeSource
@@ -353,6 +358,12 @@ public sealed record OpenApprovals(IReadOnlyList<OpenApprovalTask> TasksToDecide
 public interface IWorkflowQueries
 {
     Task<OpenApprovals> OpenApprovalsOfAsync(Guid userId, DbTransaction? transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether a task of the document waits for the signed-in person now, by the very rule of their inbox: assigned to them, delegated to them, or a queue of a role they
+    /// hold; never their own request (additive, G10, FR-HRM-ATT-12, R-3559).
+    /// </summary>
+    Task<bool> AwaitsCallerAsync(string documentType, Guid documentId, CancellationToken cancellationToken);
 }
 
 /// <summary>

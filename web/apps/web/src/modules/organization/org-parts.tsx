@@ -13,6 +13,7 @@ import { ApiProblem } from '../../api/client';
 import { org, REGISTRATION_KINDS, type BankAccount, type BankAccountBody, type Registration, type RegistrationBody, type RegistrationKind } from '../../api/org';
 import type { AccessAnswer } from '../../api/access';
 import { ReasonDialog, useProblemText } from '../admin/users-parts';
+import { everyPage } from '../../api/every-page';
 
 const safeDate = (value: string | null | undefined) => {
   try {
@@ -181,8 +182,8 @@ function BankAccountDialog({ companyId, account, onClose, onDone }: { companyId:
   const [format, setFormat] = useState(account?.salaryFileFormat ?? '');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const banks = useQuery({ queryKey: ['ref', 'banks'], queryFn: () => bankApi.list({ limit: 200, sort: 'code' }), staleTime: 300_000 });
-  const options = useMemo(() => (banks.data?.items ?? []).map((b): Option => ({ id: b.code, label: b.code, detail: Object.values(b.nameI18n)[0] ?? '' })), [banks.data]);
+  const banks = useQuery({ queryKey: ['ref', 'banks'], queryFn: () => everyPage((page) => bankApi.list({ sort: 'code', ...page })), staleTime: 300_000 });
+  const options = useMemo(() => (banks.data ?? []).map((b): Option => ({ id: b.code, label: b.code, detail: Object.values(b.nameI18n)[0] ?? '' })), [banks.data]);
   const canChangeNumbers = creating || account.accountAccess === 'full';
   const save = useMutation({
     mutationFn: () => {
@@ -268,9 +269,9 @@ export const calendarEditor = (props: FieldEditorProps): ReactNode => <CalendarS
 function CalendarSelect({ label, value, onChange, readOnly, error, help }: FieldEditorProps) {
   const { t } = useText();
   const { locale } = useLocaleSettings();
-  const calendars = useQuery({ queryKey: ['ref', 'calendars', 'all'], queryFn: () => calendarApi.list({ limit: 200, sort: 'code' }), staleTime: 60_000 });
+  const calendars = useQuery({ queryKey: ['ref', 'calendars', 'all'], queryFn: () => everyPage((page) => calendarApi.list({ sort: 'code', ...page })), staleTime: 60_000 });
   const none = '__none';
   const options = useMemo<Option[]>(() => [{ id: none, label: t('org.calendar.none') },
-    ...(calendars.data?.items ?? []).map((c): Option => ({ id: c.id, label: c.nameI18n[locale] ?? c.nameI18n.en ?? c.code, detail: c.code }))], [calendars.data, locale, t]);
+    ...(calendars.data ?? []).map((c): Option => ({ id: c.id, label: c.nameI18n[locale] ?? c.nameI18n.en ?? c.code, detail: c.code }))], [calendars.data, locale, t]);
   return <SelectField label={label} isDisabled={readOnly} options={options} value={typeof value === 'string' ? value : none} onChange={(id) => onChange(id === none ? null : id)} error={error} {...(help ? { help } : {})} />;
 }

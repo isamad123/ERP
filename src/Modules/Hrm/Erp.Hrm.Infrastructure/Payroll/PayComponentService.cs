@@ -316,6 +316,10 @@ internal sealed class PayComponentService(
         {
             Fail("statutoryFlags", ComponentRules.FlagCodeInvalid);
         }
+        else if (ComponentRules.LooksStatutory(flags))
+        {
+            Fail("statutoryFlags", ComponentRules.FlagNeedsStatutory); // G6 A9 (R-3282, R-415 (2)): it would be an ordinary amount that looks like tax
+        }
 
         if (r.TaxTreatment is not null && !ComponentRules.IsLabel(r.TaxTreatment))
         {
@@ -472,6 +476,7 @@ internal sealed class PayComponentService(
             isActive = c.IsActive,
             rowVersion = c.RowVersion,
             incomplete,
+            words = await PayWords.OfAsync(db, c.CompanyId, day, ct).ConfigureAwait(false), // G6 A9: what the company's rules look for
             currentVersionId = current?.Id,
             versions = versions.Select(v => new
             {

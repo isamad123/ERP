@@ -374,7 +374,10 @@ internal sealed partial class HrReportService(
             return (null, ("ageTo", AgeOrder));
         }
 
-        var basis = new ResolvedFilters(q.CompanyId, q.From, q.To, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, null);
+        var basis = new ResolvedFilters(q.CompanyId, q.From, q.To, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, null)
+        {
+            Units = await ReportQueryExtensions.UnitsAsync(org, q.UnitId, today, ct).ConfigureAwait(false),
+        };
         var resolved = new HrFilters(basis, q.AsOf ?? today, q.Days, q.GradeId, group, string.IsNullOrWhiteSpace(q.Gender) ? null : q.Gender.Trim(), q.AgeFrom, q.AgeTo);
 
         // An age is a date of birth in disguise: a caller may filter by it only where every person in view has a date of birth the role may read (GHR-06). Every report

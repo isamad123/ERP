@@ -10,7 +10,8 @@ import { teamApi } from '../../api/team';
 import { useShell } from '../../shell/context';
 import { PROOF_OWNER } from '../../api/attendance-requests';
 import { codeOptions, ME_KEY, useRefusal } from './me-parts';
-import { ProofPicker, UploadProgress, useProofUploads } from './proof-files';
+import { ProofPicker, useProofUploads } from './proof-files';
+import { SentFiles } from './proof-files-record';
 import './requests-messages';
 
 /** The kinds that normally carry a proof (R-900). */
@@ -81,7 +82,7 @@ export function ChangeDialog({ target, profile, rules, employmentId, onBehalf, o
       </>)}>
       <Banner tone={mode === 'direct' ? 'info' : 'warning'} title={mode === 'direct' ? t('me.change.direct') : mode === 'approval' ? t('me.change.approval') : t('me.change.notAllowed')}>{null}</Banner>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
-      {sent ? <UploadProgress uploads={uploads} onRetry={() => { void uploads.retry().then((ok) => { if (ok) onOpenChange(false); }); }} onClose={() => onOpenChange(false)} /> : <>
+      {sent ? <SentFiles uploads={uploads} done={() => onOpenChange(false)} /> : <>
       {target.kind === 'contact' && <>
         <SelectField label={t('me.field.kind')} isRequired options={rules.contactKinds.map((k) => ({ id: k, label: t(`me.contact.${k}` as 'me.contact.mobile') }))} value={values.kind ?? ''} onChange={set('kind')} error={field('kind')} />
         {text('value', true)}

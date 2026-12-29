@@ -8,8 +8,8 @@ import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i1
 import { ApiProblem } from '../../api/client';
 import { meApi, type QueueItem, type ServiceKind, type ServiceRequest } from '../../api/me';
 import { PROOF_OWNER } from '../../api/attendance-requests';
-import { ProofPicker, UploadProgress, useProofUploads } from './proof-files';
-import { RecordFiles } from './proof-files-record';
+import { ProofPicker, useProofUploads } from './proof-files';
+import { RecordFiles, SentFiles } from './proof-files-record';
 import './requests-messages';
 import { useShell } from '../../shell/context';
 import { MyChanges } from './me-profile';
@@ -106,7 +106,7 @@ function AskDialog({ kinds, employmentId, onOpenChange }: { kinds: ServiceKind[]
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || kind === ''} onPress={() => send.mutate()}>{t('me.service.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
-      {sent ? <UploadProgress uploads={uploads} onRetry={() => { void uploads.retry().then((ok) => { if (ok) onOpenChange(false); }); }} onClose={() => onOpenChange(false)} /> : <>
+      {sent ? <SentFiles uploads={uploads} done={() => onOpenChange(false)} /> : <>
       <SelectField label={t('me.service.kind')} isRequired options={kinds.map((k) => ({ id: k.code, label: labelOf(k.label, k.code, lang) }))} value={kind} onChange={setKind} error={field('kind')} />
       {chosen && <span className="erp-help">{chosen.isLetter ? t('me.service.letterHelp') : t('me.service.hrHelp')}</span>}
       <TextAreaField label={t('me.service.note')} value={note} onChange={setNote} maxLength={1000} error={field('note')} />

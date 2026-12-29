@@ -110,16 +110,17 @@ export function formatInteger(value: number | bigint, prefs: NumberPreferences =
 
 /** Day, month name and year in the person's language and time zone; digits follow the preference. */
 export function formatDate(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
-  const day = new Date(at);
-  return withHijri(new Intl.DateTimeFormat(intlLocale(locale, prefs), { day: 'numeric', month: 'long', year: 'numeric', timeZone }).format(day), day, locale, timeZone, prefs);
+  return dated(at, locale, timeZone, prefs, {});
 }
 
-function withHijri(shown: string, at: Date, locale: Locale, timeZone: string, prefs: NumberPreferences): string {
-  if (!prefs.hijri) return shown;
-  const calendar = prefs.hijri.method === 'tabular' ? 'islamic-civil' : 'islamic-umalqura';
-  const moved = new Date(at.getTime() + prefs.hijri.offsetDays * 86_400_000);
-  const hijri = new Intl.DateTimeFormat(`${intlLocale(locale, prefs)}-ca-${calendar}`, { day: 'numeric', month: 'long', year: 'numeric', timeZone }).format(moved);
-  return `${shown} (${hijri})`;
+/** The date, and after it the Hijri date where the person switched it on (R-379). */
+function dated(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences, more: Intl.DateTimeFormatOptions): string {
+  const day = new Date(at);
+  const show = (tag: string, when: Date, extra: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'long', year: 'numeric', timeZone, ...extra }).format(when);
+  const tag = intlLocale(locale, prefs);
+  const shown = show(tag, day, more);
+  const h = prefs.hijri;
+  return h ? `${shown} (${show(`${tag}-ca-islamic-${h.method === 'tabular' ? 'civil' : 'umalqura'}`, new Date(day.getTime() + h.offsetDays * 86_400_000), {})})` : shown;
 }
 
 /** The name of a weekday, 0 (Sunday) to 6, in the person's language. */
@@ -134,8 +135,7 @@ export function formatMonth(month: string, locale: Locale, prefs: NumberPreferen
 
 /** Date and time (hours and minutes) in the person's language and time zone. */
 export function formatDateTime(at: Date | string, locale: Locale, timeZone: string, prefs: NumberPreferences = DEFAULT_NUMBERS): string {
-  const day = new Date(at);
-  return withHijri(new Intl.DateTimeFormat(intlLocale(locale, prefs), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone }).format(day), day, locale, timeZone, prefs);
+  return dated(at, locale, timeZone, prefs, { hour: '2-digit', minute: '2-digit' });
 }
 
 /** The Intl locale for a language and digit choice (Urdu in Pakistan; Western digits unless chosen otherwise). */

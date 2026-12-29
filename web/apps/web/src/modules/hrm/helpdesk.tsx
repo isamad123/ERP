@@ -12,7 +12,8 @@ import { HELPDESK_KEY, TicketChip, useHelpdeskFormat, useHelpdeskRefusal } from 
 import { useCompanyChoice } from './live-parts';
 import { RichTextView } from '../recruitment/rich-text';
 import { PROOF_OWNER } from '../../api/attendance-requests';
-import { ProofPicker, UploadProgress, useProofUploads } from './proof-files';
+import { ProofPicker, useProofUploads } from './proof-files';
+import { SentFiles } from './proof-files-record';
 import './requests-messages';
 
 export default function HelpdeskScreen() {
@@ -103,7 +104,7 @@ function NewRequest({ onClose }: { onClose: () => void }) {
         <Button variant="primary" isPending={send.isPending} isDisabled={!categoryId || subject.trim() === '' || body.trim() === ''} onPress={() => send.mutate()}>{t('hd.new.send')}</Button>
       </>)}>
       {send.isError && <Banner tone="danger" title={refusal(send.error)}>{null}</Banner>}
-      {made ? <UploadProgress uploads={uploads} onRetry={() => { void uploads.retry().then((ok) => { if (ok) finish(made); }); }} onClose={() => finish(made)} /> : <>
+      {made ? <SentFiles uploads={uploads} done={() => finish(made)} /> : <>
       <SelectField label={t('hd.new.category')} isRequired options={options} value={categoryId} onChange={setCategoryId} />
       <TextField label={t('hd.new.subject')} isRequired value={subject} onChange={setSubject} maxLength={200} />
       {suggestions.data && suggestions.data.length > 0 && (

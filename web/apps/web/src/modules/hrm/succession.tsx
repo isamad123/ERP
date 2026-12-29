@@ -1,5 +1,6 @@
 // Critical roles and succession (slice S1.73e over S1.73d; FR-HRM-WFP-02): `/planning/succession`. Each critical role shows who holds it, the named successors with their readiness and the risk that it
 // falls vacant, with the reasons. Naming and withdrawing need the manage permission; the readiness codes are the customer's own list.
+import { everyPage } from '../../api/every-page';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, EmptyState, ScrollRegion, SelectField, StatusChip, SwitchField, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
@@ -38,7 +39,7 @@ export default function SuccessionScreen() {
   const [editing, setEditing] = useState<string | null>(null);
   const change = writable && can('hrm.critical_roles.update') && can('hrm.critical_roles.read');
   // The overview leaves out roles no longer followed, so they are read apart: otherwise nobody could take one up again.
-  const off = useQuery({ queryKey: [...KEY, 'off'], enabled: allowed && change, queryFn: async () => (await criticalRoles.list({ isActive: false, limit: 200 })).items });
+  const off = useQuery({ queryKey: [...KEY, 'off'], enabled: allowed && change, queryFn: () => everyPage((page) => criticalRoles.list({ isActive: false, ...page })) });
   const data = useQuery({ queryKey: KEY, queryFn: ({ signal }) => talentApi.succession(signal), enabled: allowed });
   const readiness = useReadiness();
   return (

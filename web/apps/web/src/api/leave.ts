@@ -20,6 +20,9 @@ export interface LeaveBody {
   /** false keeps a draft (to attach a document first). */
   submit?: boolean;
   rowVersion?: number;
+  /** Of a preview only: the approved leave it would change, or the saved draft it is about. */
+  modifiesRequestId?: string;
+  requestId?: string;
 }
 
 export interface PlanDay { date: string; dayType: string; quantity: number; kind: 'leave' | 'sandwich' | 'off' | string; part: LeavePart | string; reason: string }
@@ -35,6 +38,8 @@ export interface LeavePlan {
   leaveYear: number | null;
   balance: number | null;
   pending: number | null;
+  /** What a change gives back of the approved leave it replaces, counted in `after`. */
+  returned?: number | null;
   after: number | null;
   lowest: number | null;
   negativeLimit: number | null;
@@ -84,6 +89,9 @@ export interface BalanceLine {
   yearStart: string;
   yearEnd: string;
   balance: number;
+  /** Approved leave after the day of the balance, and what is left once it is taken. */
+  approvedAhead?: number;
+  afterApproved?: number;
   totals: Record<string, number>;
   negativeLimit: number;
   noPolicy: { reason: string; message: string } | null;
@@ -132,7 +140,7 @@ export interface LeaveDetails {
   appliedBy: string;
   onBehalf: boolean;
   /** For a waiting request: the balance with it counted. */
-  impact: { leaveYear: number | null; balance: number | null; pending: number | null; after: number | null; lowest: number | null } | null;
+  impact: { leaveYear: number | null; balance: number | null; pending: number | null; returned?: number | null; after: number | null; lowest: number | null } | null;
   dayList: DetailDay[];
   entries: LedgerEntry[];
   rowVersion: number;
@@ -152,6 +160,10 @@ export const leaveApi = {
   details: (id: string, signal?: AbortSignal) => requestJson<LeaveDetails>('GET', `/api/hrm/leave-requests/${enc(id)}/details`, { signal }),
   coverage: (id: string, signal?: AbortSignal) => requestJson<Coverage>('GET', `/api/hrm/leave-requests/${enc(id)}/coverage`, { signal }),
   myBalances: (companyId?: string, signal?: AbortSignal) => requestJson<MyBalances>('GET', `/api/hrm/my/leave-balances${companyId ? `?companyId=${enc(companyId)}` : ''}`, { signal }),
+  /** What came back for correction, of the person's own requests: a cancellation is a request of its own beside the leave. */
+  sentBack: (signal?: AbortSignal) => requestJson<{ id: string; documentType: string; documentId: string }[]>('GET', '/api/wf/my-requests?status=returned', { signal }),
+  /** The steps of one request with the approvers' words. */
+  steps: (instanceId: string, signal?: AbortSignal) => requestJson<{ tasks: { status: string; comment: string | null }[] }>('GET', `/api/wf/instances/${enc(instanceId)}`, { signal }),
   /** A waiting request is withdrawn through the shared approval endpoint. */
   withdraw: (instanceId: string, reason: string) => requestJson<unknown>('POST', `/api/wf/instances/${enc(instanceId)}/withdraw`, { body: { reason } }),
 };

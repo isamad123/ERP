@@ -78,10 +78,23 @@ internal sealed partial class RosterService
             return peopleError;
         }
 
+        // Nobody plans their own days (R-3239): named among the people it is refused, in a group the caller is left out and the answer says so.
+        var own = await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (request.EmploymentIds?.Any(own.Contains) == true)
+        {
+            return PeopleResult.Forbidden(OwnDays);
+        }
+
+        var leftOut = people.Employments.Any(e => own.Contains(e.Id));
+        if (leftOut)
+        {
+            people = people with { Employments = [.. people.Employments.Where(e => !own.Contains(e.Id))] };
+        }
+
         var existing = (await db.Set<RosterLine>().Where(l => l.RosterId == roster.Id && l.WorkDate >= from && l.WorkDate <= to && people.Employments.Select(e => e.Id).Contains(l.EmploymentId))
             .ToListAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(l => (l.EmploymentId, l.WorkDate));
         var now = clock.UtcNow;
-        var counts = new Counts();
+        var counts = new Counts { OwnLeftOut = leftOut };
         foreach (var employment in people.Employments)
         {
             var policy = request.WeeklyOff == false ? null : await policies.ReadAsync(employment.Id, from, to, cancellationToken).ConfigureAwait(false);
@@ -186,8 +199,16 @@ internal sealed partial class RosterService
 
         var pending = new List<RosterLine>();
         var counts = new Counts();
+        var own = await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
         foreach (var person in lines.GroupBy(l => l.EmploymentId))
         {
+            if (own.Contains(person.Key))
+            {
+                counts.OwnLeftOut = true; // somebody else adds the caller's own days to the copy (R-3239)
+                counts.Skipped += person.Count();
+                continue;
+            }
+
             if (!employments.TryGetValue(person.Key, out var employment) || !CurrentStatuses.Contains(employment.Status))
             {
                 counts.Skipped++;
@@ -258,6 +279,7 @@ internal sealed partial class RosterService
         body["lines"] = counts.Created;
         body["skipped"] = counts.Skipped;
         body["shiftNotInForce"] = counts.ShiftNotInForce;
+        body["ownLeftOut"] = counts.OwnLeftOut;
         return new PeopleResult(PeopleOutcome.Created, Body: body);
     }
 
@@ -307,6 +329,12 @@ internal sealed partial class RosterService
         }
 
         var ids = changes.Where(c => c.EmploymentId is not null).Select(c => c.EmploymentId!.Value).Distinct().ToList();
+        if ((await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)).Overlaps(ids))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Forbidden(OwnDays); // R-3239, a draft and a published roster alike
+        }
+
         var allowed = await ScopedEmploymentsAsync(roster.CompanyId, ids, cancellationToken).ConfigureAwait(false);
         var existing = (await db.Set<RosterLine>().Where(l => l.RosterId == roster.Id && ids.Contains(l.EmploymentId)).ToListAsync(cancellationToken).ConfigureAwait(false))
             .ToDictionary(l => (l.EmploymentId, l.WorkDate));
@@ -509,6 +537,8 @@ internal sealed partial class RosterService
         public int OutsideEmployment { get; set; }
 
         public int ShiftNotInForce { get; set; }
+
+        public bool OwnLeftOut { get; set; }
     }
 
     private async Task<PeopleResult> SaveSummaryAsync(Counts counts, int people, CancellationToken ct)
@@ -537,6 +567,7 @@ internal sealed partial class RosterService
             removed = counts.Removed,
             outsideEmployment = counts.OutsideEmployment,
             shiftNotInForce = counts.ShiftNotInForce,
+            ownLeftOut = counts.OwnLeftOut,
         });
     }
 

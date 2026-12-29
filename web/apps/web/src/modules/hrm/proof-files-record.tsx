@@ -7,9 +7,14 @@ import { Button, useToast } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { PROOF_ACCEPT, proofFilesApi, type ProofOwner } from '../../api/attendance-requests';
 import { useShell } from '../../shell/context';
-import { ProofList } from './proof-files';
+import { ProofList, UploadProgress, type ProofUploads } from './proof-files';
 import { useRefusal } from './requests-forms';
 import './requests-messages';
+
+/** What a dialog shows after its request was made: the uploads, a retry, and `done` once everything arrived or the person closes. */
+export function SentFiles({ uploads, done }: { uploads: ProofUploads; done: () => void }) {
+  return <UploadProgress uploads={uploads} onRetry={() => { void uploads.retry().then((ok) => { if (ok) done(); }); }} onClose={done} />;
+}
 
 export function RecordFiles({ owner, ownerId, canAdd, name, note }: { owner: ProofOwner; ownerId: string; canAdd: boolean; name?: string; note?: string }) {
   const { t } = useText();

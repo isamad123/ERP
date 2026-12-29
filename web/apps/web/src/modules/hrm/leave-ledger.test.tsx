@@ -152,6 +152,23 @@ describe('reversal and posting', () => {
     expect(posts()[0]?.body).toEqual({ leaveTypeId: 't-al', kind: 'grant', quantity: 2, entryDate: '2026-04-01', reason: 'Long service' });
   });
 
+  it('CR-230 R-3230 on one\'s own ledger nothing can be entered or reversed, and the page says who does it', async () => {
+    rig({ extra: (_method, url) => (url.includes('/leave-balances') ? json({ ...balances(undefined), own: true }) : null) });
+    open();
+    await waitFor(() => expect(row('g1')).toBeTruthy());
+    expect(await screen.findByText(/^This is your own leave\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Post an entry' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reverse' })).toBeNull();
+  });
+
+  it('CR-230 R-3231 HR starts what is due for the company with its own right', async () => {
+    rig({ extra: (method, url) => (method === 'POST' && url === '/api/hrm/leave-postings' ? json({ jobRunId: 'j1' }, 202) : url === '/api/hrm/leave-postings/j1' ? json({ jobRunId: 'j1', status: 'succeeded', progressPct: 100, error: null }) : null) });
+    show(<LeaveLedgerScreen />, shell(ALL), '/');
+    await userEvent.click(await screen.findByRole('button', { name: 'Post expired leave' }));
+    expect(await screen.findByText('Done. What was due has been posted.')).toBeTruthy();
+    expect(posts()).toEqual([expect.objectContaining({ url: '/api/hrm/leave-postings', body: { companyId: COMPANY, kind: 'expiry' } })]);
+  });
+
   it('read-only mode and a missing post permission hide or disable the writes', async () => {
     rig();
     open(READ);
