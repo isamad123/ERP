@@ -1,6 +1,6 @@
 // What a form about payment accounts sends (slice G4, R-3626; FR-HRM-EMP-06): one account takes the rest on every day, so the account that had it moves in the same request.
 import { describe, expect, it } from 'vitest';
-import { changesOf, emptyForm, problemsOf, restNext, restNow, type Account, type AccountForm } from './employee-accounts-model';
+import { changesOf, emptyForm, problemsOf, restNext, restNow, restPlanned, standing, type Account, type AccountForm } from './employee-accounts-model';
 
 const DAY = '2027-01-10';
 const main: Account = { id: 'm', paymentMode: 'bank_transfer', bankId: 'k1', accountTitle: 'Ali', iban: '****1', accountNumber: '****2', splitKind: 'remainder', splitValue: null, priority: 1, validFrom: '2026-01-01', validTo: null, rowVersion: 4 };
@@ -37,6 +37,28 @@ describe('FR-HRM-EMP-06 the changes of one request', () => {
     expect(changesOf(f, main, [main, small]).map((c) => [c.id, c.splitKind])).toEqual([['m', 'amount'], ['s', 'remainder']]);
     // The other way round: the small one takes the rest and the main one has to say what it gets.
     expect(changesOf(form({ share: 'remainder', other: 'amount', otherValue: '50' }, small), small, [main, small]).map((c) => [c.id, c.splitKind])).toEqual([['s', 'remainder'], ['m', 'amount']]);
+  });
+
+  it('R-3716 an account planned for later keeps its day: a new one gets the rest until then, one that stands is told', () => {
+    const until = { ...main, validTo: '2027-02-01' };
+    const planned = { ...main, id: 'p', validFrom: '2027-02-01', rowVersion: 1 };
+    const f = form(typed);
+    expect([restNow(f, null, [planned, until])?.id, restPlanned(f, null, [planned, until])?.id]).toEqual(['m', 'p']);
+    expect(changesOf(f, null, [until, planned])).toEqual([
+      expect.objectContaining({ action: 'add', validFrom: DAY, validTo: '2027-02-01' }), { action: 'end', id: 'm', rowVersion: 4, validTo: DAY }]);
+    expect(restNow(f, null, [planned])).toBeNull(); // it has not started: it is not stopped before its first day
+    expect(changesOf(f, null, [planned])).toEqual([expect.objectContaining({ action: 'add', validTo: '2027-02-01' })]);
+    // From the day it starts, or for a share only, nothing is in the way.
+    expect(restPlanned(form({ ...typed, from: '2027-02-01' }), null, [until, planned])).toBeNull();
+    expect(restPlanned(form({ ...typed, share: 'percent', value: '5' }), null, [until, planned])).toBeNull();
+    expect(problemsOf(form({ share: 'remainder' }, small), small, [until, small, planned])).toEqual({ share: 'planned' });
+  });
+
+  it('R-3714 what was not touched is what stands now, what was typed stays', () => {
+    const was = emptyForm(DAY, main);
+    const now = emptyForm(DAY, { ...main, accountTitle: 'Ali K', splitKind: 'percent', splitValue: 40 });
+    expect(standing({ ...was, iban: 'PK2' }, was, now)).toMatchObject({ iban: 'PK2', accountTitle: 'Ali K', share: 'percent', value: '40' });
+    expect(standing({ ...was, accountTitle: 'Mine' }, was, now).accountTitle).toBe('Mine');
   });
 
   it('keeps the stored number, and one typed number replaces both stored ones', () => {

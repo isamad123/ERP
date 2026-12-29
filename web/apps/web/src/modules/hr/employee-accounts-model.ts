@@ -40,7 +40,7 @@ export const restNow = (f: AccountForm, target: Account | null, accounts: readon
 
 /** The account that takes the rest from a later day (R-3716): a new one gets it until then, one that stands cannot. */
 export const restPlanned = (f: AccountForm, target: Account | null, accounts: readonly Account[]): Account | null => (f.from === '' ? null
-  : others(f, target, accounts).filter((a) => (a.validFrom ?? '') > f.from).sort((a, b) => (a.validFrom! < b.validFrom! ? -1 : 1))[0] ?? null);
+  : others(f, target, accounts).filter((a) => (a.validFrom ?? '') > f.from).sort((a, b) => ((a.validFrom ?? '') < (b.validFrom ?? '') ? -1 : 1))[0] ?? null);
 
 /** The form as it is sent: what was not touched is what stands now, never what stood when the form was opened (R-3087, R-3714). */
 export const standing = (typed: AccountForm, was: AccountForm, now: AccountForm): AccountForm =>

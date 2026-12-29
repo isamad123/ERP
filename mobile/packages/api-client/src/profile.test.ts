@@ -177,6 +177,11 @@ describe('one\'s own bank accounts and the request to change them (G4; FR-HRM-MO
     expect(bankChanges(form({ other: 'percent', otherValue: '۱۰' }), null, bank)[1]).toEqual({ action: 'change', id: 'm', rowVersion: 4, effectiveFrom: '2027-01-10', splitKind: 'percent', splitValue: '10' });
     expect(bankChanges(form({ share: 'amount', value: '12500.50' }), null, bank)).toHaveLength(1);
     // An account that starts that very day has paid nothing: it takes the new details itself.
+    // R-3716: one planned for later keeps its day; a new one gets the rest until then, one that stands is told.
+    const planned = await own([{ ...main, validTo: '2027-02-01' }, small], { upcoming: [{ ...main, id: 'p', validFrom: '2027-02-01' }] });
+    expect(bankChanges(form(), null, planned)).toEqual([expect.objectContaining({ action: 'add', validTo: '2027-02-01' }), { action: 'end', id: 'm', rowVersion: 4, validTo: '2027-01-10' }]);
+    expect(bankGaps(form(), planned.accounts[1]!, planned)).toEqual(['share']);
+    expect(bankChanges(form({ from: '2027-02-02' }), null, planned)[1]).toMatchObject({ action: 'end', id: 'p' });
     expect(bankChanges(form(), null, await own([{ ...main, validFrom: '2027-01-10' }]))).toEqual([
       { action: 'change', id: 'm', rowVersion: 4, effectiveFrom: '2027-01-10', paymentMode: 'bank_transfer', bankId: 'k9', accountTitle: 'Ayesha Khan', iban: 'PK1', clearAccountNumber: true }]);
   });

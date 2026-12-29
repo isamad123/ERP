@@ -71,7 +71,7 @@ describe('profile controller (S1.68c; FR-HRM-MOB-60 to -63, EMP-08, OFF-01, FR-X
     let proven = false;
     const r = rig({
       'POST /api/iam/step-up': () => { proven = true; return json(200, { until: '2026-12-15T04:05:00Z', actions: [] }); },
-      'POST /api/hrm/me/bank-accounts/requests': (body) => (!proven ? problem(403, 'errors.iam.step_up.required') : (body as { changes: { iban: string }[] }).changes[0]?.iban === 'BAD'
+      'POST /api/hrm/me/bank-accounts/requests': (body) => (!proven ? problem(403, 'errors.iam.step_up.required') : (body as { changes: { iban: string }[] }).changes[0]?.iban === 'OLD' ? problem(409, 'errors.data.concurrency_conflict') : (body as { changes: { iban: string }[] }).changes[0]?.iban === 'BAD'
         ? problem(400, 'errors.data.invalid_request', { errors: { 'changes[0].iban': ['errors.hrm.bank_account.iban_invalid'] } }) : json(202, { status: 'pending', requestId: 'r1' })),
       'POST /api/hrm/me/bank-accounts/requests/r1/withdraw': () => problem(409, 'errors.hrm.bank_account.own_not_waiting'),
     });
@@ -80,6 +80,7 @@ describe('profile controller (S1.68c; FR-HRM-MOB-60 to -63, EMP-08, OFF-01, FR-X
     expect(await r.controller.askBank(changes)).toEqual({ kind: 'needs_proof' });
     expect(await r.controller.askBank(changes, { password: 'right' })).toMatchObject({ kind: 'done' });
     expect(await r.controller.askBank([{ action: 'add', iban: 'BAD' }])).toEqual({ kind: 'refused', code: 'errors.hrm.bank_account.iban_invalid' });
+    expect(await r.controller.askBank([{ action: 'add', iban: 'OLD' }])).toEqual({ kind: 'refused', code: 'errors.hrm.bank_account.stale' }); // R-3714: somebody else changed the accounts
     expect(await r.controller.withdrawBank('r1')).toEqual({ kind: 'refused', code: 'errors.hrm.bank_account.own_not_waiting' });
     r.state.offline = true;
     expect(await r.controller.askBank(changes)).toEqual({ kind: 'offline' });

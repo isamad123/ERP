@@ -115,8 +115,8 @@ export function AccountDialog({ target, ...props }: AccountsProps & { target: Ac
         {own && <p className="erp-help">{t('bnk.own.note')}</p>}
         {target && <p>{nameOf(target)}</p>}
         {was && target && <Meanwhile values={[
-          [t('bnk.field.mode'), mode(first.paymentMode), mode(f.paymentMode), mode(target.paymentMode)], [t('bnk.field.bank'), bankName(first.bankId), bankName(f.bankId), bankName(target.bankId ?? '')],
-          [t('bnk.field.title'), first.accountTitle, f.accountTitle, target.accountTitle ?? ''], [t('bnk.field.iban'), before.iban, before.iban, after.iban], [t('bnk.field.number'), before.number, before.number, after.number],
+          [t('bnk.field.mode'), mode(first.paymentMode), mode(typed.paymentMode), mode(target.paymentMode)], [t('bnk.field.bank'), bankName(first.bankId), bankName(typed.bankId), bankName(target.bankId ?? '')],
+          [t('bnk.field.title'), first.accountTitle, typed.accountTitle, target.accountTitle ?? ''], [t('bnk.field.iban'), before.iban, before.iban, after.iban], [t('bnk.field.number'), before.number, before.number, after.number],
           [t('bnk.field.share'), before.share, before.share, after.share],
         ]} />}
         <SelectField label={t('bnk.field.mode')} options={MODES.map((id) => ({ id, label: t(`bnk.mode.${id}`) }))} value={f.paymentMode} onChange={(v) => set({ paymentMode: v })} error={error('paymentMode', 'paymentMode')} />

@@ -126,6 +126,22 @@ describe('profile screens (S1.68c; FR-HRM-MOB-60 to -63, MUX-05, MUX-08, MSEC-11
       expect(rendered()).not.toMatch(/"(pf|dc|fl|errors)\.[a-z_.]+"/);
     });
 
+    it(`${language}: R-3714, R-3716: accounts changed meanwhile are said and read again on the way back; one planned for later is named`, async () => {
+      const planned = readOwnBank({ items: [{ ...ACCOUNT, validTo: '2027-02-01' }], upcoming: [{ ...ACCOUNT, id: 'a2', iban: 'PK**********5555', validFrom: '2027-02-01' }], firstDay: '2027-01-10', mayAsk: true, request: null });
+      const bank = jest.fn(async () => ({ kind: 'server', value: planned }));
+      const controller = fake({ bank, askBank: jest.fn(async () => ({ kind: 'refused', code: 'errors.hrm.bank_account.stale' })) });
+      await wrap(language, <ProfileScreen controller={controller} />);
+      await fireEvent.press(screen.getByLabelText(t('pf.tab.bank')));
+      await fireEvent.press(await screen.findByLabelText(t('pf.ask.new')));
+      expect(screen.getByText(new RegExp('PK\\*+5555.*' + (language === 'ur' ? 'ایک دن پہلے تک' : 'until the day before')))).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(t('pf.bank.mode.cash')));
+      await fireEvent.press(screen.getByLabelText(t('pf.send')));
+      expect(await screen.findByText(t('pf.reason.bank_stale'))).toBeTruthy();
+      const before = bank.mock.calls.length;
+      await fireEvent.press(screen.getByLabelText(t('pf.cancel')));
+      expect(bank.mock.calls.length).toBe(before + 1);
+    });
+
     it(`${language}: G4 MOB-62: a waiting request is shown and taken back, a refused one says why, and a company that takes none says whom to ask`, async () => {
       const waiting = readOwnBank({ items: [ACCOUNT], upcoming: [], firstDay: '2027-01-10', mayAsk: true, request: { id: 'r1', status: 'pending', requestedAt: '2027-01-09T05:00:00Z', reason: null, changes: [{ last4: '1234' }] } });
       const controller = fake({ bank: jest.fn(async () => ({ kind: 'server', value: waiting })) });

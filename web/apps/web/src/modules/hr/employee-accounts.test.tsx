@@ -100,6 +100,45 @@ describe('FR-HRM-EMP-06 payment accounts on the employee page', () => {
     await waitFor(() => expect(posts()[1]!.body).toMatchObject({ duplicates: 'review' }));
   });
 
+  it('R-3714 after somebody else changed the account the form says what, keeps what was typed and goes through on the next press', async () => {
+    let list: typeof ONE = ONE;
+    serve((method, url, body) => {
+      if (url.startsWith('/api/ref/banks')) return json(BANKS);
+      if (method !== 'POST') return json(list);
+      if ((body as { changes: { rowVersion: number }[] }).changes[0]!.rowVersion === 5) return json({ status: 'pending', requestId: 'r1' }, 202);
+      list = { ...ONE, items: [{ ...ONE.items[0]!, accountTitle: 'Ayesha K. Khan', rowVersion: 5 }] };
+      return json({ title: 'errors.data.concurrency_conflict', status: 409 }, 409);
+    });
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<MemoryRouter><I18nRoot locale="en"><ToastProvider><QueryClientProvider client={client}><ShellValueProvider value={shell(RIGHTS)}><BankPanel employmentId="e1" canWrite canChange /></ShellValueProvider></QueryClientProvider></ToastProvider></I18nRoot></MemoryRouter>);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    type(/^IBAN/, IBAN);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const meanwhile = await within(screen.getByRole('dialog')).findByRole('listitem');
+    expect(meanwhile.textContent).toBe('Name on the account: Ayesha K. Khan');
+    expect((screen.getByRole('textbox', { name: /^IBAN/ }) as HTMLInputElement).value).toBe(IBAN);
+    expect((screen.getByRole('textbox', { name: /Name on the account/ }) as HTMLInputElement).value).toBe('Ayesha K. Khan'); // not touched here: theirs stands
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect((posts()[1]!.body as { changes: unknown[] }).changes[0]).toMatchObject({ id: 'm', rowVersion: 5, iban: IBAN, accountTitle: 'Ayesha K. Khan' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('R-3716 names the account that is planned for later and offers the new one until then', async () => {
+    open({ ...ONE, items: [{ ...ONE.items[0]!, validTo: '2099-02-01' }, { ...ONE.items[0]!, id: 'p', accountTitle: 'Planned', validFrom: '2099-02-01' }] });
+    await add();
+    expect(screen.getByText(/Planned.*already gets what is left of the pay from/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect((posts()[0]!.body as { changes: unknown[] }).changes).toEqual([expect.objectContaining({ action: 'add', validTo: '2099-02-01' }), expect.objectContaining({ action: 'end', id: 'm' })]);
+  });
+
+  it('FR-XM-32 offers no change of the reader\'s own accounts and says where to ask', async () => {
+    open({ ...ONE, own: true });
+    expect(await screen.findByText(/These are your own accounts\. Ask for a change on My profile/)).toBeTruthy();
+    for (const name of ['Add', 'Change', 'End']) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
   it('puts the word of the server at the field, and keeps what was typed when no answer came', async () => {
     let fail = true;
     open(ONE, () => { if (fail) return json({ title: 'errors.data.invalid_request', status: 400, errors: { 'changes[0].iban': ['errors.hrm.bank_account.iban_invalid'] } }, 400); throw new TypeError('gone'); });
