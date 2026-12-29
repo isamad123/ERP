@@ -122,23 +122,32 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
         return (databases, logins, skipped, addresses);
     }
 
-    /// <summary>Files on hold by a person of the customer, counted in the database they work in; and whether they exchange files through a shared folder this host does not know.</summary>
-    public async Task<int> HeldAsync(Guid tenantId, Remains remains, CancellationToken ct)
+    /// <summary>
+    /// Files on hold by a person of the customer, counted in the database the registry says they work in; and whether they exchange files through a shared folder this host does not know. That database is opened
+    /// by itself, never looked up among what was found (one server may be registered under two names), and when it cannot be read the deletion stops: "not counted" is never "none".
+    /// </summary>
+    public async Task<int> HeldAsync(Guid tenantId, CancellationToken ct)
     {
         await using var cp = await PlatformDb.OpenAsync(console, ct).ConfigureAwait(false);
-        var current = (await PlatformDb.ReadAsync(cp, null, "select db_cluster_id, database_name from cp.tenant_databases where tenant_id = $1 and env_type = 'production'", r => (r.GetGuid(0), r.GetString(1)), ct, tenantId).ConfigureAwait(false)).FirstOrDefault();
-        var held = 0;
-        foreach (var (cluster, database) in remains.Databases.Where(d => (d.Cluster.Id, d.Database) == current))
+        var current = await PlatformDb.ReadAsync(cp, null, "select c.name, d.database_name from cp.tenant_databases d join cp.db_clusters c on c.id = d.db_cluster_id where d.tenant_id = $1 and d.env_type = 'production'",
+            r => (Cluster: r.GetString(0), Database: r.GetString(1)), ct, tenantId).ConfigureAwait(false);
+        if (current is not [var (name, database)])
         {
-            await using var customer = await _servers.OpenAdminAsync(cluster, database, ct).ConfigureAwait(false);
-            held = await PersonHolds.CountAsync(customer, ct).ConfigureAwait(false);
-            if (exchange.Root is null && await Sql.ScalarAsync<bool>(customer, null, "select exists (select 1 from itg.file_exchanges where transport = 'folder')", ct).ConfigureAwait(false))
-            {
-                throw new DeletionStoppedException(OffboardingStops.ExchangeUnknown, "FileExchange:Root");
-            }
+            throw new DeletionStoppedException(OffboardingStops.ConditionsChanged);
         }
 
-        return held;
+        try
+        {
+            var cluster = await TenantProvisioner.ReadClusterAsync(cp, null, name, ct).ConfigureAwait(false);
+            await using var customer = await _servers.OpenAdminAsync(cluster, database, ct).ConfigureAwait(false);
+            var held = await PersonHolds.CountAsync(customer, ct).ConfigureAwait(false);
+            return exchange.Root is null && await Sql.ScalarAsync<bool>(customer, null, "select exists (select 1 from itg.file_exchanges where transport = 'folder')", ct).ConfigureAwait(false)
+                ? throw new DeletionStoppedException(OffboardingStops.ExchangeUnknown, "FileExchange:Root") : held;
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException)
+        {
+            throw new DeletionStoppedException(OffboardingStops.ServerUnreachable, $"{name}: {database}");
+        }
     }
 
     /// <summary>One step. <paramref name="actor"/> is the person who started the deletion.</summary>

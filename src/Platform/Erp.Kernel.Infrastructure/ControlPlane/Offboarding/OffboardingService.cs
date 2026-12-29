@@ -380,7 +380,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
         var remains = await destroyer.LookAsync(t.Id, ct).ConfigureAwait(false);
         if (t.Closing?.Status == OffboardingStatuses.Closed)
         {
-            var held = t.Closing.Repeats is null ? await destroyer.HeldAsync(t.Id, remains, ct).ConfigureAwait(false) : 0;
+            var held = t.Closing.Repeats is null ? await destroyer.HeldAsync(t.Id, ct).ConfigureAwait(false) : 0;
             await BeginAsync(actor, t, remains, held, ct).ConfigureAwait(false);
         }
         else if (t.Closing?.Status != OffboardingStatuses.Deleting)

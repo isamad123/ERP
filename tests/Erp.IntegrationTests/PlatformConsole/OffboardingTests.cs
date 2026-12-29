@@ -525,10 +525,28 @@ public sealed class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
             await HoldAsync("Labour court, case 13");
         }
 
+        // The same server is registered under a second name that sorts first, so the look finds the database under that one; the holds are counted all the same.
+        var server = new NpgsqlConnectionStringBuilder(fx.AdminConnectionString);
+        await new Kernel.Infrastructure.ControlPlane.Platform.ControlPlaneAdmin(fx.Options, fx.Secrets, fx.Clock).AddClusterAsync(fx.Admin, "a-twin-" + code, "pk-1", server.Host!, server.Port, 50,
+            new Kernel.Infrastructure.ControlPlane.Secrets.DatabaseCredential(server.Username!, server.Password!), Ct);
         var stopped = (await DeleteAsync(code, p)).GetProperty("closing");
         Assert.Equal(("closed", "more_holds"), (stopped.GetProperty("status").GetString(), stopped.GetProperty("errorCode").GetString()));
         Assert.Equal("approved", await TextAsync("select status from cp.platform_requests where id = $1::uuid", (await OpenRequestAsync(code, PlatformRequestKinds.TenantDelete)).ToString()));
         Assert.True((await TracesAsync(code)).Count > 12);
+
+        // A database that cannot be read is "not counted", never "none": the deletion stops while everything is still there.
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.tenant_databases d set database_name = 'erp_gone_' || $1 from cp.tenants t where t.id = d.tenant_id and t.code = $1 and d.env_type = 'production'", Ct, code);
+        }
+
+        stopped = (await DeleteAsync(code, p)).GetProperty("closing");
+        Assert.Equal(("closed", "server_unreachable"), (stopped.GetProperty("status").GetString(), stopped.GetProperty("errorCode").GetString()));
+        Assert.True((await TracesAsync(code)).Count > 12);
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            await TenancyFixture.ExecAsync(cp, "update cp.tenant_databases d set database_name = 'erp_t_' || $1 from cp.tenants t where t.id = d.tenant_id and t.code = $1 and d.env_type = 'production'", Ct, code);
+        }
     }
 
     [Fact]
