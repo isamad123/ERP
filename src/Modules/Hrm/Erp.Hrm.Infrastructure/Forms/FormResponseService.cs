@@ -498,7 +498,9 @@ internal sealed class FormResponseService(
         if (!await CanWriteAsync(row, ct).ConfigureAwait(false))
         {
             db.ChangeTracker.Clear();
-            return (null, row.ContextType == FormValues.ContextExit ? PeopleResult.NotFound : PeopleResult.Forbidden(NotYours), null);
+            // Neither a leaver's exit form nor the review of one's own probation is said to exist.
+            var unsaid = row.ContextType == FormValues.ContextExit || (row.ContextType == FormValues.ContextProbation && await IsMineAsync(row.SubjectEmploymentId, ct).ConfigureAwait(false));
+            return (null, unsaid ? PeopleResult.NotFound : PeopleResult.Forbidden(NotYours), null);
         }
 
         var hr = hrPart && await HrPartOpenAsync(row, ct).ConfigureAwait(false);

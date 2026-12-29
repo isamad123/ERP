@@ -1,6 +1,6 @@
 // Pure helpers of the form screens (slice S1.48b): names in the reader's language, a new block of each kind, moving blocks, and the answer of a block as the screen holds it.
 import type { MessageKey } from '@erp/i18n';
-import type { Answers, AnswerValue, BlockKind, FormBlock, FormSchema, Labels } from '../../api/forms';
+import type { Answers, AnswerValue, BlockKind, FormBlock, FormSchema, Labels, Role } from '../../api/forms';
 
 export const KINDS: readonly BlockKind[] = ['section', 'text', 'long_text', 'choice', 'multi_choice', 'yes_no', 'number', 'rating', 'competency'];
 
@@ -68,10 +68,16 @@ export function compact(answers: Answers): Answers {
   return Object.fromEntries(Object.entries(answers).filter(([, v]) => {
     if (v === null || v === undefined || v === '') return false;
     if (Array.isArray(v)) return v.length > 0;
-    if (typeof v === 'object') return v.rating !== null && v.rating !== undefined;
+    if (typeof v === 'object') return (v.rating !== null && v.rating !== undefined) || !!v.comment?.trim(); // a comment typed before the mark is kept
     return true;
   }));
 }
+
+/** The required questions of a role without an answer (G30: a probation review is complete before its outcome is proposed; the server checks again). */
+export const missing = (blocks: readonly FormBlock[], answers: Answers, role: Role): string[] => blocks
+  .filter((b) => b.kind !== 'section' && b.mandatory && (b.access ?? [role]).includes(role))
+  .filter((b) => { const v = compact({ [b.id]: answers[b.id] ?? null })[b.id]; return v === undefined || (b.kind === 'competency' && competency(v).rating === null); })
+  .map((b) => b.id);
 
 /** The text key of a response's status: a leaver's exit form has no sign-off, so a sent one was "sent to HR" and waits for nobody (S1.71c). */
 export const responseStatusKey = (contextType: string, status: string): MessageKey =>

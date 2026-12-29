@@ -26,9 +26,15 @@ internal static class ProbationForms
     private static readonly string[] HrOnly = [FormRoles.Hr];
 
     /// <summary>The proposal lies with HR. One that HR sent back keeps its outcome and has no time of proposal until it is made again.</summary>
-    public static bool Waits(ProbationRecord p) => OpenStatuses.Contains(p.Status) && p.ProposedOutcome is not null && p.WorkflowInstanceId is not null && p.ProposedAt is not null;
+    public static bool Waits(ProbationRecord p) => Proposed(p) && p.WorkflowInstanceId is not null && p.ProposedAt is not null;
 
-    public static bool SentBack(ProbationRecord p) => OpenStatuses.Contains(p.Status) && p.ProposedOutcome is not null && p.WorkflowInstanceId is not null && p.ProposedAt is null;
+    public static bool SentBack(ProbationRecord p) => Proposed(p) && p.WorkflowInstanceId is not null && p.ProposedAt is null;
+
+    /// <summary>
+    /// A proposal about the review that is open now. An extension that HR approved leaves its proposal on the record with the very day the probation was extended to; it is done, and the next review
+    /// begins without one (a new extension is always to a later day).
+    /// </summary>
+    public static bool Proposed(ProbationRecord p) => OpenStatuses.Contains(p.Status) && p.ProposedOutcome is not null && (p.ProposedExtensionTo is null || p.ProposedExtensionTo != p.ExtendedTo);
 
     /// <summary>The code of the form the probation policy in force on this day names for the person, or null.</summary>
     public static async Task<string?> CodeAsync(IPolicyResolver policies, Guid employmentId, DateOnly today, CancellationToken ct) =>
@@ -95,13 +101,13 @@ internal static class ProbationForms
 
             if (response is null)
             {
-                views[row.Id] = new ProbationFormView(true, NameOf(forms.Find(f => f.CompanyId == row.CompanyId && f.Code == code && !f.IsDeleted)), null, "not_started", false, false, null);
+                views[row.Id] = new ProbationFormView(true, NameOf(forms.Find(f => f.CompanyId == row.CompanyId && f.Code == code && !f.IsDeleted)), null, ProbationFormStatuses.NotStarted, false, false, null);
                 continue;
             }
 
             var version = versions[response.FormVersionId];
             var (schema, _) = FormRules.ParseSchema(version.Schema.RootElement);
-            views[row.Id] = new ProbationFormView(code is not null, NameOf(forms.Find(f => f.Id == version.FormId)), response.Id, response.Status switch { "draft" => "draft", "locked" => "signed", _ => "sent" },
+            views[row.Id] = new ProbationFormView(code is not null, NameOf(forms.Find(f => f.Id == version.FormId)), response.Id, response.Status switch { "draft" => ProbationFormStatuses.Draft, "locked" => ProbationFormStatuses.SignedOff, _ => ProbationFormStatuses.Sent },
                 response.Status != "draft" || (schema is not null && ManagerPartComplete(schema, response)), response.Status != "locked" && schema is not null && HrPartOpen(schema, response), response.SubmittedAt);
         }
 

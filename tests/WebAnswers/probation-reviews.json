@@ -1,0 +1,38 @@
+{
+  "items": [
+    {
+      "id": "01a2c0aa-8390-70fb-9a83-553e00320439",
+      "companyId": "01a2c0aa-869a-79e8-9930-74a77c0127ec",
+      "employmentId": "01a2c0aa-8390-7835-8618-e15307c39848",
+      "employeeNo": "EMP-00002",
+      "employeeName": "t100056",
+      "startDate": "2026-09-30",
+      "endDate": "2026-12-29",
+      "extendedTo": null,
+      "due": "2026-12-29",
+      "status": "in_progress",
+      "decisionDate": null,
+      "proposedOutcome": "confirm",
+      "proposedExtensionTo": null,
+      "proposalComments": "fine",
+      "proposedAt": "2026-12-29T07:18:50+00:00",
+      "workflowInstanceId": "01a2c0aa-8390-74b1-99b7-20307d9fc4ad",
+      "waiting": true,
+      "rowVersion": 3,
+      "sentBack": false,
+      "reviewForm": {
+        "required": true,
+        "name": {
+          "en": "Probation form",
+          "ur": "آزمائشی مدت کا فارم"
+        },
+        "responseId": "01a2c0aa-8390-7bf9-9cf1-da8c58563f42",
+        "status": "sent",
+        "complete": true,
+        "hrOpen": true,
+        "sentAt": "2026-12-29T07:18:50+00:00"
+      }
+    }
+  ],
+  "total": 1
+}

@@ -179,7 +179,7 @@ public sealed partial class PayGateTests
             "POST /api/hrm/persons/{id:guid}/merge", "POST /api/hrm/persons/{id:guid}/qualifications", "DELETE /api/hrm/persons/{id:guid}/qualifications/{rowId:guid}",
             "PUT /api/hrm/persons/{id:guid}/qualifications/{rowId:guid}", "POST /api/hrm/persons/{id:guid}/relations", "DELETE /api/hrm/persons/{id:guid}/relations/{rowId:guid}",
             "PUT /api/hrm/persons/{id:guid}/relations/{rowId:guid}", "POST /api/hrm/privacy-requests", "POST /api/hrm/privacy-requests/{id:guid}/complete", "GET /api/hrm/privacy/categories",
-            "POST /api/hrm/privacy/preview", "GET /api/hrm/probations", "POST /api/hrm/probations/{id:guid}/proposal", "DELETE /api/hrm/statutory-registrations/{id:guid}",
+            "POST /api/hrm/privacy/preview", "GET /api/hrm/probations", "POST /api/hrm/probations/{id:guid}/proposal", "GET /api/hrm/probations/{id:guid}/review-form", "POST /api/hrm/probations/{id:guid}/review-form", "DELETE /api/hrm/statutory-registrations/{id:guid}",
             "PUT /api/hrm/statutory-registrations/{id:guid}",
         ],
         ["Letters by kind, state and whether they state the salary; the letter itself and its file ask the gate."] =

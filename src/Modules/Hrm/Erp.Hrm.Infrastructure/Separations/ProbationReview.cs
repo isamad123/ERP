@@ -62,7 +62,7 @@ internal sealed class ProbationReviewService(
         q = string.IsNullOrEmpty(query.Status) ? q.Where(p => OpenStatuses.Contains(p.Status)) : q.Where(p => p.Status == query.Status);
         if (query.Waiting)
         {
-            q = q.Where(p => p.ProposedOutcome != null && p.WorkflowInstanceId != null && p.ProposedAt != null && OpenStatuses.Contains(p.Status));
+            q = q.Where(p => p.ProposedOutcome != null && p.WorkflowInstanceId != null && p.ProposedAt != null && OpenStatuses.Contains(p.Status) && (p.ProposedExtensionTo == null || p.ExtendedTo == null || p.ProposedExtensionTo != p.ExtendedTo));
         }
 
         var total = await q.CountAsync(cancellationToken).ConfigureAwait(false);
@@ -76,9 +76,10 @@ internal sealed class ProbationReviewService(
         var items = rows.Select(p =>
         {
             var e = employments[p.EmploymentId];
+            var done = OpenStatuses.Contains(p.Status) && !ProbationForms.Proposed(p); // the proposal of the review before the extension
             var name = names.TryGetValue(e.PersonId, out var n) ? string.Join(' ', new[] { n.FirstName, n.MiddleName, n.LastName }.Where(x => !string.IsNullOrWhiteSpace(x))) : null;
-            return new ProbationView(p.Id, p.CompanyId, p.EmploymentId, e.EmployeeNo, name, p.StartDate, p.EndDate, p.ExtendedTo, p.ExtendedTo ?? p.EndDate, p.Status, p.DecisionDate, p.ProposedOutcome,
-                p.ProposedExtensionTo, p.ProposalComments, p.ProposedAt, p.WorkflowInstanceId, ProbationForms.Waits(p), p.RowVersion, ProbationForms.SentBack(p), forms.GetValueOrDefault(p.Id));
+            return new ProbationView(p.Id, p.CompanyId, p.EmploymentId, e.EmployeeNo, name, p.StartDate, p.EndDate, p.ExtendedTo, p.ExtendedTo ?? p.EndDate, p.Status, p.DecisionDate, done ? null : p.ProposedOutcome,
+                done ? null : p.ProposedExtensionTo, done ? null : p.ProposalComments, done ? null : p.ProposedAt, done ? null : p.WorkflowInstanceId, ProbationForms.Waits(p), p.RowVersion, ProbationForms.SentBack(p), forms.GetValueOrDefault(p.Id));
         }).ToList();
         return new PeopleResult(PeopleOutcome.Done, Body: new ProbationPage(items, total));
     }

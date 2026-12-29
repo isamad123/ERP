@@ -162,6 +162,15 @@ public sealed record ProbationView(
     Guid Id, Guid CompanyId, Guid EmploymentId, string EmployeeNo, string? EmployeeName, DateOnly StartDate, DateOnly EndDate, DateOnly? ExtendedTo, DateOnly Due, string Status, DateOnly? DecisionDate,
     string? ProposedOutcome, DateOnly? ProposedExtensionTo, string? ProposalComments, DateTimeOffset? ProposedAt, Guid? WorkflowInstanceId, bool Waiting, long RowVersion, bool SentBack = false, ProbationFormView? ReviewForm = null);
 
+/// <summary>How far the form of a probation review is (G30).</summary>
+public static class ProbationFormStatuses
+{
+    public const string NotStarted = "not_started";
+    public const string Draft = "draft";
+    public const string Sent = "sent";
+    public const string SignedOff = "signed";
+}
+
 /// <summary>
 /// The form of a probation review (G30, FR-HRM-ONB-12). <paramref name="Status"/>: <c>not_started</c>, <c>draft</c>, <c>sent</c> (with the proposal that waits) or <c>signed</c>.
 /// <paramref name="Required"/>: the probation policy names a form today. <paramref name="Complete"/>: every required question of the manager has an answer; <paramref name="HrOpen"/>: one of HR's

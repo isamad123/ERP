@@ -1,16 +1,20 @@
 // "Probation reviews" (slice S1.25b Build item 8; FR-HRM-ONB-12, FR-XM-29, FR-XM-32): the probations in the caller's scope. The line manager (or HR) proposes confirm, extend (to a later date) or not confirm
 // (with comments); the proposal waits for HR's sign-off, which happens in the approvals inbox. Nobody proposes the outcome of their own probation (the server refuses it). The server checks everything again.
+// G30: where the probation policy names a review form, it is filled in first and goes with the proposal; a proposal HR sent back is corrected and made again.
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, RadioGroupField, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { PROBATION_OUTCOMES, separationsApi, type Probation, type ProbationOutcome } from '../../api/separations';
+import { useAnswerWords, useChange } from '../../app/answer';
+import { PROBATION_OUTCOMES, separationsApi, type Probation, type ProbationOutcome, type ReviewForm } from '../../api/separations';
 import { useShell } from '../../shell/context';
 import { NOTE_MAX, PROBATION_FILTERS, checkProposal, pagesOf, probationQuery, type ProbationFilter } from './separations-model';
-import { Pager, useDay, useGeneral, useRefusal } from './separations-parts';
+import { Pager, useDay, useGeneral, useLang, useRefusal } from './separations-parts';
+import { textIn } from './checklists-model';
 import './separations-messages';
 
 const PAGE_SIZE = 25;
@@ -30,6 +34,8 @@ export default function ProbationsScreen() {
     queryFn: ({ signal }) => separationsApi.probations({ ...probationQuery(filter), page, pageSize: PAGE_SIZE }, signal),
     enabled: allowed,
   });
+  const navigate = useNavigate();
+  const starting = useChange(useAnswerWords(t('sep.error.generic')), () => list.refetch());
   if (!allowed) return <div className="erp-page"><PageHeader title={t('sep.prob.title')} /><EmptyState title={t('sep.denied')} /></div>;
   const items = list.data?.items ?? [];
   const open = (p: Probation) => p.status === 'in_progress' || p.status === 'extended';
@@ -38,6 +44,7 @@ export default function ProbationsScreen() {
       <PageHeader title={t('sep.prob.title')} description={t('sep.prob.description')} />
       <div className="erp-stack">
         <SelectField label={t('sep.prob.filter')} options={PROBATION_FILTERS.map((f) => ({ id: f, label: t(`sep.prob.filter.${f}` as MessageKey) }))} value={filter} onChange={(v) => { setFilter(v as ProbationFilter); setPage(1); }} />
+        {starting.problem && <Banner tone="danger">{starting.problem}</Banner>}
         {list.isPending && <Skeleton />}
         {list.isError && <ErrorPanel title={t('sep.loadError')} message={refusal(list.error)} />}
         {list.data && (items.length === 0 ? <EmptyState title={t('sep.prob.empty')}>{t('sep.prob.empty.body')}</EmptyState> : (
@@ -57,12 +64,19 @@ export default function ProbationsScreen() {
                     <td>{t(`sep.prob.status.${p.status}` as MessageKey)}</td>
                     <td>
                       {p.waiting && <StatusChip status="on_hold" label={t('sep.prob.waiting')} />}
+                      {p.sentBack && <StatusChip status="pending" label={t('sep.prob.sentBack')} />}
                       {p.proposedOutcome && <div>{t('sep.prob.proposed', { outcome: t(`sep.prob.outcome.${p.proposedOutcome}` as MessageKey) })}</div>}
+                      {p.reviewForm && <FormState form={p.reviewForm} />}
                     </td>
                     <td>
                       {p.waiting
                         ? <Link href="/approvals">{t('sep.prob.inbox')}</Link>
-                        : open(p) && can('hrm.probation_records.propose') && <Button variant="quiet" isDisabled={!writable} aria-label={`${t('sep.prob.propose')} ${p.employeeNo}`} onPress={() => setProposing(p)}>{t('sep.prob.propose')}</Button>}
+                        : open(p) && can('hrm.probation_records.propose') && (
+                          <div className="erp-row erp-wrap">
+                            {p.reviewForm?.required && <Button variant="secondary" isDisabled={!writable || starting.busy} aria-label={`${t('sep.form.fill')} ${p.employeeNo}`}
+                              onPress={() => { void starting.run(() => separationsApi.startReviewForm(p.id), (responseId) => navigate(`/people/forms/responses/${responseId}`)); }}>{t('sep.form.fill')}</Button>}
+                            {(!p.reviewForm?.required || p.reviewForm.complete) && <Button variant="quiet" isDisabled={!writable} aria-label={`${t('sep.prob.propose')} ${p.employeeNo}`} onPress={() => setProposing(p)}>{t('sep.prob.propose')}</Button>}
+                          </div>)}
                     </td>
                   </tr>))}</tbody>
               </table>
@@ -75,6 +89,20 @@ export default function ProbationsScreen() {
   );
 }
 
+/** How far the review form is, and the way to read one that was sent (G30). The answers and marks are on the form's own page only. */
+export function FormState({ form: f }: { form: ReviewForm }) {
+  const { t } = useText();
+  const { can } = useShell();
+  const lang = useLang();
+  const sent = f.status === 'sent' || f.status === 'signed';
+  return (
+    <div>
+      <bdi>{textIn(f.name, lang) || t('sep.form.name')}</bdi>: {t(f.status === 'draft' && f.complete ? 'sep.form.complete' : `sep.form.state.${f.status}` as MessageKey)}{f.status === 'sent' && f.hrOpen ? ` ${t('sep.form.hrOpen')}` : ''}
+      {sent && f.responseId && can('hrm.form_responses.respond') && <> <Link href={`/people/forms/responses/${f.responseId}`}>{t('sep.form.read')}</Link></>}
+    </div>
+  );
+}
+
 /** The outcome of one probation: confirm, extend to a date after the current due date, or not confirm with comments; sent with the version the person saw. */
 function ProposeDialog({ probation: p, onOpenChange }: { probation: Probation; onOpenChange: (open: boolean) => void }) {
   const { t, server } = useText();
@@ -82,9 +110,9 @@ function ProposeDialog({ probation: p, onOpenChange }: { probation: Probation; o
   const day = useDay();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [outcome, setOutcome] = useState<ProbationOutcome>('confirm');
-  const [extendTo, setExtendTo] = useState('');
-  const [comments, setComments] = useState('');
+  const [outcome, setOutcome] = useState<ProbationOutcome>(p.proposedOutcome ?? 'confirm');
+  const [extendTo, setExtendTo] = useState(p.proposedExtensionTo ?? '');
+  const [comments, setComments] = useState(p.proposalComments ?? '');
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const errors = tried ? checkProposal({ outcome, extendTo, comments }, p.due) : {};
@@ -105,6 +133,7 @@ function ProposeDialog({ probation: p, onOpenChange }: { probation: Probation; o
       </>)}>
       <p>{t('sep.prob.dialog.for', { no: p.employeeNo })} {t('sep.prob.col.due')}: {day(p.due)}</p>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
+      {p.reviewForm?.required && <p>{t('sep.form.goesWith')}</p>}
       <RadioGroupField label={t('sep.prob.dialog.outcome')} isRequired value={outcome} onChange={(v) => setOutcome(v as ProbationOutcome)} error={field('outcome')}
         options={PROBATION_OUTCOMES.map((o) => ({ id: o, label: t(`sep.prob.outcome.${o}` as MessageKey) }))} />
       {outcome === 'extend' && <DateField label={t('sep.prob.dialog.extendTo')} help={t('sep.prob.dialog.extendTo.help')} isRequired value={extendTo ? parseDate(extendTo) : null} onChange={(v) => setExtendTo(v ? v.toString() : '')} error={say(errors.extendTo) ?? field('extendTo')} />}

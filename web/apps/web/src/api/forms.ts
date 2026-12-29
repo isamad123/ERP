@@ -30,8 +30,14 @@ export type Answers = Record<string, AnswerValue>;
 export interface ResponseRow {
   id: string; status: 'draft' | 'submitted' | 'locked'; formVersionId: string; subjectEmploymentId: string; respondentEmploymentId: string | null;
   contextType: string; contextId: string; submittedAt: string | null; score?: number | null;
+  /** Whose form it is (G30), and whether that is the reader. */
+  employeeNo?: string | null; mine?: boolean;
 }
-export interface ResponseDetail extends ResponseRow { rowVersion: number; canEdit: boolean; answers: Answers; form: FormView }
+export interface ResponseDetail extends ResponseRow {
+  rowVersion: number; canEdit: boolean; answers: Answers; form: FormView;
+  /** G30: the probation review this form belongs to, and the questions HR may answer now while the proposal waits. */
+  probationId?: string | null; hrQuestions?: string[];
+}
 
 export const formsApi = {
   list: (companyId: string, signal?: AbortSignal) =>

@@ -229,6 +229,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (ReviewFormRoute(endpoint.Pattern))
+        {
+            // G30: a person of A in probation whose policy names a published form of A.
+            var made = await ReviewFormSetupAsync(a, endpoint, tokenA, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
         else if (TimesheetRoute(endpoint.Pattern))
         {
             // S1.90: timesheets switched on in both customers, A's project and a week of the token user's own employment in the state the route needs.
@@ -2913,6 +2921,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         if (TaxEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             return (endpoint.Pattern, null); // S1.36b: TaxSetupAsync makes the real target
+        }
+
+        if (ReviewFormRoute(endpoint.Pattern))
+        {
+            return (endpoint.Pattern, null); // G30: ReviewFormSetupAsync makes the real target
         }
 
         if (OffCycleEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))

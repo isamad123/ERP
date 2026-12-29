@@ -14,7 +14,9 @@ import { json, problem, sent, serve, shell, show } from './leave-test-kit';
 import ResignScreen from './resign';
 import SeparationsScreen from './separations';
 import AlumniScreen from './alumni';
+import REVIEWS from '../../../../../../tests/WebAnswers/probation-reviews.json';
 import ProbationsScreen from './probations';
+import ProbationApprovalCard from './probations-approval-card';
 import { checkProposal, checkRecord, groupItems, itemTitle, probationQuery, canAskReverse, pagesOf } from './separations-model';
 import type { OpenItem } from '../../api/separations';
 
@@ -411,6 +413,60 @@ describe('FR-HRM-ONB-12 Probation reviews', () => {
     cleanup();
     show(<ProbationsScreen />, shell([]));
     expect(await screen.findByText('You do not have access to this page.')).toBeTruthy();
+  });
+});
+
+describe('G30 FR-HRM-ONB-12 a probation review with a form', () => {
+  const PROPOSE = ['hrm.probation_records.read', 'hrm.probation_records.propose', 'hrm.form_responses.respond'];
+  const form = (o: Record<string, unknown> = {}) => ({ required: true, name: { en: 'Probation form' }, responseId: null, status: 'not_started', complete: false, hrOpen: false, sentAt: null, ...o });
+  const rig = (items: unknown[], start?: Response) => serve((method, url) => (url.endsWith('/review-form') && method === 'POST' ? start ?? json({ responseId: 'r9', started: true }, 201) : json({ items, total: items.length })));
+
+  it('asks for the form first, offers the outcome once it is complete, and shows a refusal in the words of the server', async () => {
+    rig([probation({ reviewForm: form() })]);
+    show(<ProbationsScreen />, shell(PROPOSE));
+    expect(await screen.findByText(/not begun yet/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Propose outcome/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the review form E-1' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'POST' && c.url.endsWith('/api/hrm/probations/p1/review-form'))).toBe(true));
+    cleanup();
+    rig([probation({ reviewForm: form({ responseId: 'r9', status: 'draft', complete: true }) })]);
+    show(<ProbationsScreen />, shell(PROPOSE));
+    await userEvent.click(await screen.findByRole('button', { name: /Propose outcome/ }));
+    expect(await screen.findByText(/goes to HR with this proposal/)).toBeTruthy();
+    cleanup();
+    rig([probation({ reviewForm: form() })], problem('errors.hrm.separations.review_form_other'));
+    show(<ProbationsScreen />, shell(PROPOSE));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open the review form E-1' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('shows a sent form with the way to read it (real answer of the server)', async () => {
+    rig(REVIEWS.items);
+    show(<ProbationsScreen />, shell(PROPOSE));
+    expect(await screen.findByText(/signed by the manager with the proposal/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Read the form' }).getAttribute('href')).toBe(`/people/forms/responses/${REVIEWS.items[0]!.reviewForm.responseId}`);
+  });
+
+  it('takes up a proposal HR sent back with what was proposed', async () => {
+    rig([probation({ sentBack: true, proposedOutcome: 'not_confirm', proposalComments: 'Targets missed', workflowInstanceId: 'wf1' })]);
+    show(<ProbationsScreen />, shell(PROPOSE));
+    expect(await screen.findByText('HR sent it back')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Propose outcome/ }));
+    expect(((await screen.findByRole('textbox', { name: /Comments/ })) as HTMLTextAreaElement).value).toBe('Targets missed');
+    expect((screen.getByRole('radio', { name: 'Do not confirm' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('leads HR from the approvals inbox to the form and says what comes first; without a form the card is empty', async () => {
+    const card = <ProbationApprovalCard documentType="hrm.probation_review" documentId="p1" companyId="co1" instanceId="i1" requesterUserId={null} />;
+    serve(() => json({ reviewForm: form({ responseId: 'r9', status: 'sent', complete: true, hrOpen: true }) }));
+    show(card, shell(PROPOSE));
+    expect(await screen.findByText(/answer HR's questions first/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Read the form' }).getAttribute('href')).toBe('/people/forms/responses/r9');
+    cleanup();
+    serve(() => json({ reviewForm: null }));
+    show(card, shell(PROPOSE));
+    await vi.waitFor(() => expect(sent.some((c) => c.url.endsWith('/api/hrm/probations/p1/review-form'))).toBe(true));
+    expect(screen.queryByRole('region', { name: 'Review form' })).toBeNull();
   });
 });
 

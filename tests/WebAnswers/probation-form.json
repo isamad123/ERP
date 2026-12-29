@@ -1,0 +1,226 @@
+{
+  "employeeNo": "EMP-00002",
+  "mine": false,
+  "probationId": "01a2c0aa-8390-70fb-9a83-553e00320439",
+  "hrQuestions": [
+    "papers",
+    "hr_mark",
+    "hr_note"
+  ],
+  "id": "01a2c0aa-8390-7bf9-9cf1-da8c58563f42",
+  "status": "submitted",
+  "formVersionId": "01a2c0aa-8390-723d-bc5d-82dfe4aa3ac7",
+  "subjectEmploymentId": "01a2c0aa-8390-7835-8618-e15307c39848",
+  "respondentEmploymentId": "01a2c0aa-8390-7c46-9484-1509733f9b5c",
+  "contextType": "probation",
+  "contextId": "01a2c0aa-8390-70fb-9a83-553e00320439",
+  "submittedAt": "2026-12-29T07:18:50+00:00",
+  "score": 3.500000,
+  "rowVersion": 4,
+  "canEdit": false,
+  "answers": {
+    "note": "TEST-MANAGER-WORD",
+    "team": {
+      "rating": 2
+    },
+    "quality": {
+      "rating": 4,
+      "comment": "steady"
+    }
+  },
+  "form": {
+    "id": "01a2c0aa-8390-723d-bc5d-82dfe4aa3ac7",
+    "formId": "01a2c0aa-8390-7df2-837f-d393e2e8de23",
+    "code": "PR311117DF",
+    "nameI18n": {
+      "en": "Probation form",
+      "ur": "آزمائشی مدت کا فارم"
+    },
+    "purpose": "probation_review",
+    "version": 1,
+    "status": "active",
+    "roles": [
+      "employee",
+      "manager",
+      "hr"
+    ],
+    "scales": [
+      {
+        "code": "five",
+        "name": {
+          "en": "Five points",
+          "ur": "پانچ درجے"
+        },
+        "min": 1,
+        "max": 5
+      }
+    ],
+    "blocks": [
+      {
+        "id": "s_work",
+        "kind": "section",
+        "label": {
+          "en": "The work",
+          "ur": "کام"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "employee",
+          "manager"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "quality",
+        "kind": "competency",
+        "label": {
+          "en": "Quality of work",
+          "ur": "کام کا معیار"
+        },
+        "help": {},
+        "mandatory": true,
+        "access": [
+          "employee",
+          "manager"
+        ],
+        "scale": "five",
+        "weight": 3,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "team",
+        "kind": "competency",
+        "label": {
+          "en": "Teamwork",
+          "ur": "ٹیم ورک"
+        },
+        "help": {},
+        "mandatory": true,
+        "access": [
+          "employee",
+          "manager"
+        ],
+        "scale": "five",
+        "weight": 1,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "s_mgr",
+        "kind": "section",
+        "label": {
+          "en": "Manager only",
+          "ur": "صرف مینیجر"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "manager"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "note",
+        "kind": "long_text",
+        "label": {
+          "en": "Your recommendation",
+          "ur": "آپ کی سفارش"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "manager"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "s_hr",
+        "kind": "section",
+        "label": {
+          "en": "HR",
+          "ur": "ایچ آر"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "hr"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "papers",
+        "kind": "yes_no",
+        "label": {
+          "en": "Papers complete",
+          "ur": "کاغذات مکمل"
+        },
+        "help": {},
+        "mandatory": true,
+        "access": [
+          "hr"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "hr_mark",
+        "kind": "competency",
+        "label": {
+          "en": "Conduct",
+          "ur": "رویہ"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "hr"
+        ],
+        "scale": "five",
+        "weight": 10,
+        "min": null,
+        "max": null,
+        "options": []
+      },
+      {
+        "id": "hr_note",
+        "kind": "text",
+        "label": {
+          "en": "Note of HR",
+          "ur": "ایچ آر کا نوٹ"
+        },
+        "help": {},
+        "mandatory": false,
+        "access": [
+          "hr"
+        ],
+        "scale": null,
+        "weight": null,
+        "min": null,
+        "max": null,
+        "options": []
+      }
+    ]
+  }
+}

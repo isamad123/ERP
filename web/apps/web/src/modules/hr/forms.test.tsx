@@ -5,9 +5,10 @@ import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/forms.en.json';
 import ur from '@erp/i18n/messages/forms.ur.json';
+import HR_FORM from '../../../../../../tests/WebAnswers/probation-form.json';
 import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import FormsScreen from './forms';
-import { clean, labelIn, move, newBlock } from './forms-model';
+import { clean, compact, labelIn, missing, move, newBlock } from './forms-model';
 
 const SCHEMA = {
   scales: [{ code: 'five', name: { en: 'Five points' }, min: 1, max: 5 }],
@@ -201,5 +202,97 @@ describe('the helpers and the texts', () => {
   it('has every text in both languages, the Urdu in Arabic script', () => {
     expect(Object.keys(ur).sort()).toEqual(Object.keys(en).sort());
     expect(Object.values(ur).every((v) => /\p{Script=Arabic}/u.test(v))).toBe(true);
+  });
+});
+
+describe('G30 FR-HRM-ONB-12 the form of a probation review', () => {
+  const MANAGER = ['hrm.form_responses.respond'];
+  const draft = (o: Record<string, unknown> = {}) => RESPONSE({ probationId: 'p1', employeeNo: 'E-7', mine: false, hrQuestions: [], ...o });
+
+  it('is saved and goes on to the outcome only when every required question has an answer, and has no sending of its own', async () => {
+    serve((method, url) => (url.endsWith('/answers') && method === 'PUT' ? json({ id: 'r1', status: 'draft', rowVersion: 6 }) : url.endsWith('/detail') ? json(draft()) : json({})));
+    show(<FormsScreen />, shell(MANAGER), '/responses/r1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save and go to the outcome' }));
+    expect(await screen.findByText('Some answers need attention. They are marked below.')).toBeTruthy();
+    expect(sent.some((c) => c.method !== 'GET')).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Send for sign-off' })).toBeNull();
+    expect(screen.getByText('E-7')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Quality of work/ }));
+    await userEvent.click(await screen.findByRole('option', { name: '4' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save and go to the outcome' }));
+    await vi.waitFor(() => expect(sent.filter((c) => c.method === 'PUT')).toHaveLength(1));
+    expect(sent.some((c) => c.url.endsWith('/submit'))).toBe(false);
+  });
+
+  it('lets HR answer the questions of HR alone while the proposal waits, with the real answer of the server', async () => {
+    serve((method, url) => (url.endsWith('/answers') && method === 'PUT' ? json({ id: HR_FORM.id, status: 'submitted', rowVersion: 9 }) : url.endsWith('/detail') ? json(HR_FORM) : json({})));
+    show(<FormsScreen />, shell(HR), `/responses/${HR_FORM.id}`);
+    expect(await screen.findByText(/The manager's part is signed/)).toBeTruthy();
+    const quality = screen.getByRole('button', { name: /Quality of work/ }) as HTMLButtonElement;
+    expect(quality.disabled).toBe(true);
+    expect((screen.getByRole('textbox', { name: 'Your recommendation' }) as HTMLTextAreaElement).value).toBe('TEST-MANAGER-WORD');
+    await userEvent.click(screen.getByRole('button', { name: /Papers complete/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Yes' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Note of HR' }), 'seen');
+    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: "Save HR's answers" }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
+    expect(sent.find((c) => c.method === 'PUT')!.body).toEqual({ answers: { papers: true, hr_note: 'seen' }, rowVersion: HR_FORM.rowVersion });
+  });
+
+  it('shows the manager a sent form as part of the proposal, read only', async () => {
+    serve((_m, url) => (url.endsWith('/detail') ? json(draft({ status: 'submitted', canEdit: false })) : json({})));
+    show(<FormsScreen />, shell(MANAGER), '/responses/r1');
+    expect(await screen.findByText("This form went with the proposed outcome and waits for HR's sign-off.")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Save/ })).toBeNull();
+  });
+
+  it('names the required questions of a role that are open, and keeps a comment typed before its mark', () => {
+    const blocks = [
+      { id: 's', kind: 'section' as const, label: { en: 'S' }, mandatory: true }, { id: 'a', kind: 'competency' as const, label: { en: 'A' }, mandatory: true, access: ['manager' as const] },
+      { id: 'b', kind: 'yes_no' as const, label: { en: 'B' }, mandatory: true, access: ['hr' as const] }, { id: 'c', kind: 'yes_no' as const, label: { en: 'C' }, mandatory: true },
+    ];
+    expect(missing(blocks, { a: { rating: null, comment: 'words' }, c: false }, 'manager')).toEqual(['a']);
+    expect(missing(blocks, {}, 'manager')).toEqual(['a', 'c']);
+    expect(compact({ a: { rating: null, comment: 'words' }, b: { rating: null, comment: ' ' } })).toEqual({ a: { rating: null, comment: 'words' } });
+  });
+});
+
+describe('G30 FR-HRM-ONB-05 the exit form', () => {
+  const LEAVER = ['hrm.form_responses.respond'];
+
+  it('can be sent again after a refused open question: the second try names the version the first one saved', async () => {
+    let tries = 0;
+    serve((method, url) => {
+      if (url.endsWith('/answers') && method === 'PUT') return json({ id: 'r1', status: 'draft', rowVersion: 6 + tries });
+      if (url.endsWith('/submit')) { tries += 1; return tries === 1 ? problem('errors.data.invalid_request', 400, { c_quality: ['errors.hrm.form.answer_mandatory'] }) : json({ id: 'r1', status: 'submitted' }); }
+      return url.endsWith('/detail') ? json(RESPONSE({ contextType: 'exit', mine: true })) : json({});
+    });
+    show(<FormsScreen />, shell(LEAVER), '/responses/r1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Send to HR' }));
+    expect(await screen.findByText('Some answers need attention. They are marked below.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Quality of work/ }));
+    await userEvent.click(await screen.findByRole('option', { name: '4' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send to HR' }));
+    await vi.waitFor(() => expect(tries).toBe(2));
+    expect(sent.filter((c) => c.method === 'PUT').map((c) => (c.body as { rowVersion: number }).rowVersion)).toEqual([5, 6]);
+  });
+
+  it('leads back to the tasks after sending, and says "not known" when the server gave no clear answer', async () => {
+    serve((_m, url) => (url.endsWith('/detail') ? json(RESPONSE({ contextType: 'exit', mine: true, status: 'submitted', canEdit: false, form: VIEW([], ['employee']) })) : json({})));
+    show(<FormsScreen />, shell(LEAVER), '/responses/r1');
+    expect(await screen.findByText('Go back to your tasks and mark this one done.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Back to my tasks' })).toBeTruthy();
+    cleanup();
+    serve((method, url) => (method === 'PUT' ? new Response('gateway', { status: 502 }) : url.endsWith('/detail') ? json(RESPONSE({ contextType: 'exit', mine: true })) : json({})));
+    show(<FormsScreen />, shell(LEAVER), '/responses/r1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Send to HR' }));
+    expect(await screen.findByText(/it is not known whether this was done/)).toBeTruthy();
+  });
+
+  it('tells HR whose form it is', async () => {
+    serve((_m, url) => (url.includes('/form-responses/mine') ? json({ items: [{ id: 'r1', status: 'submitted', contextType: 'exit', submittedAt: '2026-12-20T08:00:00Z', employeeNo: 'E-42', mine: false }] }) : json({ items: [] })));
+    show(<FormsScreen />, shell(LEAVER));
+    expect(await screen.findByText('E-42')).toBeTruthy();
   });
 });
