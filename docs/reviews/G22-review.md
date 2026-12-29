@@ -36,7 +36,7 @@ Yes, run. With the old web files the new tests of A18 (both languages), A23 and 
 ## Run here
 
 - Solution build without warnings; unit 2,918; architecture 99; web lint, types and 2,294 tests; text gate 0 failures.
-- Integration: rosters and checklists 25, "My attendance" and packs 23, isolation 32 (checklists, rosters, phones, my day, packs): all passed. Phones: 20 passed, none failed, the rest still running when this was written.
+- Integration: rosters and checklists 25, "My attendance" and packs 23, isolation 32 (checklists, rosters, phones, my day, packs): all passed. Phones 30: all passed.
 - Browser: `attendance-days`, `checklists` and the reviewer's three scenarios.
 - Production build: attendance 113.9 of 114 KB, no allowance changed. The next part that touches attendance pages needs the product owner's decision (R-1820).
 - Not run: the whole integration, isolation and browser suites (left to CI); the phone app.
