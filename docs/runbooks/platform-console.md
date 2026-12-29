@@ -33,11 +33,15 @@ for the customer actions: select, insert and update on the customer, domain, dat
   again, so a disabled person is signed out at once.
 - Passwords: at least 10 characters, three of capital letters, small letters, digits, symbols.
 
-## First platform admin
-1. `M migrate` creates the first platform admin from `ERP_PLATFORM_ADMIN_EMAIL` and `ERP_PLATFORM_ADMIN_NAME` (not yet able to sign in).
+## The two platform admins
+**An installation starts with two, two different people** (R-3471): whatever one asks for (a licensing person, a licence, suspending a customer, a release, a move) another one approves, and there is no way
+round that. `migrate` prints how many are active, and a warning while it is only one.
+1. `M migrate` creates both from `ERP_PLATFORM_ADMIN_EMAIL`, `_NAME` and `ERP_PLATFORM_ADMIN2_EMAIL`, `_NAME` (not yet able to sign in; `install.sh` asks for both). The second one is made only while fewer than two
+   are active, so it never brings back somebody who left. An older installation with one admin: set the two `ERP_PLATFORM_ADMIN2_*` values, run `migrate`, then print the link.
 2. `M platform admin-link --email <that e-mail> --host <console host name>` prints a one-time activation link (72 hours). Give it to the
    person privately. They open it on the console host, scan the QR code with an authenticator app, choose a password and enter the first code.
-3. The command works only while **no** platform admin can sign in. Later admins and every other person are added in the console
+3. The command works without `--recover` while **no** platform admin can sign in, and for an admin `migrate` made who never activated: the second one, also after the first signed in. Give each link only to its
+   owner. Later admins and every other person are added in the console
    (Platform users, "Add platform user"). Since S1.17b the activation link of a person added or reset in the console is **e-mailed to that person** through
    the operator relay and never shown (see "Mail" below); adding or resetting a `platform_admin` or `licensing` person waits for a second admin (Requests).
 
@@ -100,7 +104,8 @@ host name is refused as a customer domain. The run shows each step; when a step 
 administrator's invitation is e-mailed and the smoke test runs (domains reach the customer, database answers, health and sign-in page answer on its address, invitation sent); it can be run again from the API (`POST /api/platform/customers/{code}/smoke-test`).
 
 **Entitlement change** (customer page, Entitlements, role `licensing`): fill only what changes (effective date, modules, limits, add-ons, edition, end date, maintenance date), show the difference, ask. A platform admin or another
-licensing person approves (never the asker). The approved payload is then signed offline by the issuer and the signed file is sent on the Requests page ("Apply the signed file"); it is applied only when it carries exactly the
+licensing person approves (never the asker). The text gets its licence number (`licence_id`) when the change is asked for, so the number is approved too, and `entitlement sign` keeps it (R-3503): sign the
+text of the request, never the text of the preview. The approved payload is then signed offline by the issuer and the signed file is sent on the Requests page ("Apply the signed file"); it is applied only when it carries exactly the
 approved payload and a registered key signed it. A future effective date makes the new version `scheduled`; the hourly licence loop activates it. History lists who asked, approved and applied each version.
 
 **Requests** (`/requests`): the open requests, mine, or all recent ones. A request ends after seven days. Approving needs the role (people and suspend or resume: platform admin; entitlement change: licensing or platform admin), never your own request,

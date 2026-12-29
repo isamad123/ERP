@@ -102,7 +102,7 @@ def main():
             time.sleep(2)
         if state.get("status") != "succeeded":
             sys.exit("the test copy: " + json.dumps(state)[:1500])
-        copy = next(c for c in must_quiet(call("GET", "/api/platform/environments", provisioning)) if c["status"] == "active")
+        copy = next(c for c in rows(must_quiet(call("GET", "/api/platform/environments", provisioning))) if c["status"] == "active")
         if not copy["maskedAt"]:
             sys.exit("the copy is not masked")
         print(f"  ok    the copy {copy['code']} is made and masked", flush=True)
@@ -114,6 +114,10 @@ def must_quiet(answer):
     if answer[0] != 200:
         sys.exit(f"HTTP {answer[0]} {json.dumps(answer[1])[:600]}")
     return answer[1]
+
+
+def rows(answer):
+    return answer["items"] if isinstance(answer, dict) else answer
 
 
 if __name__ == "__main__":
