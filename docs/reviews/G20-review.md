@@ -100,7 +100,7 @@ On Ubuntu 24.04 in containers with systemd (4 processors, PostgreSQL 16.16, rest
 | What | Result |
 | --- | --- |
 | Package of this commit (`build/release/package.sh`) | built |
-| `two-instances-test.sh` with this package | still running when this was saved |
+| `two-instances-test.sh` with this package | passed, 192 checks in 18 minutes (in a container; the two checks that need a real machine are left out) |
 | Section 10a of it alone, unchanged and with six faults | 22 checks; one of six faults noticed (R-3749) |
 | `TenantDomainTests`, `PlatformCommandLineTests` | 11 of 11 |
 | Architecture tests | 102 of 102 |
