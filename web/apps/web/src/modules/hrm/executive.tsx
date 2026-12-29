@@ -212,7 +212,6 @@ function TileView({ tile, floor, filter }: { tile: ExecTile; floor: number; filt
   );
 }
 
-/** The one row of the small groups taken together, when there is one. */
 /** What a pay figure adds up and what is not in it: the pay periods, several of them said as such, and the pay groups without a finished payroll. */
 function PayAbout({ about, companies }: { about: NonNullable<ExecTile['about']>; companies: boolean }) {
   const { t } = useText();
@@ -224,13 +223,14 @@ function PayAbout({ about, companies }: { about: NonNullable<ExecTile['about']>;
   return (
     <>
       {about.currency && <p className="erp-muted">{t('exec.currency', { currency: about.currency })}</p>}
-      <p className="erp-muted">{t('exec.pay.periods', { n: about.periods.length, periods: about.periods.map((p) => t('exec.pay.range', { from: text.date(p.from), to: text.date(p.to) })).join('; ') })}</p>
+      {about.periods.length > 0 && <p className="erp-muted">{t('exec.pay.periods', { n: about.periods.length, periods: about.periods.map((p) => t('exec.pay.range', { from: text.date(p.from), to: text.date(p.to) })).join('; ') })}</p>}
       {groups.length > 0 && <p role="note">{t('exec.pay.missing', { groups: groups.join(', ') })}</p>}
       {about.smallNotYetPaid > 0 && <p role="note">{t('exec.pay.missingSmall', { n: about.smallNotYetPaid, count: text.count(about.smallNotYetPaid) })}</p>}
     </>
   );
 }
 
+/** The one row of the small groups taken together, when there is one. */
 function restRows(rest: ExecRest | null | undefined, cells: () => string[]) {
   return rest ? [{ key: 'rest', cells: cells() }] : [];
 }

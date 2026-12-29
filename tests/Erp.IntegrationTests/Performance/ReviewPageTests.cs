@@ -201,6 +201,72 @@ public sealed class ReviewPageTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task G33_FR_HRM_PRF_04_a_request_of_an_anonymous_kind_ends_with_its_kind_and_a_waiting_proposal_by_itself()
+    {
+        var rig = await ReviewRig.CreateAsync(_h, 5, 3);
+        var participant = await rig.ParticipantOfAsync(rig.Subject);
+        var answered = await rig.PeersAnswerAsync(participant, [4], "Words of a peer");
+        var pending = await rig.AddPeerAsync(participant, rig.Peers[1]);
+        var declined = await rig.AddPeerAsync(participant, rig.Peers[2]);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Peers[2].User, $"{P}/assignments/{declined}/decline", new { reason = "No time" }, Ct)).Status);
+        async Task<Guid> ProposedAsync(ReviewPerson peer) =>
+            (await _h.PostAsync(rig.Subject.User, $"{P}/participants/{participant}/assignments", new { reviewType = "peer", reviewerEmploymentId = peer.Employment }, Ct)).Json.GetProperty("id").GetGuid();
+        var turnedDown = await ProposedAsync(rig.Peers[3]);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Manager.User, $"{P}/assignments/{turnedDown}/decide", new { approve = false, reason = "No" }, Ct)).Status);
+
+        // Whatever became of a request, the answer is the same to the letter, for everybody who asks.
+        foreach (var user in new[] { rig.Manager.User, rig.Hr, rig.Subject.User })
+        {
+            var said = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var id in new[] { answered[0], pending, declined, turnedDown })
+            {
+                var refused = await _h.PostAsync(user, $"{P}/assignments/{id}/cancel", new { }, Ct);
+                said.Add(refused.Status + " " + string.Join(' ', refused.Json.EnumerateObject().Where(o => o.Name is not ("traceId" or "instance")).Select(o => o.Name + "=" + o.Value.GetRawText())));
+            }
+
+            var one = Assert.Single(said);
+            Assert.True(one.StartsWith("Forbidden", StringComparison.Ordinal) || one.Contains("errors.hrm.performance.ended_by_kind", StringComparison.Ordinal), one);
+        }
+
+        Assert.Equal("pending", await _h.ScalarAsync<string>("select status from hrm.review_assignments where id = $1", Ct, pending));
+
+        // A proposal that waits is taken back by the person who made it, and a named request by the manager.
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Subject.User, $"{P}/assignments/{await ProposedAsync(rig.Peers[4])}/cancel", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{P}/assignments/{await rig.AssignmentAsync(participant, "manager", rig.Manager)}/cancel", new { }, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task G33_FR_HRM_PRF_04_a_complete_group_stays_complete()
+    {
+        var rig = await ReviewRig.CreateAsync(_h, 4, 2);
+        var participant = await rig.ParticipantOfAsync(rig.Subject);
+        _ = await rig.PeersAnswerAsync(participant, [4, 2], "Words of a peer");
+        const string Kept = "select peer_shown_at from hrm.review_participants where id = $1";
+        Assert.Equal(1, await _h.ScalarAsync<long>("select count(*) from hrm.review_participants where id = $1 and peer_shown_at is null", Ct, participant));
+        Assert.False(Group(await ResultsAsync(rig.Manager.User, participant), "peer").GetProperty("withheld").GetBoolean());
+        var first = await _h.ScalarAsync<DateTime>(Kept, Ct, participant);
+        _ = await ResultsAsync(rig.Approver, participant);
+        Assert.Equal(first, await _h.ScalarAsync<DateTime>(Kept, Ct, participant)); // the first time, once
+
+        var set = await _h.PutAsync(rig.Admin, "/api/cfg/settings/hrm.prf.min_respondents", new { layer = "company", scopeId = rig.Company, value = 4, reason = "test" }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+        Assert.True(Group(await ResultsAsync(rig.Manager.User, participant), "peer").GetProperty("withheld").GetBoolean());
+        foreach (var user in new[] { rig.Manager.User, rig.Hr, rig.Subject.User })
+        {
+            var refused = await _h.PostAsync(user, $"{P}/participants/{participant}/assignments", new { reviewType = "peer", reviewerEmploymentId = rig.Peers[2].Employment }, Ct);
+            Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+            Assert.Contains("errors.hrm.performance.group_complete", refused.Body, StringComparison.Ordinal);
+        }
+
+        var reviewers = await _h.GetAsync(rig.Subject.User, $"{P}/participants/{participant}/reviews", Ct);
+        Assert.False(reviewers.Json.GetProperty("canPropose").GetBoolean());
+        Assert.True(Group(reviewers, "peer").GetProperty("complete").GetBoolean());
+
+        // The generated reads of the person's row do not hold the time.
+        Assert.DoesNotContain("ShownAt", (await _h.GetAsync(rig.Hr, $"/api/hrm/review-participants/{participant}", Ct)).Body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task R3557_FR_HRM_PRF_04_once_the_combined_result_is_shown_nobody_else_is_asked_or_proposed_for_that_kind()
     {
         var rig = await ReviewRig.CreateAsync(_h, 4, 2);
@@ -246,10 +312,10 @@ public sealed class ReviewPageTests(TenancyFixture fx) : IAsyncLifetime
         var list = await _h.GetAsync(rig.Subject.User, $"/api/hrm/employments?companyId={rig.Company}&limit=200", Ct);
         Assert.Equal([rig.Subject.Employment], list.Json.GetProperty("items").EnumerateArray().Select(e => e.GetProperty("id").GetGuid()));
 
-        var directory = await _h.GetAsync(rig.Subject.User, "/api/hrm/directory?limit=15", Ct);
+        var directory = await _h.GetAsync(rig.Subject.User, "/api/hrm/feedback/colleagues", Ct);
         Assert.True(directory.Json.GetProperty("enabled").GetBoolean(), directory.Body);
-        var found = await _h.GetAsync(rig.Subject.User, $"/api/hrm/directory?search={Uri.EscapeDataString(name)}&limit=15", Ct);
-        WebAnswers.Same("directory-colleague", found.Json, "enabled", "more");
+        var found = await _h.GetAsync(rig.Subject.User, $"/api/hrm/feedback/colleagues?search={Uri.EscapeDataString(name)}", Ct);
+        WebAnswers.Same("directory-colleague", found.Json, "enabled");
         Assert.Contains(found.Json.GetProperty("people").EnumerateArray(), p => p.GetProperty("employmentId").GetGuid() == rig.Peers[0].Employment);
         var proposed = await _h.PostAsync(rig.Subject.User, $"{P}/participants/{participant}/assignments", new { reviewType = "peer", reviewerEmploymentId = rig.Peers[0].Employment }, Ct);
         Assert.True(proposed.Status == HttpStatusCode.Created, proposed.Body);
@@ -258,7 +324,7 @@ public sealed class ReviewPageTests(TenancyFixture fx) : IAsyncLifetime
         // Switched off, the page is told so and says who names the peers.
         var off = await _h.PutAsync(rig.Admin, "/api/cfg/settings/hrm.directory.staff_enabled", new { layer = "company", scopeId = rig.Company, value = false, reason = "test" }, Ct);
         Assert.True(off.Status == HttpStatusCode.OK, off.Body);
-        Assert.False((await _h.GetAsync(rig.Subject.User, "/api/hrm/directory?limit=15", Ct)).Json.GetProperty("enabled").GetBoolean());
+        Assert.False((await _h.GetAsync(rig.Subject.User, "/api/hrm/feedback/colleagues", Ct)).Json.GetProperty("enabled").GetBoolean());
     }
 
     [Theory]

@@ -4715,6 +4715,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 insert into hrm.review_assignments (id, company_id, participant_id, reviewer_employment_id, review_type, is_anonymous, subject_employment_id, source, status, created_at, created_by, updated_at, updated_by, row_version)
                 values ($1, $2, $3, $4, 'peer', true, $5, 'employee', 'proposed', now(), $6, now(), $6, 1)
                 """, rvProposed, org.Company, rvParticipant, rvB, perfEmployment, BaselineSeed.SystemUserId);
+            await RunAsync("update hrm.review_assignments set status = 'proposed', source = 'employee', row_version = row_version + 1 where id = $1", rvCancel);
             await RunAsync("""
                 insert into hrm.form_responses (id, company_id, form_version_id, subject_employment_id, respondent_employment_id, context_type, context_id, answers, status, created_at, created_by, updated_at, updated_by, row_version)
                 values ($1, $2, $3, $4, $5, 'review', $6, '{}'::jsonb, 'draft', now(), $7, now(), $7, 1)

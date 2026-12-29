@@ -161,8 +161,8 @@ function SignoffPart({ results }: { results: ResultsShown }) {
   const canAcknowledge = writable && results.subjectIsMe && can('hrm.review_participants.acknowledge') && signedOff && !signoff.acknowledgedAt;
   if (!canAsk && !canAcknowledge && !waiting && !signedOff) return null;
   return (
-    <div className="erp-stack" role="group" aria-label={t('rev.signoff.title')}>
-      <h3>{t('rev.signoff.title')}</h3>
+    <div className="erp-stack" role="group" aria-label={t('rev.team.signoff')}>
+      <h3>{t('rev.team.signoff')}</h3>
       {problem && <Banner tone="danger">{problem}</Banner>}
       {waiting && !signedOff && <Banner tone="info">{t('rev.signoff.waiting')}</Banner>}
       {signedOff && <p>{t('rev.signoff.signedOff', { date: when.day(signoff.signedOffAt) })}</p>}

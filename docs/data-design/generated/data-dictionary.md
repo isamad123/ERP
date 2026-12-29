@@ -10031,6 +10031,8 @@ Requirements: PRF-01, PRF-09. Source: hrm-talent.yaml.
 | signoff_requested_at | timestamp with time zone | yes |  | when the manager asked for the sign-off of the review; with the instance below it is waiting (S1.49b, PRF-09) |
 | signoff_instance_id | uuid | yes |  | fk wf.workflow_instances |
 | acknowledgement_comment | text | yes |  | what the employee wrote when acknowledging the signed-off review (S1.49b) |
+| peer_shown_at | timestamp with time zone | yes |  | when the combined result of the peers was first shown (G33, R-3557) |
+| all_round_shown_at | timestamp with time zone | yes |  | when the combined result of the 360 review was first shown (G33, R-3557) |
 
 Constraints:
 

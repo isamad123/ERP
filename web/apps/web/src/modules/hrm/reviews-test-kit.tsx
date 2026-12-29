@@ -31,7 +31,7 @@ export const reviewers = (extra: Partial<ParticipantReviews> = {}): ParticipantR
   participantId: 'p2', cycle: { id: 'cy1', name: 'Annual review 2026', status: 'in_progress' }, status: 'manager_review', subjectIsMe: false, canManage: true, canPropose: false, signedOffAt: null,
   groups: [
     { reviewType: 'manager', anonymous: false, reviewers: [{ assignmentId: 'm1', reviewerEmploymentId: 'e9', employeeNo: 'E-9', name: 'Boss Person', status: 'pending', dueDate: '2026-11-20' }] },
-    { reviewType: 'peer', anonymous: true, waiting: true, invited: 3, answered: null, minRespondents: 3 },
+    { reviewType: 'peer', anonymous: true, waiting: true, invited: 3, answered: null, minRespondents: 3, complete: false },
   ],
   proposals: [{ assignmentId: 'pr1', reviewType: 'peer', reviewerEmploymentId: 'e7', employeeNo: 'E-7', name: 'Pia Proposed', source: 'employee' }], ...extra,
 });

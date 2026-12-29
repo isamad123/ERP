@@ -4,5 +4,6 @@
   "waiting": true,
   "invited": 4,
   "answered": null,
-  "minRespondents": 2
+  "minRespondents": 2,
+  "complete": false
 }

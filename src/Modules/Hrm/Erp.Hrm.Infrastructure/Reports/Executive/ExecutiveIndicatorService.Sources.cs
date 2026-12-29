@@ -54,6 +54,8 @@ internal sealed partial class ExecutiveIndicatorService
         IReadOnlyList<ExecutiveFact> Facts, string? Unavailable = null, Func<IReadOnlyList<ExecutiveFact>, int, object>? Categories = null, object? Series = null,
         Func<IReadOnlyList<ExecutiveFact>, object>? About = null, IReadOnlyList<(string Currency, List<ExecutiveFact> Facts)>? ByCurrency = null);
 
+    private static readonly Dictionary<string, decimal> NoValues = [];
+
     private static Evaluated Missing(string reason) => new([], reason);
 
     private async Task<Evaluated> EvaluateAsync(ExecutiveIndicator entry, ViewOf v, CancellationToken ct)
@@ -325,7 +327,7 @@ internal sealed partial class ExecutiveIndicatorService
         var members = from a in db.Set<EmploymentAssignment>().AsNoTracking()
                       join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
                       where companies.Contains(e.CompanyId) && a.PayGroupId != null && PaidToday.Contains(e.Status) && a.ValidFrom <= v.Today && (a.ValidTo == null || a.ValidTo > v.Today)
-                      select new { a.EmploymentId, e.CompanyId, PayGroup = a.PayGroupId!.Value };
+                      select new { a.EmploymentId, e.CompanyId, PayGroup = a.PayGroupId!.Value, a.OrgUnitId, a.LocationId };
         var inUse = (await members.Select(m => m.PayGroup).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
         var runs = ExecutivePayRules.Newest(finished, inUse).ToDictionary(r => r.Run);
         var runIds = runs.Keys.ToList();
@@ -366,19 +368,20 @@ internal sealed partial class ExecutiveIndicatorService
             });
         }).ToList();
 
-        // The pay groups of the people in view without a finished payroll. A company whose own figure is hidden (fewer people than the floor) is named nowhere, not even by a pay group (R-1399).
+        // The pay groups of the people in view, inside the place asked for (R-3583), without a finished payroll. A company with fewer people in view than the floor is named nowhere, not even by a pay group (R-1399).
         var paidGroups = finished.Select(r => r.PayGroup).ToHashSet();
-        var waiting = (await members.Where(m => people.Contains(m.EmploymentId)).GroupBy(m => new { m.CompanyId, m.PayGroup }).Select(g => new { g.Key.CompanyId, g.Key.PayGroup, People = g.LongCount() })
-                .ToListAsync(ct).ConfigureAwait(false)).Where(g => !paidGroups.Contains(g.PayGroup)).Select(g => new ExecutiveUnpaidGroup(g.CompanyId, g.PayGroup, g.People)).ToList();
+        var waiting = (await members.Where(m => people.Contains(m.EmploymentId)).GroupBy(m => new { m.CompanyId, m.PayGroup, m.OrgUnitId, m.LocationId })
+                .Select(g => new { g.Key.CompanyId, g.Key.PayGroup, g.Key.OrgUnitId, g.Key.LocationId, People = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false))
+            .Where(g => !paidGroups.Contains(g.PayGroup) && v.InPlace(new ExecutiveFact(null, g.People, g.OrgUnitId, g.LocationId, NoValues)))
+            .GroupBy(g => (g.CompanyId, g.PayGroup)).Select(g => new ExecutiveUnpaidGroup(g.Key.CompanyId, g.Key.PayGroup, g.Sum(x => x.People))).ToList();
         var waitingIds = waiting.Select(g => g.PayGroup).ToList();
         var names = await db.Set<PayGroup>().AsNoTracking().Where(g => waitingIds.Contains(g.Id)).Select(g => new { g.Id, g.Code, g.NameI18n }).ToDictionaryAsync(g => g.Id, ct).ConfigureAwait(false);
-        var withPay = runOf.Values.Select(r => r.Company).ToHashSet();
-        var unpaidCompanies = companies.Where(c => !withPay.Contains(c) && v.People.Where(p => p.CompanyId == c).Sum(p => p.People) >= v.Floor).ToHashSet();
+        var companiesInView = companies.Where(c => v.People.Where(p => p.CompanyId == c).Sum(p => p.People) >= v.Floor).ToHashSet();
 
         object About(IReadOnlyList<ExecutiveFact> shown)
         {
             var behind = shown.Select(f => runOf[f.EmploymentId!.Value]).DistinctBy(r => r.Run).ToList();
-            var visible = behind.Select(r => r.Company).Concat(unpaidCompanies).ToHashSet();
+            var visible = behind.Select(r => r.Company).Concat(companiesInView).ToHashSet();
             var (named, smaller) = ExecutivePayRules.Unpaid(waiting.Where(g => visible.Contains(g.Company)), v.Floor);
             var currencies = behind.Select(r => r.Currency).Distinct(StringComparer.Ordinal).ToList();
             return new

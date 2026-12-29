@@ -48,6 +48,7 @@
   "exec.reason.too_large": "Too many records to count here; choose a company or a shorter period.",
   "exec.reason.no_data": "Nothing to show yet.",
   "exec.reason.unavailable": "Not available.",
+  "exec.reason.no_payroll": "No payroll is finished yet for these people, so there is no amount to show.",
   "exec.reason.mixed_currency": "Pay in different currencies is never added up.",
   "exec.value.people": "People",
   "exec.value.active": "Active",
