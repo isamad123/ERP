@@ -381,7 +381,7 @@ refused "a rebuild does not touch a place in use" "holds databases already" "$NE
 rows="$(psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtXc "select count(*) from iam.users")"
 systemctl stop erp-api-test erp-worker-test; vault test
 lose() { # everything of test on this machine
-  systemctl disable -q --now erp-copy-test.timer erp-base-test.timer; systemctl stop erp-copy-test.service erp-base-test.service; rm -rf /var/lib/erp-backup/test.* /etc/systemd/system/erp-*-test.*
+  systemctl disable -q --now erp-copy-test.timer erp-base-test.timer; systemctl stop erp-copy-test.service erp-base-test.service; for run in copy base; do flock -w 120 "/run/erp-$run-test.lock" true || die "a $run does not end"; done; rm -rf /var/lib/erp-backup/test.* /etc/systemd/system/erp-*-test.*
   pg_dropcluster --stop 16 test 2> /dev/null || true; umount /srv/erp-test; gone; }
 gone() { rm -rf /etc/erp/test /etc/postgresql/16/test /var/lib/erp-volumes/test.img /etc/systemd/system/erp-*-test.service*; sed -i '/erp-test/d' /etc/fstab; systemctl daemon-reload; }
 lose
@@ -396,7 +396,8 @@ log "12a. test is lost once more, and comes back from the continuous copy with t
 continuous test --start yes > /dev/null
 data "create table public.moments (n int); insert into public.moments values (1)"; echo "handed in just now" > /srv/erp-test/state/files/tenants/acme/files/late; chown erp-test: /srv/erp-test/state/files/tenants/acme/files/late
 continuous test --run copy; data "insert into public.moments values (2)"; vault test
-systemctl kill -s KILL postgresql@16-test erp-api-test erp-worker-test; sleep 1; systemctl stop erp-api-test erp-worker-test postgresql@16-test; lose
+server="$(systemctl show -p MainPID --value postgresql@16-test)"; kill -0 "$server" # killed, not stopped: it has no time to write anything down (systemctl kill reports an error on Ubuntu 24.04 although it did it)
+systemctl kill -s KILL postgresql@16-test erp-api-test erp-worker-test 2> /dev/null || true; sleep 1; ! kill -0 "$server" 2> /dev/null && ok "the database server was killed in the middle of its work" || die "the database server still runs"; systemctl stop erp-api-test erp-worker-test postgresql@16-test; lose
 mkdir -m 700 /etc/erp/test; tar -xzf "$copy" -C /etc/erp
 "$NEW/deploy/server/instance.sh" --instance test --size test --pg-port 5433 --api-port 5180 --volume-gb "$VOLUME" > /dev/null
 asked=$(date +%s); "${REL[test]}/deploy/server/restore.sh" --instance test --rebuild yes --at latest; echo "        ($(($(date +%s) - asked)) s)"; install test; smoke test
