@@ -112,7 +112,9 @@ public sealed class IsolationFixture : IAsyncLifetime
                 var factory = new RowFactory(connection, transaction, MigratedDatabases.Catalog, next, company, enumChoice: attempt - 1);
                 try
                 {
-                    var row = await factory.InsertAsync(table, null, cancellationToken);
+                    // A notice is read by its own person only (design key own_only, R-3341): the probe's row belongs to the person of its token.
+                    var values = table.FullName == "ntf.in_app_items" ? new Dictionary<string, object?> { ["user_id"] = BaselineSeed.SystemUserId } : null;
+                    var row = await factory.InsertAsync(table, values, cancellationToken);
                     await transaction.CommitAsync(cancellationToken);
                     _seedState[code] = (factory.LastValue + 1, factory.CompanyId);
                     return row;

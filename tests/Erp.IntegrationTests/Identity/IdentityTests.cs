@@ -337,14 +337,16 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(A, tokens.Text("refreshToken")!, ct)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(A, rotated.Text("refreshToken")!, ct)).Status);
 
-        // Self-service revocation; the access token itself lives at most 5 minutes (ruling Q3).
+        // Self-service revocation: the access token of the ended session is refused at the next request (X2, R-3342).
         var other = await h.ActiveUserAsync(A, ct);
         var otherAccess = other.Tokens.Text("accessToken")!;
         var sessionId = other.Tokens.Text("sessionId")!;
         Assert.Equal(HttpStatusCode.NoContent, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + sessionId, otherAccess, ct)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.RefreshAsync(A, other.Tokens.Text("refreshToken")!, ct)).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + sessionId, otherAccess, ct)).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + tokens.Text("sessionId"), otherAccess, ct)).Status); // not the caller's
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + sessionId, otherAccess, ct)).Status);
+        var again = (await h.SignInAsync(A, other.Username, IdentityHarness.Password, ct)).Text("accessToken")!;
+        Assert.Equal(HttpStatusCode.NotFound, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + sessionId, again, ct)).Status); // ended already
+        Assert.Equal(HttpStatusCode.NotFound, (await h.DeleteAsync(A, "/api/iam/me/sessions/" + tokens.Text("sessionId"), again, ct)).Status); // not the caller's
     }
 
     [Fact]
