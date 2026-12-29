@@ -618,7 +618,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 ("start_at", now.AddDays(2)), ("end_at", now.AddDays(2).AddHours(8)), ("workflow_instance_id", null), ("created_by", user)))["id"]!;
             await tx.CommitAsync(Ct);
             var meNo = await TenancyFixture.ScalarTextAsync(c, "select employee_no from hrm.employments where id = $1", Ct, me); // S1.81d: the trail scenario names the person by number
-            return Results.Ok(new { company, unit, me, meNo, punched, onLeave, silent, exception, correction, duty, shiftCode, today = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) });
+            var punchedNo = await TenancyFixture.ScalarTextAsync(c, "select employee_no from hrm.employments where id = $1", Ct, punched); // a colleague by number: nobody plans their own days (R-3239)
+            return Results.Ok(new { company, unit, me, meNo, punched, punchedNo, onLeave, silent, exception, correction, duty, shiftCode, today = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) });
             }
             catch (Exception ex)
             {
