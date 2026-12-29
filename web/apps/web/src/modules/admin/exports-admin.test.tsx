@@ -7,7 +7,8 @@ import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/exports-admin.en.json';
 import SchedulesScreen from './exports-schedules';
 import PortableScreen from './exports-portable';
-import type { PortableClosing, PortableExport, PortableWaiting, ReportSchedule } from '../../api/exports-admin';
+import RIGHTS from '../../../../../../tests/WebAnswers/copy-rights.json';
+import type { CopyRights, PortableClosing, PortableExport, PortableWaiting, ReportSchedule } from '../../api/exports-admin';
 import { json, shell, show } from './access-test-support';
 
 interface Sent { method: string; url: string; body: unknown }
@@ -82,8 +83,8 @@ describe('FR-ADM-DAT-09 the copy of all company data', () => {
   });
   const waiting = (extra: Partial<PortableWaiting> = {}): PortableWaiting => ({ requestId: 'c1', requestedByName: 'Sara Khan', reason: 'We move', mine: false, canApprove: true, approveProblem: null, ...extra });
   const notClosed: PortableClosing = { closed: false, closedAt: null, notBefore: null, state: null, statedBy: null, statedAt: null, receivable: [], canState: false };
-  const open = (rows: PortableExport[], waits: PortableWaiting[] | Response = [], closing: PortableClosing = notClosed) => {
-    serve((url) => (url.endsWith('/waiting') ? waits : url.endsWith('/closing') ? closing : rows));
+  const open = (rows: PortableExport[], waits: PortableWaiting[] | Response = [], closing: PortableClosing = notClosed, rights: CopyRights = { mayGive: false, roles: [], waiting: [] }) => {
+    serve((url) => (url.endsWith('/waiting') ? waits : url.endsWith('/closing') ? closing : url.endsWith('/rights') ? rights : rows));
     show('/', '/', <PortableScreen />, shell(['itg.portable_exports.manage']));
   };
 
@@ -212,5 +213,33 @@ describe('FR-ADM-DAT-09 the copy of all company data', () => {
     expect(await screen.findByText('The deletion has begun.')).toBeTruthy();
     expect(screen.getByText(/amina said on .*: we have the copy/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /(this|want a) copy$/ })).toBeNull();
+  });
+
+  it('G19 R-3724: after the closing a person still gets the role a full copy needs, by one person and approved by another', async () => {
+    open([], []);
+    await screen.findByRole('button', { name: 'Ask for a copy' });
+    expect(screen.queryByRole('region', { name: 'Who makes the full copy' })).toBeNull(); // the ordinary pages are open
+    cleanup();
+    open([], [], closed, { ...RIGHTS, waiting: [] });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Give the role' }));
+    let dialog = screen.getByRole('alertdialog');
+    const role = RIGHTS.roles[0]!;
+    await user.type(within(dialog).getByRole('textbox', { name: /^User name or e-mail/ }), 'amina');
+    await user.click(within(dialog).getByRole('button', { name: /Role, for all companies/ }));
+    await user.click(await screen.findByRole('option', { name: role.name.en }));
+    await user.type(within(dialog).getByRole('textbox', { name: /^Reason/ }), 'For the copy');
+    await user.click(within(dialog).getByRole('button', { name: 'Give the role' }));
+    await waitFor(() => expect(sent).toEqual([{ method: 'POST', url: '/api/itg/portable-exports/rights', body: { user: 'amina', roleId: role.id, reason: 'For the copy' } }]));
+    cleanup();
+    open([], [], closed, RIGHTS);
+    const waits = RIGHTS.waiting[0]!;
+    const card = await screen.findByRole('region', { name: 'Who makes the full copy' });
+    expect(within(card).getByText(new RegExp(`${waits.role.en} for ${waits.person.en}, asked by`))).toBeTruthy();
+    await user.click(within(card).getByRole('button', { name: 'Approve' }));
+    dialog = screen.getByRole('alertdialog');
+    await user.type(within(dialog).getByRole('textbox'), 'Agreed');
+    await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(sent).toEqual([{ method: 'POST', url: `/api/itg/portable-exports/rights/${waits.requestId}/approve`, body: { reason: 'Agreed' } }]));
   });
 });

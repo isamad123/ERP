@@ -42,6 +42,12 @@ export interface PortableClosing { closed: boolean; closedAt: string | null; not
 /** A copy that waits for a second person, read at the copy's own address, which is open when the licence is locked. */
 export interface PortableWaiting { requestId: string; requestedByName: string | null; reason: string | null; mine: boolean; canApprove: boolean; approveProblem: string | null }
 
+/** For a closed customer (G19): which roles there are, and those that wait for a second person. */
+export interface CopyRights {
+  mayGive: boolean; roles: { id: string; name: Record<string, string> }[];
+  waiting: { requestId: string; requestedByName: string | null; person: Record<string, string> | null; role: Record<string, string> | null; reason: string | null; mine: boolean; canApprove: boolean; approveProblem: string | null }[];
+}
+
 const portable = '/api/itg/portable-exports';
 export const portableApi = {
   list: () => requestJson<PortableExport[]>('GET', portable),
@@ -52,6 +58,9 @@ export const portableApi = {
   closing: () => requestJson<PortableClosing>('GET', `${portable}/closing`),
   received: (id: string, leftOutRead: boolean) => requestJson<PortableClosing>('POST', `${portable}/${enc(id)}/received`, { body: { leftOutRead } }),
   declined: (reason: string) => requestJson<PortableClosing>('POST', `${portable}/declined`, { body: { reason } }),
+  rights: () => requestJson<CopyRights>('GET', `${portable}/rights`),
+  give: (user: string, roleId: string, reason: string) => requestJson<{ outcome: string }>('POST', `${portable}/rights`, { body: { user, roleId, reason } }),
+  approveRight: (requestId: string, reason: string) => requestJson<unknown>('POST', `${portable}/rights/${enc(requestId)}/approve`, { body: { reason } }),
   start: (id: string) => requestJson<PortableExport>('POST', `${portable}/${enc(id)}/start`),
   download: (id: string, part: { number: number; name: string }) => saveFile(`${portable}/${enc(id)}/parts/${part.number}`, part.name),
 };

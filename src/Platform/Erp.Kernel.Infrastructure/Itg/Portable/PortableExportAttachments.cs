@@ -24,6 +24,13 @@ internal sealed class PortableExportAttachments(IReadOnlyList<IAttachmentOwner> 
 
     private const int IndexRows = 20_000;
 
+    /// <summary>How many contents are fetched side by side, and how many bytes may be in memory for it at most (one file more at the end): a store on the network answers each in tens of milliseconds (R-3728).</summary>
+    internal const int SideBySide = 8;
+    private const long AheadBytes = 64L << 20;
+
+    /// <summary>A file on its way into the copy: its content is being fetched, or <paramref name="State"/> says why it is not.</summary>
+    private sealed record Coming(FileRow File, bool Sensitive, Task<(byte[]? Content, string? Problem)>? Content, string? State);
+
     /// <summary>What was written per kind of record, for the access log: only the sensitive ones are counted there.</summary>
     public Dictionary<string, int> Sensitive { get; } = new(StringComparer.Ordinal);
 
@@ -57,6 +64,21 @@ internal sealed class PortableExportAttachments(IReadOnlyList<IAttachmentOwner> 
         }
 
         var rows = new List<string?[]>();
+        var coming = new Queue<Coming>();
+        using var fetching = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            await WriteAsync(files, add, index, c, rows, coming, fetching.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            await fetching.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(coming.Select(f => (Task?)f.Content ?? Task.CompletedTask)).ContinueWith(_ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).ConfigureAwait(false);
+        }
+    }
+
+    private async Task WriteAsync(IReadOnlyList<FileRow> files, Func<string, byte[], Task<int>> add, Func<List<string?[]>, Task> index, NpgsqlConnection c, List<string?[]> rows, Queue<Coming> coming, CancellationToken ct)
+    {
         foreach (var kind in files.GroupBy(f => f.OwnerType, StringComparer.Ordinal))
         {
             if (PortableExportRules.FileOwnersOut.ContainsKey(kind.Key))
@@ -96,39 +118,23 @@ internal sealed class PortableExportAttachments(IReadOnlyList<IAttachmentOwner> 
                     if (file.Status != FileStatuses.Clean)
                     {
                         unclean = true;
-                        rows.Add(Row(file, sensitive, null, PortableExportRules.NotClean));
+                        coming.Enqueue(new Coming(file, sensitive, null, PortableExportRules.NotClean));
                         continue;
                     }
 
-                    var (content, problem) = await ContentAsync(file, c, ct).ConfigureAwait(false);
-                    if (content is null)
+                    // Who may take a file is asked one after the other; only the contents come side by side, and they are written in the order of the list.
+                    while (coming.Count >= SideBySide || (coming.Count > 0 && coming.Sum(f => f.Content is null ? 0 : f.File.SizeBytes) + file.SizeBytes > AheadBytes))
                     {
-                        if (problem is not null)
-                        {
-                            rows.Add(Row(file, sensitive, null, problem));
-                            Lost.Add(new JsonObject { ["id"] = file.Id.ToString("D"), ["ownerType"] = file.OwnerType, ["ownerId"] = file.OwnerId.ToString("D"), ["reason"] = problem });
-                            Written = (Written.Files, Written.Bytes, Written.Lost + 1);
-                        }
-
-                        continue; // deleted while the copy was being made: it is no file of the customer any more
+                        given += await TakeAsync(coming, add, index, c, rows, ct).ConfigureAwait(false);
                     }
 
-                    var path = PortableExportRules.FilePath(file.OwnerType, file.OwnerId, file.Id, file.FileName);
-                    await add(path, content).ConfigureAwait(false);
-                    rows.Add(Row(file, sensitive, path, "included"));
-                    Written = (Written.Files + 1, Written.Bytes + content.LongLength, Written.Lost);
-                    given++;
-                    if (sensitive)
-                    {
-                        Sensitive[file.OwnerType] = Sensitive.GetValueOrDefault(file.OwnerType) + 1;
-                    }
-
-                    if (rows.Count >= IndexRows)
-                    {
-                        await index(rows).ConfigureAwait(false);
-                        rows.Clear();
-                    }
+                    coming.Enqueue(new Coming(file, sensitive, ContentAsync(file, ct), null));
                 }
+            }
+
+            while (coming.Count > 0)
+            {
+                given += await TakeAsync(coming, add, index, c, rows, ct).ConfigureAwait(false);
             }
 
             foreach (var (applies, reason) in new[] { (refused, PortableExportRules.NotReadable), (unowned, PortableExportRules.NoOwner), (unclean, PortableExportRules.NotClean) })
@@ -157,13 +163,57 @@ internal sealed class PortableExportAttachments(IReadOnlyList<IAttachmentOwner> 
         }
     }
 
-    private async Task<(byte[]? Content, string? Problem)> ContentAsync(FileRow file, NpgsqlConnection c, CancellationToken ct)
+    /// <summary>Writes the file that is first in the row. Answers 1 when its content is in the copy.</summary>
+    private async Task<int> TakeAsync(Queue<Coming> coming, Func<string, byte[], Task<int>> add, Func<List<string?[]>, Task> index, NpgsqlConnection c, List<string?[]> rows, CancellationToken ct)
+    {
+        var (file, sensitive, fetched, state) = coming.Peek();
+        if (fetched is null)
+        {
+            rows.Add(Row(file, sensitive, null, state!));
+            coming.Dequeue();
+            return 0;
+        }
+
+        var (content, problem) = await fetched.ConfigureAwait(false);
+        coming.Dequeue();
+        if (content is null)
+        {
+            // Deleted while the copy was being made: it is no file of the customer any more.
+            if (problem != PortableExportRules.Missing
+                || await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.files where id = $1 and status <> 'deleted' and storage_key = $2)", ct, file.Id, file.StorageKey).ConfigureAwait(false))
+            {
+                rows.Add(Row(file, sensitive, null, problem!));
+                Lost.Add(new JsonObject { ["id"] = file.Id.ToString("D"), ["ownerType"] = file.OwnerType, ["ownerId"] = file.OwnerId.ToString("D"), ["reason"] = problem });
+                Written = (Written.Files, Written.Bytes, Written.Lost + 1);
+            }
+
+            return 0;
+        }
+
+        var path = PortableExportRules.FilePath(file.OwnerType, file.OwnerId, file.Id, file.FileName);
+        await add(path, content).ConfigureAwait(false);
+        rows.Add(Row(file, sensitive, path, "included"));
+        Written = (Written.Files + 1, Written.Bytes + content.LongLength, Written.Lost);
+        if (sensitive)
+        {
+            Sensitive[file.OwnerType] = Sensitive.GetValueOrDefault(file.OwnerType) + 1;
+        }
+
+        if (rows.Count >= IndexRows)
+        {
+            await index(rows).ConfigureAwait(false);
+            rows.Clear();
+        }
+
+        return 1;
+    }
+
+    private async Task<(byte[]? Content, string? Problem)> ContentAsync(FileRow file, CancellationToken ct)
     {
         // A store that cannot be reached ends the copy: a copy without its files must not pass as one with a few lost ones.
         if (await store.GetAsync(file.StorageKey, ct).ConfigureAwait(false) is not { } stored)
         {
-            var still = await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.files where id = $1 and status <> 'deleted' and storage_key = $2)", ct, file.Id, file.StorageKey).ConfigureAwait(false);
-            return (null, still ? PortableExportRules.Missing : null);
+            return (null, PortableExportRules.Missing);
         }
 
         try

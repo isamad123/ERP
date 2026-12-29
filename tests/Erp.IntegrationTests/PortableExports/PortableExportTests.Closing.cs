@@ -16,8 +16,8 @@ public sealed partial class PortableExportTests
                  r as (insert into cp.platform_requests (id, kind, tenant_id, payload, reason, status, requested_by, requested_at, expires_at, created_at, created_by, updated_at, updated_by)
                        select gen_random_uuid(), k.kind, t.id, '{}', 'leaving', k.status, u.id, $2, $2 + interval '7 days', $2, u.id, $2, u.id
                        from t, (select id from cp.platform_users order by created_at limit 1) u, (values ('tenant_close', 'applied'), ('tenant_delete', 'pending')) k(kind, status) returning id, kind, tenant_id, requested_by)
-            insert into cp.tenant_offboardings (id, tenant_id, close_request_id, status, closed_at, reason, contact_name, contact_email, created_at, created_by, updated_at, updated_by)
-            select gen_random_uuid(), tenant_id, id, 'closed', $2, 'leaving', 'Amina Shah', 'amina@customer.test', $2, requested_by, $2, requested_by from r where kind = 'tenant_close'
+            insert into cp.tenant_offboardings (id, tenant_id, close_request_id, status, status_before, closed_at, reason, contact_name, contact_email, created_at, created_by, updated_at, updated_by)
+            select gen_random_uuid(), tenant_id, id, 'closed', 'active', $2, 'leaving', 'Amina Shah', 'amina@customer.test', $2, requested_by, $2, requested_by from r where kind = 'tenant_close'
             """, Ct, _rig.Code, _rig.Docs.Clock.UtcNow);
     }
 
@@ -108,6 +108,46 @@ public sealed partial class PortableExportTests
 
         Assert.Equal((HttpStatusCode.Conflict, "errors.portable_export.not_closed"), Refusal(await _rig.PostJsonAsync($"{Base}/declined", new { reason = "changed our mind" }, Ct)));
         Assert.False((await _rig.GetAsync($"{Base}/closing", Ct)).Json.GetProperty("canState").GetBoolean());
+    }
+
+    /// <summary>R-3724: the copy holds what its maker may read, and the pages for users and approvals of a closed customer do not open; so the roles it needs are given and approved at the copy's own address.</summary>
+    [Fact]
+    public async Task G19_R_3724_the_administrators_of_a_closed_customer_still_give_and_approve_the_role_the_copy_needs_and_nothing_else()
+    {
+        Assert.Equal((HttpStatusCode.Conflict, "errors.portable_export.not_closed"), Refusal(await _rig.GetAsync($"{Base}/rights", Ct)));
+        var second = await _rig.Docs.UserAsync(Ct, "tenant_admin");
+        var maker = await _rig.Docs.UserAsync(Ct);
+        var only = await PersonAsync("itg.portable_exports.manage");
+        var hr = await _rig.ScalarAsync<Guid>("select id from iam.roles where code = 'hr_admin'", Ct);
+        var name = await _rig.ScalarAsync<string>("select username from iam.users where id = $1", Ct, maker);
+        var other = (await _rig.PostJsonAsync(Base, new { reason = "leaving" }, Ct)).Json.GetProperty("requestId").GetGuid(); // another held change, from before
+        await CloseAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await _rig.PostJsonAsync("/api/iam/user-roles", new { userId = maker, roleId = hr, reason = "copy" }, Ct)).Status); // the ordinary page is closed
+
+        var rights = (await _rig.GetAsync($"{Base}/rights", Ct)).Json;
+        Assert.True(rights.GetProperty("mayGive").GetBoolean());
+        Assert.Contains(hr, rights.GetProperty("roles").EnumerateArray().Select(r => r.GetProperty("id").GetGuid()));
+        var stranger = (await _rig.GetAsync($"{Base}/rights", Ct, only)).Json;
+        Assert.Equal((false, 0), (stranger.GetProperty("mayGive").GetBoolean(), stranger.GetProperty("roles").GetArrayLength()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _rig.PostJsonAsync($"{Base}/rights", new { user = name, roleId = hr, reason = "for the copy" }, Ct, only)).Status);
+        Assert.InRange((int)(await _rig.PostJsonAsync($"{Base}/rights", new { user = "nobody-" + name, roleId = hr, reason = "for the copy" }, Ct)).Status, 400, 404);
+
+        var given = await _rig.PostJsonAsync($"{Base}/rights", new { user = name.ToUpperInvariant(), roleId = hr, reason = "for the copy" }, Ct);
+        Assert.True(given.Status == HttpStatusCode.Accepted, given.Text); // a role with sensitive rights waits for a second person
+        var seen = System.Text.Json.Nodes.JsonNode.Parse((await _rig.GetAsync($"{Base}/rights", Ct, second)).Text)!;
+        var waiting = Assert.Single(JsonSerializer.SerializeToElement(seen["waiting"]).EnumerateArray());
+        seen["roles"] = new System.Text.Json.Nodes.JsonArray(seen["roles"]!.AsArray().Single(r => (Guid)r!["id"]! == hr)!.DeepClone()); // one role stands for the shipped ones
+        Web.WebAnswers.Same("copy-rights", JsonSerializer.SerializeToElement(seen));
+        var request = waiting.GetProperty("requestId").GetGuid();
+        Assert.Equal((false, true, "for the copy"), (waiting.GetProperty("mine").GetBoolean(), waiting.GetProperty("canApprove").GetBoolean(), waiting.GetProperty("reason").GetString()));
+        Assert.True(Assert.Single((await _rig.GetAsync($"{Base}/rights", Ct)).Json.GetProperty("waiting").EnumerateArray()).GetProperty("mine").GetBoolean());
+        Assert.NotEqual(HttpStatusCode.OK, (await _rig.PostJsonAsync($"{Base}/rights/{request}/approve", new { reason = "mine" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await _rig.PostJsonAsync($"{Base}/rights/{other}/approve", new { reason = "agreed" }, Ct, second)).Status); // only roles are approved here
+        const string held = "select count(*) from iam.user_roles where user_id = $1 and role_id = $2 and company_id is null";
+        Assert.Equal(0L, await _rig.ScalarAsync<long>(held, Ct, maker, hr));
+        var approved = await _rig.PostJsonAsync($"{Base}/rights/{request}/approve", new { reason = "agreed" }, Ct, second);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Text);
+        Assert.Equal(1L, await _rig.ScalarAsync<long>(held, Ct, maker, hr));
     }
 
     private static (HttpStatusCode Status, string? Title) Refusal(Documents.FileAnswer answer) => (answer.Status, answer.Json.GetProperty("title").GetString());

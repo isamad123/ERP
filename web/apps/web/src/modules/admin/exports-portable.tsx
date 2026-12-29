@@ -4,9 +4,10 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, CheckboxField, Dialog, EmptyState, PageHeader, ScrollRegion, StatusChip, useToast } from '@erp/ui';
-import { useText } from '@erp/i18n';
-import { portableApi, type PortableClosing, type PortableExport, type PortableWaiting } from '../../api/exports-admin';
+import { Banner, Button, CheckboxField, Dialog, EmptyState, PageHeader, ScrollRegion, SelectField, StatusChip, TextField, useToast } from '@erp/ui';
+import { useLocaleSettings, useText } from '@erp/i18n';
+import { portableApi, type CopyRights, type PortableClosing, type PortableExport, type PortableWaiting } from '../../api/exports-admin';
+import { nameOf } from '../../api/workflow';
 import { useShell } from '../../shell/context';
 import { partText } from './exports-areas';
 import { KB, Loaded, useFormats, useProblemText } from './ops-parts';
@@ -35,7 +36,7 @@ export default function PortableScreen() {
       <PageHeader title={t('port.title')} description={t('port.description')} actions={allowed && waiting.data?.length === 0 ? <Button variant="primary" onPress={() => setOpen('ask')}>{t('port.ask')}</Button> : undefined} />
       {!allowed ? <Banner tone="danger">{t('ops.denied')}</Banner> : (
         <div className="erp-stack">
-          <Loaded query={closing}>{(x) => (x.closed ? <Closing closing={x} reload={reload} /> : null)}</Loaded>
+          <Loaded query={closing}>{(x) => (x.closed ? <><Closing closing={x} reload={reload} />{x.canState && <Rights />}</> : null)}</Loaded>
           <Banner tone="warning">{t('port.warning')}</Banner>
           <Loaded query={waiting}>{(rows) => <>{rows.map((c) => (c.mine ? <Banner key={c.requestId} tone="info">{t('port.waiting')}</Banner> : (
             <div key={c.requestId} className="erp-card erp-config-card">
@@ -76,6 +77,43 @@ function Closing({ closing: x, reload }: { closing: PortableClosing; reload: () 
       <ReasonDialog isOpen={open} danger title={t('port.close.decline')} effect={t('port.close.decline.effect', { day: f.day(x.notBefore) })} confirmLabel={t('port.close.decline')} onClose={() => setOpen(false)}
         onConfirm={async (reason) => { await portableApi.declined(reason); await reload(); toast.success(t('port.close.said')); }} />
     </section>
+  );
+}
+
+/** Who makes the full copy (G19, R-3724): the pages for users and approvals of a closed customer do not open, so the one thing a copy needs of them is here. */
+function Rights() {
+  const { t, server } = useText();
+  const { locale } = useLocaleSettings();
+  const toast = useToast();
+  const client = useQueryClient();
+  const [open, setOpen] = useState<'give' | CopyRights['waiting'][number] | null>(null);
+  const [f, setF] = useState({ user: '', role: '' });
+  const query = useQuery({ queryKey: [...KEY, 'rights'], queryFn: portableApi.rights, refetchOnMount: 'always' });
+  const after = async (text: string) => { await client.invalidateQueries({ queryKey: [...KEY, 'rights'] }); toast.success(text); };
+  const line = (w: CopyRights['waiting'][number]) => t('port.rights.waiting', { role: nameOf(w.role, locale), person: nameOf(w.person, locale), name: w.requestedByName ?? '–' });
+  return (
+    <Loaded query={query}>{(x) => (x.mayGive || x.waiting.length > 0) && (
+      <section className="erp-card erp-config-card" aria-label={t('port.rights')}>
+        <h2 className="erp-h3">{t('port.rights')}</h2>
+        <p>{t('port.rights.body')}</p>
+        {x.waiting.map((w) => (
+          <div key={w.requestId}><p><bdi>{line(w)}</bdi></p>
+            {w.mine ? <p className="erp-muted">{t('port.waiting')}</p> : w.canApprove ? <Button variant="primary" onPress={() => setOpen(w)}>{t('port.approve')}</Button> : w.approveProblem && <p className="erp-muted">{server(w.approveProblem) ?? t('ops.error.generic')}</p>}
+          </div>
+        ))}
+        {x.mayGive && <div><Button variant="secondary" onPress={() => setOpen('give')}>{t('port.rights.give')}</Button></div>}
+        {open === 'give' && (
+          <ReasonDialog isOpen title={t('port.rights.give')} effect={t('port.rights.body')} confirmLabel={t('port.rights.give')} isDisabled={!f.user.trim() || !f.role} onClose={() => setOpen(null)}
+            onConfirm={async (reason) => { const { outcome } = await portableApi.give(f.user.trim(), f.role, reason); await after(t(outcome === 'pending' ? 'port.asked' : 'port.close.said')); }}>
+            <TextField label={t('port.rights.person')} value={f.user} onChange={(user) => setF({ ...f, user })} isRequired isCode autoComplete="off" />
+            <SelectField label={t('port.rights.role')} value={f.role} onChange={(role) => setF({ ...f, role })} isRequired options={x.roles.map((r) => ({ id: r.id, label: nameOf(r.name, locale) }))} />
+          </ReasonDialog>
+        )}
+        {open !== null && open !== 'give' && (
+          <ReasonDialog isOpen title={t('port.approve')} effect={line(open)} confirmLabel={t('port.approve')} onClose={() => setOpen(null)} onConfirm={async (reason) => { await portableApi.approveRight(open.requestId, reason); await after(t('port.approved')); }} />
+        )}
+      </section>
+    )}</Loaded>
   );
 }
 

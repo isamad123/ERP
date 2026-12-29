@@ -8,6 +8,8 @@ using Erp.IntegrationTests.Documents;
 using Erp.Kernel.Application.Itg;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Documents;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Erp.IntegrationTests.PortableExports;
 
@@ -173,5 +175,74 @@ public sealed partial class PortableExportTests
         await TakeAwayAsync("hrm.form_definitions.design");
         var (_, tables, _) = await ExportAsync();
         Assert.Contains("hrm.form_responses", tables);
+    }
+
+    /// <summary>A store on the network: every read takes a while, the first ones longest, and it knows how many are asked for at one time.</summary>
+    private sealed class SlowStore(IFileStore inner, Func<int, int> milliseconds) : IFileStore
+    {
+        private int _reads;
+        private int _now;
+        private int _most;
+
+        public int Most => _most;
+
+        public async Task<byte[]?> GetAsync(string key, CancellationToken cancellationToken)
+        {
+            var now = Interlocked.Increment(ref _now);
+            for (var most = _most; now > most; most = _most)
+            {
+                Interlocked.CompareExchange(ref _most, now, most);
+            }
+
+            try
+            {
+                await Task.Delay(milliseconds(Interlocked.Increment(ref _reads)), cancellationToken);
+                return await inner.GetAsync(key, cancellationToken);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _now);
+            }
+        }
+
+        public Task PutAsync(string key, byte[] content, CancellationToken cancellationToken) => inner.PutAsync(key, content, cancellationToken);
+
+        public Task DeleteAsync(string key, CancellationToken cancellationToken) => inner.DeleteAsync(key, cancellationToken);
+
+        public Task<bool> ExistsAsync(string key, CancellationToken cancellationToken) => inner.ExistsAsync(key, cancellationToken);
+    }
+
+    /// <summary>ERP_COPY_FILES (40) and ERP_COPY_FILE_KB (4) make the measured run of docs/performance/G19-full-copy.md: a store that answers in 40 ms.</summary>
+    [Fact]
+    public async Task G19_R_3728_the_contents_come_a_few_side_by_side_and_stand_in_the_copy_in_the_order_of_the_list()
+    {
+        static int Number(string name, int otherwise) => int.TryParse(Environment.GetEnvironmentVariable(name), out var n) ? n : otherwise;
+        var (count, kilobytes, measured) = (Number("ERP_COPY_FILES", 40), Number("ERP_COPY_FILE_KB", 4), Environment.GetEnvironmentVariable("ERP_COPY_FILES") is not null);
+        await GiveAsync("hr_admin");
+        var (entry, _) = await PaperAsync();
+        var ids = new List<Guid>();
+        for (var i = 0; i < count; i++)
+        {
+            var content = new byte[kilobytes * 1024];
+            Random.Shared.NextBytes(content);
+            ids.Add(await StoredFileAsync("hrm.employee_documents", entry, $"paper-{i}.pdf", content));
+        }
+
+        var slow = new SlowStore(new LocalFolderFileStore(_rig.Docs.Root), read => measured ? 40 : 60 - (read % 8 * 7)); // of every eight, the one asked last answers first
+        _rig.NewWorker(extra: s =>
+        {
+            s.RemoveAll<IFileStore>();
+            s.AddSingleton<IFileStore>(slow);
+        });
+        var (request, checker) = await AskAsync();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var files = await RunAndReadAsync(request, checker);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{count} files of {kilobytes} KB: {clock.Elapsed.TotalSeconds:F1} s with the download, {slow.Most} side by side");
+        Assert.InRange(slow.Most, 2, 8);
+        var index = Encoding.UTF8.GetString(files["files/index.0001.csv"]);
+        var places = ids.Select(id => index.IndexOf(id.ToString("D"), StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, places);
+        Assert.Equal(places.Order(), places);
+        Assert.Equal(count + 2, JsonDocument.Parse(files["manifest.json"]).RootElement.GetProperty("attachments").GetProperty("files").GetInt32());
     }
 }

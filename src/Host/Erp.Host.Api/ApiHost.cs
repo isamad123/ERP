@@ -748,6 +748,7 @@ public static partial class ApiHost
             sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantConnectionProvider>(), sp.GetRequiredService<Erp.BuildingBlocks.Application.Tenancy.ITenantContext>(),
             sp.GetRequiredService<Erp.BuildingBlocks.Application.Security.ICurrentActor>(), sp.GetRequiredService<Erp.BuildingBlocks.Application.Security.IPermissionChecker>(),
             sp.GetRequiredService<Erp.BuildingBlocks.Application.Security.ICallerAccess>(), sp.GetRequiredService<IClock>()));
+        services.AddScoped<Erp.Kernel.Application.Itg.ICopyRights, Erp.Kernel.Infrastructure.ControlPlane.Offboarding.CopyRightsService>();
         services.AddScoped<Erp.Kernel.Application.ControlPlane.PlatformConsole.IPlatformMoves>(sp => new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformMoves(console, options, secretStore,
             sp.GetRequiredService<IClock>(), sp.GetRequiredService<Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformOperationRegistry>(),
             Forget(sp), sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().ApplicationStopping));

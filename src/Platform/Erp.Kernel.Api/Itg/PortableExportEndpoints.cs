@@ -13,6 +13,9 @@ namespace Erp.Kernel.Api.Itg;
 /// <summary>The body of a portable export request.</summary>
 public sealed record PortableExportRequestBody(string? Reason);
 
+/// <summary>A role for the person who shall make the full copy of a closed customer (G19, R-3724).</summary>
+public sealed record CopyRightBody(string? User, Guid? RoleId, string? Reason);
+
 /// <summary>"We have received the copy" (G19): the person ticked that they read what it does not hold.</summary>
 public sealed record PortableExportReceivedBody(bool LeftOutRead);
 
@@ -47,6 +50,10 @@ public static class PortableExportEndpoints
         Tag(g.MapGet("/closing", (ICustomerClosing s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.GetAsync(ct).ConfigureAwait(false)))), "catalog");
         Tag(g.MapPost("/declined", (PortableExportRequestBody body, ICustomerClosing s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.DeclinedAsync(body.Reason, ct).ConfigureAwait(false)))), "create");
         Tag(g.MapPost("/{id:guid}/received", (Guid id, PortableExportReceivedBody body, ICustomerClosing s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.ReceivedAsync(id, body.LeftOutRead, ct).ConfigureAwait(false)))), "record_action");
+        // G19 (R-3724): a full copy needs a person with the HR and payroll roles, and the pages for users and approvals of a closed customer do not open.
+        Tag(g.MapGet("/rights", (ICopyRights s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.GetAsync(ct).ConfigureAwait(false)))), "catalog");
+        Tag(g.MapPost("/rights", (CopyRightBody body, ICopyRights s, CancellationToken ct) => RunAsync(() => AccessEndpoints.Answer(s.GiveAsync(body.User, body.RoleId, body.Reason, ct)))), "create");
+        Tag(g.MapPost("/rights/{requestId:guid}/approve", (Guid requestId, PortableExportRequestBody body, ICopyRights s, CancellationToken ct) => RunAsync(() => AccessEndpoints.Answer(s.ApproveAsync(requestId, body.Reason, ct)))), "record_action");
         Tag(g.MapGet("/", (IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.ListAsync(ct).ConfigureAwait(false)))), "catalog");
         Tag(g.MapPost("/{id:guid}/start", (Guid id, IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Accepted(null, await s.StartAsync(id, ct).ConfigureAwait(false)))), "record_action");
         Tag(g.MapGet("/{id:guid}", (Guid id, IPortableExportService s, CancellationToken ct) => RunAsync(async () => Results.Ok(await s.GetAsync(id, ct).ConfigureAwait(false)))), "record_action");
