@@ -26,10 +26,11 @@ export default function HelpdeskTicketScreen() {
   const [canned, setCanned] = useState('');
   const detail = useQuery({ queryKey: [...HELPDESK_KEY, 'ticket', id], queryFn: ({ signal }) => helpdeskApi.ticket(id, signal) });
   const cannedList = useQuery({ queryKey: [...HELPDESK_KEY, 'canned'], queryFn: ({ signal }) => helpdeskApi.canned(undefined, signal), enabled: agent });
+  const notes = agent && detail.data?.internalNotes === true; // never on one's own request: there the server neither shows nor takes one
   useDocumentTitle(detail.data?.ticket.ticketNo ?? t('hd.title'));
   const refresh = () => client.invalidateQueries({ queryKey: HELPDESK_KEY });
   const reply = useMutation({
-    mutationFn: () => helpdeskApi.reply(id, { body: text.trim(), internal: agent && internal, ...(canned ? { cannedCode: canned } : {}) }),
+    mutationFn: () => helpdeskApi.reply(id, { body: text.trim(), internal: notes && internal, ...(canned ? { cannedCode: canned } : {}) }),
     onSuccess: async () => { setText(''); setInternal(false); setCanned(''); toast.success(t('hd.ticket.sent')); await refresh(); },
     onError: (e) => toast.error(refusal(e)),
   });
@@ -71,7 +72,7 @@ export default function HelpdeskTicketScreen() {
               {agent && cannedList.data && cannedList.data.length > 0 && (
                 <SelectField label={t('hd.ticket.canned')} options={[{ id: '', label: t('hd.none') }, ...cannedList.data.map((c) => ({ id: c.code, label: f.name(c.title) || c.code }))]} value={canned} onChange={pickCanned} />)}
               <TextAreaField label={t('hd.ticket.reply')} value={text} onChange={setText} maxLength={20000} />
-              {agent && <CheckboxField label={t('hd.ticket.internal')} isSelected={internal} onChange={setInternal} />}
+              {notes && <CheckboxField label={t('hd.ticket.internal')} isSelected={internal} onChange={setInternal} />}
               <div className="erp-row">
                 <Button variant="primary" isDisabled={!writable || text.trim() === ''} isPending={reply.isPending} onPress={() => reply.mutate()}>{t('hd.ticket.send')}</Button>
                 {agent && <Button variant="quiet" isDisabled={!writable} onPress={() => take.mutate()}>{t('hd.ticket.take')}</Button>}

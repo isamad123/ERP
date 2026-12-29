@@ -45,6 +45,7 @@
   "ck.na.send": "Mark not applicable",
   "ck.waive.title": "Waive the task",
   "ck.waive.note": "Reason for waiving",
+  "ck.note.seen": "The person this checklist is for can read what you write here.",
   "ck.waive.send": "Waive the task",
   "ck.ob.title": "Onboarding and offboarding checklists",
   "ck.ob.description": "Every checklist in your scope with its progress. Open one to see its tasks, waive a task with a reason or cancel the checklist.",

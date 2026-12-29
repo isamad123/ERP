@@ -131,6 +131,17 @@ describe('FR-ADM-USR-01 FR-ADM-USR-08 user list', () => {
     expect(within(grid).queryByText('Active')).toBeNull();
   });
 
+  it('X2 a person of another company is only given a role: the row says so and opens that dialog', async () => {
+    serve({ rows: [row('u9', 'Sana Elsewhere', 'active', { ofAnotherCompany: true, roles: [], companyIds: [] })], posted: [] });
+    show('/admin/users');
+    const grid = await screen.findByRole('grid', { name: 'Users' });
+    await userEvent.click(await within(grid).findByText('Sana Elsewhere'));
+    expect(screen.getByText(/This person belongs to another company/)).toBeTruthy();
+    const dialog = await screen.findByRole('dialog', { name: 'Change several users' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /What to do/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Give a role']);
+  });
+
   it('shows no seat bar to someone who may not read the licence', async () => {
     serve({ rows: [row('u1', 'Amna Requester', 'active')], seats: { used: 9, max: 10 }, posted: [] });
     show('/admin/users', shell(ADMIN.filter((p) => p !== 'cfg.licence.read')));

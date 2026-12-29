@@ -12,6 +12,7 @@ export interface LineDraft {
   amount: string;
   currencyCode: string;
   quantity: string;
+  quantityHidden?: boolean;
   description: string;
   receiptFileId: string;
   project: string;
@@ -32,7 +33,7 @@ export const emptyLine = (currency: string, today = ''): LineDraft => ({ key: ne
 export function draftOf(line: ClaimLine): LineDraft {
   return {
     key: newKey(), id: line.id, categoryId: line.categoryId, expenseDate: line.expenseDate, amount: line.originalAmount === null ? '' : trimZeros(line.originalAmount), currencyCode: line.originalCurrencyCode,
-    quantity: line.quantity && line.quantity !== '0' ? trimZeros(line.quantity) : '', description: line.description ?? '', receiptFileId: line.receiptFileId ?? '', project: line.project ?? '', costCentre: line.costCentre ?? '',
+    quantity: line.quantity && line.quantity !== '0' ? trimZeros(line.quantity) : '', description: line.description ?? '', receiptFileId: line.receiptFileId ?? '', project: line.project ?? '', costCentre: line.costCentre ?? '', ...(line.quantityHidden ? { quantityHidden: true } : {}),
   };
 }
 
@@ -53,7 +54,7 @@ export function checkLines(lines: LineDraft[], categories: Map<string, Category>
     if (!/^\d{4}-\d{2}-\d{2}$/.test(line.expenseDate)) errors.date = 'expc.err.date';
     if (!isPositive(line.amount)) errors.amount = AMOUNT.test(line.amount.trim()) || line.amount.trim() === '' ? 'expc.err.amount.positive' : 'expc.err.amount';
     if (!CURRENCY.test(line.currencyCode)) errors.currency = 'expc.err.currency';
-    if (needsQuantity(category)) {
+    if (line.quantityHidden) { /* the stored figure stays */ } else if (needsQuantity(category)) {
       if (line.quantity.trim() === '') errors.quantity = 'expc.err.quantity.required';
       else if (!QUANTITY.test(line.quantity.trim()) || !/[1-9]/.test(line.quantity)) errors.quantity = 'expc.err.quantity';
     } else if (line.quantity.trim() !== '' && !QUANTITY.test(line.quantity.trim())) errors.quantity = 'expc.err.quantity';
@@ -65,7 +66,7 @@ export function checkLines(lines: LineDraft[], categories: Map<string, Category>
 const text = (value: string): string | undefined => (value.trim() === '' ? undefined : value.trim());
 
 export function lineBody(line: LineDraft, categories: Map<string, Category>): ClaimLineBody {
-  const quantity = needsQuantity(categories.get(line.categoryId)) || line.quantity.trim() !== '' ? text(line.quantity) : undefined;
+  const quantity = line.quantityHidden ? undefined : needsQuantity(categories.get(line.categoryId)) || line.quantity.trim() !== '' ? text(line.quantity) : undefined;
   return {
     ...(line.id ? { id: line.id } : {}), categoryId: line.categoryId, expenseDate: line.expenseDate, amount: line.amount.trim(), currencyCode: line.currencyCode,
     ...(quantity ? { quantity } : {}),

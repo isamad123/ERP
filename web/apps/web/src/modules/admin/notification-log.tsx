@@ -116,8 +116,8 @@ function Messages() {
                 {rows.map((d) => (
                   <tr key={d.id}>
                     <td>{f.when(d.createdAt)}</td>
-                    <th scope="row"><bdi dir="ltr">{d.recipient}</bdi></th>
-                    <td><bdi>{d.subject}</bdi></td>
+                    <th scope="row">{d.confidential ? t('ntl.confidential') : <bdi dir="ltr">{d.recipient}</bdi>}</th>
+                    <td><bdi>{d.confidential ? '–' : d.subject}</bdi></td>
                     <td><StatusLabel d={d} /></td>
                     <td>{f.int(d.attempts)}</td>
                     <td><bdi dir="ltr">{d.error ?? '–'}</bdi></td>
@@ -156,15 +156,15 @@ function MessageDetail({ id, onClose }: { id: string; onClose: () => void }) {
           <>
             <div className="erp-row erp-wrap"><StatusLabel d={m} /><span className="erp-muted">{f.when(m.createdAt)}</span></div>
             <dl className="erp-stack">
-              <div><dt className="erp-small erp-muted">{t('ntl.col.recipient')}</dt><dd><bdi dir="ltr">{m.recipient}</bdi></dd></div>
-              <div><dt className="erp-small erp-muted">{t('ntl.col.subject')}</dt><dd><bdi>{m.subject}</bdi></dd></div>
+              {!m.confidential && <div><dt className="erp-small erp-muted">{t('ntl.col.recipient')}</dt><dd><bdi dir="ltr">{m.recipient}</bdi></dd></div>}
+              {!m.confidential && <div><dt className="erp-small erp-muted">{t('ntl.col.subject')}</dt><dd><bdi>{m.subject}</bdi></dd></div>}
               {m.eventCode && <div><dt className="erp-small erp-muted">{t('ntl.detail.event')}</dt><dd><bdi dir="ltr">{m.eventCode}</bdi></dd></div>}
               <div><dt className="erp-small erp-muted">{t('ntl.col.attempts')}</dt><dd>{f.int(m.attempts)}</dd></div>
               {m.error && <div><dt className="erp-small erp-muted">{t('ntl.col.reason')}</dt><dd><bdi dir="ltr">{m.error}</bdi></dd></div>}
               {m.nextAttemptAt && m.status === 'queued' && <div><dt className="erp-small erp-muted">{t('jobs.col.next')}</dt><dd>{f.when(m.nextAttemptAt)}</dd></div>}
             </dl>
             {resendOf && <p className="erp-muted">{t('ntl.detail.resendOf')}</p>}
-            {bodyWithheld ? <Banner tone="info" title={t('ntl.detail.body')}>{t('ntl.detail.withheld')}</Banner> : (
+            {m.confidential ? <Banner tone="info" title={t('ntl.confidential')}>{t('ntl.confidential.body')}</Banner> : bodyWithheld ? <Banner tone="info" title={t('ntl.detail.body')}>{t('ntl.detail.withheld')}</Banner> : (
               <>
                 <div><strong>{t('ntl.detail.body')}</strong><p><bdi>{body}</bdi></p></div>
                 {link && <div><strong>{t('ntl.detail.link')}</strong><p><bdi dir="ltr">{link}</bdi></p></div>}

@@ -56,6 +56,7 @@ export function LinesEditor({ lines, onChange, categories, claimCurrency, today,
                     help={line.currencyCode && line.currencyCode !== claimCurrency ? t('expc.line.currency.converted', { currency: claimCurrency }) : undefined} />
                   {needsQuantity(category) && (
                     <TextField label={t(category?.kind === 'per_diem' ? 'expc.line.days' : 'expc.line.km')} isRequired isCode inputMode="text" maxLength={14} value={line.quantity}
+                      isDisabled={line.quantityHidden ?? false} help={line.quantityHidden ? t('expc.line.quantity.hidden') : undefined}
                       onChange={(v) => patch(line.key, { quantity: v })} error={error.quantity ?? null} />)}
                   <SelectField label={t('expc.line.receipt')} options={[{ id: '', label: t('expc.line.receipt.none') }, ...receipts.map((f) => ({ id: f.id, label: f.fileName }))]} value={line.receiptFileId}
                     onChange={(id) => patch(line.key, { receiptFileId: id })} error={error.receipt ?? null}

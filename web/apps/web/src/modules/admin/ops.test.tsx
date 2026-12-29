@@ -254,6 +254,15 @@ describe('FR-ADM-OPS-04 and FR-KRN-NTF-05 notification log', () => {
     await waitFor(() => expect(sent.some((s) => s.path === '/api/ntf/deliveries/m1/resend')).toBe(true));
   });
 
+  it('X2 shows of a confidential message only whether it was sent', async () => {
+    const quiet = { ...MESSAGE, recipient: '', subject: '', userId: null, eventCode: 'hrm.case.attention', confidential: true };
+    serve((path) => (path === '/api/ntf/deliveries' ? json([quiet]) : path === '/api/ntf/deliveries/m1' ? json({ message: quiet, body: '', link: null, language: 'en', resendOf: null, bodyWithheld: true }) : undefined));
+    log();
+    expect(await screen.findByRole('rowheader', { name: 'Confidential message' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(await screen.findByText(/You see only whether it was sent/)).toBeTruthy();
+  });
+
   it('GHR-06 never shows the text of a message the server withholds, and offers no resend', async () => {
     const identity = { ...MESSAGE, eventCode: 'identity.password_reset', resendable: false };
     serve((path) => (path === '/api/ntf/deliveries' ? json([identity]) : path === '/api/ntf/deliveries/m1' ? json({ message: identity, body: '', link: null, language: 'en', resendOf: null, bodyWithheld: true }) : undefined));

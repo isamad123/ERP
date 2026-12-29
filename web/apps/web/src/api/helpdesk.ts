@@ -17,7 +17,7 @@ export interface TicketRow {
   responseMissed: boolean; resolutionMissed: boolean;
 }
 export interface TicketMessage { id: string; kind: string; authorUserId: string | null; capturedAt: string; body: string; cannedCode: string | null }
-export interface TicketDetail { ticket: TicketRow; messages: TicketMessage[]; rating: { score: number; ratedAt: string } | null; links: string[]; kb: Array<{ code: string; title: string }> }
+export interface TicketDetail { ticket: TicketRow; messages: TicketMessage[]; rating: { score: number; ratedAt: string } | null; links: string[]; kb: Array<{ code: string; title: string }>; internalNotes?: boolean }
 export interface QueueRow { id: string; companyId: string; code: string; name: Record<string, string>; status: string; rowVersion: number; members: string[] }
 export type CategoryChange = { name: Record<string, string>; queueId: string; responseHours: number; resolutionHours: number; hoursBasis: string };
 export type ArticleIn = { companyId?: string; code?: string; language: string; title: string; body: string; keywords?: string };

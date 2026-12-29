@@ -29,8 +29,9 @@ export default function GoalsScreen() {
 export function useTargetText() {
   const { t } = useText();
   const figure = useFigure();
-  return (target: GoalTarget): string => {
-    if (target.direction === 'none' || target.value === null) return t('perf.target.none');
+  // An empty target (none was typed, or the company does not show it) reads as one measured by its completion, never as an error of the page.
+  return (target: Partial<GoalTarget> | null | undefined): string => {
+    if (!target?.direction || target.direction === 'none' || target.value === null || target.value === undefined) return t('perf.target.none');
     return t(`perf.target.${target.direction}` as MessageKey, { value: figure(target.value), unit: target.unit ?? '' }).trim();
   };
 }
@@ -159,7 +160,7 @@ function GoalDetailScreen() {
             {(goal.ownerNo || goal.ownerName) && <><dt>{t('perf.field.employee')}</dt><dd><bdi>{`${goal.ownerNo ?? ''} ${goal.ownerName ?? ''}`.trim()}</bdi></dd></>}
             <dt>{t('perf.field.weight')}</dt><dd>{percent(goal.weight)}</dd>
             <dt>{t('perf.field.target')}</dt><dd>{target(goal.target)}</dd>
-            {goal.target.start !== null && goal.target.start !== undefined && <><dt>{t('perf.field.start')}</dt><dd>{figure(goal.target.start)}</dd></>}
+            {goal.target?.start !== null && goal.target?.start !== undefined && <><dt>{t('perf.field.start')}</dt><dd>{figure(goal.target.start)}</dd></>}
             {goal.actual?.value !== null && goal.actual?.value !== undefined && <><dt>{t('perf.progress.actual')}</dt><dd>{figure(goal.actual.value)}</dd></>}
             <dt>{t('perf.field.progress')}</dt><dd><ProgressBar progress={goal.progress} label={t('perf.progress.of', { goal: goal.title })} /></dd>
             {goal.dueDate && <><dt>{t('perf.field.dueDate')}</dt><dd>{when.day(goal.dueDate)}</dd></>}

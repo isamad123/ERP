@@ -34,6 +34,8 @@ export interface UserRow {
   roles: RoleChip[];
   companyIds: string[];
   allCompanies: boolean;
+  /** A person of another company, found by the whole user name or address: they can only be given a role for one's own company. */
+  ofAnotherCompany?: boolean;
 }
 
 export interface UserPage { items: UserRow[]; next: string | null }
