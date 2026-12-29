@@ -15,6 +15,7 @@ import schemaJson from '@erp/generated/validation/hrm.rosters.json';
 import { useAnswerWords, useChange } from '../../app/answer';
 import { ApiProblem, sendText } from '../../api/client';
 import { policiesApi } from '../../api/policies';
+import { sitesApi } from '../../api/sites';
 import { holidayApi, rosterApi, type DayChange, type HijriDate, type HolidayRow } from '../../api/rosters';
 import { companyName, useShell } from '../../shell/context';
 import { ChangeDialog } from './rosters-change';
@@ -335,10 +336,15 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
   const [shift, setShift] = useState(current?.shiftId ?? '');
   const [reason, setReason] = useState(current?.reason ?? '');
   const published = roster.status === 'published';
+  // FR-HRM-ATT-28 (R-806): the site of a working day. Untouched, the day keeps the one it has; "no site of its own" takes it away.
+  const sites = useSites(roster.companyId);
+  const [site, setSite] = useState(current?.siteId ?? KEEP_SITE);
+  const siteChange = (): { siteId?: string; clearSite?: boolean } => (dayType !== 'working' || site === KEEP_SITE || site === current?.siteId ? {} : site === NO_SITE ? { clearSite: true } : { siteId: site });
+  const siteError = Object.entries(a.problem?.fieldErrors ?? {}).find(([k]) => k.endsWith('siteId'))?.[1].join(' ') ?? null;
   const run = useMutation({
     mutationFn: () => {
       const changes: DayChange[] = from && to ? days(from.toString(), to.toString()).map((d) => ({
-        employmentId: employment, workDate: d, dayType: dayType as DayChange['dayType'], ...(dayType === 'working' ? { shiftId: shift } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}),
+        employmentId: employment, workDate: d, dayType: dayType as DayChange['dayType'], ...(dayType === 'working' ? { shiftId: shift } : {}), ...siteChange(), ...(reason.trim() ? { reason: reason.trim() } : {}),
       })) : [];
       return rosterApi.changeDays(roster.id, { changes, ...(reason.trim() ? { reason: reason.trim() } : {}) });
     },
@@ -356,9 +362,22 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
       <DateField label={t('ros.field.to')} isRequired isDisabled={!!single} value={to} onChange={(v) => setTo(v ? parseDate(v.toString()) : null)} />
       <SelectField label={t('ros.field.dayType')} isRequired options={DAY_TYPES.map((d) => ({ id: d, label: t(`ros.dayType.${d}` as MessageKey) }))} value={dayType} onChange={setDayType} />
       {dayType === 'working' && <SelectField label={t('ros.field.shift')} isRequired options={shifts.map((s) => ({ id: s.id, label: `${s.code} ${s.nameI18n[locale] ?? s.nameI18n.en ?? ''}`.trim() }))} value={shift} onChange={setShift} error={a.field('shiftId')} />}
+      {dayType === 'working' && sites.length > 0 && <SelectField label={t('ros.field.site')} help={t('ros.field.site.help')} options={[
+        { id: KEEP_SITE, label: t(single ? 'ros.field.site.asNow' : 'ros.field.site.keep') }, { id: NO_SITE, label: t('ros.field.site.none') }, ...sites]} value={site} onChange={setSite} error={siteError} />}
       <TextField label={t('ros.field.reason')} help={t('ros.field.reason.help')} isRequired={published} value={reason} onChange={setReason} />
     </Dialog>
   );
+}
+
+const KEEP_SITE = 'keep';
+const NO_SITE = 'none';
+
+/** The company's sites in force, for a day's site; nothing for a person who may not read them. */
+function useSites(companyId: string): { id: string; label: string }[] {
+  const { can } = useShell();
+  const { locale } = useLocaleSettings();
+  const query = useQuery({ queryKey: ['hrm', 'attendance-sites', companyId], queryFn: ({ signal }) => sitesApi.list({ companyId, status: 'active' }, signal), enabled: can('hrm.attendance_sites.read') });
+  return (query.data?.items ?? []).map((s) => ({ id: s.id, label: `${s.locationCode ?? ''} ${s.locationName?.[locale] ?? s.locationName?.en ?? ''}`.trim() }));
 }
 
 function CopyDialog({ roster, onClose, onCopied }: { roster: Roster; onClose: () => void; onCopied: (id: string) => void }) {

@@ -140,5 +140,10 @@
   "ros.shifts.parts.work": "Work",
   "ros.shifts.parts.break": "Break",
   "ros.shifts.parts.add": "Add a part",
-  "ros.shifts.parts.remove": "Remove part {n}"
+  "ros.shifts.parts.remove": "Remove part {n}",
+  "ros.field.site": "Site",
+  "ros.field.site.help": "Where the person works that day, instead of their usual site. On a published roster it changes only from tomorrow.",
+  "ros.field.site.asNow": "As it is now",
+  "ros.field.site.keep": "Keep what each day has",
+  "ros.field.site.none": "No site of its own"
 }

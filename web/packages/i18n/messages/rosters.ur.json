@@ -140,5 +140,10 @@
   "ros.shifts.parts.work": "کام",
   "ros.shifts.parts.break": "وقفہ",
   "ros.shifts.parts.add": "حصہ شامل کریں",
-  "ros.shifts.parts.remove": "حصہ {n} ہٹائیں"
+  "ros.shifts.parts.remove": "حصہ {n} ہٹائیں",
+  "ros.field.site": "جگہ",
+  "ros.field.site.help": "اس دن شخص عام جگہ کی بجائے کہاں کام کرے گا۔ شائع شدہ روسٹر میں یہ صرف کل سے بدلتی ہے۔",
+  "ros.field.site.asNow": "جیسی ابھی ہے",
+  "ros.field.site.keep": "ہر دن کی موجودہ جگہ رہنے دیں",
+  "ros.field.site.none": "کوئی الگ جگہ نہیں"
 }

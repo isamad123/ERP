@@ -103,6 +103,25 @@ describe('roster grid', () => {
     expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('FR-HRM-ATT-28 lets HR say at which site a person works on a day', async () => {
+    serve((method, url) => {
+      if (method === 'PUT') return json({ changed: 1 });
+      if (url.includes('/api/hrm/attendance/sites')) return json({ total: 1, items: [{ id: 'st1', locationCode: 'GATE', locationName: { en: 'North gate' } }] });
+      if (url.includes('/checks')) return json({ messages: [] });
+      if (url.includes('/api/hrm/roster-lines')) return json({ items: LINES, next: null });
+      if (url.match(/\/api\/hrm\/rosters\/r1$/)) return json(ROSTER);
+      if (url.includes('/api/hrm/shifts')) return json({ items: [{ id: 's1', code: 'DAY', nameI18n: { en: 'Day' } }], next: null });
+      if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
+      return json({ companyId: COMPANY, holidays: [] });
+    });
+    showGrid([...GRID_PERMISSIONS, 'hrm.attendance_sites.read']);
+    await userEvent.click(await screen.findByRole('button', { name: /E-1, .*: DAY\./ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Site/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'GATE North gate' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect((sent.find((s) => s.method === 'PUT')?.body as { changes: { siteId?: string }[] }).changes[0]?.siteId).toBe('st1'));
+  });
+
   it('FR-HRM-ATT-07 blocks publishing while a check is an error and says so', async () => {
     gridServer(['double_assignment']);
     showGrid(GRID_PERMISSIONS);
