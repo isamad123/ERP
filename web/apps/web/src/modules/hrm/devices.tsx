@@ -13,7 +13,7 @@ import { devicesApi, type DeviceRow, type LogFilter, type LogRow, type MapRow, t
 import { useShell } from '../../shell/context';
 import './devices-messages';
 
-const SOURCES = ['web', 'qr', 'kiosk', 'biometric', 'hr_entry', 'import'];
+const SOURCES = ['web', 'qr', 'kiosk', 'biometric', 'hr_entry', 'import', 'mobile', 'regularization'];
 const STATES = ['all', 'active', 'ended', 'removal_pending'];
 
 function useRefusal(): (error: unknown) => string {

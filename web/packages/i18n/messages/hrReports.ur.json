@@ -67,6 +67,7 @@
   "hrDash.leave.balance": "بیلنس",
   "hrDash.leave.balanceOf": "{value} {unit}",
   "hrDash.leave.unit.day": "دن",
+  "hrDash.leave.unit.half_day": "آدھے دن",
   "hrDash.leave.unit.hour": "گھنٹے",
   "hrDash.leave.value.onRequest": "غیر استعمال شدہ چھٹی کی مالیت آپ کے کہنے پر چھٹی کی رپورٹ میں نکالی جاتی ہے۔",
   "hrDash.leave.value.link": "چھٹی کی رپورٹ کھولیں",

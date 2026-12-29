@@ -2,11 +2,12 @@
 // holidays of the calendar and the check messages, publishing is blocked while a check is an error; optional holidays show Hijri dates and are chosen
 // within the limit the server reports; the effective shift shows the server's reasons; a person without the permission sees "denied".
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import CHECKS from '../../../../../../tests/WebAnswers/roster-checks.json';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { I18nRoot } from '@erp/i18n';
+import { I18nRoot, loadLocale } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
 import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
@@ -41,10 +42,10 @@ function serve(handler: (method: string, url: string, body: unknown) => Response
   }));
 }
 
-function show(element: React.ReactNode, value: ShellValue, entry = '/') {
+function show(element: React.ReactNode, value: ShellValue, entry = '/', locale: 'en' | 'ur' = 'en') {
   render(
     <MemoryRouter initialEntries={[entry]}>
-      <I18nRoot locale="en">
+      <I18nRoot locale={locale}>
         <ToastProvider>
           <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <ShellValueProvider value={value}>{element}</ShellValueProvider>
@@ -86,8 +87,8 @@ function gridServer(errors: string[]) {
 
 const GRID_PERMISSIONS = ['hrm.rosters.read', 'hrm.rosters.update', 'hrm.rosters.publish', 'hrm.rosters.create', 'hrm.holidays.read'];
 
-function showGrid(permissions: string[]) {
-  show(<Routes><Route path="/time/rosters/*" element={<RostersScreen />} /></Routes>, shell(permissions), '/time/rosters/r1');
+function showGrid(permissions: string[], locale: 'en' | 'ur' = 'en') {
+  show(<Routes><Route path="/time/rosters/*" element={<RostersScreen />} /></Routes>, shell(permissions), '/time/rosters/r1', locale);
 }
 
 describe('roster grid', () => {
@@ -117,6 +118,39 @@ describe('roster grid', () => {
     await userEvent.click(cell);
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it.each([['en', 'Also in the roster:'], ['ur', 'اس روسٹر میں بھی:']] as const)('G22 FR-HRM-ATT-07 opens with the real answer of the checks and says in words what was found (%s)', async (language, also) => {
+    if (language === 'ur') await loadLocale('ur');
+    const other = CHECKS.messages.find((m) => m.code === 'double_assignment')?.detail?.otherRosterId;
+    const answers = (readable: boolean) => serve((_method, url) => {
+      if (url.includes('/checks')) return json(CHECKS);
+      if (url.includes('/api/hrm/roster-lines')) return json({ items: LINES, next: null });
+      if (url.endsWith('/api/hrm/rosters/r1')) return json(ROSTER);
+      if (url.endsWith(`/api/hrm/rosters/${other}`)) return readable ? json({ ...ROSTER, id: other, name: 'Week 10 again' }) : json({ title: 'errors.data.not_found', status: 404 }, 404);
+      if (url.includes('/api/hrm/employments')) return json({ items: [] });
+      return json({ items: [], holidays: [] });
+    });
+    answers(true);
+    showGrid(GRID_PERMISSIONS, language);
+    expect((await screen.findByRole('link', { name: 'Week 10 again' })).getAttribute('href')).toBe(`/time/rosters/${other}`);
+    expect(screen.getByText(also, { exact: false })).toBeTruthy();
+    expect(screen.getByText(/2:00.*11:00/)).toBeTruthy();
+    expect(screen.queryByText(/\[object/)).toBeNull();
+    if (language === 'ur') return;
+    cleanup();
+    answers(false); // the other roster is not theirs to read: it is said, not named
+    showGrid(GRID_PERMISSIONS);
+    expect(await screen.findByText('Also in another roster.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Week 10/ })).toBeNull();
+    cleanup();
+    serve((_method, url) => {
+      if (url.includes('/checks')) return json({ messages: [{ code: 'short_rest', severity: 'warning', employmentId: 'e1', date: '2026-03-03', detail: { restMinutes: -30, minimumMinutes: 660 } }] });
+      if (url.endsWith('/api/hrm/rosters/r1')) return json(ROSTER);
+      return json({ items: [], holidays: [] });
+    });
+    showGrid(GRID_PERMISSIONS);
+    expect(await screen.findByText(/There is no rest after the shift of the day before; the policy asks for at least 11:00 hours\./)).toBeTruthy();
   });
 
   it('FR-HRM-ATT-07 disables every change for a person who may only read', async () => {
