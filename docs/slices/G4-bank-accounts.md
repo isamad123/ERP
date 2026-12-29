@@ -40,6 +40,7 @@ Builds on: S1.20d (the payment accounts and their second person), S1.21a (HR's p
 - Nobody decides a change of their own account (FR-XM-32), whoever asked for it.
 - The approver sees the last four characters only (R-233), as before.
 - No size allowance is raised by the builder (R-1820, R-3568); the phone's profile feature got the larger one the product owner approved on 2026-12-29 (R-3629).
+- After the review (R-3710 to R-3717): one's own request is described in one's own words only; it ends with the sign-in it came from; it starts on the day of the approval when that is later; an account a payment was made with is never written over; late pay goes to the account of its payment date, and the pages say so.
 
 ## Acceptance
 - With the shipped roles: HR gives 30 percent to a second account; replaces the first one; both wait for a second HR administrator and pay as asked.

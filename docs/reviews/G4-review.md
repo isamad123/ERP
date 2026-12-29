@@ -42,3 +42,17 @@ one is a gap without harm (taking back a request that has run out), and one belo
 - The person's own reason is not shown once a request ran out or was taken back; nothing depends on it.
 - HR administrators are told that a request waits, whoever else a customer lets approve accounts; R-3624 says so.
 - The complete integration, isolation and browser suites were not run; the joint pull request runs them.
+
+## Dispositions (build session, 2026-12-29)
+
+| Finding | What was done | The test that fails without it |
+|---|---|---|
+| M1 | Fixed. The handler describes one's own request in one's own words, whatever other rights one holds | `G4_R_3710_…` (three shipped roles beside Employee) |
+| M2 | Fixed. A request of a sign-in that is switched off, has ended or no longer belongs to the employee cannot be approved, and the card says why; HR refuses it, the current sign-in is told; it neither shows nor blocks a new request | `G4_R_3711_…` |
+| M3 | Fixed: nobody decides a change of their own account | `G4_R_3712_…` |
+| L1 | Fixed. An own request about an ended account is refused, and a last day never moves later | `G4_R_3713_…`, `PayDetailsUnitTests` |
+| L2 | Fixed. The web form takes the account from the list read last, keeps what was typed and says what changed; the phone says that the account changed and reads the list again | `employee-accounts.test.tsx`, `controller.test.ts`, `screens.test.tsx` |
+| L3 | Fixed both ways. An own request approved late starts on the day of the approval; a row a payment line names is never written over, for HR's changes too | `G4_R_3715_…`, `PaymentTests` |
+| L4 | Fixed. The form names the planned account and a new one lasts until its first day, web and phone | `employee-accounts-model.test.ts`, `profile.test.ts` |
+| L5 | Fixed both ways. The page, the approval and the notice say it; the check of a batch warns `account_ended` | `PaymentTests`, `PaymentRulesUnitTests`, `G4_R_3715_…` (the card) |
+| Fault without a test (another sign-in's request) | A test now | `G4_R_3711_…` |
