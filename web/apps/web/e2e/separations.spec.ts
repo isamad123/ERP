@@ -132,6 +132,19 @@ test('G30 FR-HRM-ONB-05 FR-HRM-ONB-12 with the shipped roles: the leaver sends t
   await accessible(manager.page, 'review form of the manager');
   await shot(manager.page, 'review-form-manager-en-light-1280');
   await manager.page.getByRole('button', { name: 'Save and go to the outcome' }).click();
+
+  // HR finds the manager's draft: HR's own questions and, if need be, a form of its own; the manager's answers are the manager's (R-3703).
+  await hr.page.goto('/people/probations');
+  await expect(row(hr.page).getByRole('button', { name: /Propose outcome/ })).toHaveCount(0);
+  await row(hr.page).getByRole('button', { name: /Open the review form/ }).click();
+  await expect(hr.page.getByText(/Somebody else writes this form/)).toBeVisible();
+  await expect(hr.page.getByRole('button', { name: /Quality of work/ })).toBeDisabled();
+  await hr.page.getByRole('button', { name: 'Begin a form of my own' }).click();
+  await expect(hr.page.getByText(/is removed with everything written in it/)).toBeVisible();
+  await accessible(hr.page, 'a form of my own');
+  await shot(hr.page, 'review-form-of-somebody-else-en-light-1280');
+  await hr.page.getByRole('button', { name: 'Leave it as it is' }).click();
+
   await row(manager.page).getByRole('button', { name: /Propose outcome/ }).click();
   await manager.page.getByRole('button', { name: 'Send the proposal' }).click();
   await expect(row(manager.page).getByText(/signed by the manager with the proposal/)).toBeVisible();

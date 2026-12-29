@@ -15,7 +15,7 @@ namespace Erp.IntegrationTests.Separations;
 /// <c>hr_admin</c> and <c>employee</c>. <b>Every question, mark and text here is FICTIONAL and for tests only.</b>
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class ProbationFormTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class ProbationFormTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string ManagerWord = "TEST-MANAGER-WORD";
     private const string HrWord = "TEST-HR-WORD";
@@ -115,11 +115,15 @@ public sealed class ProbationFormTests(TenancyFixture fx) : IAsyncLifetime
         return response;
     }
 
-    private async Task ProposeAsync(Rig r, string outcome = "confirm", string? comments = "fine", DateOnly? extendTo = null)
+    private async Task ProposeAsync(Rig r, string outcome = "confirm", string? comments = "fine", DateOnly? extendTo = null, Guid? by = null)
     {
-        var sent = await _h.PostAsync(r.Manager, r.Proposal, new { outcome, comments, extendTo = extendTo is { } d ? Iso(d) : null }, Ct);
+        var sent = await _h.PostAsync(by ?? r.Manager, r.Proposal, new { outcome, comments, extendTo = extendTo is { } d ? Iso(d) : null, formRowVersion = await FormVersionAsync(r) }, Ct);
         Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
     }
+
+    /// <summary>The version of the form as the list gives it to whoever proposes; null without a form.</summary>
+    private async Task<long?> FormVersionAsync(Rig r) =>
+        await _h.ScalarAsync<long>("select coalesce(f.row_version, 0) from hrm.probation_records p left join hrm.form_responses f on f.id = p.review_form_response_id where p.id = $1", Ct, r.Record) is var version and > 0 ? version : null;
 
     private async Task<Answer> DecideAsync(Rig r, Guid user, string verb)
     {
@@ -150,7 +154,7 @@ public sealed class ProbationFormTests(TenancyFixture fx) : IAsyncLifetime
         var again = await _h.PostAsync(r.Manager, r.Address, null, Ct);
         Assert.Equal((HttpStatusCode.OK, response), (again.Status, again.Json.GetProperty("responseId").GetGuid()));
         Assert.Equal(HttpStatusCode.OK, (await SaveAsync(r.Manager, response, new { quality = new { rating = 4 } })).Status);
-        var open = await _h.PostAsync(r.Manager, r.Proposal, new { outcome = "confirm" }, Ct);
+        var open = await _h.PostAsync(r.Manager, r.Proposal, new { outcome = "confirm", formRowVersion = await FormVersionAsync(r) }, Ct);
         Assert.Equal((HttpStatusCode.Conflict, Prefix + "review_form_incomplete"), (open.Status, open.Text("title")));
 
         // It is not sent by itself: the signature is the proposal.
@@ -168,7 +172,7 @@ public sealed class ProbationFormTests(TenancyFixture fx) : IAsyncLifetime
         var hrView = await DetailAsync(r.Hr, response);
         Assert.Contains(ManagerWord, hrView.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(["papers", "hr_mark", "hr_note"], hrView.GetProperty("hrQuestions").EnumerateArray().Select(e => e.GetString()!));
-        Assert.Equal((r.Record, false), (hrView.GetProperty("probationId").GetGuid(), hrView.GetProperty("canEdit").GetBoolean()));
+        Assert.Equal((r.Record, false, false), (hrView.GetProperty("probationId").GetGuid(), hrView.GetProperty("canEdit").GetBoolean(), hrView.GetProperty("mayBeginAnew").GetBoolean()));
         Assert.True((await RowAsync(r.Hr)).GetProperty("reviewForm").GetProperty("hrOpen").GetBoolean());
         Web.WebAnswers.Same("probation-form", hrView, "status", "contextType", "kind", "hrQuestions");
         Web.WebAnswers.Same("probation-reviews", (await _h.GetAsync(r.Manager, "/api/hrm/probations", Ct)).Json, "status", "proposedOutcome");
@@ -337,7 +341,7 @@ public sealed class ProbationFormTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("in_progress", await _h.ScalarAsync<string>("select status from hrm.probation_records where id = $1", Ct, r.Record));
 
         // A second person of HR signs what the first proposed; nobody signs their own proposal.
-        var sent = await _h.PostAsync(r.Hr, r.Proposal, new { outcome = "confirm" }, Ct);
+        var sent = await _h.PostAsync(r.Hr, r.Proposal, new { outcome = "confirm", formRowVersion = await FormVersionAsync(r) }, Ct);
         Assert.True(sent.Status == HttpStatusCode.Accepted, sent.Body);
         Assert.NotEqual(HttpStatusCode.OK, (await DecideAsync(r, r.Hr, "approve")).Status);
         Assert.Equal(HttpStatusCode.OK, (await DecideAsync(r, r.SecondHr, "approve")).Status);

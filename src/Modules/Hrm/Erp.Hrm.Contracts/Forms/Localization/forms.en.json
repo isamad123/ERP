@@ -37,6 +37,8 @@
   "errors.hrm.form.response.not_yours": "Only the person answering, or HR, can change this response.",
   "errors.hrm.form.response.schema_broken": "The form of this response cannot be read.",
   "errors.hrm.form.response.with_proposal": "This form is sent together with the proposed outcome, under Probation reviews.",
+  "errors.hrm.form.response.probation_elsewhere": "The form of a probation review is begun under Probation reviews.",
+  "errors.hrm.form.in_use": "A probation policy names this form. Name another form in the policy first, then retire this one.",
   "permissions.hrm.form_definitions.design": "Make and change forms, publish versions and retire forms",
   "permissions.hrm.form_responses.respond": "Answer forms and read the answers of your own role"
 }

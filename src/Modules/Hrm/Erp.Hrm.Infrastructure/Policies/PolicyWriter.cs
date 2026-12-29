@@ -90,6 +90,13 @@ internal sealed class PolicyWriter(HrmDbContext db, PolicyTypeCatalog types, IOr
             return PeopleResult.Fields(errors);
         }
 
+        // G30, R-3708: a draft that names a review form (also one copied from the version before) starts only while that form is in use, else every open review of the company would be refused.
+        if (policy.PolicyType == ProbationPolicy.Type && ProbationPolicy.ReviewForm(version.Parameters.RootElement) is { } reviewForm
+            && await Forms.ProbationForms.PublishedAsync(db, policy.CompanyId, reviewForm, ct).ConfigureAwait(false) is null)
+        {
+            return PeopleResult.Conflict(PolicyErrors.ReviewFormUnknown);
+        }
+
         // CR-125 (R-415 (1), product owner 2026-12-01): a tax rule or a contribution scheme decides what a run calculates; a version starting inside a period a run of the
         // company has already calculated would change that run's recalculation silently (S1.36a closed the same gap for statutory tables). It starts after that period.
         if (policy.PolicyType is "tax_rule" or "contribution_scheme")

@@ -180,6 +180,8 @@
   "sep.prob.dialog.comments": "Comments",
   "sep.prob.dialog.comments.required": "Say why the probation is not confirmed.",
   "sep.prob.dialog.send": "Send the proposal",
+  "sep.prob.dialog.waits": "A proposal for this probation waits for HR's sign-off now. Close this and look at the list; there is nothing to send again.",
+  "sep.prob.dialog.close": "Close",
   "sep.prob.sent": "The proposal was sent. It waits for HR's sign-off.",
   "sep.prob.sentBack": "HR sent it back",
   "sep.form.name": "Review form",

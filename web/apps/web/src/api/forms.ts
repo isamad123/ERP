@@ -35,8 +35,8 @@ export interface ResponseRow {
 }
 export interface ResponseDetail extends ResponseRow {
   rowVersion: number; canEdit: boolean; answers: Answers; form: FormView;
-  /** G30: the probation review this form belongs to, and the questions HR may answer now while the proposal waits. */
-  probationId?: string | null; hrQuestions?: string[];
+  /** G30: the probation review this form belongs to, the questions HR may answer now in a form somebody else writes, and whether HR may begin one of its own instead (R-3703). */
+  probationId?: string | null; hrQuestions?: string[]; mayBeginAnew?: boolean;
 }
 
 export const formsApi = {

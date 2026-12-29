@@ -8,7 +8,6 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Policies;
-using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
@@ -340,9 +339,9 @@ internal sealed class EmploymentTermsService(
                 return PeopleResult.Conflict(PersonService.Concurrency);
             }
 
-            if (await applier.ReviewFormDecidesAsync(employment!.Id, await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false), ct).ConfigureAwait(false))
+            if (await applier.ReviewDecidesAsync(employment!.Id, await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false), ct).ConfigureAwait(false) is { } review)
             {
-                return PeopleResult.Conflict(SeparationErrors.ReviewFormDecides); // G30
+                return PeopleResult.Conflict(review); // G30
             }
 
             var changed = extend ? ExtendFields : DecisionFields;
@@ -418,10 +417,10 @@ internal sealed class EmploymentTermsService(
         // The confirmation is an employment event (BR-02 checked there): it applies at once, waits for the approval route when the
         // company lists confirmations (FR-XM-32), or takes effect on its date; the probation closes when it applies (EmploymentApplier).
         var today = await applier.TodayAsync(employment!.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
-        if (await applier.ReviewFormDecidesAsync(employment.Id, today, cancellationToken).ConfigureAwait(false))
+        if (await applier.ReviewDecidesAsync(employment.Id, today, cancellationToken).ConfigureAwait(false) is { } review)
         {
             db.ChangeTracker.Clear();
-            return PeopleResult.Conflict(SeparationErrors.ReviewFormDecides); // G30
+            return PeopleResult.Conflict(review); // G30
         }
 
         var date = request.Date ?? today;

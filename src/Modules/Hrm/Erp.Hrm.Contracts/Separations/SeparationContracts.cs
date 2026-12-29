@@ -132,6 +132,8 @@ public static class SeparationErrors
     public const string ReviewFormMissing = "errors.hrm.separations.review_form_missing";
     public const string ReviewFormHrOpen = "errors.hrm.separations.review_form_hr_open";
     public const string ReviewFormDecides = "errors.hrm.separations.review_form_decides";
+    public const string ReviewFormChanged = "errors.hrm.separations.review_form_changed";
+    public const string ProposalOpen = "errors.hrm.separations.proposal_open";
 }
 
 /// <summary>An employee submits a resignation (<paramref name="EmploymentId"/> empty: their own), or HR records an exit (<paramref name="Kind"/> other than resignation). The last working day asked for may be earlier than the notice allows (the shortfall is recorded, ruling Q6).</summary>
@@ -174,14 +176,18 @@ public static class ProbationFormStatuses
 /// <summary>
 /// The form of a probation review (G30, FR-HRM-ONB-12). <paramref name="Status"/>: <c>not_started</c>, <c>draft</c>, <c>sent</c> (with the proposal that waits) or <c>signed</c>.
 /// <paramref name="Required"/>: the probation policy names a form today. <paramref name="Complete"/>: every required question of the manager has an answer; <paramref name="HrOpen"/>: one of HR's
-/// own has none yet, so the proposal cannot be approved. No answer and no mark is in here.
+/// own has none yet, so the proposal cannot be approved. <paramref name="Mine"/>: the caller writes the manager's part and signs it with the proposal, which then names <paramref name="RowVersion"/>
+/// (R-3703). No answer and no mark is in here.
 /// </summary>
-public sealed record ProbationFormView(bool Required, IReadOnlyDictionary<string, string> Name, Guid? ResponseId, string Status, bool Complete, bool HrOpen, DateTimeOffset? SentAt);
+public sealed record ProbationFormView(bool Required, IReadOnlyDictionary<string, string> Name, Guid? ResponseId, string Status, bool Complete, bool HrOpen, DateTimeOffset? SentAt, bool Mine, long? RowVersion);
 
 public sealed record ProbationPage(IReadOnlyList<ProbationView> Items, int Total);
 
-/// <summary>The manager's (or HR's) proposal at the probation's end: confirm, extend to a new last day, or not confirm, with comments.</summary>
-public sealed record ProbationProposal(string? Outcome, DateOnly? ExtendTo, string? Comments, long? RowVersion);
+/// <summary>
+/// The manager's (or HR's) proposal at the probation's end: confirm, extend to a new last day, or not confirm, with comments. <paramref name="FormRowVersion"/>: the version of the review form that is
+/// signed with it, required where the policy names a form (R-3703).
+/// </summary>
+public sealed record ProbationProposal(string? Outcome, DateOnly? ExtendTo, string? Comments, long? RowVersion, long? FormRowVersion = null);
 
 /// <summary>The query of the separation list.</summary>
 public sealed record SeparationQuery(string? Status, string? Kind, Guid? EmploymentId, bool Mine, bool Alumni, string? Search, int Page, int PageSize);

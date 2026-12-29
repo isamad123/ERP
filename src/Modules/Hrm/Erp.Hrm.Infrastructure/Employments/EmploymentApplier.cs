@@ -5,6 +5,7 @@ using Erp.Hrm.Application.Employments;
 using Erp.Hrm.Application.Policies;
 using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Policies;
+using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Settings;
@@ -358,10 +359,17 @@ public sealed class EmploymentApplier(HrmDbContext db, ISettings settings, IPoli
         Bump(open, e.UpdatedAt, e.UpdatedBy);
     }
 
-    /// <summary>Whether the open probation of this person is decided by a review with a form (G30, FR-HRM-ONB-12): then it is not confirmed, extended or ended past the review.</summary>
-    public async Task<bool> ReviewFormDecidesAsync(Guid employmentId, DateOnly today, CancellationToken ct) =>
-        await db.Set<ProbationRecord>().AsNoTracking().AnyAsync(p => p.EmploymentId == employmentId && (p.Status == "in_progress" || p.Status == "extended"), ct).ConfigureAwait(false)
-        && await Forms.ProbationForms.CodeAsync(policies, employmentId, today, ct).ConfigureAwait(false) is not null;
+    /// <summary>
+    /// Why the open probation of this person is not confirmed, extended or ended directly now, or null (FR-HRM-ONB-12): a proposal about it is open, with HR or sent back (R-3702: its request would be left
+    /// with nothing to decide), or the policy asks for a review with a form (G30).
+    /// </summary>
+    public async Task<string?> ReviewDecidesAsync(Guid employmentId, DateOnly today, CancellationToken ct)
+    {
+        var open = await db.Set<ProbationRecord>().AsNoTracking().FirstOrDefaultAsync(p => p.EmploymentId == employmentId && (p.Status == "in_progress" || p.Status == "extended"), ct).ConfigureAwait(false);
+        return open is null ? null
+            : Forms.ProbationForms.Waits(open) || Forms.ProbationForms.SentBack(open) ? SeparationErrors.ProposalOpen
+            : await Forms.ProbationForms.CodeAsync(policies, employmentId, today, ct).ConfigureAwait(false) is not null ? SeparationErrors.ReviewFormDecides : null;
+    }
 
     /// <summary>
     /// The probation of a hire or rehire (FR-HRM-EMP-10; slice S1.23 ruling Q3, replacing the S1.20 settings): the employment's

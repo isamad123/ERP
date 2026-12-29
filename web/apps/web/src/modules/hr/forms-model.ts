@@ -73,6 +73,27 @@ export function compact(answers: Answers): Answers {
   }));
 }
 
+/** One answer in a form two of them can be compared by: a mark and its comment in one order, nothing typed as nothing (R-3706). */
+const plain = (value: AnswerValue | undefined): string => {
+  const kept = compact({ v: value ?? null }).v ?? null;
+  return JSON.stringify(kept !== null && typeof kept === 'object' && !Array.isArray(kept) ? [kept.rating ?? null, kept.comment?.trim() ?? ''] : kept);
+};
+export const sameAnswer = (a: AnswerValue | undefined, b: AnswerValue | undefined): boolean => plain(a) === plain(b);
+
+/** What the page shows after a new reading: an answer changed since `was` stays as typed, every other one is what the server holds now (R-3706). */
+export function keepTyped(typed: Answers, was: Answers, now: Answers): Answers {
+  return Object.fromEntries([...new Set([...Object.keys(typed), ...Object.keys(now)])].map((id) => [id, (sameAnswer(typed[id], was[id]) ? now[id] : typed[id]) ?? null]));
+}
+
+/** An answer in words, for telling somebody what another person wrote. */
+export function answerText(block: FormBlock, value: AnswerValue | undefined, locale: string, words: { yes: string; no: string }): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'boolean') return value ? words.yes : words.no;
+  if (typeof value === 'object' && !Array.isArray(value)) return [value.rating ?? '', value.comment ?? ''].filter((x) => x !== '').join(' · ');
+  const option = (code: string) => labelIn(block.options?.find((o) => o.code === code)?.label, locale) || code;
+  return Array.isArray(value) ? value.map(option).join(', ') : block.kind === 'choice' ? option(String(value)) : String(value);
+}
+
 /** The required questions of a role without an answer (G30: a probation review is complete before its outcome is proposed; the server checks again). */
 export const missing = (blocks: readonly FormBlock[], answers: Answers, role: Role): string[] => blocks
   .filter((b) => b.kind !== 'section' && b.mandatory && (b.access ?? [role]).includes(role))

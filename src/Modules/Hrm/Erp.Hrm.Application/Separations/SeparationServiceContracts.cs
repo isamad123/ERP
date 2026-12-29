@@ -45,6 +45,6 @@ public interface IProbationReviewService
     /// <summary>How far the form of this review is (G30, FR-HRM-ONB-12); no answer and no mark.</summary>
     Task<PeopleResult> FormAsync(Guid probationId, CancellationToken cancellationToken);
 
-    /// <summary>Starts the form the probation policy names for this review, or answers the one already begun (G30).</summary>
-    Task<PeopleResult> StartFormAsync(Guid probationId, CancellationToken cancellationToken);
+    /// <summary>Starts the form the probation policy names for this review, or answers the one already begun (G30). <paramref name="anew"/>: HR begins a form of its own in place of somebody else's draft (R-3703).</summary>
+    Task<PeopleResult> StartFormAsync(Guid probationId, bool anew, CancellationToken cancellationToken);
 }

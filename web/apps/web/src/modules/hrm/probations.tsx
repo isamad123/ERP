@@ -3,17 +3,16 @@
 // G30: where the probation policy names a review form, it is filled in first and goes with the proposal; a proposal HR sent back is corrected and made again.
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, RadioGroupField, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem } from '../../api/client';
 import { useAnswerWords, useChange } from '../../app/answer';
 import { PROBATION_OUTCOMES, separationsApi, type Probation, type ProbationOutcome, type ReviewForm } from '../../api/separations';
 import { useShell } from '../../shell/context';
 import { NOTE_MAX, PROBATION_FILTERS, checkProposal, pagesOf, probationQuery, type ProbationFilter } from './separations-model';
-import { Pager, useDay, useGeneral, useLang, useRefusal } from './separations-parts';
+import { Pager, useDay, useLang, useRefusal } from './separations-parts';
 import { textIn } from './checklists-model';
 import './separations-messages';
 
@@ -75,7 +74,7 @@ export default function ProbationsScreen() {
                           <div className="erp-row erp-wrap">
                             {p.reviewForm?.required && <Button variant="secondary" isDisabled={!writable || starting.busy} aria-label={`${t('sep.form.fill')} ${p.employeeNo}`}
                               onPress={() => { void starting.run(() => separationsApi.startReviewForm(p.id), (responseId) => navigate(`/people/forms/responses/${responseId}`)); }}>{t('sep.form.fill')}</Button>}
-                            {(!p.reviewForm?.required || p.reviewForm.complete) && <Button variant="quiet" isDisabled={!writable} aria-label={`${t('sep.prob.propose')} ${p.employeeNo}`} onPress={() => setProposing(p)}>{t('sep.prob.propose')}</Button>}
+                            {(!p.reviewForm?.required || (p.reviewForm.complete && p.reviewForm.mine)) && <Button variant="quiet" isDisabled={!writable} aria-label={`${t('sep.prob.propose')} ${p.employeeNo}`} onPress={() => setProposing(p)}>{t('sep.prob.propose')}</Button>}
                           </div>)}
                     </td>
                   </tr>))}</tbody>
@@ -84,7 +83,7 @@ export default function ProbationsScreen() {
             <Pager page={page} pages={pagesOf(list.data.total, PAGE_SIZE)} onChange={setPage} />
           </>))}
       </div>
-      {proposing && <ProposeDialog probation={proposing} onOpenChange={(o) => { if (!o) setProposing(null); }} />}
+      {proposing && <ProposeDialog probation={proposing} now={items.find((x) => x.id === proposing.id)} reread={() => list.refetch()} onOpenChange={(o) => { if (!o) setProposing(null); }} />}
     </div>
   );
 }
@@ -103,9 +102,12 @@ export function FormState({ form: f }: { form: ReviewForm }) {
   );
 }
 
-/** The outcome of one probation: confirm, extend to a date after the current due date, or not confirm with comments; sent with the version the person saw. */
-function ProposeDialog({ probation: p, onOpenChange }: { probation: Probation; onOpenChange: (open: boolean) => void }) {
-  const { t, server } = useText();
+/**
+ * The outcome of one probation: confirm, extend to a date after the current due date, or not confirm with comments. It is a signature where the review has a form: it names the version of the form that was read
+ * when the dialog opened (R-3703), and without a clear answer the list is read again and says whether a proposal waits (R-3705). `now` is the probation as the list holds it at this moment.
+ */
+function ProposeDialog({ probation: p, now = p, reread, onOpenChange }: { probation: Probation; now?: Probation; reread: () => Promise<unknown>; onOpenChange: (open: boolean) => void }) {
+  const { t } = useText();
   const { writable } = useShell();
   const day = useDay();
   const toast = useToast();
@@ -114,30 +116,30 @@ function ProposeDialog({ probation: p, onOpenChange }: { probation: Probation; o
   const [extendTo, setExtendTo] = useState(p.proposedExtensionTo ?? '');
   const [comments, setComments] = useState(p.proposalComments ?? '');
   const [tried, setTried] = useState(false);
-  const [problem, setProblem] = useState<ApiProblem | null>(null);
-  const errors = tried ? checkProposal({ outcome, extendTo, comments }, p.due) : {};
-  const send = useMutation({
-    mutationFn: () => separationsApi.propose(p.id, { outcome, extendTo: outcome === 'extend' ? extendTo : null, comments: comments.trim() || null, rowVersion: p.rowVersion }),
-    onSuccess: async () => { toast.success(t('sep.prob.sent')); await queryClient.invalidateQueries({ queryKey: ['hrm', 'probations'] }); onOpenChange(false); },
-    onError: (e) => setProblem(e instanceof ApiProblem ? e : null),
-  });
-  const submit = () => { setTried(true); if (Object.keys(checkProposal({ outcome, extendTo, comments }, p.due)).length === 0) { setProblem(null); send.mutate(); } };
+  const errors = tried ? checkProposal({ outcome, extendTo, comments }, now.due) : {};
+  const change = useChange(useAnswerWords(t('sep.error.generic')), reread);
+  const waits = change.problem !== null && now.waiting; // sent after all, or by somebody else: there is nothing left to send
+  const submit = () => {
+    setTried(true);
+    if (Object.keys(checkProposal({ outcome, extendTo, comments }, now.due)).length > 0) return;
+    void change.run(
+      () => separationsApi.propose(p.id, { outcome, extendTo: outcome === 'extend' ? extendTo : null, comments: comments.trim() || null, rowVersion: now.rowVersion, formRowVersion: p.reviewForm?.rowVersion ?? null }),
+      async () => { toast.success(t('sep.prob.sent')); await queryClient.invalidateQueries({ queryKey: ['hrm', 'probations'] }); onOpenChange(false); });
+  };
   const say = (key: string | undefined) => (key ? t(key as MessageKey) : null);
-  const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
-  const general = useGeneral()(problem, ['outcome', 'extendTo', 'comments']);
   return (
-    <Dialog title={t('sep.prob.dialog')} isOpen onOpenChange={onOpenChange}
+    <Dialog title={t('sep.prob.dialog')} isOpen onOpenChange={(o) => { if (o || !change.busy) onOpenChange(o); }}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('sep.cancel')}</Button>
-        <Button variant="primary" isPending={send.isPending} isDisabled={!writable} onPress={submit}>{t('sep.prob.dialog.send')}</Button>
+        <Button variant="quiet" isDisabled={change.busy} onPress={close}>{t(waits ? 'sep.prob.dialog.close' : 'sep.cancel')}</Button>
+        {!waits && <Button variant="primary" isPending={change.busy} isDisabled={!writable} onPress={submit}>{t('sep.prob.dialog.send')}</Button>}
       </>)}>
-      <p>{t('sep.prob.dialog.for', { no: p.employeeNo })} {t('sep.prob.col.due')}: {day(p.due)}</p>
-      {general && <Banner tone="danger" title={general}>{null}</Banner>}
+      <p>{t('sep.prob.dialog.for', { no: p.employeeNo })} {t('sep.prob.col.due')}: {day(now.due)}</p>
+      {change.problem && <Banner tone={waits ? 'warning' : 'danger'} title={change.problem}>{waits ? t('sep.prob.dialog.waits') : null}</Banner>}
       {p.reviewForm?.required && <p>{t('sep.form.goesWith')}</p>}
-      <RadioGroupField label={t('sep.prob.dialog.outcome')} isRequired value={outcome} onChange={(v) => setOutcome(v as ProbationOutcome)} error={field('outcome')}
+      <RadioGroupField label={t('sep.prob.dialog.outcome')} isRequired value={outcome} onChange={(v) => setOutcome(v as ProbationOutcome)}
         options={PROBATION_OUTCOMES.map((o) => ({ id: o, label: t(`sep.prob.outcome.${o}` as MessageKey) }))} />
-      {outcome === 'extend' && <DateField label={t('sep.prob.dialog.extendTo')} help={t('sep.prob.dialog.extendTo.help')} isRequired value={extendTo ? parseDate(extendTo) : null} onChange={(v) => setExtendTo(v ? v.toString() : '')} error={say(errors.extendTo) ?? field('extendTo')} />}
-      <TextAreaField label={t('sep.prob.dialog.comments')} isRequired={outcome === 'not_confirm'} maxLength={NOTE_MAX} value={comments} onChange={setComments} error={say(errors.comments) ?? field('comments')} />
+      {outcome === 'extend' && <DateField label={t('sep.prob.dialog.extendTo')} help={t('sep.prob.dialog.extendTo.help')} isRequired value={extendTo ? parseDate(extendTo) : null} onChange={(v) => setExtendTo(v ? v.toString() : '')} error={say(errors.extendTo)} />}
+      <TextAreaField label={t('sep.prob.dialog.comments')} isRequired={outcome === 'not_confirm'} maxLength={NOTE_MAX} value={comments} onChange={setComments} error={say(errors.comments)} />
     </Dialog>
   );
 }

@@ -18,6 +18,7 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Forms;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
+using Erp.Hrm.Infrastructure.People;
 using Erp.Hrm.Infrastructure.Policies;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
@@ -31,7 +32,8 @@ namespace Erp.Hrm.Infrastructure.Separations;
 /// The probation outcome (slice S1.25b Build item 8, ruling Q8; FR-HRM-ONB-12). At the end of a probation the line manager (or HR) proposes confirm, extend to a new last day, or not confirm,
 /// with comments (and the form the policy names, G30); HR signs the proposal off through the route of document type <c>hrm.probation_review</c> (the person
 /// reviewed and the proposer never decide it: FR-XM-32). The extension may not run past the <c>probation</c> policy's longest extension (no policy limit: none). Nothing in the employment
-/// changes before the sign-off. Where the policy names a form (G30, <see cref="ProbationForms"/>), the manager signs it with the proposal and HR with the sign-off.
+/// changes before the sign-off. Where the policy names a form (G30, <see cref="ProbationForms"/>), the manager signs it with the proposal and HR with the sign-off. While a proposal is open the
+/// direct ways to end or extend the probation are shut (R-3702).
 /// </summary>
 internal sealed class ProbationReviewService(
     HrmDbContext db,
@@ -40,6 +42,7 @@ internal sealed class ProbationReviewService(
     IPermissionChecker permissions,
     IDataScopeFilter scope,
     IWorkflowService workflow,
+    IWorkflowRestart restart,
     IPolicyResolver policies,
     EmploymentApplier applier) : IProbationReviewService
 {
@@ -62,7 +65,7 @@ internal sealed class ProbationReviewService(
         q = string.IsNullOrEmpty(query.Status) ? q.Where(p => OpenStatuses.Contains(p.Status)) : q.Where(p => p.Status == query.Status);
         if (query.Waiting)
         {
-            q = q.Where(p => p.ProposedOutcome != null && p.WorkflowInstanceId != null && p.ProposedAt != null && OpenStatuses.Contains(p.Status) && (p.ProposedExtensionTo == null || p.ExtendedTo == null || p.ProposedExtensionTo != p.ExtendedTo));
+            q = q.Where(p => p.ProposedOutcome != null && p.WorkflowInstanceId != null && p.ProposedAt != null && OpenStatuses.Contains(p.Status) && (p.ProposedExtensionTo == null || p.ProposedExtensionTo > (p.ExtendedTo ?? p.EndDate))); // ProbationForms.Proposed
         }
 
         var total = await q.CountAsync(cancellationToken).ConfigureAwait(false);
@@ -72,11 +75,11 @@ internal sealed class ProbationReviewService(
         var employments = await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, cancellationToken).ConfigureAwait(false);
         var personIds = employments.Values.Select(e => e.PersonId).Distinct().ToList();
         var names = await db.Set<Person>().AsNoTracking().Where(p => personIds.Contains(p.Id)).Select(p => new { p.Id, p.FirstName, p.MiddleName, p.LastName }).ToDictionaryAsync(p => p.Id, cancellationToken).ConfigureAwait(false);
-        var forms = await ProbationForms.ViewsAsync(db, rows, await CodesAsync(rows, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        var forms = await ProbationForms.ViewsAsync(db, rows, await CodesAsync(rows, cancellationToken).ConfigureAwait(false), actor.UserId, cancellationToken).ConfigureAwait(false);
         var items = rows.Select(p =>
         {
             var e = employments[p.EmploymentId];
-            var done = OpenStatuses.Contains(p.Status) && !ProbationForms.Proposed(p); // the proposal of the review before the extension
+            var done = OpenStatuses.Contains(p.Status) && !ProbationForms.Proposed(p); // the proposal of the review before the extension, on a record extended before R-3701
             var name = names.TryGetValue(e.PersonId, out var n) ? string.Join(' ', new[] { n.FirstName, n.MiddleName, n.LastName }.Where(x => !string.IsNullOrWhiteSpace(x))) : null;
             return new ProbationView(p.Id, p.CompanyId, p.EmploymentId, e.EmployeeNo, name, p.StartDate, p.EndDate, p.ExtendedTo, p.ExtendedTo ?? p.EndDate, p.Status, p.DecisionDate, done ? null : p.ProposedOutcome,
                 done ? null : p.ProposedExtensionTo, done ? null : p.ProposalComments, done ? null : p.ProposedAt, done ? null : p.WorkflowInstanceId, ProbationForms.Waits(p), p.RowVersion, ProbationForms.SentBack(p), forms.GetValueOrDefault(p.Id));
@@ -116,11 +119,11 @@ internal sealed class ProbationReviewService(
             return PeopleResult.NotFound;
         }
 
-        var views = await ProbationForms.ViewsAsync(db, [row], await CodesAsync([row], cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        var views = await ProbationForms.ViewsAsync(db, [row], await CodesAsync([row], cancellationToken).ConfigureAwait(false), actor.UserId, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { reviewForm = views.GetValueOrDefault(row.Id) });
     }
 
-    public async Task<PeopleResult> StartFormAsync(Guid probationId, CancellationToken cancellationToken)
+    public async Task<PeopleResult> StartFormAsync(Guid probationId, bool anew, CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(SeparationPermissions.ProbationPropose, cancellationToken).ConfigureAwait(false)
             || !await permissions.HasPermissionAsync(FormPermissions.Respond, cancellationToken).ConfigureAwait(false))
@@ -169,13 +172,13 @@ internal sealed class ProbationReviewService(
         var begun = row.ReviewFormResponseId is { } linked ? await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == linked, cancellationToken).ConfigureAwait(false) : null;
         if (begun is { Status: "draft" })
         {
-            if (hr || (begun.RespondentEmploymentId is { } writer && mine.Contains(writer)))
+            if (await ProbationForms.WrittenByAsync(db, begun, actor.UserId, cancellationToken).ConfigureAwait(false) || (hr && !anew))
             {
                 return new PeopleResult(PeopleOutcome.Done, Body: new { responseId = begun.Id, started = false });
             }
 
-            // A new line manager begins anew: the draft of the one before goes. HR's draft (nobody named) and the present manager's stay theirs.
-            if (!isManager || begun.RespondentEmploymentId is null || begun.RespondentEmploymentId == manager)
+            // A new line manager begins anew, and so does HR when it asks to (R-3703): the draft of the one before goes. HR's draft (nobody named) and the present manager's stay theirs for everybody else.
+            if (!hr && (!isManager || begun.RespondentEmploymentId is null || begun.RespondentEmploymentId == manager))
             {
                 return PeopleResult.Conflict(SeparationErrors.ReviewFormOther);
             }
@@ -214,7 +217,7 @@ internal sealed class ProbationReviewService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            return PeopleResult.Conflict("errors.data.concurrency");
+            return PeopleResult.Conflict(PersonService.Concurrency);
         }
 
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -227,7 +230,7 @@ internal sealed class ProbationReviewService(
         && await scope.AllowsAsync(subject, FormResponseAccess.Scope.AskedBy(FormPermissions.Design), "design", Source, ct).ConfigureAwait(false);
 
     /// <summary>The form that is signed with this proposal, still a draft and complete, or why there is none; both null where the policy names no form.</summary>
-    private async Task<(FormResponse? Form, FormSchemaDocument? Schema, PeopleResult? Refusal)> SignedFormAsync(ProbationRecord row, DateOnly today, CancellationToken ct)
+    private async Task<(FormResponse? Form, FormSchemaDocument? Schema, PeopleResult? Refusal)> SignedFormAsync(ProbationRecord row, long? read, DateOnly today, CancellationToken ct)
     {
         if (await ProbationForms.CodeAsync(policies, row.EmploymentId, today, ct).ConfigureAwait(false) is null)
         {
@@ -237,13 +240,23 @@ internal sealed class ProbationReviewService(
         var form = row.ReviewFormResponseId is { } id ? await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false) : null;
         if (form is not { Status: "draft" })
         {
-            return (null, null, PeopleResult.Conflict(SeparationErrors.ReviewFormFirst)); // none yet, or the signed one of the review before the extension
+            return (null, null, PeopleResult.Conflict(SeparationErrors.ReviewFormFirst));
         }
 
-        var writes = form.RespondentEmploymentId is { } writer && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == writer && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
-        if (!writes && !await IsFormHrAsync(form, ct).ConfigureAwait(false))
+        // The signature stands under what the signer wrote and read (R-3703).
+        if (!await ProbationForms.WrittenByAsync(db, form, actor.UserId, ct).ConfigureAwait(false))
         {
             return (null, null, PeopleResult.Conflict(SeparationErrors.ReviewFormOther));
+        }
+
+        if (read is not { } version_)
+        {
+            return (null, null, PeopleResult.Fields(new Dictionary<string, string[]> { ["formRowVersion"] = [PersonService.RowVersionRequired] }));
+        }
+
+        if (version_ != form.RowVersion)
+        {
+            return (null, null, PeopleResult.Conflict(SeparationErrors.ReviewFormChanged));
         }
 
         var version = await db.Set<FormVersion>().AsNoTracking().FirstAsync(v => v.Id == form.FormVersionId, ct).ConfigureAwait(false);
@@ -285,7 +298,7 @@ internal sealed class ProbationReviewService(
 
         if (request.RowVersion is { } version && version != row.RowVersion)
         {
-            return PeopleResult.Conflict("errors.data.concurrency");
+            return PeopleResult.Conflict(PersonService.Concurrency);
         }
 
         var now = clock.UtcNow;
@@ -297,7 +310,7 @@ internal sealed class ProbationReviewService(
             return PeopleResult.Fields(errors);
         }
 
-        var (form, schema, refusal) = await SignedFormAsync(row, today, cancellationToken).ConfigureAwait(false);
+        var (form, schema, refusal) = await SignedFormAsync(row, request.FormRowVersion, today, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
         {
             return refusal;
@@ -311,7 +324,9 @@ internal sealed class ProbationReviewService(
             EmploymentApplier.Bump(form, now, actor.UserId);
         }
 
+        // Sent back by HR: whoever proposed sends the same request again; anybody else who may propose ends it and starts a new one (R-3707: the line manager changed, or HR takes over).
         var again = ProbationForms.SentBack(row);
+        var other = again && row.ProposedBy != actor.UserId;
         row.ProposedOutcome = request.Outcome;
         row.ProposedExtensionTo = request.Outcome == "extend" ? request.ExtendTo : null;
         row.ProposalComments = string.IsNullOrWhiteSpace(request.Comments) ? null : request.Comments.Trim();
@@ -335,9 +350,10 @@ internal sealed class ProbationReviewService(
                 values["employee"] = JsonSerializer.SerializeToElement(subject.ToString());
             }
 
-            var started = again
-                ? await workflow.ResubmitAsync(SeparationEvents.ProbationDocumentType, row.Id, values, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false) // HR sent it back (G30)
-                : await workflow.StartAsync(new WorkflowStartRequest(SeparationEvents.ProbationDocumentType, row.Id, row.CompanyId, employment.UserRef is { } u ? [u] : [], values), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+            var ask = new WorkflowStartRequest(SeparationEvents.ProbationDocumentType, row.Id, row.CompanyId, employment.UserRef is { } u ? [u] : [], values);
+            var started = other ? await restart.RestartReturnedAsync(ask, "another person proposes the outcome", tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false)
+                : again ? await workflow.ResubmitAsync(SeparationEvents.ProbationDocumentType, row.Id, values, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false)
+                : await workflow.StartAsync(ask, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
             row.WorkflowInstanceId = started.InstanceId;
             applier.RaiseFor(SeparationEvents.ProbationProposed, "hrm.probation_record", row.Id, now, actor.UserId, new Dictionary<string, object?>(StringComparer.Ordinal)
             {
@@ -352,12 +368,12 @@ internal sealed class ProbationReviewService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            return PeopleResult.Conflict("errors.data.concurrency");
+            return PeopleResult.Conflict(PersonService.Concurrency);
         }
-        catch (WorkflowException ex) when (again)
+        catch (WorkflowException ex)
         {
             db.ChangeTracker.Clear();
-            return PeopleResult.Conflict(ex.ErrorKey); // only whoever proposed may send it again
+            return PeopleResult.Conflict(ex.ErrorKey);
         }
 
         return new PeopleResult(PeopleOutcome.Pending, Body: new { id = row.Id, outcome = row.ProposedOutcome, instanceId = row.WorkflowInstanceId, rowVersion = row.RowVersion });
@@ -368,7 +384,8 @@ internal sealed class ProbationReviewService(
 /// The end of HR's sign-off of a probation proposal (document type <c>hrm.probation_review</c>, slice S1.25b; FR-HRM-ONB-12), on the deciding transaction. Approved: <b>confirm</b> records a confirmation
 /// event (which closes the probation as confirmed), <b>extend</b> moves the probation's last day, <b>not confirm</b> closes it as not confirmed and starts a separation of kind termination on its own route.
 /// Rejected or withdrawn: the proposal is cleared so a new one can be made. Returned: the proposer corrects it and proposes again. The review form (G30) is locked by the approval, which waits for
-/// HR's own answers; every other end makes it a draft again.
+/// HR's own answers; every other end makes it a draft again. A request whose probation moved on without it (a confirmation that was already on its way, a transfer; before R-3702 also the direct ways)
+/// can still be rejected, withdrawn or cancelled, never approved.
 /// </summary>
 internal sealed class ProbationReviewHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : IWorkflowOutcomeHandler
 {
@@ -383,7 +400,20 @@ internal sealed class ProbationReviewHandler(IServiceProvider services, IClock c
         await using var db = await LeaveOnTransaction.OpenAsync(services, transaction, cancellationToken).ConfigureAwait(false);
         var row = await db.Set<ProbationRecord>().FirstOrDefaultAsync(p => p.Id == outcome.DocumentId && p.CompanyId == outcome.CompanyId, cancellationToken).ConfigureAwait(false)
             ?? throw new WorkflowException(SeparationErrors.ProbationNone);
-        if (!ReturnedRequests.GoesOn(outcome, ProbationForms.Waits(row), ProbationForms.SentBack(row) && row.WorkflowInstanceId == outcome.InstanceId, SeparationErrors.ProbationNotWaiting))
+        try
+        {
+            await EndAsync(db, row, outcome, transaction, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new WorkflowException("errors.workflow.busy"); // HR saved an answer, or somebody proposed, in this very moment (R-3708)
+        }
+    }
+
+    private async Task EndAsync(HrmDbContext db, ProbationRecord row, WorkflowOutcome outcome, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        var over = !ProbationForms.Waits(row) && !outcome.WasReturned && row.WorkflowInstanceId == outcome.InstanceId && outcome.Outcome is WorkflowOutcomes.Rejected or WorkflowOutcomes.Cancelled;
+        if (!over && !ReturnedRequests.GoesOn(outcome, ProbationForms.Waits(row), ProbationForms.SentBack(row) && row.WorkflowInstanceId == outcome.InstanceId, SeparationErrors.ProbationNotWaiting))
         {
             return;
         }
@@ -401,12 +431,7 @@ internal sealed class ProbationReviewHandler(IServiceProvider services, IClock c
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 break;
             default:
-                row.ProposedOutcome = null;
-                row.ProposedExtensionTo = null;
-                row.ProposalComments = null;
-                row.ProposedBy = null;
-                row.ProposedAt = null;
-                row.WorkflowInstanceId = null;
+                ProbationForms.ClearProposal(row);
                 EmploymentApplier.Bump(row, now, actor.UserId);
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 break;
@@ -415,8 +440,13 @@ internal sealed class ProbationReviewHandler(IServiceProvider services, IClock c
 
     private async Task SignFormAsync(HrmDbContext db, ProbationRecord row, bool approved, DateTimeOffset now, CancellationToken ct)
     {
-        var form = row.ReviewFormResponseId is { } id ? await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == id && r.Status == "submitted", ct).ConfigureAwait(false) : null;
-        if (form is null)
+        if (row.ReviewFormResponseId is not { } id)
+        {
+            return;
+        }
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.form_responses where id = {id} for update", ct).ConfigureAwait(false); // an answer HR is saving now is waited for, then counted
+        if (await db.Set<FormResponse>().FirstOrDefaultAsync(r => r.Id == id && r.Status == "submitted", ct).ConfigureAwait(false) is not { } form)
         {
             return;
         }
@@ -456,8 +486,11 @@ internal sealed class ProbationReviewHandler(IServiceProvider services, IClock c
 
                 break;
             case "extend":
+                // This review is over: its proposal and its form are let go, and the next one begins without them (R-3701, R-3704). The signed form stays, by the probation it is about.
                 row.ExtendedTo = row.ProposedExtensionTo;
                 row.Status = "extended";
+                ProbationForms.ClearProposal(row);
+                row.ReviewFormResponseId = null;
                 EmploymentApplier.Bump(row, now, actor.UserId);
                 if (employment.UserRef is { } person && row.ExtendedTo is { } until)
                 {
