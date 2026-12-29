@@ -39,7 +39,7 @@ Builds on: S1.20d (the payment accounts and their second person), S1.21a (HR's p
 ## Rules
 - Nobody decides a change of their own account (FR-XM-32), whoever asked for it.
 - The approver sees the last four characters only (R-233), as before.
-- No size allowance is raised here (R-1820, R-3568); what the phone needs is named in the pull request.
+- No size allowance is raised by the builder (R-1820, R-3568); the phone's profile feature got the larger one the product owner approved on 2026-12-29 (R-3629).
 
 ## Acceptance
 - With the shipped roles: HR gives 30 percent to a second account; replaces the first one; both wait for a second HR administrator and pay as asked.
