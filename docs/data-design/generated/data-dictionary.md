@@ -53,6 +53,7 @@ Indexes:
 
 - `ix_access_log_actor_user_id_occurred_at` CREATE INDEX ix_access_log_actor_user_id_occurred_at ON ONLY aud.access_log USING btree (actor_user_id, occurred_at)
 - `ix_access_log_entity_type_entity_id` CREATE INDEX ix_access_log_entity_type_entity_id ON ONLY aud.access_log USING btree (entity_type, entity_id)
+- `ix_access_log_entity_type_occurred_at` CREATE INDEX ix_access_log_entity_type_occurred_at ON ONLY aud.access_log USING btree (entity_type, occurred_at)
 
 Triggers:
 
@@ -4866,6 +4867,7 @@ A version of a field journey assignment: the named employees, the S1.23 rule or 
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| growth_asked_at | timestamp with time zone | yes |  | when a second person was asked because the unit or rule of a version one person made alone names more people than one person may assign (X1, R-3335); once per version |
 
 Constraints:
 
@@ -7134,6 +7136,7 @@ Purpose register of location data: category, purpose, legal or policy basis, ret
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| changed_at | timestamp with time zone | yes |  | when what is kept, why, how long or who may see it last changed (X1, R-3333): a location notice published before is out of date |
 
 Constraints:
 
@@ -12104,6 +12107,7 @@ A version of a trail assignment: the named employees, the S1.23 rule or the unit
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| growth_asked_at | timestamp with time zone | yes |  | when a second person was asked because the unit or rule of a version one person made alone names more people than one person may assign (X1, R-3335); once per version |
 
 Constraints:
 
@@ -13288,7 +13292,7 @@ Security alert rules of the customer: what to watch and whom to tell (FR-ADM-SEC
 Constraints:
 
 - `ck_security_alert_rules_code_code` CHECK ((((length(code) >= 1) AND (length(code) <= 40)) AND (code = btrim(code))))
-- `ck_security_alert_rules_kind` CHECK ((kind = ANY (ARRAY['repeated_failures'::text, 'new_admin'::text, 'bulk_export'::text, 'permission_change'::text, 'licence_change'::text])))
+- `ck_security_alert_rules_kind` CHECK ((kind = ANY (ARRAY['repeated_failures'::text, 'new_admin'::text, 'bulk_export'::text, 'permission_change'::text, 'licence_change'::text, 'evidence_access'::text])))
 - `pk_security_alert_rules` PRIMARY KEY (id)
 
 Indexes:

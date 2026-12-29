@@ -1,5 +1,5 @@
 # X1 Attendance and location rules (CR-247, Release 1)
-Rulings R-3330 to R-3339. **Class B** (rights, positions): a fresh Opus review before the merge. Model: Opus, high effort. Key of the generated files: `S1.121` (X1).
+Rulings R-3330 to R-3339. **Class B** (rights, positions): a fresh Opus review before the merge. Model: Opus, high effort. Key of the generated files: `S1.121b` (X1).
 Status: APPROVED by the standing ruling (CR-083).
 Requirements (all Release 1): FR-HRM-ATT-01, FR-HRM-ATT-07, FR-HRM-ATT-35, FR-HRM-ATT-36, FR-HRM-ATT-37, FR-HRM-ATT-39, FR-HRM-PRV-05, FR-HRM-PRV-06, FR-ADM-SEC-03, FR-XM-32.
 Builds on S1.27a (capture), S1.28a (rosters), S1.64b and c (location rules, notices, purposes), S1.74a1 and S1.98 (alert rules), S1.81a and b (field journeys, work-time trails).

@@ -424,7 +424,7 @@
   columns:
     - [code, code, req]
     - [name, text, req]
-    - [kind, "enum(repeated_failures,new_admin,bulk_export,permission_change,licence_change)", req]
+    - [kind, "enum(repeated_failures,new_admin,bulk_export,permission_change,licence_change,evidence_access)", req]
     - [threshold, int, opt, "repeated_failures: failures for one account or address; bulk_export: rows (a sensitive class always counts)"]
     - [window_minutes, int, opt, "repeated_failures: the window the failures are counted in"]
     - [recipient_user_ids, "uuid[]", req, "people to tell (may be empty when roles are named)"]
@@ -433,6 +433,8 @@
     - [ended_at, ts, opt, "a rule is ended, never deleted"]
     - [checked_until, ts, opt, "the newest event time the job has looked at for this rule"]
   unique: [[lower(code)]]
+  # X1 (CR-247, R-3332; FR-HRM-PRV-05): looks at positions and evidence files by one person on one day; its threshold is the number of looks.
+  enum_added_in: {S1.121b: {kind: [evidence_access]}}
   api_actions: [read]
   reqs: [ADM-SEC-03]
 
@@ -1368,6 +1370,8 @@
   # S1.07 (CR-028 P4): correlation_id listed in spec 03 section 6.2 but missing from the first design.
   # S1.64c (CR-150; slice S1.64 Build item 14, FR-HRM-ATT-72, ROL-03; R-976): a use of location evidence records its purpose and scope.
   added_in: {S1.07: [correlation_id], S1.64c: [purpose, view_scope]}
+  # X1 (CR-247, R-3332): the alert rule on looks at evidence counts the day's entries of a few tables every minute.
+  indexes_added_in: {S1.121b: [[entity_type, occurred_at]]}
   # S1.07 audit key (CR-026): the change log skips this table, for the reason given.
   audit: false
   audit_reason: "the audit tables themselves (S1.07 Q4)"
