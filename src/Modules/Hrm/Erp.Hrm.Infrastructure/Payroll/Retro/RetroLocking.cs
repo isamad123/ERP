@@ -127,9 +127,11 @@ internal static class RetroLocking
                 .Select(c => c.EmploymentId).ToListAsync(ct).ConfigureAwait(false));
             changed.AddRange(await db.Set<EmploymentEvent>().AsNoTracking().Where(x => x.UpdatedAt > taken && paid.Contains(x.EmploymentId))
                 .Select(x => x.EmploymentId).ToListAsync(ct).ConfigureAwait(false));
+            // A corrected day changes the lateness of its whole calendar month (G7, R-3760), so an adjustment of a neighbouring pay period of the same month counts too.
+            var period = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == run.PayPeriodId).Select(p => new { p.StartDate, p.EndDate }).FirstAsync(ct).ConfigureAwait(false);
+            var (monthStart, monthEnd) = (LatenessAndOvertime.Month(period.StartDate).First, LatenessAndOvertime.Month(period.EndDate).Last);
             changed.AddRange(await (from a in db.Set<AttendanceAdjustment>().AsNoTracking()
-                                    join ap in db.Set<AttendancePeriod>().AsNoTracking() on a.PeriodId equals ap.Id
-                                    where ap.PayPeriodId == run.PayPeriodId && a.UpdatedAt > taken && (a.Status == "approved" || a.Status == "applied") && paid.Contains(a.EmploymentId)
+                                    where a.CompanyId == run.CompanyId && a.FromDate <= monthEnd && a.ToDate >= monthStart && a.UpdatedAt > taken && (a.Status == "approved" || a.Status == "applied") && paid.Contains(a.EmploymentId)
                                     select a.EmploymentId).ToListAsync(ct).ConfigureAwait(false));
         }
 

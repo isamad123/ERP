@@ -145,6 +145,11 @@ internal sealed class CompensationChangeHandler(IServiceProvider services, IData
             new("hrm.pay.change.detail.reason", "key", Text: "hrm.pay.reason." + plan.ReasonCode),
             new("hrm.pay.change.detail.lines", "items", Items: [.. plan.Lines.Select(l => showAmounts ? $"{codes.GetValueOrDefault(l.ComponentId, "–")}: " + Value(l) : codes.GetValueOrDefault(l.ComponentId, "–"))]),
         };
+        if (plan.Correction)
+        {
+            details.Insert(1, new HeldChangeDetail("hrm.pay.change.detail.what", "key", Text: "hrm.pay.change.detail.correction"));
+        }
+
         return new HeldChangeDescription(subject, details, Shown: showAmounts && plan.Lines.Count > 0 ? [new HeldChangeShown("hrm.compensation_assignments", plan.EmploymentId, AmountFields, plan.Lines.Count)] : null);
     }
 

@@ -258,7 +258,7 @@ internal sealed class MyPayService(
         }
 
         var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
-        var rows = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employment.Id).OrderByDescending(a => a.ValidFrom).ToListAsync(ct).ConfigureAwait(false);
+        var rows = await CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()).Where(a => a.EmploymentId == employment.Id).OrderByDescending(a => a.ValidFrom).ToListAsync(ct).ConfigureAwait(false);
         var access = await (await fields.PlanAsync(CompensationAssignmentAccess.Fields, CompensationAssignmentAccess.Scope, "read", Source, ct).ConfigureAwait(false)).ResolveAsync(rows, Source, ct).ConfigureAwait(false);
         var eventIds = rows.Select(r => r.EventId).ToList();
         var reasons = await db.Set<EmploymentEvent>().AsNoTracking().Where(e => eventIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.ReasonCode, ct).ConfigureAwait(false);

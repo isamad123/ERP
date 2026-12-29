@@ -247,7 +247,7 @@ internal static class PayPeriodRateApplier
                 join g in db.Set<PayGroup>().AsNoTracking() on p.PayGroupId equals g.Id
                 join a in db.Set<EmploymentAssignment>().AsNoTracking() on (Guid?)g.Id equals a.PayGroupId
                 join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
-                join c in db.Set<CompensationAssignment>().AsNoTracking() on e.Id equals c.EmploymentId
+                join c in CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()) on e.Id equals c.EmploymentId
                 where periodIds.Contains(p.Id) && a.ValidFrom <= p.EndDate && (a.ValidTo == null || a.ValidTo > p.StartDate) && e.Status != "cancelled"
                       && (e.SeparationDate == null || e.SeparationDate >= p.StartDate)
                       && c.ValidFrom <= p.EndDate && (c.ValidTo == null || c.ValidTo > p.StartDate) && c.CurrencyCode != g.CurrencyCode
@@ -259,7 +259,7 @@ internal static class PayPeriodRateApplier
         (from p in db.Set<PayPeriod>().AsNoTracking()
          join a in db.Set<EmploymentAssignment>().AsNoTracking() on (Guid?)p.PayGroupId equals a.PayGroupId
          join e in db.Set<Employment>().AsNoTracking() on a.EmploymentId equals e.Id
-         join c in db.Set<CompensationAssignment>().AsNoTracking() on e.Id equals c.EmploymentId
+         join c in CompensationPlanner.Live(db.Set<CompensationAssignment>().AsNoTracking()) on e.Id equals c.EmploymentId
          where p.Id == plan.PayPeriodId && e.UserRef == user && e.Status != "cancelled" && a.ValidFrom <= p.EndDate && (a.ValidTo == null || a.ValidTo > p.StartDate)
                && c.ValidFrom <= p.EndDate && (c.ValidTo == null || c.ValidTo > p.StartDate) && c.CurrencyCode == plan.FromCurrency
          select e.Id).AnyAsync(ct);

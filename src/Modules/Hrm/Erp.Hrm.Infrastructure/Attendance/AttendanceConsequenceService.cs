@@ -39,7 +39,8 @@ internal sealed class AttendanceConsequenceService(
     IEffectiveShiftReader effective,
     IPolicyResolver resolver,
     IWorkflowService workflow,
-    IWorkflowQueries approvals) : IAttendanceConsequenceService
+    IWorkflowQueries approvals,
+    IAttendanceAdjustmentService adjustments) : IAttendanceConsequenceService
 {
     public const string PeriodLocked = "errors.hrm.attendance.request.period_locked";
     public const string NotClaimable = "errors.hrm.attendance.overtime.not_claimable";
@@ -222,7 +223,8 @@ internal sealed class AttendanceConsequenceService(
 
         if (await locks.IsLockedAsync(penalty.EmploymentId, penalty.WorkDate, cancellationToken).ConfigureAwait(false))
         {
-            return PeopleResult.Conflict(PeriodLocked);
+            // G7 (R-3761): the closed month keeps its deduction; the waiver is an adjustment and is given back in the next open month.
+            return await adjustments.SubmitWaiverAsync(new ClosedPenaltyWaiver(penalty.EmploymentId, penalty.Id, penalty.WorkDate, penalty.Kind, request.Reason!.Trim()), cancellationToken).ConfigureAwait(false);
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == penalty.EmploymentId, cancellationToken).ConfigureAwait(false);

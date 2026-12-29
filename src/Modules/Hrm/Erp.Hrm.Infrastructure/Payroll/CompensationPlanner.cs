@@ -24,7 +24,8 @@ public sealed record CompensationPlan(
     string? Notes,
     string CurrencyCode,
     IReadOnlyList<CompensationLineDto> Lines,
-    Guid? IncrementProposalId = null);
+    Guid? IncrementProposalId = null,
+    bool Correction = false);
 
 /// <summary>What a backdated revision leaves for arrears (S1.39): the period and its state when the revision was recorded.</summary>
 public sealed record AffectedPeriod(Guid PayPeriodId, int PeriodNo, int TaxYear, string Status);
@@ -51,6 +52,18 @@ internal static class CompensationPlanner
     public const string IncrementProposalNotApproved = "errors.hrm.comp.increment_not_approved";
     public const string NotesTooLong = "errors.hrm.field.too_long";
     public const int NotesLength = 2000;
+
+    /// <summary>G7 (R-3768): there is no salary to correct.</summary>
+    public const string NothingToCorrect = "errors.hrm.pay.compensation_nothing_to_correct";
+
+    /// <summary>G7 (R-3768): a correction starts on the first day of the newest salary; only the first salary may start earlier.</summary>
+    public const string CorrectionDay = "errors.hrm.pay.compensation_correction_day";
+
+    /// <summary>
+    /// The arrangements that are or were in force on some day: one that was wrong from its first day and replaced ends on the day it began (G7, R-3768). Whoever asks for the arrangements of a span of days
+    /// starts from these: its overlap condition alone would still find the replaced one.
+    /// </summary>
+    public static IQueryable<CompensationAssignment> Live(IQueryable<CompensationAssignment> rows) => rows.Where(a => a.ValidTo == null || a.ValidTo > a.ValidFrom);
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
@@ -127,10 +140,21 @@ internal static class CompensationPlanner
             Fail("lines", MandatoryMissing);
         }
 
-        var latest = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employment.Id).MaxAsync(a => (DateOnly?)a.ValidFrom, ct).ConfigureAwait(false);
-        if (latest is { } last && plan.ValidFrom <= last)
+        var starts = await Live(db.Set<CompensationAssignment>().AsNoTracking()).Where(a => a.EmploymentId == employment.Id).OrderByDescending(a => a.ValidFrom).Select(a => a.ValidFrom).ToListAsync(ct).ConfigureAwait(false);
+        if (!plan.Correction)
         {
-            Fail("validFrom", NotLater);
+            if (starts.Count > 0 && plan.ValidFrom <= starts[0])
+            {
+                Fail("validFrom", NotLater);
+            }
+        }
+        else if (starts.Count == 0)
+        {
+            return (errors, NothingToCorrect);
+        }
+        else if (plan.ValidFrom != starts[0] && (starts.Count > 1 || plan.ValidFrom > starts[0]))
+        {
+            Fail("validFrom", CorrectionDay); // an earlier salary that has ended is a record: its days are not taken from it
         }
 
         // A revision that applies an increment proposal needs that proposal approved for this person (slice S1.44a): a stale or foreign one is void.
@@ -150,7 +174,7 @@ internal static class CompensationPlanner
     public static async Task<(CompensationAssignment Assignment, IReadOnlyList<AffectedPeriod> Affected)> ApplyAsync(
         HrmDbContext db, EmploymentApplier applier, Employment employment, CompensationPlan plan, DateOnly today, DateTimeOffset now, Guid actor, CancellationToken ct)
     {
-        var previous = await db.Set<CompensationAssignment>().Where(a => a.EmploymentId == employment.Id && (a.ValidTo == null || a.ValidTo > plan.ValidFrom)).OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        var previous = await Live(db.Set<CompensationAssignment>()).Where(a => a.EmploymentId == employment.Id && (a.ValidTo == null || a.ValidTo > plan.ValidFrom)).OrderByDescending(a => a.ValidFrom).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var kinds = await db.Set<PayComponent>().AsNoTracking().Where(c => plan.Lines.Select(l => l.ComponentId).Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Kind, ct).ConfigureAwait(false);
         var payGroupId = await db.Set<EmploymentAssignment>().AsNoTracking()
             .Where(a => a.EmploymentId == employment.Id && a.ValidFrom <= plan.ValidFrom && (a.ValidTo == null || a.ValidTo > plan.ValidFrom)).Select(a => a.PayGroupId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
@@ -178,6 +202,7 @@ internal static class CompensationPlanner
                     validFrom = plan.ValidFrom,
                     backdated = plan.ValidFrom < today || affected.Count > 0,
                     affectedPeriods = affected,
+                    corrects = plan.Correction ? previous?.Id : null,
                 },
             }, JsonSerializerOptions.Web),
             CreatedAt = now,
@@ -189,7 +214,7 @@ internal static class CompensationPlanner
         db.Add(evt);
         if (previous is not null)
         {
-            previous.ValidTo = plan.ValidFrom; // the old row ends where the new one starts (before the new row exists: the periods may not overlap)
+            previous.ValidTo = plan.Correction ? previous.ValidFrom : plan.ValidFrom; // a corrected row was never right on any day (R-3768); otherwise the old row ends where the new one starts (before the new row exists: the periods may not overlap)
             EmploymentApplier.Bump(previous, now, actor);
         }
 

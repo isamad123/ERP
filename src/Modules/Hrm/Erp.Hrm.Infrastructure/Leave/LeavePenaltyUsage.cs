@@ -53,9 +53,10 @@ internal static class LeavePenaltyUsage
 
     /// <summary>
     /// Gives a penalty's leave back (one <c>usage_reversal</c> of its entry, same leave year and date); null when it has no entry, is reversed already,
-    /// or its leave year is closed (then the leave stays used: a closed year takes no entry, S1.32b).
+    /// or its leave year is closed (then the leave stays used: a closed year takes no entry, S1.32b). For a day of a closed month <paramref name="on"/> is the day the entry
+    /// takes: the first of the next open month (G7, R-3760).
     /// </summary>
-    public static async Task<Guid?> ReverseAsync(HrmDbContext db, Guid? entryId, string reason, DateTimeOffset now, Guid actor, CancellationToken ct)
+    public static async Task<Guid?> ReverseAsync(HrmDbContext db, Guid? entryId, string reason, DateTimeOffset now, Guid actor, CancellationToken ct, DateOnly? on = null)
     {
         if (entryId is not { } id)
         {
@@ -79,7 +80,7 @@ internal static class LeavePenaltyUsage
         var reversal = new LeaveLedger
         {
             Id = Guid.CreateVersion7(now), CompanyId = usage.CompanyId, EmploymentId = usage.EmploymentId, LeaveTypeId = usage.LeaveTypeId, LeaveYear = usage.LeaveYear,
-            EntryDate = usage.EntryDate, Kind = "usage_reversal", Quantity = -usage.Quantity, SourceType = Source, SourceId = usage.SourceId, PolicyVersionId = usage.PolicyVersionId,
+            EntryDate = on ?? usage.EntryDate, Kind = "usage_reversal", Quantity = -usage.Quantity, SourceType = Source, SourceId = usage.SourceId, PolicyVersionId = usage.PolicyVersionId,
             ReversesEntryId = usage.Id, Reason = reason, CreatedAt = now, CreatedBy = actor,
         };
         db.Add(reversal);

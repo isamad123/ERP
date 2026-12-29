@@ -238,7 +238,7 @@
         {"name": "employee", "type": "user", "label": {"en": "Employee", "ur": "ملازم"}},
         {"name": "line_manager", "type": "user", "label": {"en": "Line manager of the employee", "ur": "ملازم کا لائن مینیجر"}},
         {"name": "employee_no", "type": "text", "label": {"en": "Employee number", "ur": "ملازم نمبر"}},
-        {"name": "kind", "type": "choice", "choices": ["attendance", "leave_cancellation", "overtime"], "label": {"en": "Kind of adjustment", "ur": "درستی کی قسم"}},
+        {"name": "kind", "type": "choice", "choices": ["attendance", "leave_cancellation", "overtime", "penalty_waiver"], "label": {"en": "Kind of adjustment", "ur": "درستی کی قسم"}},
         {"name": "from_date", "type": "date", "label": {"en": "From", "ur": "از"}},
         {"name": "to_date", "type": "date", "label": {"en": "To", "ur": "تا"}},
         {"name": "target_period_start", "type": "date", "label": {"en": "Carried into the period from", "ur": "اس مدت میں منتقل جو شروع ہوتی ہے"}},

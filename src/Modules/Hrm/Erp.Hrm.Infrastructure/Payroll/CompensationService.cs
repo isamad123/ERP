@@ -125,7 +125,8 @@ internal sealed class CompensationService(
             string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
             currency,
             [.. request.Lines!.Select(l => new CompensationLineDto(l.ComponentId ?? Guid.Empty, l.Amount is { } a ? ComponentRules.Money(a) : null, l.Percent, l.Units))],
-            request.IncrementProposalId);
+            request.IncrementProposalId,
+            request.Correction == true);
 
         try
         {
@@ -145,7 +146,7 @@ internal sealed class CompensationService(
             }
 
             var approval = await settings.GetAsync(HrmSettingKeys.HrmPayChangeApproval, (Guid?)employment.CompanyId, cancellationToken).ConfigureAwait(false);
-            if (approval.Value.ValueKind != JsonValueKind.False)
+            if (plan.Correction || approval.Value.ValueKind != JsonValueKind.False) // a correction reaches back: always a second person (R-3768)
             {
                 var payload = PayHeldChanges.Seal(await keys.GetAsync(cancellationToken).ConfigureAwait(false), plan);
                 var requestId = await held.SubmitAsync(
@@ -218,6 +219,7 @@ internal sealed class CompensationService(
                 ["validFrom"] = a.ValidFrom,
                 ["validTo"] = a.ValidTo,
                 ["current"] = a.ValidFrom <= day && (a.ValidTo == null || a.ValidTo > day),
+                ["replaced"] = a.ValidTo == a.ValidFrom, // G7 (R-3768): corrected from its first day, in force on no day
                 ["reasonCode"] = events.GetValueOrDefault(a.EventId)?.ReasonCode,
                 ["revision"] = events.GetValueOrDefault(a.EventId)?.Changes is { } changes ? JsonSerializer.Deserialize<JsonElement>(changes.RootElement.GetRawText()) : null,
             };

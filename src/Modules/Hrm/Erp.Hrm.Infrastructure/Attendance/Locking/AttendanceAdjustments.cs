@@ -12,9 +12,11 @@ using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Leave;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Attendance;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.Hrm.Infrastructure.Attendance;
@@ -109,18 +111,7 @@ internal static class AdjustmentPlanner
         // A date corrected before (approved or applied, any kind) starts from that correction, not from the locked record, so each adjustment carries only
         // its own difference and payroll never pays one locked day twice (review S1.31 finding 1). Only one adjustment of a date waits at a time, so the
         // newest decided one is the day's current corrected result.
-        var decided = await db.Set<AttendanceAdjustment>().AsNoTracking()
-            .Where(a => a.EmploymentId == e.Id && a.FromDate <= last && a.ToDate >= first && (a.Status == "approved" || a.Status == "applied"))
-            .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).Select(a => a.NewSummary).ToListAsync(ct).ConfigureAwait(false);
-        var corrected = new Dictionary<DateOnly, AdjustedDaySummary>();
-        foreach (var summary in decided)
-        {
-            foreach (var (date, day) in AttendanceLockRules.FromJson(summary))
-            {
-                corrected[date] = day;
-            }
-        }
-
+        var corrected = await PenaltyCorrections.DaysAsync(db, e.Id, first, last, ct).ConfigureAwait(false);
         var planned = new List<PlannedDay>(dates.Count);
         AttendancePeriod? period = null;
         string? refusal = null;
@@ -153,6 +144,17 @@ internal static class AdjustmentPlanner
         }
 
         return new AdjustmentPlan(kind, planned, period, target, leave, type, usage, openLeaveDays, refusal);
+    }
+
+    /// <summary>The waiver of one deduction of a closed day (G7, R-3761): the day as it stands, with the deduction waived.</summary>
+    public static async Task<AdjustmentPlan> WaiverAsync(HrmDbContext db, Employment e, DateOnly date, string penaltyKind, CancellationToken ct)
+    {
+        var plan = await PlanAsync(db, e, new AttendanceAdjustmentRequestInput { EmploymentId = e.Id, Kind = "overtime", Days = [new AdjustedDayInput { Date = date }] }, ct).ConfigureAwait(false);
+        return plan with
+        {
+            Kind = AttendanceLockRules.PenaltyWaiver,
+            Days = [.. plan.Days.Select(d => d with { New = penaltyKind == LatenessAndOvertime.Early ? d.Old with { EarlyWaived = true } : d.Old with { LateWaived = true } })],
+        };
     }
 
     /// <summary>The attendance period of an employment's date: its pay group's period covering the date (null when there is none).</summary>
@@ -238,6 +240,32 @@ internal sealed class AttendanceAdjustmentService(
             return PeopleResult.Fields(errors);
         }
 
+        return await StartAsync(employment, () => AdjustmentPlanner.PlanAsync(db, employment, request, cancellationToken), request.Reason!.Trim(), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<PeopleResult> SubmitWaiverAsync(ClosedPenaltyWaiver waiver, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(waiver);
+        var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == waiver.EmploymentId, cancellationToken).ConfigureAwait(false);
+        return await StartAsync(employment, async () =>
+        {
+            var plan = await AdjustmentPlanner.WaiverAsync(db, employment, waiver.Date, waiver.PenaltyKind, cancellationToken).ConfigureAwait(false);
+            if (plan.Refusal is not null)
+            {
+                return plan;
+            }
+
+            // What a correction already gave back, or an earlier waiver, is not asked for twice; leave of a closed leave year cannot be given back (as in an open month).
+            var left = await PenaltyCorrections.LeftAsync(db, employment.Id, waiver.Date, waiver.Date, null, cancellationToken).ConfigureAwait(false);
+            var penalty = await db.Set<AttendancePenalty>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == waiver.PenaltyId && p.Status == "applied", cancellationToken).ConfigureAwait(false);
+            return penalty is null || left.Exists(l => l.Penalty.Id == waiver.PenaltyId && l.MinutesLeft == 0) ? plan with { Refusal = AttendanceConsequenceService.NotWaivable }
+                : await LeavePenaltyUsage.ReversibleAsync(db, penalty.LeaveEntryId, cancellationToken).ConfigureAwait(false) ? plan : plan with { Refusal = PenaltyWaiverHandler.LeaveYearClosed };
+        }, waiver.Reason, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Under the lock of the person's requests: plans, refuses a second waiting adjustment of a day, keeps the row and starts the approval.</summary>
+    private async Task<PeopleResult> StartAsync(Employment employment, Func<Task<AdjustmentPlan>> planning, string reason, CancellationToken cancellationToken)
+    {
         try
         {
             var strategy = db.Database.CreateExecutionStrategy();
@@ -247,7 +275,7 @@ internal sealed class AttendanceAdjustmentService(
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.attendance_request:" + employment.Id.ToString("D")}, 0))", cancellationToken).ConfigureAwait(false);
-                var plan = await AdjustmentPlanner.PlanAsync(db, employment, request, cancellationToken).ConfigureAwait(false);
+                var plan = await planning().ConfigureAwait(false);
                 if (plan.Refusal is { } refused)
                 {
                     result = PeopleResult.Conflict(refused);
@@ -273,7 +301,7 @@ internal sealed class AttendanceAdjustmentService(
                 {
                     Id = Guid.CreateVersion7(now), CompanyId = employment.CompanyId, EmploymentId = employment.Id, PeriodId = plan.Period!.Id, FromDate = from, ToDate = to, Kind = kind,
                     LeaveRequestId = leaveId, OldSummary = AttendanceLockRules.ToJson(plan.Days.Select(d => (d.Date, d.Old))), NewSummary = AttendanceLockRules.ToJson(plan.Days.Select(d => (d.Date, d.New))),
-                    Reason = request.Reason!.Trim(), TargetPayPeriodId = plan.Target!.Id, Status = "submitted",
+                    Reason = reason, TargetPayPeriodId = plan.Target!.Id, Status = "submitted",
                     StatusHistory = AttendanceLockRules.Append(null, AttendanceLockRules.HistoryEntry("submitted", now, actor.UserId)),
                     CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId, RowVersion = 1,
                 };
@@ -385,6 +413,7 @@ internal sealed class AttendanceAdjustmentService(
             targetPayPeriod = periods.Find(p => p.Id == a.TargetPayPeriodId),
             originalPayPeriod = periods.Find(p => p.Id != a.TargetPayPeriodId),
             days = old.Select(d => new { date = d.Date, old = d.Day, @new = corrected.GetValueOrDefault(d.Date) }),
+            givenBack = await GivenBackAsync(a.EmploymentId, a.Status == "submitted" ? AttendanceLockRules.FromJson(a.NewSummary) : [], cancellationToken, a.FromDate, a.ToDate).ConfigureAwait(false),
             history = a.StatusHistory.RootElement, createdAt = a.CreatedAt, createdBy = a.CreatedBy, rowVersion = a.RowVersion,
         });
     }
@@ -450,6 +479,7 @@ internal sealed class AttendanceAdjustmentService(
             leaveDays,
             overtime,
             penalties,
+            givenBack = await GivenBackAsync(e.Id, plan.Days.Select(d => (d.Date, d.New)).ToList(), ct).ConfigureAwait(false),
             payPeriods = payPeriods.Select(p => new
             {
                 payPeriodId = p.Id, startDate = p.StartDate, endDate = p.EndDate, payStatus = p.Status,
@@ -457,6 +487,33 @@ internal sealed class AttendanceAdjustmentService(
             }),
             modules,
         };
+    }
+
+    /// <summary>
+    /// The lateness deductions of the calendar months of the days that the corrections take back or lower (G7, R-3760): the day, what was deducted, the minutes left (0: nothing), and whether leave can
+    /// still be given back (its leave year is open). No amount of money.
+    /// </summary>
+    private async Task<IReadOnlyList<object>> GivenBackAsync(Guid employmentId, IReadOnlyList<(DateOnly Date, AdjustedDaySummary Day)> days, CancellationToken ct, DateOnly? from = null, DateOnly? to = null)
+    {
+        if (days.Count == 0 && from is null)
+        {
+            return [];
+        }
+
+        var left = await PenaltyCorrections.LeftAsync(db, employmentId, from ?? days.Min(d => d.Date), to ?? days.Max(d => d.Date), days, ct).ConfigureAwait(false);
+        var types = left.Where(l => l.Penalty.LeaveTypeId is not null).Select(l => l.Penalty.LeaveTypeId!.Value).Distinct().ToList();
+        var codes = await db.Set<LeaveType>().AsNoTracking().Where(t => types.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Code, ct).ConfigureAwait(false);
+        var items = new List<object>(left.Count);
+        foreach (var (p, minutes) in left)
+        {
+            items.Add(new
+            {
+                penaltyId = p.Id, workDate = p.WorkDate, kind = p.Kind, action = p.Action, minutes = p.Minutes, minutesLeft = minutes, leaveTypeCode = p.LeaveTypeId is { } t ? codes.GetValueOrDefault(t) : null,
+                leaveQuantity = p.LeaveQuantity, possible = minutes > 0 || await LeavePenaltyUsage.ReversibleAsync(db, p.LeaveEntryId, ct).ConfigureAwait(false),
+            });
+        }
+
+        return items;
     }
 
     /// <summary>The person: the employment named, inside the caller's data scope for asking adjustments, and not a cancelled hire.</summary>
@@ -558,6 +615,91 @@ internal sealed class AttendanceAdjustmentHandler(IServiceProvider services, ICl
             Headers = JsonSerializer.SerializeToDocument(new { actor = actor.UserId }, JsonSerializerOptions.Web),
         });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await LatenessAsync(db, row, target.StartDate, now, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The lateness of the calendar months the correction touches, counted again (G7, B25, R-3760, R-3761; FR-HRM-ATT-13): the deductions of their open days follow as the engine keeps them; of closed
+    /// days, leave that is no longer due comes back by an entry dated <paramref name="on"/> (the first day of the next open month, same leave year) and money follows as a difference (the event of
+    /// this approval). The deductions themselves stay as they were. The employee is told; when a leave year is closed HR is told, because that leave can only be given back by an entry of their own.
+    /// </summary>
+    private async Task LatenessAsync(HrmDbContext db, AttendanceAdjustment row, DateOnly on, DateTimeOffset now, CancellationToken ct)
+    {
+        var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, ct).ConfigureAwait(false);
+        db.ChangeTracker.Clear();
+        var engine = new AttendanceConsequences(db, services, services.GetRequiredService<IAttendancePeriodLock>());
+        for (var month = LatenessAndOvertime.Month(row.FromDate).First; month <= row.ToDate; month = month.AddMonths(1))
+        {
+            await engine.ReplanAsync(employment, month, now, row.CreatedBy, ct).ConfigureAwait(false);
+        }
+
+        // Only what this correction changes: what earlier ones gave back was dealt with then.
+        var before = (await BeforeAsync(db, row, ct).ConfigureAwait(false)).ToDictionary(l => l.Penalty.Id, l => l.MinutesLeft);
+        var back = new List<DateOnly>();
+        var kept = new List<DateOnly>();
+        foreach (var (p, left) in await PenaltyCorrections.LeftAsync(db, row.EmploymentId, row.FromDate, row.ToDate, null, ct).ConfigureAwait(false))
+        {
+            if (left >= before.GetValueOrDefault(p.Id, p.Minutes) || await AdjustmentPlanner.LockedPeriodOfAsync(db, row.EmploymentId, p.WorkDate, ct).ConfigureAwait(false) is not { Status: "locked" })
+            {
+                continue;
+            }
+
+            if (p.Action == PenaltyRule.PayDeduction)
+            {
+                back.Add(p.WorkDate);
+            }
+            else if (p.LeaveEntryId is { } entry && left == 0)
+            {
+                if (!await LeavePenaltyUsage.ReversibleAsync(db, entry, ct).ConfigureAwait(false))
+                {
+                    if (row.Kind == AttendanceLockRules.PenaltyWaiver)
+                    {
+                        throw new WorkflowException(PenaltyWaiverHandler.LeaveYearClosed); // the leave year closed while the waiver waited: nothing would be given back
+                    }
+
+                    kept.Add(p.WorkDate);
+                }
+                else if (await LeavePenaltyUsage.ReverseAsync(db, entry, "attendance_adjustment", now, row.CreatedBy, ct, on).ConfigureAwait(false) is not null)
+                {
+                    back.Add(p.WorkDate);
+                }
+            }
+        }
+
+        if (back.Count > 0 && employment.UserRef is { } user)
+        {
+            db.Add(Notice(AttendanceLockEvents.PenaltyGivenBack, employment, row, back, now, ("user_id", user.ToString("D")), ("link", "/time/penalties")));
+        }
+
+        if (kept.Count > 0)
+        {
+            db.Add(Notice(AttendanceLockEvents.PenaltyLeaveKept, employment, row, kept, now, ("link", $"/time/adjustments/{row.Id:D}")));
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>What the corrections before this one left of the deductions: this one's days put back to what they were.</summary>
+    private static Task<List<CorrectedPenalty>> BeforeAsync(HrmDbContext db, AttendanceAdjustment row, CancellationToken ct) =>
+        PenaltyCorrections.LeftAsync(db, row.EmploymentId, row.FromDate, row.ToDate, AttendanceLockRules.FromJson(row.OldSummary), ct);
+
+    private OutboxMessage Notice(string type, Employment e, AttendanceAdjustment row, List<DateOnly> days, DateTimeOffset now, params (string Name, string Value)[] more)
+    {
+        var payload = new Dictionary<string, object?>
+        {
+            ["company_id"] = e.CompanyId, ["employee_no"] = e.EmployeeNo, ["from_date"] = AttendanceLockService.Iso(days.Min()), ["to_date"] = AttendanceLockService.Iso(days.Max()),
+            ["days"] = days.Distinct().Count().ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        foreach (var (name, value) in more)
+        {
+            payload[name] = value;
+        }
+
+        return new OutboxMessage
+        {
+            Id = Guid.CreateVersion7(now), OccurredAt = now, EventType = type, AggregateType = "hrm.attendance_adjustments", AggregateId = row.Id,
+            Payload = JsonSerializer.SerializeToDocument(payload), Headers = JsonSerializer.SerializeToDocument(new { actor = actor.UserId }, JsonSerializerOptions.Web),
+        };
     }
 
     /// <summary>
