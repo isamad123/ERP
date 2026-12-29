@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { parseDate } from '@internationalized/date';
 import { useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, DateField, Dialog, ErrorPanel, SelectField, Skeleton } from '@erp/ui';
-import { formatDate, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDate, formatDateTime, formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { nameIn } from '@erp/engine';
 import { ApiProblem } from '../../api/client';
 import type { Names } from '../../api/salary';
@@ -27,6 +27,7 @@ export function useShown() {
   const decimal = (value: string) => formatDecimal(value.includes('.') ? value.replace(/\.?0+$/, '') : value, numbers);
   return {
     day: (iso: string | null | undefined) => (iso ? formatDate(`${iso.slice(0, 10)}T12:00:00Z`, lang, timeZone, numbers) : ''),
+    moment: (at: string) => formatDateTime(at, lang, timeZone, numbers),
     money: (value: string, currency: string) => exactMoney(value, currency, lang, numbers),
     decimal,
     name: (names: Names) => nameIn(names, locale),

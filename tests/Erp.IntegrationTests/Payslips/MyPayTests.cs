@@ -235,8 +235,23 @@ public sealed class MyPayTests(TenancyFixture fx) : IAsyncLifetime
             ["event_id"] = await _h.ScalarAsync<Guid>("select event_id from hrm.compensation_assignments where employment_id = $1 limit 1", Ct, r.A),
         }, Ct);
         var answer = await GetAsync(_h.Token(r.UserA), Summary);
-        Assert.Equal(before, Json(answer.Body).GetProperty("salaryHistory").GetArrayLength());
+        var shown = Json(answer.Body).GetProperty("salaryHistory").EnumerateArray().ToList();
+        Assert.Equal(before, shown.Count);
         Assert.DoesNotContain("987654", answer.Body, StringComparison.Ordinal);
+        // Neither the last day of today's salary, which would say when the next one starts (R-3610), nor the reason of a change (R-3616).
+        Assert.True(shown[0].GetProperty("current").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, shown[0].GetProperty("validTo").ValueKind);
+        Assert.DoesNotContain(PayRuns.PayRunRig.Iso(today.AddDays(10)), Json(answer.Body).GetProperty("salaryHistory").ToString(), StringComparison.Ordinal);
+        Assert.All(shown, h => Assert.Equal(JsonValueKind.Null, h.GetProperty("reasonCode").ValueKind));
+
+        // Whoever may read the whole arrangement sees both.
+        var reader = await _h.RoleAsync(Ct, ["hrm.pay.compensation.read"], [("*", "own")], [("*", "class:salary", "read_only")]);
+        await _h.AssignAsync(r.UserA, reader, null, today.AddDays(-1), null, Ct);
+        var full = Json((await GetAsync(_h.Token(r.UserA), Summary)).Body).GetProperty("salaryHistory").EnumerateArray().ToList();
+        Assert.Equal(before + 1, full.Count);
+        Assert.Equal(PayRuns.PayRunRig.Iso(today.AddDays(10)), full[1].GetProperty("validTo").GetString());
+        Assert.Equal(JsonValueKind.String, full[1].GetProperty("reasonCode").ValueKind);
+        await _h.ExecAsync("delete from iam.user_roles where user_id = $1 and role_id = $2", Ct, r.UserA, reader);
 
         // The arrangement, its components and a waiting change stay with hrm.pay.compensation.read, also for one's own.
         Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(_h.Token(r.UserA), $"/api/hrm/employments/{r.A}/compensation")).Status);

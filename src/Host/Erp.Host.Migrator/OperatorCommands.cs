@@ -390,6 +390,11 @@ public static class OperatorCommands
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW role {role}: the shipped role now includes them because its pages need them; the role is the customer's own, so its administrator adds them or leaves them out on purpose").ConfigureAwait(false);
             }
 
+            foreach (var off in o.SwitchesOff)
+            {
+                await c.Output.WriteLineAsync($"{o.Code}: REVIEW setting {off}").ConfigureAwait(false);
+            }
+
             if (o.NoAdministratorOfAllCompanies)
             {
                 await c.Output.WriteLineAsync($"{o.Code}: REVIEW administrators: the customer has several companies and no tenant administrator for all of them, so nobody there can change what the companies share; a platform Super Admin gives somebody the role with `tenant admin-grant --code {o.Code} --email ... --reason ...`").ConfigureAwait(false);

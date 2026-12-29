@@ -42,6 +42,13 @@ public sealed class BaselineWildcardTests
         ("hrm.cases.create", ["case_officer"], "R-3258: never HR Admin or another shipped role"),
         ("hrm.case_types.manage", ["case_officer"], "R-3258"),
         ("hrm.cases.member_access", [], "R-1192: never a role grant"),
+        ("hrm.application_answers.read", ["hr_admin", "recruiter"], "R-3266: what a candidate answered"),
+        ("hrm.pay_inputs.create", ["payroll_officer", "payroll_manager"], "R-3415: who enters pay"),
+        ("hrm.pay_inputs.cancel", ["payroll_officer", "payroll_manager"], "R-3415"),
+        ("hrm.compensation_assignments.create", ["payroll_officer", "payroll_manager"], "R-3415"),
+        ("hrm.compensation_lines.create", ["payroll_officer", "payroll_manager"], "R-3415"),
+        ("hrm.pay.change.approve", ["payroll_manager"], "R-3415: who approves pay, never who only enters it"),
+        ("hrm.pay.salary_history.read_own", ["employee"], "R-3265: one's own salary only"),
     ];
 
     /// <summary>

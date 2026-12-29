@@ -7,7 +7,8 @@ import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, Dialog, EmptyState, PageHeader, ScrollRegion, SelectField, StatusChip, TextField, useToast, type Option, type Status } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { payApi, type CalendarPeriod } from '../../api/pay';
-import { salaryApi, type InputRow, type PersonOf } from '../../api/salary';
+import { salaryApi, type InputRow, type InputsWaiting, type PersonOf } from '../../api/salary';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { companyName, useShell } from '../../shell/context';
 import { EmployeePicker } from '../hr/employee-pickers';
 import { decimalText } from './salary-model';
@@ -88,7 +89,7 @@ function Inputs({ periodId, status, companyId }: { periodId: string; status: str
   const rows = list.data.pages.flatMap((p) => p.items);
   const people = new Map(list.data.pages.flatMap((p) => p.people).map((p) => [p.id, p]));
   const mayCancel = writable && can('hrm.pay_inputs.cancel', companyId);
-  const waits = waiting.data && waiting.data.requests > 0 ? <Banner tone="info">{t('sal.in.waiting', { count: waiting.data.requests, mine: waiting.data.mine })}</Banner> : null;
+  const waits = waiting.data && waiting.data.requests > 0 ? <Waiting waiting={waiting.data} /> : null;
   if (rows.length === 0) return <>{waits}<EmptyState title={t('sal.in.none')} /></>;
   return (
     <>
@@ -110,7 +111,7 @@ function Inputs({ periodId, status, companyId }: { periodId: string; status: str
                 <td className="erp-run-num">{r.units === null ? '' : shown.decimal(r.units)}</td>
                 <td>{code('source', r.sourceType)}</td>
                 <td><StatusChip status={CHIP[r.status] ?? 'info'} label={code('status', r.status)} /></td>
-                <td>{mayCancel && r.status === 'pending' && <Button variant="secondary" aria-label={t('sal.in.cancel.of', { who })} onPress={() => setCancelling({ row: r, who })}>{t('sal.in.cancel')}</Button>}</td>
+                <td>{waiting.data?.cancelling.includes(r.id) ? <span className="erp-muted">{t('sal.in.cancel.asked')}</span> : mayCancel && r.status === 'pending' && <Button variant="secondary" aria-label={t('sal.in.cancel.of', { who })} onPress={() => setCancelling({ row: r, who })}>{t('sal.in.cancel')}</Button>}</td>
               </tr>
             );
           })}</tbody>
@@ -119,6 +120,30 @@ function Inputs({ periodId, status, companyId }: { periodId: string; status: str
       {list.hasNextPage && <div><Button variant="secondary" isPending={list.isFetchingNextPage} onPress={() => { void list.fetchNextPage(); }}>{t('sal.in.more')}</Button></div>}
       {cancelling && <CancelDialog {...cancelling} onClose={() => setCancelling(null)} />}
     </>
+  );
+}
+
+/** What waits for a payroll manager in the period, and the reader's own requests, each with the way back while nobody has decided it. */
+function Waiting({ waiting }: { waiting: InputsWaiting }) {
+  const { t } = useText();
+  const { writable } = useShell();
+  const shown = useShown();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const reread = () => queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] });
+  const change = useChange(useAnswerWords(t('sal.error')), reread);
+  const back = (id: string) => change.run(() => salaryApi.takeBack(id), async () => { toast.success(t('sal.in.takenBack')); await reread(); });
+  return (
+    <Banner tone="info">
+      <p>{t('sal.in.waiting', { count: waiting.requests, mine: waiting.mine })}</p>
+      {waiting.own.length > 0 && (
+        <ul aria-label={t('sal.in.own')} className="erp-stack">{waiting.own.map((r) => {
+          const what = t(`sal.in.own.${r.kind}`, { lines: r.lines, when: shown.moment(r.requestedAt) });
+          return <li key={r.requestId} className="erp-row erp-wrap"><span>{what}</span>{writable && <Button variant="secondary" isDisabled={change.busy} aria-label={t('sal.in.takeBack.of', { what })} onPress={() => { void back(r.requestId); }}>{t('sal.in.takeBack')}</Button>}</li>;
+        })}</ul>
+      )}
+      {change.problem && <p role="alert">{change.problem}</p>}
+    </Banner>
   );
 }
 
@@ -132,8 +157,8 @@ function CancelDialog({ row, who, onClose }: { row: InputRow; who: string; onClo
   const cancel = async () => {
     setBusy(true);
     try {
-      await salaryApi.cancelInput(row.id);
-      toast.success(t('sal.in.cancelled'));
+      const answer = await salaryApi.cancelInput(row.id);
+      toast.success(t(answer?.status === 'pending' ? 'sal.in.cancel.waits' : 'sal.in.cancelled'));
       onClose();
       await queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] });
     } catch (e) { setProblem(refusal(e)); setBusy(false); }

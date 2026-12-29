@@ -2338,7 +2338,6 @@ export interface IncrementCycle
     guidelines: unknown;
     reviewCycleId: string | null;
     basisComponentId: string | null;
-    exceptionReason: string | null;
     exceptionApprovedBy: string | null;
     exceptionApprovedAt: string | null;
     status: 'draft' | 'open' | 'in_review' | 'approved' | 'applied' | 'closed';

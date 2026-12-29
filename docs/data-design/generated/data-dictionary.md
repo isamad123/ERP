@@ -11355,6 +11355,10 @@ Indexes:
 - `ix_task_recurrences_company_id_status_next_on` CREATE INDEX ix_task_recurrences_company_id_status_next_on ON hrm.task_recurrences USING btree (company_id, status, next_on)
 - `ix_task_recurrences_owner_user_id` CREATE INDEX ix_task_recurrences_owner_user_id ON hrm.task_recurrences USING btree (owner_user_id)
 
+Triggers:
+
+- `tg_task_recurrences_never_deleted` CREATE TRIGGER tg_task_recurrences_never_deleted BEFORE DELETE ON hrm.task_recurrences FOR EACH ROW EXECUTE FUNCTION hrm.tg_task_recurrences_never_deleted()
+
 ### hrm.task_reminders
 
 A reminder or escalation already raised for a task and one of its assignees, so the job raises each once (TFA-18, -50, -61). Requirements: TFA-18, TFA-50, TFA-61. Source: hrm-tasks.yaml.
@@ -13107,7 +13111,7 @@ Constraints:
 
 - `ck_maker_checker_requests_action_type_code` CHECK ((((length(action_type) >= 1) AND (length(action_type) <= 40)) AND (action_type = btrim(action_type))))
 - `ck_maker_checker_requests_decided_by_rule` CHECK ((decided_by <> requested_by))
-- `ck_maker_checker_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text])))
+- `ck_maker_checker_requests_status` CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'expired'::text, 'withdrawn'::text])))
 - `fk_maker_checker_requests_decided_by` FOREIGN KEY (decided_by) REFERENCES iam.users(id)
 - `fk_maker_checker_requests_requested_by` FOREIGN KEY (requested_by) REFERENCES iam.users(id)
 - `pk_maker_checker_requests` PRIMARY KEY (id)
@@ -16184,6 +16188,7 @@ Constraints:
 - `hrm.tg_site_applicability_rules` 
 - `hrm.tg_statutory_table_rows_lock` 
 - `hrm.tg_talent_pool_members_rules` 
+- `hrm.tg_task_recurrences_never_deleted` 
 - `hrm.tg_tasks_never_deleted` 
 - `hrm.tg_tax_declaration_lines_decided` 
 - `hrm.tg_tax_election_years_frozen` 

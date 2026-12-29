@@ -42,7 +42,6 @@ internal sealed class RequisitionService(
     IOrgStructure org,
     IUserDirectory users,
     EmploymentApplier applier,
-    ICallerAccess caller,
     ISensitiveAccessLog accessLog) : IRequisitionService
 {
     private const int TitleLength = 200;
@@ -59,8 +58,11 @@ internal sealed class RequisitionService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["companyId"] = [PersonService.Required] });
         }
 
-        if (!await caller.CoversCompanyAsync(RecruitmentPermissions.RequisitionsManage, company, cancellationToken).ConfigureAwait(false)
-            && !await caller.CoversCompanyAsync(RecruitmentPermissions.InterviewsManage, company, cancellationToken).ConfigureAwait(false))
+        // The names of a whole company are for whoever looks after its requisitions or interviews. A right that reaches only one's own requisitions (a line manager's) is not that: such a person
+        // picks from the employees they may see (R-3609). So the right is asked for a requisition of the company that is nobody's own.
+        var anybodys = new Requisition { CompanyId = company, RequisitionNo = string.Empty, Status = RecruitmentCodes.Draft };
+        if (!await scope.AllowsActionAsync(anybodys, RequisitionAccess.Scope, RecruitmentPermissions.RequisitionsManage, Source, cancellationToken).ConfigureAwait(false)
+            && !await scope.AllowsActionAsync(anybodys, RequisitionAccess.Scope, RecruitmentPermissions.InterviewsManage, Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden();
         }

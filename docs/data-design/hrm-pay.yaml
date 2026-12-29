@@ -1202,6 +1202,8 @@
   scope: {company: company_id}
   # S1.44a (CR-100 S1.44a detail): the budget is an amount (salary class); generated writes closed, the cycle service moves the cycle.
   field_class: {budget_amount: salary}
+  # R-3608 (part G1): why more than the budget was allowed is shown with the budget, by the cycle's own page only; a line manager opens the round for the direct team.
+  api_withheld: [exception_reason]
   api_actions: [read]
   added_in: {S1.44a: [basis_component_id, exception_reason, exception_approved_by, exception_approved_at]}
   reqs: [CMP-02, PRF-09]

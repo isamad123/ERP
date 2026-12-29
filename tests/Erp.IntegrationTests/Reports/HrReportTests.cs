@@ -264,6 +264,10 @@ public sealed class HrReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(s.Team2.ToString(), Id(Assert.Single(Items(exits))));
         Assert.Equal(1, exits.GetProperty("summary").GetProperty("movement.exit").GetInt32());
         Assert.Equal(2, Items(await ReportAsync(s.Org.Hr, s.Org, "movements", $"&from={Iso(today.AddDays(-10))}&to={Iso(today)}&kind=exit")).Count);
+
+        // The last manager needs the right to the report in this company: the right for another one opens nobody here (R-3614).
+        await _h.ExecAsync("update iam.user_roles set company_id = $2 where user_id = $1", Ct, s.ManagerUser, await _h.CompanyAsync(Ct));
+        Assert.Empty(Items(await ReportAsync(s.ManagerUser, s.Org, "movements", $"&from={Iso(today.AddDays(-10))}&to={Iso(today)}&kind=exit")));
     }
 
     [Fact]

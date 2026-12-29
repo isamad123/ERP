@@ -19,6 +19,7 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/attendance/punch"] = Own,
         ["POST /api/hrm/attendance/qr-punch"] = Own,
         ["POST /api/hrm/attendance/mobile-punches"] = Own,
+        ["POST /api/hrm/pay-inputs/waiting/{requestId:guid}/take-back"] = Own, // only what the caller asked for themselves (R-3415)
         ["GET /api/hrm/trails/my"] = Own,
         ["GET /api/hrm/trails/my/day"] = Own,
         ["POST /api/hrm/trails/my/decision"] = Own,

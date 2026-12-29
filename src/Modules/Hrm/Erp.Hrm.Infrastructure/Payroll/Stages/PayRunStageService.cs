@@ -49,7 +49,8 @@ internal sealed class PayRunStageService(
     PayVarianceReader variance,
     IEnumerable<IPayInputProvider> providers,
     IOrgStructure org,
-    EmploymentApplier applier) : IPayRunStageService
+    EmploymentApplier applier,
+    IServiceProvider services) : IPayRunStageService
 {
     public const string NotValidatable = "errors.hrm.pay.run.not_validatable";
     public const string NotResolvable = "errors.hrm.pay.run.not_resolvable";
@@ -404,6 +405,12 @@ internal sealed class PayRunStageService(
         foreach (var month in await LockedMonths.ToNameAsync(db, run, ids, ct).ConfigureAwait(false))
         {
             flags[month.EmploymentId].AddRange([PayFlags.LockedMonthUnpaid, PayFlags.LockedMonth(month.RunId)]);
+        }
+
+        // R-3612: what still waits for a payroll manager is in no result, and after the lock no run could pay it.
+        foreach (var id in await PayInputsHeld.OfRunAsync(db, services, run, ids, ct).ConfigureAwait(false))
+        {
+            flags[id].Add(PayFlags.InputWaiting);
         }
 
         // S1.39b: the contribution checks compare a scheme with the period's pay; an off-cycle employee is paid none.

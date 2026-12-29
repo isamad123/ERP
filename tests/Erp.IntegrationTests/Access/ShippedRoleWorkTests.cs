@@ -4,6 +4,7 @@ using System.Text.Json;
 using Erp.IntegrationTests.Attendance;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Infrastructure.Access;
+using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 
 namespace Erp.IntegrationTests.Access;
 
@@ -189,12 +190,22 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(rounds.Status == HttpStatusCode.OK, rounds.Body);
         var seen = Assert.Single(rounds.Json.GetProperty("cycles").EnumerateArray());
         Assert.Equal(round, seen.GetProperty("id").GetGuid());
-        // The round, not its money: neither the budget nor why more was allowed.
-        Assert.DoesNotContain("987654", rounds.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("Beyond the plan", rounds.Body, StringComparison.Ordinal);
+        // The round, not its money: neither the budget nor why more was allowed, whatever address is asked (R-3608).
+        var plain = await _h.GetAsync(manager, $"/api/hrm/increment-cycles?companyId={org.Company}", Ct);
+        var one = await _h.GetAsync(manager, $"/api/hrm/increment-cycles/{round}", Ct);
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (plain.Status, one.Status));
+        Assert.Contains(round.ToString(), plain.Body, StringComparison.Ordinal);
+        foreach (var answer in new[] { rounds, await _h.GetAsync(manager, $"/api/hrm/comp/increment-cycles/{round}", Ct), plain, one })
+        {
+            Assert.DoesNotContain("987654", answer.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("Beyond the plan", answer.Body, StringComparison.Ordinal);
+        }
+
         Assert.False(seen.TryGetProperty("budget", out _));
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
-        Assert.Contains("987654", (await _h.GetAsync(hr, $"/api/hrm/comp/increment-cycles/{round}", Ct)).Body, StringComparison.Ordinal);
+        var whole = await _h.GetAsync(hr, $"/api/hrm/comp/increment-cycles/{round}", Ct);
+        Assert.Contains("987654", whole.Body, StringComparison.Ordinal);
+        Assert.Contains("Beyond the plan", whole.Body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -233,6 +244,12 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
         var (first, second) = (tasks[0], tasks[1]);
         object Reason(JsonElement t) => new { reason = "Nothing to file", rowVersion = t.GetProperty("rowVersion").GetInt64() };
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(reader, $"{Root}/tasks/{first.GetProperty("id").GetGuid()}/not-applicable", Reason(first), Ct)).Status);
+
+        // Holding the owner role for another company is not being asked here (R-3614): neither offered nor accepted, nor is the proof opened by it.
+        var elsewhere = await _h.UserAsync(Ct, null, "auditor");
+        await _h.AssignAsync(elsewhere, await _h.RoleIdAsync("payroll_officer", Ct), await _h.CompanyAsync(Ct), _h.Today.AddDays(-1), null, Ct);
+        Assert.All(await Tasks(elsewhere), t => Assert.False(t.GetProperty("mayAct").GetBoolean()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(elsewhere, $"{Root}/tasks/{first.GetProperty("id").GetGuid()}/not-applicable", Reason(first), Ct)).Status);
         var closed = await _h.PostAsync(officer, $"{Root}/tasks/{first.GetProperty("id").GetGuid()}/not-applicable", Reason(first), Ct);
         Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);
 
@@ -270,6 +287,10 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
         var elsewhere = await _h.UserAsync(Ct);
         await _h.AssignAsync(elsewhere, await _h.RoleIdAsync("recruiter", Ct), await _h.CompanyAsync(Ct), _h.Today.AddDays(-1), null, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(elsewhere, $"/api/hrm/recruitment/people?companyId={org.Company}&search={Uri.EscapeDataString(no)}", Ct)).Status); // another company's recruiter
+
+        // A line manager asks for people too, but only for their own requisitions: that is no right to the names of the whole company (R-3609). They pick from the employees they may see.
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(manager, $"/api/hrm/recruitment/people?companyId={org.Company}&search={Uri.EscapeDataString(no)}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.GetAsync(await _h.UserAsync(Ct, null, "hr_admin"), $"/api/hrm/recruitment/people?companyId={org.Company}&search={Uri.EscapeDataString(no)}", Ct)).Status);
 
         // A candidate's answers were hidden from everybody: no role held the right they are judged by.
         await using var c = await _h.OwnerAsync(ct: Ct);
@@ -313,6 +334,12 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
         await AccessHarness.ExecAsync(owner, "delete from iam.role_data_scopes where role_id = $1 and resource_type like 'ntf.%'", Ct, manager);
         await AccessHarness.ExecAsync(owner, Take, Ct, officer, gone);
         await AccessHarness.ExecAsync(owner, "update iam.roles set updated_by = $2 where id = $1", Ct, officer, await _h.UserAsync(Ct, code, "tenant_admin"));
+        await AccessHarness.ExecAsync(owner, "delete from iam.field_policies where role_id = $1 and resource_type = 'hrm.pay_inputs'", Ct, officer);
+        // One lacks only the reach that came with the rights: the list it opens would say that there is nothing (R-3615).
+        var employee = await _h.RoleIdAsync("employee", Ct, code);
+        await AccessHarness.ExecAsync(owner, "delete from iam.role_data_scopes where role_id = $1 and resource_type in ('hrm.loan_types', 'hrm.expense_categories')", Ct, employee);
+        await AccessHarness.ExecAsync(owner, "update iam.role_data_scopes set data_scope_id = (select id from iam.data_scopes where code = 'all') where role_id = $1 and resource_type = 'ntf.preferences'", Ct, employee);
+        await AccessHarness.ExecAsync(owner, "update iam.roles set updated_by = $2 where id = $1", Ct, employee, await _h.UserAsync(Ct, code, "tenant_admin"));
         var copy = await _h.RoleAsync(Ct, ["iam.self.manage", "itg.exports.run"], code: code);
         await AccessHarness.ExecAsync(owner, "update iam.roles set baseline_code = 'hr_admin' where id = $1", Ct, copy);
         var copyCode = await AccessHarness.ScalarAsync<string>(owner, "select code from iam.roles where id = $1", Ct, copy);
@@ -321,15 +348,45 @@ public sealed class ShippedRoleWorkTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal((long)gone.Length, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, manager, gone));
         Assert.Equal(1L, await AccessHarness.ScalarAsync<long>(owner, "select count(*) from iam.role_data_scopes rs join iam.data_scopes s on s.id = rs.data_scope_id where rs.role_id = $1 and rs.resource_type = 'ntf.in_app_items' and s.code = 'own'", Ct, manager));
         Assert.Equal(0L, await AccessHarness.ScalarAsync<long>(owner, Held, Ct, officer, gone)); // the customer's own version is never changed
-        Assert.Equal(2, upgrade.RolesLackingAnnounced.Count);
-        Assert.Contains("payroll_officer lacks hrm.grades.read, itg.exports.run, ntf.in_app_items.read, ntf.preferences.read, org.org_units.read", upgrade.RolesLackingAnnounced);
+        Assert.Equal(3, upgrade.RolesLackingAnnounced.Count);
+        Assert.Contains("payroll_officer lacks hrm.grades.read, itg.exports.run, ntf.in_app_items.read, ntf.preferences.read, org.org_units.read, the field rule class:salary = editable on hrm.pay_inputs", upgrade.RolesLackingAnnounced);
+        Assert.Contains("employee lacks the reach \"all\" on hrm.expense_categories, the reach \"all\" on hrm.loan_types", upgrade.RolesLackingAnnounced); // nothing else: a reach of its own is the customer's
         var note = Assert.Single(upgrade.RolesLackingAnnounced, n => n.StartsWith(copyCode + " lacks ", StringComparison.Ordinal));
         Assert.Contains("ntf.in_app_items.update", note, StringComparison.Ordinal);
         Assert.DoesNotContain("itg.exports.run", note, StringComparison.Ordinal); // it has this one
 
         // Added by its administrator, or switched off: no longer named.
         await AccessHarness.ExecAsync(owner, "insert into iam.role_permissions (role_id, permission_id) select $1, id from iam.permissions where code = any($2)", Ct, officer, gone);
-        await AccessHarness.ExecAsync(owner, "update iam.roles set is_active = false where id = $1", Ct, copy);
-        Assert.Empty((await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct)).RolesLackingAnnounced);
+        await AccessHarness.ExecAsync(owner, "update iam.roles set is_active = false where id = any($1)", Ct, new[] { copy, employee });
+        var after = await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct);
+        Assert.Equal("payroll_officer lacks the field rule class:salary = editable on hrm.pay_inputs", Assert.Single(after.RolesLackingAnnounced));
+        await AccessHarness.ExecAsync(owner, "insert into iam.field_policies (id, role_id, resource_type, field_key, access, created_at, created_by, updated_at, updated_by) values (gen_random_uuid(), $1, 'hrm.pay_inputs', 'class:salary', 'hidden', now(), $1, now(), $1)", Ct, officer);
+        Assert.Empty((await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct)).RolesLackingAnnounced); // hidden on purpose: the customer's own rule
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-ADM-ROL-03")]
+    [Trait("Requirement", "FR-XM-32")]
+    public async Task R_3611_FR_ADM_ROL_03_an_upgrade_names_the_companies_where_what_the_payroll_officer_now_enters_needs_no_second_person()
+    {
+        var code = await _h.ProvisionAsync("g1s", Ct);
+        await using var owner = await _h.OwnerAsync(code, Ct);
+        var folders = fx.Migrations.AccessFolders(["hrm"]);
+        async Task<IReadOnlyList<string>> OffAsync() => (await AccessSetup.EnsureAsync(owner, null, folders, _h.Clock.UtcNow, Ct)).SwitchesOff;
+        Task SetAsync(string layer, Guid? scope, string value) => AccessHarness.ExecAsync(owner, """
+            insert into cfg.setting_values (id, setting_key, layer, scope_id, value, created_at, created_by, updated_at, updated_by) values (gen_random_uuid(), 'hrm.pay.change_approval', $1, $2, $3::text::jsonb, now(), $4, now(), $4)
+            on conflict (setting_key, layer, scope_id) do update set value = excluded.value
+            """, Ct, layer, scope, value, BaselineSeed.SystemUserId);
+        Assert.Empty(await OffAsync()); // on, as shipped
+
+        var company = await AccessHarness.ScalarAsync<Guid>(owner, "select id from org.companies where not is_deleted order by created_at limit 1", Ct);
+        var name = await AccessHarness.ScalarAsync<string>(owner, "select code from org.companies where id = $1", Ct, company);
+        await SetAsync("company", company, "false");
+        Assert.StartsWith($"hrm.pay.change_approval is off for company {name}: the payroll officer role now enters", Assert.Single(await OffAsync()), StringComparison.Ordinal);
+        await SetAsync("tenant", null, "false");
+        await SetAsync("company", company, "true");
+        Assert.DoesNotContain(await OffAsync(), l => l.Contains($"company {name}:", StringComparison.Ordinal)); // the company's own value counts first
+        await AccessHarness.ExecAsync(owner, "delete from cfg.setting_values where setting_key = 'hrm.pay.change_approval' and layer = 'company'", Ct);
+        Assert.Contains(name, Assert.Single(await OffAsync()), StringComparison.Ordinal);
     }
 }

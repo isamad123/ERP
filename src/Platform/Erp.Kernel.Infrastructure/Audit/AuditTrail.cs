@@ -37,6 +37,7 @@ public static class AuditTrail
         [AccessEvents.ChangeApproved] = "status",
         [AccessEvents.ChangeRejected] = "status",
         [AccessEvents.ChangeExpired] = "status",
+        [AccessEvents.ChangeWithdrawn] = "status",
         [AccessEvents.RoleAssignmentEnded] = "update",
         [AccessEvents.GroupRoleEnded] = "update",
         [IdentityEvents.UserActivated] = "status",
