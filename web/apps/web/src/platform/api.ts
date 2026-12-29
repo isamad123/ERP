@@ -15,7 +15,7 @@ export interface Me { id: string; email: string; displayName: string; role: stri
 
 export interface PlatformUser {
   id: string; email: string; displayName: string; role: string; status: 'active' | 'disabled';
-  activated: boolean; locked: boolean; lastSignInAt: string | null; createdAt: string;
+  activated: boolean; locked: boolean; lastSignInAt: string | null; createdAt: string; linkOnServer?: boolean;
 }
 
 /** The answer of an admin's action on a person (S1.17b): the person and whether their link was e-mailed to them (it is never shown), or the request that holds the change. */

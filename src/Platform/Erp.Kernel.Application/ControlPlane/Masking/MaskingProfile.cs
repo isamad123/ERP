@@ -14,7 +14,14 @@ public sealed record ColumnRule(
     string? Last4 = null,
     IndexRule? Index = null,
     string? Value = null,
-    bool Pairs = true);
+    bool Pairs = true,
+    RowCondition? When = null);
+
+/// <summary>
+/// Limits a rule to the rows whose <paramref name="Column"/> holds one of <paramref name="In"/> (review G31 M1): a table of mixed values, such as the settings, keeps the codes the product reads,
+/// and only the texts people write are masked.
+/// </summary>
+public sealed record RowCondition(string Column, IReadOnlyList<string> In);
 
 /// <summary>A keyed lookup hash (blind index) worked out again from the fake value with the copy's own key: column, purpose and input template.</summary>
 public sealed record IndexRule(string Column, string Purpose, string Input);
@@ -34,11 +41,29 @@ public sealed record TableRule(string Table, string Action, string? Reason, IRea
 /// a person's name there by more than one word. In a column of <see cref="Things"/> two neighbouring words of a name are still a finding; in a column of
 /// <see cref="Businesses"/> (companies, banks, schools, places, streets: often called after people) names are not compared at all. E-mail addresses, phone numbers and numbers of people are
 /// searched for in all of them. An entry is <c>table.column</c>, or <c>*.column</c> for every table, where the column may begin with <c>*</c> (<c>*.*_code</c>). A list is a reviewed decision:
-/// a column nobody has listed is searched word by word, as ever.
+/// a column nobody has listed is searched word by word, as ever. The question for each: can somebody be named in it? A text people write in their own words (a description, a note, a reason, an
+/// instruction, the body of an article) always can, so it gets a masking rule; one that is listed all the same (the product's own help texts) has a reason of its own in <see cref="Reasons"/>
+/// (review G31 M1).
 /// </summary>
 public sealed record NobodyColumns(string Reason, IReadOnlyList<string> Things, IReadOnlyList<string> Businesses)
 {
     public static readonly NobodyColumns None = new(string.Empty, [], []);
+
+    /// <summary>Why a listed column whose name says that people write in it holds nobody's data, one by one.</summary>
+    public IReadOnlyDictionary<string, string> Reasons { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>What the last word of a column's name says when people write in it in their own words.</summary>
+    private static readonly string[] WrittenWords =
+        ["note", "notes", "reason", "reasons", "comment", "comments", "description", "details", "feedback", "body", "text", "instructions", "deliverables", "purpose", "message", "welcome", "help",
+            "responsibilities", "qualifications", "justification"];
+
+    /// <summary>True when the column's name says that people write in it in their own words (<c>change_reason</c>, <c>body_i18n</c>).</summary>
+    public static bool Written(string column)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+        var name = column.EndsWith("_i18n", StringComparison.Ordinal) ? column[..^5] : column;
+        return WrittenWords.Any(w => name == w || name.EndsWith("_" + w, StringComparison.Ordinal));
+    }
 
     /// <summary>True when <paramref name="entry"/> names the column.</summary>
     public static bool Names(string entry, string table, string column)
@@ -70,6 +95,16 @@ public sealed record NobodyColumns(string Reason, IReadOnlyList<string> Things, 
         foreach (var entry in Businesses.Where(e => e.StartsWith('*')))
         {
             yield return $"nobody: {entry}: a column whose names are not compared at all is named one by one";
+        }
+
+        foreach (var entry in Things.Concat(Businesses).Where(e => Written(e[(e.LastIndexOf('.') + 1)..].TrimStart('*')) && (e.StartsWith('*') || string.IsNullOrWhiteSpace(Reasons.GetValueOrDefault(e)))))
+        {
+            yield return $"nobody: {entry}: people write in it in their own words, so it gets a masking rule, or is named one by one with a reason of its own";
+        }
+
+        foreach (var entry in Reasons.Keys.Where(k => !Things.Contains(k, StringComparer.Ordinal) && !Businesses.Contains(k, StringComparer.Ordinal)))
+        {
+            yield return $"nobody: a reason for {entry}, which is not listed";
         }
     }
 }
@@ -117,7 +152,8 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
                         c.TryGetProperty("last4", out var l) ? l.GetString() : null,
                         index,
                         c.TryGetProperty("value", out var v) ? v.GetString() : null,
-                        !c.TryGetProperty("pairs", out var ps) || ps.GetBoolean()));
+                        !c.TryGetProperty("pairs", out var ps) || ps.GetBoolean(),
+                        c.TryGetProperty("when", out var w) ? new RowCondition(w.GetProperty("column").GetString()!, [.. w.GetProperty("in").EnumerateArray().Select(i => i.GetString()!)]) : null));
                 }
             }
 
@@ -128,7 +164,10 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
         if (root.TryGetProperty("nobody", out var n))
         {
             static IReadOnlyList<string> List(JsonElement of, string name) => of.TryGetProperty(name, out var list) ? [.. list.EnumerateArray().Select(e => e.GetString() ?? string.Empty)] : [];
-            nobody = new NobodyColumns(n.TryGetProperty("reason", out var why) ? why.GetString() ?? string.Empty : string.Empty, List(n, "things"), List(n, "businesses"));
+            nobody = new NobodyColumns(n.TryGetProperty("reason", out var why) ? why.GetString() ?? string.Empty : string.Empty, List(n, "things"), List(n, "businesses"))
+            {
+                Reasons = n.TryGetProperty("reasons", out var each) ? each.EnumerateObject().ToDictionary(e => e.Name, e => e.Value.GetString() ?? string.Empty, StringComparer.Ordinal) : [],
+            };
         }
 
         var profile = new MaskingProfile(module, version, tables, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)))) { Nobody = nobody };
@@ -170,6 +209,11 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
                 if (!column.Pairs && (column.Strategy is not (MaskingStrategies.Name or MaskingStrategies.LocalName) || string.IsNullOrWhiteSpace(column.Reason)))
                 {
                     problems.Add($"{where}: pairs is for a name only, and says why it is off");
+                }
+
+                if (column.When is { } when && (when.In.Count == 0 || column.Strategy is not (MaskingStrategies.Text or MaskingStrategies.JsonText or MaskingStrategies.JsonKeys or MaskingStrategies.Json or MaskingStrategies.Null)))
+                {
+                    problems.Add($"{where}: when names at least one value and goes with a text, json or null rule only");
                 }
 
                 if (column.Strategy == MaskingStrategies.Set && column.Value is null)

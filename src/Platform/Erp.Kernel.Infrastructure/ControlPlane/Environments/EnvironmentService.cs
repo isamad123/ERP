@@ -90,7 +90,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         var (code, env) = Checked(request);
         await using var claim = await EnvironmentClaim.TryAsync(options, EnvironmentCodes.Of(code, env), cancellationToken).ConfigureAwait(false)
             ?? throw new EnvironmentException(EnvironmentErrors.Busy, $"The {env} copy of {code} is being made or retired at this moment.");
-        await ClearInterruptedAsync(actor, code, env, cancellationToken).ConfigureAwait(false);
+        _ = await ClearInterruptedAsync(actor, code, env, null, cancellationToken).ConfigureAwait(false);
         var plan = await RegisterAsync(actor, request, code, env, claim, cancellationToken).ConfigureAwait(false);
         await StepAsync(actor, plan, "register", progress, cancellationToken).ConfigureAwait(false);
         var backupFile = Path.Combine(backupFolder, $"env_{plan.Code}_{clock.UtcNow:yyyyMMddHHmmss}_{Guid.CreateVersion7(clock.UtcNow):N}.erpbak");
@@ -185,7 +185,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
     /// A copy whose making was cut off (the host stopped) still says <c>creating</c>. The caller holds the copy's claim, so nobody is making it: what is left of it
     /// (perhaps an unmasked database) is dropped and its row retired, and the audit says so (G31, line A37). Does nothing when there is none.
     /// </summary>
-    private async Task ClearInterruptedAsync(PlatformActor actor, string code, string env, CancellationToken ct)
+    private async Task<bool> ClearInterruptedAsync(PlatformActor actor, string code, string env, string? retireReason, CancellationToken ct)
     {
         (Guid Id, Guid Tenant, string Cluster)? left;
         ClusterInfo? cluster = null;
@@ -203,7 +203,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
 
         if (left is not { } row || cluster is null)
         {
-            return;
+            return false;
         }
 
         var database = TenantLogins.EnvironmentDatabaseName(code, env);
@@ -213,8 +213,11 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         await using var after = await OpenControlPlaneAsync(ct).ConfigureAwait(false);
         await using var tx = await after.BeginTransactionAsync(ct).ConfigureAwait(false);
         await RetireRowAsync(after, tx, actor, row.Id, ct).ConfigureAwait(false);
-        await PlatformAudit.WriteAsync(after, tx, clock, actor, "tenant.environment.create.interrupted", row.Tenant, new { code, environment = env, database }, ct).ConfigureAwait(false);
+        await (retireReason is null
+            ? PlatformAudit.WriteAsync(after, tx, clock, actor, "tenant.environment.create.interrupted", row.Tenant, new { code, environment = env, database }, ct)
+            : PlatformAudit.WriteAsync(after, tx, clock, actor, "tenant.environment.retire", row.Tenant, new { code, environment = env, database, reason = retireReason }, ct)).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>The copy's hosts stop answering and its row is retired; the row stays as the history of the copy.</summary>
@@ -524,6 +527,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
     /// <summary>A failed or cancelled copy: its database is dropped, its row retired and its hosts removed, so nothing half-masked is ever served.</summary>
     private async Task AbandonAsync(PlatformActor actor, Plan plan, string step, Exception? error, CancellationToken ct)
     {
+        var removed = false;
         try
         {
             // Only while the row is still this run's: another run may have cleared it away and be making its own copy under the same name (the claim was lost).
@@ -539,12 +543,17 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
                 await DropLoginsAsync(plan.Cluster, plan.CustomerCode, plan.EnvType, ct).ConfigureAwait(false);
                 await RemoveStorageAsync(plan.CustomerCode, plan.EnvType, ct).ConfigureAwait(false);
             }
+
+            removed = true;
         }
         finally
         {
             await using var cp = await OpenControlPlaneAsync(ct).ConfigureAwait(false);
             await using var tx = await cp.BeginTransactionAsync(ct).ConfigureAwait(false);
-            await RetireRowAsync(cp, tx, actor, plan.DatabaseId, ct).ConfigureAwait(false);
+            if (removed)
+            {
+                await RetireRowAsync(cp, tx, actor, plan.DatabaseId, ct).ConfigureAwait(false);
+            } // else the row goes on saying "creating": what is left may be unmasked, so the page shows it and "Retire" or the next copy removes it (review G31 L1)
 
             // R-675 style: the problem's kind and, for a refused masking pass, the table and column names only; never a value or the database's message.
             var problems = error is MaskingRefusedException refused ? refused.Problems.Take(50).ToList() : null;
@@ -570,6 +579,13 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         // G31 (A37): a copy that says "creating" is retired only when nobody is making it (the host that made it stopped); its claim tells.
         await using var claim = await EnvironmentClaim.TryAsync(options, EnvironmentCodes.Of(customer, env), cancellationToken).ConfigureAwait(false)
             ?? throw new EnvironmentException(EnvironmentErrors.Busy, $"{runtimeCode} is being made or retired at this moment.");
+        // A copy that was cut off can still hold production's values: it is removed first and called retired afterwards, so that whatever goes wrong the page still shows it and it can be retired
+        // again (review G31 L1).
+        if (await ClearInterruptedAsync(actor, customer, env, reason.Trim(), cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         Guid databaseId, tenantId;
         string database;
         ClusterInfo cluster;
@@ -578,7 +594,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         {
             var rows = await ReadAsync(cp, tx, """
                 select d.id, t.id, d.database_name, c.name from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id join cp.db_clusters c on c.id = d.db_cluster_id
-                where t.code = $1 and d.env_type = $2 and d.status in ('creating', 'ready', 'migrating', 'maintenance') for update of d
+                where t.code = $1 and d.env_type = $2 and d.status in ('ready', 'migrating', 'maintenance') for update of d
                 """, r => (Id: r.GetGuid(0), Tenant: r.GetGuid(1), Database: r.GetString(2), Cluster: r.GetString(3)), cancellationToken, customer, env).ConfigureAwait(false);
             if (rows.Count == 0)
             {

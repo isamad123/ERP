@@ -45,6 +45,11 @@ round that. `migrate` prints how many are active, and a warning while it is only
    (Platform users, "Add platform user"). Since S1.17b the activation link of a person added or reset in the console is **e-mailed to that person** through
    the operator relay and never shown (see "Mail" below); adding or resetting a `platform_admin` or `licensing` person waits for a second admin (Requests).
 
+**Nobody approves a person's requests whose account they made, reset or sent a new link to by that person** (S1.17a, R-360). So the first admin is not offered "Send the link again" for the second one while nobody
+else could approve: a lost or expired link is printed again **on the server** (step 2), which bars nobody (G31, R-3507). If it happened all the same (a link sent before this update), the way back is:
+1. the person whose link was sent again signs in and asks for a **third** platform admin (Platform users, "Add platform user"); the first one approves that. This works, because the bar holds in one direction only;
+2. the third person activates and approves what the first asks for. Keep the third admin: without them the first one's requests would wait for nobody again.
+
 Recovery of an admin who lost their authenticator or password: another platform admin uses "Reset sign-in" in the console. When nobody
 else can (a single admin, or all of them locked out), on the migrator host:
 `M platform admin-link --email <their e-mail> --host <console host> --recover yes --reason "phone replaced"`. It works even while other

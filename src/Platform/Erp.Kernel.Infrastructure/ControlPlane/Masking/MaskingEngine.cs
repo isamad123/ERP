@@ -171,6 +171,11 @@ public sealed class MaskingEngine
                     {
                         problems.Add($"{table.Table}.{rule.Column}: emptied, but the column may not be empty");
                     }
+
+                    if (rule.When is { } when && !present.ContainsKey(when.Column))
+                    {
+                        problems.Add($"{table.Table}.{rule.Column}: when names {when.Column}, which the copy does not have");
+                    }
                 }
 
                 if (table.Except is { } except && (!present.TryGetValue(except, out var flag) || flag.Type != "boolean"))
@@ -197,7 +202,7 @@ public sealed class MaskingEngine
                     problems.Add($"{entry}: said to hold nobody's data, but the copy has no such column");
                 }
 
-                if (!entry.StartsWith('*') && named.Any(c => rules.TryGetValue(c.Table, out var r) && r.Columns.Any(x => x.Column == c.Column && x.Strategy != MaskingStrategies.Keep)))
+                if (!entry.StartsWith('*') && named.Any(c => rules.TryGetValue(c.Table, out var r) && r.Columns.Any(x => x.Column == c.Column && x.Strategy != MaskingStrategies.Keep && x.When is null)))
                 {
                     problems.Add($"{entry}: said to hold nobody's data, but it has a masking rule");
                 }
@@ -611,6 +616,11 @@ public sealed class MaskingEngine
             var column = Sql.Identifier(rule.Column);
             var target = Qualified(table.Table);
             var except = table.Except is { } x ? $" and not coalesce({Sql.Identifier(x)}, false)" : string.Empty;
+            if (rule.When is { } when)
+            {
+                except += $" and {Sql.Identifier(when.Column)} = any(array[{string.Join(", ", when.In.Select(v => $"'{v.Replace("'", "''", StringComparison.Ordinal)}'"))}])"; // values of the shipped profile
+            }
+
             var row = $"pg_temp.erp_mask_days(id::text, '{_salt}'), '{_salt}', {(rule.Column == "custom" ? 1 : LongNumber).ToString(CultureInfo.InvariantCulture)}";
             var (sql, value) = rule.Strategy switch
             {

@@ -79,6 +79,7 @@ chmod 600 "$ENV"
 
 log "4. install"
 "$HERE/trusted-proxies-test.sh"
+"$HERE/instances-test.sh"
 # Two platform administrators or none of it (G31, R-3471): with one alone nothing could ever be approved. Refused before the first step.
 for second in "" "Admin@install.test"; do
   sed "s|^ERP_PLATFORM_ADMIN2_EMAIL=.*|ERP_PLATFORM_ADMIN2_EMAIL=$second|" "$ENV" > "$WORK/one-admin.env"; chmod 600 "$WORK/one-admin.env"
@@ -140,6 +141,14 @@ done
 log "   the console's work on the installed system (G31): a second person approves, a licence changes, the customer is suspended and resumed, a test copy is made twice"
 python3 "$HERE/console_steps.py" --url "http://127.0.0.1:$API_PORT" --console "$CONSOLE" --customer-host "$CUSTOMER_HOST" --code acme --mails "$WORK/mails" --work "$WORK" \
   --migrator "$RELEASE/migrator/Erp.Host.Migrator.dll" --key-id ent-test-1 --private-key "$KEYS/ent-private.pem"
+# The second copy is retired with the operator command: its database, its files and its secrets go, the customer's stay.
+FILES="$STATE/files/tenants"; mkdir -p "$FILES/acme-uat/files" "$FILES/acme/files"; touch "$FILES/acme-uat/files/of-the-copy" "$FILES/acme/files/of-the-customer"
+otp() { python3 "$HERE/platform_admin.py" code --state "$WORK/prov.json"; }
+if env -u Files__Store -u Files__Root "${M[@]}" tenant environment retire --code acme-uat --reason "install test" --as prov@install.test --otp "$(otp)" > "$WORK/retire.log" 2>&1; then echo "a copy was retired without its file store" >&2; exit 9; fi
+grep -q "Files__Store and Files__Root .*nothing was done" "$WORK/retire.log" || { cat "$WORK/retire.log" >&2; exit 9; }
+"${M[@]}" tenant environment retire --code acme-uat --reason "install test" --as prov@install.test --otp "$(otp)"
+[ ! -e "$FILES/acme-uat" ] && [ -e "$FILES/acme/files/of-the-customer" ] || { echo "after the retirement: $(ls "$FILES")" >&2; exit 9; }
+echo "  ok    the operator command retires a copy with its files, and does nothing when it does not know the file store"
 
 log "9. the worker runs the customer's scheduled jobs"
 export PGPASSWORD="$PGPW"

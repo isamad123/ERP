@@ -361,9 +361,12 @@ public static class OperatorCommands
         await TokenSigningKeys.EnsureAsync(c.Secrets, "dc-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.CertificatePrefix, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"control plane: up to date, {controlPlane?.Applied} applied, {controlPlane?.AlreadyApplied} already applied (token signing keys present)").ConfigureAwait(false);
         var admins = await c.Admin.ActiveAdminsAsync(cancellationToken).ConfigureAwait(false);
+        var hindrance = admins.Count < 2 && Env("ERP_PLATFORM_ADMIN2_EMAIL") is { } named ? await c.Admin.SecondAdminHindranceAsync(named, cancellationToken).ConfigureAwait(false) : null;
         await c.Output.WriteLineAsync(admins.Count >= 2
             ? $"platform administrators: {admins.Count}"
-            : "platform administrators: 1; WARNING nobody can approve their requests (people, licences, releases): set ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME to a second person and run migrate again").ConfigureAwait(false);
+            : "platform administrators: 1; WARNING nobody can approve their requests (people, licences, releases): " + (hindrance is null
+                ? "set ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME to a second person and run migrate again"
+                : $"{Env("ERP_PLATFORM_ADMIN2_EMAIL")} (ERP_PLATFORM_ADMIN2_EMAIL) {hindrance}, so no second administrator was made: name another person there and run migrate again")).ConfigureAwait(false);
         if (c.OptionalOption("control-plane-only") == "yes")
         {
             // Slice S1.63a: the customers are migrated by a fleet release (fleet plan, fleet start), not all at once.

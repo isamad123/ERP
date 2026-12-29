@@ -62,6 +62,23 @@ internal static class PlatformRequestStore
             limit 200
             """, r => Map(r, now), ct, tenantCode, view, callerId, now);
 
+    /// <summary>
+    /// The administrators <c>migrate</c> made who have not activated yet and whom <paramref name="caller"/> may not send a new activation link (review G31 M2). Whoever re-links an account can never have
+    /// that person approve their requests (<see cref="TouchedAsync"/>), and nobody else is there who could: the link comes from the server (<c>platform admin-link</c>), which bars nobody.
+    /// </summary>
+    public static Task<List<Guid>> LinkOnServerAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid caller, CancellationToken ct) =>
+        PlatformDb.ReadAsync(c, tx, """
+            with touched as (
+                select coalesce(details ->> 'user', details -> 'change' ->> 'user') as person from cp.platform_audit
+                where platform_user_id = $1 and outcome = 'success' and action in ('platform.users.create', 'platform.users.reset_sign_in', 'platform.users.activation_link')),
+            admins as (
+                select u.id, u.created_by, u.mfa_enrolled, exists (select 1 from touched t where t.person = u.id::text) as touched
+                from cp.platform_users u where u.role = 'platform_admin' and u.status = 'active' and not u.is_deleted and u.id <> $1)
+            select a.id from admins a
+            where a.created_by = a.id and not a.mfa_enrolled and not a.touched
+              and not exists (select 1 from admins o where o.id <> a.id and o.mfa_enrolled and not o.touched)
+            """, r => r.GetGuid(0), ct, caller);
+
     /// <summary>True when <paramref name="asker"/> created, reset or re-linked the account of <paramref name="person"/> (the platform audit; S1.17a review finding 4).</summary>
     public static Task<bool> TouchedAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid asker, Guid person, CancellationToken ct) =>
         PlatformDb.ScalarAsync<bool>(c, tx, """

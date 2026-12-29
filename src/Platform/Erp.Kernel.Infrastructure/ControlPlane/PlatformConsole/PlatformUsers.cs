@@ -24,7 +24,8 @@ public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock, IPl
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(request);
         await using var connection = await PlatformDb.OpenAsync(options, cancellationToken).ConfigureAwait(false);
-        var rows = await RowsAsync(connection, null, null, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        var onServer = await PlatformRequestStore.LinkOnServerAsync(connection, null, caller.UserId, cancellationToken).ConfigureAwait(false);
+        var rows = (await RowsAsync(connection, null, null, clock.UtcNow, cancellationToken).ConfigureAwait(false)).ConvertAll(r => onServer.Contains(r.Id) ? r with { LinkOnServer = true } : r);
         await PlatformAudit.WriteAsync(connection, null, clock, caller.UserId, "platform.users.list", null, new { count = rows.Count }, PlatformAudit.Success, request.IpAddress, request.CorrelationId, cancellationToken).ConfigureAwait(false);
         return rows;
     }
@@ -244,6 +245,11 @@ public sealed class PlatformUsers(ControlPlaneOptions options, IClock clock, IPl
             if (target.Status != "active" || target.MfaEnrolled)
             {
                 return PlatformErrors.InvalidRequest;
+            }
+
+            if ((await PlatformRequestStore.LinkOnServerAsync(connection, tx, caller.UserId, cancellationToken).ConfigureAwait(false)).Contains(target.Id))
+            {
+                return PlatformErrors.LinkOnServer;
             }
 
             activation = await IssueActivationAsync(connection, tx, target.Id, caller.UserId, now, cancellationToken).ConfigureAwait(false);

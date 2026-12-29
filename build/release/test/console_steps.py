@@ -5,7 +5,7 @@ What the console's own tests cannot show: here the hosts run from the release, w
   1. one administrator invites a licensing person; they cannot approve that themselves; the second administrator does;
   2. the licensing person asks for a changed licence, it is approved, signed with the shipped `entitlement sign`, and applied;
   3. the customer is suspended and works again, each asked by the provisioning person and approved by an administrator;
-  4. a masked test copy is made, retired, and made again under the same name.
+  4. a masked test copy is made, retired, and made again under the same name (install-test.sh retires that one with the operator command).
 Standard library only. Never used on a real installation.
 """
 import argparse
@@ -106,6 +106,8 @@ def main():
         if not copy["maskedAt"]:
             sys.exit("the copy is not masked")
         print(f"  ok    the copy {copy['code']} is made and masked", flush=True)
+        if attempt.endswith("again"):
+            break
         must("it is retired", call("POST", f"/api/platform/environments/{copy['code']}/retire", provisioning, {"reason": "install test"}))
     return 0
 
