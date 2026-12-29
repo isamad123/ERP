@@ -250,6 +250,6 @@
   "payx.confirm.except.numbers": "Only line numbers and commas.",
   "payx.confirm.send": "Confirm as paid",
   "payx.confirm.done": "Payments confirmed as paid: {count}",
-  "payx.confirm.entry": "{when}: {who} confirmed {count} payments, paid on {date}, reference {reference}.",
+  "payx.confirm.entry": "{when}: {who}. Payments confirmed: {count}. Paid on {date}, reference {reference}.",
   "payx.confirm.alone": "Done by one person alone."
 }

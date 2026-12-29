@@ -386,7 +386,14 @@ internal sealed class PaymentBatchService(
         var enc = await keys.GetAsync(cancellationToken).ConfigureAwait(false);
         var lineFields = await fields.PlanAsync(PaymentLineAccess.Fields, PaymentLineAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var accounts = rows.Select(x => lineFields.OfCovered(x.Line)).ToList();
-        var items = rows.Select((x, i) => LineView(x.Line, x.EmploymentId, x.EmployeeNo, amounts, accounts[i], enc)).ToList();
+        var next = rows.Select(x => x.Line.ReissuedInLineId).OfType<Guid>().ToList();
+        var paidIn = next.Count == 0 ? [] : await db.Set<PaymentLine>().AsNoTracking().Where(l => next.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.PaymentReference, cancellationToken).ConfigureAwait(false);
+        var items = rows.Select((x, i) =>
+        {
+            var row = LineView(x.Line, x.EmploymentId, x.EmployeeNo, amounts, accounts[i], enc);
+            row["reissuedInReference"] = x.Line.ReissuedInLineId is { } line ? paidIn.GetValueOrDefault(line) : null; // the page showed the internal id (G23)
+            return row;
+        }).ToList();
         var titles = rows.Where((x, i) => x.Line.AccountTitle is not null && accounts[i].Of("account_title") >= FieldAccessLevel.ReadOnly).Count();
         if (titles > 0)
         {

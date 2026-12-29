@@ -22,7 +22,7 @@ internal static class PaymentsOwed
     /// </summary>
     public static IQueryable<PaymentLine> Waiting(HrmDbContext db, IQueryable<PaymentLine> lines) =>
         lines.Where(l => l.ReissuedInLineId == null
-                         && ((l.Status == "failed" && l.BatchStatus != "cancelled") || (l.BatchStatus == "cancelled" && db.Set<PaymentLine>().Any(o => o.ReissuedInLineId == l.Id)))
+                         && ((l.Status == "failed" && l.BatchStatus != "cancelled") || (l.BatchStatus == "cancelled" && db.Set<PaymentLine>().Any(o => o.CompanyId == l.CompanyId && o.ReissuedInLineId == l.Id)))
                          && !db.Set<PayResultReversal>().Any(v => v.ResultId == l.ResultId)
                          && (db.Set<PaymentLine>().Where(o => o.ResultId == l.ResultId && o.Status != "failed" && o.Status != "reissued" && o.BatchStatus != "cancelled").Sum(o => (decimal?)o.Amount) ?? 0m) + l.Amount
                             <= db.Set<PayResult>().Where(r => r.Id == l.ResultId).Select(r => r.Net).First());

@@ -24,7 +24,7 @@ const BATCH = (o: Record<string, unknown> = {}) => ({
 });
 const LINE = (o: Record<string, unknown> = {}) => ({
   id: 'l1', lineNo: 1, reference: 'PB-0001-0001', employmentId: 'e1', employeeNo: 'E-1', status: 'pending', mode: 'bank_transfer', accountTitle: 'A One', bankId: 'bk', accountNumber: '****1234', iban: 'PK**********9876',
-  bankReference: null, failureReason: null, reissuedInLineId: null, valueDate: null, statusAt: null, splitNote: null, amount: 100000, ...o,
+  bankReference: null, failureReason: null, reissuedInReference: null, valueDate: null, statusAt: null, splitNote: null, amount: 100000, ...o,
 });
 const RUN = { id: 'r1', runNo: 'PR-2026-11-001', companyId: 'c', payGroupId: 'g', payPeriodId: 'p', kind: 'regular', currencyCode: 'PKR', status: 'locked', employeeCount: 2, rowVersion: 1, stageLog: [], employees: {} };
 const COVERAGE = { runId: 'r1', status: 'locked', net: 250000.5, active: 2, covered: true, lines: { pending: 1, failed: 1 }, paid: 0, failed: 1 };
@@ -323,7 +323,7 @@ describe('G23 what a batch still needs from a person', () => {
     batchPage(REAL_BATCH, ALL, (method, url) => (method === 'POST' && url.endsWith('/confirm') ? (new Promise<Response>((resolve) => { release = resolve; }) as unknown as Response) : undefined));
     const part = await screen.findByRole('region', { name: 'Paid without a file from the bank' });
     const said = REAL_BATCH.confirmations[0]!;
-    expect(within(part).getByText(new RegExp(`${said.byName} confirmed 2 payments, paid on .*, reference Statement 2027/14`))).toBeTruthy();
+    expect(within(part).getByText(new RegExp(`${said.byName}\\. Payments confirmed: 2\\. Paid on .*, reference Statement 2027/14`))).toBeTruthy();
     expect(within(part).getByText(said.reason)).toBeTruthy();
     expect(within(part).queryByText('Done by one person alone.')).toBeNull();
     await userEvent.click(button('Confirm the payments'));

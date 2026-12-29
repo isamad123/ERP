@@ -53,7 +53,7 @@ export function LinesPart({ data, onChanged, onMore }: { data: BatchDetail; onCh
                     {hasAmounts && <td>{amount(l.amount)}</td>}
                     <td><bdi>{l.bankReference ?? ''}</bdi></td>
                     <td>{l.failureReason ?? ''}</td>
-                    <td>{l.reissuedInLineId ? <bdi>{data.lines.find((x) => x.id === l.reissuedInLineId)?.reference ?? l.reissuedInLineId}</bdi> : ''}</td>
+                    <td><bdi>{l.reissuedInReference ?? ''}</bdi></td>
                     {hasActions && (
                       <td>
                         <div className="erp-row erp-wrap">

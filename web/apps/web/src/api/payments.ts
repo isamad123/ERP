@@ -28,7 +28,7 @@ export interface ValidationResult { at?: string | null; batchId?: string; passed
 export interface PaymentLine {
   id: string; lineNo: number; reference: string; employmentId: string; employeeNo: string | null; status: 'pending' | 'issued' | 'paid' | 'failed' | 'reissued' | string; mode: PaymentMode;
   accountTitle: string | null; bankId: string | null; accountNumber: string | null; iban: string | null; bankReference: string | null; failureReason: string | null;
-  reissuedInLineId: string | null; valueDate: string | null; statusAt: string | null; splitNote: string | null; amount?: number | null;
+  reissuedInReference: string | null; valueDate: string | null; statusAt: string | null; splitNote: string | null; amount?: number | null;
 }
 /** Payments said to be made without a file of the bank (G23): who said it, when, and what they know it from. */
 export interface Confirmation { at: string; by: string; byName: string | null; valueDate: string; reference: string; reason: string; lines: number; alone: boolean }

@@ -8277,6 +8277,7 @@ Requirements: PAY-23, PAY-24. Source: hrm-pay.yaml.
 | downloaded_by | uuid | yes |  | who downloaded the file first (S1.40a) |
 | cancelled_at | timestamp with time zone | yes |  |  |
 | cancel_reason | text | yes |  |  |
+| confirmations | jsonb | yes |  | payments confirmed as made without a file of the bank: a list of {at, by, valueDate, reference, reason, lines, alone}, only added to (G23, R-3635) |
 
 Constraints:
 
@@ -8301,6 +8302,7 @@ Indexes:
 
 Triggers:
 
+- `tg_payment_batches_confirmed` CREATE TRIGGER tg_payment_batches_confirmed BEFORE INSERT OR UPDATE ON hrm.payment_batches FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_batches_confirmed()
 - `tg_payment_batches_guard` CREATE TRIGGER tg_payment_batches_guard BEFORE DELETE OR UPDATE ON hrm.payment_batches FOR EACH ROW EXECUTE FUNCTION hrm.tg_payment_batches_guard()
 
 ### hrm.payment_lines
@@ -16159,6 +16161,7 @@ Constraints:
 - `hrm.tg_pay_runs_early_salary_final` 
 - `hrm.tg_pay_runs_lock` 
 - `hrm.tg_pay_runs_released_hold` 
+- `hrm.tg_payment_batches_confirmed` 
 - `hrm.tg_payment_batches_guard` 
 - `hrm.tg_payment_lines_final_run` 
 - `hrm.tg_payment_lines_immutable` 

@@ -1092,6 +1092,68 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 return Results.Problem(ex.ToString());
             }
         });
+        // G23: a locked run of last month whose bank file was downloaded and whose reply came for two of three people: one paid, one refused, one still waiting. Written as rows with the database's
+        // rules off (the arithmetic and the rules are proved by PaymentTests and PaymentAgainTests); what the scenario does from here on goes through the pages and the real server.
+        app.MapPost("/payments/seed", async () =>
+        {
+            try
+            {
+                await using var c = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(fx.AdminConnectionString) { Database = TenantLogins.DatabaseName(code) }.ConnectionString); // the server's administrator: the database's rules are off for these rows
+                await c.OpenAsync(Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var now = clock.UtcNow;
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-1);
+                var end = start.AddMonths(1).AddDays(-1);
+                var mark = Guid.NewGuid().ToString("N")[..5].ToUpperInvariant();
+                await using var tx = await c.BeginTransactionAsync(Ct);
+                await using (var off = new NpgsqlCommand("set local session_replication_role = replica", c, tx))
+                {
+                    await off.ExecuteNonQueryAsync(Ct);
+                }
+
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
+                    (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
+                var currency = (string)(await new NpgsqlCommand("select base_currency_code::text from org.companies where id = $1", c, tx) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+                var group = await Row("hrm.pay_groups", ("company_id", company), ("code", "PAY" + mark), ("frequency", "monthly"), ("is_active", true));
+                var period = await Row("hrm.pay_periods", ("company_id", company), ("pay_group_id", group), ("status", "open"), ("start_date", start), ("end_date", end), ("cut_off_date", end), ("payment_date", end));
+                var run = await Row("hrm.pay_runs", ("company_id", company), ("pay_group_id", group), ("pay_period_id", period), ("kind", "regular"), ("status", "locked"), ("run_no", "PAY-" + mark), ("currency_code", currency),
+                    ("employee_count", 3), ("total_gross", 120_000m), ("total_net", 120_000m), ("total_employer", 0m), ("stage_log", System.Text.Json.JsonDocument.Parse("[]")));
+                var bank = await Row("ref.banks");
+                var companyAccount = await Row("org.company_bank_accounts", ("company_id", company), ("account_title", "Salaries"), ("currency_code", currency));
+                var batchNo = $"PAY-{mark}-B1";
+                var template = (Guid)(await new NpgsqlCommand("select id from doc.templates where code = 'bank_file_example_csv' and company_id is null", c, tx).ExecuteScalarAsync(Ct))!;
+                var batch = await Row("hrm.payment_batches", ("company_id", company), ("pay_run_id", run), ("company_bank_account_id", companyAccount), ("payment_mode", "bank_transfer"), ("template_id", template), ("file_id", null),
+                    ("total_amount", 120_000m), ("line_count", 3), ("value_date", end), ("currency_code", currency), ("batch_no", batchNo), ("batch_kind", "regular"), ("status", "partially_paid"), ("validation", null),
+                    ("downloaded_at", now), ("downloaded_by", BaselineSeed.SystemUserId), ("cancelled_at", null), ("cancel_reason", null), ("confirmations", null));
+                var numbers = new List<string>();
+                foreach (var (no, status, amount) in new[] { (1, "paid", 50_000m), (2, "failed", 40_000m), (3, "pending", 30_000m) })
+                {
+                    var employeeNo = $"P{mark}{no}";
+                    numbers.Add(employeeNo);
+                    var person = await Row("hrm.persons", ("merged_into_person_id", null), ("anonymised_at", null));
+                    var employment = await Row("hrm.employments", ("company_id", company), ("person_id", person), ("user_ref", null), ("status", "active"), ("employee_no", employeeNo), ("employee_type", "permanent"), ("is_primary", true),
+                        ("joining_date", start.AddMonths(-6)), ("service_start_date", start.AddMonths(-6)), ("separation_date", null), ("previous_employment_id", null));
+                    var account = await Row("hrm.employee_bank_accounts", ("company_id", company), ("employment_id", employment), ("payment_mode", "bank_transfer"), ("bank_id", bank), ("account_title", "Account " + employeeNo),
+                        ("split_kind", "remainder"), ("split_value", null), ("priority", 1), ("valid_from", start.AddMonths(-6)), ("valid_to", null), ("iban", null), ("iban_hmac", null), ("account_number", null), ("account_number_hmac", null));
+                    await Row("hrm.pay_run_employees", ("company_id", company), ("pay_run_id", run), ("employment_id", employment), ("status", "calculated"), ("hold_id", null));
+                    var result = await Row("hrm.pay_results", ("company_id", company), ("pay_run_id", run), ("pay_period_id", period), ("employment_id", employment), ("net", amount), ("currency_code", currency));
+                    await Row("hrm.payment_lines", ("company_id", company), ("batch_id", batch), ("batch_status", "generated"), ("result_id", result), ("source_run_id", run), ("bank_account_id", account), ("cheque_no", null),
+                        ("iban", null), ("iban_hmac", null), ("account_number", null), ("account_title", "Account " + employeeNo), ("bank_id", bank), ("amount", amount), ("bank_reference", status == "paid" ? "BK-1" : null),
+                        ("failure_reason", status == "failed" ? "Account closed" : null), ("reissued_in_line_id", null), ("line_no", no), ("payment_reference", $"{batchNo}/{no:0000}"), ("payment_mode", "bank_transfer"),
+                        ("status", status), ("status_at", status == "pending" ? null : now), ("status_by", null), ("value_date", status == "paid" ? today : null), ("split_note", "remainder"));
+                }
+
+                await tx.CommitAsync(Ct);
+                return Results.Ok(new { run, batch, batchNo, numbers, today });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
         app.MapPost("/worker/pass", async () =>
         {
             try

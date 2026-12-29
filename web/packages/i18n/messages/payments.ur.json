@@ -250,6 +250,6 @@
   "payx.confirm.except.numbers": "صرف لائن نمبر اور کوما۔",
   "payx.confirm.send": "ادا شدہ کی تصدیق کریں",
   "payx.confirm.done": "ادا شدہ تصدیق ہونے والی ادائیگیاں: {count}",
-  "payx.confirm.entry": "{when}: {who} نے {count} ادائیگیوں کی تصدیق کی، ادائیگی کی تاریخ {date}، حوالہ {reference}۔",
+  "payx.confirm.entry": "{when}: {who}۔ تصدیق شدہ ادائیگیاں: {count}۔ ادائیگی کی تاریخ {date}، حوالہ {reference}۔",
   "payx.confirm.alone": "ایک ہی شخص نے کیا۔"
 }
