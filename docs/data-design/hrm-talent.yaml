@@ -586,9 +586,10 @@
     - [reject_reason_code, code, opt, "an item of the option list hrm.reject_reasons (S1.66b)"]
     - [parsed, json, opt, "suggestions of the resume parser, awaiting the recruiter's confirmation: {parser, parsedAt, fields: [{field, value, status}]} (S1.66b, R-935)"]
     - [score_summary, json, opt, "count and average of the submitted scorecards, kept by the scorecard service; shown only to those who read all scores (S1.66b, BR-13)"]
+    - [rejection_told_at, ts, opt, "when the candidate was told that they were not chosen; the message goes once for an application, also when it is reopened and rejected again (G15, R-3577)"]
   unique: [[candidate_id, posting_id]]
   indexes: [[company_id, posting_id, status], [requisition_id], [org_unit_id]]
-  added_in: {table: S1.66a, S1.66b: [stage_id, reject_reason_code, parsed, score_summary]}
+  added_in: {table: S1.66a, S1.66b: [stage_id, reject_reason_code, parsed, score_summary], S1.115: [rejection_told_at]}
   scope: {company: company_id, org_unit: org_unit_id, person: candidate_id, attributes: [status]}
   api_actions: [read]
   reqs: [REC-03, REC-05]
@@ -846,7 +847,7 @@
   purpose: "An offer of employment to a candidate for one application: terms, lines, approval, the secure acceptance and the hire; a change after sending is a new version, the earlier one is kept (REC-10, FR-XM-05)"
   entitlement: hrm.recruitment
   traits: [std]
-  added_in: {table: S1.66c, S1.66d: [wrong_codes]}
+  added_in: {table: S1.66c, S1.66d: [wrong_codes], S1.115: [move_event_id, pay_request_id]}
   never_deleted: true
   status: [draft, pending, approved, rejected, sent, accepted, declined, expired, withdrawn, superseded]
   columns:
@@ -880,8 +881,11 @@
     - [hired_at, ts, opt]
     - [hired_by, uuid, opt]
     - [wrong_codes, int, req, "default 0; wrong one-time codes tried on this offer's link in all (S1.66d, review S1.66c L2); the link ends at the cap"]
+    - [move_event_id, uuid, opt, "plain uuid of hrm.employment_events (a column added later has no foreign key); the transfer or promotion an own employee's offer was carried out as; the pay of the offer takes effect only with it (G15, R-3572)"]
+    - [pay_request_id, uuid, opt, "plain uuid of iam.maker_checker_requests; the latest request for the pay of this offer (G15, R-3574)"]
   unique: [[application_id, version]]
   indexes: [[status], [candidate_id], [application_id], [employment_id], [token_hash]]
+  indexes_added_in: {S1.115: [[move_event_id]]}
   field_class: {terms_text: personal, decline_reason: personal, end_reason: personal, evidence: restricted}
   scope: {person: candidate_id}
   api_actions: [read]

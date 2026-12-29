@@ -1,6 +1,6 @@
 # G15 Recruitment: the hire from an offer, jobs for own people, templates and the careers page (CR-245, Release 1)
 
-Class: **B** (pay, candidate data, the public careers page). Model: **Opus 5.6 or newer, high effort**; a fresh Opus review before the merge. Rulings R-3528 to R-3537. Generator slice code `S1.115` (one new column, additive).
+Class: **B** (pay, candidate data, the public careers page). Model: **Opus 5.6 or newer, high effort**; a fresh Opus review before the merge. Rulings R-3528 to R-3537. Generator slice code `S1.115` (new columns only, additive).
 Status: APPROVED by the standing ruling (CR-083); who records the pay is ruled by the product owner (R-3466).
 Lines of `docs/release/release-1-gaps.md`: step 1 A26, A27, B122; step 2 B48, B49, B50, B51, B121, B125, B126, B127, B128.
 Requirements: FR-HRM-REC-01, -02, -03, -04, -05, -10, -11, -15, FR-HRM-MOB-110, -111, FR-HRM-PAY-04, FR-XM-28, FR-XM-32, GHR-06.
@@ -26,13 +26,14 @@ Requirements: FR-HRM-REC-01, -02, -03, -04, -05, -10, -11, -15, FR-HRM-MOB-110, 
   Nobody asks for or approves their own pay. A structure's name is not salary data; its parts stay closed to HR.
 - **R-3529 No draft is kept of a hire from an offer.** The form is filled from the offer again each time, so nothing of a candidate stays outside the reach of an erasure.
 - **R-3530 Own people first.** From its public day on a job is on the careers page and stays on the list of own people. The day is a day of the company's own calendar and lies before the closing day. Once public, a job stays public until it closes.
-- **R-3531 An internal move** is an employment event (transfer or promotion, chosen by HR) from the day of the offer with the department, title and grade of the request; its approval follows the rules of employment changes. The pay goes the way of R-3528 as a raise or a new arrangement.
+- **R-3531 An internal move** is an employment event (transfer or promotion, chosen by HR) from the day of the offer with the department, title and grade of the request; its approval follows the rules of employment changes. The pay goes the way of R-3528 as a raise or a new arrangement, and takes effect only together with the event (R-3572). An employee who applied on the careers page is named by HR (R-3576).
 - **R-3532 Days.** A closing day and the last day of an offer end at midnight in the company's own time zone (`org.time_zone`). The server works them out from the day; pages and e-mails show the day it answers. Moments stored before stay as they are and are shown in the same zone.
 - **R-3533 Whose templates.** Whoever may set up pipelines (`hrm.pipelines.manage`) for all companies writes the texts, because the lists belong to the whole customer. An advert text passes the existing sanitiser when it is saved, when it is taken into an advert and when it is shown. An offer text is plain text with the five words in braces.
   An offer needs a text in its own language; a template says which languages it has.
 - **R-3534 The rejection message** goes once, when a person or a rule rejects an application, and never for an application the candidate withdrew. Setting `hrm.rec.rejection_message`, on at the start. The text is a notification text the customer can change.
 - **R-3535 The staffing check** counts whoever holds a place today or starts later, each person once; a request keeps places only for the people it still seeks.
 - **R-3536 The careers page** takes an introduction in both languages and one choice of grouping (none, department, place). No free page builder.
+- **Repairs after the review** (`docs/reviews/G15-review.md`): R-3572 to R-3580 in the register.
 - **R-3537 Not built:** a PDF of the offer and a certified signature (R-1172, R-2308), direct connections to job boards (Release 1.3).
 
 ## Acceptance

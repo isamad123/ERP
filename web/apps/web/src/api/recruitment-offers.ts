@@ -1,5 +1,6 @@
 // Hand-written client of recruitment part c (slice S1.66c; FR-HRM-REC-10 to -12, BR-12): offers with their approval, the secure link, the company's countersignature and the hire, talent
 // pools and their search, and the erasure of a candidate on request. Every rule (the route, who may countersign, the finance step, the consent in force) is the server's.
+import type { PayState } from './employee-offer';
 import { requestJson } from './client';
 
 const base = '/api/hrm/recruitment';
@@ -16,7 +17,7 @@ export interface OfferRow {
 export interface Offer {
   id: string; applicationId: string; candidateId: string; version: number; previousOfferId: string | null; status: OfferStatus; jobTitle: string; startDate: string; expiresAt: string; expiresOn: string; language: string;
   termsTemplateCode: string | null; termsText: string | null; documentSha256: string | null; workflowInstanceId: string | null; sentAt: string | null; respondedAt: string | null; declineReason: string | null;
-  endReason: string | null; countersignedAt: string | null; employmentId: string | null; hiredAt: string | null; compensationAssigned: boolean; compensationState: 'none' | 'assigned' | 'waiting_for_approval' | 'failed' | null; amountsShown: boolean; lines: OfferLine[]; rowVersion: number;
+  endReason: string | null; countersignedAt: string | null; employmentId: string | null; hiredAt: string | null; compensationAssigned: boolean; compensationState: PayState | null; moveState: 'waiting' | 'done' | 'refused' | null; amountsShown: boolean; lines: OfferLine[]; rowVersion: number;
 }
 export interface OfferWrite {
   applicationId?: string; jobTitle: string; startDate: string; expiresOn: string; language: string; termsTemplateCode: string | null;

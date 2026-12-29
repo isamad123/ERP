@@ -889,6 +889,21 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                     var component = await Row("hrm.pay_components", ("company_id", company), ("code", "BAS" + mark.ToUpperInvariant()), ("kind", "earning"), ("is_active", true));
                     var structure = await Row("hrm.salary_structures", ("company_id", company), ("code", "OFF" + mark.ToUpperInvariant()), ("name_i18n", "{\"en\":\"Office staff " + mark + "\",\"ur\":\"دفتری عملہ\"}"), ("is_active", true));
                     await Row("hrm.salary_structure_components", ("company_id", company), ("structure_id", structure), ("component_id", component), ("currency_code", currency), ("is_mandatory", true), ("valid_from", today.AddYears(-1)), ("valid_to", null));
+
+                    // Somebody who works here and applied on the careers page like everybody else: the application does not say so (R-3576).
+                    var branch = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select id::text from org.branches where company_id = $1 order by created_at, id limit 1", Ct, company))!);
+                    var oldUnit = await Row("org.org_units", ("is_active", true));
+                    var joined = today.AddYears(-1);
+                    var staff = await Row("hrm.persons", ("first_name", "Omar" + mark), ("middle_name", null), ("last_name", "Staff"), ("merged_into_person_id", null), ("anonymised_at", null));
+                    var works = await Row("hrm.employments", ("company_id", company), ("person_id", staff), ("employee_no", "OWN-" + mark.ToUpperInvariant()), ("user_ref", null), ("status", "active"), ("employee_type", "permanent"),
+                        ("is_primary", true), ("joining_date", joined), ("service_start_date", joined), ("separation_date", null), ("previous_employment_id", null), ("confirmation_date", null), ("expected_end_date", null));
+                    var job = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> { ["assignment"] = new Dictionary<string, object>
+                    {
+                        ["org_unit_id"] = oldUnit, ["branch_id"] = branch, ["title"] = "Clerk", ["fte"] = 1, ["is_acting"] = false, ["cost_allocation"] = new[] { new { department = oldUnit, pct = 1 } },
+                    } });
+                    var began = await Row("hrm.employment_events", ("company_id", company), ("employment_id", works), ("kind", "hire"), ("reason_code", "new_position"), ("effective_date", joined), ("status", "effective"), ("changes", job), ("corrects_event_id", null), ("workflow_instance_id", null));
+                    await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", works), ("event_id", began), ("org_unit_id", oldUnit), ("branch_id", branch), ("title", "Clerk"), ("fte", 1m), ("is_acting", false),
+                        ("cost_allocation", $"[{{\"department\":\"{oldUnit}\",\"pct\":1}}]"), ("valid_from", joined), ("valid_to", null), ("location_id", null), ("position_id", null), ("grade_id", null), ("manager_employment_id", null), ("pay_group_id", null), ("work_schedule", null));
                     await tx.CommitAsync(Ct);
                 }
 
@@ -924,7 +939,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                     await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, $"update hrm.offers set {step}, row_version = row_version + 1 where id = $1", Ct, values);
                 }
 
-                return Results.Ok(new { offer, name = "Zara" + mark, structure = "Office staff " + mark, title = "Officer " + mark, job = "TEST officer " + mark, second = "Bilal" + mark, component = "BAS" + mark.ToUpperInvariant() });
+                return Results.Ok(new { offer, name = "Zara" + mark, structure = "Office staff " + mark, title = "Officer " + mark, job = "TEST officer " + mark, second = "Bilal" + mark, component = "BAS" + mark.ToUpperInvariant(), staff = "Omar" + mark, staffNo = "OWN-" + mark.ToUpperInvariant() });
             }
             catch (Exception ex)
             {

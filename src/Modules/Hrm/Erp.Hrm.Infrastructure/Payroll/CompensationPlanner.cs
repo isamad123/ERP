@@ -24,7 +24,8 @@ public sealed record CompensationPlan(
     string? Notes,
     string CurrencyCode,
     IReadOnlyList<CompensationLineDto> Lines,
-    Guid? IncrementProposalId = null);
+    Guid? IncrementProposalId = null,
+    Guid? MoveEventId = null);
 
 /// <summary>What a backdated revision leaves for arrears (S1.39): the period and its state when the revision was recorded.</summary>
 public sealed record AffectedPeriod(Guid PayPeriodId, int PeriodNo, int TaxYear, string Status);
@@ -50,18 +51,32 @@ internal static class CompensationPlanner
     public const string AfterEnd = "errors.hrm.pay.compensation_after_end";
     public const string IncrementProposalNotApproved = "errors.hrm.comp.increment_not_approved";
     public const string NotesTooLong = "errors.hrm.field.too_long";
+    public const string MoveWaiting = "errors.hrm.pay.compensation_move_waiting";
+    public const string MoveEnded = "errors.hrm.pay.compensation_move_ended";
     public const int NotesLength = 2000;
 
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
-    /// <summary>Checks the plan against the database as it stands: field to error keys (empty when it can be applied).</summary>
-    public static async Task<(Dictionary<string, string[]> Errors, string? Problem)> CheckAsync(HrmDbContext db, Employment employment, CompensationPlan plan, CancellationToken ct)
+    /// <summary>
+    /// Checks the plan against the database as it stands: field to error keys (empty when it can be applied). The pay that goes with a promotion or a transfer may be asked for while that waits, and is
+    /// decided (<paramref name="deciding"/>) only once it stands: it never takes effect without it (G15, R-3572).
+    /// </summary>
+    public static async Task<(Dictionary<string, string[]> Errors, string? Problem)> CheckAsync(HrmDbContext db, Employment employment, CompensationPlan plan, bool deciding, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         void Fail(string field, string key) => errors[field] = [.. errors.GetValueOrDefault(field, []).Append(key).Distinct(StringComparer.Ordinal)];
         if (!CurrentStatuses.Contains(employment.Status))
         {
             return (errors, EmploymentService.NotCurrent);
+        }
+
+        if (plan.MoveEventId is { } move)
+        {
+            var standing = await EventStandings.OfAsync(db, move, ct).ConfigureAwait(false);
+            if (standing == EventStanding.Ended || (deciding && standing == EventStanding.Waiting))
+            {
+                return (errors, standing == EventStanding.Ended ? MoveEnded : MoveWaiting);
+            }
         }
 
         if (plan.ValidFrom < employment.JoiningDate)

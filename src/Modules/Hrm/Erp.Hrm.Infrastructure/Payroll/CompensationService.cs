@@ -134,7 +134,7 @@ internal sealed class CompensationService(
         return await SaveAsync(employment, plan, request.Reason, alwaysHeld: false, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<PeopleResult> RequestForOfferAsync(Guid offerId, Guid? structureId, string? reasonCode, CancellationToken cancellationToken)
+    public async Task<PeopleResult> RequestForOfferAsync(Guid offerId, Guid? structureId, string? reasonCode, DateOnly? payFrom, CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(RecruitmentPermissions.OffersHire, cancellationToken).ConfigureAwait(false))
         {
@@ -172,13 +172,53 @@ internal sealed class CompensationService(
             return PeopleResult.Conflict(OfferService.ComponentUnknown);
         }
 
+        // A salary change from the offer's first day or later is recorded already: the pay of the offer then needs a day after it, which HR names and payroll approves (R-3574).
+        var latest = await LatestPayAsync(db, employment.Id, offer.StartDate, cancellationToken).ConfigureAwait(false);
+        if (payFrom is { } day && day != offer.StartDate && (latest is null || day <= latest))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["payFrom"] = [OfferService.PayFromRefused] });
+        }
+
+        if (latest is not null && (payFrom ?? offer.StartDate) <= latest)
+        {
+            return PeopleResult.Conflict(OfferService.LaterPay);
+        }
+
+        // The pay of a promotion or a transfer goes with it: it is always held while that waits for its own approval (R-3572).
+        var move = offer.MoveEventId is { } eventId ? await db.Set<EmploymentEvent>().AsNoTracking().Where(e => e.Id == eventId).Select(e => e.Kind).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false) : null;
+        var waits = offer.MoveEventId is { } moving && await EventStandings.OfAsync(db, moving, cancellationToken).ConfigureAwait(false) == EventStanding.Waiting;
+        var usual = move switch { null => OfferService.FirstPay, "promotion" => "promotion_pay", _ => "structure_change" };
+
         // The currency is the offer's: a structure in another currency is refused by the plan's check, its amounts are never taken for that currency.
         var plan = new CompensationPlan(
-            employment.Id, employment.CompanyId, structure, offer.StartDate, string.IsNullOrWhiteSpace(reasonCode) ? OfferService.FirstPay : reasonCode.Trim(), "offer:" + offer.Id.ToString("N"), lines[0].CurrencyCode,
-            [.. lines.Select(l => new CompensationLineDto(components[l.ComponentCode], ComponentRules.Money(l.Amount), null, null))]);
-        var alwaysHeld = !await MayChangeAsync(employment, cancellationToken).ConfigureAwait(false);
-        return await SaveAsync(employment, plan, OfferService.PayReasonKey, alwaysHeld, cancellationToken).ConfigureAwait(false);
+            employment.Id, employment.CompanyId, structure, payFrom ?? offer.StartDate, string.IsNullOrWhiteSpace(reasonCode) ? usual : reasonCode.Trim(), OfferService.PayNote(offer.Id), lines[0].CurrencyCode,
+            [.. lines.Select(l => new CompensationLineDto(components[l.ComponentCode], ComponentRules.Money(l.Amount), null, null))], MoveEventId: offer.MoveEventId);
+        var alwaysHeld = waits || !await MayChangeAsync(employment, cancellationToken).ConfigureAwait(false);
+        await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.offers where id = {offerId} for update", cancellationToken).ConfigureAwait(false); // before the employment, as the hire does
+        var result = await SaveAsync(employment, plan, OfferService.PayReasonKey, alwaysHeld, cancellationToken).ConfigureAwait(false);
+        if (result.Outcome is not (PeopleOutcome.Pending or PeopleOutcome.Created))
+        {
+            return result; // nothing was written
+        }
+
+        // The offer names its own request, so its page never takes another change of this person's salary for it (R-3574).
+        var asked = result.Outcome == PeopleOutcome.Pending ? JsonSerializer.SerializeToElement(result.Body, JsonSerializerOptions.Web).GetProperty("requestId").GetGuid() : (Guid?)null;
+        var row = await db.Set<Offer>().FirstAsync(o => o.Id == offerId, cancellationToken).ConfigureAwait(false);
+        if (row.PayRequestId != asked)
+        {
+            row.PayRequestId = asked;
+            EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return result;
     }
+
+    /// <summary>The start of the latest salary arrangement of an employment that starts on a day or after it; null when there is none (R-3574).</summary>
+    internal static Task<DateOnly?> LatestPayAsync(HrmDbContext db, Guid employmentId, DateOnly from, CancellationToken ct) =>
+        db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == employmentId && a.ValidFrom >= from).MaxAsync(a => (DateOnly?)a.ValidFrom, ct);
 
     public async Task<IReadOnlyList<StructureChoice>> StructureChoicesAsync(Guid companyId, DateOnly from, string? currency, IReadOnlyCollection<string> componentCodes, CancellationToken cancellationToken)
     {
@@ -199,7 +239,7 @@ internal sealed class CompensationService(
         {
             await using var tx = await HrmTransactions.BeginAsync(db, cancellationToken).ConfigureAwait(false);
             await db.Database.ExecuteSqlInterpolatedAsync($"select 1 from hrm.employments where id = {employmentId} for update", cancellationToken).ConfigureAwait(false);
-            var (problems, problem) = await CompensationPlanner.CheckAsync(db, employment, plan, cancellationToken).ConfigureAwait(false);
+            var (problems, problem) = await CompensationPlanner.CheckAsync(db, employment, plan, deciding: false, cancellationToken).ConfigureAwait(false);
             if (problem is not null)
             {
                 await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);

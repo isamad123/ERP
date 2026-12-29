@@ -867,18 +867,16 @@ internal sealed partial class OfferService(
             }
         }
 
-        var compensation = o.EmploymentId is not null && await PayGivenAsync(o, ct).ConfigureAwait(false);
-        // The pay step after a hire is in one of four states, told apart for the screen (review S1.66c M5, R-1325): nothing to assign, assigned, waiting for its second person, or failed and to be tried again.
-        var pending = o.EmploymentId is { } hired && !compensation && lines.Count > 0
-            && (await held.PendingAsync(Payroll.PayHeldChanges.CompensationKind, hired, ct).ConfigureAwait(false)).Count > 0;
-        var compensationState = o.EmploymentId is null ? null : lines.Count == 0 ? "none" : compensation ? "assigned" : pending ? "waiting_for_approval" : "failed";
+        var move = await MoveOfAsync(o, ct).ConfigureAwait(false);
+        var compensationState = await PayStateAsync(o, lines.Count > 0, move, ct).ConfigureAwait(false);
         return new
         {
             id = o.Id, applicationId = o.ApplicationId, candidateId = o.CandidateId, version = o.Version, previousOfferId = o.PreviousOfferId, status = o.Status, jobTitle = o.JobTitle,
             startDate = o.StartDate, expiresAt = o.ExpiresAt, expiresOn = RecruitmentDays.Of(o.ExpiresAt, zone), language = o.Language, termsTemplateCode = o.TermsTemplateCode, termsText = terms, documentSha256 = o.DocumentSha256,
             workflowInstanceId = o.WorkflowInstanceId, submittedAt = o.SubmittedAt, decidedAt = o.DecidedAt, endReason = o.EndReason, sentAt = o.SentAt, respondedAt = o.RespondedAt,
             declineReason = o.DeclineReason, acceptedEvidence = o.Evidence is null ? null : new { acceptedAt = o.RespondedAt, documentSha256 = o.DocumentSha256, qualifiedSignature = false },
-            countersignedAt = o.CountersignedAt, countersignedBy = o.CountersignedBy, employmentId = o.EmploymentId, hiredAt = o.HiredAt, compensationAssigned = compensation, compensationState,
+            countersignedAt = o.CountersignedAt, countersignedBy = o.CountersignedBy, employmentId = o.EmploymentId, hiredAt = o.HiredAt, compensationAssigned = compensationState == OfferPayStates.Assigned, compensationState,
+            moveState = move switch { null => null, EventStanding.Waiting => OfferMoveStates.Waiting, EventStanding.Stands => OfferMoveStates.Done, _ => OfferMoveStates.Refused },
             amountsShown = amounts,
             lines = lines.Select(l => new { id = l.Id, componentCode = l.ComponentCode, name = names.GetValueOrDefault(l.ComponentCode)?.RootElement, amount = amounts ? l.Amount.ToString("0.####", CultureInfo.InvariantCulture) : null, currencyCode = l.CurrencyCode, note = l.Note }),
             rowVersion = o.RowVersion,

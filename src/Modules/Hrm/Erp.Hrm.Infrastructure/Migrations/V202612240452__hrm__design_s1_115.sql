@@ -4,12 +4,31 @@
 -- </auto-generated>
 -- Data design changes of slice S1.115 (expand only; earlier migrations are frozen)
 
+alter table hrm.applications add column if not exists rejection_told_at timestamptz;
 alter table hrm.job_postings add column if not exists public_from timestamptz;
+alter table hrm.offers add column if not exists move_event_id uuid;
+alter table hrm.offers add column if not exists pay_request_id uuid;
+create index if not exists ix_offers_move_event_id on hrm.offers (move_event_id); -- added by S1.115
 alter table hrm.requisition_hires add column if not exists is_move boolean not null default false;
 alter table hrm.requisition_hires drop constraint if exists uq_requisition_hires_employment_id;
 create unique index if not exists uq_requisition_hires_employment_id on hrm.requisition_hires (employment_id) where (not is_move);
 create index if not exists ix_requisition_hires_employment_id on hrm.requisition_hires (employment_id); -- foreign key fk_requisition_hires_employment_id
 
+comment on table hrm.applications is 'One candidate''s application to one posting (REC-03, REC-05). Requirements: REC-03, REC-05. Source: hrm-talent.yaml.';
+comment on column hrm.applications.candidate_id is 'fk hrm.candidates';
+comment on column hrm.applications.posting_id is 'fk hrm.job_postings';
+comment on column hrm.applications.requisition_id is 'fk hrm.requisitions';
+comment on column hrm.applications.org_unit_id is 'the posting''s department, the scope locator';
+comment on column hrm.applications.source is 'careers_page, internal or recruiter';
+comment on column hrm.applications.review_needed is 'a knockout rule fired: the application waits in the recruiter''s review queue';
+comment on column hrm.applications.knockout is 'the rules that fired: [{questionId, reason}]';
+comment on column hrm.applications.disposition_reason is 'why it was rejected or withdrawn';
+comment on column hrm.applications.recruiter_user_id is 'the recruiter of the requisition when the application came in (iam.users; plain uuid)';
+comment on column hrm.applications.stage_id is 'plain uuid of hrm.pipeline_stages, checked by the service (a foreign key cannot be added to a table of an earlier slice); the stage it is in (S1.66b); empty means the first stage of the pipeline that serves the posting';
+comment on column hrm.applications.reject_reason_code is 'an item of the option list hrm.reject_reasons (S1.66b)';
+comment on column hrm.applications.parsed is 'suggestions of the resume parser, awaiting the recruiter''s confirmation: {parser, parsedAt, fields: [{field, value, status}]} (S1.66b, R-935)';
+comment on column hrm.applications.score_summary is 'count and average of the submitted scorecards, kept by the scorecard service; shown only to those who read all scores (S1.66b, BR-13)';
+comment on column hrm.applications.rejection_told_at is 'when the candidate was told that they were not chosen; the message goes once for an application, also when it is reopened and rejected again (G15, R-3577)';
 comment on table hrm.job_postings is 'A job posting of an approved requisition: the text the careers page shows, dates and status (REC-02, REC-03). Requirements: REC-02, REC-03. Source: hrm-talent.yaml.';
 comment on column hrm.job_postings.requisition_id is 'fk hrm.requisitions';
 comment on column hrm.job_postings.public_id is 'random 128-bit identifier (32 hexadecimal characters), the only identifier the public careers page accepts';
@@ -22,6 +41,28 @@ comment on column hrm.job_postings.opens_at is 'from when the careers page shows
 comment on column hrm.job_postings.closes_at is 'after this the posting takes no application; empty means until closed';
 comment on column hrm.job_postings.internal_only is 'shown to employees only (part d), never on the public careers page';
 comment on column hrm.job_postings.public_from is 'an internal posting is also on the careers page from this moment on (own people first; G15, R-3530); empty means never';
+comment on table hrm.offers is 'An offer of employment to a candidate for one application: terms, lines, approval, the secure acceptance and the hire; a change after sending is a new version, the earlier one is kept (REC-10, FR-XM-05). Requirements: REC-10, REC-11, FR-XM-05. Source: hrm-talent.yaml.';
+comment on column hrm.offers.application_id is 'fk hrm.applications';
+comment on column hrm.offers.candidate_id is 'fk hrm.candidates; the data subject of the offer (R-691)';
+comment on column hrm.offers.version is 'check >= 1; 1 for the first offer to an application, one more for each new version';
+comment on column hrm.offers.previous_offer_id is 'fk hrm.offers; the version this one replaces';
+comment on column hrm.offers.expires_at is 'after this the offer cannot be accepted';
+comment on column hrm.offers.terms_template_code is 'the letter template the terms were made from (kind offer_letter, S1.24b template facility)';
+comment on column hrm.offers.terms_text is 'the terms as the candidate reads them, made from the template when the offer is sent';
+comment on column hrm.offers.language is 'the language of the terms and of the candidate''s messages';
+comment on column hrm.offers.workflow_instance_id is 'fk wf.workflow_instances';
+comment on column hrm.offers.decided_at is 'when the approval ended';
+comment on column hrm.offers.end_reason is 'why it was rejected, withdrawn or superseded';
+comment on column hrm.offers.document_file_id is 'fk doc.files; the PDF of the terms the candidate accepts';
+comment on column hrm.offers.document_sha256 is 'SHA-256 of that PDF, recorded with the acceptance';
+comment on column hrm.offers.token_hash is 'keyed hash of the single-use acceptance link; cleared when the offer is decided, expires or is withdrawn';
+comment on column hrm.offers.responded_at is 'when the candidate accepted or declined';
+comment on column hrm.offers.evidence is 'the acceptance evidence: time, the caller''s address, the code check and the document hash; stated not to be a qualified electronic signature (R-1171)';
+comment on column hrm.offers.countersigned_by is 'the authorised user who countersigned the acceptance for the company';
+comment on column hrm.offers.employment_id is 'fk hrm.employments; the employment the hire created from this offer';
+comment on column hrm.offers.wrong_codes is 'default 0; wrong one-time codes tried on this offer''s link in all (S1.66d, review S1.66c L2); the link ends at the cap';
+comment on column hrm.offers.move_event_id is 'plain uuid of hrm.employment_events (a column added later has no foreign key); the transfer or promotion an own employee''s offer was carried out as; the pay of the offer takes effect only with it (G15, R-3572)';
+comment on column hrm.offers.pay_request_id is 'plain uuid of iam.maker_checker_requests; the latest request for the pay of this offer (G15, R-3574)';
 comment on table hrm.requisition_hires is 'Which hire filled which requisition: the application, the offer and the employment the hire made (REC-11); never deleted. Requirements: REC-11. Source: hrm-talent.yaml.';
 comment on column hrm.requisition_hires.requisition_id is 'fk hrm.requisitions';
 comment on column hrm.requisition_hires.application_id is 'fk hrm.applications';

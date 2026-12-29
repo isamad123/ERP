@@ -11,16 +11,23 @@ export interface HirePrefill {
   };
   city: string | null; nationalId: { kind: string; last4: string | null } | null;
   profile: { education?: string[]; experience?: string[]; skills?: string[] } | null;
-  pay: { items: number; structures: StructureChoice[] } | null;
+  /** `later`: a salary change from the offer's first day or later is recorded already, so the pay of the offer needs a day after it; `laterFrom` its day, for whoever may see it (R-3574). */
+  pay: { items: number; structures: StructureChoice[]; later: boolean; laterFrom: string | null } | null;
   own: { employmentId: string; personId: string; employeeNo: string; current: boolean; sameCompany: boolean } | null;
 }
-export type PayState = 'none' | 'assigned' | 'waiting_for_approval' | 'failed';
-export interface OfferHireBody { hire: unknown; structureId: string | null; reasonCode: string | null; rowVersion: number; move?: { kind: string; reasonCode: string } }
+/** What became of the pay of an offer (`PayStateAsync` of the server; `WebWordTests`). */
+export type PayState = 'none' | 'assigned' | 'waiting_for_approval' | 'waiting_for_move' | 'move_refused' | 'later_pay' | 'failed';
+/** The states in which HR may ask payroll for the pay again. */
+export const canAskPay = (state: PayState | null) => state === 'failed' || state === 'later_pay';
+export interface OfferHireBody { hire: unknown; structureId: string | null; reasonCode: string | null; rowVersion: number; payFrom?: string | null; move?: { kind: string; reasonCode: string; employmentId?: string } }
 
 const at = (id: string) => `/api/hrm/recruitment/offers/${encodeURIComponent(id)}`;
 export const offerHireApi = {
-  prefill: (id: string, signal?: AbortSignal) => requestJson<HirePrefill>('GET', `${at(id)}/hire`, { ...(signal ? { signal } : {}) }),
+  /** `employee`: the employment HR names for an offer whose application does not say whose it is (R-3576). */
+  prefill: (id: string, employee: string | null, signal?: AbortSignal) => requestJson<HirePrefill>('GET', `${at(id)}/hire${employee ? `?employmentId=${encodeURIComponent(employee)}` : ''}`, { ...(signal ? { signal } : {}) }),
   hire: (id: string, body: OfferHireBody) => requestJson<{ employmentId: string; move: string | null; compensation: PayState }>('POST', `${at(id)}/hire`, { body }),
+  /** What stands now, read again after an answer that did not come. */
+  state: (id: string) => requestJson<{ employmentId: string | null; compensationState: PayState | null; moveState: 'waiting' | 'done' | 'refused' | null; rowVersion: number }>('GET', at(id)),
   /** Asks for the pay again after the request was refused or could not be made (the hire itself stands). */
   askPay: (id: string, body: OfferHireBody) => requestJson<unknown>('POST', `${at(id)}/compensation`, { body }),
 };

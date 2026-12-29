@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.Recruitment;
 using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Forms;
@@ -40,6 +41,9 @@ public sealed class WebWordTests
         ("Forms, mine", "forms", "form.context.", () => Constants(typeof(FormValues), "Context")),
         ("HR dashboard, leave", "hrReports", "hrDash.leave.unit.", () => Column("hrm-time.yaml", "hrm.leave_types", "unit")),
         ("Packs", "packs", "packs.type.", PackObjectTypes),
+        ("Offers", "recruitmentOffers", "off.pay.", () => Constants(typeof(OfferPayStates))),
+        ("Offers", "recruitmentOffers", "off.move.", () => Constants(typeof(OfferMoveStates))),
+        ("Hire from an offer", "employees", "emp.offer.paid.", () => Constants(typeof(OfferPayStates)).Except([OfferPayStates.None])), // the page says nothing about pay the offer does not name
     ];
 
     public static TheoryData<string, string, string> Cases()

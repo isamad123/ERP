@@ -13,7 +13,7 @@ namespace Erp.IntegrationTests.Recruitment;
 /// </summary>
 [Collection(TenancyGroup.Name)]
 [Trait("Requirement", "FR-HRM-REC-11")]
-public sealed class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifetime
 {
     private AccessHarness _h = null!;
 
@@ -30,7 +30,12 @@ public sealed class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifetime
     /// <summary>An offer accepted and countersigned, with an HR administrator (the shipped role and nothing else) and a payroll manager of their own.</summary>
     private async Task<(OfferCase Case, Guid HrAdmin, Guid Payroll)> AcceptedAsync()
     {
-        var c = await DraftedAsync(_h, fx);
+        return await SignedAsync(await DraftedAsync(_h, fx));
+    }
+
+    /// <summary>The draft approved, sent, accepted and countersigned.</summary>
+    private async Task<(OfferCase Case, Guid HrAdmin, Guid Payroll)> SignedAsync(OfferCase c)
+    {
         var (offer, token) = await SentAsync(_h, fx, c);
         Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(_h, fx, token, c.Email)).Status);
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
@@ -138,7 +143,7 @@ public sealed class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifetime
         var (c, hr, payroll) = await AcceptedAsync();
         await using (var o = await OwnerAsync(_h))
         {
-            await CareersSupport.ExecAsync(o, "update hrm.candidates set phone = '+923001234567', city = 'Lahore', profile = '{\"education\":[\"BSc Accounting\"],\"experience\":[\"Clerk, 3 years\"],\"skills\":[\"Excel\"]}'::jsonb where id = $1", Ct, c.Candidate);
+            await CareersSupport.ExecAsync(o, "update hrm.candidates set phone = '+923001234567', city = 'Lahore', national_id_kind = 'cnic', national_id_last4 = '4321', profile = '{\"education\":[\"BSc Accounting\"],\"experience\":[\"Clerk, 3 years\"],\"skills\":[\"Excel\"]}'::jsonb where id = $1", Ct, c.Candidate);
         }
 
         var structure = await StructureAsync(_h, c);
@@ -146,6 +151,7 @@ public sealed class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(group.Status == HttpStatusCode.Created, group.Body);
         var prefill = (await _h.GetAsync(hr, $"{Staff}/offers/{c.Offer}/hire", Ct)).Json;
         Assert.Equal("Lahore", prefill.GetProperty("city").GetString());
+        Web.WebAnswers.Same("offer-hire-outside", prefill); // the page is tested with this very answer (R-3580)
         Assert.Equal("BSc Accounting", prefill.GetProperty("profile").GetProperty("education")[0].GetString());
         Assert.Contains(prefill.GetProperty("hire").GetProperty("contacts").EnumerateArray(), x => x.GetProperty("value").GetString() == "+923001234567");
 
@@ -207,8 +213,10 @@ public sealed class OfferHireRoleTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(await _h.ScalarAsync<bool>("select is_move from hrm.requisition_hires where offer_id = $1", Ct, c.Offer));
         Assert.Equal("hired", await _h.ScalarAsync<string>("select status from hrm.applications where id = $1", Ct, c.Application));
 
-        var request = await _h.ScalarAsync<Guid>("select id from iam.maker_checker_requests where action_type = 'hrm.compensation.change' and subject_id = $1 and status = 'pending'", Ct, own);
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(payroll, $"/api/iam/maker-checker-requests/{request}/approve", new { reason = "ok" }, Ct)).Status);
+        // The pay is approved after the promotion, never before it (R-3572).
+        Assert.Equal("waiting_for_move", moved.Json.GetProperty("compensation").GetString());
+        await DecideMoveAsync(own, "approve");
+        Assert.Equal(HttpStatusCode.OK, (await PayAsync(payroll, own, "approve")).Status);
         Assert.Equal("assigned", await StateAsync(hr, c.Offer));
     }
 }

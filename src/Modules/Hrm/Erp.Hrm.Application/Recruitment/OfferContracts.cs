@@ -58,8 +58,8 @@ public interface IOfferService
 
     Task<PeopleResult> CountersignAsync(Guid id, OfferAction action, CancellationToken cancellationToken);
 
-    /// <summary>The hire form of an accepted, countersigned offer, prefilled from the candidate's profile, the posting and the offer (nothing is written).</summary>
-    Task<PeopleResult> HirePrefillAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>The hire form of an accepted, countersigned offer, prefilled from the candidate's profile, the posting and the offer (nothing is written). <paramref name="employmentId"/>: the employee HR named for an offer whose application does not (R-3576).</summary>
+    Task<PeopleResult> HirePrefillAsync(Guid id, Guid? employmentId, CancellationToken cancellationToken);
 
     Task<PeopleResult> HireAsync(Guid id, OfferHire hire, CancellationToken cancellationToken);
 
@@ -68,11 +68,14 @@ public interface IOfferService
 }
 
 /// <summary>The hire of an accepted offer: the complete hire form the recruiter confirmed (the company, joining date and title are taken from the offer and the posting, whatever the form says) and the compensation structure to assign.
-/// <paramref name="Move"/> is needed when the candidate works here already: the offer is then carried out as a change of the employment they have (G15, R-3531, FR-XM-28).</summary>
-public sealed record OfferHire(HireRequest? Hire, Guid? StructureId, string? ReasonCode, long? RowVersion, OfferMove? Move = null);
+/// <paramref name="Move"/> is needed when the candidate works here already: the offer is then carried out as a change of the employment they have (G15, R-3531, FR-XM-28).
+/// <paramref name="PayFrom"/>: the day the pay of the offer starts when a later salary change is recorded already (R-3574); otherwise it is the offer's first day.</summary>
+public sealed record OfferHire(HireRequest? Hire, Guid? StructureId, string? ReasonCode, long? RowVersion, OfferMove? Move = null, DateOnly? PayFrom = null);
 
-/// <summary>How the move of an own employee is recorded: <c>transfer</c> or <c>promotion</c> with a reason of that kind; the date, department, title and grade are the offer's and the request's.</summary>
-public sealed record OfferMove(string? Kind, string? ReasonCode);
+/// <summary>How the move of an own employee is recorded: <c>transfer</c> or <c>promotion</c> with a reason of that kind; the date, department, title and grade are the offer's and the request's.
+/// The position and the grade that neither the request nor the form names are emptied, and the place of work when the department changes: they belong to the job that ends (R-3573). <paramref name="EmploymentId"/> names the employee when the application does
+/// not, because they applied on the careers page (R-3576).</summary>
+public sealed record OfferMove(string? Kind, string? ReasonCode, Guid? EmploymentId = null);
 
 /// <summary>The candidate's answer on the secure link: <c>accept</c> or <c>decline</c>, the one-time code from the e-mail, and for an acceptance the typed words of consent.</summary>
 public sealed record OfferDecisionRequest(string? Decision, string? Code, string? Reason, string? Consent, string? Website);
@@ -133,4 +136,39 @@ public interface ICandidateRetention
 
     /// <summary>Erases one candidate on their own request or a privacy officer's (refused while an offer is open or accepted and not yet hired).</summary>
     Task<PeopleResult> EraseAsync(Guid candidateId, string reason, CancellationToken cancellationToken);
+}
+
+/// <summary>What became of the pay of an offer that was carried out (R-3572, R-3574); the pages have a text for each word (<c>WebWordTests</c>).</summary>
+public static class OfferPayStates
+{
+    /// <summary>The offer names no pay.</summary>
+    public const string None = "none";
+
+    /// <summary>The pay of this very offer was given.</summary>
+    public const string Assigned = "assigned";
+
+    /// <summary>Its request waits for a payroll manager.</summary>
+    public const string WaitingForApproval = "waiting_for_approval";
+
+    /// <summary>Its request waits, and before it the promotion or transfer it goes with.</summary>
+    public const string WaitingForMove = "waiting_for_move";
+
+    /// <summary>The promotion or transfer did not happen, so there is no pay for it.</summary>
+    public const string MoveRefused = "move_refused";
+
+    /// <summary>It is missing, and another salary change of a later day stands in the way: it needs a later day.</summary>
+    public const string LaterPay = "later_pay";
+
+    /// <summary>It is missing: the request was refused or could not be made.</summary>
+    public const string Failed = "failed";
+}
+
+/// <summary>What became of the promotion or transfer an own employee's offer was carried out as (R-3572).</summary>
+public static class OfferMoveStates
+{
+    public const string Waiting = "waiting";
+    public const string Done = "done";
+
+    /// <summary>Refused, sent back or withdrawn.</summary>
+    public const string Refused = "refused";
 }

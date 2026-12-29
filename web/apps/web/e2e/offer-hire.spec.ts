@@ -71,6 +71,77 @@ test('FR-HRM-REC-11 the HR administrator hires from the offer and the payroll ma
   await payroll.context.close();
 });
 
+test('FR-XM-28 FR-HRM-PAY-04 an own employee is moved, and the pay of the promotion goes with the promotion', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const seed = await server.offerSeed();
+  const hr = await who(browser, 'hr_admin', 'Hina Hr');
+  const second = await who(browser, 'hr_admin', 'Second Hr');
+  const payroll = await who(browser, 'payroll_manager', 'Mina Manager');
+  const offer = () => hr.page.goto(`/recruitment?offer=${seed.offer}`).then(() => hr.page.getByRole('dialog'));
+
+  /** HR records the promotion on the form of the offer. */
+  const record = async () => {
+    const { page } = hr;
+    const main = page.getByRole('main');
+    await expect(main.getByText(/works here already \(number OWN-/)).toBeVisible();
+    await pick(main, /Kind of change/, 'Promotion');
+    await pick(main, /Reason of the change/, 'Vacancy');
+    await pick(main, /Branch/, /.+/);
+    await expect(main.getByText(/end with the old job/)).toBeVisible();
+    await accessible(page, 'move of an own employee');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await pick(main, /Salary structure/, new RegExp(seed.structure));
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'Record the change' }).click();
+    await expect(page).toHaveURL(/\/people\/employees\/[0-9a-f-]{36}/);
+  };
+  /** The second HR administrator decides the promotion in the approvals. */
+  const decide = async (button: RegExp) => {
+    const { page } = second;
+    await page.goto('/approvals');
+    await page.getByRole('button', { name: new RegExp(`^Open Employment change.*${seed.staffNo}`) }).click();
+    await page.getByRole('group', { name: 'Your decision' }).getByRole('button', { name: button }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox').fill('TEST decision');
+    await dialog.getByRole('button', { name: button }).click();
+    await expect(dialog).toBeHidden();
+  };
+
+  // The application does not say that Omar works here; HR does.
+  await (await offer()).getByRole('link', { name: 'Hire this candidate' }).click();
+  await hr.page.getByRole('button', { name: 'They work here already' }).click();
+  const box = hr.page.getByRole('combobox', { name: /Which employee is it/ });
+  await box.fill(seed.staff);
+  await hr.page.getByRole('option', { name: new RegExp(seed.staff) }).click();
+  await hr.page.getByRole('button', { name: 'Move this employee' }).click();
+  await record();
+  await expect((await offer()).getByText(/waits for its own approval.*counts only together with it/)).toBeVisible();
+
+  // Payroll sees what the pay goes with and cannot give it yet; refused, the promotion takes the pay with it.
+  await payroll.page.goto('/approvals/changes');
+  const waiting = payroll.page.getByRole('listitem').filter({ hasText: seed.staff });
+  await expect(waiting.first()).toContainText('Still waits for its own approval');
+  await decide(/^Reject/);
+  await payroll.page.reload();
+  await expect(payroll.page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+  const refused = await offer();
+  await expect(refused.getByText(/was not approved, or was taken back.*There is no pay for it/)).toBeVisible();
+
+  // Once more, and this time both agree.
+  await refused.getByRole('link', { name: 'Record the change again' }).click();
+  await record();
+  await decide(/^Approve/);
+  await payroll.page.reload();
+  await waiting.first().getByRole('button', { name: /^Approve/ }).click();
+  const dialog = payroll.page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('As offered');
+  await dialog.getByRole('button', { name: /^Approve/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect((await offer()).getByText(/^Moved on .*The pay was assigned/)).toBeVisible();
+  for (const x of [hr, second, payroll]) { noProblems(x.page); await x.context.close(); }
+});
+
 test('FR-HRM-REC-02 FR-HRM-REC-10 HR writes the text, the recruiter makes the advert and the offer from it without a code', async ({ browser }) => {
   test.setTimeout(180_000);
   const seed = await server.offerSeed();

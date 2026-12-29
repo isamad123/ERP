@@ -69,6 +69,9 @@ public sealed partial class Application : global::Erp.BuildingBlocks.Domain.Enti
     /// <summary>score_summary: count and average of the submitted scorecards, kept by the scorecard service; shown only to those who read all scores (S1.66b, BR-13)</summary>
     public global::System.Text.Json.JsonDocument? ScoreSummary { get; set; }
 
+    /// <summary>rejection_told_at: when the candidate was told that they were not chosen; the message goes once for an application, also when it is reopened and rejected again (G15, R-3577)</summary>
+    public global::System.DateTimeOffset? RejectionToldAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

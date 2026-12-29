@@ -134,6 +134,13 @@ public sealed class PostingAudienceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("errors.hrm.posting.public_after_closing", await RefusedAsync(new { audience = "internal_first", publicOn = Iso(today.AddDays(5)), closesOn = Iso(today.AddDays(4)) }, "publicOn"));
         Assert.Equal("errors.hrm.recruitment.invalid_value", await RefusedAsync(new { audience = "friends" }, "audience"));
 
+        // On a published job too: a closing day before the public day would leave the careers page without the job it was promised.
+        var (first, _) = await DraftAsync(rig, new { audience = "internal_first", publicOn = Iso(today.AddDays(5)), closesOn = Iso(today.AddDays(9)) });
+        Assert.Equal(HttpStatusCode.OK, (await WriteAsync(rig, first, HttpMethod.Post, "/publish", new { })).Status);
+        var early = await WriteAsync(rig, first, HttpMethod.Put, string.Empty, new { closesOn = Iso(today.AddDays(3)) });
+        Assert.Equal((HttpStatusCode.BadRequest, "errors.hrm.posting.public_after_closing"), (early.Status, early.Json.GetProperty("errors").GetProperty("closesAt")[0].GetString()));
+        Assert.Equal(HttpStatusCode.OK, (await WriteAsync(rig, first, HttpMethod.Put, string.Empty, new { closesOn = Iso(today.AddDays(6)) })).Status);
+
         // A published job for everybody is never taken back to own people.
         var (id, _) = await DraftAsync(rig, new { });
         Assert.Equal(HttpStatusCode.OK, (await WriteAsync(rig, id, HttpMethod.Post, "/publish", new { })).Status);

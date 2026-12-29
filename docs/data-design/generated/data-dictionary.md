@@ -1475,6 +1475,7 @@ One candidate's application to one posting (REC-03, REC-05). Requirements: REC-0
 | reject_reason_code | text | yes |  | an item of the option list hrm.reject_reasons (S1.66b) |
 | parsed | jsonb | yes |  | suggestions of the resume parser, awaiting the recruiter's confirmation: {parser, parsedAt, fields: [{field, value, status}]} (S1.66b, R-935) |
 | score_summary | jsonb | yes |  | count and average of the submitted scorecards, kept by the scorecard service; shown only to those who read all scores (S1.66b, BR-13) |
+| rejection_told_at | timestamp with time zone | yes |  | when the candidate was told that they were not chosen; the message goes once for an application, also when it is reopened and rejected again (G15, R-3577) |
 
 Constraints:
 
@@ -7315,6 +7316,8 @@ An offer of employment to a candidate for one application: terms, lines, approva
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | wrong_codes | integer | no | 0 | default 0; wrong one-time codes tried on this offer's link in all (S1.66d, review S1.66c L2); the link ends at the cap |
+| move_event_id | uuid | yes |  | plain uuid of hrm.employment_events (a column added later has no foreign key); the transfer or promotion an own employee's offer was carried out as; the pay of the offer takes effect only with it (G15, R-3572) |
+| pay_request_id | uuid | yes |  | plain uuid of iam.maker_checker_requests; the latest request for the pay of this offer (G15, R-3574) |
 
 Constraints:
 
@@ -7337,6 +7340,7 @@ Indexes:
 - `ix_offers_candidate_id` CREATE INDEX ix_offers_candidate_id ON hrm.offers USING btree (candidate_id)
 - `ix_offers_document_file_id` CREATE INDEX ix_offers_document_file_id ON hrm.offers USING btree (document_file_id)
 - `ix_offers_employment_id` CREATE INDEX ix_offers_employment_id ON hrm.offers USING btree (employment_id)
+- `ix_offers_move_event_id` CREATE INDEX ix_offers_move_event_id ON hrm.offers USING btree (move_event_id)
 - `ix_offers_previous_offer_id` CREATE INDEX ix_offers_previous_offer_id ON hrm.offers USING btree (previous_offer_id)
 - `ix_offers_status` CREATE INDEX ix_offers_status ON hrm.offers USING btree (status)
 - `ix_offers_token_hash` CREATE INDEX ix_offers_token_hash ON hrm.offers USING btree (token_hash)

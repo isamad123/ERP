@@ -173,11 +173,16 @@ internal sealed class ApplicationFlow(HrmDbContext db, IClock clock, Erp.Buildin
 
     /// <summary>
     /// Tells a candidate that they were not chosen (G15, R-3534; FR-HRM-REC-05), in the transaction of the rejection: the job's title and never a reason. Nothing is sent while the company has
-    /// switched the message off, or to a candidate whose data was erased.
+    /// switched the message off, or to a candidate whose data was erased, and nothing twice for one application (R-3577). The application is tracked; the caller saves.
     /// </summary>
     public async Task TellRejectedAsync(JobApplication a, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(a);
+        if (a.RejectionToldAt is not null)
+        {
+            return;
+        }
+
         if ((await settings.GetAsync(HrmSettingKeys.HrmRecRejectionMessage, new SettingContext(a.CompanyId, null), ct).ConfigureAwait(false)).Value.ValueKind != JsonValueKind.True)
         {
             return;
@@ -193,5 +198,6 @@ internal sealed class ApplicationFlow(HrmDbContext db, IClock clock, Erp.Buildin
         var transaction = db.Database.CurrentTransaction?.GetDbTransaction() ?? throw new InvalidOperationException("The candidate's message is queued in the rejection's transaction.");
         await emails.QueueAsync(new DirectEmail(email, RecruitmentNames.NotSelectedEvent, a.CompanyId, posting.Language is "ur" ? "ur" : "en",
             new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["posting_title"] = JsonSerializer.SerializeToElement(posting.Title) }), transaction, ct).ConfigureAwait(false);
+        a.RejectionToldAt = clock.UtcNow;
     }
 }

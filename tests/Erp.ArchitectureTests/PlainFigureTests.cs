@@ -59,6 +59,7 @@ public sealed partial class PlainFigureTests
         ["IncrementService.cs"] = "works the position in the band out; the ratio itself has the class salary", ["ExpenseClaimService.Lines.cs"] = Asks, ["CompanyFundService.cs"] = Asks, ["OffCycleRunService.cs"] = Asks, ["PayCompaniesService.cs"] = Asks,
         ["PaymentBatchService.cs"] = Asks, ["PayslipFiles.cs"] = Asks, ["PayRunStageService.cs"] = Asks, ["LoanChangeHandler.cs"] = Asks, ["LoanTransfers.cs"] = Asks, ["SettlementCalculators.cs"] = Asks,
         ["BankAccountPlanner.cs"] = Works, ["ExpensePayroll.cs"] = Works, ["CompensationPlanner.cs"] = Works, ["PayCalculator.cs"] = Works, ["PayInputProviders.cs"] = Works, ["PaySnapshotBuilder.cs"] = Works,
+        ["OfferService.Hire.cs"] = "asks of a job only whether its department is another one; title, grade and share of working time are those HR writes (G15, R-3573)",
         ["PeriodRates.cs"] = Works, ["StatutoryTableReader.cs"] = Works, ["TaxCalculator.cs"] = Works, ["LoanApplicationHandler.cs"] = Works, ["ParallelFacts.cs"] = Works, ["RetroTrueUp.cs"] = Works,
     };
 

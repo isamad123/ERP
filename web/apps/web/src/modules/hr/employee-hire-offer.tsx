@@ -2,22 +2,26 @@
 // offer. Education and experience are proposed line by line; what nobody ticks is not saved. Nothing of it is kept as an unfinished hire, because the offer fills the form again. Somebody who works here
 // already is moved, not hired a second time.
 import { useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton } from '@erp/ui';
+import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi } from '../../api/employees';
-import { offerHireApi, type HirePrefill } from '../../api/employee-offer';
+import { offerHireApi, type HirePrefill, type PayState } from '../../api/employee-offer';
 import { recruitmentApi } from '../../api/recruitment';
 import { useShell } from '../../shell/context';
-import { HireWizard } from './employee-hire';
+import { HireWizard, type Taken } from './employee-hire';
 import { emptyHire, toHireBody, type HireForm, type Problems, type Step } from './employee-hire-model';
-import { CatalogueSelect, nameOf, personName } from './employee-pickers';
-import { OfferStructureField } from './employee-offer-pay';
+import { CatalogueSelect, EmployeePicker, nameOf, personName } from './employee-pickers';
+import { LaterPayField, OfferStructureField } from './employee-offer-pay';
+import { PositionPicker } from './position-picker';
+import { useGradeOptions, useLocationOptions } from './positions-parts';
 import './employees-messages';
 
 /** What the offer adds to the form of a hire. */
-interface Extra { structureId: string; taken: string[]; moveKind: string; moveReason: string }
+interface Extra { structureId: string; payFrom: string; taken: string[]; moveKind: string; moveReason: string; positionId: string | null; gradeId: string; locationId: string }
+const NOTHING: Extra = { structureId: '', payFrom: '', taken: [], moveKind: '', moveReason: '', positionId: null, gradeId: '', locationId: '' };
 export interface Proposed { key: string; kind: 'education' | 'experience'; title: string }
 
 export function proposals(profile: HirePrefill['profile']): Proposed[] {
@@ -39,22 +43,25 @@ export function fromOffer(p: HirePrefill, managerLabel: string): HireForm {
 export function offerBody(p: HirePrefill, form: HireForm, extra: Extra) {
   const { person, assignment, ...rest } = toHireBody(form);
   const qualifications = proposals(p.profile).filter((x) => extra.taken.includes(x.key)).map((x) => ({ kind: x.kind, title: x.title }));
-  const cleared = { ...assignment, ...(form.managerId === '' ? { clear: ['managerEmploymentId'] } : {}) };
-  const move = p.own?.current ? { kind: extra.moveKind, reasonCode: extra.moveReason } : undefined;
+  const cleared = {
+    ...assignment, ...(extra.positionId ? { positionId: extra.positionId } : {}), ...(extra.gradeId ? { gradeId: extra.gradeId } : {}), ...(extra.locationId ? { locationId: extra.locationId } : {}),
+    ...(form.managerId === '' ? { clear: ['managerEmploymentId'] } : {}),
+  };
+  const move = p.own?.current ? { kind: extra.moveKind, reasonCode: extra.moveReason, employmentId: p.own.employmentId } : undefined;
   return {
     hire: move ? { assignment: cleared } : { ...rest, ...(person ? { person: { ...person, ...(qualifications.length ? { qualifications } : {}) } } : {}), assignment: cleared },
-    structureId: extra.structureId || null, reasonCode: move && p.pay ? (move.kind === 'promotion' ? 'promotion_pay' : 'structure_change') : null, rowVersion: p.rowVersion, ...(move ? { move } : {}),
+    structureId: extra.structureId || null, reasonCode: move && p.pay ? (move.kind === 'promotion' ? 'promotion_pay' : 'structure_change') : null, rowVersion: p.rowVersion, ...(p.pay?.later ? { payFrom: extra.payFrom } : {}), ...(move ? { move } : {}),
   };
 }
 
-export default function HireFromOffer({ offerId }: { offerId: string }) {
+export default function HireFromOffer({ offerId, employee }: { offerId: string; employee: string | null }) {
   const { t } = useText();
   const { can } = useShell();
   const allowed = can('hrm.offers.hire');
   const load = useQuery({
-    queryKey: ['hrm', 'offer-hire', offerId], enabled: allowed, gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false,
+    queryKey: ['hrm', 'offer-hire', offerId, employee], enabled: allowed, gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
-      const prefill = await offerHireApi.prefill(offerId, signal);
+      const prefill = await offerHireApi.prefill(offerId, employee, signal);
       const manager = prefill.hire.assignment.managerEmploymentId;
       const found = manager ? await employeesApi.byIds([manager], signal).catch(() => null) : null;
       const row = found?.items[0];
@@ -75,7 +82,7 @@ function Loaded({ offerId, prefill, manager }: { offerId: string; prefill: HireP
   const { t } = useText();
   const { locale } = useLocaleSettings();
   const move = !!prefill.own?.current;
-  const [extra, setExtra] = useState<Extra>({ structureId: '', taken: [], moveKind: '', moveReason: '' });
+  const [extra, setExtra] = useState<Extra>(NOTHING);
   const [initial] = useState(() => fromOffer(prefill, manager));
   const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000, enabled: move });
   const lines = proposals(prefill.profile);
@@ -84,11 +91,20 @@ function Loaded({ offerId, prefill, manager }: { offerId: string; prefill: HireP
 
   const problems = (step: Step): Problems => ({
     ...(step === 'pay' && extra.structureId === '' ? { structureId: 'emp.error.required' } : {}),
+    ...(step === 'pay' && prefill.pay?.later && extra.payFrom === '' ? { payFrom: 'emp.error.required' } : {}),
     ...(step === 'employment' && move && extra.moveKind === '' ? { moveKind: 'emp.error.required' } : {}),
     ...(step === 'employment' && move && extra.moveReason === '' ? { moveReason: 'emp.error.required' } : {}),
   });
   const part = (step: Step, form: HireForm, error: (field: string) => string | null, set: (p: Partial<HireForm>) => void): ReactNode => {
-    if (step === 'pay') return <OfferStructureField structures={prefill.pay?.structures ?? []} value={extra.structureId} onChange={(structureId) => patch({ structureId })} error={error('structureId')} />;
+    if (step === 'pay' && prefill.pay) {
+      return (
+        <>
+          <OfferStructureField structures={prefill.pay.structures} value={extra.structureId} onChange={(structureId) => patch({ structureId })} error={error('structureId')} />
+          <LaterPayField pay={prefill.pay} value={extra.payFrom} onChange={(payFrom) => patch({ payFrom })} error={error('payFrom')} />
+        </>
+      );
+    }
+    if (step === 'person') return <WorksHere offerId={offerId} />;
     if (step === 'identifiers' && prefill.nationalId && form.personId === '') return <TakeIdentity candidate={prefill.nationalId} candidateId={prefill.candidateId} set={set} />;
     if (step === 'contacts' && lines.length > 0 && form.personId === '') {
       return (
@@ -108,11 +124,13 @@ function Loaded({ offerId, prefill, manager }: { offerId: string; prefill: HireP
         <div className="erp-emp-grid">
           <SelectField label={t('emp.field.moveKind')} isRequired options={(['transfer', 'promotion'] as const).map((k) => ({ id: k, label: t(`emp.offer.move.${k}`) }))} value={extra.moveKind} onChange={(moveKind) => patch({ moveKind, moveReason: '' })} error={error('moveKind')} />
           <CatalogueSelect label={t('emp.field.moveReason')} isRequired items={kinds.find((k) => k.code === extra.moveKind)?.reasons ?? []} value={extra.moveReason} onChange={(moveReason) => patch({ moveReason })} error={error('moveReason')} />
+          <NewJob prefill={prefill} extra={extra} patch={patch} error={error} />
         </div>
       );
     }
     return null;
   };
+  const taken = (id: string, done: MessageKey, pay: PayState): Taken => ({ id, done: t(done), pay: pay === 'none' ? null : t(`emp.offer.paid.${pay}`), failed: pay === 'failed' || pay === 'later_pay' });
   const chosen = prefill.pay?.structures.find((s) => s.id === extra.structureId);
   return (
     <HireWizard initial={initial} recordId={null} draftRow={null} writable offer={{
@@ -124,9 +142,52 @@ function Loaded({ offerId, prefill, manager }: { offerId: string; prefill: HireP
       ],
       hire: async (form) => {
         const done = await offerHireApi.hire(offerId, offerBody(prefill, form, extra));
-        return { id: done.employmentId, done: t(!move ? 'emp.hire.done' : done.move === 'pending_approval' ? 'emp.offer.movedWaiting' : 'emp.offer.moved'), pay: done.compensation === 'none' ? null : t(`emp.offer.paid.${done.compensation}` as MessageKey), failed: done.compensation === 'failed' };
+        return taken(done.employmentId, !move ? 'emp.hire.done' : done.move === 'pending_approval' ? 'emp.offer.movedWaiting' : 'emp.offer.moved', done.compensation);
       },
+      check: async () => {
+        const now = await offerHireApi.state(offerId);
+        return now.employmentId && now.moveState !== 'refused' ? taken(now.employmentId, 'emp.offer.recovered', now.compensationState ?? 'none') : null;
+      },
+      help: (problem) => (problem?.key === ALREADY ? <WorksHere offerId={offerId} known={typeof problem.extensions.employmentId === 'string' ? problem.extensions.employmentId : null} open /> : null),
     }} />
+  );
+}
+
+const ALREADY = 'errors.hrm.employment.already_employed';
+
+/** Position, grade and place of work of the new job (R-3573): what the request fixed is not asked; what is left empty ends with the old job, and the page says what stays. */
+function NewJob({ prefill, extra, patch, error }: { prefill: HirePrefill; extra: Extra; patch: (p: Partial<Extra>) => void; error: (field: string) => string | null }) {
+  const { t } = useText();
+  const { companyId, joiningDate, assignment } = prefill.hire;
+  const { can } = useShell();
+  const [mayGrades, mayPlaces] = [can('hrm.grades.read', companyId), can('org.locations.read', companyId)];
+  const grades = useGradeOptions(mayGrades ? companyId : null);
+  const places = useLocationOptions(mayPlaces ? companyId : null);
+  const none = { id: '', label: t('emp.offer.move.none') };
+  return (
+    <>
+      {!assignment.positionId && can('hrm.positions.read', companyId) && <PositionPicker companyId={companyId} asOf={joiningDate} value={extra.positionId} onChange={(positionId) => patch({ positionId })} />}
+      {!assignment.gradeId && mayGrades && <SelectField label={t('emp.field.grade')} options={[none, ...grades.options]} value={extra.gradeId} onChange={(gradeId) => patch({ gradeId })} error={error('gradeId')} />}
+      {!assignment.locationId && mayPlaces && <SelectField label={t('emp.field.workPlace')} options={[none, ...places.options]} value={extra.locationId} onChange={(locationId) => patch({ locationId })} error={error('locationId')} />}
+      <Banner tone="info">{t('emp.offer.move.stays')}</Banner>
+    </>
+  );
+}
+
+/** The candidate applied on the careers page and works here already (R-3576): HR names the employee, and the offer moves them instead of making a second record. */
+function WorksHere({ offerId, known = null, open = false }: { offerId: string; known?: string | null; open?: boolean }) {
+  const { t } = useText();
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState(open);
+  const [who, setWho] = useState<Option | null>(null);
+  const go = (id: string) => { void navigate(`?offer=${encodeURIComponent(offerId)}&employee=${encodeURIComponent(id)}`); };
+  if (!asking) return <div><Button variant="quiet" onPress={() => setAsking(true)}>{t('emp.offer.works')}</Button></div>;
+  if (known) return <Banner tone="warning" title={t('emp.offer.works.move')}><Button variant="secondary" onPress={() => go(known)}>{t('emp.offer.works.go')}</Button></Banner>;
+  return (
+    <Banner tone="info" title={t('emp.offer.works.move')}>
+      <EmployeePicker label={t('emp.offer.works.who')} mode="employment" value={who} onChange={setWho} />
+      <Button variant="secondary" isDisabled={!who} onPress={() => { if (who) go(who.id); }}>{t('emp.offer.works.go')}</Button>
+    </Banner>
   );
 }
 

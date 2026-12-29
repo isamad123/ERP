@@ -8,6 +8,7 @@ import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, ScrollRegion
 import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { offersApi, type Offer, type OfferRow, type OfferStatus, type OfferWrite } from '../../api/recruitment-offers';
+import { canAskPay } from '../../api/employee-offer';
 import { recruitmentApi } from '../../api/recruitment';
 import { nameOf } from '../hr/employee-pickers';
 import { decimalText } from '../payroll/salary-model';
@@ -113,7 +114,8 @@ function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string
   const shownLanguage = language ?? o?.language ?? 'en';
   const templates = (choices.data?.templates.offer ?? []).filter((x) => x.languages.includes(shownLanguage));
   const wanted = template ?? o?.termsTemplateCode ?? 'standard';
-  const picked = templates.find((x) => x.code === wanted)?.code ?? templates[0]?.code ?? null;
+  // A draft keeps the text it was made with; when that was switched off or has no words in this language another one is asked for, never taken unasked (R-3579).
+  const picked = templates.find((x) => x.code === wanted)?.code ?? (template === null && o ? null : templates[0]?.code) ?? null;
   const used = shownLines.filter((l) => l.componentCode);
   const wrong = used.some((l) => decimalText(l.amount) === null);
   const save = useMutation({
@@ -140,6 +142,7 @@ function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string
         <SelectField label={t('off.language')} options={[{ id: 'en', label: t('language.en') }, { id: 'ur', label: t('language.ur') }]} value={shownLanguage} onChange={setLanguage} />
         {templates.length > 0 ? <SelectField label={t('off.template')} options={templates.map((x) => ({ id: x.code, label: nameOf(x.name, locale, x.code) }))} value={picked} onChange={setTemplate} />
           : choices.data && <Banner tone="warning">{t('off.noTemplate')}</Banner>}
+        {o && choices.data && templates.length > 0 && !picked && <Banner tone="warning">{t('off.templateGone')}</Banner>}
         <fieldset className="erp-stack">
           <legend>{t('off.lines')}</legend>
           {shownLines.map((l, i) => (
@@ -217,22 +220,22 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
           {o.status === 'accepted' && !o.countersignedAt && writable && can('hrm.offers.countersign', companyId) && (
             <div><Button variant="primary" isPending={act.isPending} onPress={() => run((x) => offersApi.countersign(x.id, x.rowVersion), t('off.countersignedToast'))}>{t('off.countersign')}</Button></div>
           )}
-          {o.status === 'accepted' && o.countersignedAt && !o.employmentId && writable && can('hrm.offers.hire', companyId) && (
-            <p><Link href={`/people/employees/new?offer=${o.id}`}>{t('off.hire')}</Link></p>
+          {o.status === 'accepted' && o.countersignedAt && (!o.employmentId || o.moveState === 'refused') && writable && can('hrm.offers.hire', companyId) && (
+            <p><Link href={`/people/employees/new?offer=${o.id}`}>{t(o.employmentId ? 'off.moveAgain' : 'off.hire')}</Link></p>
           )}
           {o.employmentId && (
-            <Banner tone={o.compensationState === 'failed' ? 'danger' : o.compensationState === 'waiting_for_approval' ? 'warning' : 'success'}>
-              {t('off.hired', { date: day(o.hiredAt) })}{' '}
-              {o.compensationState === 'waiting_for_approval' ? t('off.payWaiting') : o.compensationState === 'failed' ? t('off.payFailed') : o.compensationState === 'none' ? t('off.payNone') : t('off.payAssigned')}
+            <Banner tone={o.moveState === 'refused' || canAskPay(o.compensationState) ? 'danger' : o.moveState === 'waiting' || o.compensationState === 'waiting_for_approval' ? 'warning' : 'success'}>
+              {t(o.moveState ? `off.move.${o.moveState}` : 'off.hired', { date: day(o.hiredAt) })}{' '}
+              {o.compensationState && !(o.moveState === 'refused' && o.compensationState === 'none') && t(`off.pay.${o.compensationState}`)}
             </Banner>
           )}
-          {o.employmentId && o.compensationState === 'failed' && writable && can('hrm.offers.hire', companyId) && (
+          {o.employmentId && canAskPay(o.compensationState) && writable && can('hrm.offers.hire', companyId) && (
             <div><Button variant="primary" onPress={() => setRetrying(true)}>{t('off.payRetry')}</Button></div>
           )}
         </div>
       )}
       {editing && o && <OfferForm companyId={companyId} offerId={o.id} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />}
-      {retrying && o && <Suspense fallback={null}><AskPayAgain offerId={o.id} onClose={() => setRetrying(false)} /></Suspense>}
+      {retrying && o && <Suspense fallback={null}><AskPayAgain offerId={o.id} state={o.compensationState} onClose={() => setRetrying(false)} /></Suspense>}
     </Dialog>
   );
 }

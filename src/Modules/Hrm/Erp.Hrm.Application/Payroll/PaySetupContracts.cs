@@ -193,9 +193,10 @@ public interface ICompensationService
     /// <summary>
     /// The pay of an accepted, countersigned offer for the employment it filled (G15, R-3466, R-3528; FR-HRM-REC-11, FR-HRM-PAY-04, FR-XM-32). Everything about it is read from the approved offer; the
     /// caller, who holds <c>hrm.offers.hire</c> for the application, gives only the structure and the reason. Whoever may give this person a salary does it under the ordinary rules; whoever may not
-    /// sends a request that always waits for a second person, whatever <c>hrm.pay.change_approval</c> says.
+    /// sends a request that always waits for a second person, whatever <c>hrm.pay.change_approval</c> says. The pay of an own employee's promotion or transfer takes effect only with it (R-3572).
+    /// <paramref name="payFrom"/> is another day than the offer's first, possible only when a later salary change is recorded already, and then after it (R-3574).
     /// </summary>
-    Task<PeopleResult> RequestForOfferAsync(Guid offerId, Guid? structureId, string? reasonCode, CancellationToken cancellationToken);
+    Task<PeopleResult> RequestForOfferAsync(Guid offerId, Guid? structureId, string? reasonCode, DateOnly? payFrom, CancellationToken cancellationToken);
 
     /// <summary>
     /// The active salary structures of a company by id, code and name, each with the reason why the given pay items do not fit into it on that day (null when they fit). No component and no amount:

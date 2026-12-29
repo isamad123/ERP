@@ -10,7 +10,7 @@ import { I18nRoot, serverTextsReady } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
 import en from '@erp/i18n/messages/recruitmentOffers.en.json';
 import ur from '@erp/i18n/messages/recruitmentOffers.ur.json';
-import { json, posts, problem, serve, shell, show } from '../hrm/leave-test-kit';
+import { json, posts, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import { CareersOfferPage } from './careers-offer';
 import { OffersTab, PoolsTab } from './recruitment-offers';
 
@@ -116,6 +116,29 @@ describe('FR-HRM-REC-10 the staff offers tab', () => {
     expect(within(dialog).queryByRole('button', { name: 'Hire this candidate' })).toBeNull();
   });
 
+  it('FR-HRM-REC-10_G15_a_draft_whose_text_was_switched_off_asks_for_another_and_never_takes_one_unasked', async () => {
+    const name = (en: string) => ({ en, ur: en });
+    const text = (code: string, label: string) => ({ code, name: name(label), languages: ['en'], texts: {} });
+    const draft = { ...OFFER, status: 'draft', termsTemplateCode: 'summer', lines: [] };
+    serve((method, url) => {
+      if (url.includes('/recruitment/choices')) return json({ templates: { offer: [text('standard', 'Standard text'), text('manager', 'Manager text')], posting: [] } });
+      if (method === 'GET' && url.includes('/pay-items')) return json({ currencyCode: 'PKR', items: [] });
+      if (url.includes('/offers/o1')) return json(draft);
+      return json({ total: 1, page: 1, pageSize: 200, items: [{ ...ROW, status: 'draft' }] });
+    });
+    show(<OffersTab companyId="00000000-0000-7000-8000-000000000001" />, shell(['hrm.offers.read', 'hrm.offers.manage']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^(Edit|Change)/ }));
+    expect(await screen.findByText(/The text this offer was made with is switched off/)).toBeTruthy();
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save.hasAttribute('disabled')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: /Text of the offer/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Manager text/ }));
+    expect(save.hasAttribute('disabled')).toBe(false);
+    await userEvent.click(save);
+    await vi.waitFor(() => expect(sent.find((c) => c.method === 'PUT' || c.method === 'PATCH')?.body).toMatchObject({ termsTemplateCode: 'manager' }));
+  });
+
   it('FR-HRM-REC-10_an_accepted_offer_waits_for_the_countersignature_and_only_then_offers_the_hire', async () => {
     const accepted = { ...OFFER, status: 'accepted', respondedAt: '2027-01-02T10:00:00Z', countersignedAt: null };
     serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json(accepted) : json({ total: 1, page: 1, pageSize: 200, items: [{ ...ROW, status: 'accepted' }] })));
@@ -130,8 +153,8 @@ describe('FR-HRM-REC-10 the staff offers tab', () => {
 describe('FR-HRM-REC-11 the pay step of a hire (review S1.66c M5)', () => {
   const HIRED = { id: 'o1', applicationId: 'a1', candidateId: 'c1', version: 1, previousOfferId: null, status: 'accepted', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', expiresOn: '2027-01-15', language: 'en', termsTemplateCode: 'standard', termsText: null, documentSha256: null, workflowInstanceId: null, sentAt: null, respondedAt: '2027-01-02T10:00:00Z', declineReason: null, endReason: null, countersignedAt: '2027-01-03T10:00:00Z', employmentId: 'e1', hiredAt: '2027-01-04T10:00:00Z', compensationAssigned: false, amountsShown: false, lines: [], rowVersion: 5 };
   const ROW = { id: 'o1', applicationId: 'a1', candidateId: 'c1', candidateName: 'Ayesha Khan', version: 1, status: 'accepted', jobTitle: 'Accounts officer', startDate: '2027-02-01', expiresAt: '2027-01-15T00:00:00Z', expiresOn: '2027-01-15', sentAt: null, respondedAt: null, countersignedAt: null, hiredAt: null, rowVersion: 5 };
-  const open = async (state: string | null, perms = ['hrm.offers.read', 'hrm.offers.manage', 'hrm.offers.hire']) => {
-    serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json({ ...HIRED, compensationState: state }) : json({ total: 1, page: 1, pageSize: 200, items: [ROW] })));
+  const open = async (state: string | null, perms = ['hrm.offers.read', 'hrm.offers.manage', 'hrm.offers.hire'], moveState: string | null = null) => {
+    serve((method, url) => (method === 'GET' && url.includes('/offers/o1') ? json({ ...HIRED, compensationState: state, moveState }) : json({ total: 1, page: 1, pageSize: 200, items: [ROW] })));
     show(<OffersTab companyId="00000000-0000-7000-8000-000000000001" />, shell(perms));
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
     return screen.findByRole('dialog');
@@ -147,6 +170,22 @@ describe('FR-HRM-REC-11 the pay step of a hire (review S1.66c M5)', () => {
     const failed = await open('failed');
     expect(within(failed).getByText(/Payroll has not given the pay/)).toBeTruthy();
     expect(within(failed).getByRole('button', { name: 'Ask payroll again' })).toBeTruthy();
+  });
+
+  it('FR-HRM-REC-11_G15_a_promotion_that_was_refused_is_said_with_no_pay_and_can_be_recorded_again', async () => {
+    const waiting = await open('waiting_for_move', undefined, 'waiting');
+    expect(within(waiting).getByText(/waits for its own approval.*counts only together with it/)).toBeTruthy();
+    expect(within(waiting).queryByRole('link', { name: 'Record the change again' })).toBeNull();
+    cleanup();
+    const refused = await open('move_refused', undefined, 'refused');
+    expect(within(refused).getByText(/was not approved, or was taken back.*There is no pay for it/)).toBeTruthy();
+    expect(within(refused).queryByText(/Hired on|assigned/)).toBeNull();
+    expect(within(refused).getByRole('link', { name: 'Record the change again' }).getAttribute('href')).toBe('/people/employees/new?offer=o1');
+    expect(within(refused).queryByRole('button', { name: 'Ask payroll again' })).toBeNull();
+    cleanup();
+    const later = await open('later_pay', undefined, 'done');
+    expect(within(later).getByText(/another salary change of a later day stands in the way/)).toBeTruthy();
+    expect(within(later).getByRole('button', { name: 'Ask payroll again' })).toBeTruthy();
   });
 
   it('FR-HRM-REC-11_a_failed_pay_step_shows_no_retry_to_a_reader', async () => {

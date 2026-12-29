@@ -155,10 +155,58 @@ public sealed class RecruitmentFormsTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(withdrawn.Status == HttpStatusCode.OK, withdrawn.Body);
         Assert.Equal(0, await SentAsync(thirdMail));
 
+        // Opened again by mistake and rejected again: told once (R-3577). A candidate whose data was erased is never written to.
+        _h.Clock.Advance(TimeSpan.FromSeconds(1));
+        var reopened = await _h.PostAsync(rig.Recruiter, $"{Staff}/applications/{first}/reopen", new { reason = "TEST mistake", rowVersion = await rig.VersionAsync("applications", first) }, Ct);
+        Assert.True(reopened.Status == HttpStatusCode.OK, reopened.Body);
+        await RejectAsync(first);
+        Assert.Equal(1, await SentAsync(firstMail));
+        var (erased, erasedCandidate, erasedMail) = await rig.ApplyAsync();
+        await _h.ExecAsync("update hrm.candidates set anonymised_at = now() where id = $1", Ct, erasedCandidate);
+        await RejectAsync(erased);
+        Assert.Equal(0, await SentAsync(erasedMail));
+
         await SetAsync("hrm.rec.rejection_message", "false");
         var (fourth, _, fourthMail) = await rig.ApplyAsync();
         await RejectAsync(fourth);
         Assert.Equal(0, await SentAsync(fourthMail));
+    }
+
+    [Fact]
+    [Trait("Requirement", "FR-HRM-REC-05")]
+    public async Task FR_HRM_REC_05_G15_a_rejection_by_the_rule_of_a_stage_is_told_once_and_not_beside_the_word_of_the_new_stage()
+    {
+        var rig = await PartBRig.CreateAsync(_h);
+        async Task<long> SentAsync(string email, string code) => await _h.ScalarAsync<long>("select count(*) from ntf.outbound_messages where recipient = $1 and event_code = $2", Ct, email, code);
+        var pipeline = await _h.PostAsync(rig.Admin, Staff + "/pipelines", new
+        {
+            companyId = rig.Company, code = Code("rule"), name = new { en = "TEST rule" }, employmentType = "contract", autoRejectEnabled = true,
+            stages = new object[]
+            {
+                new { code = "talk", name = new { en = "Talk" }, requiredActions = new[] { "scorecards_submitted" } },
+                new { code = "last", name = new { en = "Last" }, notifyCandidate = true, message = new { en = "TEST you are in the last round" }, autoReject = new { metric = "scorecard_average", op = "lt", value = 2, reasonCode = "below_threshold" } },
+            },
+        }, Ct);
+        Assert.True(pipeline.Status == HttpStatusCode.Created, pipeline.Body);
+        await _h.ExecAsync("update hrm.job_postings set employment_type = 'contract' where id = $1", Ct, rig.Posting.Posting);
+        async Task<(string Status, string Email)> MoveAsync(decimal rating)
+        {
+            var (application, _, email) = await rig.ApplyAsync();
+            var interview = await rig.InterviewAsync(application);
+            await _h.PostAsync(rig.Recruiter, $"{Staff}/interviews/{interview}/complete", new { rowVersion = await rig.VersionAsync("interviews", interview) }, Ct);
+            await rig.SubmitCardAsync(rig.First, await rig.CardOfAsync(interview, rig.First), rating, rating);
+            await rig.SubmitCardAsync(rig.Second, await rig.CardOfAsync(interview, rig.Second), rating, rating);
+            var moved = await _h.PostAsync(rig.Recruiter, $"{Staff}/applications/{application}/move", new { rowVersion = await rig.VersionAsync("applications", application) }, Ct);
+            Assert.True(moved.Status == HttpStatusCode.OK, moved.Body);
+            return (moved.Json.GetProperty("status").GetString()!, email);
+        }
+
+        var low = await MoveAsync(1);
+        Assert.Equal("rejected", low.Status);
+        Assert.Equal((1L, 0L), (await SentAsync(low.Email, "hrm.candidate.not_selected"), await SentAsync(low.Email, "hrm.candidate.stage_update")));
+        var good = await MoveAsync(4);
+        Assert.Equal("active", good.Status);
+        Assert.Equal((0L, 1L), (await SentAsync(good.Email, "hrm.candidate.not_selected"), await SentAsync(good.Email, "hrm.candidate.stage_update")));
     }
 
     [Fact]
