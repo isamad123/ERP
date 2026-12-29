@@ -323,9 +323,22 @@ public sealed class PackTests(TenancyFixture fx) : IAsyncLifetime
         var pack = rows.Single();
         Assert.Equal("1.0.1", pack.LatestVersion);
         Assert.Equal(1, pack.Customers);
+        Assert.All(pack.Versions, v => Assert.NotNull(v.ReleasedAt));
         Assert.Equal([code], pack.Versions.Single(v => v.Version == "1.0.1").Customers);
         Assert.Empty(pack.Versions.Single(v => v.Version == "1.0.0").Customers);
         Assert.All(pack.Versions, v => Assert.True(v.Published));
+
+        // G22 (R-3440): a version that a customer runs and the catalogue no longer holds has no day of release, not the first day of the calendar.
+        await using (var cp = await fx.OpenControlPlaneAsync(Ct))
+        {
+            await Identity.IdentityHarness.ExecAsync(cp, "delete from cp.pack_catalog where pack_id = $1 and version = '1.0.1'", Ct, id);
+        }
+
+        var gone = (await new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.PlatformCapacity(fx.Options, new Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole.TenantReports(fx.Options, fx.Secrets, fx.Clock), fx.Clock)
+            .PacksAsync(new Erp.Kernel.Application.ControlPlane.PlatformConsole.PlatformCaller(Guid.Empty, Guid.Empty, "t@example.test", "t", "read_only"), id, Ct)).Single().Versions.Single(v => v.Version == "1.0.1");
+        Assert.False(gone.Published);
+        Assert.Null(gone.ReleasedAt);
+        Assert.Null(gone.CompatibleFrom);
     }
 
     [Fact]

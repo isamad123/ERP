@@ -1,0 +1,102 @@
+{
+  "items": [
+    {
+      "id": "01a2bd7f-0560-7e22-b9a8-b7c9fb31d0ec",
+      "checklistId": "01a2bd7f-0560-712a-9624-8fba9c4d617d",
+      "employmentId": "01a2bd7f-0560-7c14-b3b7-fc7d374c6365",
+      "employeeNo": "EMP-00002",
+      "kind": "onboarding",
+      "seq": 20,
+      "title": {
+        "en": "Welcome the new colleague"
+      },
+      "ownerKind": "manager",
+      "ownerUserId": "01a2bd7f-3d4a-7a5d-8d68-a6f06eaafc63",
+      "unclaimed": false,
+      "mine": false,
+      "dueDate": "2026-09-30",
+      "isClearance": false,
+      "status": "pending",
+      "overdue": true,
+      "notes": null,
+      "completedAt": null,
+      "rowVersion": 1,
+      "actionKind": null,
+      "actionRef": null
+    },
+    {
+      "id": "01a2bd7f-0560-7f0e-9e54-b07a7c299a54",
+      "checklistId": "01a2bd7f-0560-712a-9624-8fba9c4d617d",
+      "employmentId": "01a2bd7f-0560-7c14-b3b7-fc7d374c6365",
+      "employeeNo": "EMP-00002",
+      "kind": "onboarding",
+      "seq": 40,
+      "title": {
+        "en": "Sign the contract"
+      },
+      "ownerKind": "hr",
+      "ownerUserId": null,
+      "unclaimed": true,
+      "mine": false,
+      "dueDate": "2026-10-06",
+      "isClearance": false,
+      "status": "pending",
+      "overdue": true,
+      "notes": null,
+      "completedAt": null,
+      "rowVersion": 1,
+      "actionKind": null,
+      "actionRef": null
+    },
+    {
+      "id": "01a2bd7f-0560-7349-8cb3-c89253ad20b3",
+      "checklistId": "01a2bd7f-0560-712a-9624-8fba9c4d617d",
+      "employmentId": "01a2bd7f-0560-7c14-b3b7-fc7d374c6365",
+      "employeeNo": "EMP-00002",
+      "kind": "onboarding",
+      "seq": 10,
+      "title": {
+        "en": "Issue a laptop",
+        "ur": "لیپ ٹاپ جاری کریں"
+      },
+      "ownerKind": "it",
+      "ownerUserId": "01a2bd7f-372a-7f8d-abe7-60dfdd50fc37",
+      "unclaimed": false,
+      "mine": false,
+      "dueDate": "2026-09-29",
+      "isClearance": false,
+      "status": "done",
+      "overdue": false,
+      "notes": null,
+      "completedAt": "2026-12-28T16:32:28+00:00",
+      "rowVersion": 3,
+      "actionKind": null,
+      "actionRef": null
+    },
+    {
+      "id": "01a2bd7f-0560-749e-be82-dcad0ac2614b",
+      "checklistId": "01a2bd7f-0560-712a-9624-8fba9c4d617d",
+      "employmentId": "01a2bd7f-0560-7c14-b3b7-fc7d374c6365",
+      "employeeNo": "EMP-00002",
+      "kind": "onboarding",
+      "seq": 30,
+      "title": {
+        "en": "Fill in the joining forms"
+      },
+      "ownerKind": "employee",
+      "ownerUserId": "01a2bd7f-3e1e-77bf-88a2-c8c5b7064ec0",
+      "unclaimed": false,
+      "mine": false,
+      "dueDate": "2026-10-02",
+      "isClearance": false,
+      "status": "not_applicable",
+      "overdue": false,
+      "notes": "Forms were filled in at the interview",
+      "completedAt": "2026-12-28T16:32:28+00:00",
+      "rowVersion": 2,
+      "actionKind": null,
+      "actionRef": null
+    }
+  ],
+  "total": 4
+}

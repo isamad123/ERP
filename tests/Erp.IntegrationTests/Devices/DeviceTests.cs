@@ -918,6 +918,52 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// G22 (A22): a phone without a waiting request answers "none", not the empty id. Until then the page took every phone for one whose request waits, and nobody could
+    /// approve a new phone or let a blocked one in again. The page is tested with this very answer.
+    /// </summary>
+    [Fact]
+    public async Task G22_FR_KRN_SYN_12_FR_HRM_MOB_25_MOB_28_only_a_phone_whose_trust_request_waits_names_a_request()
+    {
+        var restore = await SettingAsync("iam.device.trust_needs_second_person", "true");
+        var restoreNew = await SettingAsync("iam.device.new_device", "\"approval\"");
+        try
+        {
+            var (user, name) = await PersonAsync();
+            var maker = fx.Token(C, user: await AdminAsync());
+            async Task<Guid> PhoneAsync() => DeviceOf((await MobileSignInAsync(name, NewInstall())).Text("accessToken")!);
+            async Task DecideAsync(Guid phone, string decision, HttpStatusCode expected)
+            {
+                var answer = await h.PostAsync(C, $"/api/iam/devices/{phone}/{decision}", new { reason = "checked with the person" }, maker, Ct);
+                Assert.True(answer.Status == expected, answer.Body);
+            }
+
+            await DecideAsync(await PhoneAsync(), "revoke", HttpStatusCode.NoContent);
+            await DecideAsync(await PhoneAsync(), "trust", HttpStatusCode.Accepted);
+            var blocked = await PhoneAsync();
+            await DecideAsync(blocked, "block", HttpStatusCode.NoContent);
+            var waiting = await PhoneAsync();
+
+            var list = (await h.GetAsync(C, $"/api/iam/devices?userId={user}&limit=200", maker, Ct)).Json;
+            static bool Waits(JsonElement d) => d.GetProperty("pendingTrustRequestId").ValueKind == JsonValueKind.String;
+            var sorted = list.GetProperty("items").EnumerateArray().OrderBy(d => d.GetProperty("trustState").GetString(), StringComparer.Ordinal).ThenBy(Waits).ToList(); // ids made in one moment have no order
+            Assert.Equal([("blocked", false), ("pending", false), ("pending", true), ("revoked", false)], sorted.Select(d => (d.GetProperty("trustState").GetString()!, Waits(d))));
+            Web.WebAnswers.Same("phones", JsonSerializer.SerializeToElement(new { items = sorted, next = list.GetProperty("next") }), "trustState");
+
+            // One phone by itself says the same, and both a waiting and a blocked phone can be trusted.
+            Assert.Equal(JsonValueKind.Null, (await h.GetAsync(C, $"/api/iam/devices/{waiting}", maker, Ct)).Json.GetProperty("pendingTrustRequestId").ValueKind);
+            await SettingAsync("iam.device.trust_needs_second_person", "false");
+            await DecideAsync(waiting, "trust", HttpStatusCode.NoContent);
+            await DecideAsync(blocked, "trust", HttpStatusCode.NoContent);
+            Assert.Equal(2L, await ScalarAsync<long>("select count(*) from iam.devices where user_id = $1 and trust_state = 'trusted'", user));
+        }
+        finally
+        {
+            await restore();
+            await restoreNew();
+        }
+    }
+
     [Fact]
     public async Task FR_KRN_SYN_09_MOB_08_INT_11_an_app_below_the_lowest_version_is_refused_at_sign_in_refresh_and_on_every_request()
     {
