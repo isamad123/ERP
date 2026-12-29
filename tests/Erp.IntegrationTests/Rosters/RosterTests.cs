@@ -561,7 +561,7 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         var (colleague, linked) = (await HireAsync(o), await HireAsync(o, userRef: o.Planner));
         // A second employment of the same person in the company, which no sign-in is linked to.
         var unlinked = await HireAsync(o);
-        await _h.ExecAsync("update hrm.employments set person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, unlinked, linked);
+        await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, unlinked, linked);
         var shift = await ShiftAsync(o);
         var other = await _h.UserAsync(Ct, null, "hr_admin");
         var roster = await RosterAsync(o, "2026-03-02", "2026-03-06");

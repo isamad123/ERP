@@ -1,5 +1,4 @@
 #pragma warning disable CA1861 // literal test data arrays, each used once
-using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Erp.IntegrationTests.Access;
@@ -118,6 +117,7 @@ public sealed class BrowserCheckInTests(TenancyFixture fx) : IAsyncLifetime
         await r.SettingAsync("hrm.att.evidence_retention_months", 12);
         Assert.Equal((false, true), ((await AgeAsync()).GetProperty("purposeChanged").GetBoolean(), (await AgeAsync()).GetProperty("retentionChanged").GetBoolean()));
         Assert.Equal(1, await WaitingAsync());
+        _h.Clock.Advance(TimeSpan.FromMinutes(2));
         await r.SettingAsync("hrm.att.evidence_retention_months", 6);
         Assert.Equal(JsonValueKind.Null, (await AgeAsync()).ValueKind);
 
@@ -125,7 +125,7 @@ public sealed class BrowserCheckInTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True((await _h.PostAsync(r.Org.Hr, Root + "/location-purposes/suggested", new { }, Ct)).Status is HttpStatusCode.OK or HttpStatusCode.Created);
         async Task<Answer> EditAsync(string code, string? purpose, string? basis, int? months)
         {
-            var row = (await _h.GetAsync(r.Org.Hr, Root + "/location-purposes", Ct)).Json.GetProperty("items").EnumerateArray().Single(p => p.GetProperty("code").GetString() == code);
+            var row = (await _h.GetAsync(r.Org.Hr, Root + "/location-purposes/register", Ct)).Json.GetProperty("items").EnumerateArray().Single(p => p.GetProperty("code").GetString() == code);
             return await _h.PutAsync(r.Org.Hr, $"{Root}/location-purposes/{row.GetProperty("id").GetGuid()}", new
             {
                 purpose = purpose ?? row.GetProperty("purpose").GetString(), legalBasis = basis, retentionMonths = months, accessRoles = new[] { "hr_admin", "line_manager" }, status = "reviewed", rowVersion = row.GetProperty("rowVersion").GetInt64(),
@@ -150,6 +150,7 @@ public sealed class BrowserCheckInTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(0, await WaitingAsync());
         var asked = await r.PunchAsync("in", LocationRig.North(10m));
         Assert.Equal((HttpStatusCode.Conflict, "errors.hrm.location.notice_not_acknowledged"), (asked.Status, Title(asked)));
-        Assert.Equal(version.ToString(CultureInfo.InvariantCulture), asked.Json.GetProperty("versionNo").ToString());
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(r.User, Root + "/location-notice/acknowledge", new { versionNo = version, language = "en" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Created, (await r.PunchAsync("in", LocationRig.North(10m))).Status);
     }
 }

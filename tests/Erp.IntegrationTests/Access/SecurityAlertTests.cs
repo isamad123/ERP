@@ -128,8 +128,8 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
         {
             var id = Guid.CreateVersion7();
             await AccessHarness.ExecAsync(owner, """
-                insert into doc.files (id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, status, is_sensitive, version_no, legal_hold, key_version, created_at, created_by, updated_at, updated_by)
-                values ($1, $2, $3, 'TEST.jpg', 'image/jpeg', 1, 'x', 'x' || $1::text, 'clean', true, 1, false, 1, now(), $4, now(), $4)
+                insert into doc.files (id, company_id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, status, is_sensitive, version_no, legal_hold, key_version, created_at, created_by, updated_at, updated_by)
+                values ($1, (select id from org.companies limit 1), $2, $3, 'TEST.jpg', 'image/jpeg', 1, 'x', 'x' || $1::text, 'clean', true, 1, false, 1, now(), $4, now(), $4)
                 """, Ct, id, owned, Guid.CreateVersion7(), by);
             return id;
         }

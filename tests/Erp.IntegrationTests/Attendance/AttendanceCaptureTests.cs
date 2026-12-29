@@ -461,7 +461,7 @@ public sealed class AttendanceCaptureTests(TenancyFixture fx) : IAsyncLifetime
         // A second employment of the same person, in another company, which no sign-in is linked to.
         var elsewhere = await _h.CompanyAsync(Ct);
         var (_, second) = await EmployeeAsync(elsewhere, await _h.PlaceAsync(elsewhere, Ct), hr);
-        await _h.ExecAsync("update hrm.employments set user_ref = null, person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, second, first);
+        await _h.ExecAsync("update hrm.employments set user_ref = null, is_primary = false, person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, second, first);
 
         object Entry(Guid employment) => new { employmentId = employment, eventAt = _h.Clock.UtcNow.AddHours(-1), direction = "in", source = "hr_entry", idempotencyKey = Key() };
         var answer = await _h.PostAsync(user, $"{Base}/events", new { events = new[] { Entry(first), Entry(second), Entry(colleague) } }, Ct);

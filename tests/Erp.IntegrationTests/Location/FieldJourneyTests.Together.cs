@@ -45,6 +45,7 @@ public sealed partial class FieldJourneyTests
     public async Task CR_247_R_3335_a_unit_that_grows_past_the_number_keeps_its_people_and_asks_a_second_person_for_the_others()
     {
         var r = await LocationRig.CreateAsync(_h);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(r.Org.Hr, Root + "/location-use/acknowledge", new { version = 1, language = "en" }, Ct)).Status);
         await AllowAloneAsync(r, 2);
         var unit = await SecondUnitAsync(r);
         var place = (unit, r.Org.Place.Branch);
