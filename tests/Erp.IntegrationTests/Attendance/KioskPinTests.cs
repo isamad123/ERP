@@ -448,7 +448,9 @@ public sealed class KioskPinTests(TenancyFixture fx) : IAsyncLifetime
         var company = await _h.ScalarAsync<Guid>("select company_id from hrm.employments where id = $1", Ct, elsewhere.Employment);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(one, $"{Base}/kiosk-pins?companyId={company}", Ct)).Status);
         var outside = await _h.PostAsync(one, $"{Base}/kiosk-pins/start-codes", new { employmentIds = new[] { elsewhere.Employment } }, Ct);
-        Assert.Equal((0, "errors.hrm.attendance.kiosk_pin_unknown"), (outside.Json.GetProperty("codes").GetArrayLength(), outside.Json.GetProperty("refused")[0].GetProperty("error").GetString()));
+        var nobody = await _h.PostAsync(one, $"{Base}/kiosk-pins/start-codes", new { employmentIds = new[] { Guid.NewGuid() } }, Ct);
+        Assert.Equal((HttpStatusCode.NotFound, "errors.hrm.attendance.kiosk_pin_unknown"), (outside.Status, Title(outside)));
+        Assert.Equal((nobody.Status, Title(nobody)), (outside.Status, Title(outside)));
         foreach (var other in new[] { await _h.UserAsync(Ct, null, "auditor"), await _h.UserAsync(Ct, null, "line_manager"), r.Station, has.User })
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(other, $"{Base}/kiosk-pins?companyId={r.Company}", Ct)).Status);

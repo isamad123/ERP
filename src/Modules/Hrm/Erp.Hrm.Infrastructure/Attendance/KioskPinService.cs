@@ -301,6 +301,7 @@ internal sealed class KioskPinService(
         var asks = new Dictionary<Guid, bool>();
         var refused = new List<object>();
         var people = new List<Employment>();
+        var within = 0;
         foreach (var id in ids)
         {
             var person = found.GetValueOrDefault(id);
@@ -310,6 +311,7 @@ internal sealed class KioskPinService(
                 continue;
             }
 
+            within++;
             if (own.Contains(id))
             {
                 refused.Add(new { employmentId = id, error = OwnCode });
@@ -335,6 +337,11 @@ internal sealed class KioskPinService(
             }
 
             people.Add(person);
+        }
+
+        if (within == 0)
+        {
+            return new PeopleResult(PeopleOutcome.NotFound, Unknown); // nobody the caller may give a code to: the same as for somebody who does not exist
         }
 
         var codes = new List<object>();
