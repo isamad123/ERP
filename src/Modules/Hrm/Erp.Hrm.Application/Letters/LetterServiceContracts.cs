@@ -59,5 +59,5 @@ public interface ILetterFieldSource
     Task<IReadOnlyDictionary<string, object?>> ValuesAsync(LetterFieldRequest request, CancellationToken cancellationToken);
 }
 
-/// <summary>What a letter asks a <see cref="ILetterFieldSource"/>: the employment, the paths, the day of the letter, its language, and the employment event it belongs to, when there is one (G9: names follow the language, a raise its event).</summary>
-public sealed record LetterFieldRequest(Guid EmploymentId, IReadOnlyCollection<string> Paths, DateOnly AsOf, string Language, Guid? SourceEventId);
+/// <summary>What a letter asks a <see cref="ILetterFieldSource"/>: the employment, the paths, the day of the letter, its language, and the employment event it belongs to, when there is one (G9: names follow the language, a raise its event). <c>ComingRaise</c>: whether the letter may tell of a raise that has not begun (R-3523).</summary>
+public sealed record LetterFieldRequest(Guid EmploymentId, IReadOnlyCollection<string> Paths, DateOnly AsOf, string Language, Guid? SourceEventId, bool ComingRaise = false);

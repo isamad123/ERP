@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,7 +7,9 @@ using System.Text.RegularExpressions;
 using Erp.BuildingBlocks.Application.Audit;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Letters;
 using Erp.Hrm.Application.Separations;
+using Erp.Hrm.Contracts.Letters;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
@@ -37,7 +40,8 @@ internal sealed partial class HrmPersonalData(
     IClock clock,
     IFieldEncryptorProvider keys,
     IPersonalFiles files,
-    IEnumerable<IAttachmentOwner> owners) : IPersonalDataSource
+    IEnumerable<IAttachmentOwner> owners,
+    Letters.LetterTypes letterTypes) : IPersonalDataSource
 {
     public const string Contact = "contact";
     public const string Family = "family";
@@ -235,6 +239,14 @@ internal sealed partial class HrmPersonalData(
                 {
                     rows = [.. rows.Where(r => MyExitRules.Shown(SentBy(r, subject), Text(r, "status") ?? string.Empty))]; // R-1754: a recorded exit is not in the copy before it is accepted
                 }
+                else if (table == "hrm.employee_letters")
+                {
+                    rows = [.. rows.Where(r => Text(r, "status") is LetterStatuses.Issued or LetterStatuses.Acknowledged)]; // the letters the person has been given, as on their page (R-3525)
+                    foreach (var row in rows)
+                    {
+                        await ShowLetterAsync(row, ct).ConfigureAwait(false);
+                    }
+                }
 
                 if (rows.Count == 0)
                 {
@@ -291,6 +303,15 @@ internal sealed partial class HrmPersonalData(
         tables.AddRange(await ExportTasksAsync(subject, ct).ConfigureAwait(false));
         tables.AddRange(await ExportCasesAsync(subject, encryptor, ct).ConfigureAwait(false));
         return new PersonalDataSection(ModuleCode, tables);
+    }
+
+    /// <summary>The kept values of a letter as its reader sees them (R-3523).</summary>
+    private async Task ShowLetterAsync(JsonObject row, CancellationToken ct)
+    {
+        if (row["data"] is JsonObject data && row["issued_at"] is JsonValue at && at.TryGetValue<string>(out var text) && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, out var issued))
+        {
+            LetterRules.Show(data, null, await letterTypes.TellsComingRaiseAsync(Text(row, "letter_type") ?? string.Empty, ct).ConfigureAwait(false), DateOnly.FromDateTime(issued.UtcDateTime));
+        }
     }
 
     /// <summary>Whether the person sent this separation themself (<see cref="MyExitRules.SentByPerson"/>, any of their users).</summary>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.Hrm.Application.Letters;
 using Erp.Hrm.Contracts.Letters;
@@ -16,7 +17,7 @@ namespace Erp.Hrm.Infrastructure.Letters;
 /// was drafted, plus the letter's number and date (the number of an issued letter, today's date until then). Only a letter the caller may see (or the letter the service is
 /// issuing for them) is loaded, so the template service never prints a letter the letter rules hide (salary letters, drafts of other people).
 /// </summary>
-internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, LetterIssuing issuing, LetterMergeFields merge, EmploymentApplier applier, IClock clock) : ITemplateDataProvider, IDocumentRecipients, IPrintableDocuments
+internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, LetterIssuing issuing, LetterMergeFields merge, LetterTypes types, EmploymentApplier applier, IClock clock) : ITemplateDataProvider, IDocumentRecipients, IPrintableDocuments
 {
     public string EntityType => LetterEvents.OwnerType;
 
@@ -37,10 +38,10 @@ internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, L
             return null;
         }
 
-        var values = (Dictionary<string, object?>)Convert(row.Data.RootElement)!;
         var date = row.IssuedAt is { } at
             ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, await applier.ZoneAsync(row.CompanyId, cancellationToken).ConfigureAwait(false)).DateTime)
             : await applier.TodayAsync(row.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+        var values = (Dictionary<string, object?>)Convert(await DataAsync(row, date, cancellationToken).ConfigureAwait(false))!;
         var letter = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["number"] = LetterRules.IsPlaceholder(row.LetterNo) ? string.Empty : row.LetterNo,
@@ -73,6 +74,19 @@ internal sealed class LetterDataProvider(HrmDbContext db, LetterAccess access, L
 
         // Until it is issued a letter's documents say draft; the issue render itself does not (review S1.74 part c2 M1).
         return new TemplateData(row.CompanyId, values, row.IssuedAt is null && !issuing.Allows(row.Id) ? DocumentMarks.Draft : null) { HoldsSalary = row.ContainsSalary };
+    }
+
+    /// <summary>The kept values without a raise the letter does not tell of (R-3523).</summary>
+    private async Task<JsonElement> DataAsync(EmployeeLetter row, DateOnly day, CancellationToken ct)
+    {
+        if (!row.ContainsSalary)
+        {
+            return row.Data.RootElement;
+        }
+
+        var data = JsonNode.Parse(row.Data.RootElement.GetRawText())!.AsObject();
+        LetterRules.Show(data, null, await types.TellsComingRaiseAsync(row.LetterType, ct).ConfigureAwait(false), day);
+        return JsonSerializer.SerializeToElement(data);
     }
 
     /// <summary>An issued letter may be sent to the employee it is about, and only to them.</summary>

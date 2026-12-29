@@ -66,6 +66,18 @@ describe('FR-HRM-DOC-05 HR letters', () => {
     expect(sent.find((c) => c.url.endsWith('/l4/cancel'))!.body).toEqual({ reason: 'Wrong date', reissue: false, rowVersion: 7 });
   });
 
+  it('R-3521 of a draft that states a salary the reader may not see offers only to cancel it, and no new draft', async () => {
+    serveLetters([letter({ id: 'l5', letterType: 'offer', containsSalary: true, cancelOnly: true, rowVersion: 4 })]);
+    show(<LettersScreen />, shell(HR));
+    const table = await screen.findByRole('region', { name: 'Letters' });
+    expect(within(table).getAllByRole('button').map((b) => b.textContent)).toEqual(['Cancel']);
+    await userEvent.click(within(table).getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText(/states a salary you may not see/)).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel the letter' }));
+    await vi.waitFor(() => expect(sent.find((c) => c.url.endsWith('/l5/cancel'))?.body).toEqual({ reason: '', reissue: false, rowVersion: 4 }));
+  });
+
   it('shows the denied state without the permissions', async () => {
     serveLetters([]);
     show(<LettersScreen />, shell(['hrm.employee_letters.read']));

@@ -16,7 +16,7 @@ namespace Erp.IntegrationTests.Letters;
 [Collection(TenancyGroup.Name)]
 [Trait("Requirement", "FR-HRM-DOC-04")]
 [Trait("Requirement", "FR-HRM-DOC-08")]
-public sealed class LetterSalaryTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class LetterSalaryTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Letters = "/api/hrm/letters";
     private const string Pay = "/api/hrm/pay-components";
@@ -426,11 +426,12 @@ public sealed class LetterSalaryTests(TenancyFixture fx) : IAsyncLifetime
     {
         var r = await SetUpAsync();
         await AgreeAsync(r, await StructureAsync(r), 100_000m, 85);
+        var both = await _h.UserAsync(Ct, null, "hr_admin", "payroll_manager"); // a kind that states no salary is HR's (R-3526)
         _undo.Add(async () => await ChangeTypeAsync(r.Hr, "offer", new { salary = "optional", rowVersion = await TypeVersionAsync(r.Hr, "offer") }));
         await ChangeTypeAsync(r.Hr, "offer", new { salary = "none", rowVersion = await TypeVersionAsync(r.Hr, "offer") });
-        Assert.False((await DraftAsync(r, r.Payroll, "offer")).GetProperty("containsSalary").GetBoolean());
+        Assert.False((await DraftAsync(r, both, "offer")).GetProperty("containsSalary").GetBoolean());
         await ChangeTypeAsync(r.Hr, "offer", new { needsApproval = true, rowVersion = await TypeVersionAsync(r.Hr, "offer") }); // another change leaves the answer alone
-        Assert.False((await DraftAsync(r, r.Payroll, "offer")).GetProperty("containsSalary").GetBoolean());
+        Assert.False((await DraftAsync(r, both, "offer")).GetProperty("containsSalary").GetBoolean());
         await ChangeTypeAsync(r.Hr, "offer", new { salary = "required", rowVersion = await TypeVersionAsync(r.Hr, "offer") });
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.Hr, Letters, new { employmentId = r.Employment, letterType = "offer" }, Ct)).Status);
         var wrong = await _h.PutAsync(r.Hr, "/api/hrm/letter-types/offer", new { salary = "always", rowVersion = await TypeVersionAsync(r.Hr, "offer") }, Ct);

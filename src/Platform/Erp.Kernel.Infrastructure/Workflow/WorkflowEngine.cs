@@ -412,7 +412,7 @@ public sealed partial class WorkflowEngine(
     private Task<DecisionResult> ApproveCoreAsync(Guid taskId, string? comment, bool bulk, CancellationToken cancellationToken) =>
         DecideAsync(taskId, async (work, req, task, actingFor, ct) =>
         {
-            await CheckSodAsync(work, req, ct).ConfigureAwait(false);
+            await CheckApproverAsync(work, req, ct).ConfigureAwait(false);
             var index = req.Route.Steps.ToList().FindIndex(s => s.Key == task.StepKey);
             var step = index >= 0 ? req.Route.Steps[index] : null;
             if (await AlreadyApprovedAsync(work, req, task, actingFor, ct).ConfigureAwait(false))
@@ -729,7 +729,7 @@ public sealed partial class WorkflowEngine(
         {
             var one = await OneAsync(id, () => DecideAsync(id, async (work, req, task, actingFor, ct) =>
             {
-                await CheckSodAsync(work, req, ct).ConfigureAwait(false);
+                await CheckApproverAsync(work, req, ct).ConfigureAwait(false);
                 if (await AlreadyApprovedAsync(work, req, task, actingFor, ct).ConfigureAwait(false))
                 {
                     throw new WorkflowException("errors.workflow.already_decided");
@@ -741,6 +741,16 @@ public sealed partial class WorkflowEngine(
         }
 
         return new BulkCheckResult(items.Count(i => i.Outcome == "eligible"), items.Count(i => i.Outcome == "refused"), items);
+    }
+
+    /// <summary>What is asked of the person approving, at every step: segregation of duties, then the module's own check of its document (<see cref="IWorkflowApprovalCheck"/>, R-3526).</summary>
+    private async Task CheckApproverAsync(WorkflowWork work, Request req, CancellationToken ct)
+    {
+        await CheckSodAsync(work, req, ct).ConfigureAwait(false);
+        if (handlers.FirstOrDefault(h => h.DocumentType == req.Type.Code) is IWorkflowApprovalCheck check)
+        {
+            await check.CheckApprovalAsync(req.Instance.DocumentId, req.Instance.CompanyId, ct).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Segregation of duties (slice S1.63c, R-831): the person approving must not have done the other side of a document-scope rule to this document.</summary>

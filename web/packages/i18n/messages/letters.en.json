@@ -44,6 +44,7 @@
   "letters.cancel.title": "Cancel the letter",
   "letters.cancel.void": "The number of an issued letter stays and is shown as void; it is never used again.",
   "letters.cancel.reason": "Reason",
+  "letters.cancel.closed": "This draft states a salary you may not see, so it does not open for you. Somebody who may see it makes a new one.",
   "letters.cancel.reissue": "Draft a corrected letter",
   "letters.cancel.confirm": "Cancel the letter",
   "letters.types.help": "Letter types need a template for each language. Approval types go through the approval route; self-service types are made at once when an employee asks.",

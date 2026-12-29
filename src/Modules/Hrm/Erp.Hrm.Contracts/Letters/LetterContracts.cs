@@ -95,7 +95,9 @@ public static class LetterErrors
     public const string LanguageInvalid = "errors.hrm.letters.language_invalid";
     public const string NoTemplate = "errors.hrm.letters.no_template";
     public const string WrongStatus = "errors.hrm.letters.wrong_status";
-    public const string SelfApproval = "errors.hrm.letters.own_letter";
+
+    /// <summary>The letter is about the caller, through whichever employment of theirs (R-3524).</summary>
+    public const string OwnLetter = "errors.hrm.letters.own_letter";
     public const string NeedsApproval = "errors.hrm.letters.needs_approval";
     public const string NotApproved = "errors.hrm.letters.not_approved";
     public const string ReasonRequired = "errors.hrm.letters.reason_required";
@@ -111,6 +113,9 @@ public static class LetterErrors
 
     /// <summary>The letter must state a salary and none with an amount is recorded (R-3301).</summary>
     public const string NoSalary = "errors.hrm.letters.no_salary";
+
+    /// <summary>The letter must state the salary and its text prints none (R-3522).</summary>
+    public const string SalaryNotPrinted = "errors.hrm.letters.salary_not_printed";
 
     /// <summary>A salary the letter prints changed since the draft was made (R-3305).</summary>
     public const string SalaryChanged = "errors.hrm.letters.salary_changed";
@@ -180,7 +185,7 @@ public sealed record LetterTypeView(
 /// <summary>Adds a letter type (no code in the route) or changes one.</summary>
 public sealed record LetterTypeWrite(string? Code, IReadOnlyDictionary<string, string>? Label, bool? NeedsApproval, bool? SelfService, IReadOnlyList<string>? Fields, IReadOnlyList<string>? EventKinds, bool? IsActive, long? RowVersion, string? Salary = null, bool? NeedsText = null);
 
-/// <summary>One letter as the list and the screens show it. <c>Data</c> is the frozen merge values (omitted from lists).</summary>
+/// <summary>One letter as the list and the screens show it. <c>Data</c> is the frozen merge values (omitted from lists). <c>CancelOnly</c>: a draft that states a salary the reader may not see; it does not open, and only cancelling it is possible (R-3521).</summary>
 public sealed record LetterEntry(
     Guid Id,
     Guid EmploymentId,
@@ -204,7 +209,8 @@ public sealed record LetterEntry(
     string? SourceType,
     Guid? SourceId,
     DateTimeOffset CreatedAt,
-    long RowVersion);
+    long RowVersion,
+    bool CancelOnly = false);
 
 /// <summary>One letter with its frozen merge values (nested by path; a salary letter's values are shown only to those who may open it).</summary>
 public sealed record LetterDetail(LetterEntry Letter, JsonElement Data, Guid? GeneratedDocumentId = null);

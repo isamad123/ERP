@@ -627,8 +627,11 @@ public sealed class VaultTests(TenancyFixture fx) : IAsyncLifetime
         // The rule was saved when it did not reach the file: nothing is destroyed; the file waits for a person.
         await KeepingAsync();
         Assert.Equal("clean", await _h.ScalarAsync<string>("select status from doc.files where id = $1", Ct, file));
+        // The paper of an employee is named to whoever may read it (R-3526): the shipped HR administrator, not somebody who only administers.
         var admin = await _h.UserAsync(Ct, null, "tenant_admin");
-        async Task<JsonElement?> DueAsync() => (await _h.GetAsync(admin, "/api/doc/attachments/retention-review", Ct)).Json.EnumerateArray().Cast<JsonElement?>().FirstOrDefault(x => x!.Value.GetProperty("fileId").GetGuid() == file);
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        Assert.DoesNotContain(file.ToString(), (await _h.GetAsync(admin, "/api/doc/attachments/retention-review", Ct)).Body, StringComparison.Ordinal);
+        async Task<JsonElement?> DueAsync() => (await _h.GetAsync(hr, "/api/doc/attachments/retention-review", Ct)).Json.EnumerateArray().Cast<JsonElement?>().FirstOrDefault(x => x!.Value.GetProperty("fileId").GetGuid() == file);
         Assert.True((await DueAsync())!.Value.GetProperty("ruleOlder").GetBoolean());
 
         // Saved again as it stands, on the page of the rules: now it is meant for these files too.

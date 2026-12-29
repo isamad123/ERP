@@ -403,7 +403,14 @@ public sealed class AttachmentService(
         {
             if (await caller.CoversCompanyAsync(DocumentPermissions.RetentionReview, files.Key, cancellationToken).ConfigureAwait(false))
             {
-                items.AddRange(files.Select(d => new RetentionReviewItem(d.File.Id, d.File.OwnerType, d.File.OwnerId, d.File.FileName, d.File.DocumentType!, d.DueOn, d.RuleOlder)));
+                // The name of a file says what is kept about somebody: only files of records the caller may read are listed (R-3526).
+                foreach (var d in files)
+                {
+                    if (await MayReadAsync(d.File, cancellationToken).ConfigureAwait(false))
+                    {
+                        items.Add(new RetentionReviewItem(d.File.Id, d.File.OwnerType, d.File.OwnerId, d.File.FileName, d.File.DocumentType!, d.DueOn, d.RuleOlder));
+                    }
+                }
             }
         }
 

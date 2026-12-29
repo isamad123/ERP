@@ -33,6 +33,10 @@ Lines of `docs/release/release-1-gaps.md`: A13, B44, B45, B82. Generator slice c
     the file is listed for review until somebody saves the rule again.
 11. **The data protection document (B82, FR-HRM-PRV-09).** Sections 2 and 4 say when positions are taken and who sees them for punches, field tasks and work-time trails; the help of the setting is corrected too.
 
+## After the review (R-3519 to R-3527, 2026-12-29)
+
+Worked out as payroll does (R-3519); the old salary of the day before a raise (R-3520); who cancels (R-3521); the company's own text (R-3522); the page says from when the time counts (R-3527). R-3523 to R-3526: details with the coordinator until the merge (R-2640).
+
 ## Not in this part
 
 - The grade as a letter field: a customer may class the grade as pay (R-3197), so it needs its own rules. Not asked for by the requirement's list.

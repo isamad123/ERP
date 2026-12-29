@@ -11,7 +11,8 @@ namespace Erp.Hrm.Infrastructure.Payroll;
 
 /// <summary>
 /// The salary for letters (G9, CR-235, R-3300; FR-HRM-DOC-04, -08): the arrangement in force on the day of the letter, or the first one to come for somebody who has not joined yet; and the raise: the arrangement
-/// the letter's event made, else the latest one, with the one before it. Only arrangements that stand are read (a change that waits for a second person is not one). Amounts stay in the currency they are agreed in.
+/// the letter's event made, else the latest one, with the one before it as it was worked out on its last day (R-3520); one that has not begun only for a letter that may tell of it (R-3523).
+/// Only arrangements that stand are read (a change that waits for a second person is not one). Amounts stay in the currency they are agreed in.
 /// It asks no permission: the letter service judges the person who makes the letter before it asks for a value (<see cref="Letters.LetterAccess"/>).
 /// </summary>
 internal sealed class SalaryLetterFields(HrmDbContext db) : ILetterFieldSource
@@ -24,7 +25,7 @@ internal sealed class SalaryLetterFields(HrmDbContext db) : ILetterFieldSource
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
         var rows = await db.Set<CompensationAssignment>().AsNoTracking().Where(a => a.EmploymentId == request.EmploymentId).OrderBy(a => a.ValidFrom).ToListAsync(cancellationToken).ConfigureAwait(false);
         var day = request.AsOf;
-        var current = rows.FirstOrDefault(a => a.ValidFrom <= day && (a.ValidTo is null || a.ValidTo > day)) ?? rows.FirstOrDefault(a => a.ValidFrom > day);
+        var current = rows.Find(a => a.ValidFrom <= day && (a.ValidTo is null || a.ValidTo > day)) ?? (rows.TrueForAll(a => a.ValidFrom > day) ? rows.FirstOrDefault() : null);
         if (current is not null)
         {
             var onDay = current.ValidFrom > day ? current.ValidFrom : day;
@@ -37,11 +38,13 @@ internal sealed class SalaryLetterFields(HrmDbContext db) : ILetterFieldSource
             values[SalaryLetterCatalog.Variable] = stated.Variable.Count == 0 ? null : string.Join(request.Language == LetterRules.Urdu ? "، " : ", ", stated.Variable);
         }
 
-        var raised = request.SourceEventId is { } e && rows.Find(a => a.EventId == e) is { } made ? made : rows.LastOrDefault();
+        var tellable = rows.Where(a => request.ComingRaise || a.ValidFrom <= day).ToList();
+        var raised = (request.SourceEventId is { } e ? tellable.Find(a => a.EventId == e) : null) ?? tellable.LastOrDefault();
         if (raised is not null && rows.IndexOf(raised) is > 0 and var at)
         {
             var before = rows[at - 1];
-            var (old, now) = (await StatedAsync(before, before.ValidFrom, request.Language, cancellationToken).ConfigureAwait(false), await StatedAsync(raised, raised.ValidFrom, request.Language, cancellationToken).ConfigureAwait(false));
+            var last = (before.ValidTo is { } to && to < raised.ValidFrom ? to : raised.ValidFrom).AddDays(-1);
+            var (old, now) = (await StatedAsync(before, last, request.Language, cancellationToken).ConfigureAwait(false), await StatedAsync(raised, raised.ValidFrom, request.Language, cancellationToken).ConfigureAwait(false));
             values[SalaryLetterCatalog.RaiseGross] = now.Gross;
             values[SalaryLetterCatalog.RaiseCurrency] = raised.CurrencyCode;
             values[SalaryLetterCatalog.RaiseFrom] = Iso(raised.ValidFrom);
@@ -54,13 +57,13 @@ internal sealed class SalaryLetterFields(HrmDbContext db) : ILetterFieldSource
         return values.Where(v => request.Paths.Any(p => p == v.Key || p.StartsWith(v.Key + "[]", StringComparison.Ordinal))).ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
     }
 
-    /// <summary>The earnings of an arrangement as the payroll engine reads them on the day: the structure's parts in force, the person's own amount or percentage before the structure's.</summary>
+    /// <summary>The arrangement as the payroll engine reads it on the day: the structure's parts in force, the person's own amount or percentage before the structure's.</summary>
     private async Task<StatedSalary> StatedAsync(CompensationAssignment assignment, DateOnly onDay, string language, CancellationToken ct)
     {
         var parts = await (from s in db.Set<SalaryStructureComponent>().AsNoTracking()
                            join c in db.Set<PayComponent>().AsNoTracking() on s.ComponentId equals c.Id
-                           where s.StructureId == assignment.StructureId && s.ValidFrom <= onDay && (s.ValidTo == null || s.ValidTo > onDay) && c.Kind == "earning"
-                           select new { c.Id, c.Code, c.NameI18n, c.PayslipOrder, s.DefaultAmount, s.DefaultPercent }).ToListAsync(ct).ConfigureAwait(false);
+                           where s.StructureId == assignment.StructureId && s.ValidFrom <= onDay && (s.ValidTo == null || s.ValidTo > onDay)
+                           select new { c.Id, c.Code, c.Kind, c.NameI18n, s.EvaluationOrder, c.PayslipOrder, s.DefaultAmount, s.DefaultPercent }).ToListAsync(ct).ConfigureAwait(false);
         var ids = parts.Select(p => p.Id).ToList();
         var lines = await db.Set<CompensationLine>().AsNoTracking().Where(l => l.AssignmentId == assignment.Id).ToDictionaryAsync(l => l.ComponentId, ct).ConfigureAwait(false);
         var versions = (await db.Set<PayComponentVersion>().AsNoTracking().Where(v => ids.Contains(v.ComponentId) && v.ValidFrom <= onDay && (v.ValidTo == null || v.ValidTo > onDay)).ToListAsync(ct).ConfigureAwait(false))
@@ -69,7 +72,7 @@ internal sealed class SalaryLetterFields(HrmDbContext db) : ILetterFieldSource
         {
             var line = lines.GetValueOrDefault(p.Id);
             var version = versions.GetValueOrDefault(p.Id);
-            return new SalaryPart(p.Id, Name(p.NameI18n, language) ?? p.Code, p.PayslipOrder, version?.Method ?? string.Empty, version?.BaseComponentIds ?? [], IsStatutory(version?.StatutoryFlags),
+            return new SalaryPart(p.Id, p.Code, Name(p.NameI18n, language) ?? p.Code, p.Kind == "earning", p.EvaluationOrder, p.PayslipOrder, version?.Method ?? string.Empty, version?.BaseComponentIds ?? [], IsStatutory(version?.StatutoryFlags),
                 line?.Amount ?? p.DefaultAmount, line?.Percent ?? p.DefaultPercent);
         })]);
     }

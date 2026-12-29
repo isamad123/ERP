@@ -18,7 +18,7 @@ internal sealed class LetterMergeFields(HrmDbContext db, IOrgStructure org, IEnu
     public IReadOnlyList<TemplateFieldDefinition> Fields { get; } = [.. LetterRules.StandardFields.Concat(sources.SelectMany(s => s.Fields)).GroupBy(f => f.Path, StringComparer.Ordinal).Select(g => g.First())];
 
     /// <summary>The values of the paths (flat by path); dates are ISO text, names follow the language.</summary>
-    public async Task<Dictionary<string, object?>> ValuesAsync(Employment employment, IReadOnlyCollection<string> paths, string language, DateOnly asOf, Guid? sourceEventId, CancellationToken cancellationToken)
+    public async Task<Dictionary<string, object?>> ValuesAsync(Employment employment, IReadOnlyCollection<string> paths, string language, DateOnly asOf, Guid? sourceEventId, CancellationToken cancellationToken, bool comingRaise = false)
     {
         ArgumentNullException.ThrowIfNull(employment);
         ArgumentNullException.ThrowIfNull(paths);
@@ -63,7 +63,7 @@ internal sealed class LetterMergeFields(HrmDbContext db, IOrgStructure org, IEnu
                 continue;
             }
 
-            foreach (var (path, value) in await source.ValuesAsync(new LetterFieldRequest(employment.Id, wanted, asOf, language, sourceEventId), cancellationToken).ConfigureAwait(false))
+            foreach (var (path, value) in await source.ValuesAsync(new LetterFieldRequest(employment.Id, wanted, asOf, language, sourceEventId, comingRaise), cancellationToken).ConfigureAwait(false))
             {
                 values[path] = value;
             }

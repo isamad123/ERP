@@ -201,6 +201,14 @@ describe('FR-KRN-DOC-04 keeping of files', () => {
     expect(await screen.findByText(/may not read the record this file belongs to/)).toBeTruthy();
   });
 
+  it('R-3527 says from which day the months of a rule are counted', async () => {
+    serveFiles();
+    show(<FilesScreen />, shell(ALL));
+    await userEvent.click(await screen.findByRole('tab', { name: 'How long files are kept' }));
+    await userEvent.click(await screen.findByRole('row', { name: /policy/ }).then((row) => within(row).getByText('policy')));
+    expect(dialog().getByText(/Counted from the day the file was stored, also for people who still work here/)).toBeTruthy();
+  });
+
   it('a rule that destroys files is sent only after the tick, and a change of the time asks for it again; the legal minimum stays', async () => {
     serveFiles();
     show(<FilesScreen />, shell(ALL));

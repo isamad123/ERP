@@ -131,10 +131,10 @@ function LetterList() {
                   {e.cancelReason ? <div className="erp-muted">{e.cancelReason}</div> : null}</td>
                 <td>{date(e.issuedAt)}</td>
                 <td className="erp-row erp-wrap">
-                  <Button variant="quiet" onPress={() => { void openPdf(e.status === 'issued' || e.status === 'acknowledged' ? lettersApi.file(e.id) : lettersApi.preview(e.id)).catch((x: unknown) => toast.error(refusal(x))); }}>
-                    {e.status === 'issued' || e.status === 'acknowledged' ? t('letters.act.open') : t('letters.act.preview')}</Button>
-                  {e.status === 'draft' && can('hrm.employee_letters.update') && <Button variant="quiet" isDisabled={!writable} onPress={() => setWording(e)}>{t('letters.act.text')}</Button>}
-                  {(['submit', 'issue'] as const).filter((how) => (how === 'submit' ? e.status === 'draft' && e.needsApproval && can('hrm.employee_letters.update')
+                  {!e.cancelOnly && <Button variant="quiet" onPress={() => { void openPdf(e.status === 'issued' || e.status === 'acknowledged' ? lettersApi.file(e.id) : lettersApi.preview(e.id)).catch((x: unknown) => toast.error(refusal(x))); }}>
+                    {e.status === 'issued' || e.status === 'acknowledged' ? t('letters.act.open') : t('letters.act.preview')}</Button>}
+                  {!e.cancelOnly && e.status === 'draft' && can('hrm.employee_letters.update') && <Button variant="quiet" isDisabled={!writable} onPress={() => setWording(e)}>{t('letters.act.text')}</Button>}
+                  {(['submit', 'issue'] as const).filter((how) => !e.cancelOnly && (how === 'submit' ? e.status === 'draft' && e.needsApproval && can('hrm.employee_letters.update')
                     : can('hrm.employee_letters.issue') && (e.status === 'approved' || (e.status === 'draft' && !e.needsApproval && can('hrm.employee_letters.update'))))).map((how) => (
                     <Button key={how} variant="quiet" isDisabled={!writable || act.busy} onPress={() => { void go(e, how); }}>{t(`letters.act.${how}`)}</Button>))}
                   {['draft', 'approved', 'issued', 'acknowledged'].includes(e.status) && can('hrm.employee_letters.cancel') && <Button variant="quiet" isDisabled={!writable} onPress={() => setCancelling(e)}>{t('common.cancel')}</Button>}
@@ -165,7 +165,7 @@ function CancelDialog({ entry, onClose }: { entry: LetterEntry; onClose: () => v
       <p><bdi>{entry.letterNo ?? entry.employeeNo}</bdi></p>
       {numbered && <p>{t('letters.cancel.void')}</p>}
       <TextAreaField label={t('letters.cancel.reason')} isRequired={numbered} value={reason} onChange={setReason} maxLength={1000} />
-      <CheckboxField label={t('letters.cancel.reissue')} isSelected={reissue} onChange={setReissue} />
+      {entry.cancelOnly ? <p>{t('letters.cancel.closed')}</p> : <CheckboxField label={t('letters.cancel.reissue')} isSelected={reissue} onChange={setReissue} />}
     </LetterDialog>
   );
 }

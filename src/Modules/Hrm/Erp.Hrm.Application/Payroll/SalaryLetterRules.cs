@@ -44,59 +44,57 @@ public static class SalaryLetterCatalog
 
     /// <summary>The fields beside the figures: without one of the figures a letter states no salary.</summary>
     public static bool IsBeside(string path) => path is Currency or Frequency or From or Parts or Variable or RaiseCurrency or RaiseFrom or PreviousCurrency;
+
+    /// <summary>The fields that tell of a raise.</summary>
+    public static bool IsRaise(string path) => path is RaiseGross or RaiseCurrency or RaiseFrom or PreviousGross or PreviousCurrency or RaiseBy;
 }
 
-/// <summary>One earning of a salary arrangement: its component with the method in force, and the amount or percentage agreed (the structure's own when the person has none).</summary>
-public sealed record SalaryPart(Guid ComponentId, string Name, int Order, string Method, IReadOnlyList<Guid> Bases, bool Statutory, decimal? Amount, decimal? Percent);
+/// <summary>One component of a salary arrangement (of any kind: a percentage may be taken of a deduction too): the method in force, and the amount or percentage agreed (the structure's own when the person has none).
+/// <c>Evaluation</c> is its place in the structure's order of evaluation (the code decides between two of the same place, as in the payroll engine), <c>Order</c> its place on the payslip.</summary>
+public sealed record SalaryPart(Guid ComponentId, string Code, string Name, bool IsEarning, int Evaluation, int Order, string Method, IReadOnlyList<Guid> Bases, bool Statutory, decimal? Amount, decimal? Percent);
 
 /// <summary>What the arrangement comes to: the parts with an amount, their sum, and the names of the parts that are worked out each period.</summary>
-/// <param name="Gross">Null when no part has an amount of its own.</param>
+/// <param name="Gross">Null when no earning has an amount of its own.</param>
 /// <param name="Parts">Name and amount of each part that has one, in the order of the payslip.</param>
 /// <param name="Variable">The names of the parts that are worked out each period.</param>
 public sealed record StatedSalary(decimal? Gross, IReadOnlyList<(string Name, decimal Amount)> Parts, IReadOnlyList<string> Variable);
 
 /// <summary>
-/// The salary of a letter from the agreed earnings (G9, R-3300), pure: a fixed amount counts as it is, a percentage of parts that have an amount as the payroll engine works it out (four places), everything else (hours, days, formulas,
-/// tables, statutory parts) is not known before the period is worked, so it is named and never estimated.
+/// The salary of a letter from the agreed arrangement (G9, R-3300, R-3519), pure and worked out as <see cref="PayEngine"/> works out a whole period: in the structure's order of evaluation, a fixed part without an amount
+/// and a percentage without a value are nothing, and so is a base that is not in the arrangement or comes later. What is nothing is neither counted nor named: the person does not get it. Only what each period decides
+/// (hours, days, formulas, tables, amounts entered by hand, statutory parts, and a percentage of one of them) is not known here: it is named and never estimated.
 /// </summary>
 public static class SalaryLetterRules
 {
     public static StatedSalary Of(IReadOnlyCollection<SalaryPart> parts)
     {
         ArgumentNullException.ThrowIfNull(parts);
-        var byId = parts.ToDictionary(p => p.ComponentId);
-        var known = new Dictionary<Guid, decimal?>();
-        decimal? Value(Guid id, int depth)
+        var values = parts.Where(p => p.Statutory).ToDictionary(p => p.ComponentId, _ => (decimal?)null);
+        foreach (var part in parts.Where(p => !p.Statutory).OrderBy(p => p.Evaluation).ThenBy(p => p.Code, StringComparer.Ordinal))
         {
-            if (known.TryGetValue(id, out var done))
+            values[part.ComponentId] = part.Method switch
             {
-                return done;
-            }
-
-            if (depth > parts.Count || !byId.TryGetValue(id, out var part) || part.Statutory)
-            {
-                return null; // a base that is no agreed earning (a deduction, a part of another arrangement) or a circle
-            }
-
-            decimal? value = null;
-            if (part.Method == "fixed")
-            {
-                value = part.Amount;
-            }
-            else if (part is { Method: "percent_of", Percent: { } percent, Bases.Count: > 0 })
-            {
-                var bases = part.Bases.Select(b => Value(b, depth + 1)).ToList();
-                value = bases.Contains(null) ? null : PayRounding.Internal(PayRounding.Internal(percent * bases.Sum(b => b!.Value)) / 100m);
-            }
-
-            known[id] = value;
-            return value;
+                "fixed" => part.Amount ?? 0m,
+                "manual" => 0m, // what a percentage of it is worked out from: the engine adds the amount of the period later
+                "percent_of" => PercentOf(part, values),
+                _ => null,
+            };
         }
 
-        var ordered = parts.OrderBy(p => p.Order).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
-        var stated = ordered.Select(p => (p.Name, Amount: Value(p.ComponentId, 0))).ToList();
-        var amounts = stated.Where(p => p.Amount is > 0m).Select(p => (p.Name, p.Amount!.Value)).ToList();
-        return new StatedSalary(amounts.Count == 0 ? null : amounts.Sum(a => a.Value), amounts, [.. stated.Where(p => p.Amount is null).Select(p => p.Name)]);
+        var earnings = parts.Where(p => p.IsEarning).OrderBy(p => p.Order).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
+        var amounts = earnings.Where(p => values[p.ComponentId] is not null and not 0m).Select(p => (p.Name, values[p.ComponentId]!.Value)).ToList();
+        return new StatedSalary(amounts.Count == 0 ? null : amounts.Sum(a => a.Value), amounts, [.. earnings.Where(p => values[p.ComponentId] is null || p.Method == "manual").Select(p => p.Name)]);
+    }
+
+    private static decimal? PercentOf(SalaryPart part, Dictionary<Guid, decimal?> values)
+    {
+        if (part.Percent is null or 0m)
+        {
+            return 0m;
+        }
+
+        var bases = part.Bases.Select(b => values.TryGetValue(b, out var value) ? value : 0m).ToList();
+        return bases.Contains(null) ? null : PayRounding.Internal(PayRounding.Internal(part.Percent.Value * bases.Sum(b => b!.Value)) / 100m);
     }
 
     /// <summary>The difference of a raise: null when a side is unknown, or the two are agreed in different currencies (never converted).</summary>

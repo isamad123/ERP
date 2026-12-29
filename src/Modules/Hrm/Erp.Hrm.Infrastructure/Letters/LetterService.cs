@@ -28,7 +28,8 @@ namespace Erp.Hrm.Infrastructure.Letters;
 /// then makes and stores the PDF, then marks the letter issued and tells the employee; a cancelled letter keeps its number as void and may be reissued.
 /// Self-service requests of a "self-service, no approval" type are made and issued at once.
 /// The salary (G9, CR-235, R-3301 to R-3305): a type states it always, when the maker may see it for this person, or never; a letter that states it is made, read, printed, approved and issued only by
-/// somebody whose rights and field rules show that person's salary, and by nobody once it is no longer true. The maker's own words (R-3306) are the only part of a draft that changes.
+/// somebody whose rights and field rules show that person's salary, and by nobody once it is no longer true. It keeps the salary fields its text prints and no other (R-3523). The maker's own words (R-3306) are the only part of a draft
+/// that changes. Nobody makes, words, sends, issues or cancels a letter about themselves, except the self-service one without own words (R-3524).
 /// </summary>
 internal sealed class LetterService(
     HrmDbContext db,
@@ -39,7 +40,6 @@ internal sealed class LetterService(
     ISensitiveAccessLog accessLog,
     ISettings settings,
     IOptionListAdministration lists,
-    IOptionListReader typeReader,
     ITemplateDocuments templates,
     INumberAllocator numbers,
     INumberVoids voids,
@@ -47,6 +47,7 @@ internal sealed class LetterService(
     LetterAccess access,
     LetterIssuing issuing,
     LetterMergeFields merge,
+    LetterTypes letterTypes,
     EmploymentApplier applier,
     IRecordFiles recordFiles,
     IAttachmentReader files) : ILetterService
@@ -92,11 +93,14 @@ internal sealed class LetterService(
         }
 
         var all = await q.OrderByDescending(l => l.CreatedAt).ThenBy(l => l.Id).Take(MostRows).ToListAsync(cancellationToken).ConfigureAwait(false);
-        var seen = await access.VisibleAsync(all, cancellationToken).ConfigureAwait(false);
+        var visible = await access.VisibleAsync(all, cancellationToken).ConfigureAwait(false);
+        var closed = await access.OnlyCancelledAsync(all, visible, cancellationToken).ConfigureAwait(false);
+        var shown = visible.Select(l => l.Id).ToHashSet();
+        var seen = closed.Count == 0 ? visible : [.. all.Where(l => shown.Contains(l.Id) || closed.Contains(l.Id))];
         var pageSize = Math.Clamp(query.PageSize <= 0 ? 50 : query.PageSize, 1, 200);
         var page = Math.Max(1, query.Page);
         var rows = seen.Skip((page - 1) * pageSize).Take(pageSize).ToList();
-        return new PeopleResult(PeopleOutcome.Done, Body: new LetterPage(await EntriesAsync(rows, cancellationToken).ConfigureAwait(false), seen.Count));
+        return new PeopleResult(PeopleOutcome.Done, Body: new LetterPage([.. (await EntriesAsync(rows, cancellationToken).ConfigureAwait(false)).Select(e => closed.Contains(e.Id) ? e with { CancelOnly = true } : e)], seen.Count));
     }
 
     public async Task<PeopleResult> GetAsync(Guid id, CancellationToken cancellationToken)
@@ -107,15 +111,29 @@ internal sealed class LetterService(
             return PeopleResult.NotFound;
         }
 
-        // Every view of a salary letter, also one's own, is in the access log before the answer (FR-HRM-DOC-08, G9).
-        if (row.ContainsSalary)
+        // Every view of somebody else's letter, and of a salary letter also one's own, is in the access log before the answer (FR-HRM-DOC-08, G9, R-3526).
+        if (row.ContainsSalary || !await access.IsAboutSelfAsync(row.EmploymentId, cancellationToken).ConfigureAwait(false))
         {
             await accessLog.RecordAsync(LetterEvents.OwnerType, row.Id, ["data"], "view", 1, cancellationToken).ConfigureAwait(false);
         }
 
         var entry = (await EntriesAsync([row], cancellationToken).ConfigureAwait(false))[0];
         var stored = await templates.FindStoredAsync(LetterEvents.OwnerType, row.Id, cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new LetterDetail(entry, row.Data.RootElement.Clone(), stored));
+        return new PeopleResult(PeopleOutcome.Done, Body: new LetterDetail(entry, await ShownDataAsync(row, cancellationToken).ConfigureAwait(false), stored));
+    }
+
+    /// <summary>The kept values as they are read: of the salary what the letter prints (R-3523).</summary>
+    private async Task<JsonElement> ShownDataAsync(EmployeeLetter row, CancellationToken ct)
+    {
+        if (!row.ContainsSalary)
+        {
+            return row.Data.RootElement.Clone();
+        }
+
+        var data = JsonNode.Parse(row.Data.RootElement.GetRawText())!.AsObject();
+        LetterRules.Show(data, await PrintedAsync(row.TemplateId, ct).ConfigureAwait(false), await letterTypes.TellsComingRaiseAsync(row.LetterType, ct).ConfigureAwait(false),
+            await applier.TodayAsync(row.CompanyId, row.IssuedAt ?? clock.UtcNow, ct).ConfigureAwait(false));
+        return JsonSerializer.SerializeToElement(data);
     }
 
     public async Task<bool> ShowsSalaryAsync(Guid id, CancellationToken cancellationToken) =>
@@ -181,9 +199,9 @@ internal sealed class LetterService(
             return typeFailure!;
         }
 
-        if (type.Salary == LetterSalaryRules.Required && !await access.HasSalaryRightAsync(employment, cancellationToken).ConfigureAwait(false))
+        if (await MayNotMakeAsync(employment, type, cancellationToken).ConfigureAwait(false) is { } refused)
         {
-            return PeopleResult.Forbidden(LetterErrors.SalaryRight); // FR-HRM-DOC-08
+            return refused;
         }
 
         return await MakeDraftAsync(employment, type, input.Language, input.SourceEventId is { } e ? "employment_event" : null, input.SourceEventId, null, cancellationToken, text: input.Text).ConfigureAwait(false);
@@ -208,20 +226,27 @@ internal sealed class LetterService(
             return failure!;
         }
 
-        var types = await TypesByCodeAsync(cancellationToken).ConfigureAwait(false);
+        var types = await letterTypes.ByCodeAsync(cancellationToken).ConfigureAwait(false);
         var type = types.Values.Where(t => t.IsActive && t.EventKinds.Contains(evt.Kind)).OrderBy(t => t.Code, StringComparer.Ordinal).FirstOrDefault();
         if (type is null)
         {
             return PeopleResult.Conflict(LetterErrors.EventHasNoLetter);
         }
 
-        if (type.Salary == LetterSalaryRules.Required && !await access.HasSalaryRightAsync(employment, cancellationToken).ConfigureAwait(false))
+        if (await MayNotMakeAsync(employment, type, cancellationToken).ConfigureAwait(false) is { } refused)
         {
-            return PeopleResult.Forbidden(LetterErrors.SalaryRight);
+            return refused;
         }
 
         return await MakeDraftAsync(employment, type, language, "employment_event", evt.Id, null, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Why the caller does not make a letter of the type for this person, also by a reissue (R-3526): it is about themselves, it is one of HR's, or it must state a salary they may not see (FR-HRM-DOC-08).</summary>
+    private async Task<PeopleResult?> MayNotMakeAsync(Employment employment, LetterTypeView type, CancellationToken ct) =>
+        await access.IsAboutSelfAsync(employment.Id, ct).ConfigureAwait(false) ? PeopleResult.Forbidden(LetterErrors.OwnLetter)
+        : !await access.MakesAsync(employment, type, ct).ConfigureAwait(false) ? PeopleResult.Fields(new Dictionary<string, string[]> { ["letterType"] = [LetterErrors.TypeUnknown] })
+        : type.Salary == LetterSalaryRules.Required && !await access.HasSalaryRightAsync(employment, ct).ConfigureAwait(false) ? PeopleResult.Forbidden(LetterErrors.SalaryRight)
+        : null;
 
     public async Task<PeopleResult> RequestAsync(string letterType, string? language, CancellationToken cancellationToken)
     {
@@ -299,6 +324,17 @@ internal sealed class LetterService(
             return PeopleResult.Conflict(LetterErrors.NoEvent);
         }
 
+        if (await PrintedAsync(template.Id, ct).ConfigureAwait(false) is not { } printed)
+        {
+            return PeopleResult.Conflict(LetterErrors.NoTemplate);
+        }
+
+        // A letter that must state the salary is refused when its text would not print it (R-3522); one an employee asked for waits for HR, who are told the same.
+        if (type.Salary == LetterSalaryRules.Required && (!service || type.SelfService) && !LetterRules.PrintsSalary(printed, merge.Fields))
+        {
+            return PeopleResult.Conflict(LetterErrors.SalaryNotPrinted);
+        }
+
         var words = LetterRules.CleanText(text);
         if (words is not null && await TextProblemAsync(words, template.Id, ct).ConfigureAwait(false) is { } refused)
         {
@@ -309,7 +345,7 @@ internal sealed class LetterService(
         var withSalary = type.Salary == LetterSalaryRules.Required
             || (type.Salary == LetterSalaryRules.Optional && !service && await access.HasSalaryRightAsync(employment, ct).ConfigureAwait(false));
         var sourceEvent = sourceType == "employment_event" ? sourceId : null;
-        var flat = await merge.ValuesAsync(employment, LetterRules.FieldsOf(type, withSalary, merge.Fields), lang!, today, sourceEvent, ct).ConfigureAwait(false);
+        var flat = await merge.ValuesAsync(employment, LetterRules.FieldsOf(type, withSalary, merge.Fields, printed), lang!, today, sourceEvent, ct, LetterRules.TellsComingRaise(type.Code, type.EventKinds)).ConfigureAwait(false);
         var states = withSalary && LetterRules.StatesSalary(flat, merge.Fields);
         if (withSalary && !states)
         {
@@ -319,7 +355,7 @@ internal sealed class LetterService(
             }
 
             // No salary is recorded: nothing of it is kept. A certificate an employee asked for waits for HR like this and is not issued so.
-            flat = await merge.ValuesAsync(employment, LetterRules.FieldsOf(type, false, merge.Fields), lang!, today, sourceEvent, ct).ConfigureAwait(false);
+            flat = await merge.ValuesAsync(employment, LetterRules.FieldsOf(type, false, merge.Fields, printed), lang!, today, sourceEvent, ct).ConfigureAwait(false);
         }
 
         if (words is not null)
@@ -400,7 +436,7 @@ internal sealed class LetterService(
             return PeopleResult.Conflict(LetterErrors.WrongStatus);
         }
 
-        var types = await TypesByCodeAsync(cancellationToken).ConfigureAwait(false);
+        var types = await letterTypes.ByCodeAsync(cancellationToken).ConfigureAwait(false);
         if (!types.TryGetValue(row.LetterType, out var type))
         {
             db.ChangeTracker.Clear();
@@ -428,6 +464,8 @@ internal sealed class LetterService(
             ["employment"] = JsonSerializer.SerializeToElement(employment.Id.ToString()),
             ["employee_no"] = JsonSerializer.SerializeToElement(employment.EmployeeNo),
         };
+        // Every user of the person is a subject, so that nobody decides about themselves through another employment (R-3524).
+        var subjects = await db.Set<Employment>().AsNoTracking().Where(e => e.PersonId == employment.PersonId && e.UserRef != null).Select(e => e.UserRef!.Value).Distinct().ToListAsync(cancellationToken).ConfigureAwait(false);
         if (employment.UserRef is { } subject)
         {
             values["employee"] = JsonSerializer.SerializeToElement(subject.ToString());
@@ -444,7 +482,7 @@ internal sealed class LetterService(
                 await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 var started = again
                     ? await workflow.ResubmitAsync(document, row.Id, values, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false)
-                    : await workflow.StartAsync(new WorkflowStartRequest(document, row.Id, row.CompanyId, employment.UserRef is { } u ? [u] : [], values), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                    : await workflow.StartAsync(new WorkflowStartRequest(document, row.Id, row.CompanyId, subjects, values), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 row.WorkflowInstanceId = started.InstanceId;
                 row.Status = LetterStatuses.PendingApproval;
                 EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
@@ -508,7 +546,7 @@ internal sealed class LetterService(
             return PeopleResult.Conflict(PersonService.Concurrency);
         }
 
-        var types = await TypesByCodeAsync(ct).ConfigureAwait(false);
+        var types = await letterTypes.ByCodeAsync(ct).ConfigureAwait(false);
         if (!types.TryGetValue(row.LetterType, out var type))
         {
             db.ChangeTracker.Clear();
@@ -637,7 +675,7 @@ internal sealed class LetterService(
             return PeopleResult.Invalid(PersonService.RowVersionRequired);
         }
 
-        var row = await VisibleRowAsync(id, "update", true, cancellationToken).ConfigureAwait(false);
+        var (row, onlyCancel) = await CancellableRowAsync(id, cancellationToken).ConfigureAwait(false);
         if (row is null)
         {
             return PeopleResult.NotFound;
@@ -664,7 +702,28 @@ internal sealed class LetterService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, cancellationToken).ConfigureAwait(false);
-        var types = await TypesByCodeAsync(cancellationToken).ConfigureAwait(false);
+        var types = await letterTypes.ByCodeAsync(cancellationToken).ConfigureAwait(false);
+        if (await access.IsAboutSelfAsync(row.EmploymentId, cancellationToken).ConfigureAwait(false))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Forbidden(LetterErrors.OwnLetter);
+        }
+
+        // A reissue makes a letter, so it asks what making one asks, before anything is cancelled (R-3526); it copies the maker's words, so nobody asks for one of a letter they may not read.
+        types.TryGetValue(row.LetterType, out var type);
+        if (request.Reissue)
+        {
+            var refused = type is not { IsActive: true } ? PeopleResult.Conflict(LetterErrors.TypeUnknown)
+                : onlyCancel ? PeopleResult.Forbidden(LetterErrors.SalaryRight)
+                : !await access.InScopeAsync(row, "create", cancellationToken).ConfigureAwait(false) ? PeopleResult.Forbidden()
+                : await MayNotMakeAsync(employment, type, cancellationToken).ConfigureAwait(false);
+            if (refused is not null)
+            {
+                db.ChangeTracker.Clear();
+                return refused;
+            }
+        }
+
         var wasIssued = row.Status is LetterStatuses.Issued or LetterStatuses.Acknowledged;
         var now = clock.UtcNow;
         try
@@ -682,9 +741,9 @@ internal sealed class LetterService(
                     await voids.RecordAsync(new VoidRequest(LetterEvents.NumberType, row.CompanyId, null, row.LetterNo, reason!, row.Id), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
                 }
 
-                if (wasIssued && types.TryGetValue(row.LetterType, out var t))
+                if (wasIssued && type is not null)
                 {
-                    applier.RaiseFor(LetterEvents.Cancelled, "hrm.employee_letter", row.Id, now, actor.UserId, Payload(row, employment, t, employment.UserRef));
+                    applier.RaiseFor(LetterEvents.Cancelled, "hrm.employee_letter", row.Id, now, actor.UserId, Payload(row, employment, type, employment.UserRef));
                 }
 
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -708,12 +767,7 @@ internal sealed class LetterService(
             return new PeopleResult(PeopleOutcome.Done, Body: cancelled);
         }
 
-        if (!types.TryGetValue(row.LetterType, out var type) || !type.IsActive)
-        {
-            return PeopleResult.Conflict(LetterErrors.TypeUnknown);
-        }
-
-        var draft = await MakeDraftAsync(employment, type, row.Language, row.SourceType, row.SourceId, row.Id, cancellationToken, text: TextOf(row)).ConfigureAwait(false);
+        var draft = await MakeDraftAsync(employment, type!, row.Language, row.SourceType, row.SourceId, row.Id, cancellationToken, text: TextOf(row)).ConfigureAwait(false);
         return draft.Outcome == PeopleOutcome.Created ? new PeopleResult(PeopleOutcome.Done, Body: new { cancelled, reissued = draft.Body }) : draft;
     }
 
@@ -749,7 +803,7 @@ internal sealed class LetterService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, cancellationToken).ConfigureAwait(false);
-        var types = await TypesByCodeAsync(cancellationToken).ConfigureAwait(false);
+        var types = await letterTypes.ByCodeAsync(cancellationToken).ConfigureAwait(false);
         var now = clock.UtcNow;
         row.Status = LetterStatuses.Acknowledged;
         row.AcknowledgedAt = now;
@@ -790,8 +844,9 @@ internal sealed class LetterService(
         var items = (detail?.Items ?? []).Select(i => LetterRules.TypeOf(i.Code, VaultLabel(i.Label), i.Attributes ?? default, i.IsActive, i.Id, i.RowVersion, merge.Fields)).ToList();
         if (!manage)
         {
-            // HR without the salary right is not offered a letter that must state one; an employee's own certificate states their own (R-3304).
-            items = [.. items.Where(i => i.IsActive && (hr ? salary || i.Salary != LetterSalaryRules.Required : i.SelfService))];
+            // HR without the salary right is not offered a letter that must state one, payroll none of HR's (R-3526); an employee's own certificate states their own (R-3304).
+            var hrLetters = hr && await access.MakesHrLettersAsync(cancellationToken).ConfigureAwait(false);
+            items = [.. items.Where(i => i.IsActive && (hr ? (salary || i.Salary != LetterSalaryRules.Required) && (hrLetters || i.Salary != LetterSalaryRules.None) : i.SelfService))];
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new { items });
@@ -928,51 +983,56 @@ internal sealed class LetterService(
     private async Task<PeopleResult?> TextProblemAsync(string words, Guid templateId, CancellationToken ct)
     {
         var problem = words.Length > LetterRules.MostText ? LetterErrors.TextTooLong
-            : (await PrintedAsync(templateId, ct).ConfigureAwait(false)).Contains(LetterRules.TextField) ? null : LetterErrors.TextNotPrinted;
+            : (await PrintedAsync(templateId, ct).ConfigureAwait(false))?.Contains(LetterRules.TextField) == true ? null : LetterErrors.TextNotPrinted;
         return problem is null ? null : PeopleResult.Fields(new Dictionary<string, string[]> { ["text"] = [problem] });
     }
 
-    private async Task<IReadOnlyList<string>> PrintedAsync(Guid templateId, CancellationToken ct)
+    /// <summary>The fields the text in force prints; null when there is none, or it may not be read.</summary>
+    private async Task<IReadOnlyList<string>?> PrintedAsync(Guid templateId, CancellationToken ct)
     {
         try
         {
-            return await templates.UsedFieldsAsync(templateId, ct).ConfigureAwait(false) ?? [];
+            return await templates.UsedFieldsAsync(templateId, ct).ConfigureAwait(false);
         }
         catch (TemplateDocumentException)
         {
-            return []; // the template is asked again, with its own refusal, when the letter is made
+            return null;
         }
     }
 
     /// <summary>
-    /// What stops a letter from being sent for approval or issued: a warning without a word about what happened (R-3306), a certificate without the salary (R-3301), a salary that is no longer what the letter prints (R-3305).
+    /// What stops a letter from being sent for approval or issued: a warning without a word about what happened (R-3306), a certificate without the salary (R-3301) or whose text does not print it (R-3522), a salary that is no longer what the letter prints (R-3305).
     /// </summary>
     private async Task<PeopleResult?> UnfinishedAsync(EmployeeLetter row, LetterTypeView type, Employment employment, CancellationToken ct)
     {
-        if (type.Salary == LetterSalaryRules.Required && !row.ContainsSalary)
-        {
-            return PeopleResult.Conflict(LetterErrors.NoSalary);
-        }
-
-        if (!row.ContainsSalary && !type.NeedsText)
+        if (!row.ContainsSalary && !type.NeedsText && type.Salary != LetterSalaryRules.Required)
         {
             return null;
         }
 
-        var printed = await PrintedAsync(row.TemplateId, ct).ConfigureAwait(false);
+        if (await PrintedAsync(row.TemplateId, ct).ConfigureAwait(false) is not { } printed)
+        {
+            return PeopleResult.Conflict(LetterErrors.NoTemplate);
+        }
+
+        if (type.Salary == LetterSalaryRules.Required && (!LetterRules.PrintsSalary(printed, merge.Fields) || !row.ContainsSalary))
+        {
+            return PeopleResult.Conflict(LetterRules.PrintsSalary(printed, merge.Fields) ? LetterErrors.NoSalary : LetterErrors.SalaryNotPrinted);
+        }
+
         if (type.NeedsText && TextOf(row) is null && printed.Contains(LetterRules.TextField))
         {
             return PeopleResult.Conflict(LetterErrors.TextRequired);
         }
 
-        var salary = row.ContainsSalary ? printed.Where(p => p.StartsWith(SalaryLetterCatalog.Prefix, StringComparison.Ordinal)).ToList() : [];
+        var salary = row.ContainsSalary ? LetterRules.SalaryPrinted(printed).ToList() : [];
         if (salary.Count == 0)
         {
             return null;
         }
 
         var today = await applier.TodayAsync(employment.CompanyId, clock.UtcNow, ct).ConfigureAwait(false);
-        var now = await merge.ValuesAsync(employment, salary, row.Language ?? LetterRules.English, today, row.SourceType == "employment_event" ? row.SourceId : null, ct).ConfigureAwait(false);
+        var now = await merge.ValuesAsync(employment, salary, row.Language ?? LetterRules.English, today, row.SourceType == "employment_event" ? row.SourceId : null, ct, LetterRules.TellsComingRaise(type.Code, type.EventKinds)).ConfigureAwait(false);
         using var fresh = JsonSerializer.SerializeToDocument(LetterRules.Nest(now));
         static JsonElement? At(JsonElement root, string key) =>
             root.TryGetProperty("salary", out var s) && s.ValueKind == JsonValueKind.Object && s.TryGetProperty(key, out var v) && v.ValueKind != JsonValueKind.Null ? v : null;
@@ -1003,6 +1063,21 @@ internal sealed class LetterService(
         }
 
         return action == "read" || await access.InScopeAsync(row, action, ct).ConfigureAwait(false) ? row : null;
+    }
+
+    /// <summary>The letter to cancel: one the caller may see and change, or a draft they may only cancel (R-3521).</summary>
+    private async Task<(EmployeeLetter? Row, bool OnlyCancel)> CancellableRowAsync(Guid id, CancellationToken ct)
+    {
+        if (await VisibleRowAsync(id, "update", true, ct).ConfigureAwait(false) is { } visible)
+        {
+            return (visible, false);
+        }
+
+        db.ChangeTracker.Clear();
+        var row = await db.Set<EmployeeLetter>().FirstOrDefaultAsync(l => l.Id == id, ct).ConfigureAwait(false);
+        var may = row is not null && await access.InScopeAsync(row, "read", ct).ConfigureAwait(false) && await access.InScopeAsync(row, "update", ct).ConfigureAwait(false)
+            && (await access.OnlyCancelledAsync([row], [], ct).ConfigureAwait(false)).Count == 1;
+        return may ? (row, true) : (null, false);
     }
 
     private async Task<(Employment? Employment, PeopleResult? Failure)> EmploymentAsync(Guid? employmentId, string action, CancellationToken ct)
@@ -1048,16 +1123,10 @@ internal sealed class LetterService(
             return (null, PeopleResult.Fields(new Dictionary<string, string[]> { ["letterType"] = [LetterErrors.TypeRequired] }));
         }
 
-        var types = await TypesByCodeAsync(ct).ConfigureAwait(false);
+        var types = await letterTypes.ByCodeAsync(ct).ConfigureAwait(false);
         return types.TryGetValue(code.Trim(), out var type) && type.IsActive
             ? (type, null)
             : (null, PeopleResult.Fields(new Dictionary<string, string[]> { ["letterType"] = [LetterErrors.TypeUnknown] }));
-    }
-
-    private async Task<IReadOnlyDictionary<string, LetterTypeView>> TypesByCodeAsync(CancellationToken ct)
-    {
-        var items = await typeReader.ItemsAsync(LetterEvents.TypeList, false, ct).ConfigureAwait(false);
-        return items.ToDictionary(i => i.Code, i => LetterRules.TypeOf(i.Code, VaultLabel(i.Label), i.Attributes, i.IsActive, Guid.Empty, 0, merge.Fields), StringComparer.Ordinal);
     }
 
     internal static Dictionary<string, string> VaultLabel(Names names)
@@ -1099,7 +1168,7 @@ internal sealed class LetterService(
 
     private async Task<IReadOnlyList<LetterEntry>> EntriesAsync(IReadOnlyList<EmployeeLetter> rows, CancellationToken ct)
     {
-        var types = await TypesByCodeAsync(ct).ConfigureAwait(false);
+        var types = await letterTypes.ByCodeAsync(ct).ConfigureAwait(false);
         var employmentIds = rows.Select(r => r.EmploymentId).Distinct().ToList();
         var employments = await db.Set<Employment>().AsNoTracking().Where(e => employmentIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, ct).ConfigureAwait(false);
         var personIds = employments.Values.Select(e => e.PersonId).Distinct().ToList();

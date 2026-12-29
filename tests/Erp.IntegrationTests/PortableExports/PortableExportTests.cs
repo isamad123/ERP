@@ -396,8 +396,31 @@ public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
         }
 
         var (_, _, all) = await ExportAsync();
-        Assert.Contains("MARK-PLAIN-LETTER", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-PLAIN-LETTER", all, StringComparison.Ordinal); // HR's, as on the page of letters (R-3526)
         Assert.Equal(there, all.Contains("MARK-SALARY-LETTER", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task R3524_FR_ADM_DAT_09_the_copy_of_all_data_holds_the_requesters_own_letters_once_they_are_given()
+    {
+        await GiveAsync("hr_admin", "payroll_manager");
+        const string Std = "id, company_id, created_at, created_by, updated_at, updated_by";
+        foreach (var (user, letters) in new[] { (_rig.Admin, new[] { ("draft", "MARK-OWN-DRAFT"), ("issued", "MARK-OWN-GIVEN") }), (Guid.NewGuid(), [("draft", "MARK-OTHER-DRAFT")]) })
+        {
+            var employment = Guid.CreateVersion7();
+            await SeedAsync($"insert into hrm.employments ({Std}, person_id, employee_no, employee_type, joining_date, service_start_date, status, user_ref) values ($1, $2, now(), $3, now(), $3, gen_random_uuid(), $4, 'permanent', '2026-01-01', '2026-01-01', 'active', $5)",
+                employment, _rig.Docs.Company, BaselineSeed.SystemUserId, "W" + Guid.NewGuid().ToString("N")[..8], user);
+            foreach (var (status, marker) in letters)
+            {
+                await SeedAsync($$"""insert into hrm.employee_letters ({{Std}}, status, letter_no, employment_id, template_id, letter_type, data) values (gen_random_uuid(), $1, now(), $2, now(), $2, '{{status}}', '{{marker}}', $3, gen_random_uuid(), 'experience', '{"v":"{{marker}}"}')""",
+                    _rig.Docs.Company, BaselineSeed.SystemUserId, employment);
+            }
+        }
+
+        var all = (await ExportAsync()).All;
+        Assert.Contains("MARK-OTHER-DRAFT", all, StringComparison.Ordinal);
+        Assert.Contains("MARK-OWN-GIVEN", all, StringComparison.Ordinal);
+        Assert.DoesNotContain("MARK-OWN-DRAFT", all, StringComparison.Ordinal);
     }
 
     [Fact]

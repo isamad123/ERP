@@ -3,6 +3,7 @@ using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Contracts.Letters;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Generated;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,10 +11,11 @@ namespace Erp.Hrm.Infrastructure.Letters;
 
 /// <summary>
 /// Who may see and change a letter (slice S1.24b; FR-HRM-DOC-05, DOC-08, GHR-02): the read permission and data scope of the grant on the table; a salary letter only for a holder of
-/// the salary right whose field rules show this person's salary (or the employee it is about; G9, R-3302); an HR user (who may draft or issue) sees every status, anyone else only the issued and acknowledged letters of their own.
+/// the salary right whose field rules show this person's salary (or the employee it is about; G9, R-3302); a letter of a type that states no salary only for a role that shows HR's letters (<see cref="HrmFieldResources.HrLetters"/>, R-3526).
+/// An HR user (who may draft or issue) sees every status, except of letters about themselves: of those everybody sees only the issued and acknowledged ones (R-3524, judged by the person, so a second employment counts).
 /// Used by the letter service, the template data provider and the owner of the letters' files, so every route to a letter follows the same answer.
 /// </summary>
-internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields)
+internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermissionChecker permissions, IDataScopeFilter scope, IFieldAccess fields, LetterTypes types)
 {
     internal DbContextScopeSource Source => new(db);
 
@@ -43,8 +45,7 @@ internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermis
         }
 
         // Each right counts for the letters of its own company and people (S1.84c, R-2600).
-        var hr = await CoveredAsync(rows, LetterPermissions.Create, cancellationToken).ConfigureAwait(false);
-        hr.UnionWith(await CoveredAsync(rows, LetterPermissions.Issue, cancellationToken).ConfigureAwait(false));
+        var hr = await MadeByAsync(rows, cancellationToken).ConfigureAwait(false);
         var salary = await CoveredAsync(rows, LetterPermissions.Salary, cancellationToken).ConfigureAwait(false);
         if (salary.Count > 0 && rows.Any(r => r.ContainsSalary))
         {
@@ -52,18 +53,64 @@ internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermis
             salary.ExceptWith(rows.Where(r => salary.Contains(r.Id) && !shown(r.CompanyId, r.EmploymentId)).Select(r => r.Id).ToList());
         }
 
-        var own = await OwnEmploymentsAsync(rows, cancellationToken).ConfigureAwait(false);
-        return [.. rows.Where(r =>
-        {
-            var mine = own.Contains(r.EmploymentId);
-            if (r.ContainsSalary && !salary.Contains(r.Id) && !mine)
-            {
-                return false; // FR-HRM-DOC-08: not listed and not opened
-            }
-
-            return hr.Contains(r.Id) || (mine && r.Status is LetterStatuses.Issued or LetterStatuses.Acknowledged);
-        })];
+        // FR-HRM-DOC-08: a salary letter is not listed and not opened without the salary; one about oneself is shown once it is given.
+        var own = await AboutSelfAsync([.. rows.Select(r => r.EmploymentId)], cancellationToken).ConfigureAwait(false);
+        return [.. rows.Where(r => own.Contains(r.EmploymentId) ? r.Status is LetterStatuses.Issued or LetterStatuses.Acknowledged : hr.Contains(r.Id) && (!r.ContainsSalary || salary.Contains(r.Id)))];
     }
+
+    /// <summary>
+    /// The drafts among the letters that the caller may only cancel (R-3521): they state a salary the caller may not see. Who drafts HR's letters and may cancel them learns that the draft is there, never what it says, so that one
+    /// that is no longer true does not stay behind.
+    /// </summary>
+    public async Task<HashSet<Guid>> OnlyCancelledAsync(IReadOnlyList<EmployeeLetter> rows, IReadOnlyCollection<EmployeeLetter> visible, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var seen = visible.Select(r => r.Id).ToHashSet();
+        var closed = rows.Where(r => r is { ContainsSalary: true, Status: LetterStatuses.Draft } && !seen.Contains(r.Id)).ToList();
+        if (closed.Count == 0)
+        {
+            return [];
+        }
+
+        var may = await CoveredAsync(closed, LetterPermissions.Cancel, cancellationToken).ConfigureAwait(false);
+        may.IntersectWith(await CoveredAsync(closed, LetterPermissions.Create, cancellationToken).ConfigureAwait(false));
+        var shown = await HrShownAsync(cancellationToken).ConfigureAwait(false);
+        var own = await AboutSelfAsync([.. closed.Select(r => r.EmploymentId)], cancellationToken).ConfigureAwait(false);
+        return [.. closed.Where(r => may.Contains(r.Id) && shown(r) && !own.Contains(r.EmploymentId)).Select(r => r.Id)];
+    }
+
+    /// <summary>The letters among the rows that the caller's roles draft or issue: each role for its own companies and people, and for HR's letters only when it shows them.</summary>
+    private async Task<HashSet<Guid>> MadeByAsync(IReadOnlyList<EmployeeLetter> rows, CancellationToken ct)
+    {
+        var made = await CoveredAsync(rows, LetterPermissions.Create, ct).ConfigureAwait(false);
+        made.UnionWith(await CoveredAsync(rows, LetterPermissions.Issue, ct).ConfigureAwait(false));
+        var byCode = await types.ByCodeAsync(ct).ConfigureAwait(false);
+        var hrs = rows.Where(r => made.Contains(r.Id) && !r.ContainsSalary && (!byCode.TryGetValue(r.LetterType, out var type) || type.Salary == LetterSalaryRules.None)).ToList();
+        if (hrs.Count > 0)
+        {
+            var shown = await HrShownAsync(ct).ConfigureAwait(false);
+            made.ExceptWith(hrs.Where(r => !shown(r)).Select(r => r.Id));
+        }
+
+        return made;
+    }
+
+    private async Task<Func<EmployeeLetter, bool>> HrShownAsync(CancellationToken ct)
+    {
+        var drafts = await fields.PlanAsync(HrmFieldResources.HrLetters, EmployeeLetterAccess.Scope, "create", Source, ct).ConfigureAwait(false);
+        var issues = await fields.PlanAsync(HrmFieldResources.HrLetters, EmployeeLetterAccess.Scope, "issue", Source, ct).ConfigureAwait(false);
+        return row => drafts.OfCovered(row).Shows(HrmFieldResources.HrLettersField) || issues.OfCovered(row).Shows(HrmFieldResources.HrLettersField);
+    }
+
+    /// <summary>Whether the caller drafts letters of the type for this person: one that states no salary is HR's.</summary>
+    public async Task<bool> MakesAsync(Employment employment, LetterTypeView type, CancellationToken cancellationToken) =>
+        type.Salary != LetterSalaryRules.None
+        || (await fields.PlanAsync(HrmFieldResources.HrLetters, EmployeeLetterAccess.Scope, "create", Source, cancellationToken).ConfigureAwait(false))
+            .OfCovered(new EmployeeLetter { CompanyId = employment.CompanyId, EmploymentId = employment.Id }).Shows(HrmFieldResources.HrLettersField);
+
+    /// <summary>Whether any of the caller's roles makes HR's letters somewhere (the choice of letter types; each letter is judged for its person).</summary>
+    public async Task<bool> MakesHrLettersAsync(CancellationToken cancellationToken) =>
+        (await fields.ForAsync(HrmFieldResources.HrLetters, "create", null, cancellationToken).ConfigureAwait(false)).Shows(HrmFieldResources.HrLettersField);
 
     /// <summary>
     /// Whether the field rules of the caller's roles show the salary of a person (R-3302): the total and the amounts of the parts, through a role whose reach covers this very person. A masked value is not shown.
@@ -83,10 +130,9 @@ internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermis
         && await scope.AllowsAsync(employment, EmploymentAccess.Scope.AskedBy(LetterPermissions.Salary), "read", Source, cancellationToken).ConfigureAwait(false)
         && (await SalaryShownAsync(cancellationToken).ConfigureAwait(false))(employment.CompanyId, employment.Id);
 
-    /// <summary>Whether the caller drafts or issues letters of this person.</summary>
+    /// <summary>Whether the caller drafts or issues this letter; never one about themselves.</summary>
     public async Task<bool> IsHrOfAsync(EmployeeLetter row, CancellationToken cancellationToken) =>
-        (await CoveredAsync([row], LetterPermissions.Create, cancellationToken).ConfigureAwait(false)).Count == 1
-        || (await CoveredAsync([row], LetterPermissions.Issue, cancellationToken).ConfigureAwait(false)).Count == 1;
+        (await MadeByAsync([row], cancellationToken).ConfigureAwait(false)).Count == 1 && !await IsAboutSelfAsync(row.EmploymentId, cancellationToken).ConfigureAwait(false);
 
     /// <summary>The ids of the letters a right covers: a right of a role for another company or other people does not count.</summary>
     private async Task<HashSet<Guid>> CoveredAsync(IReadOnlyList<EmployeeLetter> rows, string permission, CancellationToken ct)
@@ -109,13 +155,11 @@ internal sealed class LetterAccess(HrmDbContext db, ICurrentActor actor, IPermis
     public async Task<bool> VisibleAsync(EmployeeLetter row, CancellationToken cancellationToken) =>
         (await VisibleAsync([row], cancellationToken).ConfigureAwait(false)).Count == 1;
 
-    /// <summary>The employments among the letters that belong to the caller.</summary>
-    public async Task<HashSet<Guid>> OwnEmploymentsAsync(IReadOnlyList<EmployeeLetter> rows, CancellationToken cancellationToken)
-    {
-        var ids = rows.Select(r => r.EmploymentId).Distinct().ToList();
-        var user = actor.UserId;
-        return [.. await db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id) && e.UserRef == user).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false)];
-    }
+    /// <summary>The employments that are the caller's own person, whichever user they are linked to: nobody makes, words, sends, issues or approves a letter about themselves (R-3524).</summary>
+    public async Task<HashSet<Guid>> AboutSelfAsync(IReadOnlyCollection<Guid> employmentIds, CancellationToken cancellationToken) =>
+        [.. await OwnRows.OfPerson(db, actor.UserId).Where(e => employmentIds.Contains(e.Id)).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false)];
+
+    public async Task<bool> IsAboutSelfAsync(Guid employmentId, CancellationToken cancellationToken) => (await AboutSelfAsync([employmentId], cancellationToken).ConfigureAwait(false)).Count == 1;
 
     public async Task<bool> IsOwnAsync(Guid employmentId, CancellationToken cancellationToken)
     {

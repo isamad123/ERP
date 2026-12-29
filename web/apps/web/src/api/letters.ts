@@ -10,6 +10,8 @@ export interface LetterEntry {
   id: string; employmentId: string; employeeNo: string | null; employeeName: string | null; letterType: string; typeLabel: Record<string, string>; letterNo: string | null; status: LetterStatus;
   language: string | null; containsSalary: boolean; needsApproval: boolean; issuedAt: string | null; emailedAt: string | null; acknowledgedAt: string | null; cancelledAt: string | null; cancelReason: string | null;
   replacesLetterId: string | null; workflowInstanceId: string | null; sourceType: string | null; sourceId?: string | null; createdAt: string; rowVersion: number;
+  /** A draft that states a salary the reader may not see: it does not open, only cancelling is possible (R-3521). */
+  cancelOnly?: boolean;
 }
 export interface LetterPage { items: LetterEntry[]; total: number }
 export interface LetterFilter { employmentId?: string; status?: string; letterType?: string; mine?: boolean; toAcknowledge?: boolean; pageSize?: number }

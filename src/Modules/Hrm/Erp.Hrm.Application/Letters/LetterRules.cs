@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Letters;
 using Erp.Kernel.Contracts.Documents;
@@ -73,15 +75,17 @@ public static class LetterRules
     }
 
     /// <summary>
-    /// The paths a letter of the type freezes (R-3301). With the salary: the type's own and every field of <see cref="SalaryLetterCatalog"/>. Without it: none of the salary class, whatever the type declares.
+    /// The paths a letter of the type freezes (R-3301). With the salary: the type's own and the fields of <see cref="SalaryLetterCatalog"/> its text prints (<paramref name="printed"/>), no other (R-3523). Without it:
+    /// none of the salary class, whatever the type declares.
     /// </summary>
-    public static IReadOnlyList<string> FieldsOf(LetterTypeView type, bool withSalary, IReadOnlyCollection<TemplateFieldDefinition> catalogue)
+    public static IReadOnlyList<string> FieldsOf(LetterTypeView type, bool withSalary, IReadOnlyCollection<TemplateFieldDefinition> catalogue, IReadOnlyCollection<string> printed)
     {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(catalogue);
+        ArgumentNullException.ThrowIfNull(printed);
         var salary = catalogue.Where(f => f.FieldClass == TemplateFieldClasses.Salary).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         return withSalary
-            ? [.. type.Fields.Concat(catalogue.Select(f => f.Path).Where(p => p.StartsWith(SalaryLetterCatalog.Prefix, StringComparison.Ordinal))).Distinct(StringComparer.Ordinal)]
+            ? [.. type.Fields.Where(p => !p.StartsWith(SalaryLetterCatalog.Prefix, StringComparison.Ordinal)).Concat(SalaryPrinted(printed)).Distinct(StringComparer.Ordinal)]
             : [.. type.Fields.Where(p => !salary.Contains(p))];
     }
 
@@ -92,6 +96,48 @@ public static class LetterRules
         ArgumentNullException.ThrowIfNull(catalogue);
         return flat.Any(v => v.Value is not null && !SalaryLetterCatalog.IsBeside(v.Key) && catalogue.Any(f => f.Path == v.Key && f.FieldClass == TemplateFieldClasses.Salary));
     }
+
+    /// <summary>The salary's fields among those a text prints.</summary>
+    public static IEnumerable<string> SalaryPrinted(IEnumerable<string> printed) => printed.Where(p => p.StartsWith(SalaryLetterCatalog.Prefix, StringComparison.Ordinal));
+
+    /// <summary>Whether a text prints a figure of the salary class: a type that must state the salary is not made with one that does not (R-3522).</summary>
+    public static bool PrintsSalary(IReadOnlyCollection<string> printed, IReadOnlyCollection<TemplateFieldDefinition> catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(printed);
+        ArgumentNullException.ThrowIfNull(catalogue);
+        return printed.Any(p => !SalaryLetterCatalog.IsBeside(p.Split("[]")[0]) && catalogue.Any(f => f.Path == p && f.FieldClass == TemplateFieldClasses.Salary))
+            || printed.Contains($"{SalaryLetterCatalog.Parts}[].{SalaryLetterCatalog.PartAmount}");
+    }
+
+    /// <summary>Whether letters of the type tell of a raise before it begins (R-3523): the increment letter, and a type an administrator made for salary revisions.</summary>
+    public static bool TellsComingRaise(string code, IReadOnlyCollection<string>? eventKinds) => code == IncrementType || eventKinds?.Contains(SalaryRevision) == true;
+
+    /// <summary>
+    /// The kept values of a letter as they are read (R-3523): the salary fields its text prints (all when <paramref name="printed"/> is null: the text is not known here), and no raise that begins after the letter's
+    /// day in a letter that does not tell of one.
+    /// </summary>
+    public static void Show(JsonObject data, IReadOnlyCollection<string>? printed, bool comingRaise, DateOnly day)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data["salary"] is not JsonObject salary)
+        {
+            return;
+        }
+
+        var coming = !comingRaise && salary["raise_from"] is JsonValue v && v.TryGetValue<string>(out var text)
+            && DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from) && from > day;
+        var kept = printed is null ? null : SalaryPrinted(printed).Select(p => p[SalaryLetterCatalog.Prefix.Length..].Split("[]")[0]).ToHashSet(StringComparer.Ordinal);
+        foreach (var name in salary.Select(p => p.Key).ToList())
+        {
+            if (kept?.Contains(name) == false || (coming && SalaryLetterCatalog.IsRaise(SalaryLetterCatalog.Prefix + name)))
+            {
+                salary.Remove(name);
+            }
+        }
+    }
+
+    private const string IncrementType = "increment";
+    private const string SalaryRevision = "salary_revision";
 
     /// <summary>The maker's own words as they are kept: line breaks stay, every other control character goes, nothing for nothing.</summary>
     public static string? CleanText(string? text)

@@ -4365,7 +4365,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     insert into hrm.employee_letters (id, company_id, letter_no, employment_id, template_id, letter_type, language, data, contains_salary, status, created_at, created_by, updated_at, updated_by, row_version)
                     select $1, $2, case when $5 then 'PROBE-' || $1::text else 'DRAFT-' || $1::text end, $3, (select id from doc.templates where code = 'letter_experience' and language = 'en'), 'experience', 'en', '{"company":{"name":"Probe Co"},"employee":{"full_name":"Probe Person","employee_no":"P-1","designation":"Officer","unit":"Unit","joining_date":"2025-01-01"}}'::jsonb, false,
                            'draft', now(), $4, now(), $4, 1
-                    """, letters[i], org.Company, punching.GetProperty("id").GetGuid(), by, i == 4);
+                    """, letters[i], org.Company, i == 4 ? punching.GetProperty("id").GetGuid() : employment, by, i == 4); // only the one to accept is the probe user's own: nobody works on a letter about themselves (R-3524)
                 if (i == 4)
                 {
                     await Exec("update hrm.employee_letters set status = 'issued', issued_at = now() where id = $1", letters[i]);

@@ -16,7 +16,8 @@ public static class LetterServices
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddScoped<LetterAccess>();
         services.AddScoped<LetterIssuing>();
-        services.AddScoped<LetterMergeFields>();
+        services.TryAddScoped<LetterMergeFields>();
+        services.TryAddScoped<LetterTypes>();
         services.AddScoped<ILetterService, LetterService>();
         services.AddScoped<IEmployeeLetters, EmployeeLettersAdapter>();
         services.AddScoped<IAttachmentOwner, LetterAttachmentOwner>();
@@ -29,6 +30,8 @@ public static class LetterServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddScoped<LetterAccess>(); // the approver of a letter that states the salary is asked for their right to see it (G9)
+        services.TryAddScoped<LetterMergeFields>();
+        services.TryAddScoped<LetterTypes>();
         services.AddScoped<IWorkflowOutcomeHandler, LetterWorkflowHandler>();
         services.AddScoped<IWorkflowOutcomeHandler, SalaryLetterWorkflowHandler>();
         return services;
