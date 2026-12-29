@@ -1,28 +1,12 @@
-// The Hijri date beside the ordinary one on the person's own pages (G14, R-3696; FR-HRM-SSP-08, ruling R-379): the person's own switch, on My profile. The ordinary date is always
-// shown. The server gives the company's correction and calendar; until it answers, or when it does not, only the ordinary date shows.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ComponentType } from 'react';
+// The person's own switch for Hijri dates, on My profile (G14, R-3696; FR-HRM-SSP-08, ruling R-379). The ordinary date is always shown.
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckboxField, useToast } from '@erp/ui';
-import { HijriDates, useText } from '@erp/i18n';
+import { useText } from '@erp/i18n';
 import { meApi } from '../../api/me';
 import { useShell } from '../../shell/context';
 import { useRefusal } from './me-parts';
+import { DATE_DISPLAY_KEY, useDateDisplay } from './portal-dates';
 import './me-messages';
-
-const KEY = ['hrm', 'me', 'date-display'] as const;
-
-function useDateDisplay() {
-  const { can } = useShell();
-  return useQuery({ queryKey: KEY, queryFn: ({ signal }) => meApi.dateDisplay(signal), enabled: can('hrm.employments.read'), retry: false, staleTime: 60_000 });
-}
-
-/** Wraps a screen of My space: its dates follow the person's switch. */
-export function withOwnDates(Screen: ComponentType): ComponentType {
-  return function OwnDates() {
-    const display = useDateDisplay().data;
-    return <HijriDates hijri={display?.hijri ? { offsetDays: display.offsetDays, method: display.method } : null}><Screen /></HijriDates>;
-  };
-}
 
 export function HijriChoice() {
   const { t } = useText();
@@ -33,7 +17,7 @@ export function HijriChoice() {
   const display = useDateDisplay();
   const save = useMutation({
     mutationFn: (on: boolean) => meApi.setHijriDates(on),
-    onSuccess: async () => { toast.success(t('me.hijri.saved')); await client.invalidateQueries({ queryKey: KEY }); },
+    onSuccess: async () => { toast.success(t('me.hijri.saved')); await client.invalidateQueries({ queryKey: DATE_DISPLAY_KEY }); },
     onError: (e) => toast.error(refusal(e)),
   });
   if (!can('iam.self.manage') || !display.data) return null;

@@ -4,7 +4,7 @@
 import { lazy, type ComponentType } from 'react';
 import menu from '../../../../../src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/menu.json';
 import { declareScreens, type ScreenComponents } from './declare';
-import { withOwnDates } from './hrm/me-dates';
+import { withOwnDates } from './hrm/portal-dates';
 import { registerApprovalCard } from './kernel/approval-cards';
 import { registerHomeWidget } from './home-widgets';
 

@@ -8,7 +8,7 @@ import { COMPANY, json, sent, serve, shell, show } from './leave-test-kit';
 import MyRequestsScreen from './me-requests';
 import PollsScreen from './polls';
 import { Birthdays } from './employee-birthdays';
-import { withOwnDates } from './me-dates';
+import { withOwnDates } from './portal-dates';
 import { MyChanges } from './me-profile';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
