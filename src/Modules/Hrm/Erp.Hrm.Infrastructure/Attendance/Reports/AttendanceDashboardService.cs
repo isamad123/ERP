@@ -217,7 +217,7 @@ internal sealed class AttendanceDashboardService(
                           from line in lines.DefaultIfEmpty()
                           join s in db.Set<Shift>().AsNoTracking() on (line == null ? null : line.ShiftId) equals s.Id into shifts
                           from shift in shifts.DefaultIfEmpty()
-                          select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName, a.OrgUnitId, a.BranchId, a.LocationId, ShiftId = shift == null ? (Guid?)null : shift.Id, shift!.StartTime, shift.EndTime, Crosses = shift != null && shift.CrossesMidnight, shift.PolicyId })
+                          select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName, a.OrgUnitId, a.BranchId, a.LocationId, ShiftId = shift == null ? (Guid?)null : shift.Id, shift!.StartTime, shift.EndTime, Core = shift != null && shift.ShiftType == ShiftTypes.Flexible ? shift.CoreStart : null, Crosses = shift != null && shift.CrossesMidnight, shift.PolicyId })
             .ToListAsync(ct).ConfigureAwait(false);
 
         var punches = (await db.Set<AttendanceEvent>().AsNoTracking().Where(v => v.CompanyId == company && v.EventDate == today && !v.IsDuplicate)
@@ -250,8 +250,10 @@ internal sealed class AttendanceDashboardService(
                 end = AttendanceRequestRules.LocalInstant(today, seasonEnd, season.CrossesMidnight || seasonEnd <= seasonStart ? 1 : 0, zone);
             }
 
+            // The same rule as the day's result (DayRules): on a flexible shift only the core hours count for lateness (FR-HRM-ATT-06, R-3558).
+            var lateFrom = hasShift && r.Core is { } core ? AttendanceRequestRules.LocalInstant(today, core, r.Crosses && core < r.StartTime ? 1 : 0, zone) : start;
             var first = punches.TryGetValue(r.Id, out var at) ? at : (DateTimeOffset?)null;
-            var status = DashboardRules.Classify(hasShift, start, end, grace.TryGetValue(r.Id, out var minutes) ? minutes : null, now, first, onLeave.Contains(r.Id), onDuty.Contains(r.Id));
+            var status = DashboardRules.Classify(hasShift, lateFrom, end, grace.TryGetValue(r.Id, out var minutes) ? minutes : null, now, first, onLeave.Contains(r.Id), onDuty.Contains(r.Id));
             result.Add(new DashPerson(r.Id, company, r.EmployeeNo, r.FirstName, r.LastName, r.OrgUnitId, r.BranchId, r.LocationId, status, hasShift ? start : null, hasShift ? end : null, first,
                 located.GetValueOrDefault(r.Id) ?? LocationFlags.None));
         }

@@ -108,6 +108,30 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task G10_FR_HRM_ATT_18_FR_HRM_WSP_02_on_a_flexible_shift_the_live_page_counts_late_from_the_core_hours()
+    {
+        ReportOrg.AvoidMidnight(_h);
+        var o = await ReportOrg.CreateAsync(_h);
+        // Core hours began five minutes ago (inside the 10 minutes of grace); the shift itself began three hours before them.
+        var code = "F" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var now = o.Now;
+        var (start, core, end) = (now.AddHours(-3), now.AddMinutes(-5), now.AddHours(3));
+        var created = await _h.PostAsync(o.Hr, "/api/hrm/shifts", new
+        {
+            companyId = o.Company, code, nameI18n = new { en = code, ur = code }, shiftType = "flexible", startTime = ReportOrg.Hhmm(start), endTime = ReportOrg.Hhmm(end),
+            coreStart = ReportOrg.Hhmm(core), coreEnd = ReportOrg.Hhmm(now.AddHours(1)), crossesMidnight = end < start, minFullDayMinutes = 1,
+        }, Ct);
+        Assert.True(created.Status == HttpStatusCode.Created, created.Body);
+        var (person, _) = await o.HireAsync();
+        await o.RosterAsync(person, created.Json.GetProperty("id").GetGuid(), o.Today);
+        await o.PunchAsync(person, (_h.Clock.UtcNow, "in"));
+
+        var live = await _h.GetAsync(o.Hr, $"/api/hrm/attendance/dashboard/people?companyId={o.Company}&status=present", Ct);
+        Assert.True(live.Status == HttpStatusCode.OK, live.Body);
+        Assert.Equal("present", Items(live.Json).Single(r => Id(r) == person.ToString()).GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task S130b_FR_HRM_ATT_19_the_daily_muster_has_one_row_per_person_and_day_with_totals_filters_and_search()
     {
         var d = await SetUpAsync();
