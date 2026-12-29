@@ -20,4 +20,25 @@ public sealed class UserDirectory(ITenantConnectionProvider tenant) : IUserDirec
         await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         return await IdentityDb.ScalarAsync<bool>(connection, null, Linkable, cancellationToken, userId).ConfigureAwait(false);
     }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> DisplayNamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        var names = new Dictionary<Guid, string>();
+        if (userIds.Count == 0)
+        {
+            return names;
+        }
+
+        await using var connection = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("select id, display_name from iam.users where id = any($1) and not is_system", connection);
+        command.Parameters.Add(new NpgsqlParameter { Value = userIds.Distinct().ToArray() });
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            names[reader.GetGuid(0)] = reader.GetString(1);
+        }
+
+        return names;
+    }
 }

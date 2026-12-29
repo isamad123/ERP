@@ -2677,6 +2677,7 @@
   "fields.hrm.talent_pools.updated_at": "Updated at",
   "fields.hrm.talent_pools.updated_by": "Updated by",
   "fields.hrm.tasks.acknowledged_at": "Acknowledged at",
+  "fields.hrm.tasks.activity_code": "Activity code",
   "fields.hrm.tasks.assigned_radius_m": "Assigned radius m",
   "fields.hrm.tasks.assigned_site_id": "Assigned site",
   "fields.hrm.tasks.assigner_user_id": "Assigner user",

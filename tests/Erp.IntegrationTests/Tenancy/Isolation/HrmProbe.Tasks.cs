@@ -97,6 +97,19 @@ public sealed partial class HrmProbe
             return id;
         }
 
+        // A rule of a repeating task (G11): the token user's, for the token user's own employment.
+        async Task<object> RepeatBodyAsync()
+        {
+            var code = "pr" + Guid.NewGuid().ToString("N")[..10];
+            await CallAsync(HttpMethod.Post, "/api/hrm/task-templates", new { companyId = company, code, name = new { en = "Probe repeat" }, typeCode = (await TypeAsync()).Code, title = "Probe task" });
+            markers.Add(code);
+            return new
+            {
+                companyId = company, templateCode = code, assignees = new[] { new { kind = "employee", id = a.Punching } }, frequency = "daily",
+                startsOn = DateTime.UtcNow.AddDays(2).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), dueAfterDays = 1, dueTime = "17:00", reviewerRule = "line_manager",
+            };
+        }
+
         var key = endpoint.Method + " " + endpoint.Pattern;
         var action = endpoint.Pattern.Split('/')[^1];
         switch (key)
@@ -140,6 +153,22 @@ public sealed partial class HrmProbe
                 return ("/api/hrm/my/tasks", null, markers);
             case "GET /api/hrm/task-blockers":
                 return ("/api/hrm/task-blockers", null, markers);
+            case "GET /api/hrm/task-activities":
+                return ("/api/hrm/task-activities", null, markers);
+            case "GET /api/hrm/task-recurrences":
+                markers.Add((await CallAsync(HttpMethod.Post, "/api/hrm/task-recurrences", await RepeatBodyAsync())).GetProperty("id").GetGuid().ToString());
+                return ($"/api/hrm/task-recurrences?companyId={company}", null, markers);
+            case "POST /api/hrm/task-recurrences":
+                return ("/api/hrm/task-recurrences", Json(await RepeatBodyAsync()), markers);
+            case "PUT /api/hrm/task-recurrences/{id:guid}":
+            case "POST /api/hrm/task-recurrences/{id:guid}/stop":
+            {
+                var body = await RepeatBodyAsync();
+                var rule = (await CallAsync(HttpMethod.Post, "/api/hrm/task-recurrences", body)).GetProperty("id").GetGuid();
+                markers.Add(rule.ToString());
+                return (endpoint.Pattern.Replace("{id:guid}", rule.ToString(), StringComparison.Ordinal), endpoint.Method == "PUT" ? Json(body) : Json(new { }), markers);
+            }
+
             case "POST /api/hrm/tasks":
                 return ("/api/hrm/tasks", Json(new { companyId = company, typeCode = (await TypeAsync()).Code, title = "Probe", dueAt = DateTimeOffset.UtcNow.AddDays(3) }), markers);
             case "GET /api/hrm/tasks/{id:guid}":
