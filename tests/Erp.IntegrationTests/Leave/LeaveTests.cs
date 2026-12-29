@@ -378,7 +378,7 @@ public sealed class LeaveTests(TenancyFixture fx) : IAsyncLifetime
         var march = await PostEntryAsync(o.Admin, e, type, "grant", 1m, new DateOnly(Prev, 3, 10)); // before payroll locked March
         Assert.Equal(HttpStatusCode.Created, march.Status);
         var group = (Guid)(await _h.RowAsync("hrm.pay_groups", o.Company, null, Ct))["id"]!;
-        var period = (Guid)(await _h.RowAsync("hrm.pay_periods", o.Company, new Dictionary<string, object?> { ["pay_group_id"] = group, ["start_date"] = start, ["end_date"] = end }, Ct))["id"]!;
+        var period = (Guid)(await _h.RowAsync("hrm.pay_periods", o.Company, new Dictionary<string, object?> { ["pay_group_id"] = group, ["start_date"] = start, ["end_date"] = end, ["cut_off_date"] = end }, Ct))["id"]!;
         await _h.RowAsync("hrm.attendance_periods", o.Company, new Dictionary<string, object?>
         {
             ["pay_group_id"] = group, ["pay_period_id"] = period, ["period_start"] = start, ["period_end"] = end, ["status"] = "locked",
@@ -647,7 +647,7 @@ public sealed class LeaveTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty(await RecomputeAsync(o, e));
         Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(o.Admin, $"{Types}/{casual}", new { isActive = false, rowVersion = version }, Ct)).Status);
         Assert.Empty(await RecomputeAsync(o, e)); // review S1.32a finding 2
-        Assert.True((await BalanceAsync(o.Admin, e, casual)).GetProperty("balance").GetDecimal() > 0m); // the balance stays readable
+        Assert.True((await BalanceAsync(o.Admin, e, casual, new DateOnly(Prev, 12, 31))).GetProperty("balance").GetDecimal() > 0m); // the balance stays readable (asked for last year: in January nothing of the new year has been earned yet, R-3220)
     }
 
     [Fact]

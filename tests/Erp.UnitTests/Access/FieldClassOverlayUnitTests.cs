@@ -47,4 +47,22 @@ public sealed class FieldClassOverlayUnitTests
         Assert.Equal(("restricted", "personal"), (applied[0].FieldClass, applied[0].DesignClass));
         Assert.Equal(("personal", (string?)null), (applied[1].FieldClass, applied[1].DesignClass));
     }
+
+    /// <summary>R-3202: a column that keeps a copy of a classed value has the class too; a class of its own stays, and a column that copies several fields takes the class fewest people may read.</summary>
+    [Fact]
+    public void FR_ADM_SEC_05_R3202_a_copy_of_a_classed_value_has_the_class_of_the_original()
+    {
+        var copies = new FieldCopies([new("t.job", "grade", "t.batch", "old_value"), new("t.job", "title", "t.batch", "old_value"), new("t.job", "title", "t.batch", "note"), new("t.job", "unit", "t.batch", "other")]);
+        var classes = new FieldClassOverlay(new Dictionary<(string, string), string>
+        {
+            [("t.job", "grade")] = "personal", [("t.job", "title")] = "salary", [("t.batch", "note")] = "restricted",
+        }).With(copies);
+
+        Assert.Equal("salary", classes.ClassOf("t.batch", "old_value"));
+        Assert.Equal("restricted", classes.ClassOf("t.batch", "note"));
+        Assert.Null(classes.ClassOf("t.batch", "other"));
+        Assert.Equal(["grade", "title"], classes.KeysOf("t.job").Order(StringComparer.Ordinal));
+        var none = new FieldClassOverlay(new Dictionary<(string, string), string>());
+        Assert.True(none.With(copies).IsEmpty);
+    }
 }

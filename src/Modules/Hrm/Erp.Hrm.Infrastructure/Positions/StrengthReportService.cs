@@ -43,7 +43,17 @@ internal sealed class StrengthReportService(
 
     private StrengthData Data => new(db, scope, fields, org, accessLog);
 
-    private sealed record Request(Guid CompanyId, DateOnly Day, string Model, string[] Group, StrengthQuery Query);
+    /// <param name="CompanyId">The company.</param>
+    /// <param name="Day">The date of the report.</param>
+    /// <param name="Model">The company's planning model.</param>
+    /// <param name="Group">What the rows are grouped by; never by a grade the caller may not read.</param>
+    /// <param name="Query">The query as sent.</param>
+    /// <param name="Open">What the caller may read of the posts and the people in them (R-3202).</param>
+    private sealed record Request(Guid CompanyId, DateOnly Day, string Model, string[] Group, StrengthQuery Query, JobFigures Open)
+    {
+        /// <summary>A filter by a grade the caller may not read finds nothing: it would say who has it.</summary>
+        public bool Nothing => Query.GradeId is not null && !Open.Grade;
+    }
 
     private async Task<(PeopleResult? Refusal, Request? Request)> PrepareAsync(StrengthQuery query, CancellationToken ct)
     {
@@ -71,7 +81,8 @@ internal sealed class StrengthReportService(
         }
 
         var day = query.AsOf ?? await applier.TodayAsync(companyId, clock.UtcNow, ct).ConfigureAwait(false);
-        return (null, new Request(companyId, day, await PositionRules.ModelAsync(settings, companyId, ct).ConfigureAwait(false), group, query));
+        var open = await JobFigures.OfAsync(fields, companyId, ct).ConfigureAwait(false);
+        return (null, new Request(companyId, day, await PositionRules.ModelAsync(settings, companyId, ct).ConfigureAwait(false), open.Grade ? group : [.. group.Where(g => g != "grade")], query, open));
     }
 
     // ================================================================== the report
@@ -84,29 +95,44 @@ internal sealed class StrengthReportService(
             return refusal;
         }
 
-        var rows = request!.Model == OrgModels.Position
+        var rows = request!.Nothing ? [] : request.Model == OrgModels.Position
             ? await PositionRowsAsync(request, cancellationToken).ConfigureAwait(false)
             : await HeadcountRowsAsync(request, cancellationToken).ConfigureAwait(false);
         var records = await Data.OrgRecordsAsync(rows.Where(r => r.Unit is not null).Select(r => r.Unit!.Value), rows.Where(r => r.Location is not null).Select(r => r.Location!.Value), cancellationToken).ConfigureAwait(false);
         var grades = await Data.GradesAsync(request.CompanyId, cancellationToken).ConfigureAwait(false);
-        var shaped = rows.Select(r => Shape(r, records, grades)).ToList();
+        var figures = Figures.Of(request);
+        var shaped = rows.Select(r => Shape(r, records, grades, r.ByGrade ? figures with { HasFilled = false } : figures)).ToList();
+        var totals = rows.Any(r => r.ByGrade) ? figures with { HasFilled = false } : figures;
+        await request.Open.LogAsync(accessLog, "view", rows.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             companyId = request.CompanyId,
             asOf = request.Day,
             model = request.Model,
-            groupBy = request.Model == OrgModels.Position ? request.Group : HeadcountGroup,
+            groupBy = request.Model == OrgModels.Position || !request.Open.Grade ? request.Group : HeadcountGroup,
             rows = shaped,
             totals = new
             {
-                sanctioned = rows.Sum(r => r.Sanctioned),
-                filled = rows.Sum(r => r.Filled),
-                vacant = rows.Sum(r => r.Vacant),
-                over = rows.Sum(r => r.Over),
-                planned = rows.Sum(r => r.Planned),
-                frozen = rows.Sum(r => r.Frozen),
+                sanctioned = totals.Budget(rows.Sum(r => r.Sanctioned)),
+                filled = totals.Filled(rows.Sum(r => r.Filled)),
+                vacant = totals.Both(rows.Sum(r => r.Vacant)),
+                over = totals.Both(rows.Sum(r => r.Over)),
+                planned = totals.Budget(rows.Sum(r => r.Planned)),
+                frozen = totals.Budget(rows.Sum(r => r.Frozen)),
             },
         });
+    }
+
+    /// <summary>The figures the caller may read, else null (R-3202). In a headcount company the filled figure counts people and shows nobody's working share.</summary>
+    private sealed record Figures(bool HasBudget, bool HasFilled)
+    {
+        public static Figures Of(Request r) => r.Model == OrgModels.Position ? new(r.Open.Budget, r.Open.Fte) : new(r.Open.Sanctioned, true);
+
+        public decimal? Budget(decimal value) => HasBudget ? value : null;
+
+        public decimal? Filled(decimal value) => HasFilled ? value : null;
+
+        public decimal? Both(decimal value) => HasBudget && HasFilled ? value : null;
     }
 
     private sealed class Row
@@ -130,6 +156,9 @@ internal sealed class StrengthReportService(
         public decimal Frozen { get; set; }
 
         public int Positions { get; set; }
+
+        /// <summary>The filled figure counts the people of some grades only, and the caller may not read grades (R-3250): it would say how many have them.</summary>
+        public bool ByGrade { get; init; }
     }
 
     private async Task<List<Row>> PositionRowsAsync(Request r, CancellationToken ct)
@@ -184,7 +213,14 @@ internal sealed class StrengthReportService(
                 Vacant = Math.Max(0, sanctioned - filled),
                 Over = Math.Max(0, filled - sanctioned),
                 Positions = 0,
+                ByGrade = !r.Open.Grade && group.Key.GradeId is not null,
             });
+        }
+
+        if (!r.Open.Grade)
+        {
+            // One line for each unit: a line for each grade would tell the grades apart (R-3202).
+            return [.. rows.GroupBy(x => x.Unit).OrderBy(g => g.Key).Select(g => new Row { Unit = g.Key, Sanctioned = g.Sum(x => x.Sanctioned), Filled = g.Sum(x => x.Filled), Vacant = g.Sum(x => x.Vacant), Over = g.Sum(x => x.Over), ByGrade = g.Any(x => x.ByGrade) })];
         }
 
         return [.. rows.OrderBy(x => x.Unit).ThenBy(x => x.Grade)];
@@ -204,7 +240,7 @@ internal sealed class StrengthReportService(
         return [.. rows.GroupBy(x => x.EmploymentId).Select(g => g.First()).Select(x => (x.EmploymentId, x.PersonId, x.EmployeeNo, x.Fte, x.GradeId, x.Title))];
     }
 
-    private static object Shape(Row r, Dictionary<Guid, OrgRecord> records, Dictionary<Guid, Grade> grades) => new
+    private static object Shape(Row r, Dictionary<Guid, OrgRecord> records, Dictionary<Guid, Grade> grades, Figures figures) => new
     {
         unitId = r.Unit,
         unitCode = r.Unit is { } u ? records.GetValueOrDefault(u)?.Code : null,
@@ -214,12 +250,12 @@ internal sealed class StrengthReportService(
         locationId = r.Location,
         locationCode = r.Location is { } l ? records.GetValueOrDefault(l)?.Code : null,
         locationName = r.Location is { } l2 ? records.GetValueOrDefault(l2)?.Name : null,
-        sanctioned = r.Sanctioned,
-        filled = r.Filled,
-        vacant = r.Vacant,
-        over = r.Over,
-        planned = r.Planned,
-        frozen = r.Frozen,
+        sanctioned = figures.Budget(r.Sanctioned),
+        filled = figures.Filled(r.Filled),
+        vacant = figures.Both(r.Vacant),
+        over = figures.Both(r.Over),
+        planned = figures.Budget(r.Planned),
+        frozen = figures.Budget(r.Frozen),
         positions = r.Positions,
     };
 
@@ -233,10 +269,12 @@ internal sealed class StrengthReportService(
             return refusal;
         }
 
-        if (request!.Model == OrgModels.Position)
+        var open = request!.Open;
+        if (request.Model == OrgModels.Position)
         {
-            var lines = await Data.PositionsAsync(request.CompanyId, request.Day, query.UnitId, query.GradeId, query.LocationId, cancellationToken).ConfigureAwait(false);
+            var lines = request.Nothing ? [] : await Data.PositionsAsync(request.CompanyId, request.Day, query.UnitId, query.GradeId, query.LocationId, cancellationToken).ConfigureAwait(false);
             var cards = await Data.CardsAsync([.. lines.SelectMany(l => l.Holders).Select(h => h.PersonId)], "view", cancellationToken).ConfigureAwait(false);
+            await open.LogAsync(accessLog, "view", lines.Count, cancellationToken).ConfigureAwait(false);
             return new PeopleResult(PeopleOutcome.Done, Body: new
             {
                 asOf = request.Day,
@@ -245,16 +283,16 @@ internal sealed class StrengthReportService(
                 {
                     id = l.Row.Id,
                     code = l.Row.PositionCode,
-                    title = l.Row.Title,
+                    title = open.Title ? l.Row.Title : null,
                     unitId = l.Row.OrgUnitId,
-                    gradeId = l.Row.GradeId,
+                    gradeId = open.Grade ? l.Row.GradeId : null,
                     locationId = l.Row.LocationId,
-                    budgetedFte = l.Budget,
-                    filledFte = l.FilledFte,
-                    vacantFte = l.Vacant,
-                    overFte = l.Over,
-                    status = l.Status,
-                    holders = l.Holders.Select(h => new { employmentId = h.EmploymentId, employeeNo = h.EmployeeNo, fte = h.Fte, isActing = h.IsActing, name = cards.GetValueOrDefault(h.PersonId)?.Name }),
+                    budgetedFte = open.Budget ? l.Budget : (decimal?)null,
+                    filledFte = open.Fte ? l.FilledFte : (decimal?)null,
+                    vacantFte = open.Both ? l.Vacant : (decimal?)null,
+                    overFte = open.Both ? l.Over : (decimal?)null,
+                    status = open.Both ? l.Status : null,
+                    holders = l.Holders.Select(h => new { employmentId = h.EmploymentId, employeeNo = h.EmployeeNo, fte = open.Fte ? h.Fte : (decimal?)null, isActing = h.IsActing, name = cards.GetValueOrDefault(h.PersonId)?.Name }),
                 }),
                 people = Array.Empty<object>(),
             });
@@ -265,14 +303,15 @@ internal sealed class StrengthReportService(
             return PeopleResult.Invalid(CompanyRequired);
         }
 
-        var people = await PeopleAsync(request, unit, query.GradeId, cancellationToken).ConfigureAwait(false);
+        var people = request.Nothing ? [] : await PeopleAsync(request, unit, query.GradeId, cancellationToken).ConfigureAwait(false);
         var names = await Data.CardsAsync([.. people.Select(p => p.PersonId)], "view", cancellationToken).ConfigureAwait(false);
+        await open.LogAsync(accessLog, "view", people.Count, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             asOf = request.Day,
             model = request.Model,
             positions = Array.Empty<object>(),
-            people = people.Select(p => new { employmentId = p.EmploymentId, employeeNo = p.EmployeeNo, fte = p.Fte, gradeId = p.Grade, title = p.Title, name = names.GetValueOrDefault(p.PersonId)?.Name }),
+            people = people.Select(p => new { employmentId = p.EmploymentId, employeeNo = p.EmployeeNo, fte = open.Fte ? p.Fte : (decimal?)null, gradeId = open.Grade ? p.Grade : null, title = open.Title ? p.Title : null, name = names.GetValueOrDefault(p.PersonId)?.Name }),
         });
     }
 
@@ -297,7 +336,7 @@ internal sealed class StrengthReportService(
         return new PeopleResult(PeopleOutcome.Done, Body: new ExportedFile($"strength-{day}.csv", "text/csv; charset=utf-8", Encoding.UTF8.GetBytes(csv.ToString())));
     }
 
-    private static string Num(System.Text.Json.JsonElement row, string name) => CsvText.Number(row.GetProperty(name).GetDecimal());
+    private static string Num(System.Text.Json.JsonElement row, string name) => CsvText.Number(row.GetProperty(name).ValueKind == System.Text.Json.JsonValueKind.Number ? row.GetProperty(name).GetDecimal() : null);
 
     private static string Cell(System.Text.Json.JsonElement row, string name) => CsvText.Field(row.GetProperty(name).ValueKind == System.Text.Json.JsonValueKind.String ? row.GetProperty(name).GetString() : null);
 }

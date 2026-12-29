@@ -59,7 +59,7 @@ export function searchMatches(nodes: ChartNode[], text: string): Set<string> {
   const found = new Set<string>();
   if (needle === '') return found;
   for (const n of nodes) {
-    const hay = [n.title, n.code, n.unitCode ?? '', ...n.holders.flatMap((h) => [h.name ?? '', h.nameLocal ?? '', h.employeeNo])].map(fold);
+    const hay = [n.title ?? '', n.code, n.unitCode ?? '', ...n.holders.flatMap((h) => [h.name ?? '', h.nameLocal ?? '', h.employeeNo])].map(fold);
     if (hay.some((h) => h.includes(needle))) found.add(n.id);
   }
   return found;

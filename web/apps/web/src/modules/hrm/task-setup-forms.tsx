@@ -1,13 +1,13 @@
 // The forms of task types and templates (slice S1.67c Build item 17; FR-HRM-TFA-05, -07, -08, -37, -41, -63, -65): a change is always the next version (a task keeps exactly the rules
 // it was made with), so "change" sends a new version of the one in force. A type holds its location policy (the events that note a position: none by default, and never with
 // location switched off), the evidence it asks for, its checkpoints and the review rule.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { Banner, Button, CheckboxField, Dialog, IconButton, NumberField, SelectField, TextAreaField, TextField, useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { COMPLETION_MODES, REVIEWER_RULES, TASK_PRIORITIES, taskSetupApi, type LocationPolicy, type TaskTemplate, type TaskType } from '../../api/tasks';
+import { COMPLETION_MODES, REVIEWER_RULES, TASK_PRIORITIES, taskSetupApi, type EvidenceRules, type LocationPolicy, type TaskTemplate, type TaskType } from '../../api/tasks';
 import { useShell } from '../../shell/context';
 import { checkpointWrites, type CheckpointDraft } from './tasks-model';
 import { TASKS_KEY, useRefusal } from './tasks-parts';
@@ -47,6 +47,26 @@ export function Checkpoints({ rows, onChange }: { rows: CheckpointDraft[]; onCha
   );
 }
 
+const NO_EVIDENCE: EvidenceRules = { photos: 0, documents: 0, signature: false, summaryRequired: false, workMinutesRequired: false };
+
+function EvidenceFields({ value, onChange, children }: { value: EvidenceRules; onChange: (next: EvidenceRules) => void; children?: ReactNode }) {
+  const { t } = useText();
+  const set = (next: Partial<EvidenceRules>) => onChange({ ...value, ...next });
+  return (
+    <fieldset className="erp-stack">
+      <legend>{t('tf.setup.evidence')}</legend>
+      <div className="erp-row erp-wrap">
+        <NumberField label={t('tf.setup.photos')} value={value.photos} onChange={(v) => set({ photos: v || 0 })} minValue={0} maxValue={50} />
+        <NumberField label={t('tf.setup.documents')} value={value.documents} onChange={(v) => set({ documents: v || 0 })} minValue={0} maxValue={50} />
+      </div>
+      <CheckboxField label={t('tf.setup.signature')} isSelected={value.signature} onChange={(v) => set({ signature: v })} />
+      <CheckboxField label={t('tf.setup.summaryRequired')} isSelected={value.summaryRequired} onChange={(v) => set({ summaryRequired: v })} />
+      <CheckboxField label={t('tf.setup.minutesRequired')} isSelected={value.workMinutesRequired} onChange={(v) => set({ workMinutesRequired: v })} />
+      {children}
+    </fieldset>
+  );
+}
+
 export function TypeDialog({ company, current, onClose }: { company: string; current: TaskType | null; onClose: () => void }) {
   const { t, server } = useText();
   const { writable } = useShell();
@@ -58,11 +78,7 @@ export function TypeDialog({ company, current, onClose }: { company: string; cur
   const [reviewer, setReviewer] = useState(current?.reviewerRule ?? 'line_manager');
   const [fieldDuty, setFieldDuty] = useState(current?.fieldDuty ?? false);
   const [ordered, setOrdered] = useState(current?.checkpointsOrdered ?? false);
-  const [photos, setPhotos] = useState<number | undefined>(current?.evidenceRules.photos ?? 0);
-  const [documents, setDocuments] = useState<number | undefined>(current?.evidenceRules.documents ?? 0);
-  const [signature, setSignature] = useState(current?.evidenceRules.signature ?? false);
-  const [summary, setSummary] = useState(current?.evidenceRules.summaryRequired ?? false);
-  const [minutes, setMinutes] = useState(current?.evidenceRules.workMinutesRequired ?? false);
+  const [evidence, setEvidence] = useState<EvidenceRules>(current?.evidenceRules ?? NO_EVIDENCE);
   const [events, setEvents] = useState<string[]>(current?.locationPolicy.events ?? []);
   const [outOfArea, setOutOfArea] = useState(current?.locationPolicy.outOfArea ?? 'flag');
   const [needsPlace, setNeedsPlace] = useState(current?.locationPolicy.requiresAssignedLocation ?? false);
@@ -71,7 +87,7 @@ export function TypeDialog({ company, current, onClose }: { company: string; cur
   const policy: LocationPolicy = { events, outOfArea, requiresAssignedLocation: needsPlace };
   const body = {
     ...(current ? { rowVersion: current.rowVersion } : { companyId: company, code: code.trim() }), name: { en: nameEn.trim(), ...(nameUr.trim() ? { ur: nameUr.trim() } : {}) }, description: description.trim() || undefined,
-    locationPolicy: policy, evidenceRules: { photos: photos ?? 0, documents: documents ?? 0, signature, summaryRequired: summary, workMinutesRequired: minutes }, checkpoints: checkpointWrites(rows),
+    locationPolicy: policy, evidenceRules: evidence, checkpoints: checkpointWrites(rows),
     checkpointsOrdered: ordered, completionMode: mode, reviewerRule: reviewer, fieldDuty, evidenceRetentionMonths: retention ?? null,
   };
   const s = useSave(() => (current ? taskSetupApi.newTypeVersion(current.id, body) : taskSetupApi.createType(body)), current ? 'tf.setup.type.versioned' : 'tf.setup.type.created', onClose);
@@ -93,17 +109,9 @@ export function TypeDialog({ company, current, onClose }: { company: string; cur
         <SelectField label={t('tf.form.reviewerRule')} value={reviewer} onChange={setReviewer} error={err('reviewerRule')} options={REVIEWER_RULES.map((r) => ({ id: r, label: t(`tf.reviewerRule.${r}` as MessageKey) }))} />
       </div>
       <CheckboxField label={t('tf.setup.fieldDuty')} help={t('tf.setup.fieldDuty.help')} isSelected={fieldDuty} onChange={setFieldDuty} />
-      <fieldset className="erp-stack">
-        <legend>{t('tf.setup.evidence')}</legend>
-        <div className="erp-row erp-wrap">
-          <NumberField label={t('tf.setup.photos')} value={photos} onChange={setPhotos} minValue={0} maxValue={50} />
-          <NumberField label={t('tf.setup.documents')} value={documents} onChange={setDocuments} minValue={0} maxValue={50} />
-        </div>
-        <CheckboxField label={t('tf.setup.signature')} isSelected={signature} onChange={setSignature} />
-        <CheckboxField label={t('tf.setup.summaryRequired')} isSelected={summary} onChange={setSummary} />
-        <CheckboxField label={t('tf.setup.minutesRequired')} isSelected={minutes} onChange={setMinutes} />
+      <EvidenceFields value={evidence} onChange={setEvidence}>
         <NumberField label={t('tf.setup.retention')} help={t('tf.setup.retention.help')} value={retention} onChange={setRetention} minValue={1} maxValue={600} error={err('evidenceRetentionMonths')} />
-      </fieldset>
+      </EvidenceFields>
       <fieldset className="erp-stack">
         <legend>{t('tf.setup.location')}</legend>
         <p className="erp-small">{t('tf.setup.location.help')}</p>
@@ -132,9 +140,11 @@ export function TemplateDialog({ company, types, current, onClose }: { company: 
   const [expected, setExpected] = useState<number | undefined>(current?.expectedMinutes ?? undefined);
   const [reviewer, setReviewer] = useState(current?.reviewerRule ?? 'line_manager');
   const [rows, setRows] = useState<CheckpointDraft[]>((current?.checkpoints ?? []).map((c) => ({ title: c.title, required: c.required })));
+  const [ownEvidence, setOwnEvidence] = useState(!!current?.evidenceRules);
+  const [evidence, setEvidence] = useState<EvidenceRules>(current?.evidenceRules ?? NO_EVIDENCE);
   const body = {
     ...(current ? { rowVersion: current.rowVersion } : { companyId: company, code: code.trim() }), name: { en: nameEn.trim(), ...(nameUr.trim() ? { ur: nameUr.trim() } : {}) }, typeCode, title: title.trim(),
-    instructions: instructions.trim() || undefined, deliverables: deliverables.trim() || undefined, priority, expectedMinutes: expected ?? null, reviewerRule: reviewer, checkpoints: checkpointWrites(rows),
+    instructions: instructions.trim() || undefined, deliverables: deliverables.trim() || undefined, priority, expectedMinutes: expected ?? null, reviewerRule: reviewer, checkpoints: checkpointWrites(rows), ...(ownEvidence ? { evidenceRules: evidence } : {}),
   };
   const s = useSave(() => (current ? taskSetupApi.newTemplateVersion(current.id, body) : taskSetupApi.createTemplate(body)), current ? 'tf.setup.template.versioned' : 'tf.setup.template.created', onClose);
   const err = (n: string) => { const e = s.problem?.fieldErrors[n]?.[0]; return e ? server(e) ?? e : null; };
@@ -158,6 +168,8 @@ export function TemplateDialog({ company, types, current, onClose }: { company: 
         <NumberField label={t('tf.form.expected')} value={expected} onChange={setExpected} minValue={0} maxValue={100000} error={err('expectedMinutes')} />
         <SelectField label={t('tf.form.reviewerRule')} value={reviewer} onChange={setReviewer} error={err('reviewerRule')} options={REVIEWER_RULES.map((r) => ({ id: r, label: t(`tf.reviewerRule.${r}` as MessageKey) }))} />
       </div>
+      <CheckboxField label={t('tf.setup.template.evidence')} help={t('tf.setup.template.evidence.help')} isSelected={ownEvidence} onChange={setOwnEvidence} />
+      {ownEvidence && <EvidenceFields value={evidence} onChange={setEvidence} />}
       <Checkpoints rows={rows} onChange={setRows} />
     </Dialog>
   );
