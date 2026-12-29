@@ -4,7 +4,9 @@ Fresh review, class B, high effort. Reviewed head `4b6c8cbecc16dab0ce9b3791cd2f8
 Measured against `docs/slices/G9-letters.md`, R-3300 to R-3309, lines A13, B44, B45, B82, FR-HRM-DOC-01, -04, -05, -07, -08, FR-XM-05, FR-XM-32, FR-HRM-PRV-09.
 **Run** means reproduced with throwaway tests on the real API host, Chromium's PDF and PostgreSQL 16, with the shipped roles or a role for one company of two. **Read** means from the code alone. No product code was changed; the throwaway tests are not in the repository.
 
-**VERDICT of `4b6c8cbe`: DO NOT MERGE YET.** High 1, Medium 6, Low 2. R-3519 to R-3524 are to be repaired first; R-3525 is older than this part, but this part gives it more weight.
+**The latest verdict is at the end of this page: `0b80e3c2`, DO NOT MERGE YET (one medium finding and one test left).**
+
+**Verdict of the first round (`4b6c8cbe`): DO NOT MERGE YET.** High 1, Medium 6, Low 2. R-3519 to R-3524 are to be repaired first; R-3525 is older than this part, but this part gives it more weight.
 
 ## Findings
 
@@ -48,3 +50,49 @@ Measured against `docs/slices/G9-letters.md`, R-3300 to R-3309, lines A13, B44, 
 - **Size:** `people-organisation` measures 189.9 of 190 KB here too; no allowance was raised. The repairs of R-3519 to R-3522 are on the server; R-3527 changes a text of another part (company set-up).
 
 CI was not waited for. Not run here: the full server and isolation suites and the upgrade rehearsal (manual workflow `release`), which should run once on the repaired head because `migrate` now changes shipped texts.
+
+# Re-check of `0b80e3c2efd6b79f01b1898d776a13fc331e99fd`
+
+**VERDICT: DO NOT MERGE YET.** All nine findings of the first round are repaired. The repair of R-3521 opened one new medium fault (N1), and one of its tests makes an older letters test fail (N2). Both are small. Three low points may wait.
+
+Reviewed: the repair `bd654b80` line by line, and its effect on the joined head. The other parts the branch carries (#501, #502, #505, #508, #511) are not judged here. The throwaway tests of the first round were run again, with new ones for the repaired rules.
+
+## The findings of the first round
+
+| No | State | How it was checked |
+|---|---|---|
+| **R-3519** | Repaired | Run. The certificate of the first round now says PKR 145,000.00, as payroll pays, and does not name the allowance the person does not get. The builder's test compares the letter with the payroll engine for nine kinds of part. See N3 for one paisa. |
+| **R-3520** | Repaired | Run: "changes from PKR 160,000.00 to PKR 192,000.00". |
+| **R-3521** | Repaired; see N1 | Run. The payroll manager cancels a draft and an issued certificate; the payroll officer and the tenant administrator cannot. HR sees a closed draft with nothing but "Cancel", can cancel it (also one an approver sent back), and can neither open, send nor replace it. |
+| **R-3522** | Repaired; see N4 | Run, with six own texts: no salary, `s = salary`, `with salary`, `s["gross"]`, `salary[k]`, only the table of parts. No letter came out without the salary or with an old one. |
+| **R-3523** | Repaired | Run. Details with the coordinator until the merge (R-2640). |
+| **R-3524** | Repaired | Run. Details with the coordinator until the merge (R-2640). |
+| **R-3525** | Repaired | Run. Details with the coordinator until the merge (R-2640). |
+| **R-3526** | Repaired | Run. Details with the coordinator until the merge (R-2640). |
+| **R-3527** | Repaired | Read, English and Urdu. |
+
+**The point of the test writers, which letters the payroll officer and the payroll manager may open: right as built.** Tried with thirteen shipped kinds, each made by HR, by the payroll manager and by the payroll officer, and read by eight roles. Details with the coordinator until the merge.
+
+## New
+
+| No | Severity | Where | What happens | Proposed repair |
+|---|---|---|---|---|
+| **N1** | Medium, run | `LetterService.CancelAsync` with `SettlementService.Documents.cs`, `SettlementService.AcknowledgeAsync` | **A cancelled settlement letter leaves the leaver unable to accept their settlement, for good.** The payroll manager now has "Cancel" on letters with a salary, so also on the settlement statement and the full-and-final letter. Tried: statement issued, cancelled as a misprint with "make a new one", the new one issued. The settlement keeps pointing to the cancelled letter. The leaver's page shows the cancelled statement, not the new one, and still offers "accept"; accepting answers 404. "Make documents" answers 409, because the settlement believes it has them. No page leads out of it. Before this repair no shipped role could cancel such a letter. | When a letter made for a settlement is replaced, let the settlement take the new letter in the same step (its letter and its stored document); when it is cancelled without a new one, clear the pointer so that "Make documents" makes it again. Refuse the cancelling once the leaver has accepted. Or, smaller: refuse to cancel a settlement's letter on the page of letters and say why. A test through the acceptance either way. |
+| **N2** | Low in itself, but it can turn CI red; run | `LetterTests.cs:190` | **An older test fails beside a new one.** `S124b_..._an_Urdu_confirmation_letter_...` counts the void numbers with this text and expects 1. Every company starts at `LTR-2026-00001`, and `R3521_..._a_payroll_manager_cancels_an_approved_letter_...` now voids the same number in its own company. The letters suite failed here in both runs (38 of 39 passed), and with only these two tests. The older test alone passes. Whether it happens depends on the order of the tests, which differs from machine to machine. The product is right. | Add the company to the count: `where number = $1 and company_id = $2`. |
+| **N3** | Low, run | `SalaryLetterRules.Of` | **The total can differ by a paisa from the parts printed under it.** Basic pay 100,001.10 and two parts of 33.3333 %: the letter prints 33,333.67 twice and a gross of 166,668.43. The parts add up to 166,668.44, which is also what payroll pays, because it rounds each line before adding. | Round each part to the currency's decimals before adding. |
+| **N4** | Low, one run and one read | `LetterRules.StatesSalary`, `PrintsSalary` | (a) Run: a company's own certificate that prints the table of parts but no total passes the new check and is then refused with "no salary is recorded", which is not true. (b) Read: the check also covers the two settlement letters. A company whose own full-and-final text names no amount ("all dues are settled") can no longer issue the settlement's documents after the upgrade. | (a) Let the amounts of the parts count as a stated salary in both rules. (b) Ask the check only of types that state the salary of payroll (`salary.*`), not of those that declare settlement fields. |
+| **N5** | Low | | Details with the coordinator (R-2640). | |
+
+## Would the tests notice?
+
+Eight deliberate faults in the repaired rules, all in one build: seven were noticed (R-3520, R-3524, R-3525, three of R-3526 and the list of files due for review). Not noticed: letting HR replace a closed draft that they may only cancel. The test uses the certificate, which is refused for another reason too; an increment letter would show it.
+
+## Run here
+
+- Build of the solution: 0 warnings. Unit 2,942 and architecture 102 passed.
+- Integration: letters 38 of 39 (N2), vault 20, privacy 13, settlements 15, access 200, workflow 84, documents 48, copy of all data 33, separations 22 passed.
+- Tenant isolation: the addresses of letters, letter types and documents, 59 passed.
+- Web: types and lint clean; of 2,317 tests 26 ran out of time or stumbled while the machine was overloaded; run again by themselves they all passed. Text gate 0 failures, 20 word warnings; scope ledger in order. Production build within its limits: `people-organisation` 190.4 of 215 KB, `shell-and-design-system` 80.9 of 81 KB.
+- Browser: the scenarios of letters, company set-up and missing functions passed.
+- `HrContractRegistrationTests.S193_GHR_06_...` fails on this head. The cause is commit `9e71fde8` of #501 (two registrations the test cannot read), not G9; it must be green before this branch merges. In the same way `PayGateTests` (one case) and `AuditCoverageTests` (one case, `hrm.task_recurrences`) fail because of #511.
+- Not run: the complete suites, the year simulation, the upgrade rehearsal, CI (the last run on this head was cancelled).
