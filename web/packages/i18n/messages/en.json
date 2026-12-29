@@ -475,6 +475,7 @@
   "approvals.event.reassigned": "Passed to another person",
   "approvals.event.claimed": "Taken from the queue",
   "approvals.event.released": "Given back to the queue",
+  "approvals.event.reminded": "Reminder sent",
   "approvals.event.escalated": "Escalated",
   "approvals.event.escalation_not_possible": "Could not be escalated",
   "approvals.event.step_skipped": "Step skipped",

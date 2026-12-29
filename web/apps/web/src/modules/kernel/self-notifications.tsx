@@ -25,7 +25,7 @@ function Choices({ saved }: { saved: Preferences }) {
   const { refusal, unclear } = useSelfAnswer();
   const toast = useToast();
   const client = useQueryClient();
-  const choosable = saved.preferences.filter((p) => p.channel === 'email' || p.channel === 'push');
+  const choosable = saved.preferences.filter((p) => p.channel !== 'in_app');
   const [on, setOn] = useState(() => new Map(choosable.map((p) => [key(p), p.enabled])));
   const [quiet, setQuiet] = useState(saved.quietHours);
   const [wrong, setWrong] = useState<{ from?: string; to?: string }>({});
@@ -33,7 +33,6 @@ function Choices({ saved }: { saved: Preferences }) {
   const [pending, setPending] = useState(false);
   const may = writable && can('ntf.preferences.update');
   const name = (group: string) => saved.groupNames?.[group]?.[locale === 'ur' ? 'ur' : 'en'] ?? group;
-  const groups = [...new Set(choosable.map((p) => p.eventGroup))];
   const save = async () => {
     const bad = quiet.enabled ? { ...(TIME.test(quiet.from.trim()) ? {} : { from: t('self.ntf.time.wrong') }), ...(TIME.test(quiet.to.trim()) ? {} : { to: t('self.ntf.time.wrong') }) } : {};
     setWrong(bad);
@@ -59,12 +58,10 @@ function Choices({ saved }: { saved: Preferences }) {
     <section className="erp-card erp-self-card erp-stack" aria-labelledby="self-notifications">
       <h2 id="self-notifications">{t('self.acc.tab.notifications')}</h2>
       <p className="erp-muted">{t('self.ntf.help')}</p>
-      {groups.map((group) => (
-        <div key={group} className="erp-stack">
-          {choosable.filter((p) => p.eventGroup === group).map((p) => (
-            <SwitchField key={p.channel} label={t(p.channel === 'push' ? 'self.ntf.push' : 'self.ntf.group', { group: name(group) })} isSelected={on.get(key(p)) === true} isDisabled={!may} onChange={(v) => setOn(new Map(on).set(key(p), v))} />
-          ))}
-          {choosable.some((p) => p.eventGroup === group && p.mandatory) && <span className="erp-help">{t('self.ntf.mandatory')}</span>}
+      {choosable.map((p) => (
+        <div key={key(p)} className="erp-stack">
+          <SwitchField label={t(p.channel === 'push' ? 'self.ntf.push' : 'self.ntf.group', { group: name(p.eventGroup) })} isSelected={on.get(key(p)) === true} isDisabled={!may} onChange={(v) => setOn(new Map(on).set(key(p), v))} />
+          {p.mandatory && p.channel === 'email' && <span className="erp-help">{t('self.ntf.mandatory')}</span>}
         </div>
       ))}
       <h3>{t('self.ntf.quiet')}</h3>

@@ -476,6 +476,7 @@
   "approvals.event.reassigned": "کسی اور کو سونپی گئی",
   "approvals.event.claimed": "قطار سے لی گئی",
   "approvals.event.released": "قطار میں واپس دی گئی",
+  "approvals.event.reminded": "یاد دہانی بھیجی گئی",
   "approvals.event.escalated": "آگے بڑھائی گئی",
   "approvals.event.escalation_not_possible": "آگے نہیں بڑھائی جا سکی",
   "approvals.event.step_skipped": "مرحلہ چھوڑا گیا",

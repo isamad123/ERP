@@ -112,7 +112,7 @@ public sealed class EscalationTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await _w.PostAsync(finance, $"/api/wf/tasks/{queue}/approve", new { }, Ct)).Status);
         Assert.Equal("approved", await _w.StatusAsync(instance, Ct));
         var history = await _w.HistoryAsync(instance, Ct);
-        Assert.Equal(["started", "task_assigned", "escalated", "task_assigned", "approved", "task_assigned", "approved", "completed"], history.Select(h => h.Event));
+        Assert.Equal(["started", "task_assigned", "reminded", "escalated", "task_assigned", "approved", "task_assigned", "approved", "completed"], history.Select(h => h.Event));
     }
 
     [Fact]

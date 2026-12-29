@@ -336,7 +336,7 @@ describe('FR-KRN-NTF-04 FR-HRM-NTF-04 what comes by e-mail and to the phone', ()
     answer((method, _url, body) => { if (method !== 'PUT') return undefined; saved = body; return json(choices); });
     open('/account/notifications');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('switch', { name: 'On the phone: Approvals' }));
+    await user.click(await screen.findByRole('switch', { name: 'By phone: Approvals' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(saved).toMatchObject({ preferences: [{ eventGroup: 'approvals', channel: 'push', enabled: false }] }));
   });
