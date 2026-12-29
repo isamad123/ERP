@@ -94,6 +94,8 @@
   "pol.diff.removed": "ہٹائی گئی",
   "pol.diff.changed": "تبدیل",
   "pol.form.none": "مقرر نہیں",
+  "pol.form.noReviewForm": "کوئی فارم نہیں: صرف نتیجہ اور تبصرے",
+  "pol.form.reviewForm.help": "مینیجر اسے پُر کر کے نتیجہ تجویز کرتا ہے؛ ایچ آر منظوری کے ساتھ دستخط کرتا ہے۔ فارم \"فارم اور جائزے\" میں \"آزمائشی مدت کا جائزہ\" کے مقصد سے بنتے ہیں۔",
   "pol.form.range": "{min} سے {max} تک",
   "pol.form.wholeNumber": "پورا عدد لکھیں۔",
   "pol.form.number": "عدد لکھیں۔",

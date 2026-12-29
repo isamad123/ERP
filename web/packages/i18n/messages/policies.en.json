@@ -94,6 +94,8 @@
   "pol.diff.removed": "removed",
   "pol.diff.changed": "changed",
   "pol.form.none": "Not set",
+  "pol.form.noReviewForm": "No form: outcome and comments only",
+  "pol.form.reviewForm.help": "The manager fills it in and proposes the outcome; HR signs it with the approval. Forms are made under Forms and reviews, with the purpose \"Probation review\".",
   "pol.form.range": "From {min} to {max}",
   "pol.form.wholeNumber": "Type a whole number.",
   "pol.form.number": "Type a number.",

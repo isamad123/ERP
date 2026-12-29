@@ -327,7 +327,7 @@ internal sealed partial class HrmPersonalData(
     }
 
     /// <summary>What a manager proposed about a probation, and the request it went with: always the manager's and HR's, decided or not.</summary>
-    private static readonly string[] ProposalColumns = ["proposed_outcome", "proposed_extension_to", "proposal_comments", "proposed_by", "proposed_at", "workflow_instance_id"];
+    private static readonly string[] ProposalColumns = ["proposed_outcome", "proposed_extension_to", "proposal_comments", "proposed_by", "proposed_at", "workflow_instance_id", "review_form_response_id"];
 
     /// <summary>
     /// The probations whose outcome the person knows: confirmed, or not confirmed once the exit it started is shown to them (<see cref="MyExitRules.Shown"/>). Of every other one, still running

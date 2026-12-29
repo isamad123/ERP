@@ -48,6 +48,9 @@ internal sealed class ProbationRecordRepository(
     : global::Erp.BuildingBlocks.Infrastructure.Persistence.GeneratedMutableRepository<global::Erp.Hrm.Domain.Generated.ProbationRecord>(context, clock, actor, scope, global::Erp.Hrm.Application.Generated.ProbationRecordAccess.Scope),
     global::Erp.Hrm.Application.Generated.IProbationRecordRepository
 {
+    /// <summary>Nobody reads the rows about themselves here (design key not_own).</summary>
+    protected override global::System.Linq.IQueryable<global::Erp.Hrm.Domain.Generated.ProbationRecord> Shown(global::System.Linq.IQueryable<global::Erp.Hrm.Domain.Generated.ProbationRecord> rows) => global::Erp.Hrm.Infrastructure.Access.OwnRows.LeaveOut(rows, Context, Actor);
+
     public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<global::Erp.Hrm.Domain.Generated.ProbationRecord>> ListAsync(global::Erp.Hrm.Application.Generated.ProbationRecordFilter filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken)
     {
         global::System.ArgumentNullException.ThrowIfNull(filter);

@@ -3,7 +3,9 @@ using System.Text.Json;
 using Erp.Hrm.Application.Attendance;
 using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts.Attendance;
+using Erp.Hrm.Contracts.Checklists;
 using Erp.Hrm.Contracts.Forms;
+using Erp.Hrm.Contracts.Separations;
 using Erp.Kernel.Contracts.Packs;
 using Erp.Kernel.Domain.Identity;
 
@@ -38,6 +40,9 @@ public sealed class WebWordTests
         ("My phones", "phones", "phones.mine.state.", () => Constants(typeof(DeviceTrustStates))),
         ("My profile, my changes", "portal", "me.kind.", () => ChangeKinds.Accepted),
         ("Forms, mine", "forms", "form.context.", () => Constants(typeof(FormValues), "Context")),
+        ("Probation reviews", "separations", "sep.form.state.", () => Constants(typeof(ProbationFormStatuses))),
+        ("Probation reviews", "separations", "sep.prob.outcome.", () => SeparationStatuses.Outcomes),
+        ("My checklist tasks", "checklists", "ck.action.", () => ChecklistActionKinds.All),
         ("HR dashboard, leave", "hrReports", "hrDash.leave.unit.", () => Column("hrm-time.yaml", "hrm.leave_types", "unit")),
         ("Packs", "packs", "packs.type.", PackObjectTypes),
     ];

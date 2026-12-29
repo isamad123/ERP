@@ -30,10 +30,16 @@ export interface ExitDataBody { exitReasonCode: string | null; isRehireEligible:
 export interface Probation {
   id: string; companyId: string; employmentId: string; employeeNo: string; employeeName: string | null; startDate: string; endDate: string; extendedTo: string | null; due: string; status: ProbationStatus;
   decisionDate: string | null; proposedOutcome: ProbationOutcome | null; proposedExtensionTo: string | null; proposalComments: string | null; proposedAt: string | null; workflowInstanceId: string | null;
-  waiting: boolean; rowVersion: number;
+  waiting: boolean; rowVersion: number; sentBack?: boolean; reviewForm?: ReviewForm | null;
+}
+/** G30: the form of a probation review; no answer and no mark is in here. */
+export interface ReviewForm {
+  required: boolean; name: Record<string, string>; responseId: string | null; status: 'not_started' | 'draft' | 'sent' | 'signed'; complete: boolean; hrOpen: boolean; sentAt: string | null;
+  /** The reader writes the manager's part and signs it with the proposal, which names the version read (R-3703). */
+  mine?: boolean; rowVersion?: number | null;
 }
 export interface ProbationPage { items: Probation[]; total: number }
-export interface ProposalBody { outcome: ProbationOutcome; extendTo: string | null; comments: string | null; rowVersion: number }
+export interface ProposalBody { outcome: ProbationOutcome; extendTo: string | null; comments: string | null; rowVersion: number; formRowVersion: number | null }
 
 const enc = encodeURIComponent;
 const query = (values: Record<string, string | number | boolean | undefined>) => {
@@ -60,4 +66,7 @@ export const separationsApi = {
   draftLetter: (id: string, letterType: string) => requestJson<{ letterId: string; status: string }>('POST', `/api/hrm/separations/${enc(id)}/letters/${enc(letterType)}`, { body: {} }),
   probations: (filter: { status?: string; waiting?: boolean; page?: number; pageSize?: number }, signal?: AbortSignal) => requestJson<ProbationPage>('GET', '/api/hrm/probations' + query({ pageSize: 25, ...filter }), { signal }),
   propose: (id: string, body: ProposalBody) => requestJson<unknown>('POST', `/api/hrm/probations/${enc(id)}/proposal`, { body }),
+  reviewForm: async (id: string, signal?: AbortSignal) => (await requestJson<{ reviewForm: ReviewForm | null }>('GET', `/api/hrm/probations/${enc(id)}/review-form`, { signal })).reviewForm,
+  /** `anew`: HR begins a form of its own in place of somebody else's draft (R-3703). */
+  startReviewForm: async (id: string, anew = false) => (await requestJson<{ responseId: string }>('POST', `/api/hrm/probations/${enc(id)}/review-form${anew ? '?anew=true' : ''}`, { body: {} })).responseId,
 };
