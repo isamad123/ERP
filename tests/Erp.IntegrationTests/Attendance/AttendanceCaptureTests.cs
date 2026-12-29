@@ -355,6 +355,7 @@ public sealed class AttendanceCaptureTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(punch.Status == HttpStatusCode.Created, punch.Body);
         Assert.Equal("kiosk", punch.Json.GetProperty("punch").GetProperty("source").GetString());
         Assert.False(string.IsNullOrEmpty(punch.Json.GetProperty("firstName").GetString()));
+        Assert.Equal(["firstName", "punch"], punch.Json.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)); // X1 (R-3331): the first name and nothing else about the person
         Assert.Equal(1L, await CountAsync(employment, "source = 'kiosk'"));
         Assert.Equal(station, await _h.ScalarAsync<Guid>("select created_by from hrm.attendance_events where employment_id = $1", Ct, employment));
 
@@ -388,9 +389,86 @@ public sealed class AttendanceCaptureTests(TenancyFixture fx) : IAsyncLifetime
         await _h.RowAsync("hrm.device_user_maps", company, new Dictionary<string, object?> { ["employment_id"] = gone, ["device_user_no"] = goneBadge, ["device_id"] = null, ["valid_from"] = _h.Today.AddDays(-30), ["valid_to"] = null, ["consent_at"] = null }, Ct);
         var station = await UserWithAsync(company, "hrm.attendance.kiosk");
         Assert.Equal("errors.hrm.attendance.badge_unknown", Title(await _h.PostAsync(station, $"{Base}/kiosk/punch", new { companyId = company, badgeNo = endedBadge, direction = "in", idempotencyKey = Key() }, Ct)));
-        Assert.Equal("errors.hrm.attendance.employment_not_active", Title(await _h.PostAsync(station, $"{Base}/kiosk/punch", new { companyId = company, badgeNo = goneBadge, direction = "in", idempotencyKey = Key() }, Ct)));
+        Assert.Equal("errors.hrm.attendance.badge_unknown", Title(await _h.PostAsync(station, $"{Base}/kiosk/punch", new { companyId = company, badgeNo = goneBadge, direction = "in", idempotencyKey = Key() }, Ct)));
         Assert.Equal("errors.hrm.attendance.badge_required", Title(await _h.PostAsync(station, $"{Base}/kiosk/punch", new { companyId = company, badgeNo = " ", direction = "in", idempotencyKey = Key() }, Ct)));
         Assert.Equal(0L, await CountAsync(ended) + await CountAsync(gone));
+    }
+
+    private async Task CompanySettingAsync(Guid company, string key, object value)
+    {
+        var admin = await _h.UserAsync(Ct, null, "tenant_admin");
+        var set = await _h.PutAsync(admin, "/api/cfg/settings/" + key, new { layer = "company", scopeId = company, value, reason = "test" }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+    }
+
+    [Fact]
+    public async Task FR_HRM_ATT_01_a_shared_screen_takes_no_number_for_a_while_after_too_many_wrong_ones()
+    {
+        var (company, place, hr) = await CompanyAsync();
+        var (_, employment) = await EmployeeAsync(company, place, hr);
+        var badge = "K" + Random.Shared.Next(100_000, 999_999).ToString(CultureInfo.InvariantCulture);
+        await _h.RowAsync("hrm.device_user_maps", company, new Dictionary<string, object?> { ["employment_id"] = employment, ["device_user_no"] = badge, ["device_id"] = null, ["valid_from"] = _h.Today.AddDays(-10), ["valid_to"] = null, ["consent_at"] = null }, Ct);
+        await CompanySettingAsync(company, "hrm.att.kiosk_wrong_limit", 3);
+        await CompanySettingAsync(company, "hrm.att.kiosk_pause_minutes", 5);
+        var (station, other) = (await UserWithAsync(company, "hrm.attendance.kiosk"), await UserWithAsync(company, "hrm.attendance.kiosk"));
+        Task<Answer> Type(Guid screen, string number, string direction = "in") => _h.PostAsync(screen, $"{Base}/kiosk/punch", new { companyId = company, badgeNo = number, direction, idempotencyKey = Key() }, Ct);
+        Task<long> Told() => _h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'hrm.attendance.kiosk_stopped' and subject = $1 and severity = 'warning'", Ct, $"iam.user:{station}");
+
+        // A right number between the wrong ones does not start the count again.
+        Assert.Equal(HttpStatusCode.NotFound, (await Type(station, "NOPE-1")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Type(station, "NOPE-2")).Status);
+        Assert.Equal(HttpStatusCode.Created, (await Type(station, badge)).Status);
+        Assert.Equal(0L, await Told());
+        Assert.Equal(HttpStatusCode.NotFound, (await Type(station, "NOPE-3")).Status);
+        Assert.Equal(1L, await Told());
+
+        // Now the screen takes nothing, a right number included; it says for how long; the next screen goes on.
+        _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        var paused = await Type(station, badge, "out");
+        Assert.Equal(HttpStatusCode.TooManyRequests, paused.Status);
+        Assert.Equal("errors.hrm.attendance.kiosk_paused", Title(paused));
+        Assert.InRange(paused.Json.GetProperty("retryAfterSeconds").GetInt32(), 1, 180);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Type(station, "NOPE-4")).Status);
+        Assert.Equal(1L, await CountAsync(employment));
+        Assert.Equal(HttpStatusCode.Created, (await Type(other, badge, "out")).Status);
+
+        // The event names the screen and the count, never a number; afterwards the screen works again.
+        var details = await _h.ScalarAsync<string>("select details::text from aud.security_events where event_type = 'hrm.attendance.kiosk_stopped' and subject = $1", Ct, $"iam.user:{station}");
+        Assert.DoesNotContain("NOPE", details, StringComparison.Ordinal);
+        _h.Clock.Advance(TimeSpan.FromSeconds(paused.Json.GetProperty("retryAfterSeconds").GetInt32() + 1));
+        Assert.Equal(HttpStatusCode.Created, (await Type(station, badge, "in")).Status);
+        Assert.Equal(1L, await Told());
+    }
+
+    [Fact]
+    public async Task FR_HRM_ATT_01_numbers_typed_at_the_same_time_are_counted_one_by_one()
+    {
+        var (company, _, _) = await CompanyAsync();
+        await CompanySettingAsync(company, "hrm.att.kiosk_wrong_limit", 3);
+        var station = await UserWithAsync(company, "hrm.attendance.kiosk");
+        var answers = await Task.WhenAll(Enumerable.Range(0, 12).Select(i => _h.PostAsync(station, $"{Base}/kiosk/punch", new { companyId = company, badgeNo = $"NOPE-{i}", direction = "in", idempotencyKey = Key() }, Ct)));
+        Assert.Equal((3, 9), (answers.Count(a => a.Status == HttpStatusCode.NotFound), answers.Count(a => a.Status == HttpStatusCode.TooManyRequests)));
+    }
+
+    [Trait("Requirement", "FR-XM-32")]
+    [Fact]
+    public async Task FR_XM_32_nobody_enters_punches_for_themselves_whichever_of_their_employments_it_is()
+    {
+        var (company, place, hr) = await CompanyAsync();
+        var (_, colleague) = await EmployeeAsync(company, place, hr);
+        var (user, first) = await EmployeeAsync(company, place, hr);
+        await _h.AssignAsync(user, await _h.RoleAsync(Ct, ["hrm.attendance_events.create", "hrm.employments.read"], [("*", "all")]), null, _h.Today.AddDays(-1), null, Ct);
+        // A second employment of the same person, in another company, which no sign-in is linked to.
+        var elsewhere = await _h.CompanyAsync(Ct);
+        var (_, second) = await EmployeeAsync(elsewhere, await _h.PlaceAsync(elsewhere, Ct), hr);
+        await _h.ExecAsync("update hrm.employments set user_ref = null, person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, second, first);
+
+        object Entry(Guid employment) => new { employmentId = employment, eventAt = _h.Clock.UtcNow.AddHours(-1), direction = "in", source = "hr_entry", idempotencyKey = Key() };
+        var answer = await _h.PostAsync(user, $"{Base}/events", new { events = new[] { Entry(first), Entry(second), Entry(colleague) } }, Ct);
+        Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+        var results = answer.Json.GetProperty("results").EnumerateArray().Select(r => (r.GetProperty("status").GetString(), r.GetProperty("error").GetString())).ToList();
+        Assert.Equal([("refused", "errors.hrm.attendance.own_entry"), ("refused", "errors.hrm.attendance.own_entry"), ("stored", null)], results);
+        Assert.Equal((0L, 0L, 1L), (await CountAsync(first), await CountAsync(second), await CountAsync(colleague)));
     }
 
     // ------------------------------------------------------------------ QR (ATT-01, Q5)

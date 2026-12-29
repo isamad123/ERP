@@ -552,4 +552,52 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Empty(Codes(await ChecksAsync(o, roster.Id)));
         Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = version }, Ct)).Status);
     }
+
+    [Trait("Requirement", "FR-XM-32")]
+    [Fact]
+    public async Task FR_HRM_ATT_07_FR_XM_32_nobody_plans_their_own_days_whichever_of_their_employments_it_is()
+    {
+        var o = await OrgAsync();
+        var (colleague, linked) = (await HireAsync(o), await HireAsync(o, userRef: o.Planner));
+        // A second employment of the same person in the company, which no sign-in is linked to.
+        var unlinked = await HireAsync(o);
+        await _h.ExecAsync("update hrm.employments set person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, unlinked, linked);
+        var shift = await ShiftAsync(o);
+        var other = await _h.UserAsync(Ct, null, "hr_admin");
+        var roster = await RosterAsync(o, "2026-03-02", "2026-03-06");
+        static string? First(Identity.Answer a, string field) => a.Json.GetProperty("errors").GetProperty(field)[0].GetString();
+        async Task<long> VersionAsync(Guid id) => await _h.ScalarAsync<long>("select row_version from hrm.rosters where id = $1", Ct, id);
+        object Day(Guid employment, bool remove = false) => new { changes = new[] { new { employmentId = employment, workDate = "2026-03-02", dayType = "working", shiftId = shift.Id, remove } } };
+
+        foreach (var own in new[] { linked, unlinked })
+        {
+            Assert.Equal("errors.hrm.roster.own_days", First(await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/assign", new { shiftId = shift.Id, employmentIds = new[] { colleague, own } }, Ct), "employmentIds"));
+            Assert.Equal("errors.hrm.roster.own_days", First(await _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", Day(own), Ct), "changes[0].employmentId"));
+        }
+
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.roster_lines where roster_id = $1", roster.Id));
+
+        // A group leaves them out and says so; somebody else enters them.
+        var everyone = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/assign", new { shiftId = shift.Id, everyone = true }, Ct);
+        Assert.True(everyone.Status == HttpStatusCode.OK, everyone.Body);
+        Assert.Equal((1, 2), (everyone.Json.GetProperty("people").GetInt32(), everyone.Json.GetProperty("ownLeftOut").GetInt32()));
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.roster_lines where roster_id = $1 and employment_id <> $2", roster.Id, colleague));
+        var entered = await _h.PostAsync(other, $"{Rosters}/{roster.Id}/assign", new { shiftId = shift.Id, employmentIds = new[] { linked } }, Ct);
+        Assert.True(entered.Status == HttpStatusCode.OK, entered.Body);
+
+        // Nor does the person take their days away, carry them into a copy or publish them.
+        Assert.Equal("errors.hrm.roster.own_days", First(await _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", Day(linked, remove: true), Ct), "changes[0].employmentId"));
+        var copy = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/copy-forward", new { name = "April" }, Ct);
+        Assert.True(copy.Status == HttpStatusCode.Created, copy.Body);
+        Assert.Equal((5, 1), (copy.Json.GetProperty("lines").GetInt32(), copy.Json.GetProperty("ownLeftOut").GetInt32()));
+        var refused = await _h.PostAsync(o.Planner, $"{Rosters}/{roster.Id}/publish", new { rowVersion = await VersionAsync(roster.Id) }, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, "errors.hrm.roster.own_publish"), (refused.Status, refused.Json.GetProperty("title").GetString()));
+        var published = await _h.PostAsync(other, $"{Rosters}/{roster.Id}/publish", new { rowVersion = await VersionAsync(roster.Id) }, Ct);
+        Assert.True(published.Status == HttpStatusCode.OK, published.Body);
+
+        // Published, the rule is the same: somebody else changes the day.
+        var change = new { reason = "Swapped", changes = new[] { new { employmentId = linked, workDate = "2026-03-03", dayType = "weekly_off" } } };
+        Assert.Equal("errors.hrm.roster.own_days", First(await _h.PutAsync(o.Planner, $"{Rosters}/{roster.Id}/days", change, Ct), "changes[0].employmentId"));
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(other, $"{Rosters}/{roster.Id}/days", change, Ct)).Status);
+    }
 }

@@ -100,6 +100,83 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(3L, await rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1", Ct, null, SecurityAlertKinds.Event));
     }
 
+    [Trait("Requirement", "FR-HRM-PRV-05")]
+    [Fact]
+    public async Task FR_HRM_PRV_05_many_looks_at_other_peoples_evidence_on_one_day_tell_the_named_people_once()
+    {
+        var code = await _h.ProvisionAsync("sc", Ct);
+        var admin = await _h.UserAsync(Ct, code, "tenant_admin");
+        var (viewer, second) = (await _h.UserAsync(Ct, code), await _h.UserAsync(Ct, code));
+        var bad = await _h.PostAsync(admin, "/api/iam/security-alert-rules", new { code = "looks", name = "Many looks", kind = SecurityAlertKinds.EvidenceAccess, recipientUserIds = new[] { admin } }, Ct, code);
+        Assert.Contains("errors.security_alerts.threshold_invalid", bad.Body, StringComparison.Ordinal);
+        var rule = await _h.PostAsync(admin, "/api/iam/security-alert-rules", new { code = "looks", name = "Many looks", kind = SecurityAlertKinds.EvidenceAccess, threshold = 3, recipientUserIds = new[] { admin } }, Ct, code);
+        Assert.True(rule.Status == HttpStatusCode.Created, rule.Body);
+
+        // Noon of the next day (UTC), so the looks of the test lie on one day.
+        _h.Clock.Advance(new DateTimeOffset(_h.Clock.UtcNow.UtcDateTime.Date.AddDays(1).AddHours(12), TimeSpan.Zero) - _h.Clock.UtcNow);
+        await using var owner = await _h.OwnerAsync(code, Ct);
+        async Task LookAsync(Guid who, string what, string field, string? scope, Guid? entity = null)
+        {
+            _h.Clock.Advance(TimeSpan.FromSeconds(1));
+            await AccessHarness.ExecAsync(owner, """
+                insert into aud.access_log (id, occurred_at, actor_user_id, entity_type, entity_id, fields, action, row_count, view_scope, created_at, created_by)
+                values (gen_random_uuid(), $1, $2, $3, $4, array[$5::text], 'view', 1, $6::text, $1, $2)
+                """, Ct, _h.Clock.UtcNow, who, what, entity ?? (object)DBNull.Value, field, scope ?? (object)DBNull.Value);
+        }
+
+        async Task<Guid> FileAsync(string owned, Guid by)
+        {
+            var id = Guid.CreateVersion7();
+            await AccessHarness.ExecAsync(owner, """
+                insert into doc.files (id, owner_type, owner_id, file_name, content_type, size_bytes, checksum, storage_key, status, is_sensitive, version_no, legal_hold, key_version, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, 'TEST.jpg', 'image/jpeg', 1, 'x', 'x' || $1::text, 'clean', true, 1, false, 1, now(), $4, now(), $4)
+                """, Ct, id, owned, Guid.CreateVersion7(), by);
+            return id;
+        }
+
+        await using var rig = await JobRig.ForExistingAsync(fx, code, _h.Clock, Ct);
+        Task<long> ToldAsync() => rig.ScalarAsync<long>("select count(*) from iam.outbox_messages where event_type = $1 and payload ->> 'kind' = $2 and payload -> 'recipients' ? $3 and payload ->> 'count' = '1'",
+            Ct, null, SecurityAlertKinds.Event, SecurityAlertKinds.EvidenceAccess, admin.ToString());
+        async Task CheckAsync()
+        {
+            _h.Clock.Advance(Erp.Kernel.Infrastructure.Access.SecurityAlertJob.ReadLag + TimeSpan.FromSeconds(1));
+            await RunAsync(rig);
+        }
+
+        // One's own positions, a look that showed none, one's own uploads and files that are no evidence do not count; nor do two people together.
+        for (var i = 0; i < 4; i++)
+        {
+            await LookAsync(viewer, "hrm.location_evidence", "position", null);
+            await LookAsync(viewer, "hrm.location_evidence", "result", "view=journey");
+            await LookAsync(viewer, "doc.files", "content", null, await FileAsync("hrm.tasks", viewer));
+            await LookAsync(viewer, "doc.files", "content", null, await FileAsync("hrm.employee_documents", second));
+        }
+
+        await LookAsync(viewer, "hrm.location_evidence", "grid_cell", "precision=grid");
+        await LookAsync(viewer, "hrm.trail_points", "route", "view=trail_team");
+        await LookAsync(second, "hrm.location_evidence", "position", "precision=exact");
+        await CheckAsync();
+        Assert.Equal(0L, await ToldAsync());
+
+        // The third look reaches the number, whether a run has come between; the looks after it tell nobody again that day.
+        await LookAsync(viewer, "doc.files", "content", null, await FileAsync("hrm.tasks", second));
+        await CheckAsync();
+        Assert.Equal(1L, await ToldAsync());
+        await LookAsync(viewer, "hrm.location_evidence", "position", "precision=exact");
+        await CheckAsync();
+        Assert.Equal(1L, await ToldAsync());
+
+        // The next day counts from nothing.
+        _h.Clock.Advance(TimeSpan.FromDays(1));
+        await LookAsync(viewer, "hrm.location_evidence", "position", "precision=exact");
+        await LookAsync(viewer, "hrm.location_evidence", "position", "precision=exact");
+        await CheckAsync();
+        Assert.Equal(1L, await ToldAsync());
+        await LookAsync(viewer, "hrm.location_evidence", "position", "precision=exact");
+        await CheckAsync();
+        Assert.Equal(2L, await ToldAsync());
+    }
+
     [Fact]
     public async Task FR_ADM_SEC_03_rules_are_checked_ended_never_deleted_and_only_for_the_permission_holders()
     {
