@@ -163,5 +163,12 @@
   "arep.col.exceptions": "استثنا",
   "arep.col.sentLater": "بعد میں بھیجے گئے",
   "arep.col.weekStart": "ہفتہ از",
-  "arep.col.exceptionShare": "استثنا کا تناسب"
+  "arep.col.exceptionShare": "استثنا کا تناسب",
+  "arep.report.overtime": "اوور ٹائم",
+  "arep.col.requestedMinutes": "مانگا گیا (منٹ)",
+  "arep.col.approvedMinutes": "منظور شدہ (منٹ)",
+  "arep.col.compOffMinutes": "چھٹی کی صورت میں (منٹ)",
+  "arep.col.updatedAt": "آخری تبدیلی",
+  "arep.col.rows": "قطاریں",
+  "arep.col.days": "دن"
 }

@@ -133,6 +133,8 @@ describe('leave controller (S1.68b; FR-HRM-MOB-50 to -52, LVE-04, LVE-17, OFF-01
     });
     expect(await r.controller.act(ROW, 'submit')).toEqual({ kind: 'done', action: 'submit' });
     expect(await r.controller.act(ROW, 'cancel', ' changed my mind ')).toEqual({ kind: 'done', action: 'cancel' });
+    const begun = rig({ 'POST /api/hrm/leave-requests/r1/cancel': () => json(202, { id: 'r1', status: 'cancel_requested', rowVersion: 4 }) });
+    expect(await begun.controller.act(ROW, 'cancel', 'I worked')).toEqual({ kind: 'done', action: 'asked' }); // CR-230, R-3240: it waits for an approval
     expect(await r.controller.act({ ...ROW, status: 'submitted' }, 'withdraw', '')).toEqual({ kind: 'done', action: 'withdraw' });
     expect(await r.controller.act({ ...ROW, workflowInstanceId: null }, 'withdraw')).toEqual({ kind: 'refused', code: 'errors.hrm.leave.request.withdraw' });
     expect(r.sent.map((s) => s.path)).toEqual(['/api/hrm/leave-requests/r1/submit', '/api/hrm/leave-requests/r1/cancel', '/api/wf/instances/i1/withdraw']);

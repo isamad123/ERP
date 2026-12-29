@@ -35,7 +35,11 @@ public sealed record ReportResultTotals(int Employees, decimal Gross, decimal De
 public sealed record ReportComponentSum(Guid ComponentId, string Code, string Name, string Kind, bool Statutory, string? TaxTreatment, int Employees, decimal Amount);
 
 /// <summary>The counts of the headcount reconciliation over every run employee and result (S1.52b: counted in the database).</summary>
-public sealed record ReportHeadcountTotals(int InRun, int WithResult, int Paid, int ZeroOrNegativeNet, IReadOnlyDictionary<string, int> ByStatus);
+public sealed record ReportHeadcountTotals(int InRun, int WithResult, int Paid, int ZeroOrNegativeNet, IReadOnlyDictionary<string, int> ByStatus)
+{
+    /// <summary>People employed in the period who are in no run because they are in no pay group (G6, R-3284); null for a run that asks nobody (an off-cycle run).</summary>
+    public int? NotInPayGroup { get; init; }
+}
 
 /// <summary>The totals of the bank advice over every payment line (S1.52b: added up in the database); <c>ByMode</c> by payment mode (empty text for none).</summary>
 public sealed record ReportPaymentTotals(int Lines, decimal Amount, IReadOnlyDictionary<string, decimal> ByMode);
@@ -155,16 +159,21 @@ public static class PayrollReportRules
             new Dictionary<string, object?>(StringComparer.Ordinal) { ["employees"] = totals.Employees, ["gross"] = totals.Gross, ["employerContributions"] = totals.EmployerContributions, ["employerCost"] = totals.EmployerCost });
     }
 
-    /// <summary>Who is in the run and who has a result: one row per run employee of <paramref name="page"/> (the ones without a calculated status first, then by employee number), every status counted.</summary>
+    /// <summary>Who is in the run and who has a result: one row per employee of <paramref name="page"/> (first who is in no pay group and so in no run, then the ones without a calculated status, then by employee number), every status counted.</summary>
     public static PayrollReportBody Headcount(IReadOnlyList<ReportRunEmployee> page, ReportHeadcountTotals totals)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(totals);
-        var rows = page.OrderBy(p => p.Status == "calculated" ? 1 : 0).ThenBy(p => p.EmployeeNo, StringComparer.Ordinal).Select(p => new Dictionary<string, object?>(StringComparer.Ordinal)
+        var rows = page.OrderBy(p => p.Status == PayFlags.NotInPayGroup ? 0 : p.Status == "calculated" ? 2 : 1).ThenBy(p => p.EmployeeNo, StringComparer.Ordinal).Select(p => new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["employeeNo"] = p.EmployeeNo, ["status"] = p.Status, ["hasResult"] = p.HasResult, ["flags"] = string.Join(", ", p.Flags),
         }).ToList();
         var sums = new Dictionary<string, object?>(StringComparer.Ordinal) { ["inRun"] = totals.InRun, ["withResult"] = totals.WithResult, ["withoutResult"] = totals.InRun - totals.WithResult, ["paid"] = totals.Paid, ["zeroOrNegativeNet"] = totals.ZeroOrNegativeNet };
+        if (totals.NotInPayGroup is { } outside)
+        {
+            sums["notInPayGroup"] = outside;
+        }
+
         foreach (var (status, count) in totals.ByStatus.OrderBy(s => s.Key, StringComparer.Ordinal))
         {
             sums["status_" + status] = count;

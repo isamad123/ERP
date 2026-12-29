@@ -4,7 +4,6 @@
 import { leaveLedger, leaveYearEndRuns, type LeaveLedger, type LeaveYearEndRun } from '@erp/generated/api/hrm';
 import { requestJson } from './client';
 import type { BalanceLine } from './leave';
-import type { JobRun } from './ops';
 
 const enc = encodeURIComponent;
 
@@ -14,7 +13,7 @@ export type ManualKind = (typeof MANUAL_KINDS)[number];
 /** Entries a person may reverse (server `LeaveLedgerStore.ReversibleKinds`); anything else is undone by its own process. */
 export const REVERSIBLE_KINDS = ['opening', 'grant', 'accrual', 'adjustment'];
 
-export interface BalancesAnswer { employmentId: string; companyId: string; employeeNo: string; asOf: string; balances: BalanceLine[] }
+export interface BalancesAnswer { employmentId: string; companyId: string; employeeNo: string; asOf: string; balances: BalanceLine[]; own?: boolean }
 
 export interface PostBody { leaveTypeId: string; kind: ManualKind; quantity: number; entryDate: string; expiresOn?: string; reason: string; settlesPeriod?: string }
 export interface ReverseBody { entryDate?: string; reason: string }
@@ -94,9 +93,18 @@ export const leaveLedgerApi = {
   yearEndRun: (id: string) => leaveYearEndRuns.get(id),
   confirm: (id: string, rowVersion: number, reason?: string) => requestJson<YearEndAnswer>('POST', `/api/hrm/leave-year-end-runs/${enc(id)}/confirm`, { body: { rowVersion, ...(reason ? { reason } : {}) } }),
   rollback: (id: string, rowVersion: number, reason: string) => requestJson<YearEndAnswer>('POST', `/api/hrm/leave-year-end-runs/${enc(id)}/rollback`, { body: { rowVersion, reason } }),
-  /** Starts the preview job for a company and leave year (the job centre makes the run; the preview appears when it has succeeded). */
-  startPreview: (definitionId: string, companyId: string, leaveYear: number) =>
-    requestJson<JobRun>('POST', `/api/jobs/definitions/${enc(definitionId)}/run`, { body: { companyId, parameters: { leave_year: leaveYear } } }),
+};
+
+/** Work done in the background for a company: the preview of a year-end, or what is due by the leave policy (grants and accruals, expired leave). */
+export interface LeaveRun { jobRunId: string; status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'; progressPct: number | null; error: string | null }
+export type LeaveRunKind = 'year_end' | 'grants' | 'expiry';
+export const leaveRunApi = {
+  start: (kind: LeaveRunKind, companyId: string, leaveYear?: number) => (kind === 'year_end'
+    ? requestJson<LeaveRun>('POST', '/api/hrm/leave-year-end-runs/prepare', { body: { companyId, leaveYear } })
+    : requestJson<LeaveRun>('POST', '/api/hrm/leave-postings', { body: { companyId, kind } })),
+  state: (kind: LeaveRunKind, id: string) => (kind === 'year_end'
+    ? requestJson<LeaveRun>('GET', `/api/hrm/leave-year-end-runs/preparations/${enc(id)}`)
+    : requestJson<LeaveRun>('GET', `/api/hrm/leave-postings/${enc(id)}`)),
 };
 
 /** The summary of a year-end run as the job wrote it; missing parts read as empty. */

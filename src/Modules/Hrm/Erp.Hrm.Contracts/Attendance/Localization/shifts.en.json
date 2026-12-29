@@ -22,6 +22,7 @@
   "errors.hrm.roster.period_required": "Give the first and last day of the roster.",
   "errors.hrm.roster.period_too_long": "A roster covers at most 100 days.",
   "errors.hrm.roster.reason_required": "Give a reason: this roster is published.",
+  "errors.hrm.roster.own_days": "These are your own days. Nobody plans their own days: another person with the right to change rosters does it. If there is nobody else, a tenant administrator can give somebody the role HR Admin, also for a limited time.",
   "errors.hrm.roster.remove_published": "A day of a published roster cannot be removed. Change it to a weekly off with a reason.",
   "errors.hrm.roster.shift_not_in_force": "This shift is not in force on that day.",
   "errors.hrm.roster.shift_required": "Choose a shift.",

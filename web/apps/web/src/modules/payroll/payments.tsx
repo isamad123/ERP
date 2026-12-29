@@ -4,16 +4,18 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, Skeleton, StatusChip, TextField, useToast } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, Skeleton, StatusChip, useToast } from '@erp/ui';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { formatDate, formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
+import { accountOptions } from './payment-accounts';
 import { paymentsApi, type BatchSummary, type Coverage, type InstructionProblem, type MakeBody } from '../../api/payments';
 import { payRunApi } from '../../api/payruns';
 import { useShell } from '../../shell/context';
 import { BATCH_CHIP, BATCH_PATH, FAILED_PATH, RUNS_PATH, isDenied, useAmount, useCodeText, useRefusal, useWhen } from './payments-support';
 import './payments-messages';
 import './runs.css';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export default function RunPaymentsPage() {
   const { id = '' } = useParams();
@@ -70,7 +72,7 @@ function RunPayments({ runId, runNo, currency, coverage, batches, back }: { runI
         {mayMake && <div className="erp-row"><Button variant="primary" onPress={() => setMaking(true)}>{t('payx.make')}</Button></div>}
       </section>
       <BatchList batches={batches} currency={currency} />
-      {making && <MakeDialog runId={runId} onClose={() => setMaking(false)} />}
+      {making && <MakeDialog runId={runId} coverage={coverage} onClose={() => setMaking(false)} />}
     </div>
   );
 }
@@ -117,8 +119,13 @@ function BatchList({ batches, currency }: { batches: BatchSummary[]; currency: s
   );
 }
 
-/** Make the batches: the company bank account (an identifier) for bank transfers, optional wallet account, layouts and value date. A 409 with problems lists the people to fix first. */
-function MakeDialog({ runId, onClose }: { runId: string; onClose: () => void }) {
+const NONE = '__none';
+
+/** Make the batches: the company bank account (chosen by name, gap part G2) for bank transfers, optional wallet account, layouts and value date. A 409 with problems lists the people to fix first. */
+function MakeDialog({ runId, coverage, onClose }: { runId: string; coverage: Coverage; onClose: () => void }) {
+  const { locale } = useLocaleSettings();
+  const accounts = accountOptions(coverage.companyAccounts ?? [], locale);
+  const layouts = (coverage.bankTemplates ?? []).map((x) => ({ id: x.id, label: `${x.code} (${x.language})` }));
   const { t } = useText();
   const toast = useToast();
   const refusal = useRefusal();
@@ -175,10 +182,10 @@ function MakeDialog({ runId, onClose }: { runId: string; onClose: () => void }) 
           </Banner>
         )}
         <p>{t('payx.make.intro')}</p>
-        <TextField label={t('payx.make.account')} help={t('payx.make.account.help')} isCode value={account} onChange={setAccount} maxLength={64} />
-        <TextField label={t('payx.make.wallet')} isCode value={wallet} onChange={setWallet} maxLength={64} />
-        <TextField label={t('payx.make.template')} isCode value={template} onChange={setTemplate} maxLength={64} />
-        <TextField label={t('payx.make.walletTemplate')} isCode value={walletTemplate} onChange={setWalletTemplate} maxLength={64} />
+        <RecordPicker label={t('payx.make.account')} help={t(accounts.length === 0 ? 'payx.make.account.none' : 'payx.make.account.help')} options={accounts} value={account || null} onChange={setAccount} />
+        <RecordPicker emptyId={NONE} label={t('payx.make.wallet')} options={[{ id: NONE, label: t('payx.make.sameOrNone') }, ...accounts]} value={wallet || NONE} onChange={(v) => setWallet(v === NONE ? '' : v)} />
+        <RecordPicker emptyId={NONE} label={t('payx.make.template')} options={[{ id: NONE, label: t('payx.make.template.default') }, ...layouts]} value={template || NONE} onChange={(v) => setTemplate(v === NONE ? '' : v)} />
+        <RecordPicker emptyId={NONE} label={t('payx.make.walletTemplate')} options={[{ id: NONE, label: t('payx.make.template.default') }, ...layouts]} value={walletTemplate || NONE} onChange={(v) => setWalletTemplate(v === NONE ? '' : v)} />
         <DateField label={t('payx.make.date')} value={date} onChange={(v) => setDate(v ? parseDate(v.toString()) : null)} />
       </div>
     </Dialog>

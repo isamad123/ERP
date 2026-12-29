@@ -12,6 +12,7 @@ using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Infrastructure.Attendance.Reports;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Leave.Reports;
@@ -30,7 +31,8 @@ internal sealed class LeaveReportService(
     IDataScopeFilter scope,
     IFieldAccess fields,
     EmploymentApplier applier,
-    LeaveYearsInForce inForce) : ILeaveReportService
+    LeaveYearsInForce inForce,
+    IOrgStructure org) : ILeaveReportService
 {
     public const string RangeOrder = "errors.hrm.leave.report.range_order";
     public const string RangeTooLong = "errors.hrm.leave.report.range_too_long";
@@ -39,6 +41,13 @@ internal sealed class LeaveReportService(
     private const int MostDays = 366;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.Never };
+
+    /// <summary>The view's rows with the quantity in the type's own unit, which the row names beside it: the view gives leave counted in hours as its share of a day (CR-230, D7).</summary>
+    private const string PendingSql = """
+        select v.request_id, v.company_id, v.request_no, v.employment_id, v.employee_no, v.first_name, v.last_name, v.org_unit_id, v.branch_id, v.location_id, v.leave_type_id, v.leave_type_code, v.unit,
+               v.start_date, v.end_date, case when v.unit = 'hour' then coalesce(r.hours, v.days) else v.days end as days, v.status, v.requested_at
+        from hrm.rpt_leave_pending v join hrm.leave_requests r on r.id = v.request_id
+        """;
 
     private static readonly IReadOnlyList<LeaveReportDef> Reports =
     [
@@ -59,7 +68,7 @@ internal sealed class LeaveReportService(
             async (q, _, ct) => (await q.GroupBy(r => new { r.LeaveTypeCode, r.Unit, r.Month })
                 .Select(g => new TakenGroup(g.Key.LeaveTypeCode, g.Key.Unit, g.Key.Month, g.Select(r => r.EmploymentId).Distinct().Count(), g.Sum(r => r.Requests), g.Sum(r => r.Taken), g.Sum(r => r.Unpaid)))
                 .ToListAsync(ct).ConfigureAwait(false)).OrderBy(g => g.LeaveTypeCode, StringComparer.Ordinal).ThenBy(g => g.Month).Take(LeaveReportDef<LeaveTakenRow>.MostGroups).Cast<object>().ToList()),
-        new LeaveReportDef<LeavePendingRow>(LeaveReportCodes.PendingRequests, "select * from hrm.rpt_leave_pending",
+        new LeaveReportDef<LeavePendingRow>(LeaveReportCodes.PendingRequests, PendingSql,
             Target<LeavePendingRow>("hrm.leave_requests", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
             (q, f) => q.Between(r => r.StartDate, f.From, f.To).PlaceLeave(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.LeaveTypeId)
                 .Maybe(f.Status is { Length: > 0 } s ? (Expression<Func<LeavePendingRow, bool>>)(r => r.Status == s) : null)
@@ -201,8 +210,10 @@ internal sealed class LeaveReportService(
             }
         }
 
+        var units = await ReportQueryExtensions.UnitsAsync(org, q.UnitId, today, ct).ConfigureAwait(false);
         return (new LeaveFilters(q.CompanyId, q.UnitId, q.EmploymentId, q.LeaveTypeId, q.LeaveYear, q.From, q.To, today, q.Search?.Trim(), q.Status)
         {
+            Units = units,
             InForce = code == LeaveReportCodes.BalanceSummary && q.LeaveYear is null ? await inForce.RowsAsync(q.CompanyId, ct).ConfigureAwait(false) : null,
             TakenInForce = code == LeaveReportCodes.LeaveTaken && q.From is null ? await inForce.TakenAsync(q.CompanyId, ct).ConfigureAwait(false) : null,
         }, null);
@@ -255,5 +266,5 @@ internal static class LeaveReportQueryExtensions
 {
     /// <summary>The company, person, unit and leave type filters.</summary>
     public static IQueryable<T> PlaceLeave<T>(this IQueryable<T> q, LeaveFilters f, Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>> employment, Expression<Func<T, Guid?>> unit, Expression<Func<T, Guid?>> leaveType) =>
-        q.Equal(company, f.CompanyId).Equal(employment, f.EmploymentId).Equal(unit, f.UnitId).Equal(leaveType, f.LeaveTypeId);
+        q.Equal(company, f.CompanyId).Equal(employment, f.EmploymentId).In(unit, f.Units).Equal(leaveType, f.LeaveTypeId);
 }

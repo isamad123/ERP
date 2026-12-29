@@ -521,6 +521,19 @@ public sealed class EmploymentServiceTests(TenancyFixture fx) : IAsyncLifetime
         var self = await _h.PutAsync(hr, $"{Employments}/{other}/user", new { userId = hr, rowVersion = otherVersion }, Ct);
         Assert.Equal("errors.hrm.user_link.own_user", self.Text("title"));
 
+        // Nor does anybody change or remove the user of their own employment, or of another one of the same person (R-3432); somebody else does.
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, other, hr);
+        await _h.ExecAsync("update hrm.employments set person_id = (select person_id from hrm.employments where id = $2), user_ref = $3, is_primary = false where id = $1", Ct, id, other, employee);
+        foreach (var mine in new[] { other, id })
+        {
+            var current = await _h.ScalarAsync<long>("select row_version from hrm.employments where id = $1", Ct, mine);
+            Assert.Equal("errors.hrm.user_link.own_user", (await _h.DeleteAsync(hr, $"{Employments}/{mine}/user?rowVersion={current}", Ct)).Text("title"));
+            Assert.Equal("errors.hrm.user_link.own_user", (await _h.PutAsync(hr, $"{Employments}/{mine}/user", new { userId = employee, rowVersion = current }, Ct)).Text("title"));
+        }
+
+        var secondHr = await _h.UserAsync(Ct, null, "hr_admin");
+        Assert.Equal(HttpStatusCode.OK, (await _h.DeleteAsync(secondHr, $"{Employments}/{other}/user?rowVersion={otherVersion}", Ct)).Status);
+
         // Linking needs its own (sensitive) permission.
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PutAsync(employee, $"{Employments}/{other}/user", new { userId = employee, rowVersion = otherVersion }, Ct)).Status);
     }

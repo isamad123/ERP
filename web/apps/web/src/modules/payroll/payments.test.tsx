@@ -68,10 +68,13 @@ describe('FR_HRM_PAY_23 the payments of a run', () => {
   });
 
   it('FR_HRM_PAY_23 makes the batches and sends the chosen account', async () => {
-    runPage(ALL, (method, url) => (method === 'POST' && url.endsWith('/payment-batches') ? json({ items: [BATCH()] }) : undefined));
+    const companyAccounts = [{ id: 'acc-1', bankCode: 'HBL', bankName: { en: 'Habib Bank' }, accountTitle: 'Salaries', currencyCode: 'PKR' }];
+    runPage(ALL, (method, url) => (method === 'POST' && url.endsWith('/payment-batches') ? json({ items: [BATCH()] })
+      : url.includes('/payment-coverage') ? json({ ...COVERAGE, companyAccounts, bankTemplates: [] }) : undefined));
     await screen.findByRole('heading', { name: /Payments of run/ });
     await userEvent.click(button('Make payment batches'));
-    await userEvent.type(screen.getByRole('textbox', { name: /Company bank account/ }), 'acc-1');
+    await userEvent.click(screen.getByRole('button', { name: /Company bank account/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Habib Bank · Salaries · PKR/ }));
     await userEvent.click(button('Make batches'));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]?.url).toBe('/api/hrm/pay-runs/r1/payment-batches');

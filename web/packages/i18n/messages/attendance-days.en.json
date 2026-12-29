@@ -103,5 +103,11 @@
   "atd.again.unchanged": "{count, plural, =0 {} one {{shown} day came out the same.} other {{shown} days came out the same.}}",
   "atd.again.skipped": "{count, plural, one {{shown} day was left as it is:} other {{shown} days were left as they are:}}",
   "atd.again.days": "{count, plural, one {{shown} day} other {{shown} days}}",
-  "atd.again.unsure": "No clear answer came, so it is not known whether the days were worked out again. You can press again: doing it twice does no harm."
+  "atd.again.unsure": "No clear answer came, so it is not known whether the days were worked out again. You can press again: doing it twice does no harm.",
+  "atd.ot.allow.card": "Minutes to allow",
+  "atd.ot.allow": "Minutes you allow (leave empty for all)",
+  "atd.ot.allow.help": "Set this before you approve. It can be less than asked or worked, never more.",
+  "atd.ot.allow.save": "Save minutes",
+  "atd.ot.allow.saved": "Saved. Approve to decide.",
+  "atd.ot.allow.removed": "No limit of your own."
 }

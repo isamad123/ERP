@@ -1,5 +1,6 @@
 // Hand-written client of recruitment part c (slice S1.66c; FR-HRM-REC-10 to -12, BR-12): offers with their approval, the secure link, the company's countersignature and the hire, talent
 // pools and their search, and the erasure of a candidate on request. Every rule (the route, who may countersign, the finance step, the consent in force) is the server's.
+import { allNumbered } from './every-page';
 import { requestJson } from './client';
 
 const base = '/api/hrm/recruitment';
@@ -33,7 +34,7 @@ export interface PoolMember { memberId: string; poolId: string; poolCode: string
 export interface Page<T> { total: number; page: number; pageSize: number; items: T[] }
 
 export const offersApi = {
-  list: (applicationId: string | null, signal?: AbortSignal) => requestJson<Page<OfferRow>>('GET', `${base}/offers?${q({ applicationId, pageSize: 200 })}`, { ...(signal ? { signal } : {}) }),
+  list: (applicationId: string | null, signal?: AbortSignal) => allNumbered<OfferRow, Page<OfferRow>>((ask) => requestJson('GET', `${base}/offers?${q({ applicationId, ...ask })}`, { ...(signal ? { signal } : {}) })),
   get: (id: string, signal?: AbortSignal) => requestJson<Offer>('GET', `${base}/offers/${enc(id)}`, { ...(signal ? { signal } : {}) }),
   create: (body: OfferWrite) => requestJson<Offer>('POST', `${base}/offers`, { body }),
   update: (id: string, body: OfferWrite) => requestJson<Offer>('PUT', `${base}/offers/${enc(id)}`, { body }),
