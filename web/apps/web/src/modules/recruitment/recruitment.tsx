@@ -4,18 +4,20 @@
 import { lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
 import { parseDate } from '@internationalized/date';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
-import { useDocumentTitle } from '@erp/engine';
+import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast } from '@erp/ui';
+import { customBody, customProblems, EngineProvider, useCustomFields, useDocumentTitle } from '@erp/engine';
 import { formatDate, isolate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { applicationFile, recruitmentApi, type ApplicationRow, type Audience, type Candidate, type Posting, type QuestionIn, type Requisition } from '../../api/recruitment';
+import { applicationFile, recruitmentApi, type ApplicationRow, type Audience, type Candidate, type Posting, type Requisition } from '../../api/recruitment';
 import { companyName, useShell } from '../../shell/context';
 import { linked } from '../../shell/linked';
-import { UnitPicker } from '../hrm/performance-pickers';
-import { EmployeePicker } from '../hr/employee-pickers';
-import { wholeNumber } from '../payroll/salary-model';
+import { nameOf as nameIn } from '../hr/employee-pickers';
+import { RichTextView } from './rich-text';
 import './recruitment-messages';
-import { ChangeRequisition } from './recruitment-changes';
+import { ChangeRequisition, NewRequisition, useRefusal } from './recruitment-request';
+import { AdvertText, engine, isWhole, NewPosting, OwnFields, Questions, toDraft, toQuestion, type QuestionDraft } from './recruitment-posting';
+import { htmlToText, textToHtml } from './recruitment-text';
+import { ProfileLines } from './recruitment-profile';
 import './recruitment-flow-messages';
 import './recruitment-offers-messages';
 import './recruitment-reports-messages';
@@ -37,11 +39,6 @@ const CandidateDialog = lazy(() => import('./recruitment-candidate'));
 const EraseCandidate = lazy(() => import('./candidate-erase'));
 
 const KEY = ['hrm', 'recruitment'];
-
-function useRefusal() {
-  const { t, server } = useText();
-  return (e: unknown): string => (e instanceof ApiProblem ? server(Object.values(e.fieldErrors)[0]?.[0] ?? e.key) ?? t('rec.err.other') : t('rec.err.other'));
-}
 
 function useDay() {
   const { locale, timeZone, numbers } = useLocaleSettings();
@@ -97,6 +94,7 @@ function Requisitions({ companyId }: { companyId: string }) {
   const { can, writable } = useShell();
   const list = useQuery({ queryKey: [...KEY, 'requisitions', companyId], queryFn: ({ signal }) => recruitmentApi.requisitions(companyId, null, signal) });
   const [open, setOpen] = useState(() => linked('requisition'));
+  const [made, setMade] = useState<string | null>(null);
   const mayWrite = writable && can('hrm.requisitions.manage', companyId);
   if (list.isPending) return <Loading />;
   if (list.isError) return <Failed error={list.error} retry={() => { void list.refetch(); }} />;
@@ -120,45 +118,15 @@ function Requisitions({ companyId }: { companyId: string }) {
           </table>
         </ScrollRegion>
       )}
-      {open && <RequisitionDialog id={open} companyId={companyId} onClose={() => setOpen(null)} />}
+      {open && <RequisitionDialog id={open} companyId={companyId} onClose={() => setOpen(null)} onPosting={(id) => { setOpen(null); setMade(id); }} />}
+      {made && <PostingDialog id={made} companyId={companyId} onClose={() => setMade(null)} />}
     </div>
   );
 }
 
-function NewRequisition({ companyId, onCreated }: { companyId: string; onCreated: (id: string) => void }) {
+function RequisitionDialog({ id, companyId, onClose, onPosting }: { id: string; companyId: string; onClose: () => void; onPosting: (id: string) => void }) {
   const { t } = useText();
-  const refusal = useRefusal();
-  const queryClient = useQueryClient();
-  const [isOpen, setOpen] = useState(false);
-  const [unit, setUnit] = useState('');
-  const [title, setTitle] = useState('');
-  const [headcount, setHeadcount] = useState('1');
-  const [justification, setJustification] = useState('');
-  const [manager, setManager] = useState<Option | null>(null);
-  const create = useMutation({
-    mutationFn: () => recruitmentApi.createRequisition({ companyId, orgUnitId: unit, jobTitle: title, headcount: wholeNumber(headcount) ?? 0, justification: justification || null, ...(manager ? { hiringManagerEmploymentId: manager.id } as never : {}) }),
-    onSuccess: async (r) => { setOpen(false); await queryClient.invalidateQueries({ queryKey: [...KEY, 'requisitions'] }); onCreated(r.id); },
-  });
-  return (
-    <>
-    <Button variant="primary" onPress={() => setOpen(true)}>{t('rec.req.new')}</Button>
-    <Dialog title={t('rec.req.new')} isOpen={isOpen} onOpenChange={setOpen}
-      actions={() => <Button variant="primary" isPending={create.isPending} isDisabled={!unit || !title.trim() || wholeNumber(headcount) === null} onPress={() => create.mutate()}>{t('rec.save')}</Button>}>
-      <div className="erp-stack">
-        <UnitPicker companyId={companyId} label={t('rec.req.unit')} value={unit} onChange={setUnit} />
-        <TextField label={t('rec.req.jobTitle')} isRequired value={title} onChange={setTitle} maxLength={200} />
-        <TextField label={t('rec.req.headcount')} isRequired inputMode="numeric" value={headcount} onChange={setHeadcount} error={wholeNumber(headcount) === null ? t('rec.err.whole') : null} />
-        <EmployeePicker label={t('rec.req.manager')} mode="employment" value={manager} onChange={setManager} />
-        <TextAreaField label={t('rec.req.justification')} value={justification} onChange={setJustification} maxLength={2000} />
-        {create.isError && <Banner tone="danger">{refusal(create.error)}</Banner>}
-      </div>
-    </Dialog>
-    </>
-  );
-}
-
-function RequisitionDialog({ id, companyId, onClose }: { id: string; companyId: string; onClose: () => void }) {
-  const { t } = useText();
+  const { locale } = useLocaleSettings();
   const { can, writable } = useShell();
   const refusal = useRefusal();
   const toast = useToast();
@@ -170,7 +138,7 @@ function RequisitionDialog({ id, companyId, onClose }: { id: string; companyId: 
   const [endReason, setEndReason] = useState('');
   const refresh = async () => { await queryClient.invalidateQueries({ queryKey: KEY }); };
   const act = useMutation({ mutationFn: (fn: (r: Requisition) => Promise<unknown>) => fn(row.data as Requisition), onSuccess: async () => { toast.success(t('rec.saved')); await refresh(); } });
-  const post = useMutation({ mutationFn: () => recruitmentApi.createPosting({ requisitionId: id, templateCode: 'standard' }), onSuccess: async () => { toast.success(t('rec.post.created')); await refresh(); onClose(); } });
+  const [posting, setPosting] = useState(false);
   const mayWrite = writable && can('hrm.requisitions.manage', companyId);
   return (
     <Dialog title={t('rec.req.title')} isOpen onOpenChange={(o) => { if (!o) onClose(); }} drawer>
@@ -186,6 +154,13 @@ function RequisitionDialog({ id, companyId, onClose }: { id: string; companyId: 
               <div><dt>{t('rec.req.jobTitle')}</dt><dd>{r.jobTitle}</dd></div>
               <div><dt>{t('rec.req.headcount')}</dt><dd>{r.headcount}</dd></div>
               <div><dt>{t('rec.status')}</dt><dd>{t(`rec.req.status.${r.status}` as 'rec.req.status.draft')}</dd></div>
+              {r.names?.position && <div><dt>{t('rec.req.position')}</dt><dd>{r.names.position.title} ({r.names.position.code})</dd></div>}
+              {r.names?.unit && <div><dt>{t('rec.req.unit')}</dt><dd>{nameIn(r.names.unit, locale, '')}</dd></div>}
+              {r.names?.grade && <div><dt>{t('rec.req.grade')}</dt><dd>{nameIn(r.names.grade, locale, '')}</dd></div>}
+              {r.names?.location && <div><dt>{t('rec.req.location')}</dt><dd>{nameIn(r.names.location, locale, '')}</dd></div>}
+              {r.employmentType && <div><dt>{t('rec.req.type')}</dt><dd>{nameIn(r.names?.employmentType, locale, r.employmentType)}</dd></div>}
+              {r.neededBy && <div><dt>{t('rec.req.neededBy')}</dt><dd>{day(r.neededBy)}</dd></div>}
+              {r.justification && <div><dt>{t('rec.req.justification')}</dt><dd>{r.justification}</dd></div>}
               {r.submittedAt && <div><dt>{t('rec.req.submitted')}</dt><dd>{day(r.submittedAt)}</dd></div>}
               {r.exceptionReason && <div><dt>{t('rec.req.exception')}</dt><dd>{r.exceptionReason}</dd></div>}
             </dl>
@@ -195,7 +170,6 @@ function RequisitionDialog({ id, companyId, onClose }: { id: string; companyId: 
               </Banner>
             )}
             {act.isError && <Banner tone="danger">{refusal(act.error)}</Banner>}
-            {post.isError && <Banner tone="danger">{refusal(post.error)}</Banner>}
             {mayWrite && r.status === 'draft' && (
               <>
                 <div><ChangeRequisition key={r.rowVersion} row={r} /></div>
@@ -205,7 +179,8 @@ function RequisitionDialog({ id, companyId, onClose }: { id: string; companyId: 
                 </div>
               </>
             )}
-            {mayWrite && (r.status === 'approved' || r.status === 'open') && can('hrm.job_postings.manage', companyId) && <div><Button isPending={post.isPending} onPress={() => post.mutate()}>{t('rec.post.new')}</Button></div>}
+            {mayWrite && (r.status === 'approved' || r.status === 'open') && can('hrm.job_postings.manage', companyId) && <div><Button onPress={() => setPosting(true)}>{t('rec.post.new')}</Button></div>}
+            {posting && <NewPosting requisition={r} onClose={() => setPosting(false)} onCreated={(p) => { setPosting(false); onPosting(p.id); }} />}
             {mayWrite && ['draft', 'approved', 'open', 'filled'].includes(r.status) && (
               <div className="erp-stack">
                 <TextField label={t('rec.req.endReason')} value={endReason} onChange={setEndReason} maxLength={2000} />
@@ -255,24 +230,13 @@ function Postings({ companyId }: { companyId: string }) {
   );
 }
 
-interface QuestionDraft { kind: string; required: boolean; en: string; ur: string; options: string; flag: string }
+interface PostingProps { id: string; companyId: string; onClose: () => void }
 
-const toDraft = (p: Posting): QuestionDraft[] => p.questions.map((q) => ({
-  kind: q.kind, required: q.required, en: q.text.en ?? '', ur: q.text.ur ?? '',
-  options: (q.options ?? []).map((o) => `${o.code}=${o.label.en ?? ''}`).join('\n'),
-  flag: q.knockout ? (q.kind === 'yes_no' ? (q.knockout.value === false ? 'no' : 'yes') : String(q.knockout.value ?? '')) : '',
-}));
+function PostingDialog(props: PostingProps) {
+  return <EngineProvider api={engine}><PostingForm {...props} /></EngineProvider>;
+}
 
-const toQuestion = (d: QuestionDraft): QuestionIn => {
-  const options = d.options.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [code, ...label] = l.split('='); return { code: (code ?? '').trim(), label: { en: label.join('=').trim() || (code ?? '').trim() } }; });
-  const knockout = d.flag === '' ? null
-    : d.kind === 'yes_no' ? { op: 'eq', value: d.flag === 'yes' }
-    : d.kind === 'number' ? { op: 'lt', value: Number(d.flag) }
-    : d.kind === 'choice' ? { op: 'eq', value: d.flag } : null;
-  return { kind: d.kind, required: d.required, text: d.ur ? { en: d.en, ur: d.ur } : { en: d.en }, ...(d.kind === 'choice' ? { options } : {}), knockout };
-};
-
-function PostingDialog({ id, companyId, onClose }: { id: string; companyId: string; onClose: () => void }) {
+function PostingForm({ id, companyId, onClose }: PostingProps) {
   const { t } = useText();
   const { can, writable } = useShell();
   const refusal = useRefusal();
@@ -280,11 +244,14 @@ function PostingDialog({ id, companyId, onClose }: { id: string; companyId: stri
   const queryClient = useQueryClient();
   const row = useQuery({ queryKey: [...KEY, 'posting', id], queryFn: ({ signal }) => recruitmentApi.posting(id, signal) });
   const [edit, setEdit] = useState<{ title: string; description: string; language: string; closesOn: string; audience: Audience; publicOn: string } | null>(null);
+  const [own, setOwn] = useState<Record<string, unknown> | null>(null);
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const fields = useCustomFields('hrm.job_postings', companyId, true);
   const [questions, setQuestions] = useState<QuestionDraft[] | null>(null);
   const refresh = async () => { await queryClient.invalidateQueries({ queryKey: KEY }); };
   const act = useMutation({
     mutationFn: (fn: (p: Posting) => Promise<unknown>) => fn(row.data as Posting),
-    onSuccess: async () => { toast.success(t('rec.saved')); setEdit(null); setQuestions(null); await refresh(); },
+    onSuccess: async () => { toast.success(t('rec.saved')); setEdit(null); setOwn(null); setQuestions(null); await refresh(); },
   });
   const mayWrite = writable && can('hrm.job_postings.manage', companyId);
   return (
@@ -294,7 +261,9 @@ function PostingDialog({ id, companyId, onClose }: { id: string; companyId: stri
       {row.data && (() => {
         const p = row.data;
         const draft = p.status === 'draft';
-        const e = edit ?? { title: p.title, description: p.description, language: p.language, closesOn: p.closesOn ?? '', audience: p.audience, publicOn: p.publicOn ?? '' };
+        const written = htmlToText(p.description);
+        const custom = own ?? p.custom ?? {};
+        const e = edit ?? { title: p.title, description: written, language: p.language, closesOn: p.closesOn ?? '', audience: p.audience, publicOn: p.publicOn ?? '' };
         // Once a job is on the careers page nobody changes who sees it; before that the day may still move (R-3530).
         const mayAudience = mayWrite && (draft || (p.status === 'published' && !p.isPublic));
         const who = { ...(e.audience !== p.audience ? { audience: e.audience } : {}), ...(e.audience === 'internal_first' && e.publicOn && e.publicOn !== p.publicOn ? { publicOn: e.publicOn } : {}) };
@@ -307,45 +276,32 @@ function PostingDialog({ id, companyId, onClose }: { id: string; companyId: stri
             {act.isError && <Banner tone="danger">{refusal(act.error)}</Banner>}
             <TextField label={t('rec.post.title')} value={e.title} isDisabled={!mayWrite || !draft} onChange={(v) => setEdit({ ...e, title: v })} maxLength={200} />
             <SelectField label={t('rec.post.language')} options={[{ id: 'en', label: t('language.en') }, { id: 'ur', label: t('language.ur') }]} value={e.language} isDisabled={!mayWrite || !draft} onChange={(v) => setEdit({ ...e, language: v })} />
-            <TextAreaField label={t('rec.post.description')} help={t('rec.post.descriptionHelp')} value={e.description} isDisabled={!mayWrite || !draft} onChange={(v) => setEdit({ ...e, description: v })} maxLength={20000} />
+            {mayWrite && draft ? <AdvertText label={t('rec.post.description')} value={e.description} onChange={(v) => setEdit({ ...e, description: v })} />
+              : <section aria-label={t('rec.post.description')}><h3>{t('rec.post.description')}</h3><RichTextView className="erp-careers-description" html={p.description} /></section>}
+            <OwnFields fields={fields.data ?? []} stored={p.custom ?? {}} values={custom} problems={problems} editable={mayWrite && draft} onChange={setOwn} />
             <DateField label={t('rec.post.closesAt')} value={e.closesOn ? parseDate(e.closesOn) : null} isDisabled={!mayWrite || p.status === 'closed'} onChange={(v) => setEdit({ ...e, closesOn: v ? v.toString() : '' })} />
             <SelectField label={t('rec.post.audience')} options={(['public', 'internal', 'internal_first'] as const).filter((x) => draft || x !== 'public' || p.audience === 'public').map((x) => ({ id: x, label: t(`rec.post.audience.${x}`) }))} value={e.audience} isDisabled={!mayAudience} onChange={(v) => setEdit({ ...e, audience: v as Audience })} />
             {e.audience === 'internal_first' && <DateField label={t('rec.post.publicOn')} isRequired value={e.publicOn ? parseDate(e.publicOn) : null} isDisabled={!mayAudience} onChange={(v) => setEdit({ ...e, publicOn: v ? v.toString() : '' })} />}
-            {mayWrite && edit && (
-              <div><Button variant="primary" isPending={act.isPending} isDisabled={e.audience === 'internal_first' && !e.publicOn} onPress={() => act.mutate((x) => recruitmentApi.updatePosting(x.id, draft
-                ? { title: e.title, description: e.description, language: e.language, ...ends, ...who, rowVersion: x.rowVersion }
-                : { ...ends, ...who, rowVersion: x.rowVersion }))}>{t('rec.save')}</Button></div>
+            {mayWrite && (edit || own) && (
+              <div><Button variant="primary" isPending={act.isPending} isDisabled={e.audience === 'internal_first' && !e.publicOn} onPress={() => { const found = own ? customProblems(fields.data ?? [], own) : {}; setProblems(found); if (Object.keys(found).length > 0) return; act.mutate((x) => recruitmentApi.updatePosting(x.id, draft
+                ? { title: e.title, ...(e.description === written ? {} : { description: textToHtml(e.description) }), language: e.language, ...ends, ...who, ...(own ? { custom: customBody(fields.data ?? [], own) } : {}), rowVersion: x.rowVersion }
+                : { ...ends, ...who, rowVersion: x.rowVersion })); }}>{t('rec.save')}</Button></div>
             )}
             <section className="erp-stack" aria-labelledby="questions-title">
               <h3 id="questions-title">{t('rec.q.title')}</h3>
               <p className="erp-small">{t('rec.q.knockoutHelp')}</p>
               {qs.length === 0 && <p className="erp-muted">{t('rec.q.none')}</p>}
-              {qs.map((q, i) => (
-                <fieldset key={i} className="erp-careers-notice erp-stack">
-                  <legend>{t('rec.q.number', { n: i + 1 })}</legend>
-                  <SelectField label={t('rec.q.kind')} isDisabled={!mayWrite || !draft} value={q.kind} onChange={(v) => setQuestions(qs.map((x, j) => (j === i ? { ...x, kind: v, flag: '' } : x)))}
-                    options={['text', 'choice', 'number', 'yes_no', 'file'].map((k) => ({ id: k, label: t(`rec.q.kind.${k}` as 'rec.q.kind.text') }))} />
-                  <TextField label={t('rec.q.textEn')} isDisabled={!mayWrite || !draft} value={q.en} onChange={(v) => setQuestions(qs.map((x, j) => (j === i ? { ...x, en: v } : x)))} maxLength={500} />
-                  <TextField label={t('rec.q.textUr')} isDisabled={!mayWrite || !draft} value={q.ur} onChange={(v) => setQuestions(qs.map((x, j) => (j === i ? { ...x, ur: v } : x)))} maxLength={500} />
-                  {q.kind === 'choice' && <TextAreaField label={t('rec.q.options')} help={t('rec.q.optionsHelp')} isDisabled={!mayWrite || !draft} value={q.options} onChange={(v) => setQuestions(qs.map((x, j) => (j === i ? { ...x, options: v } : x)))} />}
-                  <CheckboxField label={t('rec.q.required')} isDisabled={!mayWrite || !draft} isSelected={q.required} onChange={(v) => setQuestions(qs.map((x, j) => (j === i ? { ...x, required: v } : x)))} />
-                  {q.kind !== 'text' && q.kind !== 'file' && (
-                    <TextField label={t(q.kind === 'yes_no' ? 'rec.q.flagYesNo' : q.kind === 'number' ? 'rec.q.flagNumber' : 'rec.q.flagChoice')} isDisabled={!mayWrite || !draft} value={q.flag}
-                      onChange={(v) => setQuestions(qs.map((x, j) => (j === i ? { ...x, flag: v } : x)))} />
-                  )}
-                  {mayWrite && draft && <div><Button variant="quiet" onPress={() => setQuestions(qs.filter((_, j) => j !== i))}>{t('rec.q.remove')}</Button></div>}
-                </fieldset>
-              ))}
+              <Questions questions={qs} isDisabled={!mayWrite || !draft} onChange={setQuestions} />
               {mayWrite && draft && (
                 <div className="erp-careers-actions">
-                  <Button onPress={() => setQuestions([...qs, { kind: 'yes_no', required: true, en: '', ur: '', options: '', flag: '' }])}>{t('rec.q.add')}</Button>
-                  {questions && <Button variant="primary" isPending={act.isPending} onPress={() => act.mutate((x) => recruitmentApi.setQuestions(x.id, x.rowVersion, qs.map(toQuestion)))}>{t('rec.q.save')}</Button>}
+                  <Button onPress={() => setQuestions([...qs, { kind: 'yes_no', required: true, en: '', ur: '', options: [], flag: '' }])}>{t('rec.q.add')}</Button>
+                  {questions && <Button variant="primary" isPending={act.isPending} isDisabled={!questions.every(isWhole)} onPress={() => act.mutate((x) => recruitmentApi.setQuestions(x.id, x.rowVersion, qs.map(toQuestion)))}>{t('rec.q.save')}</Button>}
                 </div>
               )}
             </section>
             {mayWrite && (
               <div className="erp-careers-actions">
-                {draft && <Button variant="primary" isPending={act.isPending} isDisabled={!!edit || !!questions} onPress={() => act.mutate((x) => recruitmentApi.publish(x.id, x.rowVersion))}>{t('rec.post.publish')}</Button>}
+                {draft && <Button variant="primary" isPending={act.isPending} isDisabled={!!edit || !!own || !!questions} onPress={() => act.mutate((x) => recruitmentApi.publish(x.id, x.rowVersion))}>{t('rec.post.publish')}</Button>}
                 {p.status === 'published' && p.applications === 0 && <Button onPress={() => act.mutate((x) => recruitmentApi.unpublish(x.id, x.rowVersion))}>{t('rec.post.unpublish')}</Button>}
                 {p.status !== 'closed' && <Button onPress={() => act.mutate((x) => recruitmentApi.closePosting(x.id, x.rowVersion))}>{t('rec.post.close')}</Button>}
               </div>
@@ -448,6 +404,7 @@ function ApplicationDialog({ id, companyId, onClose }: { id: string; companyId: 
                 {c.nationalIdKind && <div><dt>{t('rec.cand.id')}</dt><dd>{`${c.nationalIdKind} ···${c.nationalIdLast4 ?? ''}`}{can('hrm.candidates.reveal_id', companyId) && <RevealId candidateId={c.id} />}</dd></div>}
               </dl>
             )}
+            {c && <ProfileLines profile={c.profile} />}
             {a.reviewNeeded && <Banner tone="warning" title={t('rec.app.needsReview')}>{t('rec.app.knockoutText')}</Banner>}
             {(a.answers ?? []).length > 0 && (
               <section aria-labelledby="answers-title">

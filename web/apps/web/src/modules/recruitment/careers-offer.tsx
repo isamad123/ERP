@@ -63,7 +63,7 @@ function CareersOfferPageBody() {
             <table className="erp-table erp-run-table">
               <caption>{t('cof.lines')}</caption>
               <thead><tr><th scope="col">{t('cof.component')}</th><th scope="col">{t('cof.amount')}</th></tr></thead>
-              <tbody>{read.data.lines.map((l) => <tr key={l.componentCode}><td>{l.componentCode}</td><td>{l.amount} {l.currencyCode}</td></tr>)}</tbody>
+              <tbody>{read.data.lines.map((l) => <tr key={l.componentCode}><td>{l.name ?? l.componentCode}</td><td>{l.amount} {l.currencyCode}</td></tr>)}</tbody>
             </table>
           </ScrollRegion>
         )}

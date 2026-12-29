@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tansta
 import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, Link, OneTimeCodeField, RadioGroupField, SelectField, Skeleton, TextAreaField, TextField } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { careersApi, type ApplyForm as Form, type MyPage, type Question } from '../../api/careers';
+import { careersApi, type PostingSummary, type ApplyForm as Form, type MyPage, type Question } from '../../api/careers';
 import { useBranding } from '../../app/branding';
 import { useDisplay } from '../../app/display-context';
 import { RichTextView } from './rich-text';
@@ -100,8 +100,18 @@ function CareersListPageBody() {
   if (list.isError && list.error instanceof ApiProblem && list.error.status === 404) return <CareersFrame title={t('car.title')}><Closed /></CareersFrame>;
   const filters = list.data?.filters;
   const all = { id: '', label: t('car.filter.all') };
+  // Under headings (R-3536): the server's order already keeps the jobs of a department or a place together.
+  const by = list.data?.groupBy ?? null;
+  const groups: { name: string | null; items: PostingSummary[] }[] = [];
+  for (const p of list.data?.items ?? []) {
+    const name = by === null ? null : p[by];
+    const last = groups[groups.length - 1];
+    if (last && last.name === name) last.items.push(p); else groups.push({ name, items: [p] });
+  }
+  const Title = by ? 'h3' : 'h2';
   return (
     <CareersFrame title={t('car.title')}>
+      {list.data?.intro && <p className="erp-careers-intro">{list.data.intro}</p>}
       <form className="erp-careers-search" role="search" onSubmit={(e) => { e.preventDefault(); setApplied(search.trim()); setPage(1); }}>
         <TextField label={t('car.search')} value={search} onChange={setSearch} maxLength={100} />
         <Button type="submit" variant="primary">{t('car.searchGo')}</Button>
@@ -110,22 +120,30 @@ function CareersListPageBody() {
         <div className="erp-careers-filters">
           <SelectField label={t('car.filter.location')} options={[all, ...filters.locations.map((l) => ({ id: l.id, label: l.name ?? '' }))]} value={location ?? ''} onChange={(v) => { setLocation(v || null); setPage(1); }} />
           <SelectField label={t('car.filter.department')} options={[all, ...filters.departments.map((d) => ({ id: d.id, label: d.name ?? '' }))]} value={department ?? ''} onChange={(v) => { setDepartment(v || null); setPage(1); }} />
-          <SelectField label={t('car.filter.type')} options={[all, ...filters.employmentTypes.map((e) => ({ id: e, label: e }))]} value={type ?? ''} onChange={(v) => { setType(v || null); setPage(1); }} />
+          <SelectField label={t('car.filter.type')} options={[all, ...filters.employmentTypes.map((e) => ({ id: e, label: filters.employmentTypeNames?.[e] ?? e }))]} value={type ?? ''} onChange={(v) => { setType(v || null); setPage(1); }} />
         </div>
       )}
       {list.isPending && <><Skeleton lines={4} /><span className="erp-visually-hidden" role="status">{t('car.loading')}</span></>}
       {list.isError && !(list.error instanceof ApiProblem && list.error.status === 404) && <ErrorPanel message={t('car.err.load')} action={<Button onPress={() => { void list.refetch(); }}>{t('car.retry')}</Button>} />}
       {list.data && (list.data.items.length === 0 ? <EmptyState title={t('car.empty')} /> : (
-        <ul className="erp-careers-list" aria-label={t('car.listLabel')}>
-          {list.data.items.map((p) => (
-            <li key={p.publicId} className="erp-card erp-careers-card">
-              <h2><Link href={`/careers/${p.publicId}`}>{p.title}</Link></h2>
-              <p className="erp-muted">{[p.department, p.location, p.employmentType].filter(Boolean).join(' · ')}</p>
-              <p>{p.summary}</p>
-              {p.closesOn && <p className="erp-small">{t('car.closes', { date: formatDate(p.closesOn, lang, timeZone, numbers) })}</p>}
-            </li>
-          ))}
-        </ul>
+        groups.map((g, n) => {
+          const heading = g.name ?? t('car.group.other');
+          return (
+            <section key={g.name ?? `other-${n}`} className="erp-stack" {...(by ? { 'aria-label': heading } : {})}>
+              {by && <h2>{heading}</h2>}
+              <ul className="erp-careers-list" aria-label={by ? t('car.listOf', { name: heading }) : t('car.listLabel')}>
+                {g.items.map((p) => (
+                  <li key={p.publicId} className="erp-card erp-careers-card">
+                    <Title><Link href={`/careers/${p.publicId}`}>{p.title}</Link></Title>
+                    <p className="erp-muted">{[p.department, p.location, p.employmentType].filter(Boolean).join(' · ')}</p>
+                    <p>{p.summary}</p>
+                    {p.closesOn && <p className="erp-small">{t('car.closes', { date: formatDate(p.closesOn, lang, timeZone, numbers) })}</p>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })
       ))}
       {list.data && list.data.total > list.data.page * list.data.pageSize && <div><Button onPress={() => setPage(page + 1)}>{t('car.more')}</Button></div>}
     </CareersFrame>

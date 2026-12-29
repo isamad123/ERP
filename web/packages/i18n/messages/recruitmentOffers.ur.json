@@ -29,11 +29,10 @@
   "off.status.withdrawn": "واپس لی گئی",
   "off.status.superseded": "نئے ورژن سے بدل دی گئی",
   "off.application": "درخواست",
-  "off.template": "پیشکش کے متن کا سانچہ",
+  "off.template": "پیشکش کا متن",
   "off.lines": "تنخواہ کی لائنیں",
-  "off.component": "تنخواہ کے جزو کا کوڈ",
+  "off.component": "تنخواہ کی مد",
   "off.amount": "رقم",
-  "off.currency": "کرنسی",
   "off.addLine": "لائن شامل کریں",
   "off.save": "محفوظ کریں",
   "off.cancel": "منسوخ کریں",
@@ -122,5 +121,12 @@
   "cof.show": "شرائط اور رقوم دکھائیں",
   "off.payRetry": "پے رول سے دوبارہ درخواست",
   "off.resend": "نیا لنک بھیجیں",
-  "off.resent": "امیدوار کو نیا لنک بھیج دیا گیا۔"
+  "off.resent": "امیدوار کو نیا لنک بھیج دیا گیا۔",
+  "off.language": "پیشکش کی زبان",
+  "off.amountIn": "رقم ({currency})",
+  "off.err.amount": "رقم یوں لکھیں: 85000 یا 85,000.50۔",
+  "off.removeLine": "ہٹائیں",
+  "off.removeLineNamed": "سطر {n} ہٹائیں",
+  "off.noItems": "اس کمپنی میں ابھی تنخواہ کی کوئی مد نہیں۔ پے رول انہیں تنخواہ کے اجزا میں شامل کرتا ہے۔",
+  "off.noTemplate": "اس زبان میں پیشکش کا کوئی متن نہیں۔ ایچ آر اسے ترتیبات کے حصے متن میں شامل کرتا ہے۔"
 }

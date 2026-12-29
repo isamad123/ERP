@@ -85,7 +85,22 @@ internal sealed class RequisitionService(
         var row = await db.Set<Requisition>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, cancellationToken).ConfigureAwait(false);
         return row is null || !await scope.AllowsAsync(row, RequisitionAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false)
             ? PeopleResult.NotFound
-            : new PeopleResult(PeopleOutcome.Done, Body: Body(row));
+            : new PeopleResult(PeopleOutcome.Done, Body: await NamedAsync(row, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>One request with the names of what it asks for, so whoever may read it needs no right to the lists behind them (G15).</summary>
+    private async Task<object> NamedAsync(Requisition row, CancellationToken ct)
+    {
+        var unit = (await org.FindAsync(OrgRecordKind.OrgUnit, [row.OrgUnitId], ct).ConfigureAwait(false)).FirstOrDefault();
+        var location = row.LocationId is { } l ? (await org.FindAsync(OrgRecordKind.Location, [l], ct).ConfigureAwait(false)).FirstOrDefault() : null;
+        var grade = row.GradeId is { } g ? await db.Set<Grade>().AsNoTracking().Where(x => x.Id == g).Select(x => x.NameI18n).FirstOrDefaultAsync(ct).ConfigureAwait(false) : null;
+        var position = row.PositionId is { } p ? await db.Set<Position>().AsNoTracking().Where(x => x.Id == p).Select(x => new { code = x.PositionCode, title = x.Title }).FirstOrDefaultAsync(ct).ConfigureAwait(false) : null;
+        var body = JsonSerializer.SerializeToNode(Body(row), JsonSerializerOptions.Web)!.AsObject();
+        body["names"] = JsonSerializer.SerializeToNode(new
+        {
+            unit = unit?.Name, location = location?.Name, grade = grade?.RootElement, position, employmentType = EmploymentCatalogue.Default.EmployeeTypes.FirstOrDefault(t => t.Code == row.EmploymentType)?.Name,
+        }, JsonSerializerOptions.Web);
+        return body;
     }
 
     public async Task<PeopleResult> CreateAsync(RequisitionWrite write, CancellationToken cancellationToken)

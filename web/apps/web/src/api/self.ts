@@ -60,7 +60,7 @@ export const notificationChoices = {
 
 // ---------------------------------------------------------------------- internal jobs
 export interface JobRow {
-  id: string; title: string; location: Names | null; department: Names | null; employmentType: string | null; language: string | null; publishedAt: string | null; closesAt: string | null; closesOn: string | null; applied: boolean; applicationId: string | null;
+  id: string; title: string; location: Names | null; department: Names | null; employmentType: string | null; employmentTypeName?: Names | null; language: string | null; publishedAt: string | null; closesAt: string | null; closesOn: string | null; applied: boolean; applicationId: string | null;
 }
 export interface JobQuestion { id: string; kind: string; required: boolean; text: Names; options: { code: string; label: Names }[] | null }
 export interface JobDetail extends JobRow { description: string; noticeVersion: string | null; notice: Names | null; questions: JobQuestion[] }

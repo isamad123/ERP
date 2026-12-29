@@ -49,7 +49,7 @@ function Overview() {
 function Facts({ job }: { job: JobRow }) {
   const { t } = useText();
   const { locale, timeZone, numbers } = useLocaleSettings();
-  const parts = [nameOf(job.department, locale), nameOf(job.location, locale), job.employmentType ?? ''].filter(Boolean).map((p) => isolate(p));
+  const parts = [nameOf(job.department, locale), nameOf(job.location, locale), nameOf(job.employmentTypeName ?? null, locale) || (job.employmentType ?? '')].filter(Boolean).map((p) => isolate(p));
   return (
     <>
       {parts.length > 0 && <span className="erp-muted">{parts.join(' · ')}</span>}

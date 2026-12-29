@@ -29,11 +29,10 @@
   "off.status.withdrawn": "Withdrawn",
   "off.status.superseded": "Replaced by a new version",
   "off.application": "Application",
-  "off.template": "Offer text template",
+  "off.template": "Text of the offer",
   "off.lines": "Pay lines",
-  "off.component": "Pay component code",
+  "off.component": "Pay item",
   "off.amount": "Amount",
-  "off.currency": "Currency",
   "off.addLine": "Add a line",
   "off.save": "Save",
   "off.cancel": "Cancel",
@@ -122,5 +121,12 @@
   "cof.show": "Show the terms and amounts",
   "off.payRetry": "Ask payroll again",
   "off.resend": "Send a new link",
-  "off.resent": "A new link was sent to the candidate."
+  "off.resent": "A new link was sent to the candidate.",
+  "off.language": "Language of the offer",
+  "off.amountIn": "Amount ({currency})",
+  "off.err.amount": "Write an amount such as 85000 or 85,000.50.",
+  "off.removeLine": "Remove",
+  "off.removeLineNamed": "Remove line {n}",
+  "off.noItems": "This company has no pay items yet. Payroll adds them under Payroll, Components.",
+  "off.noTemplate": "No offer text is written in this language. HR adds one under Set-up, Texts."
 }

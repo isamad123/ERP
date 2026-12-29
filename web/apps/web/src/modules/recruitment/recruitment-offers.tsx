@@ -9,6 +9,9 @@ import { formatDate, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { offersApi, type Offer, type OfferRow, type OfferStatus, type OfferWrite } from '../../api/recruitment-offers';
 import { recruitmentApi } from '../../api/recruitment';
+import { nameOf } from '../hr/employee-pickers';
+import { decimalText } from '../payroll/salary-model';
+import { useChoices } from './recruitment-request';
 import { useShell } from '../../shell/context';
 import { linked } from '../../shell/linked';
 import './recruitment-messages';
@@ -22,7 +25,7 @@ import { AddPoolMember } from './recruitment-changes';
 
 function useRefusal() {
   const { t, server } = useText();
-  return (e: unknown): string => (e instanceof ApiProblem ? server(e.key) ?? t('off.err.other') : t('off.err.other'));
+  return (e: unknown): string => (e instanceof ApiProblem ? server(Object.values(e.fieldErrors)[0]?.[0] ?? e.key) ?? t('off.err.other') : t('off.err.other'));
 }
 
 function useDay() {
@@ -80,10 +83,11 @@ export function OffersTab({ companyId }: { companyId: string }) {
   );
 }
 
-interface LineDraft { componentCode: string; amount: string; currencyCode: string }
+interface LineDraft { componentCode: string; amount: string }
 
 function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string; offerId: string | null; onClose: () => void; onSaved: (id: string) => void }) {
   const { t } = useText();
+  const { locale } = useLocaleSettings();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const existing = useQuery({ queryKey: [...KEY, 'one', offerId], queryFn: ({ signal }) => offersApi.get(offerId ?? '', signal), enabled: offerId !== null });
@@ -93,17 +97,30 @@ function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string
   const [start, setStart] = useState<string | null>(null);
   const [until, setUntil] = useState<string | null>(null);
   const [template, setTemplate] = useState<string | null>(null);
+  const [language, setLanguage] = useState<string | null>(null);
+  const choices = useChoices();
   const [lines, setLines] = useState<LineDraft[] | null>(null);
   const o = existing.data;
   const shownTitle = title ?? o?.jobTitle ?? '';
   const shownStart = start ?? o?.startDate ?? null;
   const shownUntil = until ?? o?.expiresOn ?? null;
-  const shownLines: LineDraft[] = lines ?? (o?.lines.map((l) => ({ componentCode: l.componentCode, amount: l.amount ?? '', currencyCode: l.currencyCode })) ?? [{ componentCode: '', amount: '', currencyCode: '' }]);
+  const shownLines: LineDraft[] = lines ?? (o?.lines.map((l) => ({ componentCode: l.componentCode, amount: l.amount ?? '' })) ?? [{ componentCode: '', amount: '' }]);
+  // The pay items of the application's company by name, in its own currency (B51): nobody types a code or a currency.
+  const applied = o?.applicationId ?? application;
+  const pay = useQuery({ queryKey: [...KEY, 'pay-items', applied], queryFn: ({ signal }) => offersApi.payItems(applied ?? '', signal), enabled: !!applied });
+  const currency = pay.data?.currencyCode ?? o?.lines[0]?.currencyCode ?? '';
+  const items = [...(pay.data?.items ?? []).map((x) => ({ id: x.code, label: nameOf(x.name, locale, x.code) })), ...(o?.lines ?? []).filter((l) => !pay.data?.items.some((x) => x.code === l.componentCode)).map((l) => ({ id: l.componentCode, label: nameOf(l.name, locale, l.componentCode) }))];
+  const shownLanguage = language ?? o?.language ?? 'en';
+  const templates = (choices.data?.templates.offer ?? []).filter((x) => x.languages.includes(shownLanguage));
+  const wanted = template ?? o?.termsTemplateCode ?? 'standard';
+  const picked = templates.find((x) => x.code === wanted)?.code ?? templates[0]?.code ?? null;
+  const used = shownLines.filter((l) => l.componentCode);
+  const wrong = used.some((l) => decimalText(l.amount) === null);
   const save = useMutation({
     mutationFn: () => {
       const body: OfferWrite = {
-        ...(offerId ? {} : { applicationId: application ?? '' }), jobTitle: shownTitle, startDate: shownStart ?? '', expiresOn: shownUntil ?? '', language: 'en', termsTemplateCode: template ?? o?.termsTemplateCode ?? 'standard',
-        lines: shownLines.filter((l) => l.componentCode.trim()).map((l) => ({ componentCode: l.componentCode.trim(), amount: Number(l.amount), currencyCode: l.currencyCode.trim().toUpperCase() })),
+        ...(offerId ? {} : { applicationId: application ?? '' }), jobTitle: shownTitle, startDate: shownStart ?? '', expiresOn: shownUntil ?? '', language: shownLanguage, termsTemplateCode: picked,
+        lines: used.map((l) => ({ componentCode: l.componentCode, amount: decimalText(l.amount) ?? '', currencyCode: currency })),
         ...(o ? { rowVersion: o.rowVersion } : {}),
       };
       return offerId ? offersApi.update(offerId, body) : offersApi.create(body);
@@ -120,21 +137,25 @@ function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string
         <TextField label={t('off.role')} value={shownTitle} onChange={setTitle} maxLength={200} />
         <DateField label={t('off.start')} value={shownStart ? parseDate(shownStart) : null} onChange={(v) => setStart(v ? v.toString() : null)} />
         <DateField label={t('off.until')} value={shownUntil ? parseDate(shownUntil) : null} onChange={(v) => setUntil(v ? v.toString() : null)} />
-        <TextField label={t('off.template')} value={template ?? o?.termsTemplateCode ?? 'standard'} onChange={setTemplate} />
+        <SelectField label={t('off.language')} options={[{ id: 'en', label: t('language.en') }, { id: 'ur', label: t('language.ur') }]} value={shownLanguage} onChange={setLanguage} />
+        {templates.length > 0 ? <SelectField label={t('off.template')} options={templates.map((x) => ({ id: x.code, label: nameOf(x.name, locale, x.code) }))} value={picked} onChange={setTemplate} />
+          : choices.data && <Banner tone="warning">{t('off.noTemplate')}</Banner>}
         <fieldset className="erp-stack">
           <legend>{t('off.lines')}</legend>
           {shownLines.map((l, i) => (
             <div key={i} className="erp-careers-actions">
-              <TextField label={t('off.component')} value={l.componentCode} onChange={(v) => setLine(i, { componentCode: v })} />
-              <TextField label={t('off.amount')} inputMode="numeric" value={l.amount} onChange={(v) => setLine(i, { amount: v })} />
-              <TextField label={t('off.currency')} value={l.currencyCode} onChange={(v) => setLine(i, { currencyCode: v })} maxLength={3} />
+              <SelectField label={t('off.component')} options={items} value={l.componentCode || null} isDisabled={!applied} onChange={(v) => setLine(i, { componentCode: v })} />
+              <TextField label={currency ? t('off.amountIn', { currency }) : t('off.amount')} inputMode="numeric" value={l.amount} onChange={(v) => setLine(i, { amount: v })} error={l.amount.trim() && decimalText(l.amount) === null ? t('off.err.amount') : null} />
+              {shownLines.length > 1 && <Button variant="quiet" aria-label={t('off.removeLineNamed', { n: i + 1 })} onPress={() => setLines(shownLines.filter((_, n) => n !== i))}>{t('off.removeLine')}</Button>}
             </div>
           ))}
-          <div><Button variant="secondary" onPress={() => setLines([...shownLines, { componentCode: '', amount: '', currencyCode: shownLines[0]?.currencyCode ?? '' }])}>{t('off.addLine')}</Button></div>
+          <div><Button variant="secondary" onPress={() => setLines([...shownLines, { componentCode: '', amount: '' }])}>{t('off.addLine')}</Button></div>
         </fieldset>
+        {pay.data && pay.data.items.length === 0 && <Banner tone="warning">{t('off.noItems')}</Banner>}
+        {pay.isError && <Banner tone="danger">{refusal(pay.error)}</Banner>}
         {save.isError && <Banner tone="danger">{refusal(save.error)}</Banner>}
         <div className="erp-careers-actions">
-          <Button variant="primary" isPending={save.isPending} isDisabled={!shownTitle || !shownStart || !shownUntil || (offerId === null && !application)} onPress={() => save.mutate()}>{t('off.save')}</Button>
+          <Button variant="primary" isPending={save.isPending} isDisabled={wrong || !picked || (used.length > 0 && !currency) || !shownTitle || !shownStart || !shownUntil || (offerId === null && !application)} onPress={() => save.mutate()}>{t('off.save')}</Button>
           <Button variant="quiet" onPress={onClose}>{t('off.cancel')}</Button>
         </div>
       </div>
@@ -144,6 +165,7 @@ function OfferForm({ companyId, offerId, onClose, onSaved }: { companyId: string
 
 function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string; onClose: () => void }) {
   const { t } = useText();
+  const { locale } = useLocaleSettings();
   const { can, writable } = useShell();
   const refusal = useRefusal();
   const day = useDay();
@@ -175,7 +197,7 @@ function OfferDialog({ id, companyId, onClose }: { id: string; companyId: string
             <table className="erp-table erp-run-table">
               <caption>{t('off.lines')}</caption>
               <thead><tr><th scope="col">{t('off.component')}</th><th scope="col">{t('off.amount')}</th></tr></thead>
-              <tbody>{o.lines.map((l) => <tr key={l.id}><td>{l.componentCode}</td><td>{l.amount === null ? t('off.hidden') : `${l.amount} ${l.currencyCode}`}</td></tr>)}</tbody>
+              <tbody>{o.lines.map((l) => <tr key={l.id}><td>{nameOf(l.name, locale, l.componentCode)}</td><td>{l.amount === null ? t('off.hidden') : `${l.amount} ${l.currencyCode}`}</td></tr>)}</tbody>
             </table>
           </ScrollRegion>
           {o.termsText && <section aria-labelledby="off-terms"><h4 id="off-terms">{t('off.terms')}</h4><p className="erp-careers-terms">{o.termsText}</p></section>}

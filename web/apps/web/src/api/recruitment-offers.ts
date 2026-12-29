@@ -8,7 +8,7 @@ const q = (params: Record<string, string | number | boolean | null | undefined>)
   Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${k}=${enc(String(v))}`).join('&');
 
 export type OfferStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'sent' | 'accepted' | 'declined' | 'expired' | 'withdrawn' | 'superseded';
-export interface OfferLine { id: string; componentCode: string; amount: string | null; currencyCode: string; note: string | null }
+export interface OfferLine { id: string; componentCode: string; name?: Record<string, string> | null; amount: string | null; currencyCode: string; note: string | null }
 export interface OfferRow {
   id: string; applicationId: string; candidateId: string; candidateName: string | null; version: number; status: OfferStatus; jobTitle: string; startDate: string; expiresAt: string; expiresOn: string;
   sentAt: string | null; respondedAt: string | null; countersignedAt: string | null; hiredAt: string | null; rowVersion: number;
@@ -20,13 +20,17 @@ export interface Offer {
 }
 export interface OfferWrite {
   applicationId?: string; jobTitle: string; startDate: string; expiresOn: string; language: string; termsTemplateCode: string | null;
-  lines: { componentCode: string; amount: number; currencyCode: string; note?: string | null }[]; rowVersion?: number;
+  lines: { componentCode: string; amount: string; currencyCode: string; note?: string | null }[]; rowVersion?: number;
 }
 export interface Pool { id: string; companyId: string; code: string; name: Record<string, string>; members: number; rowVersion: number }
 export interface PoolMember { memberId: string; poolId: string; poolCode: string; candidateId: string; name: string; city: string | null; skills: string[]; experience: string[]; reviewAt: string | null; addedAt: string }
 export interface Page<T> { total: number; page: number; pageSize: number; items: T[] }
 
+/** What an offer for an application may be made of (G15): the company's pay items by name and its currency; no amount. */
+export interface PayItems { currencyCode: string | null; items: { code: string; name: Record<string, string> }[] }
+
 export const offersApi = {
+  payItems: (applicationId: string, signal?: AbortSignal) => requestJson<PayItems>('GET', `${base}/applications/${enc(applicationId)}/pay-items`, { ...(signal ? { signal } : {}) }),
   list: (applicationId: string | null, signal?: AbortSignal) => requestJson<Page<OfferRow>>('GET', `${base}/offers?${q({ applicationId, pageSize: 200 })}`, { ...(signal ? { signal } : {}) }),
   get: (id: string, signal?: AbortSignal) => requestJson<Offer>('GET', `${base}/offers/${enc(id)}`, { ...(signal ? { signal } : {}) }),
   create: (body: OfferWrite) => requestJson<Offer>('POST', `${base}/offers`, { body }),
