@@ -113,6 +113,7 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         // S1.81b: a trail assignment always has a last day (ck_trail_assignments_last_day); a point is stored with its position (tg_trail_points_rules).
         ["hrm.trail_assignments.valid_to"] = new DateOnly(2090, 1, 1),
         ["hrm.trail_points.position"] = new byte[] { 1 },
+        ["hrm.task_recurrence_runs.error_key"] = "errors.test", // a day made a task or says why not (ck_task_recurrence_runs_outcome)
     };
 
     private static readonly Dictionary<string, Func<int, object>> KnownFormats = new(StringComparer.Ordinal)
@@ -283,6 +284,10 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
         ["hrm.task_types.checkpoints"] = _ => new Json("[]"),
         ["hrm.tasks.depends_on"] = _ => new Json("[]"),
         ["hrm.tasks.status"] = _ => "draft",
+        // G11: a repeating task (ck_task_recurrences_json, ck_task_recurrences_due).
+        ["hrm.task_recurrences.assignees"] = _ => new Json("[]"),
+        ["hrm.task_recurrences.weekdays"] = _ => new Json("[]"),
+        ["hrm.task_recurrences.due_after_days"] = _ => 2,
         ["hrm.task_assignees.active"] = _ => true,
         ["hrm.task_checkpoints.evidence_kinds"] = _ => new Json("[]"),
         ["hrm.task_submissions.file_ids"] = _ => new Json("[]"),

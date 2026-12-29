@@ -368,12 +368,55 @@ internal sealed partial class TaskService
             closedAt = t.ClosedAt,
             blockedReason = t.BlockedReason,
             reassignFlaggedAt = t.ReassignFlaggedAt,
+            activityCode = t.ActivityCode,
+            orgUnit = await PlaceNameAsync(Erp.Kernel.Contracts.Org.OrgRecordKind.OrgUnit, t.OrgUnitId, ct).ConfigureAwait(false),
+            location = await PlaceNameAsync(Erp.Kernel.Contracts.Org.OrgRecordKind.Location, t.LocationId, ct).ConfigureAwait(false),
+            activity = await ActivityAsync(t.ActivityCode, ct).ConfigureAwait(false),
+            dependencies = await DependenciesAsync(t, ct).ConfigureAwait(false),
             custom = t.Custom.RootElement,
             assignees = people.Where(p => p.Active).Select(p => new { p.EmploymentId, p.EmployeeNo, via = p.AssignedVia }),
             formerAssignees = people.Where(p => !p.Active).Select(p => new { p.EmploymentId, p.EmployeeNo, p.EndedAt }),
             rowVersion = t.RowVersion,
         }, JsonSerializerOptions.Web)!.AsObject();
         return body;
+    }
+
+    /// <summary>The code and name of the department or work location of a task, or null (FR-HRM-TFA-03: the page shows where the work is).</summary>
+    private async Task<object?> PlaceNameAsync(Erp.Kernel.Contracts.Org.OrgRecordKind kind, Guid? id, CancellationToken ct)
+    {
+        if (id is not { } one)
+        {
+            return null;
+        }
+
+        var found = await org.FindAsync(kind, [one], ct).ConfigureAwait(false);
+        return found.Count == 0 ? null : new { code = found[0].Code, name = found[0].Name };
+    }
+
+    private async Task<object?> ActivityAsync(string? code, CancellationToken ct)
+    {
+        if (code is null)
+        {
+            return null;
+        }
+
+        var item = (await optionLists.ItemsAsync(TaskNames.ActivityList, false, ct).ConfigureAwait(false)).FirstOrDefault(i => i.Code == code);
+        return item is null ? null : new { code, name = new { en = item.Label.En, ur = item.Label.Ur } };
+    }
+
+    /// <summary>The tasks this one waits for (FR-HRM-TFA-06): number and status; the title only of a task the reader may open (R-3291).</summary>
+    private async Task<List<object>> DependenciesAsync(WorkTask t, CancellationToken ct)
+    {
+        var ids = JsonSerializer.Deserialize<List<Guid>>(t.DependsOn.RootElement.GetRawText()) ?? [];
+        var rows = await db.Set<WorkTask>().AsNoTracking().Where(x => ids.Contains(x.Id) && x.CompanyId == t.CompanyId).OrderBy(x => x.TaskNo).ToListAsync(ct).ConfigureAwait(false);
+        var answer = new List<object>();
+        foreach (var x in rows)
+        {
+            var readable = await CanReadAsync(x, ct).ConfigureAwait(false);
+            answer.Add(new { id = x.Id, taskNo = x.TaskNo, status = x.Status, title = readable ? x.Title : null, readable });
+        }
+
+        return answer;
     }
 
     /// <summary>The company of the caller's current employment (the zone company dates are read in when no company is named).</summary>

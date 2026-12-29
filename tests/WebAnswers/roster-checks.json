@@ -1,0 +1,45 @@
+{
+  "rosterId": "01a2bd52-9e30-7da6-9f9b-5be32c0dd0b1",
+  "status": "draft",
+  "errors": 2,
+  "warnings": 2,
+  "messages": [
+    {
+      "code": "outside_employment",
+      "severity": "error",
+      "key": "hrm.roster.check.outside_employment",
+      "employmentId": "01a2bd52-9e30-749b-84d7-8033c22d539d",
+      "date": "2026-03-02",
+      "detail": null
+    },
+    {
+      "code": "short_rest",
+      "severity": "warning",
+      "key": "hrm.roster.check.short_rest",
+      "employmentId": "01a2bd52-9e30-749b-84d7-8033c22d539d",
+      "date": "2026-03-05",
+      "detail": {
+        "restMinutes": 120,
+        "minimumMinutes": 660
+      }
+    },
+    {
+      "code": "double_assignment",
+      "severity": "error",
+      "key": "hrm.roster.check.double_assignment",
+      "employmentId": "01a2bd52-9e30-749b-84d7-8033c22d539d",
+      "date": "2026-03-05",
+      "detail": {
+        "otherRosterId": "01a2bd52-9e30-7683-a308-25d5e274883e"
+      }
+    },
+    {
+      "code": "rest_day_work",
+      "severity": "warning",
+      "key": "hrm.roster.check.rest_day_work",
+      "employmentId": "01a2bd52-9e30-749b-84d7-8033c22d539d",
+      "date": "2026-03-07",
+      "detail": null
+    }
+  ]
+}

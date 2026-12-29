@@ -13,7 +13,7 @@ import './learning.css';
 import './learning-messages';
 
 const draftOf = (r: LearningRecord): RecordDraft => ({
-  courseId: r.courseId ?? '', title: r.title, completedOn: r.completedOn, hours: trimZeros(r.hours), outcome: r.outcome, score: trimZeros(r.score), attendance: fractionToPct(r.attendancePct),
+  courseId: r.courseId ?? '', title: r.title ?? '', completedOn: r.completedOn ?? '', hours: trimZeros(r.hours), outcome: r.outcome ?? '', score: trimZeros(r.score), attendance: fractionToPct(r.attendancePct),
   result: r.result ?? '', certificateFileId: r.certificateFileId ?? '', expiresOn: r.expiresOn ?? '',
 });
 
@@ -28,7 +28,7 @@ export function RecordDialog({ employmentId, correcting, onClose }: { employment
   const [message, setMessage] = useState<string | null>(null);
   const courses = useQuery({ queryKey: ['hrm', 'learning', 'courses'], queryFn: ({ signal }) => learningApi.courses(signal), enabled: !correcting && can('hrm.courses.read'), staleTime: 60_000 });
   const patch = (change: Partial<RecordDraft>) => setDraft((d) => ({ ...d, ...change }));
-  const errors = tried ? checkRecord(draft) : {};
+  const errors = tried ? checkRecord(draft, correcting) : {};
   const say = (key: string | undefined) => (key ? t(key as MessageKey) : null);
   const save = useMutation({
     mutationFn: () => (correcting ? learningApi.correctRecord(correcting.id, recordBody(draft)) : learningApi.addRecord(recordBody(draft, employmentId))),
@@ -37,7 +37,7 @@ export function RecordDialog({ employmentId, correcting, onClose }: { employment
   });
   const submit = () => {
     setTried(true);
-    if (Object.keys(checkRecord(draft)).length > 0) { setMessage(t('lrn.fix')); return; }
+    if (Object.keys(checkRecord(draft, correcting)).length > 0) { setMessage(t('lrn.fix')); return; }
     setMessage(null);
     save.mutate();
   };

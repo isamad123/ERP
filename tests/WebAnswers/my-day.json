@@ -1,0 +1,31 @@
+{
+  "employments": [
+    {
+      "employmentId": "01a2bd56-0548-7f5e-9ec0-f91a024504ef",
+      "companyId": "01a2bd56-5a55-727b-b700-77e6f425f713",
+      "employeeNo": "EMP-00003"
+    }
+  ],
+  "employmentId": "01a2bd56-0548-7f5e-9ec0-f91a024504ef",
+  "companyId": "01a2bd56-5a55-727b-b700-77e6f425f713",
+  "needsCompany": false,
+  "today": "2026-12-28",
+  "serverTime": "2026-12-28T15:47:41+00:00",
+  "next": "out",
+  "events": [
+    {
+      "id": "01a2bd56-0548-7136-a0e1-156e627941ea",
+      "eventAt": "2026-12-28T15:45:00+00:00",
+      "direction": "in",
+      "source": "regularization",
+      "isDuplicate": false
+    },
+    {
+      "id": "01a2bd56-0548-7400-b32c-d7c70fe71394",
+      "eventAt": "2026-12-28T15:47:41+00:00",
+      "direction": "in",
+      "source": "mobile",
+      "isDuplicate": false
+    }
+  ]
+}

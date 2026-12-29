@@ -229,6 +229,8 @@ internal sealed class JobService(
                 return PeopleResult.Invalid(NothingChanges);
             }
 
+            await db.KeepUnseenAsync("hrm.job_versions", latest, next, cancellationToken).ConfigureAwait(false); // R-3198
+
             // The version in force ends first (its end date may be set once), so the exclusion constraint never sees two versions on one day. A later version may already
             // exist only when it was dated in the future: the latest one is the one that is changed, so that case is refused above by the date check.
             PersonMerger.Touch(db, latest, latest.RowVersion, now, actor.UserId);

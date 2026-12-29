@@ -179,7 +179,7 @@ public sealed partial class WorkflowEngine
     /// </summary>
     private async Task<HashSet<string>> WithheldAsync(WorkflowWork work, Request request, IReadOnlyList<WorkflowTaskView> tasks, IReadOnlyList<WorkflowHistoryView> history, CancellationToken ct)
     {
-        var mine = request.Type.Fields.Any(f => f.FieldClass is not null) && await InMyInboxAsync(work, request.Instance.Id, ct).ConfigureAwait(false);
+        var mine = request.Type.Fields.Any(f => WorkflowCatalog.ClassOf(f) is not null) && await InMyInboxAsync(work, request.Instance.Id, ct).ConfigureAwait(false);
         var withheld = (await WithheldAmountsAsync(work, request, history, mine, ct).ConfigureAwait(false)).Withheld;
         withheld.UnionWith(await WithheldPersonalAsync(work, request, tasks, mine, ct).ConfigureAwait(false));
         return withheld;
@@ -197,7 +197,7 @@ public sealed partial class WorkflowEngine
         WorkflowWork work, Request request, IReadOnlyList<WorkflowHistoryView> history, bool mine, CancellationToken ct)
     {
         var withheld = request.Instance.RouteOnlyValues().Keys.ToHashSet(StringComparer.Ordinal);
-        var amounts = request.Type.Fields.Where(f => f.FieldClass == WorkflowCatalog.SalaryClass).ToList();
+        var amounts = request.Type.Fields.Where(f => WorkflowCatalog.ClassOf(f) == WorkflowCatalog.SalaryClass).ToList();
         if (!mine && !await MayReadAmountsAsync(request, ct).ConfigureAwait(false))
         {
             var maker = request.Instance.RequesterUserId == work.Actor;
@@ -233,7 +233,7 @@ public sealed partial class WorkflowEngine
 
     private async Task<HashSet<string>> WithheldPersonalAsync(WorkflowWork work, Request request, IReadOnlyList<WorkflowTaskView> tasks, bool mine, CancellationToken ct)
     {
-        var classed = request.Type.Fields.Where(f => f.FieldClass is not (null or WorkflowCatalog.SalaryClass)).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
+        var classed = request.Type.Fields.Where(f => WorkflowCatalog.ClassOf(f) is not (null or WorkflowCatalog.SalaryClass)).Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
         var me = work.Actor;
         if (classed.Count == 0 || request.Instance.RequesterUserId == me || request.Instance.SubjectUserIds.Contains(me)
             || tasks.Any(t => t.AssigneeUserId == me || t.ActedBy == me || t.ActingForUserId == me)

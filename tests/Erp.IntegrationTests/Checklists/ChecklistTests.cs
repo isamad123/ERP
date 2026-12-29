@@ -246,6 +246,12 @@ public sealed class ChecklistTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.User, $"{Tasks}/{welcome}/waive", new { note = "x" }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(r.User, $"{Tasks}/{welcome}/done", new { }, Ct)).Status);
 
+        // G22 (A28): HR reads every task of somebody else's checklist only when it asks with mine=false; left out, the server answers HR's own tasks alone. The page is tested with this very answer.
+        var all = (await _h.GetAsync(r.Hr, $"{Tasks}?mine=false&checklistId={id}&pageSize=200", Ct)).Json;
+        Assert.Equal(4, all.GetProperty("total").GetInt32());
+        Assert.Empty((await _h.GetAsync(r.Hr, $"{Tasks}?checklistId={id}&pageSize=200", Ct)).Json.GetProperty("items").EnumerateArray()); // this HR user owns none of them
+        Web.WebAnswers.Same("checklist-tasks", all, "ownerKind", "status", "kind");
+
         // HR waives the manager's task with a reason, and never without one.
         Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(r.Hr, $"{Tasks}/{welcome}/waive", new { }, Ct)).Status);
         var waived = await _h.PostAsync(r.Hr, $"{Tasks}/{welcome}/waive", new { note = "Manager is on leave; HR welcomed the colleague" }, Ct);

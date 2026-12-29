@@ -56,6 +56,19 @@ internal static class TaskNoticeWriter
         TaskHistory.Raise(db, TaskNames.NoticePrefix + kind, task, now, actor, extra);
     }
 
+    /// <summary>A repeating task's day that made no task: its owner is told, with no name, title or reason (G11); the page says why.</summary>
+    public static void RepeatFailed(HrmDbContext db, TaskRecurrence rule, DateTimeOffset now, Guid actor) =>
+        db.Add(new Erp.Hrm.Domain.Generated.OutboxMessage
+        {
+            Id = Guid.CreateVersion7(now),
+            OccurredAt = now,
+            EventType = TaskNames.NoticePrefix + "repeat_failed",
+            AggregateType = TaskNames.AggregateType,
+            AggregateId = rule.Id,
+            Payload = JsonSerializer.SerializeToDocument(new Dictionary<string, object?> { ["user_id"] = rule.OwnerUserId, ["company_id"] = rule.CompanyId, ["link"] = "/tasks" }),
+            Headers = JsonSerializer.SerializeToDocument(new { actor }, JsonSerializerOptions.Web),
+        });
+
     /// <summary>The company-local due date as <c>yyyy-MM-dd</c> (empty when the task has none).</summary>
     public static string DueDate(DateTimeOffset? dueAt, TimeZoneInfo zone) =>
         dueAt is { } due ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, zone).DateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : string.Empty;

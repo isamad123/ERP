@@ -100,6 +100,17 @@ describe('FR-HRM-LND-03 the learning record form', () => {
   });
 });
 
+describe('R-3198 the correction of a record with values the person was not shown', () => {
+  const empty = { ...emptyRecord(), completedOn: '2026-11-01' };
+  it('asks for nothing that was left out and does not send it; what was shown is still needed', () => {
+    expect(checkRecord(empty, { completedOn: '2026-11-01' })).toEqual({});
+    expect(recordBody(empty)).toEqual({ completedOn: '2026-11-01' });
+    expect(checkRecord(empty, { completedOn: '2026-11-01', title: 'First aid' })).toEqual({ title: 'lrn.err.title' });
+    expect(fractionToPct(undefined)).toBe('');
+    expect(trimZeros(undefined)).toBe('');
+  });
+});
+
 describe('FR-HRM-LND-03 the results of a session', () => {
   const roster = [rosterRow(), rosterRow({ id: 'n2', employmentId: 'e2', employeeNo: 'E-2', name: 'Sana' }), rosterRow({ id: 'n3', status: 'waitlisted', waitlistPosition: 1 })];
   it('asks a result of every person who holds a seat and of nobody else', () => {
