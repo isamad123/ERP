@@ -146,6 +146,8 @@ internal sealed partial class HrmPersonalData(
             ["hrm.device_user_maps", "hrm.roster_lines", "hrm.optional_holiday_choices", "hrm.attendance_events", "hrm.attendance_days", "hrm.attendance_month_totals", "hrm.attendance_exceptions",
              "hrm.regularization_requests", "hrm.duty_requests", "hrm.overtime_entries", "hrm.attendance_penalties", "hrm.attendance_adjustments", "hrm.leave_ledger",
              "hrm.leave_requests", "hrm.leave_request_days", "hrm.site_applicability",
+             // G25 (R-3780): a roster is placed by the user who planned it; the days of the people on it are hrm.roster_lines.
+             "hrm.rosters",
              // S1.81b (CR-199 Part B, R-1944): when a trail ran and when it did not is a time record; where the person was is the category Trails.
              "hrm.trail_sessions", "hrm.trail_gaps",
              // S1.81a (CR-199 Part A): who a field journey assignment names is a record of how the time was watched over, kept with it; the stops are the evidence rows (Location).

@@ -141,6 +141,7 @@
   "errors.hrm.attendance.request.exception_mismatch": "یہ استثنا اس شخص اور دن کے لیے کھلا نہیں ہے۔",
   "errors.hrm.attendance.request.already_pending": "اس شخص اور دن کی ایک درخواست پہلے سے فیصلے کی منتظر ہے۔",
   "errors.hrm.attendance.request.reason_too_long": "وجہ بہت لمبی ہے۔",
+  "errors.hrm.attendance.request.place_unknown": "کمپنی کی جگہوں میں سے ایک منتخب کریں؛ صرف فیلڈ ڈیوٹی کی جگہ ہوتی ہے۔",
   "errors.hrm.attendance.request.kind_unknown": "ڈیوٹی کی یہ قسم معلوم نہیں۔",
   "errors.hrm.attendance.request.period_order": "آخری دن پہلے دن سے پہلے نہیں ہو سکتا۔",
   "errors.hrm.attendance.request.overlap": "اس شخص کی اس مدت کے کچھ حصے کی ڈیوٹی درخواست پہلے سے موجود ہے۔",

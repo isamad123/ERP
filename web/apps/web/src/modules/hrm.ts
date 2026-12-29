@@ -13,6 +13,8 @@ const ResolutionScreen = lazy(() => import('./hr/policy-resolution'));
 
 // S1.27a: attendance capture screens, loaded with their routes.
 const PunchScreen = lazy(() => import('./hrm/attendance-punch'));
+// G25: the planned shifts of the coming days, loaded with its route.
+const MyShiftsScreen = lazy(() => import('./hrm/shifts-mine'));
 const KioskScreen = lazy(() => import('./hrm/attendance-kiosk'));
 const QrScreen = lazy(() => import('./hrm/attendance-qr'));
 // S1.27b: devices, device users, unmapped punches and the punch log, loaded with its route.
@@ -320,6 +322,7 @@ export const hrmComponents: ScreenComponents = {
   'attendance-requests': RequestsScreen,
   punch: PunchScreen,
   'my-locations': MyLocationsScreen,
+  'my-shifts': MyShiftsScreen,
   kiosk: KioskScreen,
   qr: QrScreen,
   devices: DevicesScreen,

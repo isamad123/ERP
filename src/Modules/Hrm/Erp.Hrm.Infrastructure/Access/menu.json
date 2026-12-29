@@ -51,6 +51,7 @@
     {"id": "attendance-adjustments", "path": "/time/adjustments/*", "labelKey": "nav.attendanceAdjustments", "icon": "FilePen", "group": "time", "permission": "hrm.attendance_adjustments.read", "feature": "hrm.core"},
     {"id": "attendance-requests", "path": "/time/requests/*", "labelKey": "nav.attendanceRequests", "icon": "ClipboardEdit", "group": "time", "permission": "hrm.regularization_requests.read", "feature": "hrm.core"},
     {"id": "punch", "path": "/time/punch", "labelKey": "nav.punch", "icon": "Clock", "group": "my", "permission": "hrm.attendance.punch", "feature": "hrm.core"},
+    {"id": "my-shifts", "path": "/me/shifts/*", "labelKey": "nav.myShifts", "icon": "CalendarDays", "group": "my", "permission": "hrm.shift_effective.read", "feature": "hrm.core"},
     {"id": "my-locations", "path": "/me/locations", "labelKey": "nav.myLocations", "icon": "MapPin", "group": "my", "permission": "hrm.attendance.punch", "feature": "hrm.core"},
     {"id": "my-trails", "path": "/me/trails", "labelKey": "nav.myTrails", "icon": "MapPin", "group": "my", "permission": "hrm.attendance.punch", "feature": "hrm.field_trails"},
     {"id": "kiosk", "path": "/time/kiosk", "labelKey": "nav.kiosk", "icon": "MonitorSmartphone", "group": "time", "permission": "hrm.attendance.kiosk", "feature": "hrm.core"},

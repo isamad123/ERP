@@ -176,7 +176,8 @@ export function punchView(item: OutboxItem): PunchView {
     tone,
     capturedAt: item.capturedAt,
     receivedAt: received,
-    result: str(punch.result) ?? str(detail?.result),
+    // At the place of a field duty (R-3787) the punch is right where it is: said instead of "outside your work site".
+    result: punch.atFieldDuty === true ? 'field_duty' : str(punch.result) ?? str(detail?.result),
     distanceM: num(punch.distanceM) ?? num(detail?.distanceM),
     accuracyM: body.locationStatus === 'ok' ? num(body.accuracyM) : null,
     locationChecked: punch.locationChecked === true,
@@ -340,7 +341,7 @@ export function readDay(raw: unknown): DayView {
     } : null,
     events: Array.isArray(p.events) ? list(p.events).map((e) => ({
       id: str(e.id) ?? '', at: str(e.at) ?? '', receivedAt: str(e.receivedAt), direction: str(e.direction) ?? '', source: str(e.source) ?? '', duplicate: e.duplicate === true,
-      correction: e.correction === true, locationResult: str(e.locationResult), exception: e.exception === true,
+      correction: e.correction === true, locationResult: e.atFieldDuty === true ? 'field_duty' : str(e.locationResult), exception: e.exception === true,
     })) : null,
     exceptions: Array.isArray(p.exceptions) ? list(p.exceptions).map(exceptionOf) : null,
     requests: Array.isArray(p.requests) ? list(p.requests).map(requestOf) : null,
@@ -349,6 +350,23 @@ export function readDay(raw: unknown): DayView {
 
 export async function fetchDay(api: ApiClient, date: string): Promise<DayView> {
   return readDay((await api.json('GET', `/api/hrm/me/attendance/days/${encodeURIComponent(date)}`)).body);
+}
+
+/** The plan of one of the coming days (G25, R-3785): what the published roster, the shift rule or the calendar says; `none` when nothing does. Read online, never kept. */
+export interface PlannedDay {
+  date: string;
+  dayType: string;
+  shift: ShiftInfo | null;
+  /** The names of the holiday and of the place, when there are any. */
+  notes: Record<string, string>[];
+}
+
+export async function fetchPlanned(api: ApiClient): Promise<PlannedDay[]> {
+  const body = (await api.json<unknown>('GET', '/api/hrm/shifts/planned')).body;
+  return list((body as Record<string, unknown> | null)?.days).map((d) => ({
+    date: str(d.date) ?? '', dayType: str(d.dayType) ?? 'none', shift: d.shiftCode ? shiftOf({ code: d.shiftCode, name: d.shiftName, start: d.start, end: d.end }) : null,
+    notes: list([d.holiday, d.place]) as Record<string, string>[],
+  }));
 }
 
 /** The person's own positions of a day while the company keeps them (ATT-79; the server writes each read to the access log). Shown only on the day screen, never cached. */

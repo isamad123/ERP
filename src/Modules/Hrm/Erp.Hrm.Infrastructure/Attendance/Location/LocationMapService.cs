@@ -202,6 +202,7 @@ internal sealed class LocationMapService(
                 capturedAt = r.CapturedAt,
                 direction = r.Direction,
                 result = r.Result,
+                atFieldDuty = r.AtFieldDuty,
                 siteId = r.SiteId,
                 syncedLater = r.NetworkStatus == "offline",
                 exception = r.ExceptionId is { } x ? new { id = x, kind = r.ExceptionKind, status = r.ExceptionStatus } : null,
@@ -237,7 +238,8 @@ internal sealed class LocationMapService(
                 points = points.Count,
                 people = rows.Select(r => r.EmploymentId).Distinct().Count(),
                 inside = rows.Count(r => r.Result == "inside"),
-                outside = rows.Count(r => r.Result == "outside"),
+                outside = rows.Count(r => r.Result == "outside" && !r.AtFieldDuty),
+                atFieldDuty = rows.Count(r => r.AtFieldDuty),
                 exceptions = rows.Count(r => r.ExceptionId is not null),
                 openExceptions = rows.Count(r => r.ExceptionStatus == "open"),
                 syncedLater = rows.Count(r => r.NetworkStatus == "offline"),
@@ -274,7 +276,8 @@ internal sealed class LocationMapService(
                 Punches = g.Count(),
                 People = g.Select(v => v.EmploymentId).Distinct().Count(),
                 Inside = g.Count(v => v.Result == "inside"),
-                Outside = g.Count(v => v.Result == "outside"),
+                Outside = g.Count(v => v.Result == "outside" && !v.AtFieldDuty),
+                AtFieldDuty = g.Count(v => v.AtFieldDuty),
                 Exceptions = g.Count(v => db.Set<AttendanceException>().Any(x => x.EventId == v.EventId && x.EventDate == v.EventDate)),
                 SentLater = g.Count(v => v.NetworkStatus == "offline"),
             }).ToListAsync(ct).ConfigureAwait(false);
@@ -286,7 +289,7 @@ internal sealed class LocationMapService(
             sites = await SitesAsync(company, siteIds, date, ct).ConfigureAwait(false),
             bySite = counts.OrderBy(c => c.SiteId).Select(c => new
             {
-                siteId = c.SiteId, punches = c.Punches, people = c.People, inside = c.Inside, outside = c.Outside, exceptions = c.Exceptions, sentLater = c.SentLater,
+                siteId = c.SiteId, punches = c.Punches, people = c.People, inside = c.Inside, outside = c.Outside, atFieldDuty = c.AtFieldDuty, exceptions = c.Exceptions, sentLater = c.SentLater,
             }),
         });
     }
@@ -367,6 +370,7 @@ internal sealed class LocationMapService(
             duplicate = punch?.IsDuplicate,
             locationStatus = v.LocationStatus,
             result = v.Result,
+            atFieldDuty = v.AtFieldDuty,
             mode = v.Mode,
             policyVersionId = v.PolicyVersionId,
             siteId = v.SiteId,
@@ -491,7 +495,7 @@ internal sealed class LocationMapService(
 
     private IQueryable<MapRow> Points(Guid company, DateOnly from, DateOnly to, bool oneDay) => oneDay
         ? db.Database.SqlQuery<MapRow>($"""
-            select v.event_id, v.event_date, v.employment_id, v.captured_at, v.site_id, v.result, v.distance_m, v.network_status, v.grid_cell, v.accuracy_m,
+            select v.event_id, v.event_date, v.employment_id, v.captured_at, v.site_id, v.result, v.at_field_duty, v.distance_m, v.network_status, v.grid_cell, v.accuracy_m,
                    e.direction, m.employee_no, x.id as exception_id, x.kind as exception_kind, x.status as exception_status
             from hrm.location_evidence v
             join hrm.attendance_events e on e.id = v.event_id and e.event_date = v.event_date
@@ -502,7 +506,7 @@ internal sealed class LocationMapService(
         // A range is one point per person, day and site (the first punch there): never a sequence of positions (FR-HRM-ATT-74 is Won't, R-971).
         : db.Database.SqlQuery<MapRow>($"""
             select distinct on (v.employment_id, v.event_date, v.site_id)
-                   v.event_id, v.event_date, v.employment_id, v.captured_at, v.site_id, v.result, v.distance_m, v.network_status, v.grid_cell, v.accuracy_m,
+                   v.event_id, v.event_date, v.employment_id, v.captured_at, v.site_id, v.result, v.at_field_duty, v.distance_m, v.network_status, v.grid_cell, v.accuracy_m,
                    e.direction, m.employee_no, x.id as exception_id, x.kind as exception_kind, x.status as exception_status
             from hrm.location_evidence v
             join hrm.attendance_events e on e.id = v.event_id and e.event_date = v.event_date
@@ -593,6 +597,7 @@ internal sealed class LocationMapService(
         [Column("captured_at")] public DateTimeOffset CapturedAt { get; set; }
         [Column("site_id")] public Guid? SiteId { get; set; }
         [Column("result")] public string Result { get; set; } = string.Empty;
+        [Column("at_field_duty")] public bool AtFieldDuty { get; set; }
         [Column("distance_m")] public decimal? DistanceM { get; set; }
         [Column("network_status")] public string NetworkStatus { get; set; } = string.Empty;
         [Column("grid_cell")] public string? GridCell { get; set; }

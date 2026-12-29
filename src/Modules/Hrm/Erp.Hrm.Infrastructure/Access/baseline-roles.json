@@ -252,6 +252,12 @@
         "hrm.tasks.analytics_individual",
         "hrm.tasks.map",
         "hrm.field_duty_assignments.read",
+        "hrm.field_duty_assignments.manage",
+        "hrm.rosters.read",
+        "hrm.rosters.create",
+        "hrm.rosters.update",
+        "hrm.roster_lines.read",
+        "hrm.shifts.read",
         "hrm.scorecards.submit",
         "hrm.onboarding_buddies.read",
         "hrm.feedback_entries.give",
@@ -266,6 +272,8 @@
         "hrm.course_sessions": "all",
         "hrm.requisitions": "own",
         "hrm.job_postings": "direct_team",
+        "hrm.rosters": "own",
+        "hrm.shifts": "all",
         "hrm.scorecards": "own"
       },
       "fields": [

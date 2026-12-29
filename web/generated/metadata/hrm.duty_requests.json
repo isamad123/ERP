@@ -29,7 +29,7 @@
     "endAt",
     "purpose",
     "workflowInstanceId",
-    "status"
+    "siteId"
   ],
   "search": [],
   "constraints": {
@@ -154,6 +154,16 @@
       "filter": false,
       "labelKey": "fields.hrm.duty_requests.file_ids",
       "fieldClass": "personal"
+    },
+    {
+      "column": "site_id",
+      "field": "siteId",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.duty_requests.site_id"
     },
     {
       "column": "status",

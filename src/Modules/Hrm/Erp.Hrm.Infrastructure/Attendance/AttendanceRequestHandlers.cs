@@ -111,7 +111,7 @@ internal sealed class RegularizationHandler(IServiceProvider services, IClock cl
 /// <summary>
 /// The end of an approval of a duty request (document type <c>hrm.duty_request</c>, slice S1.30a Build item 2; FR-HRM-ATT-14), on the deciding
 /// transaction: approved makes the request approved (the engine reads it through <c>IApprovedDutyDays</c>) and re-queues the days it covers, only
-/// those; rejected, returned or cancelled ends it.
+/// those; for a field duty with a place it also enters the field-duty assignment of these days (G25); rejected, returned or cancelled ends it.
 /// </summary>
 internal sealed class DutyRequestHandler(IServiceProvider services, IClock clock, ICurrentActor actor) : IWorkflowOutcomeHandler
 {
@@ -137,6 +137,12 @@ internal sealed class DutyRequestHandler(IServiceProvider services, IClock clock
             var zone = await new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).ZoneAsync(row.CompanyId, cancellationToken).ConfigureAwait(false);
             var (first, last) = AttendanceRequestRules.DutyDays(row.StartAt, row.EndAt, zone);
             AttendanceReprocessing.Add(db, row.EmploymentId, first, last, "duty_request", now, actor.UserId);
+
+            // G25 (R-3786, FR-HRM-ATT-39): the place of an approved field duty is where the person may check in on these days; nobody enters it a second time. A site closed since the request opens nothing.
+            if (row.Kind == "field_duty" && row.SiteId is { } site && await db.Set<AttendanceSite>().AsNoTracking().AnyAsync(s => s.Id == site && s.CompanyId == row.CompanyId && s.Status == "active", cancellationToken).ConfigureAwait(false))
+            {
+                db.Add(Tasks.FieldDutyService.FromRequest(row, site, first, last, actor.UserId, now));
+            }
         }
         else
         {

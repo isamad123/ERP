@@ -119,6 +119,22 @@ public sealed class LocationCaptureUnitTests
     }
 
     [Trait("Requirement", "FR-HRM-ATT-39")]
+    [Trait("Requirement", "FR-HRM-ATT-70")]
+    [Fact]
+    public void G25_FR_HRM_ATT_39_FR_HRM_ATT_70_a_punch_at_the_place_of_a_field_duty_keeps_its_verdict_and_says_where_it_was()
+    {
+        (bool, string, string?) Of(CaptureFacts facts, string mode = "D") => LocationCaptureRules.Decide(Policy(mode), facts) is var d ? (d.AtFieldDuty, d.Result, d.ExceptionKind) : default;
+        Assert.Equal((true, LocationResults.Outside, null), Of(At(3000m, field: true)));
+        Assert.Equal((true, LocationResults.UnrecognizedLocation, null), Of(At(0m, sites: false, field: true)));
+        Assert.Equal((true, LocationResults.AccuracyInsufficient, null), Of(At(95m, accuracy: 30m, field: true)));
+        Assert.Equal((true, LocationResults.Outside, LocationExceptionKinds.LateSync), Of(At(3000m, field: true, late: true))); // held because it came late, not because of the place
+        Assert.Equal((false, LocationResults.Inside, null), Of(At(10m, field: true))); // one's own site says more
+        Assert.Equal((false, LocationResults.Outside, LocationExceptionKinds.FieldDutyOutside), Of(At(3000m)));
+        Assert.Equal((false, LocationResults.MockSuspected, LocationExceptionKinds.MockSuspected), Of(At(3000m, field: true, mock: true)));
+        Assert.Equal((false, LocationResults.LocationUnavailable, LocationExceptionKinds.LocationUnavailable), Of(At(0m, status: LocationStatuses.Unavailable, field: true)));
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-39")]
     [Fact]
     public void FR_HRM_ATT_39_mode_D_accepts_inside_the_person_s_sites_or_assignment_and_flags_field_duty_elsewhere()
     {

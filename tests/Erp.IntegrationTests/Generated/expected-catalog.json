@@ -29030,6 +29030,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "site_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -29078,6 +29088,7 @@
       ],
       "indexes": [
         "ix_duty_requests_status_start_at_end_at",
+        "ix_duty_requests_site_id",
         "ix_duty_requests_company_id_employment_id",
         "ix_duty_requests_company_id_workflow_instance_id"
       ],
@@ -33623,9 +33634,21 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "duty_request_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
-      "uniques": [],
+      "uniques": [
+        "uq_field_duty_assignments_duty_request_id"
+      ],
       "checks": [
         "ck_field_duty_assignments_status",
         "ck_field_duty_assignments_dates",
@@ -46576,6 +46599,16 @@
             "retention",
             "erasure"
           ]
+        },
+        {
+          "name": "at_field_duty",
+          "kind": "Bool",
+          "type": "boolean",
+          "not_null": true,
+          "has_default": true,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [],
@@ -64022,6 +64055,26 @@
         },
         {
           "name": "copied_from_roster_id",
+          "kind": "Uuid",
+          "type": "uuid",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "ready_at",
+          "kind": "Timestamp",
+          "type": "timestamp with time zone",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
+        },
+        {
+          "name": "ready_by",
           "kind": "Uuid",
           "type": "uuid",
           "not_null": false,

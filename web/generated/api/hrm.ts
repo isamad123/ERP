@@ -1325,6 +1325,7 @@ export interface DutyRequest
     purpose: string;
     workflowInstanceId: string | null;
     fileIds: string[] | null;
+    siteId: string | null;
     status: 'submitted' | 'approved' | 'rejected' | 'cancelled';
     createdAt: string;
     createdBy: string;
@@ -4968,6 +4969,8 @@ export interface Roster
     publishedAt: string | null;
     publishedBy: string | null;
     copiedFromRosterId: string | null;
+    readyAt: string | null;
+    readyBy: string | null;
     status: 'draft' | 'published' | 'archived';
     createdAt: string;
     createdBy: string;

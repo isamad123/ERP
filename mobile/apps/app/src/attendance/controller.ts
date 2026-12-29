@@ -2,10 +2,11 @@
 // R-1018). It runs the steps of a punch and of a correction (notice, location permission, one foreground fix, the outbox, the send) and the reads of the month and the day,
 // and reports what happened. It decides nothing the server decides: whether a punch counts, its distance and whether a day may still be corrected are the server's answer.
 import {
-  acknowledgeNotice, answerReturnedReview, fetchDay, fetchMonth, fetchNotice, fetchOwnPositions, fetchReturnedReviews, MonthCache, needsNotice, OfflineError, punchItems, punchRequest, punchView, readNotice,
+  acknowledgeNotice, answerReturnedReview, fetchDay, fetchMonth, fetchNotice, fetchOwnPositions, fetchPlanned, fetchReturnedReviews, MonthCache, needsNotice, OfflineError, punchItems, punchRequest, punchView, readNotice,
   regularizationGaps, regularizationRequest,
 } from '@erp/mobile-api-client';
 import type {
+  PlannedDay,
   ApiClient, Clock, DayView, KeyValueStore, MonthView, NoFix, NoticeView, Outbox, OutboxItem, PunchDirection, PunchView, RegularizationInput, ReturnedReview,
 } from '@erp/mobile-api-client';
 import type { LocationPort } from './location';
@@ -228,6 +229,17 @@ export class AttendanceController {
     if (!api) return { kind: 'offline' };
     try {
       return { kind: 'server', value: await fetchDay(api, date) };
+    } catch (error) {
+      return error instanceof OfflineError ? { kind: 'offline' } : { kind: 'error', code: (error as { code?: string }).code ?? 'errors.client.unknown' };
+    }
+  }
+
+  /** The planned shifts of the coming four weeks (G25, R-3785). */
+  async planned(): Promise<Loaded<PlannedDay[]>> {
+    const api = this.d.api();
+    if (!api) return { kind: 'offline' };
+    try {
+      return { kind: 'server', value: await fetchPlanned(api) };
     } catch (error) {
       return error instanceof OfflineError ? { kind: 'offline' } : { kind: 'error', code: (error as { code?: string }).code ?? 'errors.client.unknown' };
     }

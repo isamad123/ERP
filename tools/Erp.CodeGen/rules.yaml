@@ -10027,3 +10027,28 @@ functions:
       drop trigger if exists tg_reference_checks_rules on hrm.reference_checks;
       create trigger tg_reference_checks_rules before insert or update or delete on hrm.reference_checks
           for each row execute function hrm.tg_reference_checks_rules();
+
+  # S1.125 (G25, CR-258, R-3787; FR-HRM-ATT-39, FR-HRM-RPT-09; takes the place of S1.64c's hrm.rpt_att_location_sites, which stays as it is: the older script must run again without a change): a punch at the place of a field duty is counted there and in no other verdict,
+  # so "outside" counts only punches that need an explanation. The stored verdict of a punch does not change.
+  - slice: S1.125
+    name: hrm.rpt_att_location_site_days
+    purpose: "Phone punches with a location verdict counted per company, site and day: punches, people, each verdict, exceptions, punches sent later and punches at the place of a field duty, which no other verdict counts (FR-HRM-RPT-09). No position, grid cell or person."
+    sql: |
+      create or replace view hrm.rpt_att_location_site_days with (security_invoker = true) as
+      select v.company_id, v.site_id, s.location_id, v.event_date,
+             count(*)::bigint as punches,
+             count(distinct v.employment_id)::bigint as people,
+             count(*) filter (where v.result = 'inside')::bigint as inside,
+             count(*) filter (where v.result = 'outside' and not v.at_field_duty)::bigint as outside,
+             count(*) filter (where v.result = 'accuracy_insufficient' and not v.at_field_duty)::bigint as accuracy_insufficient,
+             count(*) filter (where v.result in ('location_unavailable', 'services_disabled'))::bigint as unavailable,
+             count(*) filter (where v.result in ('mock_suspected', 'unrecognized_location') and not v.at_field_duty)::bigint as suspect,
+             count(*) filter (where x.id is not null)::bigint as exceptions,
+             count(*) filter (where v.network_status = 'offline')::bigint as sent_later,
+             count(*) filter (where v.at_field_duty)::bigint as at_field_duty
+      from hrm.location_evidence v
+      left join hrm.attendance_sites s on s.id = v.site_id
+      left join hrm.attendance_exceptions x on x.event_id = v.event_id and x.event_date = v.event_date
+      where v.subject_kind = 'attendance_event'
+      group by v.company_id, v.site_id, s.location_id, v.event_date;
+      grant select on hrm.rpt_att_location_site_days to app_rw, app_ro, backup;

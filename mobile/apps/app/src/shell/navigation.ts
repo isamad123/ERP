@@ -104,6 +104,7 @@ export interface DeepLink {
 const LINK_MAP: readonly (readonly [RegExp, string])[] = [
   // The workflow's own link of a leave request (`/time/leave/requests/<id>`) comes before the general time and attendance pattern (S1.68b).
   [/^\/time\/leave(\/|$)/, 'leave'],
+  [/^\/me\/shifts(\/|$)/, 'attendance.shifts'], // G25: the message about a published roster
   [/^\/(time|attendance)(\/|$)/, 'attendance'],
   [/^\/(approvals|me\/tasks|tasks|people\/workspace)(\/|$)/, 'tasks'],
   [/^\/(leave|me\/leave)(\/|$)/, 'leave'],

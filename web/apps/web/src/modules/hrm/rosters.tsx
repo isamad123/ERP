@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { EngineProvider, FormPage, ListPage, useDocumentTitle, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
-import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, ScrollRegion, type Option } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, ScrollRegion, type Option } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { rosterLines, rosters, shifts as shiftApi, type Roster, type RosterLine } from '@erp/generated/api/hrm';
@@ -18,6 +18,7 @@ import { sitesApi } from '../../api/sites';
 import { holidayApi, rosterApi, type DayChange, type HijriDate, type HolidayRow, type RosterChecks, type RosterFacts } from '../../api/rosters';
 import { companyName, useShell } from '../../shell/context';
 import { ChangeDialog } from './rosters-change';
+import { AssignDialog, CopyDialog, ReadyButton, ReadyNote, ThrowAwayDialog, useRosterChange } from './rosters-dialogs';
 import './rosters-messages';
 import './rosters.css';
 import { useUnitOptions } from '../hr/positions-parts';
@@ -32,6 +33,7 @@ const api: EngineApi = { send: sendText };
 export const ROSTERS_PATH = '/time/rosters';
 
 const DAY_TYPES = ['working', 'weekly_off', 'holiday'] as const;
+const TAKE_AWAY = 'none';
 
 export default function RostersScreen() {
   return (
@@ -79,7 +81,7 @@ function RosterList() {
   useDocumentTitle(t('ros.title'));
   const options = me.companies.map((c) => ({ id: c.id, label: companyName(c, locale), detail: c.code }));
   return (
-    <ListPage metadata={metadata} columns={['name', 'periodStart', 'periodEnd', 'status', 'companyId']}
+    <ListPage metadata={metadata} columns={['name', 'periodStart', 'periodEnd', 'status', 'readyAt', 'companyId']}
       companies={{ activeId: activeCompany?.id ?? null, options }}
       canCreate={writable && can('hrm.rosters.create', activeCompany?.id)} canShare={can('cfg.saved_views.share')}
       description={t('ros.description')}
@@ -126,7 +128,7 @@ function RosterGrid() {
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [dialog, setDialog] = useState<'assign' | 'fill' | 'copy' | 'change' | { employmentId: string; date: string } | null>(null);
+  const [dialog, setDialog] = useState<'assign' | 'fill' | 'copy' | 'change' | 'throw' | { employmentId: string; date: string } | null>(null);
   const roster = useQuery({ queryKey: ['hrm', 'roster', id], queryFn: () => rosters.get(id) });
   const lines = useQuery({
     queryKey: ['hrm', 'roster-lines', id],
@@ -177,11 +179,15 @@ function RosterGrid() {
         <div className="erp-row erp-ros-controls">
           <Button variant="quiet" onPress={() => { void navigate(ROSTERS_PATH); }}>{t('ros.back')}</Button>
           {status === 'draft' && can('hrm.rosters.update', r.companyId) && <Button variant="secondary" isDisabled={!writable} onPress={() => setDialog('change')}>{t('ros.change.open')}</Button>}
-          <Button variant="secondary" isDisabled={!writable || status !== 'draft' || !can('hrm.rosters.update')} onPress={() => setDialog('assign')}>{t('ros.action.assign')}</Button>
+          <Button variant="secondary" isDisabled={!editable} onPress={() => setDialog('assign')}>{t(status === 'published' ? 'ros.assign.add' : 'ros.action.assign')}</Button>
           <Button variant="secondary" isDisabled={!editable} onPress={() => setDialog('fill')}>{t('ros.action.fill')}</Button>
           <Button variant="secondary" isDisabled={!writable || !can('hrm.rosters.create')} onPress={() => setDialog('copy')}>{t('ros.action.copy')}</Button>
-          <Button variant="primary" isDisabled={!writable || status !== 'draft' || !can('hrm.rosters.publish') || errors > 0} isPending={publish.isPending} onPress={() => publish.mutate()}>{t('ros.action.publish')}</Button>
+          {status === 'draft' && can('hrm.rosters.update') && <Button variant="secondary" isDisabled={!writable} onPress={() => setDialog('throw')}>{t('ros.throw.open')}</Button>}
+          {/* Who may not publish hands the draft to HR (R-3780). */}
+          {can('hrm.rosters.publish') ? <Button variant="primary" isDisabled={!writable || status !== 'draft' || errors > 0} isPending={publish.isPending} onPress={() => publish.mutate()}>{t('ros.action.publish')}</Button>
+            : status === 'draft' && can('hrm.rosters.update') && <ReadyButton roster={r} blocked={errors > 0 || (lines.data ?? []).length === 0} refresh={refresh} />}
         </div>
+        <ReadyNote roster={r} />
         {errors > 0 && status === 'draft' && <Banner tone="warning" title={t('ros.publish.blocked')}>{null}</Banner>}
         <Grid roster={r} lines={lines.data ?? []} people={people} shifts={shiftList.data ?? []} holidays={holidays.data ?? []} editable={editable}
           onOpen={(employmentId, date) => setDialog({ employmentId, date })} />
@@ -194,9 +200,10 @@ function RosterGrid() {
         </section>
       </div>
       {dialog === 'change' && <ChangeDialog roster={r} hasDays={(lines.data?.length ?? 0) > 0} refresh={refresh} onClose={() => setDialog(null)} />}
-      {dialog === 'assign' && <AssignDialog roster={r} shifts={shiftList.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
+      {dialog === 'assign' && <AssignDialog roster={r} shifts={shiftList.data ?? []} onClose={() => setDialog(null)} refresh={refresh} />}
+      {dialog === 'throw' && <ThrowAwayDialog roster={r} refresh={refresh} onClose={() => setDialog(null)} onGone={() => { void queryClient.invalidateQueries({ queryKey: ['engine', metadata.table] }); void navigate(ROSTERS_PATH); }} />}
       {dialog === 'fill' && <FillDialog roster={r} people={people} shifts={shiftList.data ?? []} lines={lines.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
-      {dialog === 'copy' && <CopyDialog roster={r} onClose={() => setDialog(null)} onCopied={(copy) => { void navigate(`${ROSTERS_PATH}/${copy}`); }} />}
+      {dialog === 'copy' && <CopyDialog roster={r} refresh={refresh} onClose={() => setDialog(null)} onCopied={(copy) => { setDialog(null); void navigate(`${ROSTERS_PATH}/${copy}`); }} />}
       {typeof dialog === 'object' && dialog !== null && <FillDialog roster={r} people={people} shifts={shiftList.data ?? []} lines={lines.data ?? []} single={dialog} onClose={() => setDialog(null)} onDone={refresh} />}
     </div>
   );
@@ -297,7 +304,7 @@ function Checks({ result, people, pending, remove }: { result: RosterChecks | un
   if (messages.length === 0) return <>{said}<p>{t('ros.checks.none')}</p></>;
   const no = (id: string | null) => people.find((p) => p.id === id)?.employeeNo ?? '';
   const outside = (m: { code: string; employmentId: string | null; date: string | null }) => (remove && m.code === 'outside_period' && m.employmentId && m.date ? { roster: remove.id, employmentId: m.employmentId, date: m.date } : null);
-  const takeAway = (day: ReturnType<typeof outside>) => day && <Button variant="quiet" isPending={away.busy} onPress={() => { void away.run(() => rosterApi.removeDay(day.roster, day.employmentId, day.date), refresh); }}>{t('ros.check.remove')}</Button>;
+  const takeAway = (day: ReturnType<typeof outside>) => day && <Button variant="quiet" isPending={away.busy} onPress={() => { void away.run(() => rosterApi.removeDays(day.roster, day.employmentId, [day.date]), refresh); }}>{t('ros.check.remove')}</Button>;
   return (
     <>{said}<ul className="erp-list">
       {messages.map((m, i) => (
@@ -326,29 +333,6 @@ function useAction(onDone: () => Promise<void>, onClose: () => void) {
   };
 }
 
-function AssignDialog({ roster, shifts, onClose, onDone }: { roster: Roster; shifts: { id: string; code: string; nameI18n: Record<string, string> }[]; onClose: () => void; onDone: () => Promise<void> }) {
-  const { t } = useText();
-  const { locale } = useLocaleSettings();
-  const a = useAction(onDone, onClose);
-  const [shift, setShift] = useState('');
-  const [everyone, setEveryone] = useState(true);
-  const [replace, setReplace] = useState(false);
-  const run = useMutation({
-    mutationFn: () => rosterApi.assign(roster.id, { shiftId: shift, everyone, replace }),
-    onSuccess: (r) => a.finish([t('ros.assign.done', { people: r.people, created: r.created, kept: r.kept }), ...(r.ownLeftOut ? [t('ros.ownLeftOut')] : [])].join(' ')),
-    onError: a.fail,
-  });
-  return (
-    <Dialog title={t('ros.assign.title')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
-      actions={(close) => (<><Button variant="quiet" onPress={close}>{t('ros.cancel')}</Button><Button variant="primary" isPending={run.isPending} isDisabled={!shift} onPress={() => run.mutate()}>{t('ros.save')}</Button></>)}>
-      {a.problem && <Banner tone="danger" title={a.refusal(a.problem)}>{null}</Banner>}
-      <SelectField label={t('ros.field.shift')} isRequired options={shifts.map((s) => ({ id: s.id, label: `${s.code} ${s.nameI18n[locale] ?? s.nameI18n.en ?? ''}`.trim() }))} value={shift} onChange={setShift} error={a.field('shiftId')} />
-      <CheckboxField label={t('ros.field.everyone')} isSelected={everyone} onChange={setEveryone} />
-      <CheckboxField label={t('ros.field.replace')} isSelected={replace} onChange={setReplace} />
-    </Dialog>
-  );
-}
-
 function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: {
   roster: Roster; people: { id: string; employeeNo: string }[]; shifts: { id: string; code: string; nameI18n: Record<string, string> }[]; lines: RosterLine[];
   single?: { employmentId: string; date: string }; onClose: () => void; onDone: () => Promise<void>;
@@ -366,6 +350,8 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
   const [shift, setShift] = useState(current?.shiftId ?? '');
   const [reason, setReason] = useState(current?.reason ?? '');
   const published = roster.status === 'published';
+  const taking = dayType === TAKE_AWAY; // out of a draft only (gap line B102)
+  const away = useRosterChange(onDone);
   // FR-HRM-ATT-28 (R-806): the site of a working day. Untouched, the day keeps the one it has; "no site of its own" takes it away.
   const sites = useSites(roster.companyId);
   const [site, setSite] = useState(current?.siteId ?? KEEP_SITE);
@@ -384,18 +370,20 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
   return (
     <Dialog title={t(single ? 'ros.day.title' : 'ros.fill.title')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<><Button variant="quiet" onPress={close}>{t('ros.cancel')}</Button>
-        <Button variant="primary" isPending={run.isPending} isDisabled={!employment || !from || !to || (dayType === 'working' && !shift) || (published && !reason.trim())} onPress={() => run.mutate()}>{t('ros.save')}</Button></>)}>
+        <Button variant="primary" isPending={run.isPending || away.busy} isDisabled={!employment || !from || !to || (dayType === 'working' && !shift) || (published && !reason.trim())}
+          onPress={() => { if (taking) void away.run(() => rosterApi.removeDays(roster.id, employment, from && to ? days(from.toString(), to.toString()) : []), () => a.finish()); else run.mutate(); }}>{t('ros.save')}</Button></>)}>
+      {away.problem && <Banner tone="danger">{away.problem}</Banner>}
       {!single && <p>{t('ros.fill.help')}</p>}
       {a.problem && <Banner tone="danger" title={a.refusal(a.problem)}>{null}</Banner>}
       {single ? <SelectField label={t('ros.field.employee')} isRequired isDisabled options={employments} value={employment} onChange={setEmployment} />
         : <EmployeePicker label={t('ros.field.employee')} mode="employment" companyId={roster.companyId} isRequired value={person} onChange={(o) => { setPerson(o); setEmployment(o?.id ?? ''); }} />}
       <DateField label={t('ros.field.from')} isRequired isDisabled={!!single} value={from} onChange={(v) => setFrom(v ? parseDate(v.toString()) : null)} />
       <DateField label={t('ros.field.to')} isRequired isDisabled={!!single} value={to} onChange={(v) => setTo(v ? parseDate(v.toString()) : null)} />
-      <SelectField label={t('ros.field.dayType')} isRequired options={DAY_TYPES.map((d) => ({ id: d, label: t(`ros.dayType.${d}` as MessageKey) }))} value={dayType} onChange={setDayType} />
+      <SelectField label={t('ros.field.dayType')} isRequired options={[...DAY_TYPES.map((d) => ({ id: d as string, label: t(`ros.dayType.${d}` as MessageKey) })), ...(published ? [] : [{ id: TAKE_AWAY, label: t('ros.fill.takeAway') }])]} value={dayType} onChange={setDayType} />
       {dayType === 'working' && <SelectField label={t('ros.field.shift')} isRequired options={shifts.map((s) => ({ id: s.id, label: `${s.code} ${s.nameI18n[locale] ?? s.nameI18n.en ?? ''}`.trim() }))} value={shift} onChange={setShift} error={a.field('shiftId')} />}
       {dayType === 'working' && sites.length > 0 && <SelectField label={t('ros.field.site')} help={t('ros.field.site.help')} options={[
         { id: KEEP_SITE, label: t(single ? 'ros.field.site.asNow' : 'ros.field.site.keep') }, { id: NO_SITE, label: t('ros.field.site.none') }, ...sites]} value={site} onChange={setSite} error={siteError} />}
-      <TextField label={t('ros.field.reason')} help={t('ros.field.reason.help')} isRequired={published} value={reason} onChange={setReason} />
+      {!taking && <TextField label={t('ros.field.reason')} help={t('ros.field.reason.help')} isRequired={published} value={reason} onChange={setReason} />}
     </Dialog>
   );
 }
@@ -409,22 +397,4 @@ function useSites(companyId: string): { id: string; label: string }[] {
   const { locale } = useLocaleSettings();
   const query = useQuery({ queryKey: ['hrm', 'attendance-sites', companyId], queryFn: ({ signal }) => sitesApi.list({ companyId, status: 'active' }, signal), enabled: can('hrm.attendance_sites.read') });
   return (query.data?.items ?? []).map((s) => ({ id: s.id, label: `${s.locationCode ?? ''} ${s.locationName?.[locale] ?? s.locationName?.en ?? ''}`.trim() }));
-}
-
-function CopyDialog({ roster, onClose, onCopied }: { roster: Roster; onClose: () => void; onCopied: (id: string) => void }) {
-  const { t } = useText();
-  const a = useAction(async () => undefined, onClose);
-  const [name, setName] = useState('');
-  const run = useMutation({
-    mutationFn: () => rosterApi.copyForward(roster.id, name.trim() ? { name: name.trim() } : {}),
-    onSuccess: (r) => { a.toast.success([t('ros.copy.done'), ...(r.ownLeftOut ? [t('ros.ownLeftOut')] : [])].join(' ')); onCopied(r.id); },
-    onError: a.fail,
-  });
-  return (
-    <Dialog title={t('ros.copy.title')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
-      actions={(close) => (<><Button variant="quiet" onPress={close}>{t('ros.cancel')}</Button><Button variant="primary" isPending={run.isPending} onPress={() => run.mutate()}>{t('ros.save')}</Button></>)}>
-      {a.problem && <Banner tone="danger" title={a.refusal(a.problem)}>{null}</Banner>}
-      <TextField label={t('ros.field.name')} value={name} onChange={setName} error={a.field('name')} />
-    </Dialog>
-  );
 }

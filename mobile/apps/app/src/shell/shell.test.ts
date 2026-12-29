@@ -101,6 +101,10 @@ describe('navigation (FR-HRM-MUX-01 to -04, MOB-11 to -14, GHR-16)', () => {
     expect(availability(policy(['platform.base']), TABS[0]!, registry)).toBe('ready');
   });
 
+  it('G25, FR-HRM-ATT-07: the message about a published roster opens the coming shifts in the attendance function', () => {
+    expect(parseDeepLink('/me/shifts/0a1b2c3d-0000-4000-8000-000000000001/2026-12-31')?.destination).toBe('attendance.shifts');
+  });
+
   it('S1.68b, MUX-10: the workflow\'s link of a leave request opens that request in the leave tab, not attendance; a sub-screen opens by its dotted code once its slice registered it', () => {
     const id = '0a1b2c3d-0000-4000-8000-000000000001';
     expect(parseDeepLink(`/time/leave/requests/${id}`)).toEqual({ destination: 'leave', id });

@@ -339,6 +339,7 @@ internal sealed class LocationCaptureService(
                 result = decision?.Result,
                 distanceM = decision?.DistanceM,
                 siteId = decision?.SiteId,
+                atFieldDuty = decision?.AtFieldDuty == true,
                 flagged = exception is not null,
                 exceptionId = exception?.Id,
                 exceptionKind = exception?.Kind,
@@ -382,10 +383,10 @@ internal sealed class LocationCaptureService(
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             insert into hrm.location_evidence (id, company_id, event_id, event_date, employment_id, captured_at, device_time, received_at, position, accuracy_m, grid_cell,
                 location_status, result, mode, policy_version_id, site_id, fence_id, distance_m, device_id, platform, app_version, network_status, risk_flags, reason,
-                retention_until, created_at, created_by)
+                retention_until, at_field_duty, created_at, created_by)
             values ({id}, {e.CompanyId}, {eventId}, {eventDate}, {e.Id}, {capturedAt}, {current.DeviceTime}, {current.ReceivedAt}, {sealedPosition}, {accuracy}, {cell},
                 {punch.LocationStatus}, {d.Result}, {applied.Parsed.Mode}, {applied.VersionId}, {d.SiteId}, {d.FenceId}, {d.DistanceM}, {phone.DeviceId}, {phone.Platform},
-                {phone.AppVersion}, {network}, {flags}::jsonb, {reason}, {until}, {now}, {actor.UserId})
+                {phone.AppVersion}, {network}, {flags}::jsonb, {reason}, {until}, {d.AtFieldDuty}, {now}, {actor.UserId})
             """, ct).ConfigureAwait(false);
     }
 

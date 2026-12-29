@@ -333,6 +333,100 @@ public sealed class TaskLocationTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>A second attendance site of the company with a 150 m circle, active from today and applying to nobody.</summary>
+    [Trait("Requirement", "FR-HRM-ATT-39")]
+    [Trait("Requirement", "FR-XM-32")]
+    [Fact]
+    public async Task G25_FR_HRM_ATT_39_FR_XM_32_a_line_manager_enters_field_duty_for_the_direct_team_only()
+    {
+        var geo = await LocationRig.CreateAsync(_h, LocationRig.Policy("D"));
+        var customer = await SiteAsync(geo, 24.910000m, 67.110000m);
+        var (colleague, _) = await geo.Org.HireAsync("employee");
+        var today = ReportOrg.Iso(geo.Org.Today);
+        Task<Answer> EnterAsync(Guid user, Guid employment) => _h.PostAsync(user, "/api/hrm/field-duty-assignments", new { employmentId = employment, validFrom = today, siteIds = new[] { customer } }, Ct);
+
+        // The form gets the names of the company's sites with the right to enter field duty; the right to read sites and their boundaries stays with HR.
+        var sites = await _h.GetAsync(geo.ManagerUser, $"/api/hrm/field-duty-assignments/sites?companyId={geo.Org.Company}", Ct);
+        Assert.True(sites.Status == HttpStatusCode.OK, sites.Body);
+        Assert.Contains(sites.Json.GetProperty("sites").EnumerateArray(), x => x.GetProperty("id").GetGuid() == customer && x.GetProperty("name").GetProperty("en").GetString() == "Customer");
+        Assert.DoesNotContain("latitude", sites.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(geo.ManagerUser, LocationRig.Root + $"/sites?companyId={geo.Org.Company}", Ct)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(geo.User, $"/api/hrm/field-duty-assignments/sites?companyId={geo.Org.Company}", Ct)).Status);
+
+        var duty = await EnterAsync(geo.ManagerUser, geo.Employment);
+        Assert.True(duty.Status == HttpStatusCode.Created, duty.Body);
+        Assert.Equal(HttpStatusCode.Forbidden, (await EnterAsync(geo.ManagerUser, colleague)).Status);
+        Assert.Contains("errors.hrm.field_duty.own", (await EnterAsync(geo.ManagerUser, geo.ManagerEmployment)).Body, StringComparison.Ordinal);
+
+        // The list names the sites it mentions, so whoever may read it reads places and not numbers; the manager ends what they entered.
+        var list = await _h.GetAsync(geo.ManagerUser, $"/api/hrm/field-duty-assignments?companyId={geo.Org.Company}", Ct);
+        Assert.Equal([geo.Employment], list.Json.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("employmentId").GetGuid()));
+        Web.WebAnswers.Same("field-duty", list.Json, "status");
+        var id = duty.Json.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(geo.User, $"/api/hrm/field-duty-assignments/{id}/cancel", new { reason = "Not me" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(geo.ManagerUser, $"/api/hrm/field-duty-assignments/{id}/cancel", new { reason = "Visit moved" }, Ct)).Status);
+    }
+
+    [Trait("Requirement", "FR-HRM-ATT-14")]
+    [Trait("Requirement", "FR-HRM-ATT-39")]
+    [Trait("Requirement", "FR-HRM-ATT-70")]
+    [Fact]
+    public async Task G25_FR_HRM_ATT_14_FR_HRM_ATT_39_FR_HRM_ATT_70_an_approved_request_opens_its_place_and_every_page_says_field_duty_instead_of_outside()
+    {
+        var geo = await LocationRig.CreateAsync(_h, LocationRig.Policy("D"));
+        var customer = await SiteAsync(geo, 24.920000m, 67.120000m);
+        var there = (Lat: 24.920100m, Lon: 67.120000m);
+        var today = ReportOrg.Iso(geo.Org.Today);
+        Task<Answer> AskAsync(string kind, Guid? site) => _h.PostAsync(geo.User, "/api/hrm/attendance/duty-requests", new { kind, startDate = today, endDate = today, purpose = "Meter reading", siteId = site }, Ct);
+
+        // The person chooses among the names of the company's sites; a place belongs to field duty only and is one of these sites.
+        var places = await _h.GetAsync(geo.User, "/api/hrm/attendance/duty-places", Ct);
+        Assert.True(places.Status == HttpStatusCode.OK, places.Body);
+        Web.WebAnswers.Same("duty-places", places.Json);
+        Assert.Contains(places.Json.GetProperty("sites").EnumerateArray(), x => x.GetProperty("id").GetGuid() == customer);
+        Assert.Contains("errors.hrm.attendance.request.place_unknown", (await AskAsync("on_duty", customer)).Body, StringComparison.Ordinal);
+        Assert.Contains("errors.hrm.attendance.request.place_unknown", (await AskAsync("field_duty", Guid.NewGuid())).Body, StringComparison.Ordinal);
+        var asked = await AskAsync("field_duty", customer);
+        Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+        var request = asked.Json.GetProperty("id").GetGuid();
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.field_duty_assignments where duty_request_id = $1", request)); // asking opens nothing
+
+        // The manager reads the place on the card and approves: the field duty is entered, with the manager as the person who allowed it.
+        var task = await _h.ScalarAsync<Guid>("select id from wf.workflow_tasks where instance_id = $1 and status = 'pending'", Ct, asked.Json.GetProperty("instanceId").GetGuid());
+        Assert.Contains("Customer", (await _h.GetAsync(geo.ManagerUser, $"/api/wf/tasks/{task}", Ct)).Body, StringComparison.Ordinal);
+        var approved = await _h.PostAsync(geo.ManagerUser, $"/api/wf/tasks/{task}/approve", new { comment = "Go" }, Ct);
+        Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
+        Assert.Equal($"{geo.Employment}|{today}|{ReportOrg.Iso(geo.Org.Today.AddDays(1))}|{geo.ManagerUser}|active", await _h.ScalarAsync<string>(
+            "select employment_id || '|' || valid_from || '|' || valid_to || '|' || approved_by || '|' || status from hrm.field_duty_assignments where duty_request_id = $1 and site_ids = jsonb_build_array($2::uuid)", Ct, request, customer));
+
+        // The check-in there is accepted without a reason; its verdict against the person's own sites stays, and beside it stands that it was at the place of the field duty.
+        var punch = await geo.PunchAsync("in", there);
+        Assert.True(punch.Status == HttpStatusCode.Created, punch.Body);
+        var answer = LocationRig.Punch(punch);
+        Assert.Equal((false, "outside", true), (answer.GetProperty("flagged").GetBoolean(), answer.GetProperty("result").GetString(), answer.GetProperty("atFieldDuty").GetBoolean()));
+        var own = (await _h.GetAsync(geo.User, LocationRig.Root + "/my-locations", Ct)).Json.GetProperty("items").EnumerateArray().Single();
+        Assert.True(own.GetProperty("atFieldDuty").GetBoolean());
+        var day = (await _h.GetAsync(geo.User, $"/api/hrm/me/attendance/days/{today}", Ct)).Json.GetProperty("events").EnumerateArray().Single();
+        Assert.True(day.GetProperty("atFieldDuty").GetBoolean());
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(geo.Org.Hr, LocationRig.Root + "/location-use/acknowledge", new { version = 1, language = "en" }, Ct)).Status);
+        var map = await MapAsync(geo, today);
+        Assert.Equal((1, 0, 1), (map.GetProperty("counts").GetProperty("points").GetInt32(), map.GetProperty("counts").GetProperty("outside").GetInt32(), map.GetProperty("counts").GetProperty("atFieldDuty").GetInt32()));
+        Assert.True(map.GetProperty("points")[0].GetProperty("atFieldDuty").GetBoolean());
+        var report = (await _h.GetAsync(geo.Org.Hr, $"{LocationRig.Root}/reports/location_sites?companyId={geo.Org.Company}&from={today}&to={today}", Ct)).Json.GetProperty("items").EnumerateArray().Single();
+        Assert.Equal((0, 1), (report.GetProperty("outside").GetInt32(), report.GetProperty("atFieldDuty").GetInt32()));
+
+        // Elsewhere is still outside, and a punch there still waits for a review.
+        _h.Clock.Advance(TimeSpan.FromMinutes(30));
+        var elsewhere = LocationRig.Punch(await geo.PunchAsync("out", (24.990000m, 67.190000m), reason: "On the way"));
+        Assert.Equal((true, false), (elsewhere.GetProperty("flagged").GetBoolean(), elsewhere.GetProperty("atFieldDuty").GetBoolean()));
+    }
+
+    private async Task<JsonElement> MapAsync(LocationRig geo, string day)
+    {
+        var map = await _h.GetAsync(geo.Org.Hr, $"{LocationRig.Root}/location-map?companyId={geo.Org.Company}&date={day}", Ct);
+        Assert.True(map.Status == HttpStatusCode.OK, map.Body);
+        return map.Json;
+    }
+
     private async Task<Guid> SiteAsync(LocationRig geo, decimal lat, decimal lon)
     {
         var location = Guid.CreateVersion7();

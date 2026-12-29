@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { serverTextsReady } from '@erp/i18n';
+import DUTY from '../../../../../../tests/WebAnswers/field-duty.json';
 import { COMPANY, json, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import BuddyPanel from './onboarding-buddy';
 import LeaveTransferPanel from './leave-transfer-tab';
@@ -64,16 +65,35 @@ describe('FR-HRM-ATT-39 field duty', () => {
   it('cancels an assignment with the reason and the version read', async () => {
     serve((method, url) => {
       if (method === 'POST') return json({});
-      if (url.includes('field-duty')) return json({ items: [{ id: 'd1', employmentId: 'e1', validFrom: '2027-01-01', validTo: null, siteIds: ['s1'], hasArea: false, note: null, status: 'active', cancelReason: null, rowVersion: 2 }] });
-      if (url.includes('/sites')) return json({ total: 1, items: [{ id: 's1', status: 'active', locationName: { en: 'Head office' }, locationCode: 'HO' }] });
+      if (url.includes('field-duty')) return json({ ...DUTY, items: [{ ...DUTY.items[0], employmentId: 'e1', validTo: '2027-01-11', rowVersion: 2 }] }); // the real answer (G25), given an end and this person
       return people();
     });
     show(<FieldDutyScreen />, shell(['hrm.field_duty_assignments.read', 'hrm.field_duty_assignments.manage', 'hrm.employments.read']));
-    expect(await screen.findByText('Head office')).toBeTruthy();
+    expect(await screen.findByText('Customer')).toBeTruthy();
+    expect(screen.getByText('10 January 2027')).toBeTruthy(); // the last day of it, not the first day after
     await userEvent.click(await screen.findByRole('button', { name: /Cancel duty of Sana/ }));
     await userEvent.type(await screen.findByRole('textbox', { name: /Reason/ }), 'Back at the office');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel duty' }));
     await vi.waitFor(() => expect(sent.find((c) => c.method === 'POST')?.body).toEqual({ reason: 'Back at the office', rowVersion: 2 }));
+  });
+
+  it('G25 a manager enters a field duty at a site named by the server, up to and including the last day typed', async () => {
+    serve((method, url) => {
+      if (method === 'POST') return json({}, 201);
+      if (url.includes('/field-duty-assignments/sites')) return json({ sites: DUTY.sites });
+      if (url.includes('field-duty')) return json({ items: [], sites: [] });
+      return people();
+    });
+    show(<FieldDutyScreen />, shell(['hrm.field_duty_assignments.read', 'hrm.field_duty_assignments.manage', 'hrm.employments.read']));
+    await userEvent.click(await screen.findByRole('button', { name: 'Assign field duty' }));
+    await userEvent.type(await screen.findByRole('combobox', { name: /Employee/ }), 'sana');
+    await userEvent.click(await screen.findByRole('option', { name: /Sana Iqbal/ }));
+    const days = screen.getAllByRole('spinbutton');
+    for (const [i, v] of ['01', '05', '2031', '01', '06', '2031'].entries()) await userEvent.type(days[i]!, v);
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Customer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    await vi.waitFor(() => expect(sent.find((c) => c.method === 'POST')?.body).toEqual({ employmentId: 'e1', validFrom: '2031-01-05', validTo: '2031-01-07', siteIds: [DUTY.sites[0]!.id], note: null }));
+    expect(sent.some((c) => c.url.includes('/attendance/sites'))).toBe(false); // names only: a manager may not read the sites themselves
   });
 
   it('shows the denied state without the permission', async () => {

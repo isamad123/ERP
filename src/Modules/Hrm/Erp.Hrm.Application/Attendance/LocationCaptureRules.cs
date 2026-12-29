@@ -94,7 +94,8 @@ public sealed record CaptureFacts(
 
 /// <summary>
 /// The server's decision on a phone punch: the outcome, the stored verdict, the refusal key (rejected only), the exception it raises (kind, severity, reviewer;
-/// a null reviewer means listed only), the site and boundary version judged, the distance outside (0 inside) and the distance band stored on the event.
+/// a null reviewer means listed only), the site and boundary version judged, the distance outside (0 inside), the distance band stored on the event, and whether a punch that is not inside the person's own
+/// sites was at the place of a field duty (G25, R-3787: said beside the verdict, which stays the fact about the sites).
 /// </summary>
 public sealed record CaptureDecision(
     CaptureOutcome Outcome,
@@ -106,7 +107,8 @@ public sealed record CaptureDecision(
     decimal? DistanceM,
     Guid? SiteId,
     Guid? FenceId,
-    string? DistanceBand);
+    string? DistanceBand,
+    bool AtFieldDuty = false);
 
 /// <summary>
 /// The rules of a phone punch under the <c>attendance_location</c> policy in force at capture (slice S1.64b Build items 7 to 10; FR-HRM-ATT-36 to -39, -47 to -49,
@@ -154,7 +156,7 @@ public static class LocationCaptureRules
         CaptureDecision Make(CaptureOutcome outcome, string? refusal = null, string? kind = null)
         {
             var (severity, route) = kind is null ? (null, null) : Review(policy, kind, distance);
-            return new CaptureDecision(outcome, result, refusal, kind, severity, route, distance, chosen?.SiteId, chosen?.FenceId, band);
+            return new CaptureDecision(outcome, result, refusal, kind, severity, route, distance, chosen?.SiteId, chosen?.FenceId, band, AtFieldDuty(facts, result));
         }
 
         if (!policy.AllowedEventTypes.Contains(facts.Direction, StringComparer.Ordinal))
@@ -230,6 +232,12 @@ public static class LocationCaptureRules
         var kind = placeKind ?? (facts.ClockFlagged ? LocationExceptionKinds.ClockSkew : null);
         return kind is null ? Make(CaptureOutcome.Accepted) : Make(CaptureOutcome.Flagged, kind: kind);
     }
+
+    /// <summary>
+    /// The punch lies at the place of a field duty of the day and not inside one of the person's own sites (G25, R-3787; FR-HRM-ATT-39, -70). Never said of a position that was not given or is suspected to be faked.
+    /// </summary>
+    private static bool AtFieldDuty(CaptureFacts facts, string result) =>
+        facts.InFieldAssignment && (result is LocationResults.Outside or LocationResults.AccuracyInsufficient or LocationResults.UnrecognizedLocation);
 
     /// <summary>
     /// The decision on a check-in in the browser of somebody the policy covers (X1, R-3330; FR-HRM-ATT-35 to -39): a browser gives no position, so it is judged as a punch without one. Mode A refuses it

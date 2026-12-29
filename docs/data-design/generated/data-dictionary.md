@@ -3949,6 +3949,7 @@ On-duty, official visit and work-from-home requests (ATT-14). Requirements: ATT-
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
 | file_ids | uuid[] | yes |  | proof files of the request, kept when it is decided (S1.30b, R-161; the files are owned through IAttachmentOwner, type hrm.duty_requests) |
+| site_id | uuid | yes |  | the hrm.attendance_sites row that is the place of a field duty: its approval lets the person check in there on the days of the request (plain uuid: a site is never deleted; G25, R-3786) |
 
 Constraints:
 
@@ -3964,6 +3965,7 @@ Indexes:
 
 - `ix_duty_requests_company_id_employment_id` CREATE INDEX ix_duty_requests_company_id_employment_id ON hrm.duty_requests USING btree (company_id, employment_id)
 - `ix_duty_requests_company_id_workflow_instance_id` CREATE INDEX ix_duty_requests_company_id_workflow_instance_id ON hrm.duty_requests USING btree (company_id, workflow_instance_id)
+- `ix_duty_requests_site_id` CREATE INDEX ix_duty_requests_site_id ON hrm.duty_requests USING btree (site_id)
 - `ix_duty_requests_status_start_at_end_at` CREATE INDEX ix_duty_requests_status_start_at_end_at ON hrm.duty_requests USING btree (status, start_at, end_at)
 
 ### hrm.early_salary_releases
@@ -4723,6 +4725,7 @@ A dated field-duty assignment of an employee for attendance mode D: the attendan
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| duty_request_id | uuid | yes |  | the approved hrm.duty_requests row this assignment came from (plain uuid: a request is never deleted; G25, R-3786) |
 
 Constraints:
 
@@ -4743,6 +4746,7 @@ Indexes:
 - `ix_field_duty_assignments_company_id_task_id` CREATE INDEX ix_field_duty_assignments_company_id_task_id ON hrm.field_duty_assignments USING btree (company_id, task_id)
 - `ix_field_duty_assignments_employment_id` CREATE INDEX ix_field_duty_assignments_employment_id ON hrm.field_duty_assignments USING btree (employment_id)
 - `ix_field_duty_assignments_task_id` CREATE INDEX ix_field_duty_assignments_task_id ON hrm.field_duty_assignments USING btree (task_id)
+- `uq_field_duty_assignments_duty_request_id` CREATE UNIQUE INDEX uq_field_duty_assignments_duty_request_id ON hrm.field_duty_assignments USING btree (duty_request_id) NULLS NOT DISTINCT WHERE (duty_request_id IS NOT NULL)
 
 Triggers:
 
@@ -7036,6 +7040,7 @@ Partitioned by range; 37 partitions.
 | task_event_kind | text | yes |  | the task event that captured the position (S1.67a, TFA-37) |
 | purged_at | timestamp with time zone | yes |  | when the position and grid cell were cleared (S1.64c: the purge job after retention_until, or an approved erasure); the verdict stays |
 | purge_reason | text | yes |  | why the position was cleared (S1.64c) |
+| at_field_duty | boolean | no | false | default false; the punch was at the place of a field duty of that day, whatever the verdict against the person's own sites (G25, FR-HRM-ATT-39) |
 
 Constraints:
 
@@ -10130,6 +10135,8 @@ Requirements: ATT-07. Source: hrm-time.yaml.
 | published_at | timestamp with time zone | yes |  | when the roster was published (S1.28a) |
 | published_by | uuid | yes |  | the user who published it (S1.28a) |
 | copied_from_roster_id | uuid | yes |  | fk hrm.rosters; the roster this one was copied forward from (S1.28a) |
+| ready_at | timestamp with time zone | yes |  | when the planner said the draft is ready to publish; any change of the draft empties it (G25) |
+| ready_by | uuid | yes |  | the user who said so (G25) |
 
 Constraints:
 

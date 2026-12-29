@@ -28,6 +28,7 @@ public sealed partial class PlainFigureTests
         ["FieldJourneyService.cs"] = Place,
         ["LocationExceptionService.cs"] = Place,
         ["LocationSimulator.cs"] = Place,
+        ["MyAttendanceService.cs"] = Place + "; and " + Job,
         ["SiteExportReader.cs"] = Place,
         ["SiteSupport.cs"] = Place,
         ["TaskLocationCapture.cs"] = Place,
@@ -73,7 +74,7 @@ public sealed partial class PlainFigureTests
     {
         ["MeService.Mobile.cs"] = "the person's own job on the start page of the phone, by design; the address is on the list PlainTables",
         ["LetterMergeFields.cs"] = "a letter states the person's job title by design; the addresses of letters are on the list PlainTables",
-        ["RosterService.Lines.cs"] = Job, ["AttendancePeriodLocks.cs"] = Job, ["MyAttendanceService.cs"] = Job, ["PolicyResolver.cs"] = Job, ["LoanFacts.cs"] = Job, ["LoanService.cs"] = Job, ["TravelRequestService.cs"] = Job,
+        ["AttendancePeriodLocks.cs"] = Job, ["PolicyResolver.cs"] = Job, ["LoanFacts.cs"] = Job, ["LoanService.cs"] = Job, ["TravelRequestService.cs"] = Job,
         ["FundTransfers.cs"] = Job, ["LiabilityService.cs"] = Job, ["MovedLiability.cs"] = Job, ["ExpensePayrollInputs.cs"] = Job, ["EarlySalaryLedger.cs"] = Job, ["PayInputService.cs"] = Job, ["PaidMonths.cs"] = Job,
         ["PayReadiness.cs"] = Job, ["TaxElectionService.cs"] = Job, ["OffCycleRunCreator.cs"] = Job, ["OffCycleRunCreator.Payments.cs"] = Job, ["BonusBatchService.cs"] = Job, ["PayGroupService.cs"] = Job,
         ["BandService.cs"] = Asks, ["TaxCertificateGenerator.cs"] = Asks, ["PayrollReportService.cs"] = Asks, ["SettlementService.cs"] = Asks,

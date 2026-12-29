@@ -99,7 +99,7 @@ function JourneyDay({ data }: { data: Journey }) {
             <tr key={s.eventId}>
               <th scope="row">{f.count(i + 1)}</th><td>{f.instant(s.capturedAt)}</td><td>{what(s)}</td><td data-customer-data><bdi>{site(s)}</bdi></td>
               <td data-customer-data>{s.taskNo && <bdi>{s.taskTitle ? `${s.taskNo} · ${s.taskTitle}` : s.taskNo}</bdi>}</td>
-              <td><ResultChip result={s.result} /></td>
+              <td><ResultChip result={s.result} atFieldDuty={s.atFieldDuty} /></td>
               {data.evidence && <td className="erp-num">{f.metres(s.distanceM)}</td>}
               {data.evidence && <td><PointPlace point={s} /></td>}
               <td>{t(s.syncedLater ? 'loc.yes' : 'loc.no')}</td>

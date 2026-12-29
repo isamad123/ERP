@@ -11,13 +11,15 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Geo;
+using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Tasks;
 
 /// <summary>
 /// Field-duty assignments (slice S1.67a Build item 9; FR-HRM-ATT-39, FR-XM-32, R-1006): a dated assignment of an employee to attendance sites and optionally an area (a
-/// point and radius, sealed), made by a holder of <c>hrm.field_duty_assignments.manage</c> within scope, never for themselves; cancelled with a reason, never deleted.
+/// point and radius, sealed), made by a holder of <c>hrm.field_duty_assignments.manage</c> within scope (HR, and since G25 line managers for their direct team, R-3780), never for
+/// themselves; cancelled with a reason, never deleted. An approved request for field duty that names a place makes one too (<see cref="FromRequest"/>, R-3786).
 /// </summary>
 internal sealed class FieldDutyService(
     HrmDbContext db,
@@ -25,7 +27,9 @@ internal sealed class FieldDutyService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
-    IFieldEncryptorProvider keys) : IFieldDutyService
+    IFieldEncryptorProvider keys,
+    ICallerAccess caller,
+    IOrgStructure org) : IFieldDutyService
 {
     public const string Invalid = "errors.hrm.field_duty.invalid";
     public const string SitesInvalid = "errors.hrm.field_duty.sites_invalid";
@@ -55,8 +59,43 @@ internal sealed class FieldDutyService(
         }
 
         var list = await rows.OrderByDescending(r => r.ValidFrom).Take(500).ToListAsync(cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { items = list.Select(Body) });
+        var named = list.SelectMany(r => r.SiteIds.Deserialize<List<Guid>>() ?? []).Distinct().ToList();
+        return new PeopleResult(PeopleOutcome.Done, Body: new { items = list.Select(Body), sites = await FieldDutySites.OfAsync(db, org, db.Set<AttendanceSite>().Where(s => named.Contains(s.Id)), cancellationToken).ConfigureAwait(false) });
     }
+
+    /// <summary>The names of a company's sites for the form (G25): asked with the right to enter field duty there, so a manager needs no right to read sites and their boundaries.</summary>
+    public async Task<PeopleResult> SitesAsync(Guid? companyId, CancellationToken cancellationToken)
+    {
+        if (companyId is not { } company || !await caller.CoversCompanyAsync(TaskPermissions.FieldDutyManage, company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        return new PeopleResult(PeopleOutcome.Done, Body: new { sites = await FieldDutySites.OfAsync(db, org, FieldDutySites.InUse(db, company), cancellationToken).ConfigureAwait(false) });
+    }
+
+    /// <summary>
+    /// The assignment an approved request makes (R-3786): its days, its place, its purpose, and the approver as the person who allowed it, never the person themselves (the workflow asks nobody about their
+    /// own request, FR-XM-32). The unique key of the request keeps it to one.
+    /// </summary>
+    internal static FieldDutyAssignment FromRequest(DutyRequest request, Guid site, DateOnly first, DateOnly last, Guid approver, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(now),
+        CompanyId = request.CompanyId,
+        EmploymentId = request.EmploymentId,
+        ValidFrom = first,
+        ValidTo = last.AddDays(1),
+        SiteIds = JsonSerializer.SerializeToDocument(new[] { site }, JsonSerializerOptions.Web),
+        DutyRequestId = request.Id,
+        Note = request.Purpose,
+        ApprovedBy = approver,
+        ApprovedAt = now,
+        Status = "active",
+        CreatedAt = now,
+        CreatedBy = approver,
+        UpdatedAt = now,
+        UpdatedBy = approver,
+    };
 
     public async Task<PeopleResult> CreateAsync(FieldDutyWrite write, CancellationToken cancellationToken)
     {
@@ -77,7 +116,7 @@ internal sealed class FieldDutyService(
             return PeopleResult.Invalid(Invalid);
         }
 
-        if (employment.UserRef == actor.UserId)
+        if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(Own); // FR-XM-32: nobody gives themselves a field-duty allowance
         }
@@ -156,6 +195,11 @@ internal sealed class FieldDutyService(
             return PeopleResult.NotFound;
         }
 
+        if ((await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false)).Contains(row.EmploymentId))
+        {
+            return PeopleResult.Forbidden(Own);
+        }
+
         if (row.Status != "active")
         {
             return PeopleResult.Conflict(NotActive);
@@ -192,6 +236,7 @@ internal sealed class FieldDutyService(
         hasArea = r.AreaPoint is not null,
         areaRadiusM = r.AreaRadiusM,
         taskId = r.TaskId,
+        dutyRequestId = r.DutyRequestId,
         note = r.Note,
         approvedBy = r.ApprovedBy,
         approvedAt = r.ApprovedAt,
@@ -199,6 +244,30 @@ internal sealed class FieldDutyService(
         cancelReason = r.CancelReason,
         rowVersion = r.RowVersion,
     };
+}
+
+/// <summary>One site as a form offers it.</summary>
+internal sealed record SiteName(Guid Id, string Code, IReadOnlyDictionary<string, string> Name)
+{
+    /// <summary>Code and English name in one line, for a request's own fields (they are kept as text).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Label => $"{Code} {Name.GetValueOrDefault("en") ?? Name.Values.FirstOrDefault()}".Trim();
+}
+
+/// <summary>Names of attendance sites for forms and lists (G25): id, code and name of the place, never a boundary or a position. The caller's right is asked by whoever reads them.</summary>
+internal static class FieldDutySites
+{
+    /// <summary>The sites of a company a field duty may name today: active, no temporary one past its end (<see cref="SiteRules"/> judges the day itself).</summary>
+    public static IQueryable<AttendanceSite> InUse(HrmDbContext db, Guid company) => db.Set<AttendanceSite>().Where(s => s.CompanyId == company && s.Status == "active");
+
+    public static async Task<IReadOnlyList<SiteName>> OfAsync(HrmDbContext db, IOrgStructure org, IQueryable<AttendanceSite> sites, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var rows = await sites.AsNoTracking().Select(s => new { s.Id, s.LocationId }).ToListAsync(ct).ConfigureAwait(false);
+        var names = (await org.FindAsync(OrgRecordKind.Location, [.. rows.Select(r => r.LocationId).Distinct()], ct).ConfigureAwait(false)).ToDictionary(r => r.Id);
+        return [.. rows.Where(r => names.ContainsKey(r.LocationId)).OrderBy(r => names[r.LocationId].Code, StringComparer.Ordinal)
+            .Select(r => new SiteName(r.Id, names[r.LocationId].Code, names[r.LocationId].Name))];
+    }
 }
 
 /// <summary>

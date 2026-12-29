@@ -94,6 +94,8 @@
   "fields.hrm.rosters.published_by": "شائع کرنے والا",
   "fields.hrm.rosters.copied_from_roster_id": "جس روسٹر سے نقل ہوا",
   "fields.hrm.rosters.status": "حالت",
+  "fields.hrm.rosters.ready_at": "شائع کرنے کے لیے تیار",
+  "fields.hrm.rosters.ready_by": "تیار بتانے والا",
   "options.hrm.rosters.status.draft": "مسودہ",
   "options.hrm.rosters.status.published": "شائع شدہ",
   "options.hrm.rosters.status.archived": "محفوظ شدہ",

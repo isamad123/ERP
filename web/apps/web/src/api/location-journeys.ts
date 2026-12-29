@@ -6,7 +6,7 @@ import type { RuleCondition } from './sites';
 
 export interface JourneyPerson { employmentId: string; employeeNo: string; name: string | null }
 export interface JourneyStop {
-  eventId: string; kind: 'punch' | 'task'; event: string | null; workDate: string; capturedAt: string; result: string; siteId: string | null; syncedLater: boolean; taskNo: string | null;
+  eventId: string; kind: 'punch' | 'task'; event: string | null; workDate: string; capturedAt: string; result: string; atFieldDuty: boolean; siteId: string | null; syncedLater: boolean; taskNo: string | null;
   taskTitle: string | null; distanceM: number | null; latitude: number | null; longitude: number | null; accuracyM: number | null; cell: string | null;
 }
 export interface Journey {

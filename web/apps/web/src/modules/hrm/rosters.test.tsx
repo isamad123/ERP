@@ -158,7 +158,7 @@ describe('roster grid', () => {
 
   it('CR-230 says that the planner was left out when a shift is given to everyone', async () => {
     serve((method, url) => {
-      if (method === 'POST' && url.endsWith('/assign')) return json({ people: 1, created: 2, kept: 0, ownLeftOut: true });
+      if (method === 'POST' && url.endsWith('/assign')) return json({ people: 1, created: 2, replaced: 0, kept: 0, ownLeftOut: true, lockedDays: 0, plannedElsewhere: 0, outsideEmployment: 0, shiftNotInForce: 0 });
       if (url.includes('/checks')) return json({ messages: [] });
       if (url.includes('/api/hrm/roster-lines')) return json({ items: LINES, next: null });
       if (url.match(/\/api\/hrm\/rosters\/r1$/)) return json(ROSTER);
