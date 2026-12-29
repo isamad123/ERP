@@ -6,8 +6,6 @@
   "ops.never": "Never",
   "ops.refresh": "Refresh",
   "ops.error.generic": "This could not be done. Try again, or ask your administrator.",
-  "ops.readOnly": "The system is read-only.",
-  "ops.readOnly.body": "You can look at everything here, but nothing can be changed until the licence is renewed.",
   "ops.dash": "–",
   "jobs.title": "Background jobs",
   "jobs.description": "See which jobs run by themselves, when they run next, and how the last runs went. Rerun a failed run or stop one that is running.",

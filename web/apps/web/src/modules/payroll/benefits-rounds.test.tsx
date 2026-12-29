@@ -79,7 +79,7 @@ describe('FR-HRM-CMP-05 a plan set up by HR', () => {
       coverage: { dependentsAllowed: true, levels: ['single', 'family'], yearlyLimits: { family: '150000.50' }, limitYearStartMonth: 7 }, employeePremiumComponentId: 'c1', claimsPaidVia: 'payroll', claimComponentId: 'c2',
     }));
     expect(sent.some((c) => c.url.includes('/pay-components'))).toBe(false);
-  });
+  }, 15_000); // a whole form is typed
 
   it('a change sends only what was changed, with the version, and keeps what the customer wrote into the coverage beside the form', async () => {
     server();
