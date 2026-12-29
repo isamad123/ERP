@@ -356,9 +356,9 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(d.OnTimeUser, Reports, Ct)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(d.OnTimeUser, $"{Reports}/muster_daily", Ct)).Status);
         var catalogue = await _h.GetAsync(d.ManagerUser, Reports, Ct);
-        // Nine since S1.64c: the catalogue lists by permission, and the two location reports count a whole company, so a team scope gets none of their rows
+        // Ten since G10 (the overtime report); nine since S1.64c: the catalogue lists by permission, and the two location reports count a whole company, so a team scope gets none of their rows
         // (LocationEvidenceTests proves it with real punches).
-        Assert.Equal(9, catalogue.Json.GetProperty("reports").GetArrayLength());
+        Assert.Equal(10, catalogue.Json.GetProperty("reports").GetArrayLength());
         Assert.Empty(Items(await ReportAsync(d.ManagerUser, d, "location_sites")));
         Assert.Empty(Items(await ReportAsync(d.ManagerUser, d, "location_weeks")));
 
@@ -366,7 +366,7 @@ public sealed class AttendanceReportTests(TenancyFixture fx) : IAsyncLifetime
         var other = await _h.CompanyAsync(Ct);
         var viewer = await _h.UserAsync(Ct);
         await _h.AssignAsync(viewer, await _h.RoleAsync(Ct, ["hrm.attendance_reports.read", "hrm.attendance_days.read", "hrm.attendance_events.read", "hrm.attendance_exceptions.read", "hrm.attendance_devices.read"], [("*", "all")]), other, _h.Today.AddDays(-1), null, Ct);
-        foreach (var code in new[] { "muster_daily", "muster_monthly", "absenteeism", "late_early", "punch_log", "device_sync", "exception_ageing" })
+        foreach (var code in new[] { "muster_daily", "muster_monthly", "absenteeism", "late_early", "punch_log", "device_sync", "exception_ageing", "overtime" })
         {
             Assert.Empty(Items(await ReportAsync(viewer, d, code, $"&from={day}&to={day}")));
         }

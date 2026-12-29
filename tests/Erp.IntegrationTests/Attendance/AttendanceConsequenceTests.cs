@@ -707,8 +707,9 @@ public sealed class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifeti
         policy["overtime"] = new { working = WorkingOvertime("pre", null, 120) };
         var o = await OrgAsync(policy);
         var (employment, user) = await HireAsync(o);
-        var first = Today.AddDays(2);
-        var second = Today.AddDays(3);
+        // Both days in one month, or the monthly cap would not join them (the test failed on the last days of a month).
+        var first = Today.AddDays(2).Month == Today.AddDays(3).Month ? Today.AddDays(2) : Today.AddDays(4);
+        var second = first.AddDays(1);
         await RosterAsync(o, employment, WorkingDays(first, second));
         var a = await _h.PostAsync(user!.Value, "/api/hrm/attendance/overtime-requests", new { workDate = Iso(first), minutes = 120, reason = "Release" }, Ct);
         var b = await _h.PostAsync(user.Value, "/api/hrm/attendance/overtime-requests", new { workDate = Iso(second), minutes = 60, reason = "Release" }, Ct);
@@ -720,7 +721,7 @@ public sealed class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifeti
 
         // The first day is worked without overtime and processed: its approval no longer uses the cap.
         var later = new TestClock();
-        later.Advance(TimeSpan.FromDays(3) + TimeSpan.FromHours(12));
+        later.Advance(TimeSpan.FromDays(first.DayNumber - Today.DayNumber + 1) + TimeSpan.FromHours(12));
         await using (var c = await _h.OwnerAsync(null, Ct))
         {
             foreach (var (at, direction) in new[] { (At(first, "09:00"), "in"), (At(first, "18:00"), "out") })
