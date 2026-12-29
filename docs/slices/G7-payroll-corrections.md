@@ -36,10 +36,11 @@ A mistake in payroll that was noticed late has a way back on a page, with a seco
 
 ## Data
 - `hrm.attendance_adjustments.kind` gets the value `penalty_waiver`. `hrm.compensation_assignments`: the check of the end allows an end on the first day. `hrm.tg_statutory_table_rows_lock` lets a correction through that names the version in the transaction, while no calculated run reaches it.
+- New addresses: `POST /api/hrm/pay-groups/{id}/periods/remove`, `POST /api/hrm/pay/tax/tables/{id}/correct`, `GET /api/hrm/employments/{id}/attendance-penalties/left`, `GET /api/hrm/pay/exceptions`, `GET /api/aud/exceptions`.
 - No new table, no new permission. One setting: `hrm.pay.periods_missing_days`.
 
 ## Acceptance
 Every line has a test that fails without the repair and names its requirement, also for each "stays as it is" that could go wrong. The year simulation gets a story for the lines that change what somebody is paid (B25, B88, B90) and passes with its other figures unchanged. English and Urdu. Pages tested with real answers of the server. No page size allowance is raised.
 
 ## Not in this slice
-Reliefs for donations and pension savings (professional). Backdating a table over final months. Checks of the bands and rates of a table and of a table that starts inside a calculated month (G24, B96 and B97). Paying a month that was locked before a hire (S1.88).
+Reliefs for donations and pension savings (professional). Backdating a table over final months. Checks of the bands and rates of a table and of a table that starts inside a calculated month (G24, B96 and B97). Paying a month that was locked before a hire (S1.88). An approved adjustment that changes no money keeps the state "approved" (R-443).

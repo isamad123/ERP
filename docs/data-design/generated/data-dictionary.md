@@ -1709,7 +1709,7 @@ A change to attendance or leave of a locked period, carried into the next open p
 
 Constraints:
 
-- `ck_attendance_adjustments_kind` CHECK ((kind = ANY (ARRAY['attendance'::text, 'leave_cancellation'::text, 'overtime'::text])))
+- `ck_attendance_adjustments_kind` CHECK ((kind = ANY (ARRAY['attendance'::text, 'leave_cancellation'::text, 'overtime'::text, 'penalty_waiver'::text])))
 - `ck_attendance_adjustments_status` CHECK ((status = ANY (ARRAY['submitted'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'applied'::text])))
 - `fk_attendance_adjustments_applied_in_run_id` FOREIGN KEY (company_id, applied_in_run_id) REFERENCES hrm.pay_runs(company_id, id)
 - `fk_attendance_adjustments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
@@ -3511,7 +3511,7 @@ An employee's salary structure, effective-dated; a revision closes one row and o
 
 Constraints:
 
-- `ck_compensation_assignments_valid_to` CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
+- `ck_compensation_assignments_valid_to` CHECK (((valid_to IS NULL) OR (valid_to >= valid_from)))
 - `ex_compensation_assignments_employment_id` EXCLUDE USING gist (employment_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
 - `fk_compensation_assignments_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
 - `fk_compensation_assignments_employment_id` FOREIGN KEY (company_id, employment_id) REFERENCES hrm.employments(company_id, id)
@@ -16074,6 +16074,7 @@ Constraints:
 - `hrm.rebuild_attendance_month_totals` 
 - `hrm.rpt_att_absenteeism_between` 
 - `hrm.rpt_att_muster_monthly_between` 
+- `hrm.statutory_table_correction_refusal` 
 - `hrm.statutory_table_fixed_reason` 
 - `hrm.tg_applications_rules` 
 - `hrm.tg_attendance_adjustments_rules` 

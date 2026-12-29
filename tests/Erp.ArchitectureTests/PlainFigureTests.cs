@@ -76,7 +76,7 @@ public sealed partial class PlainFigureTests
         ["RosterService.Lines.cs"] = Job, ["AttendancePeriodLocks.cs"] = Job, ["MyAttendanceService.cs"] = Job, ["PolicyResolver.cs"] = Job, ["LoanFacts.cs"] = Job, ["LoanService.cs"] = Job, ["TravelRequestService.cs"] = Job,
         ["FundTransfers.cs"] = Job, ["LiabilityService.cs"] = Job, ["MovedLiability.cs"] = Job, ["ExpensePayrollInputs.cs"] = Job, ["EarlySalaryLedger.cs"] = Job, ["PayInputService.cs"] = Job, ["PaidMonths.cs"] = Job,
         ["PayReadiness.cs"] = Job, ["TaxElectionService.cs"] = Job, ["OffCycleRunCreator.cs"] = Job, ["OffCycleRunCreator.Payments.cs"] = Job, ["BonusBatchService.cs"] = Job, ["PayGroupService.cs"] = Job,
-        ["AttendanceProcessJob.cs"] = Job, ["PayCutoffReminderJob.cs"] = Job, // G7: whose days wait for a period, and which pay groups have people
+        ["AttendanceProcessJob.cs"] = Job, ["PayCutoffReminderJob.cs"] = Job, ["PayCalendarService.cs"] = Job, // G7: whose days wait for a period, and which pay groups have people
         ["BandService.cs"] = Asks, ["TaxCertificateGenerator.cs"] = Asks, ["PayrollReportService.cs"] = Asks, ["SettlementService.cs"] = Asks,
         ["ExpenseClaimService.cs"] = Other, ["PublicationService.cs"] = Other,
     };

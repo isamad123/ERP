@@ -162,13 +162,18 @@ internal sealed class PayCalendarService(
 
     /// <summary>
     /// G7 (R-3769): days that have passed had no result while no period covered them (the engine skips them). They are worked out now, for the people of the pay group, in runs of the attendance job of at
-    /// most its own number of days.
+    /// most its own number of days. A pay group nobody was in on those days needs no run.
     /// </summary>
     private async Task WorkOutAsync(PayGroup group, List<PayPeriod> rows, DateTimeOffset now, IDbContextTransaction tx, CancellationToken ct)
     {
         var today = await applier.TodayAsync(group.CompanyId, now, ct).ConfigureAwait(false);
         var (first, last) = (rows.Min(r => r.StartDate), rows.Max(r => r.EndDate));
         last = last < today ? last : today.AddDays(-1);
+        if (!await db.Set<EmploymentAssignment>().AsNoTracking().AnyAsync(a => a.PayGroupId == group.Id && a.ValidFrom <= last && (a.ValidTo == null || a.ValidTo > first), ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
         for (var from = first; from <= last; from = from.AddDays(Attendance.AttendanceEngine.MostDays))
         {
             var to = from.AddDays(Attendance.AttendanceEngine.MostDays - 1);

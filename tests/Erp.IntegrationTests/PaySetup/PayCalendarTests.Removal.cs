@@ -133,6 +133,11 @@ public sealed partial class PayCalendarTests
         await rig.RunUntilIdleAsync(rig.Worker(), Ct);
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from job.runs r join job.definitions d on d.id = r.definition_id where d.code = 'hrm.attendance_process' and r.parameters->>'pay_group_id' = $1 and r.status <> 'succeeded'", Ct, group.ToString()));
         Assert.NotEqual(Guid.Empty, employment);
+
+        // The first periods of a new pay group nobody is in yet: there is nothing to work out.
+        var (nobody, _, _) = await GroupAsync(admin, company, startMonth: 1, cutOff: 25, payment: 28);
+        await GenerateAsync(admin, nobody, Today.Year);
+        Assert.Equal(0L, await QueuedAsync(nobody));
     }
 
     private Task<long> QueuedAsync(Guid group) =>
