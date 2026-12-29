@@ -4,7 +4,7 @@ Fresh review, class B, high effort. Reviewed head `4b6c8cbecc16dab0ce9b3791cd2f8
 Measured against `docs/slices/G9-letters.md`, R-3300 to R-3309, lines A13, B44, B45, B82, FR-HRM-DOC-01, -04, -05, -07, -08, FR-XM-05, FR-XM-32, FR-HRM-PRV-09.
 **Run** means reproduced with throwaway tests on the real API host, Chromium's PDF and PostgreSQL 16, with the shipped roles or a role for one company of two. **Read** means from the code alone. No product code was changed; the throwaway tests are not in the repository.
 
-**The latest verdict is at the end of this page: `0b80e3c2`, DO NOT MERGE YET (one medium finding and one test left).**
+**The latest verdict is at the end of this page: MERGE `05a81a0035d349ea734a5b7fe4d6778b8e318dc4`.**
 
 **Verdict of the first round (`4b6c8cbe`): DO NOT MERGE YET.** High 1, Medium 6, Low 2. R-3519 to R-3524 are to be repaired first; R-3525 is older than this part, but this part gives it more weight.
 
@@ -96,3 +96,32 @@ Eight deliberate faults in the repaired rules, all in one build: seven were noti
 - Browser: the scenarios of letters, company set-up and missing functions passed.
 - `HrContractRegistrationTests.S193_GHR_06_...` fails on this head. The cause is commit `9e71fde8` of #501 (two registrations the test cannot read), not G9; it must be green before this branch merges. In the same way `PayGateTests` (one case) and `AuditCoverageTests` (one case, `hrm.task_recurrences`) fail because of #511.
 - Not run: the complete suites, the year simulation, the upgrade rehearsal, CI (the last run on this head was cancelled).
+
+# Second re-check: `05a81a0035d349ea734a5b7fe4d6778b8e318dc4`
+
+**VERDICT: MERGE `05a81a0035d349ea734a5b7fe4d6778b8e318dc4`**, once the full CI run of the joined pull request is green. N1 to N5 are repaired, no new finding.
+
+Reviewed: the repair `bc08e8ad` line by line, the two commits that join the shared branch (`b074ba64`, `d28948e5`, up to `4f1032ff`) where they touch letters, settlements, files, approvals and the copy of all data, and `05a81a00`. The other parts the branch carries are not judged here.
+
+| No | State | How it was checked |
+|---|---|---|
+| **N1** | Repaired | Run. A settlement lets a cancelled letter go and takes the new one when it is issued; "Make documents" makes a missing one again; once the leaver has accepted, both letters stay (409 with its own text, and the database refuses it too). Three tries of my own: a settlement that was stuck before the upgrade (its letter cancelled, still named) recovers with "Make documents" and can be accepted; cancelling the statement, or the full-and-final letter, at the same moment as the leaver accepts: one of the two wins, never both. |
+| **N2** | Repaired | Run: the letters suite passes, 42 of 42, with both tests in it. |
+| **N3** | Repaired | Run. Each part is rounded as payroll rounds a line, with the currency's decimals and the pay group's way of rounding; the test compares with the payroll engine for three ways. |
+| **N4** | Repaired | Run. The table of parts alone counts as the salary, and such a letter stays closed to HR. A full-and-final text without an amount is issued, and stays closed to whoever may not see a salary. |
+| **N5** | Repaired | Run. Details with the coordinator until the merge (R-2640). |
+
+**The migration** `V202612240510__hrm__functions_s1_43_r1.sql` only replaces the function of one rule. Compared with S1.43's rule it allows one thing more: a cancelled letter may be let go or replaced, with its stored document, until the leaver has accepted. The generator writes nothing new, and no merged migration was changed.
+
+**The joining.** Drafting a letter now chooses the person by name or number. The list behind it asks the right to read employments, which HR and both payroll roles hold, and it also finds people who have left. The seven texts taken out are used nowhere. The faults of other parts that made three tests red on `0b80e3c2` are gone.
+
+**Would the tests notice?** Five deliberate faults (acceptance not asked, parts not rounded, the text check for all types, HR replacing a closed draft, one for N5) make eleven tests fail; each fault is noticed. The gap of the last round, HR replacing a closed draft, is closed.
+
+**Run here**
+
+- Build 0 warnings; unit 2,984 and architecture 102 passed.
+- Integration, all passed: letters 42, settlements 19, privacy 13, vault 20, API registration 18; phone gate, change history and masking 301; access 200, workflow 84, documents 48, copy of all data 34, separations 22.
+- Tenant isolation: the addresses of letters, settlements and documents, 70 passed.
+- Web: types, lint, text gate and scope ledger in order; 2,362 tests passed. Production build within its limits: `people-organisation` 192.3 of 215 KB, `administration` 283 of 283 KB, so the next text or page there needs room first.
+- Browser: the scenarios of letters and of the missing functions passed.
+- Not run: the complete suites, the year simulation, the upgrade rehearsal. CI on this head was left out on purpose.
