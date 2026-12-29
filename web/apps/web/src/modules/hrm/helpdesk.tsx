@@ -11,6 +11,9 @@ import { useShell } from '../../shell/context';
 import { HELPDESK_KEY, TicketChip, useHelpdeskFormat, useHelpdeskRefusal } from './helpdesk-parts';
 import { useCompanyChoice } from './live-parts';
 import { RichTextView } from '../recruitment/rich-text';
+import { PROOF_OWNER } from '../../api/attendance-requests';
+import { ProofPicker, UploadProgress, useProofUploads } from './proof-files';
+import './requests-messages';
 
 export default function HelpdeskScreen() {
   const { t } = useText();
@@ -75,26 +78,40 @@ function NewRequest({ onClose }: { onClose: () => void }) {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const deferred = useDeferredValue(subject.trim());
+  const uploads = useProofUploads(PROOF_OWNER.ticket);
+  const [made, setMade] = useState<string | null>(null);
+  const finish = (ticket: string) => { onClose(); navigate(`/helpdesk/${ticket}`); };
   const categories = useQuery({ queryKey: [...HELPDESK_KEY, 'categories', company], queryFn: ({ signal }) => helpdeskApi.categories(company, signal) });
   const suggestions = useQuery({ queryKey: [...HELPDESK_KEY, 'suggest', deferred], queryFn: ({ signal }) => helpdeskApi.suggestions(deferred, signal), enabled: deferred.length >= 4 });
   const send = useMutation({
     mutationFn: () => helpdeskApi.create({ categoryId, subject: subject.trim(), body: body.trim() }),
-    onSuccess: async (made) => { toast.success(t('hd.new.sent')); await client.invalidateQueries({ queryKey: HELPDESK_KEY }); onClose(); navigate(`/helpdesk/${made.id}`); },
+    onSuccess: async (answer) => {
+      toast.success(t('hd.new.sent'));
+      await client.invalidateQueries({ queryKey: HELPDESK_KEY });
+      if (uploads.files.length > 0) {
+        setMade(answer.id);
+        if (!(await uploads.start(answer.id))) return;
+      }
+      finish(answer.id);
+    },
   });
   const options = (categories.data ?? []).filter((c) => c.status === 'active').map((c) => ({ id: c.id, label: f.name(c.name) || c.code }));
   return (
     <Dialog title={t('hd.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
-      actions={(close) => (<>
+      actions={(close) => made ? null : (<>
         <Button variant="quiet" onPress={close}>{t('hd.cancel')}</Button>
         <Button variant="primary" isPending={send.isPending} isDisabled={!categoryId || subject.trim() === '' || body.trim() === ''} onPress={() => send.mutate()}>{t('hd.new.send')}</Button>
       </>)}>
       {send.isError && <Banner tone="danger" title={refusal(send.error)}>{null}</Banner>}
+      {made ? <UploadProgress uploads={uploads} onRetry={() => { void uploads.retry().then((ok) => { if (ok) finish(made); }); }} onClose={() => finish(made)} /> : <>
       <SelectField label={t('hd.new.category')} isRequired options={options} value={categoryId} onChange={setCategoryId} />
       <TextField label={t('hd.new.subject')} isRequired value={subject} onChange={setSubject} maxLength={200} />
       {suggestions.data && suggestions.data.length > 0 && (
         <div role="status"><p className="erp-small erp-muted">{t('hd.new.suggest')}</p>
           <ul>{suggestions.data.map((s) => <li key={s.code}><Link href={`/helpdesk?article=${encodeURIComponent(s.code)}`}>{s.title}</Link></li>)}</ul></div>)}
       <TextAreaField label={t('hd.new.body')} isRequired value={body} onChange={setBody} maxLength={20000} />
+      <ProofPicker uploads={uploads} isDisabled={send.isPending} />
+      </>}
     </Dialog>
   );
 }

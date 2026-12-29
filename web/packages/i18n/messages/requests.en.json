@@ -122,5 +122,9 @@
   "req.proof.delete": "Delete {name}",
   "req.proof.deleted": "The file was deleted.",
   "req.proof.downloadError": "The file could not be downloaded.",
-  "req.proof.versions": "Versions of {name}"
+  "req.proof.versions": "Versions of {name}",
+  "req.files.title": "Files",
+  "req.files.of": "Files of {name}",
+  "req.files.add": "Add a file",
+  "req.files.added": "The file was added."
 }

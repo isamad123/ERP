@@ -7,6 +7,10 @@ import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { meApi, type QueueItem, type ServiceKind, type ServiceRequest } from '../../api/me';
+import { PROOF_OWNER } from '../../api/attendance-requests';
+import { ProofPicker, UploadProgress, useProofUploads } from './proof-files';
+import { RecordFiles } from './proof-files-record';
+import './requests-messages';
 import { useShell } from '../../shell/context';
 import { MyChanges } from './me-profile';
 import { labelOf, ME_KEY, useEmployment, useRefusal, FunctionGate } from './me-parts';
@@ -54,6 +58,7 @@ function MyRequestsScreenInner() {
               {r.note && <span><bdi>{r.note}</bdi></span>}
               {r.reason && <span role="note">{t('me.service.reason', { reason: r.reason })}</span>}
               {r.letterId && r.status === 'fulfilled' && <span>{t('me.service.letterReady')}</span>}
+              <RecordFiles owner={PROOF_OWNER.service} ownerId={r.id} canAdd={r.status === 'submitted' || r.status === 'in_progress'} name={r.requestNo} />
               {r.canCancel && <div><Button variant="quiet" isDisabled={!writable || cancel.isPending} onPress={() => cancel.mutate(r)}>{t('me.service.cancel')}</Button></div>}
             </li>))}</ul>
         </section>
@@ -76,9 +81,19 @@ function AskDialog({ kinds, employmentId, onOpenChange }: { kinds: ServiceKind[]
   const [kind, setKind] = useState('');
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
+  const uploads = useProofUploads(PROOF_OWNER.service);
+  const [sent, setSent] = useState(false);
   const send = useMutation({
     mutationFn: () => meApi.requestService({ kind, ...(note.trim() ? { note: note.trim() } : {}), language: lang, ...(employmentId ? { employmentId } : {}) }),
-    onSuccess: async (answer) => { toast.success(t('me.service.sent', { no: answer.requestNo })); await queryClient.invalidateQueries({ queryKey: ME_KEY }); onOpenChange(false); },
+    onSuccess: async (answer) => {
+      toast.success(t('me.service.sent', { no: answer.requestNo }));
+      await queryClient.invalidateQueries({ queryKey: ME_KEY });
+      if (uploads.files.length > 0) {
+        setSent(true);
+        if (!(await uploads.start(answer.id))) return;
+      }
+      onOpenChange(false);
+    },
     onError: (e) => setProblem(e instanceof ApiProblem ? e : null),
   });
   const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
@@ -86,14 +101,17 @@ function AskDialog({ kinds, employmentId, onOpenChange }: { kinds: ServiceKind[]
   const chosen = kinds.find((k) => k.code === kind);
   return (
     <Dialog title={t('me.service.ask')} isOpen onOpenChange={onOpenChange}
-      actions={(close) => (<>
+      actions={(close) => sent ? null : (<>
         <Button variant="quiet" onPress={close}>{t('me.dialog.cancel')}</Button>
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || kind === ''} onPress={() => send.mutate()}>{t('me.service.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
+      {sent ? <UploadProgress uploads={uploads} onRetry={() => { void uploads.retry().then((ok) => { if (ok) onOpenChange(false); }); }} onClose={() => onOpenChange(false)} /> : <>
       <SelectField label={t('me.service.kind')} isRequired options={kinds.map((k) => ({ id: k.code, label: labelOf(k.label, k.code, lang) }))} value={kind} onChange={setKind} error={field('kind')} />
       {chosen && <span className="erp-help">{chosen.isLetter ? t('me.service.letterHelp') : t('me.service.hrHelp')}</span>}
       <TextAreaField label={t('me.service.note')} value={note} onChange={setNote} maxLength={1000} error={field('note')} />
+      <ProofPicker uploads={uploads} isDisabled={send.isPending} />
+      </>}
     </Dialog>
   );
 }
@@ -122,6 +140,7 @@ function Queue({ kindName }: { kindName: (code: string) => string }) {
         <li key={i.id} className="erp-stack">
           <div className="erp-row erp-wrap"><strong><bdi>{i.requestNo}</bdi></strong><span>{kindName(i.kind)}</span><span><bdi>{i.employeeNo}</bdi></span><StatusChip status={TONE[i.status] ?? 'inactive'} label={t(`me.sstatus.${i.status}` as MessageKey)} /></div>
           {i.note && <span><bdi>{i.note}</bdi></span>}
+          <RecordFiles owner={PROOF_OWNER.service} ownerId={i.id} canAdd={i.status === 'submitted' || i.status === 'in_progress'} name={i.requestNo} />
           <div className="erp-row erp-wrap">
             {i.status === 'submitted' && <Button variant="secondary" isDisabled={!writable || move.isPending} onPress={() => move.mutate({ item: i, status: 'in_progress' })}>{t('me.queue.take')}</Button>}
             <Button variant="secondary" isDisabled={!writable || move.isPending} onPress={() => move.mutate({ item: i, status: 'fulfilled' })}>{t('me.queue.fulfil')}</Button>

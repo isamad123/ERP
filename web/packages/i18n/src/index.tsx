@@ -119,7 +119,7 @@ import type translationsEn from '../messages/translations.en.json';
 import type pageDesignEn from '../messages/pagedesign.en.json';
 import serverEn from './generated/server.en.json';
 import { pseudoCatalogue, pseudoText } from './pseudo';
-import { DEFAULT_NUMBERS, directionOf, LEFT_OUT, type Locale, type NumberPreferences } from './format';
+import { DEFAULT_NUMBERS, directionOf, LEFT_OUT, type Locale, type NumberPreferences, type HijriPrefs } from './format';
 
 export * from './format';
 export { pseudoText, pseudoCatalogue, PSEUDO_OPEN, PSEUDO_CLOSE } from './pseudo';
@@ -302,6 +302,13 @@ export function I18nRoot({ locale, timeZone = 'Asia/Karachi', numbers = DEFAULT_
       </IntlProvider>
     </LocaleContext.Provider>
   );
+}
+
+/** A part of the page whose dates show the Hijri date too (a person's own pages, G14). */
+export function HijriDates({ hijri, children }: { hijri: HijriPrefs | null; children: ReactNode }) {
+  const settings = useContext(LocaleContext);
+  const value = useMemo(() => ({ ...settings, numbers: { ...settings.numbers, hijri } }), [settings, hijri]);
+  return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
 
 export function useLocaleSettings(): LocaleSettings & { direction: 'ltr' | 'rtl'; tag: string } {

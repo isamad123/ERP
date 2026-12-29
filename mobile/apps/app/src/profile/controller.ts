@@ -4,7 +4,7 @@
 // plain words. Sending needs a connection (R-1114); only the form values of a draft are kept on the phone.
 import {
   ApiError, ChangeDrafts, OfflineError, changeGaps, fetchBankAccounts, fetchChangeRequests, fetchChangeRules, fetchPhoto, fetchProfile, photoProblems, PHOTO_MAX_BYTES, revealBankAccount, sendChange,
-  uploadPhoto, withdrawChange,
+  uploadPhoto, resendChange, withdrawChange,
 } from '@erp/mobile-api-client';
 import type {
   ApiClient, BankAccount, ChangeDraft, ChangeInput, ChangeRow, ChangeRules, Clock, KeyValueStore, PhotoProblem, ProfileSummary, ProfileView, RevealedAccount, Uploader,
@@ -159,6 +159,25 @@ export class ProfileController {
    * Sends a change request. Without a connection the form values are kept on the phone as a draft and nothing is sent (R-1114): the company checks the value and decides whether it applies
    * at once, so sending needs the server. A second tap while one is running does nothing. `phoneDraftId` removes that draft once the server has the request.
    */
+  /** Corrects a sent-back change (G14): no draft is kept, a connection is needed. */
+  async resend(id: string, rowVersion: number, input: ChangeInput): Promise<SendOutcome> {
+    const gaps = changeGaps(input);
+    if (gaps.length > 0) return { kind: 'gaps', gaps };
+    const api = this.d.api();
+    if (!api) return { kind: 'refused', code: 'errors.sync.online_only', field: null };
+    if (this.busy) return { kind: 'busy' };
+    this.busy = true;
+    try {
+      const sent = await resendChange(api, id, rowVersion, input);
+      return { kind: 'sent', status: sent.status };
+    } catch (error) {
+      if (error instanceof OfflineError) return { kind: 'refused', code: 'errors.sync.online_only', field: null };
+      return { kind: 'refused', code: refusalCode(error), field: refusedField(error) };
+    } finally {
+      this.busy = false;
+    }
+  }
+
   async send(input: ChangeInput, phoneDraftId: string | null = null): Promise<SendOutcome> {
     const gaps = changeGaps(input);
     if (gaps.length > 0) return { kind: 'gaps', gaps };

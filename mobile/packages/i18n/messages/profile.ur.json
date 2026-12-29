@@ -170,5 +170,6 @@
   "pf.reason.too_long": "کوئی متن بہت لمبا ہے۔ اسے چھوٹا کریں۔",
   "pf.reason.photo_file_missing": "تصویر نہیں پہنچی۔ دوبارہ بھیجیں۔",
   "pf.reason.photo_file_refused": "تصویر حفاظتی جانچ نے مسترد کر دی۔ دوسری منتخب کریں۔",
-  "pf.reason.photo_not_image": "فائل جے پیگ یا پی این جی تصویر نہیں ہے۔"
+  "pf.reason.photo_not_image": "فائل جے پیگ یا پی این جی تصویر نہیں ہے۔",
+  "pf.requests.resend": "درست کر کے دوبارہ بھیجیں"
 }

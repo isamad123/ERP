@@ -75,6 +75,8 @@ export const engagementApi = {
 
   polls: (companyId: string, signal?: AbortSignal) => requestJson<Poll[]>('GET', `${BASE}/polls${company(companyId)}`, { ...(signal ? { signal } : {}) }),
   createPoll: (body: PollWrite) => requestJson<Poll>('POST', `${BASE}/polls`, { body }),
+  updatePoll: (poll: string, body: PollWrite & { rowVersion: number }) => requestJson<Poll>('PUT', `${BASE}/polls/${id(poll)}`, { body }),
+  deletePoll: (poll: string, rowVersion: number) => requestJson<{ id: string }>('DELETE', `${BASE}/polls/${id(poll)}?rowVersion=${rowVersion}`),
   openPoll: (poll: string) => requestJson<Poll>('POST', `${BASE}/polls/${id(poll)}/open`),
   closePoll: (poll: string) => requestJson<Poll>('POST', `${BASE}/polls/${id(poll)}/close`),
   pollResults: (poll: string, signal?: AbortSignal) => requestJson<PollResults>('GET', `${BASE}/polls/${id(poll)}/results`, { ...(signal ? { signal } : {}) }),
@@ -83,6 +85,8 @@ export const engagementApi = {
 
   surveys: (companyId: string, signal?: AbortSignal) => requestJson<SurveyRow[]>('GET', `${BASE}/surveys${company(companyId)}`, { ...(signal ? { signal } : {}) }),
   createSurvey: (body: SurveyWrite) => requestJson<Survey>('POST', `${BASE}/surveys`, { body }),
+  updateSurvey: (survey: string, body: SurveyWrite & { rowVersion: number }) => requestJson<Survey>('PUT', `${BASE}/surveys/${id(survey)}`, { body }),
+  deleteSurvey: (survey: string, rowVersion: number) => requestJson<{ id: string }>('DELETE', `${BASE}/surveys/${id(survey)}?rowVersion=${rowVersion}`),
   openSurvey: (survey: string) => requestJson<Survey>('POST', `${BASE}/surveys/${id(survey)}/open`),
   closeSurvey: (survey: string) => requestJson<Survey>('POST', `${BASE}/surveys/${id(survey)}/close`),
   surveyResults: (survey: string, by: string | null, signal?: AbortSignal) =>

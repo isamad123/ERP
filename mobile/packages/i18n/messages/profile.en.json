@@ -170,5 +170,6 @@
   "pf.reason.too_long": "A text is too long. Shorten it.",
   "pf.reason.photo_file_missing": "The picture did not arrive. Send it again.",
   "pf.reason.photo_file_refused": "The picture was refused by the safety check. Choose another.",
-  "pf.reason.photo_not_image": "The file is not a JPEG or PNG picture."
+  "pf.reason.photo_not_image": "The file is not a JPEG or PNG picture.",
+  "pf.requests.resend": "Correct and send again"
 }

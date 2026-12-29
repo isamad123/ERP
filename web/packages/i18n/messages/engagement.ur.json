@@ -163,5 +163,8 @@
   "eng.dir.col.title": "عہدہ",
   "eng.dir.col.unit": "یونٹ",
   "eng.dir.col.phone": "دفتری فون",
-  "eng.dir.col.email": "دفتری ای میل"
+  "eng.dir.col.email": "دفتری ای میل",
+  "eng.delete": "حذف کریں",
+  "eng.delete.text": "مسودہ «{title}» حذف کریں؟ اسے واپس نہیں لایا جا سکتا۔",
+  "eng.deleted": "حذف ہو گیا۔"
 }

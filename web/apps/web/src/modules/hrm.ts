@@ -1,9 +1,10 @@
 // Screens of the HR web module, declared now so the menu follows the licence and the person's permissions (product owner
 // ruling 2026-11-21: People, Time and Payroll show now and open "not available yet" until their slices build them).
 // Features are D-24 keys of the licence; permissions are the read permission of each area's main table.
-import { lazy } from 'react';
+import { lazy, type ComponentType } from 'react';
 import menu from '../../../../../src/Modules/Hrm/Erp.Hrm.Infrastructure/Access/menu.json';
 import { declareScreens, type ScreenComponents } from './declare';
+import { withOwnDates } from './hrm/me-dates';
 import { registerApprovalCard } from './kernel/approval-cards';
 import { registerHomeWidget } from './home-widgets';
 
@@ -76,6 +77,7 @@ const MyProfileScreen = lazy(() => import('./hrm/me-profile'));
 const MyRequestsScreen = lazy(() => import('./hrm/me-requests'));
 const InternalJobsScreen = lazy(() => import('./recruitment/self-jobs')); // S1.95 (FR-HRM-REC-15)
 const MyDelegationScreen = lazy(() => import('./hrm/me-delegation'));
+registerHomeWidget({ id: 'birthdays', permission: 'hrm.employments.read', component: lazy(() => import('./hrm/employee-birthdays').then((m) => ({ default: m.Birthdays }))) });
 registerHomeWidget({ id: 'my-requests', permission: 'hrm.service_requests.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.MyRequestsWidget }))) });
 registerHomeWidget({ id: 'team-contract-ends', permission: 'hrm.employments.read', component: lazy(() => import('./hrm/me-widgets').then((m) => ({ default: m.TeamEndsWidget }))) });
 // S1.26b (FR-HRM-SSP-02, -03, -10; slice S1.26 Build items 6 to 8): the manager portal (team, calendar, requests for the team) and the HR and payroll workspaces with their home tiles, loaded with their routes.
@@ -125,6 +127,7 @@ registerApprovalCard('hrm.task_review', lazy(() => import('./hrm/task-approval-c
 // S1.33a: the approvals inbox shows this card under the fields of a leave request or a leave cancellation (lazy, so the shell does not grow).
 const LeaveApprovalCard = lazy(() => import('./hrm/leave-approval-card'));
 registerApprovalCard('hrm.leave_request', LeaveApprovalCard);
+registerApprovalCard('hrm.change_request', lazy(() => import('./hrm/proof-files-change-card'))); // G14: the proof to open before deciding
 registerApprovalCard('hrm.leave_cancellation', LeaveApprovalCard);
 // S1.34a: the pay groups (made by the engine) and the payroll calendar with its readiness list, loaded with their routes.
 const PayGroupsScreen = lazy(() => import('./payroll/pay-groups'));
@@ -459,6 +462,12 @@ export const hrmComponents: ScreenComponents = {
   'task-page': TaskPageScreen,
   payroll: PayRunsScreen,
 };
+
+// G14 (R-379): on the pages of My space every date shows the Hijri date too, when the person switched it on.
+for (const screen of menu.screens) {
+  const own = screen.group === 'my' ? hrmComponents[screen.id] : undefined;
+  if (own) (hrmComponents as Record<string, ComponentType>)[screen.id] = withOwnDates(own);
+}
 
 /** The declarations with their components, for tests and the labels editor; the running shell gets the declarations from the server. */
 export const hrmScreens = /* @__PURE__ */ declareScreens(menu.screens, hrmComponents);

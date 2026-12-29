@@ -50,7 +50,6 @@ POST /api/cfg/custom-objects/
 GET /api/cfg/custom-objects/{code}
 PUT /api/cfg/custom-objects/{code}
 GET /api/cfg/me/settings/{key}
-PUT /api/cfg/me/settings/{key}
 PUT /api/cfg/saved-views/{id:guid}
 GET /api/cfg/status-models/
 GET /api/cfg/status-models/{code}

@@ -94,7 +94,8 @@ function Manage() {
   const f = useFormat();
   const refusal = useRefusal();
   const { company, field } = useCompanyField();
-  const [making, setMaking] = useState(false);
+  const [making, setMaking] = useState<Poll | 'new' | null>(null);
+  const [removing, setRemoving] = useState<Poll | null>(null);
   const [opening, setOpening] = useState<Poll | null>(null);
   const [closing, setClosing] = useState<Poll | null>(null);
   const [results, setResults] = useState<Poll | null>(null);
@@ -102,7 +103,7 @@ function Manage() {
   return (
     <div className="erp-stack">
       {field}
-      <div><Button variant="primary" isDisabled={!writable || !company} onPress={() => setMaking(true)}>{t('eng.poll.new')}</Button></div>
+      <div><Button variant="primary" isDisabled={!writable || !company} onPress={() => setMaking('new')}>{t('eng.poll.new')}</Button></div>
       {list.isPending && <Skeleton lines={4} />}
       {list.isError && <ErrorPanel title={t('eng.loadError')} message={refusal(list.error)} />}
       {list.data && (list.data.length === 0 ? <EmptyState title={t('eng.poll.manage.empty')} /> : (
@@ -118,7 +119,9 @@ function Manage() {
                 <td><StatusChip status={TONE[p.status] ?? 'info'} label={t(`eng.status.${p.status}` as MessageKey)} /></td>
                 <td>{f.date(p.closesOn)}</td>
                 <td><div className="erp-row erp-wrap">
-                  {p.status === 'draft' && <Button variant="quiet" isDisabled={!writable} onPress={() => setOpening(p)}>{t('eng.open')}</Button>}
+                  {p.status === 'draft' && <><Button variant="quiet" isDisabled={!writable} onPress={() => setOpening(p)}>{t('eng.open')}</Button>
+                    <Button variant="quiet" isDisabled={!writable} onPress={() => setMaking(p)}>{t('eng.edit')}</Button>
+                    <Button variant="quiet" isDisabled={!writable} onPress={() => setRemoving(p)}>{t('eng.delete')}</Button></>}
                   {p.status === 'open' && <Button variant="quiet" isDisabled={!writable} onPress={() => setClosing(p)}>{t('eng.closeIt')}</Button>}
                   {(p.status === 'closed' || (p.status === 'open' && !p.anonymous)) && <Button variant="quiet" onPress={() => setResults(p)}>{t('eng.results')}</Button>}
                 </div></td>
@@ -126,7 +129,8 @@ function Manage() {
           </table>
         </ScrollRegion>
       ))}
-      {making && <PollForm company={company} onClose={() => setMaking(false)} />}
+      {making && <PollForm company={company} draft={making === 'new' ? null : making} onClose={() => setMaking(null)} />}
+      {removing && <Confirm title={t('eng.delete')} text={t('eng.delete.text', { title: removing.question })} confirm={t('eng.delete')} send={() => engagementApi.deletePoll(removing.id, removing.rowVersion)} done={t('eng.deleted')} invalidate={KEY} onClose={() => setRemoving(null)} />}
       {opening && <Confirm title={t('eng.open')} text={t('eng.poll.open.text', { title: opening.question })} confirm={t('eng.open')} send={() => engagementApi.openPoll(opening.id)} done={t('eng.poll.opened.done')} invalidate={KEY} onClose={() => setOpening(null)} />}
       {closing && <Confirm title={t('eng.closeIt')} text={t('eng.poll.close.text', { title: closing.question })} confirm={t('eng.closeIt')} send={() => engagementApi.closePoll(closing.id)} done={t('eng.poll.closed.done')} invalidate={KEY} onClose={() => setClosing(null)} />}
       {results && <Results poll={results} onClose={() => setResults(null)} />}
@@ -134,24 +138,27 @@ function Manage() {
   );
 }
 
-function PollForm({ company, onClose }: { company: string; onClose: () => void }) {
+function PollForm({ company, draft, onClose }: { company: string; draft: Poll | null; onClose: () => void }) {
   const { t } = useText();
   const { writable } = useShell();
   const toast = useToast();
   const refusal = useRefusal();
   const client = useQueryClient();
-  const [question, setQuestion] = useState('');
-  const [options, setOptions] = useState(['', '']);
-  const [multiple, setMultiple] = useState(false);
-  const [anonymous, setAnonymous] = useState(true);
-  const [closesOn, setClosesOn] = useState<string | null>(null);
-  const [conditions, setConditions] = useState(() => draftsOf(null));
+  const [question, setQuestion] = useState(draft?.question ?? '');
+  const [options, setOptions] = useState(draft ? draft.options.map((o) => o.text) : ['', '']);
+  const [multiple, setMultiple] = useState(draft?.multiple ?? false);
+  const [anonymous, setAnonymous] = useState(draft?.anonymous ?? true);
+  const [closesOn, setClosesOn] = useState<string | null>(draft?.closesOn ?? null);
+  const [conditions, setConditions] = useState(() => draftsOf(draft?.audienceRule ?? null));
   const save = useMutation({
-    mutationFn: () => engagementApi.createPoll({ companyId: company, question: question.trim(), options: choicesOf(options), multiple, anonymous, audienceRule: audienceOf(conditionsOf(conditions)), closesOn: closesOn ?? '' }),
+    mutationFn: () => {
+      const body = { companyId: company, question: question.trim(), options: choicesOf(options), multiple, anonymous, audienceRule: audienceOf(conditionsOf(conditions)), closesOn: closesOn ?? '' };
+      return draft ? engagementApi.updatePoll(draft.id, { ...body, rowVersion: draft.rowVersion }) : engagementApi.createPoll(body);
+    },
     onSuccess: async () => { toast.success(t('eng.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
   });
   return (
-    <Dialog title={t('eng.poll.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+    <Dialog title={draft ? t('eng.edit') : t('eng.poll.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       actions={(close) => (<>
         <Button variant="quiet" onPress={close}>{t('eng.cancel')}</Button>
         <Button variant="primary" isPending={save.isPending} isDisabled={!writable || question.trim() === '' || filled(options).length < 2 || !closesOn} onPress={() => save.mutate()}>{t('eng.save')}</Button>
