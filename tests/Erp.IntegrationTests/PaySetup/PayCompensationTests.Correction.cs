@@ -46,6 +46,7 @@ public sealed partial class PayCompensationTests
         Assert.Equal($"{Iso(from)}|{Iso(from)}|500000.0000", await _h.ScalarAsync<string>(
             "select a.valid_from || '|' || a.valid_to || '|' || l.amount from hrm.compensation_assignments a join hrm.compensation_lines l on l.assignment_id = a.id where a.employment_id = $1 and a.valid_to = a.valid_from", Ct, employment));
         var read = await _h.GetAsync(rig.Admin, $"{Employments}/{employment}/compensation", Ct);
+        Web.WebAnswers.Same("salary-corrected", read.Json, "reasonCode", "replaced", "current", "kind", "mayChange");
         Assert.Equal([(50_000m, false), (500_000m, true)], read.Json.GetProperty("history").EnumerateArray()
             .Select(x => (x.GetProperty("lines")[0].GetProperty("amount").GetDecimal(), x.GetProperty("replaced").GetBoolean())).OrderBy(x => x.Item1));
         Assert.Equal(50_000m, read.Json.GetProperty("current").GetProperty("lines")[0].GetProperty("amount").GetDecimal());

@@ -60,7 +60,7 @@ function Rows({ rows, mine }: { rows: AttendancePenalty[]; mine: MyRequest[] }) 
   const days = rows.map((r) => r.workDate).sort();
   const since = useQuery({
     queryKey: [...KEY, 'penalties-left', rows[0]?.employmentId, days[0], days.at(-1)],
-    queryFn: ({ signal }) => attendanceDaysApi.penaltiesLeft(rows[0]!.employmentId, days[0]!, days.at(-1)!, signal), enabled: rows.length > 0, retry: false,
+    queryFn: ({ signal }) => attendanceDaysApi.penaltiesLeft(rows[0]?.employmentId ?? '', days[0] ?? '', days.at(-1) ?? '', signal), enabled: rows.length > 0, retry: false,
   });
   const [waive, setWaive] = useState<AttendancePenalty | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

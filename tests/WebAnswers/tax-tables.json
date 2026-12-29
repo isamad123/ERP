@@ -1,0 +1,85 @@
+{
+  "items": [
+    {
+      "id": "01a2c1d3-7d8f-79f0-a9c5-ae7ac0bff86c",
+      "code": "test.slab_5212f38f",
+      "kind": "slab",
+      "companyId": "01a2c1d3-783e-71b3-9570-12ed6ebd186f",
+      "source": "tenant",
+      "packVersion": null,
+      "validFrom": "2025-07-01",
+      "validTo": "2027-02-07",
+      "description": {
+        "en": "TEST ONLY fictional table"
+      },
+      "fixedReason": "effective",
+      "correctable": false,
+      "rowVersion": 2,
+      "rows": [
+        {
+          "seq": 1,
+          "lowerBound": "0.0000",
+          "upperBound": "600000.0000",
+          "fixedAmount": "0.0000",
+          "rate": "0.0000000000",
+          "key": null,
+          "currencyCode": null
+        },
+        {
+          "seq": 2,
+          "lowerBound": "600000.0000",
+          "upperBound": "1200000.0000",
+          "fixedAmount": "0.0000",
+          "rate": "0.0500000000",
+          "key": null,
+          "currencyCode": null
+        },
+        {
+          "seq": 3,
+          "lowerBound": "1200000.0000",
+          "upperBound": null,
+          "fixedAmount": "30000.0000",
+          "rate": "0.1500000000",
+          "key": null,
+          "currencyCode": null
+        }
+      ]
+    },
+    {
+      "id": "01a2c1d3-7718-7a69-9bed-b4aa428241b0",
+      "code": "test.slab_5212f38f",
+      "kind": "slab",
+      "companyId": "01a2c1d3-783e-71b3-9570-12ed6ebd186f",
+      "source": "tenant",
+      "packVersion": null,
+      "validFrom": "2027-02-07",
+      "validTo": null,
+      "description": {
+        "en": "TEST second"
+      },
+      "fixedReason": null,
+      "correctable": true,
+      "rowVersion": 1,
+      "rows": [
+        {
+          "seq": 1,
+          "lowerBound": "0.0000",
+          "upperBound": "600000.0000",
+          "fixedAmount": "0.0000",
+          "rate": "0.0000000000",
+          "key": null,
+          "currencyCode": null
+        },
+        {
+          "seq": 2,
+          "lowerBound": "600000.0000",
+          "upperBound": null,
+          "fixedAmount": "0.0000",
+          "rate": "0.3000000000",
+          "key": null,
+          "currencyCode": null
+        }
+      ]
+    }
+  ]
+}

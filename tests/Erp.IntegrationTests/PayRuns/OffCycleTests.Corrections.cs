@@ -130,6 +130,8 @@ public sealed partial class OffCycleTests
         var mine = await ReadAsync(manager, "/api/hrm/pay/exceptions");
         Assert.Contains(expected, mine.Select(Line));
         Assert.Contains(mine, x => x.GetProperty("payRunId").GetGuid() == run);
+        Web.WebAnswers.Same("pay-exceptions", JsonSerializer.SerializeToElement(new { items = mine.Where(x => x.GetProperty("payRunId").GetGuid() == run), next = (string?)null }), "eventType", "whatKey");
+        Web.WebAnswers.Same("exceptions", JsonSerializer.SerializeToElement(new { items = all.Where(x => Line(x) == expected), next = (string?)null }), "eventType", "whatKey");
         var elsewhere = await _h.UserAsync(Ct);
         await _h.AssignAsync(elsewhere, await _h.RoleAsync(Ct, ["hrm.pay_reports.read", "hrm.pay_runs.read", "hrm.employments.read"], [("*", "all")], []), await _h.CompanyAsync(Ct), p.Rig.Today.AddDays(-1), null, Ct);
         Assert.Empty(await ReadAsync(elsewhere, "/api/hrm/pay/exceptions"));

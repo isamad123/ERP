@@ -115,6 +115,8 @@ public sealed class TableCorrectionTests(TenancyFixture fx) : IAsyncLifetime
         var before = await VersionsAsync(code);
         Assert.Contains("|", before, StringComparison.Ordinal);
 
+        var page = await _h.GetAsync(maker, $"/api/hrm/pay/tax/tables?code={code}&companyId={t.Rig.Company}", Ct);
+        Web.WebAnswers.Same("tax-tables", page.Json, "kind", "source", "correctable", "fixedReason");
         Assert.Equal("errors.hrm.tax.table_correct_newer_version", (await CorrectAsync(maker, first, Slabs(0.10m))).Text("title"));
         var held = await CorrectAsync(maker, second, null, takeAway: true);
         Assert.Equal(before, await VersionsAsync(code));

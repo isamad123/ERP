@@ -18,7 +18,7 @@ import './reports-messages';
 import './users.css';
 
 const LooksTab = lazy(() => import('./security-audit').then((m) => ({ default: m.LooksTab })));
-const ExceptionsTab = lazy(() => import('./audit-exceptions').then((m) => ({ default: m.ExceptionsTab })));
+const ExceptionsTab = lazy(() => import('../payroll/payroll-exceptions').then((m) => ({ default: m.ExceptionsTab })));
 const CompleteTab = lazy(() => import('./security-audit').then((m) => ({ default: m.CompleteTab })));
 const exportApi: EngineApi = { send: sendText };
 export const AUDIT_PATH = '/admin/audit';

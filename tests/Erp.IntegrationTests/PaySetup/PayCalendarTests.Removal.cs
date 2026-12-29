@@ -43,6 +43,7 @@ public sealed partial class PayCalendarTests
             select $1, company_id, $2, pay_group_id, id, 'regular', 'PKR', '[]'::jsonb, 'created', now(), created_by, now(), created_by from hrm.pay_periods where id = $3
             """, Ct, run, "PR-" + Guid.NewGuid().ToString("N")[..10], second);
         Assert.Equal("errors.hrm.pay.periods_used:runs", await UsesAsync(admin, group, year));
+        Web.WebAnswers.Same("periods-in-use", (await _h.PostAsync(admin, $"{Groups}/{group}/periods/remove", new { taxYear = year }, Ct)).Json, "title", "uses");
         Assert.Equal(12L, await _h.ScalarAsync<long>("select count(*) from hrm.pay_periods where pay_group_id = $1", Ct, group));
         await _h.ExecAsync("delete from hrm.pay_runs where id = $1", Ct, run);
 

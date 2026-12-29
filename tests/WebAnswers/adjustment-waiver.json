@@ -1,0 +1,77 @@
+{
+  "id": "01a2c1d3-7330-73a4-a2c2-b2e3287e03c7",
+  "companyId": "01a2c1d3-74b2-7a8b-8c60-568c81aae627",
+  "employmentId": "01a2c1d3-7330-744c-bd4a-48a08a9f9461",
+  "employeeNo": "EMP-00001",
+  "periodId": "01a2c1d3-7330-74e1-95f4-606f79a0ee9b",
+  "kind": "penalty_waiver",
+  "fromDate": "2026-12-22",
+  "toDate": "2026-12-22",
+  "leaveRequestId": null,
+  "reason": "Flood on the road",
+  "status": "submitted",
+  "instanceId": "01a2c1d3-7330-7c3d-b04e-001e64350506",
+  "leaveReversalId": null,
+  "appliedInRunId": null,
+  "targetPayPeriod": {
+    "id": "01a2c1d3-7330-7d23-8d21-61c2a00c73bd",
+    "startDate": "2027-01-01",
+    "endDate": "2027-01-31"
+  },
+  "originalPayPeriod": {
+    "id": "01a2c1d3-7330-7825-bd11-ae9eb82ab65f",
+    "startDate": "2026-12-01",
+    "endDate": "2026-12-31"
+  },
+  "days": [
+    {
+      "date": "2026-12-22",
+      "old": {
+        "result": "late",
+        "workedMinutes": 485,
+        "lateMinutes": 25,
+        "earlyMinutes": 0,
+        "overtimeMinutes": 0,
+        "unpaidLeave": 0,
+        "paidLeave": 0,
+        "lateWaived": false,
+        "earlyWaived": false
+      },
+      "new": {
+        "result": "late",
+        "workedMinutes": 485,
+        "lateMinutes": 25,
+        "earlyMinutes": 0,
+        "overtimeMinutes": 0,
+        "unpaidLeave": 0,
+        "paidLeave": 0,
+        "lateWaived": true,
+        "earlyWaived": false
+      }
+    }
+  ],
+  "givenBack": [
+    {
+      "penaltyId": "01a2c1d3-7330-7aec-88c4-20c5e504176f",
+      "workDate": "2026-12-22",
+      "kind": "late",
+      "action": "leave",
+      "minutes": 25,
+      "minutesLeft": 0,
+      "leaveTypeCode": "CLP",
+      "leaveQuantity": 0.500000,
+      "possible": true
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-12-29T12:43:10.000000Z",
+      "by": "01a2c1d3-78b5-7407-87cf-65081e0230f2",
+      "status": "submitted",
+      "comment": null
+    }
+  ],
+  "createdAt": "2026-12-29T12:43:10+00:00",
+  "createdBy": "01a2c1d3-78b5-7407-87cf-65081e0230f2",
+  "rowVersion": 1
+}

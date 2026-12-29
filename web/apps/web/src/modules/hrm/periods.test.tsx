@@ -4,6 +4,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import IMPACT from '../../../../../../tests/WebAnswers/adjustment-impact.json';
+import WAIVER from '../../../../../../tests/WebAnswers/adjustment-waiver.json';
 import PeriodsScreen, { AdjustmentsScreen } from './periods';
 import type { AdjustmentRow, Impact, LockPeriod, LockPeriodDetail } from '../../api/periods';
 import { json, shell, show } from '../admin/access-test-support';
@@ -23,6 +25,7 @@ interface Server {
   periods?: LockPeriod[];
   detail?: (id: string) => LockPeriodDetail;
   adjustments?: AdjustmentRow[];
+  adjustment?: unknown;
   impact?: Impact;
   answer?: (method: string, url: string, body: unknown) => Response | undefined;
   denied?: boolean;
@@ -42,6 +45,7 @@ function serve(s: Server) {
     if (path.endsWith('/late-events')) return json({ total: 1, lockedAt: '2026-09-27T07:00:00Z', items: [{ id: 'e1', employmentId: 'm1', employeeNo: 'E-1', eventDate: '2026-09-15', eventAt: '2026-09-15T04:00:00Z', direction: 'in', source: 'web', receivedAt: '2026-09-28T04:00:00Z' }] });
     if (path.startsWith('/api/hrm/attendance/periods/')) return json(s.detail?.(path.split('/')[5] ?? '') ?? null);
     if (path === '/api/hrm/attendance/adjustments') return json({ items: s.adjustments ?? [] });
+    if (path.startsWith('/api/hrm/attendance/adjustments/')) return json(s.adjustment ?? null);
     if (path === '/api/hrm/employments') return json({ items: [{ id: 'm1', employeeNo: 'E-1', status: 'active', companyId: 'c1' }] });
     return json({ title: 'errors.data.not_found' }, 404);
   }));
@@ -154,7 +158,7 @@ describe('FR-XM-26 GHR-04 attendance adjustments', () => {
   const impact: Impact = {
     employmentId: 'm1', employeeNo: 'E-1', kind: 'attendance', fromDate: '2026-09-14', toDate: '2026-09-16', canSubmit: true, refusal: null,
     days: ['2026-09-14', '2026-09-15', '2026-09-16'].map((date) => ({ date, locked: true, payPeriodId: 'p2', old: { result: 'absent', workedMinutes: 0, lateMinutes: 0, earlyMinutes: 0, overtimeMinutes: 0, unpaidLeave: 0, paidLeave: 0 }, new: { result: 'present', workedMinutes: 480, lateMinutes: 0, earlyMinutes: 0, overtimeMinutes: 0, unpaidLeave: 0, paidLeave: 0 } })),
-    leave: null, overtime: [], penalties: [],
+    leave: null, overtime: [], givenBack: [], penalties: [],
     payPeriods: [{ payPeriodId: 'p2', startDate: '2026-09-01', endDate: '2026-09-30', payStatus: 'open', role: 'locked' }, { payPeriodId: 'p1', startDate: '2026-10-01', endDate: '2026-10-31', payStatus: 'open', role: 'target' }],
     modules: ['attendance', 'payroll'],
   };
@@ -187,6 +191,27 @@ describe('FR-XM-26 GHR-04 attendance adjustments', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
     await waitFor(() => expect(sent.filter((x) => x.url === '/api/hrm/attendance/adjustments')).toHaveLength(1));
     expect(await screen.findByText('The adjustment waits for approval.')).toBeTruthy();
+  });
+
+  it('G7 FR-HRM-ATT-13 says before it is sent which deduction for lateness a corrected day gives back, in the real answer of the server', async () => {
+    serve({ sent: [], impact: IMPACT as unknown as Impact });
+    const user = userEvent.setup();
+    open('/time/adjustments');
+    await user.click(await screen.findByRole('button', { name: 'New adjustment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New adjustment' });
+    await user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'The device clock was wrong');
+    await user.click(within(dialog).getByRole('button', { name: 'Show the impact' }));
+    const back = await within(dialog).findByRole('region', { name: 'Deductions for lateness' });
+    expect(within(back).getByRole('listitem').textContent).toMatch(/25 minutes late: 0\.5 of CLP comes back to the balance on the first day of the next open month\./);
+  });
+
+  it('G7 FR-HRM-ATT-13 shows a waiver given after the month was closed as a correction of its own kind', async () => {
+    serve({ sent: [], adjustments: [{ ...WAIVER, targetPayPeriodId: WAIVER.targetPayPeriod.id } as unknown as AdjustmentRow], adjustment: WAIVER });
+    open(`/time/adjustments/${WAIVER.id}`);
+    const dialog = await screen.findByRole('dialog', { name: `Adjustment of ${WAIVER.employeeNo}` });
+    expect(within(dialog).getByText('Deduction for lateness waived')).toBeTruthy();
+    expect(within(dialog).getByText(WAIVER.reason)).toBeTruthy();
+    expect(within(dialog).getByRole('region', { name: 'Deductions for lateness' }).textContent).toContain('0.5 of CLP comes back');
   });
 
   it('offers no new adjustment to a reader or in read-only mode, and shows the empty state', async () => {

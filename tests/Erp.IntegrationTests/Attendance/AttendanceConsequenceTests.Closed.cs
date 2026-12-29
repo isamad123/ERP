@@ -82,6 +82,7 @@ public sealed partial class AttendanceConsequenceTests
         // The first day was not late at all: it carries no deduction itself, but the second day is now the one late day the month allows.
         var impact = await _h.PostAsync(o.Hr, "/api/hrm/attendance/adjustments/impact", Correction(employment, days[0], "present"), Ct);
         Assert.True(impact.Status == HttpStatusCode.OK, impact.Body);
+        Web.WebAnswers.Same("adjustment-impact", impact.Json, "kind", "action", "result", "role", "modules", "status"); // the page is tested with this answer (R-3441)
         var back = Assert.Single(impact.Json.GetProperty("givenBack").EnumerateArray().ToList());
         Assert.Equal((Iso(days[1]), "late", "leave", 0, "CLP", 0.5m, true), (back.GetProperty("workDate").GetString(), back.GetProperty("kind").GetString(), back.GetProperty("action").GetString(),
             back.GetProperty("minutesLeft").GetInt32(), back.GetProperty("leaveTypeCode").GetString(), back.GetProperty("leaveQuantity").GetDecimal(), back.GetProperty("possible").GetBoolean()));
@@ -98,6 +99,7 @@ public sealed partial class AttendanceConsequenceTests
         // The page of the deductions says so, also to the employee, and nobody asks for a waiver of what is given back.
         var left = await _h.GetAsync(user, $"{Employments}/{employment}/attendance-penalties/left?from={Iso(days[0])}&to={Iso(days[2])}", Ct);
         Assert.True(left.Status == HttpStatusCode.OK, left.Body);
+        Web.WebAnswers.Same("penalties-left", left.Json, "kind", "minutesLeft");
         var row = Assert.Single(left.Json.GetProperty("items").EnumerateArray().ToList());
         Assert.Equal((Iso(days[1]), 0), (row.GetProperty("workDate").GetString(), row.GetProperty("minutesLeft").GetInt32()));
         var gone = await _h.PostAsync(user, $"/api/hrm/attendance/penalties/{row.GetProperty("penaltyId").GetGuid()}/waiver", new { reason = "Too late" }, Ct);
@@ -146,6 +148,7 @@ public sealed partial class AttendanceConsequenceTests
         // The page of the adjustment shows the person deciding what would come back.
         var page = await _h.GetAsync(o.Approver, $"/api/hrm/attendance/adjustments/{adjustment}", Ct);
         Assert.True(page.Status == HttpStatusCode.OK, page.Body);
+        Web.WebAnswers.Same("adjustment-waiver", page.Json, "kind", "action", "result", "status");
         Assert.Equal((Iso(days[1]), 0), page.Json.GetProperty("givenBack").EnumerateArray().Select(x => (x.GetProperty("workDate").GetString(), x.GetProperty("minutesLeft").GetInt32())).Single());
 
         await DecideAsync(o, asked);
