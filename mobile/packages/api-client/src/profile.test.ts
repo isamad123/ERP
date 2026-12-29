@@ -1,8 +1,8 @@
 import {
-  ApiClient, ChangeDrafts, changeBody, changeChip, changeGaps, fetchBankAccounts, fetchProfile, fromBase64, photoProblems, profileReasonCode, readChangeRules, readImageSize, readProfileSummary, revealBankAccount,
-  sendChange, toBase64, uploadPhoto,
+  ApiClient, bankChanges, bankGaps, ChangeDrafts, changeBody, changeChip, changeGaps, fetchBankAccounts, fetchBanks, fetchOwnBank, fetchProfile, fromBase64, photoProblems, profileReasonCode, readChangeRules, readImageSize, readProfileSummary, revealBankAccount,
+  requestBankChange, sendChange, toBase64, uploadPhoto,
 } from './index.ts';
-import type { ClientEnvironment, HttpRequest, HttpResponse, KeyValueStore } from './index.ts';
+import type { BankForm, ClientEnvironment, HttpRequest, HttpResponse, KeyValueStore } from './index.ts';
 
 const encoder = new TextEncoder();
 const json = (status: number, body: unknown): HttpResponse => ({ status, headers: {}, body: encoder.encode(JSON.stringify(body)) });
@@ -153,5 +153,52 @@ describe('the photo (item 15)', () => {
     expect(await uploadPhoto(uploader as never, 'p1', png(640, 480), 'me.png')).toBe('f1');
     expect(calls[0]).toMatchObject(['photo.p1', { ownerType: 'hrm.person_photos', ownerId: 'p1', isSensitive: false }]);
     await expect(uploadPhoto({ run: async () => ({ uploadId: 'u', fileId: null, sent: 1 }) } as never, 'p1', png(640, 480), 'me.png')).rejects.toThrow();
+  });
+});
+
+describe('one\'s own bank accounts and the request to change them (G4; FR-HRM-MOB-62, EMP-06)', () => {
+  const main = { id: 'm', paymentMode: 'bank_transfer', bankId: 'k1', accountTitle: 'Ayesha', accountNumber: '****2', iban: '****1', splitKind: 'remainder', splitValue: null, validFrom: '2026-01-01', validTo: null, rowVersion: 4 };
+  const small = { ...main, id: 's', splitKind: 'percent', splitValue: 25, accountNumber: null, rowVersion: 7 };
+  const own = async (items: unknown[] = [main], more: object = {}) => fetchOwnBank(rig([json(200, { items, upcoming: [], firstDay: '2027-01-10', mayAsk: true, request: null, ...more })]).api);
+  const form = (patch: Partial<BankForm> = {}): BankForm => ({ paymentMode: 'bank_transfer', bankId: 'k9', title: ' Ayesha Khan ', iban: ' PK1 ', number: '', from: '2027-01-10', share: 'remainder', value: '', other: 'none', otherValue: '', ...patch });
+
+  it('reads what the company allows and the last request; a missing part of an older server means: not here', async () => {
+    const bank = await own([main, small], { request: { id: 'r1', status: 'rejected', requestedAt: '2027-01-02T04:00:00Z', reason: 'Not your name', changes: [{ last4: '7654' }, { last4: null }] } });
+    expect(bank).toMatchObject({ mayAsk: true, firstDay: '2027-01-10', request: { status: 'rejected', reason: 'Not your name', last4: ['7654'] } });
+    expect(bank.accounts.map((a) => [a.share, a.value])).toEqual([['remainder', null], ['percent', '25']]);
+    expect(await fetchOwnBank(rig([json(200, { items: [main] })]).api)).toMatchObject({ mayAsk: false, request: null, upcoming: [] });
+    expect(await fetchBanks(rig([json(200, { items: [{ id: 'k1', code: 'OWN', nameI18n: { en: 'Own Bank' }, isActive: true }, { id: 'k0', code: 'OLD', isActive: false }] })]).api)).toEqual([{ id: 'k1', name: { en: 'Own Bank' } }]);
+  });
+
+  it('a new account for the whole pay stops the one before in the same request, or leaves it a share', async () => {
+    const bank = await own();
+    expect(bankChanges(form(), null, bank)).toEqual([
+      { action: 'add', validFrom: '2027-01-10', paymentMode: 'bank_transfer', bankId: 'k9', accountTitle: 'Ayesha Khan', iban: 'PK1', splitKind: 'remainder' }, { action: 'end', id: 'm', rowVersion: 4, validTo: '2027-01-10' }]);
+    expect(bankChanges(form({ other: 'percent', otherValue: '۱۰' }), null, bank)[1]).toEqual({ action: 'change', id: 'm', rowVersion: 4, effectiveFrom: '2027-01-10', splitKind: 'percent', splitValue: '10' });
+    expect(bankChanges(form({ share: 'amount', value: '12500.50' }), null, bank)).toHaveLength(1);
+    // An account that starts that very day has paid nothing: it takes the new details itself.
+    expect(bankChanges(form(), null, await own([{ ...main, validFrom: '2027-01-10' }]))).toEqual([
+      { action: 'change', id: 'm', rowVersion: 4, effectiveFrom: '2027-01-10', paymentMode: 'bank_transfer', bankId: 'k9', accountTitle: 'Ayesha Khan', iban: 'PK1', clearAccountNumber: true }]);
+  });
+
+  it('changes or stops an account, and says what is missing before anything is sent', async () => {
+    const bank = await own([main, small]);
+    const target = bank.accounts[1]!;
+    expect(bankChanges(form({ share: 'none' }), target, bank)).toEqual([{ action: 'end', id: 's', rowVersion: 7, validTo: '2027-01-10' }]);
+    expect(bankChanges(form({ bankId: 'k1', iban: '', share: 'percent', value: '40' }), target, bank)).toEqual([
+      { action: 'change', id: 's', rowVersion: 7, effectiveFrom: '2027-01-10', paymentMode: 'bank_transfer', bankId: 'k1', accountTitle: 'Ayesha Khan', splitKind: 'percent', splitValue: '40' }]);
+    expect(bankGaps(form({ bankId: 'k1', iban: '', share: 'percent', value: '40' }), target, bank)).toEqual([]); // the stored number stays
+    expect(bankGaps(form({ bankId: '', title: '', iban: '', from: 'soon' }), null, bank)).toEqual(['from', 'bank', 'title', 'iban']);
+    expect(bankGaps(form({ paymentMode: 'cash', share: 'percent', value: 'half' }), null, bank)).toEqual(['value']);
+    expect(bankGaps(form({ other: 'amount' }), null, bank)).toEqual(['value']);
+  });
+
+  it('sends the changes and nothing else, and gives a refusal a plain word', async () => {
+    const r = rig([json(202, { status: 'pending', requestId: 'r1' })]);
+    await requestBankChange(r.api, [{ action: 'add' }]);
+    expect(r.sent[0]).toMatchObject({ method: 'POST', path: '/api/hrm/me/bank-accounts/requests' });
+    expect(JSON.parse(String(typeof r.sent[0]?.body === 'string' ? r.sent[0].body : new TextDecoder().decode(r.sent[0]?.body as Uint8Array)))).toEqual({ changes: [{ action: 'add' }] });
+    expect(profileReasonCode('errors.hrm.bank_account.own_waiting')).toBe('bank_own_waiting');
+    expect(profileReasonCode('errors.hrm.bank_account.unreadable')).toBe('unreadable');
   });
 });

@@ -67,6 +67,25 @@ describe('profile controller (S1.68c; FR-HRM-MOB-60 to -63, EMP-08, OFF-01, FR-X
     expect(await r.controller.reveal('a1')).toEqual({ kind: 'offline' });
   });
 
+  it('G4 MOB-62: a bank request needs a fresh proof, names the server\'s reason for a field, and without an answer nothing of it is kept on the phone', async () => {
+    let proven = false;
+    const r = rig({
+      'POST /api/iam/step-up': () => { proven = true; return json(200, { until: '2026-12-15T04:05:00Z', actions: [] }); },
+      'POST /api/hrm/me/bank-accounts/requests': (body) => (!proven ? problem(403, 'errors.iam.step_up.required') : (body as { changes: { iban: string }[] }).changes[0]?.iban === 'BAD'
+        ? problem(400, 'errors.data.invalid_request', { errors: { 'changes[0].iban': ['errors.hrm.bank_account.iban_invalid'] } }) : json(202, { status: 'pending', requestId: 'r1' })),
+      'POST /api/hrm/me/bank-accounts/requests/r1/withdraw': () => problem(409, 'errors.hrm.bank_account.own_not_waiting'),
+    });
+    await r.store.open();
+    const changes = [{ action: 'add', iban: 'PK36MEZN0000000000009876' }];
+    expect(await r.controller.askBank(changes)).toEqual({ kind: 'needs_proof' });
+    expect(await r.controller.askBank(changes, { password: 'right' })).toMatchObject({ kind: 'done' });
+    expect(await r.controller.askBank([{ action: 'add', iban: 'BAD' }])).toEqual({ kind: 'refused', code: 'errors.hrm.bank_account.iban_invalid' });
+    expect(await r.controller.withdrawBank('r1')).toEqual({ kind: 'refused', code: 'errors.hrm.bank_account.own_not_waiting' });
+    r.state.offline = true;
+    expect(await r.controller.askBank(changes)).toEqual({ kind: 'offline' });
+    expect(await r.controller.phoneDrafts()).toEqual([]);
+  });
+
   it('MOB-62: a form with gaps is not sent; a change is sent online; offline it is kept as a draft of form values only; the server\'s refusal names the field', async () => {
     const r = rig({
       'POST /api/hrm/me/change-requests': (body) => ((body as { proposed: { value?: string } }).proposed.value === 'bad' ? problem(400, 'errors.data.invalid_request', { errors: { value: ['errors.hrm.field.unknown_code'] } }) : json(201, { id: 'c9', kind: 'contact', status: 'applied' })),

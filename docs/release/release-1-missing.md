@@ -9,10 +9,10 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | State | Requirements |
 | --- | --- |
 | Built, and an automated test names it | 466 |
-| Built, and checked by a test that does not name it (looked up by hand) | 57 |
+| Built, and checked by a test that does not name it (looked up by hand) | 58 |
 | Built, but no test checks it | 9 |
 | Works and is tested on the server; a web page for it, or for a part of it, comes with Release 1.3 (R-2308) | 11 |
-| Partly built: something it asks for is missing or untested | 281 |
+| Partly built: something it asks for is missing or untested | 280 |
 | The program can do it, but it waits for data or a check from outside | 18 |
 | In an open pull request | 0 |
 | Not built | 2 |
@@ -71,7 +71,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-LND-07 (must) | The program does not suggest courses to a person from the gaps in the last review or from missing skills. The old list said this was finished. | Release 1.3 | R-1476; 2026-12-19-S1.73cd.md; read again 2026-12-28 |
 | FR-HRM-TFA-60 (must) | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | Release 1.3 | R-2503; R-2305; read again 2026-12-28 |
 
-## Partly built (281)
+## Partly built (280)
 
 | Requirement | What is missing | Who must act | Source |
 | --- | --- | --- | --- |
@@ -150,13 +150,12 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-EMP-02 (must) | HR cannot record where an employee works, their cost centre or the expected end date on any page or import file. Without the work location the provincial social security cannot be worked out and that employee's pay stays incomplete. Work sites, holidays and rules by place do not find the person either. Somebody was hired for a later day and does not come: the exit is refused and the hire cannot be cancelled on any page. The hire page has no field for position or grade. In a company that plans by position somebody can be hired without one and is then missing in the figures of the staffing plan. The Employment tab of an employee does not show grade, position, place of work, first day of service, expected end or an acting charge. The timeline shows internal numbers for grade and place and technical text for the shared cost. A first day before the birth, or a five-year-old, is accepted at the hire without a word. | build session | read again 2026-12-28; R-3467; line B140; R-3467; line B141; R-3467; line B144; R-3467; line C210 |
 | FR-HRM-EMP-03 (must) | A change of manager that closes a circle (A reports to B, B to A) is accepted. The approver then gets an internal error and the request stays open. When a manager leaves, neither the list of open items nor a notice says that the team has no manager any more; the record goes on naming the one who left. Nobody tells the employee, the old or the new manager about a promotion or a move. | build session | R-3467; line B139; R-3467; line B145; R-3467; line C215 |
 | FR-HRM-EMP-05 (must) | HR cannot record an employee's nationality on the web, and domicile can be kept only as a document. Saudi and US identity numbers cannot be entered. Statutory registrations show "pk_eobi" instead of a name, and the button says "Show pk_eobi". The kinds of identity number are a fixed list for Pakistan and passports; a company cannot add a kind, only an extra field. | build session | R-2503; R-261; R-371; read again 2026-12-28; R-3467; line B147; R-3467; line C213 |
-| FR-HRM-EMP-06 (must) | On the web HR cannot split a salary over two accounts by percentage or amount: every account is saved as "everything", so a second one is refused. | build session | read again 2026-12-28 |
 | FR-HRM-EMP-07 (must) | One wrong row stops the whole import file of employees, though the page promises that rows without problems are hired. A row with the same name and birth date as somebody on file cannot be answered with "another person". | build session | R-3467; line B143 |
 | FR-HRM-EMP-09 (must) | A renewed contract can run beyond the expected end of the employment, without a warning and without an approval. | build session | R-3467; line C209 |
 | FR-HRM-EMP-11 (must) | The Employment tab of an employee does not show grade, position, place of work, first day of service, expected end or an acting charge. The timeline shows internal numbers for grade and place and technical text for the shared cost. | build session | R-3467; line B144 |
 | FR-HRM-EMP-12 (must) | Changing anything but the pay group for many people at once (unit, manager, grade, work location) works only on an old page where HR must type internal numbers of every record. | build session | R-2595; 2026-12-26-S1.87b.md; FR-HRM-EMP-12; read again 2026-12-28 |
 | FR-HRM-EMP-16 (must) | The kinds of identity number are a fixed list for Pakistan and passports; a company cannot add a kind, only an extra field. | build session | R-3467; line C213 |
-| FR-HRM-EMP-18 (must) | When a bank account already belongs to somebody else (for example a married couple), HR gets a refusal on the bank page and cannot say "this is a different person" or send it for review. One wrong row stops the whole import file of employees, though the page promises that rows without problems are hired. A row with the same name and birth date as somebody on file cannot be answered with "another person". | build session | read again 2026-12-28; R-3467; line B143 |
+| FR-HRM-EMP-18 (must) | One wrong row stops the whole import file of employees, though the page promises that rows without problems are hired. A row with the same name and birth date as somebody on file cannot be answered with "another person". | build session | read again 2026-12-28; R-3467; line B143; G4 (B5): the bank page answers the warning |
 | FR-HRM-ERL-01 (must) | Built and tested, but no customer can start to use it: no ready-made role may set up kinds of case or open one, and nobody can give these rights (see FR-HRM-ERL-02). | build session | R-3258; tried on a running system 2026-12-28 |
 | FR-HRM-ERL-02 (must) | No customer can use employee-relations cases at all: no shipped role may set up kinds of case, open a case or audit them, and an administrator may not put a right into a role that they do not hold themselves. So disciplinary cases, grievances and anonymous reports cannot be started. | build session | R-3258; tried on a running system 2026-12-28 |
 | FR-HRM-ERL-03 (must) | Built and tested, but no customer can start to use it: no ready-made role may set up kinds of case or open one, and nobody can give these rights (see FR-HRM-ERL-02). | build session | R-3258; tried on a running system 2026-12-28 |
@@ -193,7 +192,7 @@ Made by `build/release/scope-ledger.py` from `release-1-findings.csv`: change th
 | FR-HRM-MOB-29 (must) | The program does not notice when one account signs in from two far-apart places within a short time. | build session | R-643; 2026-12-13-S1.61a.md; read again 2026-12-28 |
 | FR-HRM-MOB-30 (must) | The home screen has no card for company announcements and none for the state of one's HR requests. The payslip card does not work (see the separate line). | build session | R-2203; R-2747; read again 2026-12-28 |
 | FR-HRM-MOB-51 (must) | On the phone the reason for cancelling leave is called optional but is required. | build session (repair of the leave chapter, under way) | leave test cases D17 |
-| FR-HRM-MOB-62 (must) | An employee cannot ask for a change of their own bank account, neither on the phone nor on the web; HR or payroll must type it. A change of personal data that was sent back cannot be corrected and sent again, though the notice says so; the employee withdraws it and types it again. The notice leads to the list of approvals on the web and to the field tasks on the phone. | build session | R-372; R-1112; 2026-12-15-S1.68c.md; R-395; read again 2026-12-28; R-3410; line B118 |
+| FR-HRM-MOB-62 (must) | A change of personal data that was sent back cannot be corrected and sent again, though the notice says so; the employee withdraws it and types it again. The notice leads to the list of approvals on the web and to the field tasks on the phone. | build session | G4 (B59): the bank account is asked for on the web and the phone; read again 2026-12-28; R-3410; line B118 |
 | FR-HRM-MOB-80 (must) | With the Employee role as it ships, a person does not see their salary history on the phone; the page says it is not available. Everything else asked for is there. | build session | R-1211; read again 2026-12-28 |
 | FR-HRM-MOB-81 (must) | On a phone that is not approved the menu does not mark Payslips; the refusal comes after opening. | build session | R-3410; line C187 |
 | FR-HRM-MSEC-01 (must) | A company cannot tie the app to its own server certificate; the usual check of certificates works. | Release 1.3 | R-2313; 2026-12-14-S1.65b.md; read again 2026-12-28 |
