@@ -38,7 +38,7 @@ internal static class OutsidePayGroups
                 select person::uuid as employment_id, max(p.end_date) as until
                 from hrm.pay_runs r
                 join hrm.pay_periods p on p.id = r.pay_period_id
-                cross join lateral jsonb_array_elements(r.stage_log) entry
+                cross join lateral jsonb_array_elements(case when jsonb_typeof(r.stage_log) = 'array' then r.stage_log end) entry
                 cross join lateral jsonb_array_elements_text(entry -> 'employmentIds') person
                 where r.company_id = {companyId} and r.kind = {PayRunKinds.Regular} and (r.status = any({Final}) or r.id = {runId})
                   and entry ->> 'stage' = 'flags_resolved' and entry ->> 'flag' = {PayFlags.NotInPayGroup}
