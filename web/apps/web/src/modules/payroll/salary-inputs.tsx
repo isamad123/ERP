@@ -12,7 +12,7 @@ import { useAnswerWords, useChange } from '../../app/answer';
 import { companyName, useShell } from '../../shell/context';
 import { EmployeePicker } from '../hr/employee-pickers';
 import { decimalText } from './salary-model';
-import { ChangeDialog, CONFIDENTIAL, LoadProblem, Loading, SALARY_KEY, useCode, useSalaryRefusal, useShown, useTodayIso } from './salary-parts';
+import { ChangeDialog, CONFIDENTIAL, LoadProblem, Loading, SALARY_KEY, useCode, useShown, useTodayIso } from './salary-parts';
 
 const CHIP: Record<string, Status> = { pending: 'pending', consumed: 'approved', cancelled: 'inactive' };
 const ALL = 'all';
@@ -89,7 +89,7 @@ function Inputs({ periodId, status, companyId }: { periodId: string; status: str
   const rows = list.data.pages.flatMap((p) => p.items);
   const people = new Map(list.data.pages.flatMap((p) => p.people).map((p) => [p.id, p]));
   const mayCancel = writable && can('hrm.pay_inputs.cancel', companyId);
-  const waits = waiting.data && waiting.data.requests > 0 ? <Waiting waiting={waiting.data} /> : null;
+  const waits = waiting.data && waiting.data.requests + waiting.data.ended > 0 ? <Waiting waiting={waiting.data} /> : null;
   if (rows.length === 0) return <>{waits}<EmptyState title={t('sal.in.none')} /></>;
   return (
     <>
@@ -123,23 +123,30 @@ function Inputs({ periodId, status, companyId }: { periodId: string; status: str
   );
 }
 
-/** What waits for a payroll manager in the period, and the reader's own requests, each with the way back while nobody has decided it. */
+/** A change of the period's inputs: sent once, its answer in words, and the page read again (`app/answer.tsx`); `done` says what happened. */
+function useInputsChange() {
+  const { t } = useText();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const reread = () => queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] });
+  return { ...useChange(useAnswerWords(t('sal.error')), reread), done: (text: Parameters<typeof t>[0]) => { toast.success(t(text)); return reread(); } };
+}
+
+/** What nobody has decided in the period (it waits for a payroll manager, or ended by age), and the reader's own requests, each with the way back while nobody has decided it. */
 function Waiting({ waiting }: { waiting: InputsWaiting }) {
   const { t } = useText();
   const { writable } = useShell();
   const shown = useShown();
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const reread = () => queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] });
-  const change = useChange(useAnswerWords(t('sal.error')), reread);
-  const back = (id: string) => change.run(() => salaryApi.takeBack(id), async () => { toast.success(t('sal.in.takenBack')); await reread(); });
+  const change = useInputsChange();
   return (
     <Banner tone="info">
-      <p>{t('sal.in.waiting', { count: waiting.requests, mine: waiting.mine })}</p>
+      {waiting.requests > 0 && <p>{t('sal.in.waiting', { count: waiting.requests })}</p>}
+      {waiting.ended > 0 && <p>{t('sal.in.ended', { count: waiting.ended })}</p>}
       {waiting.own.length > 0 && (
         <ul aria-label={t('sal.in.own')} className="erp-stack">{waiting.own.map((r) => {
-          const what = t(`sal.in.own.${r.kind}`, { lines: r.lines, when: shown.moment(r.requestedAt) });
-          return <li key={r.requestId} className="erp-row erp-wrap"><span>{what}</span>{writable && <Button variant="secondary" isDisabled={change.busy} aria-label={t('sal.in.takeBack.of', { what })} onPress={() => { void back(r.requestId); }}>{t('sal.in.takeBack')}</Button>}</li>;
+          const asked = t(`sal.in.own.${r.kind}`, { lines: r.lines, when: shown.moment(r.requestedAt) });
+          const what = r.ended ? t('sal.in.own.ended', { what: asked }) : asked;
+          return <li key={r.requestId} className="erp-row erp-wrap"><span>{what}</span>{writable && <Button variant="secondary" isDisabled={change.busy} aria-label={`${t('sal.in.takeBack')}: ${what}`} onPress={() => { void change.run(() => salaryApi.takeBack(r.requestId), () => change.done('sal.in.takenBack')); }}>{t('sal.in.takeBack')}</Button>}</li>;
         })}</ul>
       )}
       {change.problem && <p role="alert">{change.problem}</p>}
@@ -149,25 +156,13 @@ function Waiting({ waiting }: { waiting: InputsWaiting }) {
 
 function CancelDialog({ row, who, onClose }: { row: InputRow; who: string; onClose: () => void }) {
   const { t } = useText();
-  const toast = useToast();
-  const refusal = useSalaryRefusal();
-  const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const cancel = async () => {
-    setBusy(true);
-    try {
-      const answer = await salaryApi.cancelInput(row.id);
-      toast.success(t(answer?.status === 'pending' ? 'sal.in.cancel.waits' : 'sal.in.cancelled'));
-      onClose();
-      await queryClient.invalidateQueries({ queryKey: [...SALARY_KEY, 'inputs'] });
-    } catch (e) { setProblem(refusal(e)); setBusy(false); }
-  };
+  const change = useInputsChange();
+  const cancel = () => change.run(() => salaryApi.cancelInput(row.id), (answer) => { onClose(); return change.done(answer?.status === 'pending' ? 'sal.in.waits' : 'sal.in.cancelled'); });
   return (
-    <Dialog title={t('sal.in.cancel.title')} role="alertdialog" isOpen onOpenChange={(open) => { if (!open) onClose(); }}
-      actions={() => <><Button variant="secondary" onPress={onClose}>{t('sal.in.keep')}</Button><Button variant="danger" isPending={busy} onPress={() => { void cancel(); }}>{t('sal.in.cancel')}</Button></>}>
+    <Dialog title={t('sal.in.cancel.title')} role="alertdialog" isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
+      actions={() => <><Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('sal.in.keep')}</Button><Button variant="danger" isPending={change.busy} onPress={() => { void cancel(); }}>{t('sal.in.cancel')}</Button></>}>
       <p>{t('sal.in.cancel.body', { who })}</p>
-      {problem && <Banner tone="danger">{problem}</Banner>}
+      {change.problem && <Banner tone="danger">{change.problem}</Banner>}
     </Dialog>
   );
 }

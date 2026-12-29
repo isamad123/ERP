@@ -1,3 +1,6 @@
+using System.Data.Common;
+using System.Globalization;
+using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts.Payroll;
@@ -15,12 +18,16 @@ internal sealed record HeldPayInputs(IReadOnlyList<PayInputLine>? Items, Guid? I
 /// <summary>The cancellation of an input in force that waits.</summary>
 internal sealed record HeldPayInputCancel(Guid InputId);
 
-/// <summary>One request of a pay period that waits for a payroll manager: lines to enter, or an input to cancel.</summary>
-internal sealed record WaitingPayInputs(Guid RequestId, Guid RequestedBy, DateTimeOffset? RequestedAt, IReadOnlyList<PayInputLine> Items, Guid? CancelsInputId);
+/// <summary>
+/// One request of a pay period nobody has decided: lines to enter, or an input to cancel. <paramref name="Ended"/>: it ended by age before anybody decided; of an entry these are then the lines its
+/// maker has not entered again.
+/// </summary>
+internal sealed record WaitingPayInputs(Guid RequestId, Guid RequestedBy, DateTimeOffset? RequestedAt, IReadOnlyList<PayInputLine> Items, Guid? CancelsInputId, bool Ended = false);
 
 /// <summary>
-/// What waits for a payroll manager in a pay period (R-3415, R-3612; FR-HRM-PAY-07, -11, -38): the payroll run, its validation, the readiness list and the page of one-time inputs read it here, so
-/// an entry or a cancellation nobody has decided is never forgotten. Read on the kernel's own connection; the services are resolved when used, because the held-change service needs every handler.
+/// What nobody has decided in a pay period (R-3415, R-3612; FR-HRM-PAY-07, -11, -38): the payroll run, its validation, the readiness list and the page of one-time inputs read it here, so
+/// an entry or a cancellation that waits for a payroll manager is never forgotten. A request waits as long as the period is open; one that ended all the same stays undecided until the person who asked
+/// asks again or takes it back. Read on the kernel's own connection; the services are resolved when used, because the held-change service needs every handler.
 /// </summary>
 internal static class PayInputsHeld
 {
@@ -35,15 +42,97 @@ internal static class PayInputsHeld
         }
 
         var enc = await services.GetRequiredService<IFieldEncryptorProvider>().GetAsync(ct).ConfigureAwait(false);
+        var lines = entries.Select(e => new WaitingPayInputs(e.RequestId, e.RequestedBy, e.RequestedAt, PayHeldChanges.Open<HeldPayInputs>(enc, e.Payload)?.Items ?? [], null, e.EndedAt is not null)).ToList();
+        var waiting = lines.Where((_, n) => entries[n].Status == Pending).ToList();
+        if (entries.Any(e => e.EndedAt is not null))
+        {
+            waiting.AddRange(await NotAgainAsync(db, payPeriodId, entries, lines, ct).ConfigureAwait(false));
+        }
+
         var inputs = cancels.Select(e => (Change: e, Input: PayHeldChanges.Open<HeldPayInputCancel>(enc, e.Payload)?.InputId)).Where(x => x.Input is not null).ToList();
-        var ids = inputs.Select(x => x.Input!.Value).ToList();
+        var ids = inputs.Select(x => x.Input!.Value).Distinct().ToList();
         // Somebody who approves pay may have cancelled the input meanwhile: then nothing is left to decide for the run.
         var still = ids.Count == 0 ? [] : (await db.Set<PayInput>().AsNoTracking().Where(i => ids.Contains(i.Id) && i.Status != "cancelled").Select(i => i.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
-        return
-        [
-            .. entries.Select(e => new WaitingPayInputs(e.RequestId, e.RequestedBy, e.RequestedAt, PayHeldChanges.Open<HeldPayInputs>(enc, e.Payload)?.Items ?? [], null)),
-            .. inputs.Where(x => still.Contains(x.Input!.Value)).Select(x => new WaitingPayInputs(x.Change.RequestId, x.Change.RequestedBy, x.Change.RequestedAt, [], x.Input)),
-        ];
+        waiting.AddRange(inputs
+            .Where(x => still.Contains(x.Input!.Value) && (x.Change.Status == Pending
+                || (x.Change.EndedAt is { } ended && !inputs.Exists(l => l.Input == x.Input && l.Change.RequestId != x.Change.RequestId && l.Change.RequestedAt > ended))))
+            .Select(x => new WaitingPayInputs(x.Change.RequestId, x.Change.RequestedBy, x.Change.RequestedAt, [], x.Input, x.Change.EndedAt is not null)));
+        return waiting;
+    }
+
+    private const string Pending = "pending";
+
+    /// <summary>
+    /// The lines of entries that ended undecided and that their maker has not entered again since: one later line of the same person and pay part stands for one of them, whatever became of it. What was
+    /// approved, or entered while no approval was asked, stands as its input; everything else as its request.
+    /// </summary>
+    private static async Task<IReadOnlyList<WaitingPayInputs>> NotAgainAsync(HrmDbContext db, Guid payPeriodId, IReadOnlyList<HeldChange> entries, IReadOnlyList<WaitingPayInputs> lines, CancellationToken ct)
+    {
+        var ended = lines.Select((w, n) => (Entry: w, At: entries[n].EndedAt)).Where(x => x.At is not null).ToList();
+        var first = ended.Min(x => x.At!.Value);
+        var makers = ended.Select(x => x.Entry.RequestedBy).Distinct().ToList();
+        var later = lines.Where((_, n) => entries[n].Status != "approved").SelectMany(w => w.Items.Select(i => (Maker: w.RequestedBy, i.EmploymentId, i.ComponentId, At: w.RequestedAt))).ToList();
+        later.AddRange((await db.Set<PayInput>().AsNoTracking().Where(i => i.PayPeriodId == payPeriodId && i.CreatedAt > first && makers.Contains(i.CreatedBy) && Entered.Contains(i.SourceType))
+            .Select(i => new { i.CreatedBy, i.EmploymentId, i.ComponentId, i.CreatedAt }).ToListAsync(ct).ConfigureAwait(false))
+            .Select(i => (i.CreatedBy, (Guid?)i.EmploymentId, (Guid?)i.ComponentId, (DateTimeOffset?)i.CreatedAt)));
+        later.Sort((a, b) => Nullable.Compare(a.At, b.At));
+        var open = new List<WaitingPayInputs>();
+        foreach (var (entry, at) in ended.OrderBy(x => x.At))
+        {
+            var left = new List<PayInputLine>();
+            foreach (var line in entry.Items)
+            {
+                var again = later.FindIndex(l => l.Maker == entry.RequestedBy && l.EmploymentId == line.EmploymentId && l.ComponentId == line.ComponentId && l.At > at);
+                if (again < 0)
+                {
+                    left.Add(line);
+                }
+                else
+                {
+                    later.RemoveAt(again);
+                }
+            }
+
+            if (left.Count > 0)
+            {
+                open.Add(entry with { Items = left });
+            }
+        }
+
+        return open;
+    }
+
+    private static readonly string[] Entered = ["manual", "bonus", "import"];
+
+    /// <summary>The periods that are closed or gone: only there may a request end by age (<see cref="IHeldUntilClosed"/>).</summary>
+    public static async Task<IReadOnlySet<Guid>> ClosedAsync(IServiceProvider services, IReadOnlyCollection<Guid> periodIds, DbTransaction transaction, CancellationToken ct)
+    {
+        await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
+        var open = await db.Set<PayPeriod>().AsNoTracking().Where(p => periodIds.Contains(p.Id) && p.Status != "closed").Select(p => p.Id).ToListAsync(ct).ConfigureAwait(false);
+        return periodIds.Except(open).ToHashSet();
+    }
+
+    /// <summary>Tells the person who asked that nobody decided before the period was closed: the period and the page, never a name or an amount (GHR-06).</summary>
+    public static async Task TellEndedAsync(IServiceProvider services, HeldChange change, Guid periodId, DateTimeOffset now, Guid by, DbTransaction transaction, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        await using var db = await PayHeldChanges.OnAsync(services, transaction, ct).ConfigureAwait(false);
+        if (await db.Set<PayPeriod>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == periodId, ct).ConfigureAwait(false) is not { } period)
+        {
+            return;
+        }
+
+        db.Add(new OutboxMessage
+        {
+            Id = Guid.CreateVersion7(now), OccurredAt = now, EventType = PayRunEvents.InputsUndecided, AggregateType = PayEvents.AggregateType, AggregateId = period.Id,
+            Payload = JsonSerializer.SerializeToDocument(new Dictionary<string, object?>
+            {
+                ["request_id"] = change.RequestId, ["requested_by"] = change.RequestedBy, ["period_from"] = period.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["period_to"] = period.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["company_id"] = period.CompanyId, ["link"] = "/payroll/inputs",
+            }),
+            Headers = JsonSerializer.SerializeToDocument(new { actor = by }, JsonSerializerOptions.Web),
+        });
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>The inputs in force whose cancellation waits. A calculation leaves them out until somebody decided: approved, nothing was paid; rejected, the lock sends the run back to take them.</summary>
@@ -82,7 +171,7 @@ internal static class PayInputsHeld
 }
 
 /// <summary>
-/// <c>inputs_decided</c> (R-3612; FR-HRM-PAY-38, -07): nothing of the period's one-time inputs waits for a payroll manager. The count is the number of lines and cancellations that wait; the
+/// <c>inputs_decided</c> (R-3612; FR-HRM-PAY-38, -07): nothing of the period's one-time inputs waits for a payroll manager or ended undecided. The count is the number of lines and cancellations nobody decided; the
 /// employees are named as far as the reader may see them.
 /// </summary>
 internal sealed class InputsDecidedCheck(HrmDbContext db, IDataScopeFilter scope, IServiceProvider services) : IPayReadinessCheck
@@ -92,7 +181,9 @@ internal sealed class InputsDecidedCheck(HrmDbContext db, IDataScopeFilter scope
     public async Task<ReadinessOutcome> CheckAsync(ReadinessContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var waiting = await PayInputsHeld.OfPeriodAsync(db, services, context.PeriodId, cancellationToken).ConfigureAwait(false);
+        // In a closed period nothing is left to decide for a run: what ended there is told to the person who asked, not to payroll.
+        var closed = await db.Set<PayPeriod>().AsNoTracking().AnyAsync(p => p.Id == context.PeriodId && p.Status == "closed", cancellationToken).ConfigureAwait(false);
+        var waiting = (await PayInputsHeld.OfPeriodAsync(db, services, context.PeriodId, cancellationToken).ConfigureAwait(false)).Where(w => !(closed && w.Ended)).ToList();
         if (waiting.Count == 0)
         {
             return new ReadinessOutcome(ReadinessStatus.Passed);

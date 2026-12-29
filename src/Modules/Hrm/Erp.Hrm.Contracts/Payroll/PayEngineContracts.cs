@@ -256,6 +256,12 @@ public interface IStatutoryCalculator
 public static class PayRunEvents
 {
     /// <summary>
+    /// A request about one-time inputs (an entry, or the cancellation of one) ended undecided once its pay period was closed (R-3612): {request_id, requested_by, period_from, period_to, company_id,
+    /// link}; told to the person who asked, never an employee or an amount.
+    /// </summary>
+    public const string InputsUndecided = "hrm.pay.inputs_undecided";
+
+    /// <summary>
     /// Every employee of a run has a result (FR-HRM-PAY-34): ids, counts and the engine version, never an amount:
     /// {payRunId, runNo, companyId, payGroupId, payPeriodId, kind, employeeCount, engineVersion, calculatedBy, requestId}; published again each time a
     /// recalculation makes the run calculated (S1.35b; <c>requestId</c> names the calculation request).

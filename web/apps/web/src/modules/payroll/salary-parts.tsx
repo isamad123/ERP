@@ -40,17 +40,6 @@ export function useTodayIso(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
-/** The server's words for a refusal: each reason of a refused form once, else the text of its key. */
-export function useSalaryRefusal() {
-  const { t, server } = useText();
-  return (e: unknown): string => {
-    if (!(e instanceof ApiProblem)) return t('sal.error');
-    if (e.status === 0) return t('sal.offline');
-    const fields = [...new Set(Object.values(e.fieldErrors).flat())].map((key) => server(key)).filter(Boolean);
-    return fields.length > 0 ? fields.join(' ') : server(e.key) ?? t('sal.error');
-  };
-}
-
 export function LoadProblem({ error, retry }: { error: unknown; retry: () => void }) {
   const { t } = useText();
   const denied = error instanceof ApiProblem && (error.status === 403 || error.status === 404);

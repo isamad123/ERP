@@ -40,7 +40,10 @@ export interface StructureLine {
 export interface StructureDetail extends StructureRow { assignRule: AssignRule | null; rowVersion: number; asOf: string; components: StructureLine[]; history: StructureLine[]; pending: number }
 export interface StructureItem { componentId: string; evaluationOrder: number; defaultAmount: string | null; defaultPercent: string | null; isMandatory: boolean; currencyCode?: string }
 
-export interface InputsWaiting { requests: number; mine: number; own: { requestId: string; kind: 'entry' | 'cancellation'; requestedAt: string; lines: number }[]; cancelling: string[] }
+export interface InputsWaiting {
+  requests: number; mine: number; /** Requests that ended by age, decided by nobody (R-3612). */ ended: number;
+  own: { requestId: string; kind: 'entry' | 'cancellation'; requestedAt: string; lines: number; ended: boolean }[]; cancelling: string[];
+}
 
 export interface SalaryLine { id: string; componentId: string; componentCode: string; kind: string; units: string | null; amount?: string | null; percent?: string | null }
 export interface SalaryRow { id: string; structureId: string; currencyCode: string; validFrom: string; validTo: string | null; current: boolean; reasonCode: string | null; grossAmount?: string | null; lines: SalaryLine[] }

@@ -100,3 +100,9 @@ Nineteen trials, each noticed by at least one test: the six faults of the first 
 - Integration, 1818 tests in 18 areas: Access 214, PayRuns 169, Payslips 18, Payments 10, Settlements 15, ParallelRuns 11, Reports 35, Compliance 23, ImportCentre 33, Relations 79, Journeys 6, Compensation 34, Fleet 12, Api 18, Sod 13, DataDesign 1001, Expenses 35, Recruitment 92. One failed: the payslip test that needs QPDF, which is missing on this machine.
 - Year simulation 98 of 98. Tenant isolation of the changed addresses 31 of 31. Page check: 233 pages, 18 roles, no finding.
 - Not run: the other integration areas, the rest of the isolation suite, most browser files, the secret scan. The full CI run of the joined pull request is still needed.
+
+## Dispositions of the re-check (build session, 2026-12-29)
+| Point | Repair | Test that fails without it |
+|---|---|---|
+| R-3612, medium | The two kinds wait as long as their pay period is open (kernel contract `IHeldUntilClosed`; the job, the decision, the list and the count all follow it). Once it is closed they end and their maker is told. One that ended all the same is undecided for flag, readiness and lock until its maker enters it again or takes it back | `PayRunLockTests.Undecided.cs`: `…_an_entry_waits_longer_than_a_week_…`, `…_when_the_period_is_closed_…`, `…_what_ended_undecided_…` (the real daily job) |
+| R-3612, low | The lock asks about people whose salary is on hold, and an input approved for them after the calculation sends the run back like any other | `PayRunLockTests.Undecided.cs`: `…_the_lock_asks_about_somebody_whose_salary_is_on_hold_too` |

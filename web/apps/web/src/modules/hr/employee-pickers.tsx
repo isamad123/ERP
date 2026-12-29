@@ -11,7 +11,6 @@ import { useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type EmployeeRow } from '../../api/employees';
 import { everyPage } from '../../api/every-page';
-import { directoryApi } from '../../api/talent';
 import { useShell } from '../../shell/context';
 import './employees-messages';
 
@@ -90,7 +89,7 @@ export function EmployeePicker({ label, mode, value, onChange, error, help, isRe
   companyId?: string;
   /** Offer the first people by number before anything is typed, on the pages whose list always did. */
   listsOnOpen?: boolean;
-  /** What a function answers to somebody who reads no employee records (it must not change between renders); without it the staff directory is asked. */
+  /** Who a function names to somebody who reads no employee records (R-3266; it must not change between renders); without it the refusal stands. */
   colleagues?: (text: string, signal: AbortSignal) => Promise<Option[]>;
 }) {
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
@@ -99,11 +98,9 @@ export function EmployeePicker({ label, mode, value, onChange, error, help, isRe
     if ((term.length < 2 && !(listsOnOpen && term === '')) || term === value?.label) return value ? [value] : [];
     let page;
     try { page = await employeesApi.list({ ...(term ? { search: term } : { sort: 'employeeNo' }), limit: 25, ...(companyId ? { companyId } : {}) }, signal); } catch (problem) {
-      // A recruiter reads no employee records: colleagues are found in the staff directory (R-3266). It names employments only, so a person's record is not picked from it.
-      if (mode !== 'employment' || !(problem instanceof ApiProblem) || problem.status !== 403) throw problem;
-      if (term.length < 2) return [];
-      if (colleagues) return colleagues(term, signal);
-      return (await directoryApi.search(term, signal)).people.map((p) => ({ id: p.employmentId, label: p.name ?? p.employeeNo ?? p.title ?? '', ...(p.name && p.employeeNo ? { detail: p.employeeNo } : {}) })).filter((p) => p.label !== '');
+      // A recruiter reads no employee records: the page says where colleagues are found. That names employments only, so a person's record is not picked from it.
+      if (!colleagues || mode !== 'employment' || !(problem instanceof ApiProblem) || problem.status !== 403) throw problem;
+      return term.length < 2 ? [] : colleagues(term, signal);
     }
     return page.items.map((r) => ({ id: mode === 'person' ? r.personId : r.id, label: personName(r) || r.employeeNo, ...(personName(r) ? { detail: r.employeeNo } : {}) }));
   }, [mode, companyId, value, listsOnOpen, colleagues]);

@@ -147,7 +147,7 @@ test('FR-HRM-PAY-07 FR-XM-32 R-3415 the Payroll Officer alone enters an amount a
   await page.getByRole('option', { name: code }).click();
   await field(page, 'Amount').fill('4321.50');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText(/1 request for this period waits for approval by a payroll manager\. Yours: 1\./)).toBeVisible();
+  await expect(page.getByText(/1 request waits for a payroll manager\./)).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText('4,321.50');
   await accessible(page, 'amount that waits');
   await shot(page, 'shipped-officer-amount-waits');
@@ -169,7 +169,7 @@ test('FR-HRM-PAY-07 FR-XM-32 R-3415 the Payroll Officer alone enters an amount a
   await accessible(page, 'cancellation that waits');
   await page.getByRole('button', { name: /^Take back: A cancellation asked for/ }).click();
   await expect(page.getByRole('table')).not.toContainText('Cancellation waits');
-  await expect(page.getByRole('list', { name: 'Your requests that wait' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Your requests nobody has decided' })).toHaveCount(0);
   noProblems(page);
   noProblems(manager.page);
   await officer.context.close();
