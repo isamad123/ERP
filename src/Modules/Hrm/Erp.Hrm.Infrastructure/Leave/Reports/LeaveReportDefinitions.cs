@@ -11,6 +11,9 @@ internal sealed record LeaveFilters(
 {
     /// <summary>The balance rows of the leave years in force (R-3221), when no leave year was asked for.</summary>
     public System.Linq.Expressions.Expression<Func<LeaveBalanceRow, bool>>? InForce { get; init; }
+
+    /// <summary>The leave taken since the leave years in force began (R-3221), when no first day was asked for.</summary>
+    public System.Linq.Expressions.Expression<Func<LeaveTakenRow, bool>>? TakenInForce { get; init; }
 }
 
 /// <summary>One page of a leave report: the rows, whether more follow, the number of rows in scope and the groups of the report (over every row of the filter).</summary>

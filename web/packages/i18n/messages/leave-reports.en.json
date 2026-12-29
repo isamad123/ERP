@@ -15,7 +15,7 @@
   "lrep.leaveYear": "Leave year",
   "lrep.from": "From",
   "lrep.to": "To",
-  "lrep.months.help": "Whole months, from the month of the first date to the month of the last.",
+  "lrep.months.help": "Whole months, from the month of the first date to the month of the last. Without a first date: from the start of this leave year.",
   "lrep.search": "Employee number or name",
   "lrep.status": "Status",
   "lrep.status.submitted": "Waiting for approval",
