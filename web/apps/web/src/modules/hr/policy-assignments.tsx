@@ -9,7 +9,7 @@ import { useDocumentTitle } from '@erp/engine';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem, requestJson } from '../../api/client';
+import { ApiProblem,} from '../../api/client';
 import {
   policiesApi, type AssignmentSet, type Attribute, type Json, type Operator, OPERATORS, type PolicyRow, type PolicyType, type RuleNames, type SetCheck,
 } from '../../api/policies';
@@ -22,6 +22,8 @@ import './policies-messages';
 import '../admin/users.css';
 import '../admin/configure.css';
 import './policies.css';
+import { everyRow } from '../../api/every-page';
+import { RecordPicker } from '../organization/org-record-picker';
 
 // Types whose policies are never chosen by assignments (S1.37a review finding 7, R-415): every contribution scheme of the company is read by its code, and who contributes is
 // each employee's registration; an assignment set of the type would be accepted and never read, so the screen does not offer one.
@@ -115,7 +117,7 @@ function useRecords(attribute: Attribute, companyId: string) {
   const path = attribute === 'grade' ? '/api/hrm/grades' : attribute === 'unit' ? '/api/org/org-units' : attribute === 'branch' ? '/api/org/branches' : attribute === 'location' ? '/api/org/locations' : null;
   const list = useQuery({
     queryKey: ['hrm', 'policy-records', attribute, companyId],
-    queryFn: async () => (await requestJson<{ items: { id: string; code: string; nameI18n: Names }[] }>('GET', `${path ?? ''}?companyId=${encodeURIComponent(companyId)}&limit=200&sort=code`)).items,
+    queryFn: () => everyRow<{ id: string; code: string; nameI18n: Names }>(`${path ?? ''}?companyId=${encodeURIComponent(companyId)}&sort=code`),
     enabled: path !== null, staleTime: 60_000,
   });
   return useMemo(() => (list.data ?? []).map((r) => ({ id: r.id, label: nameOf(r.nameI18n, locale) || r.code, detail: r.code })), [list.data, locale]);
@@ -284,7 +286,7 @@ function ConditionEditor({ condition, companyId, names, first, onChange, onRemov
       <SelectField label={t('pol.rule.operator')} options={operatorOptions} value={condition.operator}
         onChange={(id) => onChange({ ...condition, operator: id as Operator, values: id === 'equals' ? condition.values.slice(0, 1) : condition.values })} />
       {choices !== null && condition.operator === 'equals' && (
-        <SelectField label={t('pol.rule.value')} options={choices} value={typeof condition.values[0] === 'string' ? condition.values[0] : null} onChange={(id) => set([id])} />
+        <RecordPicker label={t('pol.rule.value')} options={choices} value={typeof condition.values[0] === 'string' ? condition.values[0] : null} onChange={(id) => set([id])} />
       )}
       {choices !== null && condition.operator !== 'equals' && (
         <fieldset className="erp-fieldset">

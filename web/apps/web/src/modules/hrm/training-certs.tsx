@@ -9,6 +9,7 @@ import { CERT_FILTERS } from './training-model';
 import { CertificationTable, useUnitOptions } from './training-parts';
 import './learning.css';
 import './training-messages';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export function CertificationsTab() {
   const { t } = useText();
@@ -25,7 +26,7 @@ export function CertificationsTab() {
     <div className="erp-stack">
       <div className="erp-lrn-fields">
         <SelectField label={t('trn.filter.state')} value={state} onChange={setState} options={CERT_FILTERS.map((s) => ({ id: s, label: s ? t(`trn.state.${s}` as MessageKey) : t('trn.filter.all') }))} />
-        <SelectField label={t('trn.filter.unit')} value={unitId} onChange={setUnitId} options={units} />
+        <RecordPicker label={t('trn.filter.unit')} emptyId="" value={unitId} onChange={setUnitId} options={units} />
       </div>
       {list.isPending && <Skeleton lines={6} />}
       {list.isError && <ErrorPanel title={t('trn.certs.error')} message={isForbidden(list.error) ? t('trn.denied.body') : refusal(list.error)} action={<Button onPress={() => { void list.refetch(); }}>{t('trn.retry')}</Button>} />}

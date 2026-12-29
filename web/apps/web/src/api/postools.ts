@@ -1,13 +1,15 @@
 // Hand-written client of the S1.73a instalment 2 services: job catalogue, restructure plans, bulk updates, ID cards and the main employment.
 // The server checks every request again (permissions, data scope, approvals); the screens show what it answered.
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 export interface Row { id: string; rowVersion: number; status?: string; [key: string]: unknown }
 export interface Page { items: Row[]; total?: number }
 export interface RestructureImpact { impact: Record<string, unknown> }
 
 export const posTools = {
-  list: (path: string, signal?: AbortSignal) => requestJson<Page>('GET', `${path}?pageSize=100`, { signal }),
+  /** The generated lists answer 50 rows unless asked: these are read to their end (gap part G2). */
+  list: async (path: string, signal?: AbortSignal): Promise<Page> => ({ items: await everyRow<Row>(path, signal) }),
   createJob: (body: { companyId: string; jobCode: string; title: string; description?: string }) => requestJson<Row>('POST', '/api/hrm/jobs', { body }),
   jobStatus: (id: string, status: string, rowVersion: number) => requestJson<Row>('POST', `/api/hrm/jobs/${id}/status`, { body: { status, rowVersion } }),
   createRestructure: (body: { companyId: string; name: string; effectiveDate: string; reasonCode: string; reason?: string }) => requestJson<Row>('POST', '/api/hrm/restructures', { body }),

@@ -137,7 +137,6 @@
   "pay.contrib.preview.empty": "No employee of this run is affected.",
   "pay.contrib.preview.scheme": "Scheme draft {label}",
   "pay.contrib.preview.table": "Table version {label}",
-  "pay.gratuity.tab": "Gratuity",
   "pay.gratuity.heading": "Gratuity earned",
   "pay.gratuity.asOf": "As of",
   "pay.gratuity.show": "Show",
@@ -233,5 +232,7 @@
   "pay.rate.loadError": "The rates could not be loaded.",
   "pay.rate.invalid": "Enter a number above zero, for example 278.5.",
   "pay.groups.help.early": "Allows paying part of a month before it ends. A second person approves every change.",
-  "pay.groups.earlyPending": "{group}: the change of early salary release waits for a second person."
+  "pay.groups.earlyPending": "{group}: the change of early salary release waits for a second person.",
+  "pay.readiness.status.not_configured": "Not set up",
+  "pay.readiness.optional": "Optional: it does not hold up payroll."
 }

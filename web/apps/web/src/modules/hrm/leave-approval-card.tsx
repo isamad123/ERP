@@ -1,44 +1,34 @@
 // The leave card of the shared approvals inbox (slice S1.33a; FR-HRM-LVE-05, -16, GHR-09, FR-XM-32): under the generic fields of a leave request (or the cancellation of approved
-// leave) the manager sees the days counted one by one (sandwich days marked), the balance before and after, the supporting documents, who applied (and for whom) and the
+// leave) the manager sees the days counted one by one (sandwich days marked), the balance before and after, the employee's reason, the supporting documents, who applied (and for whom) and the
 // coverage warning: how many of the team are away on each day against the limit. The warning never blocks; the decision buttons are the inbox's.
 import './leave.css';
 import { useQuery } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
 import { Banner, Skeleton } from '@erp/ui';
-import { formatDate, formatInteger, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatInteger, isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { leaveApi } from '../../api/leave';
 import { PROOF_OWNER } from '../../api/attendance-requests';
-import { useShell } from '../../shell/context';
 import type { ApprovalCardProps } from '../kernel/approval-cards';
 import { ProofList } from './proof-files';
-import { DayList, useQuantity } from './leave-parts';
+import { DayList, LeaveFacts, LeaveSum, useDay } from './leave-parts';
 import './leave-messages';
 
 export default function LeaveApprovalCard({ documentId }: ApprovalCardProps) {
   const { t } = useText();
-  const { me } = useShell();
-  const { locale, timeZone, numbers } = useLocaleSettings();
-  const lang = locale === 'ur' ? 'ur' : 'en';
-  const qty = useQuantity();
+  const { numbers } = useLocaleSettings();
+  const day = useDay();
   const details = useQuery({ queryKey: ['hrm', 'leave', 'details', documentId], queryFn: ({ signal }) => leaveApi.details(documentId, signal), retry: false });
   const coverage = useQuery({ queryKey: ['hrm', 'leave', 'coverage', documentId], queryFn: ({ signal }) => leaveApi.coverage(documentId, signal), retry: false });
-  const day = (d: string) => formatDate(`${d}T12:00:00Z`, lang, timeZone, numbers);
 
   if (details.isPending) return <Skeleton lines={5} />;
   if (details.isError) return <section aria-label={t('leave.card.title')}><p className="erp-muted" role="status">{t('leave.card.unavailable')}</p></section>;
   const d = details.data;
-  const mine = d.appliedBy === me.userId;
   return (
     <section aria-labelledby="erp-leave-card" className="erp-stack">
       <h3 id="erp-leave-card">{t('leave.card.title')}</h3>
       <dl className="erp-facts">
-        <dt>{t('leave.facts.employee')}</dt><dd><bdi>{d.employeeName ? `${d.employeeName} (${d.employeeNo})` : d.employeeNo}</bdi></dd>
-        <dt>{t('leave.facts.dates')}</dt><dd><bdi>{d.startDate === d.endDate ? day(d.startDate) : t('leave.period', { from: day(d.startDate), to: day(d.endDate) })}</bdi></dd>
-        {(d.startPart !== 'full' || d.endPart !== 'full') && <><dt>{t('leave.facts.parts')}</dt><dd>{d.startDate === d.endDate ? t(`leave.part.${d.startPart}` as MessageKey) : `${t(`leave.part.${d.startPart}` as MessageKey)} / ${t(`leave.part.${d.endPart}` as MessageKey)}`}</dd></>}
-        <dt>{t('leave.facts.counted')}</dt><dd>{d.unit === 'hour' && d.hours !== null ? qty(d.hours, 'hour') : qty(d.days, d.unit)}</dd>
-        <dt>{t('leave.facts.appliedBy')}</dt><dd>{d.onBehalf ? (mine ? t('leave.facts.onBehalf.you') : t('leave.facts.onBehalf.other')) : (mine ? t('leave.facts.self.you') : t('leave.facts.self'))}</dd>
-        {d.impact?.balance != null && <><dt>{t('leave.preview.before')}</dt><dd>{qty(d.impact.balance, d.unit)}</dd></>}
-        {d.impact?.after != null && <><dt>{t('leave.preview.after')}</dt><dd><strong>{qty(d.impact.after, d.unit)}</strong></dd></>}
+        <LeaveFacts d={d} />
+        {d.impact && <LeaveSum of={d.impact} unit={d.unit} />}
       </dl>
       {d.dayList.length > 0 && <DayList unit={d.unit} days={d.dayList.map((x) => ({ date: x.date, quantity: x.quantity, kind: x.kind, text: t(`leave.day.kind.${x.kind}` as MessageKey) }))} />}
       <div className="erp-stack">

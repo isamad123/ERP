@@ -86,6 +86,14 @@ internal sealed partial class RosterService
             return PeopleResult.Invalid(NothingToPublish);
         }
 
+        // Days of the caller's own in a draft are put in force only as somebody else wrote them (R-3239): a draft made before that rule may still hold some of their own hand.
+        var own = await OwnEmployment.IdsAsync(db, actor.UserId, cancellationToken).ConfigureAwait(false);
+        if (lines.Any(l => own.Contains(l.EmploymentId) && l.UpdatedBy == actor.UserId))
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Forbidden(OwnDays);
+        }
+
         var checks = await RunChecksAsync(roster, cancellationToken).ConfigureAwait(false);
         if (checks.Any(c => c.Severity == RosterChecks.Error))
         {

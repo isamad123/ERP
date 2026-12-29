@@ -2,7 +2,8 @@
 // previous-employer income of an employment, the statutory table versions, the read-only preview of new table or rule versions over a run, and the plain-language figures of one result's
 // income tax. Money is an exact decimal: amounts arrive as decimal strings (read back as strings even if a number is sent) and are written as JSON numbers from validated decimal text,
 // never through a floating-point number. No statutory value is supplied here: tables come from a validated country pack or from the customer.
-import { requestJson, sendText } from './client';
+import { sendText } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -103,9 +104,11 @@ export const taxApi = {
   changePrevious: (employmentId: string, body: PreviousIncomeBody) => write<HeldAnswer>('POST', `/api/hrm/employments/${enc(employmentId)}/previous-employer-income`, body),
   tables: (code?: string, signal?: AbortSignal) => get<{ items: TableVersion[] }>(`/api/hrm/pay/tax/tables${query({ code })}`, signal),
   addTable: (body: TableBody) => write<HeldAnswer>('POST', '/api/hrm/pay/tax/tables', body),
+  /** The versions of the income tax rules by name, for the preview (gap part G2). */
+  rules: (signal?: AbortSignal) => get<{ items: { versionId: string; code: string; version: number; status: string; validFrom: string }[] }>('/api/hrm/pay/tax/rules', signal),
   preview: (body: { runId: string; versionIds: string[]; employmentIds?: string[] }) => write<PreviewAnswer>('POST', '/api/hrm/pay/tax/preview', body),
   explanation: (resultId: string, signal?: AbortSignal) => get<TaxExplanation>(`/api/hrm/pay-results/${enc(resultId)}/tax-explanation`, signal),
   /** The calculated runs the person may read (the generated list of the run table, in their data scope), newest first as the server orders them. */
   runs: async (signal?: AbortSignal): Promise<RunOption[]> =>
-    (await requestJson<{ items: RunOption[] }>('GET', '/api/hrm/pay-runs?limit=100', { signal })).items.filter((r) => r.status !== 'cancelled' && r.status !== 'created' && r.status !== 'inputs_imported'),
+    (await everyRow<RunOption>('/api/hrm/pay-runs?sort=-runNo', signal)).filter((r) => r.status !== 'cancelled' && r.status !== 'created' && r.status !== 'inputs_imported'),
 };

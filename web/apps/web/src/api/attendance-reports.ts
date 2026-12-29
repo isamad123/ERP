@@ -1,6 +1,7 @@
 // Hand-written client of the live attendance dashboard and the attendance reports (slice S1.30b; FR-HRM-ATT-18, ATT-19, SSP-02, RPT-05).
 // The server limits every answer to the caller's data scope and returns ids for units and locations; the screens resolve their names.
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 export interface Counts {
   headcount: number; scheduled: number; present: number; late: number; absent: number; onLeave: number; onDuty: number;
@@ -34,7 +35,7 @@ export interface ReportFilter {
 export type ReportRow = Record<string, string | number | boolean | null>;
 export interface ReportPage { code: string; from: string | null; to: string | null; items: ReportRow[]; more: boolean; next: number | null; total: number | null; summary: Record<string, number> }
 
-export const REPORT_CODES = ['muster_daily', 'muster_monthly', 'absenteeism', 'late_early', 'punch_log', 'device_sync', 'exception_ageing', 'location_sites', 'location_weeks'] as const;
+export const REPORT_CODES = ['muster_daily', 'muster_monthly', 'absenteeism', 'late_early', 'punch_log', 'device_sync', 'exception_ageing', 'overtime', 'location_sites', 'location_weeks'] as const;
 
 const query = (values: Record<string, string | number | undefined | null>) => {
   const q = Object.entries(values).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
@@ -51,5 +52,5 @@ export const attendanceReportsApi = {
   report: (code: string, filter: ReportFilter, paging: { limit: number; offset: number }, signal?: AbortSignal) =>
     requestJson<ReportPage>('GET', `${BASE}/reports/${encodeURIComponent(code)}${query({ ...filter, ...paging })}`, { signal }),
   /** The units of the organization (names only; the dashboard answers carry ids). */
-  units: (signal?: AbortSignal) => requestJson<{ items: { id: string; code: string; nameI18n: Record<string, string> }[] }>('GET', '/api/org/org-units?limit=200', { signal }),
+  units: async (signal?: AbortSignal) => ({ items: await everyRow<{ id: string; code: string; nameI18n: Record<string, string> }>('/api/org/org-units', signal) }),
 };

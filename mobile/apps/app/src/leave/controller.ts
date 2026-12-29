@@ -7,7 +7,7 @@ import {
   previewLeave, submitLeave, updateLeaveDraft, withdrawLeave,
 } from '@erp/mobile-api-client';
 import type {
-  ApiClient, Clock, Coverage, Decision, DecisionNote, KeyValueStore, LeaveDetail, LeaveDraft, LeaveFilter, LeaveHistory, LeaveInput, LeavePreview, LeaveRow, LeaveSaved, LeaveSummary, TaskView,
+  ApiClient, Clock, Coverage, Decision, DecisionNote, KeyValueStore, LeaveDetail, LeaveDraft, LeaveFilter, LeaveHistory, LeaveInput, LeavePreview, LeaveRow, LeaveSaved, LeaveSummary, PreviewAbout, TaskView,
 } from '@erp/mobile-api-client';
 
 export interface LeaveDeps {
@@ -44,7 +44,9 @@ export type ApplyOutcome =
   | { kind: 'kept_on_phone'; draft: LeaveDraft; wantedToSend: boolean }
   | { kind: 'refused'; code: string };
 
-export type ActOutcome = { kind: 'done'; action: 'submit' | 'cancel' | 'withdraw' | 'change' } | { kind: 'offline' } | { kind: 'busy' } | { kind: 'refused'; code: string };
+/** What happened; `asked`: a cancellation that waits for somebody's approval (R-3240). */
+type Done = 'submit' | 'cancel' | 'asked' | 'withdraw' | 'change';
+export type ActOutcome = { kind: 'done'; action: Done } | { kind: 'offline' } | { kind: 'busy' } | { kind: 'refused'; code: string };
 
 export class LeaveController {
   private busy = false;
@@ -82,10 +84,10 @@ export class LeaveController {
   }
 
   /** The balance effect before submitting (LVE-04): needs the server; nothing is saved. */
-  async preview(input: LeaveInput): Promise<{ kind: 'gaps'; gaps: ReturnType<typeof leaveGaps> } | Loaded<LeavePreview>> {
+  async preview(input: LeaveInput, about?: PreviewAbout): Promise<{ kind: 'gaps'; gaps: ReturnType<typeof leaveGaps> } | Loaded<LeavePreview>> {
     const gaps = leaveGaps(input);
     if (gaps.length > 0) return { kind: 'gaps', gaps };
-    return this.read((api) => previewLeave(api, input));
+    return this.read((api) => previewLeave(api, input, about));
   }
 
   // ---------------------------------------------------------------- drafts kept on the phone (item 9)
@@ -157,14 +159,14 @@ export class LeaveController {
   async act(row: LeaveRow, action: 'submit' | 'cancel' | 'withdraw', reason = ''): Promise<ActOutcome> {
     return this.run(async (api) => {
       if (action === 'submit') await submitLeave(api, row.id, row.rowVersion);
-      else if (action === 'cancel') await cancelLeave(api, row.id, reason, row.rowVersion);
+      else if (action === 'cancel') return (await cancelLeave(api, row.id, reason, row.rowVersion)).status === 'cancel_requested' ? 'asked' : 'cancel';
       else if (row.workflowInstanceId) await withdrawLeave(api, row.workflowInstanceId, reason);
       else throw new ApiError(409, 'errors.hrm.leave.request.withdraw');
       return action;
     });
   }
 
-  private async run(call: (api: ApiClient) => Promise<'submit' | 'cancel' | 'withdraw' | 'change'>): Promise<ActOutcome> {
+  private async run(call: (api: ApiClient) => Promise<Done>): Promise<ActOutcome> {
     if (this.busy) return { kind: 'busy' };
     const api = this.d.api();
     if (!api) return { kind: 'offline' };

@@ -90,6 +90,12 @@
       "maximum": 2147483647,
       "nullable": true
     },
+    "allowedMinutes": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647,
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [
