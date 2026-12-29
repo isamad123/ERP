@@ -33,7 +33,7 @@ internal sealed class LeaveLiabilityCalculator(HrmDbContext db, IServiceProvider
         var balances = await (from l in db.Set<LeaveLedger>().AsNoTracking()
                               join t in db.Set<LeaveType>().AsNoTracking() on l.LeaveTypeId equals t.Id
                               where l.EmploymentId == employmentId
-                                    && (l.EntryDate <= asOf
+                                    && ((l.EntryDate <= asOf && (l.ReversesEntryId == null || !db.Set<LeaveLedger>().Any(x => x.Id == l.ReversesEntryId && x.EntryDate > asOf))) // R-3430: LeaveReversals
                                         // R-2147: on the leave year's last day the days carried over are still owed: the year end takes them out on this day and enters them on the next.
                                         || (l.EntryDate == nextDay && l.Kind == "carry_forward" && l.Quantity > 0m && l.SourceType == LeaveYearEndPosting.Source
                                             && !db.Set<LeaveLedger>().Any(x => x.ReversesEntryId == l.Id)))

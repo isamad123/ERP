@@ -68,7 +68,6 @@
   "psl.notice.failed": "ناکام",
   "psl.notice.skipped": "چھوڑی گئی",
   "psl.notice.none": "ابھی نہیں بھیجی گئی",
-  "psl.reason.no_user": "ملازم کا کوئی منسلک صارف نہیں۔",
   "rpt.title": "پے رول رپورٹیں",
   "rpt.heading": "پے رول رپورٹیں",
   "rpt.denied": "آپ پے رول رپورٹیں نہیں کھول سکتے۔",
@@ -130,7 +129,6 @@
   "rpt.col.taxTreatment": "ٹیکس کا سلوک",
   "rpt.yes": "ہاں",
   "rpt.no": "نہیں",
-  "rpt.total.label": "میزان",
   "psl.widget.new": "{n, plural, one {آپ کی {count} نئی پے سلپ ہے} other {آپ کی {count} نئی پے سلپس ہیں}}",
   "psl.widget.none": "آپ کی پے سلپس",
   "psl.widget.open": "میری پے سلپس کھولیں",
@@ -167,5 +165,7 @@
   "rpt.tot.status_held": "روکا ہوا",
   "rpt.tot.status_error": "نامکمل",
   "rpt.tot.status_cancelled": "منسوخ",
-  "psl.early": "قبل از وقت ادائیگی، عارضی"
+  "psl.early": "قبل از وقت ادائیگی، عارضی",
+  "rpt.tot.notInPayGroup": "کسی پے گروپ میں نہیں",
+  "rpt.tot.status_not_in_pay_group": "کسی پے گروپ میں نہیں"
 }

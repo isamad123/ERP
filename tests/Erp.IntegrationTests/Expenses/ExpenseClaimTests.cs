@@ -143,6 +143,37 @@ public sealed partial class ExpenseClaimTests(TenancyFixture fx) : IAsyncLifetim
         Assert.True(set.Status == HttpStatusCode.OK, set.Body);
     }
 
+    /// <summary>G6 (line B28, R-3287): the check list of a period names whoever still waits for a decision on a claim, and nobody else.</summary>
+    [Fact]
+    public async Task G6_FR_HRM_PAY_38_FR_HRM_EXP_01_the_check_list_of_a_period_names_people_whose_claim_still_waits_for_a_decision()
+    {
+        var o = await OrgAsync();
+        var (waiting, user) = await HireAsync(o);
+        var (_, drafter) = await HireAsync(o);
+        var category = await CategoryAsync(o, Code("WAIT"));
+        var period = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date <= $2 and end_date >= $2", Ct, o.PayGroup, Today);
+        async Task<JsonElement> CheckAsync(Guid of)
+        {
+            var answer = await _h.GetAsync(o.Hr, $"/api/hrm/pay-periods/{of}/readiness", Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            return answer.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("code").GetString() == "claims_approved");
+        }
+
+        Assert.Equal(HttpStatusCode.Created, (await ClaimAsync(drafter!.Value, [Line(category, Today, 100m, o.Currency)])).Status); // a draft is its person's own affair
+        Assert.Equal("passed", (await CheckAsync(period)).GetProperty("status").GetString());
+
+        var sent = await ClaimAsync(user!.Value, [Line(category, Today, 250m, o.Currency)], submit: true);
+        Assert.True(sent.Status is HttpStatusCode.Accepted or HttpStatusCode.Created, sent.Body);
+        var item = await CheckAsync(period);
+        Assert.Equal("failed", item.GetProperty("status").GetString());
+        Assert.Equal(waiting, item.GetProperty("employees").EnumerateArray().Single().GetProperty("employmentId").GetGuid());
+        var earlier = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and end_date < $2 order by end_date desc limit 1", Ct, o.PayGroup, Today.AddDays(1 - Today.Day));
+        Assert.Equal("passed", (await CheckAsync(earlier)).GetProperty("status").GetString()); // sent after that period
+        var decided = await _h.PostAsync((await OpenStepAsync(sent)).Assignee is var who && who != Guid.Empty ? who : o.Approver, $"/api/wf/tasks/{await TaskOfAsync(sent)}/approve", new { comment = "TEST" }, Ct);
+        Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+        Assert.Equal("passed", (await CheckAsync(period)).GetProperty("status").GetString());
+    }
+
     private static object Line(Guid category, DateOnly date, decimal amount, string currency, decimal? quantity = null, Guid? receipt = null, string? project = null, string? centre = null, Guid? id = null) =>
         new { id, categoryId = category, expenseDate = Iso(date), amount, currencyCode = currency, quantity, description = "Expense", receiptFileId = receipt, project, costCentre = centre };
 

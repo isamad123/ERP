@@ -4,7 +4,7 @@
 // hidden again when the person leaves the tab.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, TextField, useToast } from '@erp/ui';
+import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, TextField, useToast, type Option } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type Named, type Section } from '../../api/employees';
@@ -19,6 +19,8 @@ export interface FieldDef {
   type: 'text' | 'date' | 'choice' | 'bool';
   required?: boolean;
   choices?: readonly string[];
+  /** The choices of a choice field made by the page (contribution schemes). */
+  options?: Option[];
   /** Choices from the server's catalogue instead of a fixed list. */
   catalogue?: 'relations' | 'identifierKinds' | 'maritalStatuses';
   /** Only when adding (an identifier's value is not changed by typing over a mask). */
@@ -100,6 +102,7 @@ export function SectionPanel({ def, ownerKey, canWrite }: { def: SectionDef; own
     if (value === null || value === undefined || value === '') return '';
     if (field?.type === 'date') return <bdi>{formatDate(`${String(value)}T12:00:00Z`, lang, timeZone, numbers)}</bdi>;
     if (field?.type === 'choice' && field.catalogue) return nameOf(catalogueItems(field.catalogue).find((c) => c.code === value)?.name, lang, String(value));
+    if (field?.options) return <bdi>{field.options.find((o) => o.id === value)?.label ?? String(value)}</bdi>;
     if (field?.type === 'choice') return t(`emp.choice.${String(value)}` as MessageKey);
     return <bdi>{String(value)}</bdi>;
   };
@@ -188,7 +191,7 @@ function RowDialog({ def, row, catalogues, onClose, onSaved }: { def: SectionDef
           if (f.type === 'bool') return <CheckboxField key={f.name} label={label(f)} isSelected={value === true} onChange={set} />;
           if (f.type === 'date') return <IsoDateField key={f.name} label={label(f)} value={String(value ?? '')} onChange={set} error={err(f)} {...(f.required ? { isRequired: true } : {})} />;
           if (f.type === 'choice') {
-            const options = f.catalogue ? catalogues(f.catalogue).map((c) => ({ id: c.code, label: nameOf(c.name, lang, c.code) })) : (f.choices ?? []).map((c) => ({ id: c, label: t(`emp.choice.${c}` as MessageKey) }));
+            const options = f.options ?? (f.catalogue ? catalogues(f.catalogue).map((c) => ({ id: c.code, label: nameOf(c.name, lang, c.code) })) : (f.choices ?? []).map((c) => ({ id: c, label: t(`emp.choice.${c}` as MessageKey) })));
             return <SelectField key={f.name} label={label(f)} options={options} value={String(value ?? '')} onChange={set} error={err(f)} {...(f.required ? { isRequired: true } : {})} />;
           }
           return <TextField key={f.name} label={label(f)} value={String(value ?? '')} onChange={set} error={err(f)} {...(f.required ? { isRequired: true } : {})} {...(f.addOnly ? { isCode: true, autoComplete: 'off' } : {})} />;
@@ -221,14 +224,15 @@ export function personSections(personId: string): Record<'contacts' | 'addresses
   };
 }
 
-export function registrationSection(employmentId: string): SectionDef {
+export function registrationSection(employmentId: string, schemes: Option[] = []): SectionDef {
   const text = (r: Row, f: string) => String(r[f] ?? '');
   return {
     id: 'statutory', title: 'emp.tab.statutory', permission: 'hrm.employment_statutory_registrations', columns: ['scheme', 'registrationNo', 'isApplicable', 'validFrom'], rowName: (r) => text(r, 'scheme'),
     load: () => employeesApi.statutory(employmentId),
     add: (b) => employeesApi.addStatutory(employmentId, b), change: (r, b) => employeesApi.changeStatutory(r.id, b), remove: (r) => employeesApi.removeStatutory(r.id, r.rowVersion),
     masked: { field: 'registrationNo', display: (r) => String(r.registrationNo ?? ''), reveal: async (r) => (await employeesApi.revealStatutory(r.id)).registrationNo },
-    fields: [{ name: 'scheme', type: 'text', required: true, addOnly: true }, { name: 'isApplicable', type: 'bool' }, { name: 'exemptionReason', type: 'text' }, { name: 'registrationNo', type: 'text', addOnly: true }, { name: 'validFrom', type: 'date' }],
+    // Gap part G2 (FR-HRM-PAY-20): the scheme is chosen from the company's contribution schemes where the person may read policies; else it is typed, as before.
+    fields: [{ name: 'scheme', type: schemes.length > 0 ? 'choice' : 'text', ...(schemes.length > 0 ? { options: schemes } : {}), required: true, addOnly: true }, { name: 'isApplicable', type: 'bool' }, { name: 'exemptionReason', type: 'text' }, { name: 'registrationNo', type: 'text', addOnly: true }, { name: 'validFrom', type: 'date' }],
   };
 }
 

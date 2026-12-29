@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Banner, Button, EmptyState, ErrorPanel, Skeleton, StatusChip } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { complianceRiskApi, type RiskCategory, type RiskItem } from '../../api/compliance';
-import { useShell } from '../../shell/context';
+import { companyName, useShell } from '../../shell/context';
 import { useDateText, useRefusal } from './compliance-common';
 
 const RISK_KEY = ['hrm', 'compliance', 'risk'] as const;
@@ -28,7 +28,8 @@ export default function RiskTab() {
 
 function Category({ category }: { category: RiskCategory }) {
   const { t } = useText();
-  const { numbers } = useLocaleSettings();
+  const { numbers, locale } = useLocaleSettings();
+  const { me } = useShell();
   const title = t(`cpl.risk.${category.code}` as MessageKey);
   if (!category.available || category.count === null) {
     return (
@@ -38,10 +39,16 @@ function Category({ category }: { category: RiskCategory }) {
       </section>
     );
   }
+  // G6 (R-3287): zero is good news only when the check is set up and a run was validated; otherwise the reason stands there instead of "Nothing found".
+  const unknown = category.reason === 'not_set_up' || category.reason === 'not_checked';
+  const left = category.uncheckedPayGroups ?? 0;
+  const off = (category.notSetUpCompanies ?? []).map((id) => me.companies.find((c) => c.id === id)).map((c) => (c ? companyName(c, locale) : '?')).join(', ');
   return (
     <section aria-label={title} className="erp-stack">
-      <h2>{title} <StatusChip status={category.count === 0 ? 'approved' : 'rejected'} label={formatInteger(category.count, numbers)} /></h2>
-      {category.count === 0 ? <p className="erp-muted" role="status">{t('cpl.risk.none')}</p> : (
+      <h2>{title} {(category.count > 0 || !unknown) && <StatusChip status={category.count === 0 ? 'approved' : 'rejected'} label={formatInteger(category.count, numbers)} />}</h2>
+      {category.reason && <Banner tone="info">{t(`cpl.risk.reason.${category.reason}`, { companies: off })}</Banner>}
+      {!unknown && left > 0 && <Banner tone="info">{t('cpl.risk.partly', { count: formatInteger(left, numbers), total: formatInteger(category.payGroups ?? 0, numbers) })}</Banner>}
+      {category.count === 0 && unknown ? null : category.count === 0 ? <p className="erp-muted" role="status">{t('cpl.risk.none')}</p> : (
         <>
           <ul>{category.items.map((item, i) => <li key={item.employmentId ?? item.taskId ?? i}><ItemText code={category.code} item={item} /></li>)}</ul>
           {category.count > category.items.length && <p className="erp-muted">{t('cpl.risk.more', { shown: formatInteger(category.items.length, numbers), total: formatInteger(category.count, numbers) })}</p>}

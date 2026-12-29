@@ -23,6 +23,10 @@ public sealed partial class PayGateTests
             "/api/iam/me/mfa-devices", "/api/iam/me/sessions", "/api/iam/me/trusted-devices",
             "/api/ntf/push-tokens/", "/api/platform/me",
         ],
+        ["A colleague to give feedback to: name and number only, by the staff directory's rule (R-3270)."] =
+        [
+            "/api/hrm/feedback/colleagues",
+        ],
         ["The shell's texts, menu, settings and reference data; no person's record."] =
         [
             "/api/cfg/me/settings/{key}", "/api/cfg/saved-views/", "/api/cfg/saved-views/roles",
@@ -167,7 +171,7 @@ public sealed partial class PayGateTests
         ["Punches, corrections, duty, overtime in minutes, waivers, notices, trails and optional holidays."] =
         [
             "POST /api/hrm/attendance/duty-requests", "POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit", "POST /api/hrm/attendance/location-notice/acknowledge",
-            "POST /api/hrm/attendance/mobile-punches", "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim", "POST /api/hrm/attendance/overtime-requests",
+            "POST /api/hrm/attendance/mobile-punches", "POST /api/hrm/attendance/overtime-entries/{id:guid}/allow", "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim", "POST /api/hrm/attendance/overtime-requests",
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver", "POST /api/hrm/attendance/punch", "POST /api/hrm/attendance/qr-punch",
             "POST /api/hrm/attendance/regularization-requests", "POST /api/hrm/trails/my/decision", "POST /api/hrm/trails/points",
             "PUT /api/hrm/employments/{id:guid}/optional-holidays",

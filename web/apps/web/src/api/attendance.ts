@@ -1,6 +1,7 @@
 // Hand-written client of attendance capture (slice S1.27a; contract "HR attendance capture API"). The person of a punch is the signed-in
 // user's own employment, chosen by the server; the screens only say which direction. Every answer is shown as confirmed by the server.
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 export interface MyDayEvent { id: string; eventAt: string; direction: string; source: string; isDuplicate: boolean }
 export interface MyDay {
@@ -34,6 +35,6 @@ export const attendanceApi = {
   /** The places a gate screen may show a code for: the account of the screen reads nothing else of the organisation (G1, R-3269). */
   gateLocations: (companyId: string, signal?: AbortSignal) =>
     requestJson<{ items: { id: string; code: string; nameI18n: Record<string, string> }[] }>('GET', `/api/hrm/attendance/qr-locations?companyId=${encodeURIComponent(companyId)}`, { signal }),
-  locations: (companyId: string, signal?: AbortSignal) =>
-    requestJson<{ items: { id: string; code: string; nameI18n: Record<string, string> }[] }>('GET', `/api/org/locations?companyId=${encodeURIComponent(companyId)}&limit=200`, { signal }),
+  locations: async (companyId: string, signal?: AbortSignal) =>
+    ({ items: await everyRow<{ id: string; code: string; nameI18n: Record<string, string> }>(`/api/org/locations?companyId=${encodeURIComponent(companyId)}`, signal) }),
 };

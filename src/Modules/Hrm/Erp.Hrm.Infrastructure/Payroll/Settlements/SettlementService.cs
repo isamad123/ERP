@@ -45,6 +45,7 @@ internal sealed partial class SettlementService(
     ISettings settings,
     SettlementFacts facts,
     ILetterService letters,
+    Erp.Hrm.Contracts.Compensation.IProvidentFundBalances funds,
     Erp.Kernel.Contracts.Identity.IUserDirectory users) : ISettlementService
 {
     private const string P = "errors.hrm.settlement.";

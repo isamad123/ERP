@@ -47,7 +47,7 @@ export const server = {
   /** S1.12c: `count` branches coded `<prefix>-001`... in a company (default: the customer's first); every 7th inactive. */
   branches: (prefix: string, count: number, company?: string) => call<undefined>('POST', '/branches', { prefix, count, company: company ?? null }),
   /** S1.14b: a reporting hierarchy with a five-level structure (`<prefix>-ROOT`, `-DIVA`, `-DIVB`, `-DEPT`, `-TEAM`) and a unit in no place (`-LOOSE`). */
-  orgStructure: (prefix: string) => call<{ hierarchy: string }>('POST', '/org-structure', { prefix }),
+  orgStructure: (prefix: string, extra = 0) => call<{ hierarchy: string }>('POST', '/org-structure', { prefix, extra }),
   /** S1.12c: the customer's label override of a key in a language (null removes it). */
   label: (key: string, language: 'en' | 'ur', text: string | null) => call<undefined>('POST', '/labels', { key, language, text }),
   /** S1.12d: a route of the test document type: one step decided by the named person, bulk approval allowed or not. */
@@ -65,7 +65,7 @@ export const server = {
   clearSetting: (key: string) => call<undefined>('DELETE', `/settings?key=${encodeURIComponent(key)}`),
   settingValue: async (key: string) => (await call<{ value: string | null }>('GET', `/settings/value?key=${encodeURIComponent(key)}`)).value,
   /** S1.30b: attendance of the named person (own employment, an open exception, a waiting correction and duty request) and three colleagues with a shift today. */
-  attendanceSeed: (username: string) => call<{ company: string; unit: string; me: string; meNo: string; exception: string; correction: string; duty: string; shiftCode: string; today: string }>('POST', '/attendance/seed', { username }),
+  attendanceSeed: (username: string) => call<{ company: string; unit: string; me: string; meNo: string; punchedNo: string; exception: string; correction: string; duty: string; shiftCode: string; today: string }>('POST', '/attendance/seed', { username }),
   /** S1.33a: the named person as line manager of four reports with leave types, policies, grants, two approved and one waiting request next week (a holiday on Thursday). */
   leaveSeed: (username: string) => call<{ company: string; unit: string; me: string; reports: string[]; annual: string; sick: string; waiting: string; monday: string }>('POST', '/leave/seed', { username }),
   /** S1.38c: a pay group, an open pay period and a regular run of it already calculated, with no employees (the stages are on show, not the arithmetic). */

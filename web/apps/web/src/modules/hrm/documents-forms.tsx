@@ -1,15 +1,15 @@
 // The dialogs of the document vault screens (slice S1.24a; FR-HRM-DOC-01, DOC-02): ask for papers (a selection of employees by number, the paper, a due date), reject a handed-in paper with
 // a reason, and add or change a document type. The server decides what is in scope and answers with keys; nothing here decides access.
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Banner, Button, CheckboxField, DateField, Dialog, SelectField, TextAreaField, TextField, useToast } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { policiesApi } from '../../api/policies';
 import { vaultApi, type DocumentTypeRow, type VaultEntry } from '../../api/vault';
 import { useShell } from '../../shell/context';
 import './documents-messages';
+import { useEmployeeNumbers } from '../hr/employee-numbers';
 
 export const CATEGORIES = ['identity', 'education', 'employment', 'medical', 'other'] as const;
 
@@ -70,11 +70,8 @@ export function RequestDialog({ types, onOpenChange }: { types: DocumentTypeRow[
   const [due, setDue] = useState<CalendarDate | null>(null);
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company });
-  const wanted = numbers.split(/[\s,;]+/).map((n) => n.trim()).filter((n) => n !== '');
-  const found = wanted.map((n) => ({ n, id: (people.data ?? []).find((e) => e.employeeNo.toLowerCase() === n.toLowerCase())?.id }));
-  const unknown = people.data ? found.filter((f) => !f.id).map((f) => f.n) : [];
-  const ids = [...new Set(found.flatMap((f) => (f.id ? [f.id] : [])))];
+  const looked = useEmployeeNumbers(company, numbers, [], [], ['hrm', 'policy-employments']);
+  const { found: ids, unknown, pending } = looked;
   const send = useMutation({
     mutationFn: () => vaultApi.request({ employmentIds: ids, documentType: type, dueDate: due?.toString() ?? '', ...(note.trim() ? { note: note.trim() } : {}) }),
     onSuccess: async (result) => {
@@ -87,7 +84,7 @@ export function RequestDialog({ types, onOpenChange }: { types: DocumentTypeRow[
   const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
   const general = problem && !Object.keys(problem.fieldErrors).length ? refusal(problem) : null;
   const options = me.companies.map((c) => ({ id: c.id, label: c.name.en ?? c.code }));
-  const ready = ids.length > 0 && unknown.length === 0 && type !== '' && due !== null;
+  const ready = ids.length > 0 && unknown.length === 0 && !pending && type !== '' && due !== null;
   return (
     <Dialog title={t('docs.request.title')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>

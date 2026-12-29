@@ -57,7 +57,7 @@ public interface IPerformanceService
 
     Task<PeopleResult> CloseCycleAsync(Guid cycleId, long? rowVersion, CancellationToken cancellationToken);
 
-    Task<PeopleResult> ParticipantsAsync(Guid cycleId, string? status, int? limit, CancellationToken cancellationToken);
+    Task<PeopleResult> ParticipantsAsync(Guid cycleId, string? status, int? limit, int? offset, CancellationToken cancellationToken);
 
     Task<PeopleResult> GenerateParticipantsAsync(Guid cycleId, GenerateInput input, CancellationToken cancellationToken);
 
@@ -69,7 +69,7 @@ public interface IPerformanceService
 
     Task<PeopleResult> MyAsync(CancellationToken cancellationToken);
 
-    Task<PeopleResult> GoalsAsync(Guid? cycleId, Guid? employmentId, Guid? orgUnitId, string? view, int? limit, CancellationToken cancellationToken);
+    Task<PeopleResult> GoalsAsync(Guid? cycleId, Guid? employmentId, Guid? orgUnitId, string? view, int? limit, int? offset, CancellationToken cancellationToken);
 
     Task<PeopleResult> GoalAsync(Guid goalId, CancellationToken cancellationToken);
 

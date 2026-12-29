@@ -259,6 +259,36 @@ public sealed class HolidayTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(allowed.Status == HttpStatusCode.OK, allowed.Body);
     }
 
+    /// <summary>CR-230 (D25, R-3238): the last day to choose is a day of the company, from its midnight to its midnight, not of UTC.</summary>
+    [Fact]
+    public async Task FR_HRM_ATT_15_CR_230_the_last_day_to_choose_ends_at_midnight_of_the_company()
+    {
+        var o = await OrgAsync();
+        var karachi = TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi");
+        // Half past midnight in Karachi: in UTC it is still the evening of the day before.
+        var night = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, karachi).DateTime).AddDays(30);
+        var at = new DateTimeOffset(night.ToDateTime(new TimeOnly(0, 30)), karachi.GetUtcOffset(night.ToDateTime(new TimeOnly(0, 30))));
+        string D(int days) => night.AddDays(days).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var (_, ids) = await CalendarAsync(o, (D(6), "optional", "Too late now"), (D(7), "optional", "Still in time"));
+        var employment = await HireAsync(o);
+        await SettingAsync(o, "hrm.att.optional_holidays_per_year", 5);
+        await SettingAsync(o, "hrm.att.optional_holiday_cutoff_days", 7);
+        try
+        {
+            _h.Clock.Advance(at - _h.Clock.UtcNow);
+            var late = await _h.PutAsync(o.Planner, $"{Employments}/{employment}/optional-holidays", new { year = night.AddDays(6).Year, holidayIds = new[] { ids[D(6)] } }, Ct);
+            Assert.True(late.Status == HttpStatusCode.BadRequest, late.Body); // its last day ended half an hour ago
+            Assert.Contains("errors.hrm.holiday.cutoff_passed", late.Body, StringComparison.Ordinal);
+            var inTime = await _h.PutAsync(o.Planner, $"{Employments}/{employment}/optional-holidays", new { year = night.AddDays(7).Year, holidayIds = new[] { ids[D(7)] } }, Ct);
+            Assert.True(inTime.Status == HttpStatusCode.OK, inTime.Body);
+            Assert.True(inTime.Json.GetProperty("mayChoose").GetBoolean());
+        }
+        finally
+        {
+            _h.Clock.Reset();
+        }
+    }
+
     [Fact]
     public async Task FR_HRM_ATT_15_an_employee_chooses_only_for_their_own_employment()
     {

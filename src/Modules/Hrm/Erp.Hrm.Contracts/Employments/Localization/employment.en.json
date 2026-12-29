@@ -93,7 +93,7 @@
   "errors.hrm.transfer.same_company": "Choose another company. A move within the company is a change of kind transfer.",
   "errors.hrm.user_link.not_linked": "This employment is not linked to a user.",
   "errors.hrm.user_link.other_person": "This user is already linked to another person's employment.",
-  "errors.hrm.user_link.own_user": "You cannot link your own user to an employment. Ask another person with this permission.",
+  "errors.hrm.user_link.own_user": "You cannot link your own user to an employment, nor change or remove the user of your own. Ask another person with this permission.",
   "errors.hrm.user_link.user_linked": "This user is already linked to a current employment in this company.",
   "errors.hrm.user_link.user_not_found": "No user with this id can be linked.",
   "hrm.bank_account.answer.distinct": "Different people (confirmed when you approve)",

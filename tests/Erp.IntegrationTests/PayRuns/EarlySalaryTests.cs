@@ -693,9 +693,11 @@ public sealed partial class EarlySalaryTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>An approved unpaid leave of whole days (written as S1.32b leaves it).</summary>
-    private Task UnpaidLeaveAsync(PayRunRig rig, Guid employment, DateOnly from, int days) => UnpaidLeaveAsync(rig.Hr, rig.Company, employment, from, days);
+    private Task UnpaidLeaveAsync(PayRunRig rig, Guid employment, DateOnly from, int days) => UnpaidLeaveAsync(_h, rig.Hr, rig.Company, employment, from, days);
 
-    private async Task UnpaidLeaveAsync(Guid hr, Guid company, Guid employment, DateOnly from, int days)
+    private Task UnpaidLeaveAsync(Guid hr, Guid company, Guid employment, DateOnly from, int days) => UnpaidLeaveAsync(_h, hr, company, employment, from, days);
+
+    internal static async Task UnpaidLeaveAsync(AccessHarness _h, Guid hr, Guid company, Guid employment, DateOnly from, int days)
     {
         var type = await _h.PostAsync(hr, "/api/hrm/leave-types", new { companyId = company, code = PayRunRig.Code("UL"), nameI18n = new { en = "Unpaid leave", ur = "بلا تنخواہ رخصت" }, isPaid = false, isUnpaidDeduction = true, counting = "calendar_days", unit = "day", requiresDocument = false, isCompOff = false }, Ct);
         Assert.True(type.Status == HttpStatusCode.Created, type.Body);

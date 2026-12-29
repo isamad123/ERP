@@ -17,6 +17,7 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/attendance/location-notice/acknowledge"] = Own,
         ["POST /api/hrm/attendance/location-exceptions/{id:guid}/resubmit"] = Own,
         ["POST /api/hrm/attendance/punch"] = Own,
+        ["POST /api/hrm/attendance/overtime-entries/{id:guid}/allow"] = Item,
         ["POST /api/hrm/attendance/qr-punch"] = Own,
         ["POST /api/hrm/attendance/mobile-punches"] = Own,
         ["POST /api/hrm/pay-inputs/waiting/{requestId:guid}/take-back"] = Own, // only what the caller asked for themselves (R-3415)
@@ -29,6 +30,7 @@ public sealed partial class HrmProbe
         ["POST /api/hrm/check-ins"] = Own,
         ["POST /api/hrm/check-ins/{id:guid}/change"] = Own,
         ["POST /api/hrm/feedback"] = Own,
+        ["GET /api/hrm/feedback/colleagues"] = "names the caller's own company's colleagues only, for the feedback they give themselves (R-3270)",
         ["POST /api/hrm/letters/requests"] = Own,
         ["POST /api/hrm/letters/{id:guid}/acknowledge"] = Own,
         ["GET /api/hrm/policy-publications/mine"] = Own,

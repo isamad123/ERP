@@ -19,6 +19,7 @@ import { useShell } from '../../shell/context';
 import { ancestorIds, buildModel } from './org-chart-model';
 import { CompareDialog, LIMIT, MoveDialog, UnitChart, UnitTree, treeKey, useUnitName } from './org-chart-parts';
 import { UNITS_PATH } from './units';
+import { everyPage } from '../../api/every-page';
 
 const todayIso = () => new Date(systemClock.now()).toISOString().slice(0, 10);
 const yearLater = (iso: string) => `${Number(iso.slice(0, 4)) + 1}${iso.slice(4)}`;
@@ -38,8 +39,8 @@ export default function OrgChartScreen() {
   const [moving, setMoving] = useState<{ unit: OrgTreeNode; target: OrgTreeNode | null } | null>(null);
   const [comparing, setComparing] = useState(false);
 
-  const hierarchies = useQuery({ queryKey: ['org', 'hierarchies', 'active'], queryFn: () => hierarchyApi.list({ isActive: true, limit: 100, sort: 'code' }), staleTime: 60_000 });
-  const options = useMemo<Option[]>(() => (hierarchies.data?.items ?? []).map((h) => ({ id: h.id, label: h.nameI18n[locale] ?? h.nameI18n.en ?? h.code, detail: h.code })), [hierarchies.data, locale]);
+  const hierarchies = useQuery({ queryKey: ['org', 'hierarchies', 'active'], queryFn: () => everyPage((page) => hierarchyApi.list({ isActive: true, sort: 'code', ...page })), staleTime: 60_000 });
+  const options = useMemo<Option[]>(() => (hierarchies.data ?? []).map((h) => ({ id: h.id, label: h.nameI18n[locale] ?? h.nameI18n.en ?? h.code, detail: h.code })), [hierarchies.data, locale]);
   const hierarchyId = params.get('hierarchy') ?? options.find((o) => o.detail === 'reporting')?.id ?? options[0]?.id ?? null;
   const asOfDate = (() => { try { return parseDate(asOf); } catch { return null; } })();
   const validAsOf = asOfDate ? asOf : null;

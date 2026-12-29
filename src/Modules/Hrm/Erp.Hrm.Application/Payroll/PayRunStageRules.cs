@@ -64,6 +64,49 @@ public static class PayFlags
     /// <summary>R-3612: a one-time input of the employee, or the cancellation of one, waits for a payroll manager; the run is not locked before it is decided.</summary>
     public const string InputWaiting = "input_waiting";
 
+    /// <summary>G6 A7 (R-3281): approved overtime of the month that no part of the salary reads, so it is not paid; in a salary by the hour only when the overtime carries an extra rate (R-3491).</summary>
+    public const string OvertimeNotPaid = "overtime_not_paid";
+
+    /// <summary>G6 A7: a deduction for lateness or leaving early that no part of the salary reads, so it is not taken.</summary>
+    public const string LatenessNotDeducted = "lateness_not_deducted";
+
+    /// <summary>G6 A7: unpaid leave that no part of the salary reads while its largest standing earning does not follow the days or hours either (R-3495, R-3495a), so it is paid.</summary>
+    public const string UnpaidLeaveNotDeducted = "unpaid_leave_not_deducted";
+
+    /// <summary>G6 A7: unpaid absent days that no part of the salary reads while its largest standing earning does not follow the days or hours worked either, so they are paid. It takes the place of <see cref="AbsentDeduction"/>: nothing is deducted, so there is nothing to approve.</summary>
+    public const string AbsenceNotDeducted = "absence_not_deducted";
+
+    /// <summary>G6 A7: leave paid out in the month that no part of the salary reads, so the money is not paid.</summary>
+    public const string LeavePayoutNotPaid = "leave_payout_not_paid";
+
+    /// <summary>G6 A9 (R-3282): a tax rule applies to the person and their salary holds no income tax part, so no tax is taken.</summary>
+    public const string TaxComponentMissing = "tax_component_missing";
+
+    /// <summary>G6 A9: an earning of the month for which the person's tax rule knows no word and nobody said no on purpose (the parts are kept beside the flag, <see cref="TaxWordParts"/>).</summary>
+    public const string TaxWordMissing = "tax_word_missing";
+
+    /// <summary>
+    /// G6 A8 (R-3283): a contribution worked out from a monthly amount in a pay group that is not paid monthly; blocking: nobody has said how a month is divided, so the amount is wrong in every period.
+    /// </summary>
+    public const string MonthlyAmountUndivided = "monthly_amount_undivided";
+
+    /// <summary>G6 B30 (R-3285): the salary covers only a part of the days the person was employed in the run's pay group, so the other days are paid nothing.</summary>
+    public const string DaysWithoutSalary = "days_without_salary";
+
+    /// <summary>G6 (R-3493): the person was employed on days of the month that lie in no pay group, so no run pays those days.</summary>
+    public const string DaysWithoutPayGroup = "days_without_pay_group";
+
+    /// <summary>G6 B37 (R-3285): the salary structure names the grades or kinds of employee it is for, and the person is none of them.</summary>
+    public const string StructureNotForPerson = "structure_not_for_person";
+
+    /// <summary>G6 B120 (R-3285): unpaid leave makes a pay part smaller and a deduction takes the same days off that part once more.</summary>
+    public const string LeaveTakenTwice = "leave_taken_twice";
+
+    /// <summary>
+    /// G6 B27 (R-3284): somebody is employed and in no pay group. Never on a run's row, because the person is in no run: the flags list names them beside it.
+    /// </summary>
+    public const string NotInPayGroup = "not_in_pay_group";
+
     /// <summary>S1.75b (R-2064): the period's approved rate is another than the one the employee was calculated with; blocking: recalculate with a fresh snapshot.</summary>
     public const string ExchangeRateChanged = "exchange_rate_changed";
 
@@ -82,15 +125,22 @@ public static class PayFlags
     /// </summary>
     private const string LockedMonthPrefix = "locked_month:";
 
+    /// <summary>The prefix that keeps a pay part behind <see cref="TaxWordMissing"/> beside the flag (<c>tax_word:&lt;code of the part&gt;</c>, G6): an acceptance covers the parts it named, as with the months.</summary>
+    private const string TaxWordPrefix = "tax_word:";
+
+    /// <summary>What is kept beside a flag to say what it is about: the flag and the prefix of its details.</summary>
+    private static readonly (string Flag, string Prefix)[] Details = [(LockedMonthUnpaid, LockedMonthPrefix), (TaxWordMissing, TaxWordPrefix)];
+
     /// <summary>Blocking flags, in display order: never accepted (BR-10 for a negative net).</summary>
-    public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate, DeductionAboveLimitBlocking, BelowMinimumWageBlocking, ExchangeRateChanged];
+    public static IReadOnlyList<string> Blocking { get; } = [NegativeNet, Incomplete, MissingBank, Duplicate, DeductionAboveLimitBlocking, BelowMinimumWageBlocking, ExchangeRateChanged, MonthlyAmountUndivided];
 
     /// <summary>Approvals (S1.54b): they stop validation until approved by a person with the flag's own permission (<see cref="ApprovalPermission"/>).</summary>
     public static IReadOnlyList<string> Approvals { get; } = [AbsentDeduction];
 
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
     public static IReadOnlyList<string> Warnings { get; } =
-        [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen, EarlyAfterMove, LockedMonthUnpaid, InputWaiting];
+        [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen, EarlyAfterMove, LockedMonthUnpaid,
+            OvertimeNotPaid, LatenessNotDeducted, UnpaidLeaveNotDeducted, AbsenceNotDeducted, LeavePayoutNotPaid, TaxComponentMissing, TaxWordMissing, DaysWithoutSalary, DaysWithoutPayGroup, StructureNotForPerson, LeaveTakenTwice, InputWaiting];
 
     /// <summary>Every validation flag, blocking first, then approvals, then warnings.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Approvals, .. Warnings];
@@ -139,22 +189,30 @@ public static class PayFlags
     public static IReadOnlyList<Guid> LockedMonthsOf(IEnumerable<string> stored) =>
         [.. (stored ?? []).Where(f => f.StartsWith(LockedMonthPrefix, StringComparison.Ordinal)).Select(f => Guid.ParseExact(f[LockedMonthPrefix.Length..], "N"))];
 
-    /// <summary>The stored flags and acceptances without the months behind them, for a report.</summary>
-    public static IReadOnlyList<string> WithoutMonths(IEnumerable<string> stored) => [.. (stored ?? []).Where(f => !f.StartsWith(LockedMonthPrefix, StringComparison.Ordinal))];
+    /// <summary>What the validation stores beside <see cref="TaxWordMissing"/> for one pay part.</summary>
+    public static string TaxWordPart(string code) => TaxWordPrefix + code;
+
+    /// <summary>The codes of the pay parts the last validation named as said nothing about for tax.</summary>
+    public static IReadOnlyList<string> TaxWordParts(IEnumerable<string> stored) =>
+        [.. (stored ?? []).Where(f => f.StartsWith(TaxWordPrefix, StringComparison.Ordinal)).Select(f => f[TaxWordPrefix.Length..])];
+
+    /// <summary>The stored flags and acceptances without the details behind them (months, pay parts), for a report.</summary>
+    public static IReadOnlyList<string> WithoutDetails(IEnumerable<string> stored) => [.. (stored ?? []).Where(f => !Details.Any(d => f.StartsWith(d.Prefix, StringComparison.Ordinal)))];
 
     /// <summary>
-    /// The stored value after a validation found <paramref name="computed"/>: the flags found, in display order, the months behind <see cref="LockedMonthUnpaid"/>, and the acceptance of each warning that is still
-    /// raised (an acceptance of a flag that is no longer raised falls away, so a warning raised again later must be accepted again; so does one that did not cover every month named now, review S1.87 M1).
+    /// The stored value after a validation found <paramref name="computed"/>: the flags found, in display order, the details behind them (<see cref="Details"/>), and the acceptance of each warning that is still
+    /// raised (an acceptance of a flag that is no longer raised falls away, so a warning raised again later must be accepted again; so does one that did not cover every month or pay part named now, review S1.87 M1).
     /// </summary>
     public static string[] Merge(IEnumerable<string> computed, IEnumerable<string> stored)
     {
         var now = (computed ?? []).ToList();
         var found = Raised(now);
         var before = (stored ?? []).ToList();
-        var months = now.Where(f => f.StartsWith(LockedMonthPrefix, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToList();
+        var details = Details.Where(d => found.Contains(d.Flag, StringComparer.Ordinal))
+            .SelectMany(d => now.Where(f => f.StartsWith(d.Prefix, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal), (d, value) => (d.Flag, Value: value)).ToList();
         var kept = found.Where(f => (IsWarning(f) || IsApproval(f)) && before.Contains(AcceptedPrefix + f, StringComparer.Ordinal)
-            && (f != LockedMonthUnpaid || months.TrueForAll(m => before.Contains(m, StringComparer.Ordinal)))).Select(f => AcceptedPrefix + f);
-        return [.. found, .. months, .. kept];
+            && details.TrueForAll(d => d.Flag != f || before.Contains(d.Value, StringComparer.Ordinal))).Select(f => AcceptedPrefix + f);
+        return [.. found, .. details.Select(d => d.Value), .. kept];
     }
 }
 

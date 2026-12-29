@@ -249,13 +249,13 @@ function statusText(t: ReturnType<typeof useText>['t'], status: string): string 
   return ['calculated', 'error', 'excluded', 'held', 'pending', 'included', 'cancelled'].includes(status) ? t(`run.employee.status.${status}` as MessageKey) : status;
 }
 
-interface OpenItems { what: 'calculate' | 'recalculate'; days: number; exceptions: number }
+interface OpenItems { what: 'calculate' | 'recalculate'; days: number; exceptions: number; waiting: number }
 
-/** A calculation the server refused because the attendance of the period is not finished (FR-XM-26), with the two numbers it sent. */
+/** A calculation the server refused because the attendance of the period is not finished (FR-XM-26), with the numbers it sent. */
 function openItemsOf(error: unknown, what: OpenItems['what']): OpenItems | null {
   if (!(error instanceof ApiProblem) || error.key !== 'errors.hrm.attendance.lock.open_items') return null;
-  const lock = error.extensions.lock as { unprocessedDays?: number; openExceptions?: number } | undefined;
-  return { what, days: lock?.unprocessedDays ?? 0, exceptions: lock?.openExceptions ?? 0 };
+  const lock = error.extensions.lock as { unprocessedDays?: number; openExceptions?: number; waitingRequests?: number } | undefined;
+  return { what, days: lock?.unprocessedDays ?? 0, exceptions: lock?.openExceptions ?? 0, waiting: lock?.waitingRequests ?? 0 };
 }
 
 /** The calculation locks the attendance and leave of the period: with something open there, the person says why it is locked all the same, or finishes the attendance first (R-2420). */
@@ -282,6 +282,7 @@ function OpenItemsDialog({ open, send, onClose, onDone }: { open: OpenItems; sen
         <ul>
           {open.days > 0 && <li>{t('run.open.days', { count: formatInteger(open.days, numbers) })}</li>}
           {open.exceptions > 0 && <li>{t('run.open.exceptions', { count: formatInteger(open.exceptions, numbers) })}</li>}
+          {open.waiting > 0 && <li>{t('run.open.waiting', { count: formatInteger(open.waiting, numbers) })}</li>}
         </ul>
         <p>{t('run.open.explain')}</p>
         {can('hrm.attendance_periods.read') && <Link className="erp-link" to="/time/periods">{t('run.open.link')}</Link>}

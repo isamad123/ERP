@@ -1,10 +1,10 @@
 // "Which policy applies?" (slice S1.23a Build item 6; FR-HRM-POL-03, ruling Q5): pick an employee, a policy type and a date; the server's
 // resolver answers the policy version in force and why: the rule that matched, every other rule with each condition met or not and the
 // employee's own value, the layer (pack or customer), or the reason no policy applies. Nothing is decided on the screen.
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, ComboBoxField, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, type Option, ScrollRegion } from '@erp/ui';
+import { Banner, Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, type Option, ScrollRegion } from '@erp/ui';
 import { isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { policiesApi, type AssignmentEvaluation, type PolicyType, type Resolution } from '../../api/policies';
@@ -17,6 +17,7 @@ import './policies-messages';
 import '../admin/users.css';
 import '../admin/configure.css';
 import './policies.css';
+import { EmployeePicker } from './employee-pickers';
 
 export default function ResolutionScreen() {
   const { t } = useText();
@@ -30,12 +31,6 @@ export default function ResolutionScreen() {
   const typeCode = params.get('type') ?? types.data?.items[0]?.code ?? '';
   const [date, setDate] = useState<string | null>(todayIn(me.timeZone));
   const [asked, setAsked] = useState<{ employmentId: string; type: string; date: string | null } | null>(null);
-  const employments = useQuery({ queryKey: ['hrm', 'policy-employments', companyId], queryFn: () => policiesApi.employments(companyId), enabled: !!companyId, staleTime: 60_000 });
-  const search = useCallback(async (text: string) => {
-    const needle = text.trim().toLowerCase();
-    return (employments.data ?? []).filter((e) => !needle || e.employeeNo.toLowerCase().includes(needle)).slice(0, 50)
-      .map((e) => ({ id: e.id, label: e.employeeNo, detail: t(`pol.res.status.${e.status}` as MessageKey) }));
-  }, [employments.data, t]);
   const answer = useQuery({ queryKey: ['hrm', 'policy-resolution', asked], queryFn: () => (asked ? policiesApi.resolve(asked.employmentId, asked.type, asked.date) : Promise.reject(new Error('nothing asked'))), enabled: asked !== null, retry: false });
   const typeOptions: Option[] = (types.data?.items ?? []).map((x) => ({ id: x.code, label: nameOf(x.name, locale) || x.code }));
   const type = types.data?.items.find((x) => x.code === (asked?.type ?? typeCode));
@@ -45,7 +40,7 @@ export default function ResolutionScreen() {
       <Sections />
       <div className="erp-pol-filters">
         <CompanyPicker onChange={() => { setEmployee(null); setAsked(null); }} />
-        <ComboBoxField label={t('pol.res.employee')} help={t('pol.res.employee.help')} search={search} value={employee} onChange={setEmployee} />
+        <EmployeePicker label={t('pol.res.employee')} mode="employment" companyId={companyId ?? ''} help={t('pol.res.employee.help')} value={employee} onChange={setEmployee} />
         {typeOptions.length > 0 && <SelectField label={t('pol.type')} options={typeOptions} value={typeCode} onChange={(id) => patch({ type: id })} />}
         <DateInput label={t('pol.res.date')} value={date} onChange={setDate} />
         <Button variant="primary" isDisabled={!employee || !typeCode} onPress={() => { if (employee) setAsked({ employmentId: employee.id, type: typeCode, date }); }}>{t('pol.res.show')}</Button>
