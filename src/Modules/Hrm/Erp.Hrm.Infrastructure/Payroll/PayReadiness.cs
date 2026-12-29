@@ -111,3 +111,27 @@ internal sealed class StructuresAssignedCheck(HrmDbContext db, IDataScopeFilter 
         return await PayReadinessQueries.OutcomeAsync(missing, cancellationToken).ConfigureAwait(false);
     }
 }
+
+/// <summary>
+/// <c>pay_groups_assigned</c> (slice G6, R-3284; FR-HRM-PAY-38, -07): nobody employed in the company during the period is in no pay group, unless somebody accepted it with a reason in a locked run, nor on some of its days (R-3493). It looks at the whole
+/// company, because such a person belongs to no group's list; the count covers everybody, the numbers shown are those the caller may see.
+/// </summary>
+internal sealed class PayGroupsAssignedCheck(HrmDbContext db, IDataScopeFilter scope) : IPayReadinessCheck
+{
+    public string Code => "pay_groups_assigned";
+
+    public async Task<ReadinessOutcome> CheckAsync(ReadinessContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var ids = (await OutsidePayGroups.AllAsync(db, context.CompanyId, context.Start, context.End, null, cancellationToken).ConfigureAwait(false)).Where(p => !p.Accepted).Select(p => p.EmploymentId)
+            .Concat(await OutsidePayGroups.PartlyAsync(db, context.CompanyId, context.Start, context.End, cancellationToken).ConfigureAwait(false)).ToList();
+        if (ids.Count == 0)
+        {
+            return new ReadinessOutcome(ReadinessStatus.Passed);
+        }
+
+        var seen = await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => ids.Contains(e.Id)), EmploymentAccess.Scope, "read", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
+        var first = await seen.OrderBy(e => e.EmployeeNo).Take(PayReadinessQueries.ListLimit).Select(e => new ReadinessEmployee(e.Id, e.EmployeeNo)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new ReadinessOutcome(ReadinessStatus.Failed, ids.Count, first);
+    }
+}

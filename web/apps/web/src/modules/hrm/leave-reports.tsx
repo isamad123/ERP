@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { EngineProvider, ExportButton, useDocumentTitle, type EngineApi } from '@erp/engine';
 import { Button, DateField, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, TextField, ScrollRegion } from '@erp/ui';
-import { formatDecimal, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
+import { formatDecimal, intlLocale, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { leaveReportsApi, LEAVE_REPORT_CODES, type LeaveReportFilter, type LeaveReportGroup, type LeaveReportRow } from '../../api/leave-reports';
 import { ApiProblem, sendText } from '../../api/client';
 import { useShell } from '../../shell/context';
@@ -88,7 +88,8 @@ export default function LeaveReportsScreen() {
   const columns = (info?.columns ?? DEFAULT_COLUMNS[code] ?? []).filter((c) => !HIDDEN.has(c) && !FORBIDDEN.test(c));
   const label = (c: string) => t(`lrep.col.${c}` as MessageKey);
   const decimal = (v: string | number) => formatDecimal(String(v), numbers);
-  const monthText = (m: string) => text.date(`${m.slice(0, 7)}-01`);
+  const monthName = new Intl.DateTimeFormat(intlLocale(locale === 'ur' ? 'ur' : 'en', numbers), { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const monthText = (m: string) => monthName.format(new Date(`${m.slice(0, 7)}-01T00:00:00Z`));
   const cell = (c: string, row: LeaveReportRow) => {
     const v = row[c];
     if (v === null || v === undefined || v === '') return '';

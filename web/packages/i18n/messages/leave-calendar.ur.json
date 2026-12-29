@@ -20,7 +20,6 @@
   "lcal.coverage.cell": "{date} کو {size} میں سے {away} غیر حاضر",
   "lcal.coverage.warn": "{date} کو {size} میں سے {away} غیر حاضر؛ حد کی ترتیب {limit} فیصد",
   "lcal.coverage.percent": "{percent} فیصد",
-  "lcal.coverage.warnMark": "حد سے زیادہ",
   "lcal.coverage.none": "{date} کو ٹیم کا کوئی رکن نہیں",
   "lcal.cell.off": "چھٹی",
   "lcal.cell.holiday": "تعطیل",
@@ -44,12 +43,10 @@
   "lcal.legend.half": "آدھا دن",
   "lcal.legend.off": "ہفتہ وار تعطیل",
   "lcal.legend.holiday": "تعطیل",
-  "lcal.legend.today": "آج",
   "lcal.legend.warn": "کوریج حد سے زیادہ",
   "lcal.legend.sandwich": "ناغے کے دن پر شمار (نقطہ دار)",
   "lcal.paging": "{total} میں سے {from} تا {to} دکھائے جا رہے ہیں",
   "lcal.paging.prev": "پچھلے افراد",
   "lcal.paging.next": "اگلے افراد",
-  "lcal.people": "افراد",
   "lcal.unknownType": "چھٹی"
 }

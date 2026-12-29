@@ -87,7 +87,7 @@ describe('leave client (S1.68b; FR-HRM-MOB-50 to -53, LVE-01 to -06, LVE-17, OFF
       allowed: true, documentRequired: false,
       plan: { days: [{ date: '2026-12-20', dayType: 'working', quantity: 0.5, kind: 'leave', part: 'second_half' }, { date: '2026-12-21', dayType: 'weekly_off', quantity: 1, kind: 'sandwich', part: 'full', reason: 'hrm.leave.day.sandwich_weekly_off' }], total: 1.5, unit: 'half_day', balance: 10, pending: 0, after: 8.5, lowest: 8.5 },
     });
-    expect(ok).toMatchObject({ allowed: true, total: 1.5, balance: 10, after: 8.5 });
+    expect(ok).toMatchObject({ allowed: true, total: 1.5, balance: 10, returned: null, after: 8.5 });
     expect(ok.days[1]).toMatchObject({ kind: 'sandwich', reason: 'hrm.leave.day.sandwich_weekly_off' });
     const refused = readLeavePreview({ allowed: false, error: 'errors.hrm.leave.request.overlap', errors: { startDate: ['errors.hrm.leave.request.dates'] }, plan: {} });
     expect(refused).toMatchObject({ allowed: false, error: 'errors.hrm.leave.request.overlap', errors: { startDate: ['errors.hrm.leave.request.dates'] }, days: [] });

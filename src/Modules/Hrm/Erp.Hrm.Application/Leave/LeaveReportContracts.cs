@@ -16,7 +16,7 @@ public sealed class LeaveReportQuery
     /// <summary>Balance summary: the leave year; without one the leave years in force on the company's day, each company's and leave type's own (R-3221).</summary>
     public int? LeaveYear { get; init; }
 
-    /// <summary>Leave taken: the first month; pending requests: the first start date.</summary>
+    /// <summary>Leave taken: the first month, without one the first of the leave year in force (R-3221); pending requests: the first start date.</summary>
     public DateOnly? From { get; init; }
 
     /// <summary>Leave taken: the last month; pending requests: the last start date.</summary>

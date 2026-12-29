@@ -8,14 +8,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { useNavigate, useParams } from 'react-router';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, SelectField, Skeleton, StatusChip, TextAreaField, useToast, type Status, ScrollRegion } from '@erp/ui';
+import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, NumberField, PageHeader, SelectField, Skeleton, StatusChip, TextAreaField, useToast, type Status, ScrollRegion, type Option } from '@erp/ui';
 import { formatDate, formatDateTime, formatDecimal, formatInteger, intlLocale, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
-import { ApiProblem, requestJson } from '../../api/client';
-import { DAY_RESULTS, periodsApi, type AdjustedDayInput, type AdjustmentKind, type AdjustmentRow, type AdjustmentStatus, type DayResult, type DaySummary, type Impact, type LockPeriod, type LockState } from '../../api/periods';
-import { policiesApi } from '../../api/policies';
+import { ApiProblem } from '../../api/client';
+import { DAY_RESULTS, periodsApi, type AdjustedDayInput, type AdjustmentKind, type AdjustmentRow, type AdjustmentStatus, type DayResult, type DaySummary, type Impact, type LockPeriod, type LockState, type OpenItems } from '../../api/periods';
 import { useRefused } from '../admin/config-parts';
 import { useShell } from '../../shell/context';
 import './periods-messages';
+import { everyRow } from '../../api/every-page';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 const STATE_CHIP: Record<LockState, Status> = { open: 'info', lock_requested: 'pending', locked: 'approved', reopen_requested: 'pending' };
 const ADJ_CHIP: Record<AdjustmentStatus, Status> = { submitted: 'pending', approved: 'approved', rejected: 'rejected', withdrawn: 'draft', applied: 'active' };
@@ -130,8 +131,8 @@ function PeriodDialog({ id, canLock, canReopen, canSeePunches, server, onClose }
               <span>{f.day(d.period.startDate)} – {f.day(d.period.endDate)}</span>
             </span>
             {d.period.state === 'locked' || d.period.state === 'reopen_requested'
-              ? <p>{t('lock.detail.accepted', { days: f.int(d.openItems.unprocessedDays), exceptions: f.int(d.openItems.openExceptions) })}</p>
-              : <p>{t('lock.detail.openItems', { days: f.int(d.openItems.unprocessedDays), exceptions: f.int(d.openItems.openExceptions) })}</p>}
+              ? <><p>{t('lock.detail.accepted', { days: f.int(d.openItems.unprocessedDays), exceptions: f.int(d.openItems.openExceptions) })}</p>{d.openItems.waitingRequests > 0 && <Banner tone="warning">{t('lock.detail.waiting', { requests: f.int(d.openItems.waitingRequests) })}</Banner>}</>
+              : <p>{t('lock.detail.openItems', { days: f.int(d.openItems.unprocessedDays), exceptions: f.int(d.openItems.openExceptions), requests: f.int(d.openItems.waitingRequests) })}</p>}
             {d.period.lockReason && d.period.state !== 'lock_requested' && <p>{t('lock.detail.reason', { reason: d.period.lockReason })}</p>}
             {d.period.state === 'lock_requested' && d.period.lockReason && <p>{t('lock.detail.requested', { who: d.period.lockRequestedByEmployeeNo ?? t('lock.by.unknown'), reason: d.period.lockReason })}</p>}
             {d.period.reopenedAt && d.period.reopenReason && <p className="erp-small erp-muted">{t('lock.detail.reopened', { when: f.at(d.period.reopenedAt), reason: d.period.reopenReason })}</p>}
@@ -172,7 +173,7 @@ function PeriodDialog({ id, canLock, canReopen, canSeePunches, server, onClose }
   );
 }
 
-function LockDialog({ period, open, onClose }: { period: LockPeriod; open: { unprocessedDays: number; openExceptions: number }; onClose: () => void }) {
+function LockDialog({ period, open, onClose }: { period: LockPeriod; open: OpenItems; onClose: () => void }) {
   const { t } = useText();
   const f = useDay();
   const toast = useToast();
@@ -183,7 +184,7 @@ function LockDialog({ period, open, onClose }: { period: LockPeriod; open: { unp
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<string | null>(null);
-  const hasOpen = open.unprocessedDays > 0 || open.openExceptions > 0;
+  const hasOpen = open.unprocessedDays > 0 || open.openExceptions > 0 || open.waitingRequests > 0;
   const submit = async () => {
     setBusy(true);
     setErrors({});
@@ -209,7 +210,7 @@ function LockDialog({ period, open, onClose }: { period: LockPeriod; open: { unp
         {summary && <Banner tone="danger">{summary}</Banner>}
         <p className="erp-small erp-muted">{t('lock.lockForm.explain')}</p>
         <TextAreaField label={t('lock.lockForm.reason')} isRequired value={reason} onChange={setReason} maxLength={1000} error={errors.reason ?? null} />
-        {hasOpen && <CheckboxField label={t('lock.lockForm.accept', { days: f.int(open.unprocessedDays), exceptions: f.int(open.openExceptions) })} isSelected={accept} onChange={setAccept} />}
+        {hasOpen && <CheckboxField label={t('lock.lockForm.accept', { days: f.int(open.unprocessedDays), exceptions: f.int(open.openExceptions), requests: f.int(open.waitingRequests) })} isSelected={accept} onChange={setAccept} />}
       </div>
     </Dialog>
   );
@@ -381,10 +382,10 @@ function NewAdjustmentDialog({ company, onClose }: { company: string; onClose: (
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<string | null>(null);
-  const people = useQuery({ queryKey: ['hrm', 'employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company });
+  const [person, setPerson] = useState<Option | null>(null);
   const leaves = useQuery({
     queryKey: ['hrm', 'approved-leave', employment],
-    queryFn: () => requestJson<{ items: { id: string; requestNo: string; startDate: string; endDate: string }[] }>('GET', `/api/hrm/leave-requests?employmentId=${encodeURIComponent(employment)}&status=approved&limit=100`),
+    queryFn: async () => ({ items: await everyRow<{ id: string; requestNo: string; startDate: string; endDate: string }>(`/api/hrm/leave-requests?employmentId=${encodeURIComponent(employment)}&status=approved`) }),
     enabled: kind === 'leave_cancellation' && !!employment,
   });
   const days = (): AdjustedDayInput[] => rows.flatMap((r) => (r.date ? [{ ...r, date: r.date }] : [])).map((r) => ({
@@ -423,8 +424,8 @@ function NewAdjustmentDialog({ company, onClose }: { company: string; onClose: (
       </>)}>
       <div className="erp-stack">
         {summary && <Banner tone="danger">{summary}</Banner>}
-        <SelectField label={t('adj.form.employee')} isRequired options={(people.data ?? []).map((e) => ({ id: e.id, label: e.employeeNo }))} value={employment}
-          onChange={(v) => { setEmployment(v); setImpact(null); }} error={errors.employmentId ?? null} />
+        <EmployeePicker label={t('adj.form.employee')} mode="employment" companyId={company} isRequired value={person}
+          onChange={(o) => { setPerson(o); setEmployment(o?.id ?? ''); setImpact(null); }} error={errors.employmentId ?? null} />
         <SelectField label={t('adj.form.kind')} isRequired options={KINDS.map((k) => ({ id: k, label: t(`adj.kind.${k}`) }))} value={kind}
           onChange={(v) => { setKind(v as AdjustmentKind); setImpact(null); }} error={errors.kind ?? null} />
         {kind === 'leave_cancellation' && (leaves.isSuccess && leaves.data.items.length === 0

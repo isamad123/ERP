@@ -8,6 +8,7 @@ import { ApiProblem } from '../../api/client';
 import type { PersonMatch } from '../../api/employees';
 import { useAnswerWords, useChange } from '../../app/answer';
 import { useShell } from '../../shell/context';
+import { RecordPicker } from '../organization/org-record-picker';
 import { IsoDateField } from './employee-pickers';
 import { changesOf, emptyForm, hasBank, MODES, problemsOf, restNext, restNow, SHARES, type Account, type AccountForm, type Change } from './employee-accounts-model';
 import './employee-accounts-messages';
@@ -104,7 +105,7 @@ export function AccountDialog({ target, ...props }: AccountsProps & { target: Ac
         {target && <p>{nameOf(target)}</p>}
         <SelectField label={t('bnk.field.mode')} options={MODES.map((id) => ({ id, label: t(`bnk.mode.${id}`) }))} value={f.paymentMode} onChange={(v) => set({ paymentMode: v })} error={error('paymentMode', 'paymentMode')} />
         {hasBank(f.paymentMode) && (<>
-          <SelectField label={t(f.paymentMode === 'bank_transfer' ? 'bnk.field.bank' : 'bnk.field.provider')} isRequired options={banks} value={f.bankId} onChange={(v) => set({ bankId: v })} error={error('bankId', 'bankId')} />
+          <RecordPicker label={t(f.paymentMode === 'bank_transfer' ? 'bnk.field.bank' : 'bnk.field.provider')} isRequired options={banks} value={f.bankId} onChange={(v) => set({ bankId: v })} error={error('bankId', 'bankId')} />
           {line('accountTitle', t('bnk.field.title'), { isRequired: true })}
           {line('iban', t('bnk.field.iban'), { isCode: true, ...(target?.iban || target?.accountNumber ? { help: t('bnk.keep') } : {}) })}
           {line('accountNumber', t('bnk.field.number'), { isCode: true })}

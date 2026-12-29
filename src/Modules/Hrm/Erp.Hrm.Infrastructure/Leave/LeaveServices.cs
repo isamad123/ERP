@@ -57,6 +57,7 @@ public static class LeaveServices
         services.AddScoped<ILeaveCalendarService, LeaveCalendarService>(); // S1.33a
         services.AddScoped<IMyLeaveService, MyLeaveService>(); // S1.68b
         services.AddScoped<ILeaveYearEndService, LeaveYearEndService>();
+        services.AddScoped<ILeaveRunService, LeaveRunService>(); // CR-230: the leave jobs HR starts for a company
         services.AddScoped<ILeaveTransferService, LeaveTransferService>();
         services.AddScoped<Kernel.Contracts.Access.IHeldChangeHandler, YearEndConfirmHandler>();
         services.AddSingleton<Kernel.Contracts.Packs.IPackObjectHandler, LeaveTypePackHandler>();

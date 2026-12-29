@@ -24,7 +24,7 @@ namespace Erp.IntegrationTests.Leave;
 /// approves their own request) and GHR-09 (HR applying for an employee is recorded). The company's date comes from the harness clock in Asia/Karachi.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class LeaveRequestTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class LeaveRequestTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Requests = "/api/hrm/leave-requests";
     private const string Employments = "/api/hrm/employments";

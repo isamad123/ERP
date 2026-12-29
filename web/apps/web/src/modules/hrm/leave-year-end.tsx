@@ -1,72 +1,41 @@
-// Leave year-end for HR (slice S1.33b Build item 8; FR-HRM-LVE-11, FR-XM-05, -06, R-306): the runs of a company, a new preview prepared through the job centre (`hrm.leave_year_end`, which
-// changes no balance), and the run itself: the preview table, confirm (posted at once or held for a second person, as the server says) and roll back until it is confirmed. The screen decides no
+// Leave year-end for HR (slice S1.33b Build item 8; FR-HRM-LVE-11, FR-XM-05, -06, R-306): the runs of a company, a new preview prepared in the background with HR's own right
+// (leave-run.tsx; it changes no balance), and the run itself: the preview table, confirm (posted at once or held for a second person, as the server says) and roll back until it is confirmed. The screen decides no
 // leave rule. Deep link: `?run=<id>`.
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextField, ScrollRegion } from '@erp/ui';
+import { Button, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextField, ScrollRegion } from '@erp/ui';
 import { digitsOf, formatDateTime, formatDecimal, useLocaleSettings } from '@erp/i18n';
 import { leaveLedgerApi, summaryOf } from '../../api/leave-ledger';
-import { opsApi } from '../../api/ops';
 import { useShell } from '../../shell/context';
 import { isDenied, useCompanyChoice } from './live-parts';
 import { useLeaveRefusal } from './leave-parts';
+import { useLeaveRun } from './leave-run';
 import { RunView, STATUS_CHIP } from './leave-year-end-run';
 import { useYearEndText } from './leave-year-end-messages';
 
-const JOB_CODE = 'hrm.leave_year_end';
-const POLL_MS = 3000;
 const YEAR = /^\d{4}$/;
-const isOpen = (status: string) => status === 'queued' || status === 'running';
 
 export default function LeaveYearEndScreen() {
-  const { t, server } = useYearEndText();
+  const { t } = useYearEndText();
   const { can, writable } = useShell();
   const { locale, timeZone, numbers } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const refusal = useLeaveRefusal();
-  const queryClient = useQueryClient();
   useDocumentTitle(t('lye.title'));
   const [params, setParams] = useSearchParams();
   const selected = params.get('run') ?? '';
   const { company, setCompany, options } = useCompanyChoice();
   const [year, setYear] = useState('');
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
-  const [jobRunId, setJobRunId] = useState('');
+  const run = useLeaveRun(company);
   const allowed = can('hrm.leave_year_end_runs.read');
   const runs = useQuery({ queryKey: ['hrm', 'leave', 'year-end-runs', company], queryFn: () => leaveLedgerApi.yearEndRuns(company), enabled: allowed && !!company });
-  const job = useQuery({
-    queryKey: ['hrm', 'leave', 'year-end-job', jobRunId],
-    queryFn: async () => {
-      const detail = await opsApi.run(jobRunId);
-      if (!isOpen(detail.run.status)) await queryClient.invalidateQueries({ queryKey: ['hrm', 'leave', 'year-end-runs'] });
-      return detail.run;
-    },
-    enabled: !!jobRunId,
-    refetchInterval: (query) => (!query.state.data || isOpen(query.state.data.status) ? POLL_MS : false),
-  });
 
   const open = (id: string) => { const next = new URLSearchParams(params); if (id) next.set('run', id); else next.delete('run'); setParams(next, { replace: true }); };
-  const prepare = async () => {
-    setStarting(true);
-    setStartError(null);
-    try {
-      const definition = (await opsApi.definitions()).find((d) => d.code === JOB_CODE);
-      if (!definition) { setStartError(t('lye.prepare.noJob')); return; }
-      const started = await leaveLedgerApi.startPreview(definition.id, company, Number(year));
-      setJobRunId(started.id);
-    } catch (error) {
-      setStartError(refusal(error));
-    } finally {
-      setStarting(false);
-    }
-  };
 
   if (!allowed) return <div className="erp-page"><PageHeader title={t('lye.title')} /><ErrorPanel title={t('lye.denied')} message={t('lye.denied.body')} /></div>;
   const yearOk = YEAR.test(year) && Number(year) >= 2000 && Number(year) <= 2200;
-  const finished = job.data && !isOpen(job.data.status);
   return (
     <div className="erp-page">
       <PageHeader title={t('lye.title')} description={t('lye.description')} />
@@ -76,17 +45,12 @@ export default function LeaveYearEndScreen() {
           <section aria-labelledby="erp-lye-prepare" className="erp-stack">
             <h2 id="erp-lye-prepare">{t('lye.prepare.title')}</h2>
             <p className="erp-muted">{t('lye.prepare.body')}</p>
-            <form className="erp-row erp-wrap" onSubmit={(e) => { e.preventDefault(); if (yearOk && writable && !starting) void prepare(); }}>
+            <form className="erp-row erp-wrap" onSubmit={(e) => { e.preventDefault(); if (yearOk && writable && !run.busy) void run.start('year_end', Number(year)); }}>
               <TextField label={t('lye.prepare.year')} help={t('lye.prepare.year.help')} isCode inputMode="numeric" maxLength={4} value={year} onChange={setYear}
                 error={year !== '' && !yearOk ? t('lye.prepare.year.invalid') : null} />
-              <Button variant="primary" type="submit" isPending={starting} isDisabled={!yearOk || !writable || (!!jobRunId && !finished)}>{t('lye.prepare.start')}</Button>
+              <Button variant="primary" type="submit" isPending={run.starting} isDisabled={!yearOk || !writable || run.busy}>{t('lye.prepare.start')}</Button>
             </form>
-            {startError && <Banner tone="danger" title={t('lye.refused')}>{startError}</Banner>}
-            {job.data && isOpen(job.data.status) && <p role="status" className="erp-muted">{t('lye.prepare.running', { percent: formatDecimal(String(Math.round(job.data.progressPct ?? 0)), numbers) })}</p>}
-            {job.data?.status === 'succeeded' && <Banner tone="success">{t('lye.prepare.done')}</Banner>}
-            {job.data && (job.data.status === 'failed' || job.data.status === 'cancelled') && (
-              <Banner tone="danger" title={t('lye.prepare.failed')}>{(job.data.error ? server(job.data.error) : null) ?? t('lye.prepare.failed.generic')}</Banner>)}
-            {job.isError && <Banner tone="danger">{refusal(job.error)}</Banner>}
+            {run.view}
           </section>)}
 
         <section aria-labelledby="erp-lye-runs" className="erp-stack">

@@ -336,14 +336,22 @@ internal sealed class PayrollReportService(
                    join e in db.Set<Employment>().AsNoTracking() on p.EmploymentId equals e.Id into numbers
                    from e in numbers.DefaultIfEmpty()
                    select new { p.Id, p.EmploymentId, EmployeeNo = e == null ? string.Empty : e.EmployeeNo, p.Status, p.ValidationFlags, HasResult = scoped.Any(r => r.EmploymentId == p.EmploymentId) };
+        // G6 (R-3284): the report compares the staff with payroll, so whoever is employed and in no pay group comes first; the regular run of a month is the one that would have paid them.
+        var period = await db.Set<PayPeriod>().AsNoTracking().FirstAsync(p => p.Id == run.PayPeriodId, ct).ConfigureAwait(false);
+        var everybody = run.Kind == Erp.Hrm.Contracts.Payroll.PayRunKinds.Regular ? await OutsidePayGroups.AllAsync(db, run.CompanyId, period.StartDate, period.EndDate, run.Id, ct).ConfigureAwait(false) : [];
+        var missing = everybody.Select(p => p.EmploymentId).ToList();
+        var seen = missing.Count == 0 ? [] : (await (await scope.ApplyAsync(db.Set<Employment>().AsNoTracking().Where(e => missing.Contains(e.Id)), EmploymentAccess.Scope, "read", Source, ct).ConfigureAwait(false))
+            .Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        var outside = everybody.Where(p => seen.Contains(p.EmploymentId)).ToList();
+        var first = outside.Skip(offset).Take(limit).ToList();
         var page = await rows.OrderBy(x => x.Status == "calculated" ? 1 : 0).ThenBy(x => EF.Functions.Collate(x.EmployeeNo, "C")).ThenBy(x => x.Id)
-            .Skip(offset).Take(limit).ToListAsync(ct).ConfigureAwait(false);
+            .Skip(Math.Max(0, offset - outside.Count)).Take(limit - first.Count).ToListAsync(ct).ConfigureAwait(false);
         var byStatus = await people.GroupBy(p => p.Status).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, StringComparer.Ordinal, ct).ConfigureAwait(false);
         var withResult = await rows.CountAsync(x => x.HasResult, ct).ConfigureAwait(false);
         var nets = await visible.GroupBy(_ => 1).Select(g => new { Paid = g.Count(r => r.Net > 0m), NotPaid = g.Count(r => r.Net <= 0m) }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        var totals = new ReportHeadcountTotals(byStatus.Values.Sum(), withResult, nets?.Paid ?? 0, nets?.NotPaid ?? 0, byStatus);
-        var body = PayrollReportRules.Headcount([.. page.Select(x => new ReportRunEmployee(x.EmploymentId, x.EmployeeNo, x.Status, x.HasResult, PayFlags.WithoutMonths(x.ValidationFlags)))], totals);
-        return new Built(body, totals.InRun, hidden);
+        var totals = new ReportHeadcountTotals(byStatus.Values.Sum(), withResult, nets?.Paid ?? 0, nets?.NotPaid ?? 0, byStatus) { NotInPayGroup = run.Kind == Erp.Hrm.Contracts.Payroll.PayRunKinds.Regular ? outside.Count : null };
+        var body = PayrollReportRules.Headcount([.. first.Select(p => new ReportRunEmployee(p.EmploymentId, p.EmployeeNo, PayFlags.NotInPayGroup, false, p.Accepted ? [PayFlags.AcceptedPrefix + PayFlags.NotInPayGroup] : [])), .. page.Select(x => new ReportRunEmployee(x.EmploymentId, x.EmployeeNo, x.Status, x.HasResult, PayFlags.WithoutDetails(x.ValidationFlags)))], totals);
+        return new Built(body, totals.InRun + outside.Count, hidden);
     }
 
     /// <summary>The payment lines of the run's live batches for the covered results: a page (batch, then line number) with the account masked, and the totals of every line.</summary>

@@ -237,9 +237,10 @@ internal sealed partial class YearCompany : IAsyncDisposable
             new { validFrom = Iso(from), method, proRataRule = proRata, statutoryFlags = flags, formula, baseComponentIds = bases, taxTreatment = treatment };
         async Task Add(string part, string kind, int order, object version, bool oneTime = false) => Components[part] = await Pay.ComponentAsync(kind, order, version, oneTime);
 
+        // G6 (R-3282): a part that is not taxed on purpose says so; payroll is then silent about it, and the figures are the same as without the word.
         await Add(Parts.Basic, "earning", 1, Version("fixed", "calendar_days", new { taxable = true, test_base = true, test_wage = true }));
         await Add(Parts.House, "earning", 2, Version("percent_of", "calendar_days", new { taxable = true }, bases: [Components[Parts.Basic].Id]));
-        await Add(Parts.Fuel, "earning", 3, Version("fixed", "none", new { }));
+        await Add(Parts.Fuel, "earning", 3, Version("fixed", "none", new { taxable = false }));
         await Add(Parts.Overtime, "earning", 4, Version("formula", "none", new { taxable = true }, "$overtime_hours * " + Num(TestRules.OvertimePerHour)));
         await Add(Parts.PaidOutLeave, "earning", 5, Version("formula", "none", new { taxable = true }, "$leave_encashment_days * " + Num(TestRules.PaidOutLeavePerDay)));
         await Add(Parts.Welfare, "deduction", 20, Version("fixed", "none", new { }));
@@ -254,8 +255,8 @@ internal sealed partial class YearCompany : IAsyncDisposable
         await Add(Parts.Forgotten, "earning", 6, Version("manual", "none", new { taxable = true }), oneTime: true);
         await Add(Parts.Award, "earning", 7, Version("manual", "none", new { taxable = true }, treatment: "test_award"), oneTime: true);
         await Add(Parts.Spot, "earning", 8, Version("manual", "none", new { taxable = true }, treatment: "test_spot"), oneTime: true);
-        await Add(Parts.Gratuity, "earning", 9, Version("manual", "none", new { }), oneTime: true);
-        await Add(Parts.LeaverLeave, "earning", 10, Version("manual", "none", new { }), oneTime: true);
+        await Add(Parts.Gratuity, "earning", 9, Version("manual", "none", new { taxable = false }), oneTime: true);
+        await Add(Parts.LeaverLeave, "earning", 10, Version("manual", "none", new { taxable = false }), oneTime: true);
         await Add(Parts.AdvancePaid, "reimbursement", 11, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.Claim, "reimbursement", 12, Version("manual", "none", new { }), oneTime: true);
         await Add(Parts.Released, "reimbursement", 13, Version("manual", "none", new { }), oneTime: true);

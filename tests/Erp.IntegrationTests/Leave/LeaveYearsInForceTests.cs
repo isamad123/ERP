@@ -10,13 +10,14 @@ using Erp.IntegrationTests.Tenancy;
 namespace Erp.IntegrationTests.Leave;
 
 /// <summary>
-/// "This leave year" of every view of leave balances (R-3221; FR-HRM-LVE-10, -13, FR-HRM-RPT-01, FR-HRM-WSP-27): the leave year in force on the company's day, for its company and leave type. One customer with
+/// "This leave year" of every view of leave balances and of leave taken (R-3221; FR-HRM-LVE-10, -13, FR-HRM-RPT-01, FR-HRM-WSP-27): the leave year in force on the company's day, for its company and leave type. One customer with
 /// two companies: the first begins its leave year in July, the second in January, except that the policy of its permanent people begins one leave type in July. The clock stands on 1 January, 30 June and 1 July.
 /// </summary>
 [Collection(TenancyGroup.Name)]
 public sealed class LeaveYearsInForceTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Summary = "/api/hrm/leave/reports/balance_summary";
+    private const string TakenReport = "/api/hrm/leave/reports/leave_taken";
     private AccessHarness _h = null!;
     private int _year;
 
@@ -74,6 +75,16 @@ public sealed class LeaveYearsInForceTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(made.Status == HttpStatusCode.Created, made.Body);
     }
 
+    /// <summary>One approved day of leave.</summary>
+    private async Task TakeAsync(Company company, Guid employment, Guid type, DateOnly day)
+    {
+        var request = (Guid)(await _h.RowAsync("hrm.leave_requests", company.Id, new Dictionary<string, object?> { ["employment_id"] = employment, ["leave_type_id"] = type, ["start_date"] = day, ["end_date"] = day, ["status"] = "approved" }, Ct))["id"]!;
+        await _h.RowAsync("hrm.leave_request_days", company.Id, new Dictionary<string, object?>
+        {
+            ["leave_request_id"] = request, ["employment_id"] = employment, ["company_id"] = company.Id, ["leave_date"] = day, ["quantity"] = 1m, ["is_paid"] = true, ["request_status"] = "approved",
+        }, Ct);
+    }
+
     private async Task<JsonElement> OkAsync(Guid user, string path)
     {
         var answer = await _h.GetAsync(user, path, Ct);
@@ -84,8 +95,11 @@ public sealed class LeaveYearsInForceTests(TenancyFixture fx) : IAsyncLifetime
     private static List<(Guid Person, string Type, int Year, decimal Balance)> Rows(JsonElement report) =>
         [.. report.GetProperty("items").EnumerateArray().Select(r => (r.GetProperty("employmentId").GetGuid(), r.GetProperty("leaveTypeCode").GetString()!, r.GetProperty("leaveYear").GetInt32(), r.GetProperty("balance").GetDecimal()))];
 
+    private static List<(Guid Person, string Type, string Month)> Taken(JsonElement report) =>
+        [.. report.GetProperty("items").EnumerateArray().Select(r => (r.GetProperty("employmentId").GetGuid(), r.GetProperty("leaveTypeCode").GetString()!, r.GetProperty("month").GetString()!)).Order()];
+
     [Fact]
-    public async Task R_3221_FR_HRM_LVE_10_13_FR_HRM_RPT_01_FR_HRM_WSP_27_every_view_of_balances_shows_the_leave_year_in_force_of_each_company_and_leave_type()
+    public async Task R_3221_FR_HRM_LVE_10_13_FR_HRM_RPT_01_FR_HRM_WSP_27_every_view_of_balances_and_of_leave_taken_shows_the_leave_year_in_force_of_each_company_and_leave_type()
     {
         var hr = await _h.UserAsync(Ct, null, "hr_admin");
         var (july, january) = (await CompanyAsync(), await CompanyAsync());
@@ -122,6 +136,20 @@ public sealed class LeaveYearsInForceTests(TenancyFixture fx) : IAsyncLifetime
         await GrantAsync(hr, p, special.Id, 3m, december);
         await GrantAsync(hr, q, special.Id, 2m, december);
         await GrantAsync(hr, q, special.Id, 4m, newYear);
+        var (june, november) = (new DateOnly(_year - 1, 6, 15), new DateOnly(_year - 1, 11, 10));
+        foreach (var day in new[] { june, november, julyFirst })
+        {
+            await TakeAsync(july, people[0], annual.Id, day);
+        }
+
+        foreach (var day in new[] { november, newYear })
+        {
+            await TakeAsync(january, p, casual.Id, day);
+        }
+
+        await TakeAsync(january, p, special.Id, november.AddDays(1)); // one leave a day
+        await TakeAsync(january, q, special.Id, november);
+        static string Month(DateOnly day) => Iso(new DateOnly(day.Year, day.Month, 1));
         var types = new Dictionary<string, Guid> { [annual.Code] = annual.Id, [casual.Code] = casual.Id, [special.Code] = special.Id };
 
         foreach (var (day, julyYear, days) in new[] { (newYear, _year - 1, 10m), (new DateOnly(_year, 6, 30), _year - 1, 10m), (julyFirst, _year, 12m) })
@@ -161,6 +189,15 @@ public sealed class LeaveYearsInForceTests(TenancyFixture fx) : IAsyncLifetime
             // The executive figure of the first company: the leave added in its year in force.
             var executive = await OkAsync(hr, $"/api/hrm/executive/dashboard?companyId={july.Id}&from={Iso(day.AddDays(-30))}&to={Iso(day)}&codes=leave_utilisation");
             Assert.Equal(5 * days, decimal.Parse(Assert.Single(executive.GetProperty("tiles").EnumerateArray()).GetProperty("values").GetProperty("added").GetString()!, CultureInfo.InvariantCulture));
+
+            // Leave taken, with no first day asked for: since the leave year in force began, for each company and leave type; a first day that is asked for stays as it is.
+            List<(Guid, string, string)> taken = day < julyFirst
+                ? [(people[0], annual.Code, Month(november)), (p, casual.Code, Month(newYear)), (p, special.Code, Month(november))]
+                : [(people[0], annual.Code, Month(julyFirst)), (p, casual.Code, Month(newYear))];
+            Assert.Equal(taken.Order().ToList(), Taken(await OkAsync(hr, TakenReport)));
+            Assert.Equal(taken.Where(x => x.Item1 == people[0]).ToList(), Taken(await OkAsync(hr, $"{TakenReport}?companyId={july.Id}")));
+            Assert.Equal(new[] { (people[0], annual.Code, Month(june)), (people[0], annual.Code, Month(november)) }.Order().ToList(),
+                Taken(await OkAsync(hr, $"{TakenReport}?companyId={july.Id}&from={_year - 1}-06-01&to={_year - 1}-12-31")));
 
             // A year that is asked for stays the year that is asked for.
             Assert.Equal(new[] { (p, casual.Code, _year - 1, 5m), (p, special.Code, _year - 1, 3m), (q, special.Code, _year - 1, 2m) }.Order(),

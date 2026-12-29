@@ -46,6 +46,8 @@ export interface Home {
 export interface QueueItem { id: string; requestNo: string; kind: string; status: string; employmentId: string; employeeNo: string; note: string | null; createdAt: string; rowVersion: number }
 export interface Delegation {
   id: string; fromUserId: string; toUserId: string; from: string; to: string; validFrom: string; validTo: string; documentTypes: string[]; companyIds: string[]; reason: string | null; status: string; inForce: boolean; rowVersion: number;
+  /** Named on the caller's own delegations. */
+  fromUserName?: string | null; toUserName?: string | null;
 }
 export interface MyDelegations { given: Delegation[]; received: Delegation[] }
 

@@ -12,6 +12,7 @@ import { useShell } from '../../shell/context';
 import { AccountDialog, StopDialog, useShare } from '../hr/employee-accounts';
 import { useFullNumber } from '../hr/employee-accounts-reveal';
 import { ME_KEY, nameOf, useRefusal } from './me-parts';
+import { everyPage } from '../../api/every-page';
 
 /** A 4xx is a refusal also when its key has no text here (R-3145): the page then names the key instead of asking to try again. */
 function useSaid() {
@@ -34,7 +35,7 @@ export function MyBankAccounts({ employmentId }: { employmentId: string | undefi
   const refusal = useSaid();
   const [open, setOpen] = useState<Open | null>(null);
   const list = useQuery({ queryKey: [...ME_KEY, 'bank', employmentId ?? ''], queryFn: ({ signal }) => meApi.bankAccounts(employmentId, signal), gcTime: 0, retry: false });
-  const banks = useQuery({ queryKey: [...ME_KEY, 'bank-names'], queryFn: async () => (await bankApi.list({ limit: 200 })).items, enabled: can('ref.banks.read'), staleTime: 60_000, retry: false });
+  const banks = useQuery({ queryKey: [...ME_KEY, 'bank-names'], queryFn: () => everyPage((page) => bankApi.list(page)), enabled: can('ref.banks.read'), staleTime: 60_000, retry: false });
   const names = (banks.data ?? []).map((b) => ({ id: b.id, isActive: b.isActive, label: nameOf({ code: b.code, name: b.nameI18n }, locale) }));
   const bankOf = (id: string | null) => names.find((b) => b.id === id)?.label ?? null;
   const data = list.data;

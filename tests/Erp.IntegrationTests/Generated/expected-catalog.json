@@ -48965,6 +48965,16 @@
           "generated": false,
           "sensitive": false,
           "enum_values": []
+        },
+        {
+          "name": "allowed_minutes",
+          "kind": "Int4",
+          "type": "integer",
+          "not_null": false,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": []
         }
       ],
       "uniques": [
@@ -70974,7 +70984,9 @@
         "ix_task_recurrences_assigned_site_id",
         "ix_task_recurrences_company_id_assigned_site_id"
       ],
-      "triggers": [],
+      "triggers": [
+        "tg_task_recurrences_never_deleted"
+      ],
       "append_only_updatable": [],
       "has_api": false,
       "full_name": "hrm.task_recurrences"
