@@ -123,6 +123,14 @@ public static class CareersSupport
         return JsonSerializer.Deserialize<Dictionary<string, string>>(plain)!["code"];
     }
 
+    /// <summary>A keyed hash as a service stores it, made with the customer's key (G21: a start code of the shared check-in screen).</summary>
+    public static async Task<byte[]> KeyedHashAsync(TenancyFixture fx, string tenant, string value, string purpose, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(fx);
+        var key = await fx.Secrets.GetAsync(TenantFieldKeys.Reference(tenant), ct) ?? throw new InvalidOperationException("no field key for " + tenant);
+        return new AesGcmFieldEncryptor(Convert.FromBase64String(key), TenantFieldKeys.KeyVersion).BlindIndex(Encoding.UTF8.GetBytes(value), purpose);
+    }
+
     /// <summary>The keyed hash of an offer link's token as the offer service stores it (S1.66c), made with the customer's key.</summary>
     public static async Task<byte[]> OfferTokenHashAsync(TenancyFixture fx, string tenant, string token, CancellationToken ct)
     {

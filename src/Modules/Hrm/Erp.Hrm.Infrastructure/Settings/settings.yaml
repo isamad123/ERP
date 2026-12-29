@@ -194,6 +194,53 @@ settings:
     name: {en: "Shared check-in screen: how long it stops (minutes)", ur: "مشترکہ حاضری اسکرین: کتنی دیر رکتی ہے (منٹ)"}
     description: {en: "Wrong numbers are counted over this many minutes, and the screen stops for as long", ur: "غلط نمبر اتنے منٹوں میں گنے جاتے ہیں، اور اسکرین اتنی ہی دیر رکتی ہے"}
     help: {en: "While the screen is stopped it takes no number at all, a right one included. People can still use the phone app or a gate's QR code.", ur: "رکی ہوئی اسکرین کوئی نمبر نہیں لیتی، صحیح نمبر بھی نہیں۔ لوگ فون ایپ یا گیٹ کا کیو آر کوڈ استعمال کر سکتے ہیں۔"}
+  # G21 (CR-241, R-3401, R-3405 to R-3407; FR-HRM-ATT-01): a PIN at the shared check-in screen, off until a company switches it on. Urdu to be reviewed by a native speaker (R-062).
+  - key: hrm.att.kiosk_pin_enabled
+    type: bool
+    default: false
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Shared check-in screen: ask for a PIN", ur: "مشترکہ حاضری اسکرین: پن پوچھیں"}
+    description: {en: "On: a person types their number and their own PIN. Off: the number alone is enough", ur: "آن: فرد اپنا نمبر اور اپنا پن لکھتا ہے۔ آف: صرف نمبر کافی ہے"}
+    help: {en: "Switching on starts a changeover: people who have no PIN yet can go on with their number alone for the days set below, and the screen tells them from which day a PIN is needed. Everybody chooses their PIN on the page My attendance; HR gives a start code to people who cannot sign in (Attendance devices, tab Kiosk PINs). Switching off works at once; PINs are kept.", ur: "آن کرنے سے تبدیلی کی مدت شروع ہوتی ہے: جن لوگوں کا ابھی پن نہیں وہ نیچے مقرر دنوں تک صرف نمبر سے حاضری لگا سکتے ہیں، اور اسکرین انہیں بتاتی ہے کہ کس دن سے پن لازمی ہوگا۔ ہر فرد اپنا پن صفحہ میری حاضری پر چنتا ہے؛ جو سائن اِن نہیں کر سکتے انہیں ایچ آر آغاز کوڈ دیتا ہے (حاضری مشینیں، ٹیب کیوسک پن)۔ آف کرنا فوراً لاگو ہوتا ہے؛ پن محفوظ رہتے ہیں۔"}
+  - key: hrm.att.kiosk_pin_changeover_days
+    type: int
+    default: 14
+    validation: {min: 0, max: 90}
+    layers: [tenant, company]
+    area: hr.attendance
+    unit: days
+    name: {en: "Kiosk PIN: days of changeover", ur: "کیوسک پن: تبدیلی کے دن"}
+    description: {en: "For this many days after the PIN was switched on, people without one can still check in with their number alone", ur: "پن آن ہونے کے بعد اتنے دن وہ لوگ جن کا پن نہیں صرف نمبر سے حاضری لگا سکتے ہیں"}
+    help: {en: "Counted from the day the PIN was switched on. The tab Kiosk PINs shows who has none yet; make this longer if many are missing. Zero asks everybody from the first day and is meant for a company that starts with the screen.", ur: "پن آن ہونے کے دن سے گنا جاتا ہے۔ ٹیب کیوسک پن دکھاتا ہے کہ کس کا پن ابھی نہیں؛ بہت سے لوگ باقی ہوں تو اسے بڑھائیں۔ صفر پہلے دن سے سب سے پن مانگتا ہے اور اس کمپنی کے لیے ہے جو اسکرین کا استعمال ابھی شروع کر رہی ہو۔"}
+  - key: hrm.att.kiosk_pin_min_length
+    type: int
+    default: 6
+    validation: {min: 4, max: 12}
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Kiosk PIN: shortest length", ur: "کیوسک پن: کم از کم لمبائی"}
+    description: {en: "The fewest digits a PIN may have", ur: "پن میں کم از کم ہندسے"}
+    help: {en: "Counts for PINs chosen from now on; shorter ones chosen earlier go on until they are changed. Easy PINs such as 111111 or 123456 are always refused.", ur: "اب سے چنے جانے والے پن پر لاگو ہے؛ پہلے چنے گئے چھوٹے پن تبدیل ہونے تک چلتے رہتے ہیں۔ 111111 یا 123456 جیسے آسان پن ہمیشہ مسترد ہوتے ہیں۔"}
+  - key: hrm.att.kiosk_pin_wrong_limit
+    type: int
+    default: 5
+    validation: {min: 3, max: 20}
+    layers: [tenant, company]
+    area: hr.attendance
+    name: {en: "Kiosk PIN: wrong tries for one person", ur: "کیوسک پن: ایک فرد کے لیے غلط کوششیں"}
+    description: {en: "After this many wrong PINs for one person's number, that screen takes no PIN for the number for a while", ur: "ایک فرد کے نمبر پر اتنے غلط پن کے بعد وہ اسکرین کچھ دیر اس نمبر کے لیے پن نہیں لیتی"}
+    help: {en: "Counted for each person at each screen, so a stranger cannot shut somebody out everywhere. The person is told, and gets in again at another screen, after the pause, or by choosing a new PIN. The limit for the whole screen counts beside it.", ur: "ہر فرد کے لیے ہر اسکرین پر الگ گنا جاتا ہے، تاکہ کوئی اجنبی کسی کو ہر جگہ سے نہ روک سکے۔ فرد کو بتایا جاتا ہے، اور وہ دوسری اسکرین پر، وقفے کے بعد، یا نیا پن چن کر دوبارہ حاضری لگا سکتا ہے۔ پوری اسکرین کی حد اس کے ساتھ الگ گنی جاتی ہے۔"}
+  - key: hrm.att.kiosk_pin_pause_minutes
+    type: int
+    default: 15
+    validation: {min: 1, max: 60}
+    layers: [tenant, company]
+    area: hr.attendance
+    unit: minutes
+    name: {en: "Kiosk PIN: how long a number pauses (minutes)", ur: "کیوسک پن: نمبر کتنی دیر رکتا ہے (منٹ)"}
+    description: {en: "Wrong PINs for one person are counted over this many minutes, and the number pauses for as long", ur: "ایک فرد کے غلط پن اتنے منٹوں میں گنے جاتے ہیں، اور نمبر اتنی ہی دیر رکتا ہے"}
+    help: {en: "The screen answers a paused number like a wrong one, so it tells nobody anything.", ur: "رکے ہوئے نمبر کا جواب غلط نمبر جیسا ہی ہوتا ہے، اس لیے اسکرین کسی کو کچھ نہیں بتاتی۔"}
   # S1.34a (CR-087; slice S1.34 Build item 3, FR-HRM-PAY-38): read by the daily job hrm.pay_cutoff_reminders.
   - key: hrm.pay.cutoff_reminder_days
     type: int

@@ -87,6 +87,7 @@ public sealed partial class PrivacyTests
         ["hrm.candidate_verifications.email_hash"] = "keyed hash of the address a one-time code was sent to; the address itself is not stored with the code (S1.66a)",
         ["hrm.candidate_verifications.code_hash"] = "keyed hash of a one-time code, a secret never stored (S1.66a)",
         ["hrm.offers.token_hash"] = "keyed hash of a single-use offer link's random token, a secret never stored (S1.66c, R-1171)",
+        ["hrm.kiosk_pins.start_code_hash"] = "keyed hash of a one-time start code HR hands out for the PIN of the shared check-in screen, a secret never stored (G21, R-3403)",
         ["hrm.public_rate_windows.key_hash"] = "keyed hash of a client address for the careers call limit; the address is never stored (S1.66a, R-692)",
         ["hrm.case_anonymous_reporters.code_hash"] = "keyed hash of an anonymous reporter's random follow-up code, a secret shown once and never stored (S1.72b, R-1292)",
     };

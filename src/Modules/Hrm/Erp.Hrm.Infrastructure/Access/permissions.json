@@ -339,6 +339,12 @@
       "sensitive": false
     },
     {
+      "code": "hrm.kiosk_pins.manage",
+      "module": "hrm",
+      "descriptionKey": "permissions.hrm.kiosk_pins.manage",
+      "sensitive": false
+    },
+    {
       "code": "hrm.attendance.qr_display",
       "module": "hrm",
       "descriptionKey": "permissions.hrm.attendance.qr_display",

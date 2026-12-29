@@ -72,6 +72,28 @@
   api_actions: [read]
   reqs: [ATT-03]
 
+# G21 (CR-241, R-3403 to R-3409; slice docs/slices/G21-kiosk-pin.md; data design addendum, D-35): the PIN of a person at the shared check-in screen.
+- table: hrm.kiosk_pins
+  purpose: "The PIN of a person at the shared check-in screen, chosen by the person: only a slow hash over a keyed value is kept, never the PIN; and the start code HR may hand out to choose one (ATT-01, R-3403, R-3404)"
+  traits: [std]
+  added_in: S1.89d
+  columns:
+    - [employment_id, uuid, req, fk hrm.employments]
+    - [pin_hash, text, opt, "Argon2id over the employment and the PIN keyed with the customer's key; empty while the person has no PIN"]
+    - [hash_algorithm, code, opt, "label of the hash settings, as for passwords"]
+    - [set_at, ts, opt, "when the person chose the PIN"]
+    - [set_via, "enum(own_page,shared_screen)", opt]
+    - [start_code_hash, hmac, opt, "keyed hash of the one-time code HR handed out; empty once used"]
+    - [start_code_until, ts, opt]
+    - [start_code_by, uuid, opt, "fk iam.users; who handed it out"]
+  unique: [[employment_id]]
+  scope: {employment: employment_id}
+  field_class: {pin_hash: restricted}
+  audit: false
+  audit_reason: "a secret, as passwords (R-3409): who chose a PIN and who handed out a start code are security events and entries of the employment's change log, without a value"
+  api_actions: [read]
+  reqs: [ATT-01]
+
 - table: hrm.shifts
   traits: [std, co, soft, name]
   columns:

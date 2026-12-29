@@ -119,7 +119,7 @@ internal sealed partial class HrmPersonalData(
     public static IReadOnlyList<PersonalDataCategory> CategoryList { get; } =
     [
         new(Application.Privacy.PrivacyRules.Identity, PersonalDataActions.Anonymise,
-            ["hrm.persons", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.employment_statutory_registrations", "hrm.payslip_passwords"], Application.Privacy.PrivacyRules.Identity),
+            ["hrm.persons", "hrm.person_identifiers", "hrm.employee_bank_accounts", "hrm.employment_statutory_registrations", "hrm.payslip_passwords", "hrm.kiosk_pins"], Application.Privacy.PrivacyRules.Identity),
         new(Contact, PersonalDataActions.Erase, ["hrm.person_contacts", "hrm.person_addresses"], Contact),
         new(Family, PersonalDataActions.Anonymise, ["hrm.person_relations", "hrm.nominations"], Family),
         new(Qualifications, PersonalDataActions.Erase, ["hrm.person_qualifications"], Qualifications),
@@ -669,7 +669,9 @@ internal sealed partial class HrmPersonalData(
                     anonymised += await EmploymentApplier.EndIdCardsAsync(db, employments, Application.Employments.IdCardEndReasons.IdentityErased, now, actor, ct).ConfigureAwait(false);
                     var passwords = await db.Set<PayslipPassword>().Where(p => employments.Contains(p.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
                     db.RemoveRange(passwords);
-                    deleted = passwords.Count;
+                    var pins = await db.Set<KioskPin>().Where(p => employments.Contains(p.EmploymentId)).ToListAsync(ct).ConfigureAwait(false);
+                    db.RemoveRange(pins); // G21 (R-3409)
+                    deleted = passwords.Count + pins.Count;
                     break;
             }
 

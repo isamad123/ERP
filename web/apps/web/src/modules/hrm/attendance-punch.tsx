@@ -10,6 +10,7 @@ import { attendanceApi, newKey, type PunchResult } from '../../api/attendance';
 import { ApiProblem } from '../../api/client';
 import { companyName, useShell } from '../../shell/context';
 import { directionKey, doneKey, sourceKey, useRefusal } from './attendance-parts';
+import OwnPinCard from './attendance-pin';
 import './attendance-messages';
 
 const dayKey = (company: string | null) => ['hrm', 'attendance', 'my-day', company] as const;
@@ -86,6 +87,7 @@ export default function PunchScreen() {
                 <Button variant={data.next === 'out' ? 'primary' : 'secondary'} isPending={punch.isPending} isDisabled={!writable || closed || needsReason} onPress={() => punch.mutate('out')}>{t('att.checkOut')}</Button>
               </div>
               <ScanBox code={code} setCode={setCode} />
+              <OwnPinCard company={data.companyId} />
               <h2>{t('att.today', { date: data.today ? formatDate(data.today, lang, 'UTC', numbers) : '' })}</h2>
               {data.events.length === 0 ? <p className="erp-muted">{t('att.noPunches')}</p> : (
                 <table className="erp-table erp-table-stack">

@@ -24,6 +24,9 @@ public sealed class WebWordTests
     [
         ("My attendance and the kiosk", "attendance", "att.source.", () => Column("hrm-time.yaml", "hrm.attendance_events", "source")),
         ("My attendance and the kiosk", "attendance", "att.direction.", () => Column("hrm-time.yaml", "hrm.attendance_events", "direction")),
+        ("Devices, kiosk PINs", "devices", "dev.pin.", () => Constants(typeof(KioskPinModes))),
+        ("Devices, kiosk PINs", "devices", "dev.pin.state.", () => KioskPinStates.All),
+        ("Devices, kiosk PINs", "devices", "dev.pin.show.", () => KioskPinStates.All),
         ("Devices, punch log", "devices", "dev.source.", () => Column("hrm-time.yaml", "hrm.attendance_events", "source")),
         ("Devices, punch log", "devices", "dev.direction.", () => Column("hrm-time.yaml", "hrm.attendance_events", "direction")),
         ("Exceptions", "requests", "exc.kind.", () => Column("hrm-time.yaml", "hrm.attendance_exceptions", "kind")),

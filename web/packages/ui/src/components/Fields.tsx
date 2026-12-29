@@ -53,7 +53,8 @@ export interface TextFieldProps extends FieldBase {
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
-  type?: 'text' | 'email' | 'search' | 'tel' | 'url';
+  /** `password` only for digits that must not be shown nor saved by the browser (the PIN of a shared screen, G21); a password is a `PasswordField`. */
+  type?: 'text' | 'email' | 'search' | 'tel' | 'url' | 'password';
   autoComplete?: string;
   inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'search' | 'url';
   maxLength?: number;

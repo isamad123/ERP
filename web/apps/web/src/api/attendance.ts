@@ -17,7 +17,8 @@ export interface MyDay {
   browser?: { state: 'open' | 'review' | 'phone' | 'off'; reasonRequired: boolean } | null;
 }
 export interface PunchResult { eventId: string; status: 'stored' | 'already_received'; eventAt: string; direction: string; source: string; isDuplicate: boolean; flagged?: boolean; review?: boolean }
-export interface KioskResult { punch: PunchResult; firstName: string }
+/** `pinNeededFrom` only while the company introduces a PIN and the person has none yet (G21). */
+export interface KioskResult { punch: PunchResult; firstName: string; pinNeededFrom?: string | null }
 export interface QrCode { code: string; companyId: string; locationId: string; windowSeconds: number; expiresAt: string; serverTime: string }
 
 /** A client-made key: a retried request punches once. */
@@ -30,8 +31,8 @@ export const attendanceApi = {
     requestJson<PunchResult>('POST', '/api/hrm/attendance/punch', { body: { direction, idempotencyKey, companyId: companyId ?? undefined, ...(reason ? { reason } : {}) } }),
   qrPunch: (code: string, direction: 'in' | 'out', idempotencyKey: string) =>
     requestJson<PunchResult>('POST', '/api/hrm/attendance/qr-punch', { body: { code, direction, idempotencyKey } }),
-  kioskPunch: (companyId: string, badgeNo: string, direction: 'in' | 'out', idempotencyKey: string) =>
-    requestJson<KioskResult>('POST', '/api/hrm/attendance/kiosk/punch', { body: { companyId, badgeNo, direction, idempotencyKey } }),
+  kioskPunch: (companyId: string, badgeNo: string, direction: 'in' | 'out', idempotencyKey: string, pin?: string) =>
+    requestJson<KioskResult>('POST', '/api/hrm/attendance/kiosk/punch', { body: { companyId, badgeNo, direction, idempotencyKey, ...(pin ? { pin } : {}) } }),
   qrCode: (companyId: string, locationId: string, signal?: AbortSignal) =>
     requestJson<QrCode>('GET', `/api/hrm/attendance/qr-code?companyId=${encodeURIComponent(companyId)}&locationId=${encodeURIComponent(locationId)}`, { signal }),
   locations: async (companyId: string, signal?: AbortSignal) =>

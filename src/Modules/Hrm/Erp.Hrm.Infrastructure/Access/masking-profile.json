@@ -184,6 +184,10 @@
         }
       }
     },
+    "hrm.kiosk_pins": {
+      "action": "clear",
+      "reason": "people's own PINs of the shared check-in screen, hashed under production's key (G21, R-3409)"
+    },
     "hrm.payslip_passwords": {
       "action": "clear",
       "reason": "employees' own payslip passwords, encrypted with production's key"
