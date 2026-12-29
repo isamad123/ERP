@@ -19,6 +19,8 @@ Reviewed: `32688ca077386a1edfe44fb440e6c5f7a4ba21a4`, what changed since `73e5ff
 
 **The two new columns** (`hrm.review_participants`, when a combined result was first shown): twelve first readers at once all got their answer, and one change was written. The time is in no generated record. A signed-off review and a closed round are read without a write, and "Stop asking" still works in a closed round. The migration only adds; the check of frozen migrations is green.
 
+**The join with `main`** (`32c6e2ef`): against `main` the branch differs in 100 files, and each of them was changed by a commit of G33 itself. No conflict mark is left, and every other file is exactly that of `main`.
+
 | No | Severity | Where | What happens | Proposed repair |
 |---|---|---|---|---|
 | **R-3589** | Low, run | `ExecutiveIndicatorService.cs`, `IndicatorAsync` | A company pays in two currencies. For a department without a payroll the dashboard says "no payroll is finished yet" and names the pay group; the drill-down of the same department says "Pay in different currencies is never added up" (reason `mixed_currency`, without `about`). The register says that the drill-down gives the same reason. No figure is wrong and nothing is shown that should not be. | Ask the same question in the drill-down before the reason of the currencies. Can wait for the next change there |
