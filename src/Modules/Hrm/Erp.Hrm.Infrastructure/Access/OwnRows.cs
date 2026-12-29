@@ -17,6 +17,13 @@ internal static class OwnRows
         return rows.Where(a => !db.Set<Loan>().Any(l => l.Id == a.LoanId && own.Any(e => e.Id == l.EmploymentId)));
     }
 
+    /// <summary>What a manager and HR propose about a probation is not for the person (R-1754).</summary>
+    public static IQueryable<ProbationRecord> LeaveOut(IQueryable<ProbationRecord> rows, DbContext db, ICurrentActor actor)
+    {
+        var own = OfPerson(db, actor.UserId);
+        return rows.Where(p => !own.Any(e => e.Id == p.EmploymentId));
+    }
+
     /// <summary>Every employment of the person behind a user.</summary>
     public static IQueryable<Employment> OfPerson(DbContext db, Guid user) =>
         db.Set<Employment>().AsNoTracking().Where(e => db.Set<Employment>().Any(mine => mine.UserRef == user && mine.PersonId == e.PersonId));

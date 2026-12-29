@@ -36,6 +36,7 @@
   "errors.hrm.form.response.not_submitted": "صرف جمع شدہ جواب کی منظوری ہو سکتی ہے۔",
   "errors.hrm.form.response.not_yours": "صرف جواب دینے والا یا ایچ آر یہ جواب تبدیل کر سکتا ہے۔",
   "errors.hrm.form.response.schema_broken": "اس جواب کا فارم پڑھا نہیں جا سکتا۔",
+  "errors.hrm.form.response.with_proposal": "یہ فارم مجوزہ نتیجے کے ساتھ آزمائشی مدت کے جائزوں سے بھیجا جاتا ہے۔",
   "permissions.hrm.form_definitions.design": "فارم بنانا اور تبدیل کرنا، ورژن شائع کرنا اور فارم ریٹائر کرنا",
   "permissions.hrm.form_responses.respond": "فارم کے جواب دینا اور اپنے کردار کے جواب دیکھنا"
 }

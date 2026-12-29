@@ -39,6 +39,8 @@ public static class SeparationServices
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IWorkflowOutcomeHandler, SeparationWorkflowHandler>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, SeparationHistoryGate>()); // both hosts: the change log's export runs in the worker (R-1750)
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, ProbationHistoryGate>()); // G30
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IRecordValueGate, ProbationFormHistoryGate>());
         services.AddScoped<IWorkflowOutcomeHandler, ProbationReviewHandler>();
         return services;
     }

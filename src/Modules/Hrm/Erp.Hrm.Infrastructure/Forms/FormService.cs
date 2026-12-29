@@ -37,7 +37,7 @@ internal sealed class FormService(
 
     private const int CodeLength = 40;
     private const int NameLength = 200;
-    private static readonly string[] Purposes = ["appraisal", "probation_review", "goal_review", "custom"];
+    private static readonly string[] Purposes = ["appraisal", FormPurposes.ProbationReview, "goal_review", "custom"];
 
     private DbContextScopeSource Source => new(db);
 

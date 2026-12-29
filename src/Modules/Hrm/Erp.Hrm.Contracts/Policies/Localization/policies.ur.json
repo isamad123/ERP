@@ -131,6 +131,7 @@
   "hrm.policy.param.probation.extension_months_max": "زیادہ سے زیادہ توسیع (مہینے)",
   "hrm.policy.param.probation.months": "آزمائشی مدت (مہینے)",
   "hrm.policy.param.probation.reviewer": "جائزہ کون لیتا ہے",
+  "hrm.policy.param.probation.review_form": "جائزہ فارم (کوڈ)",
   "hrm.policy.param.seasonal.break_minutes": "اس موسم میں وقفے کے منٹ",
   "hrm.policy.param.seasonal.end_time": "نیا اختتام کا وقت (گھنٹہ:منٹ)",
   "hrm.policy.param.seasonal.from": "پہلا دن (سال-ماہ-دن)",
@@ -437,5 +438,6 @@
   "hrm.policy.param.attendance_location.exception_type.late_sync": "پچھلی تاریخ کی حد کے بعد بھیجا گیا",
   "hrm.policy.param.attendance_location.route.route.none": "کوئی جائزہ نہیں (صرف استثنا کی فہرست میں دکھائی جائے)",
   "errors.hrm.policy.attendance_location.photo_not_available": "اس ریلیز میں اندراج کے ساتھ تصویر دستیاب نہیں؛ اسے بند رکھیں۔",
-  "errors.hrm.policy.attendance_location.exception_type_repeated": "ہر قسم کی استثنا صرف ایک بار درج کریں۔"
+  "errors.hrm.policy.attendance_location.exception_type_repeated": "ہر قسم کی استثنا صرف ایک بار درج کریں۔",
+  "errors.hrm.policy.review_form_unknown": "اس کمپنی میں اس کوڈ کا کوئی شائع شدہ فارم نہیں جس کا مقصد \"آزمائشی مدت کا جائزہ\" ہو۔"
 }

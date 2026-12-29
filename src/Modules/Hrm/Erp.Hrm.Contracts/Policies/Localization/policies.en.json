@@ -131,6 +131,7 @@
   "hrm.policy.param.probation.extension_months_max": "Longest extension (months)",
   "hrm.policy.param.probation.months": "Probation (months)",
   "hrm.policy.param.probation.reviewer": "Who reviews",
+  "hrm.policy.param.probation.review_form": "Review form (code)",
   "hrm.policy.param.seasonal.break_minutes": "Break minutes in this season",
   "hrm.policy.param.seasonal.end_time": "New end time (hh:mm)",
   "hrm.policy.param.seasonal.from": "First day (yyyy-mm-dd)",
@@ -437,5 +438,6 @@
   "hrm.policy.param.attendance_location.exception_type.late_sync": "Sent after the backdating window",
   "hrm.policy.param.attendance_location.route.route.none": "No review (shown in the exception list only)",
   "errors.hrm.policy.attendance_location.photo_not_available": "Photographs with punches are not available in this release; leave this off.",
-  "errors.hrm.policy.attendance_location.exception_type_repeated": "List each kind of exception only once."
+  "errors.hrm.policy.attendance_location.exception_type_repeated": "List each kind of exception only once.",
+  "errors.hrm.policy.review_form_unknown": "There is no published form of this company with this code and the purpose \"Probation review\"."
 }

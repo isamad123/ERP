@@ -358,6 +358,11 @@ public sealed class EmploymentApplier(HrmDbContext db, ISettings settings, IPoli
         Bump(open, e.UpdatedAt, e.UpdatedBy);
     }
 
+    /// <summary>Whether the open probation of this person is decided by a review with a form (G30, FR-HRM-ONB-12): then it is not confirmed, extended or ended past the review.</summary>
+    public async Task<bool> ReviewFormDecidesAsync(Guid employmentId, DateOnly today, CancellationToken ct) =>
+        await db.Set<ProbationRecord>().AsNoTracking().AnyAsync(p => p.EmploymentId == employmentId && (p.Status == "in_progress" || p.Status == "extended"), ct).ConfigureAwait(false)
+        && await Forms.ProbationForms.CodeAsync(policies, employmentId, today, ct).ConfigureAwait(false) is not null;
+
     /// <summary>
     /// The probation of a hire or rehire (FR-HRM-EMP-10; slice S1.23 ruling Q3, replacing the S1.20 settings): the employment's
     /// <c>probation</c> policy on the joining date (assignment rules choose the employee types, units, grades) gives the months; the

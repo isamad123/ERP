@@ -52,6 +52,7 @@ internal sealed class FormResponseService(
     public const string NotSubmitted = "errors.hrm.form.response.not_submitted";
     public const string NotYours = "errors.hrm.form.response.not_yours";
     public const string SchemaBroken = "errors.hrm.form.response.schema_broken";
+    public const string WithProposal = "errors.hrm.form.response.with_proposal";
     public const string ReviewAnswerElsewhere = "errors.hrm.performance.review_answer_elsewhere";
 
     private static readonly string[] Contexts = [FormValues.ContextReview, FormValues.ContextProbation, FormValues.ContextOnboarding, FormValues.ContextExit];
@@ -248,7 +249,7 @@ internal sealed class FormResponseService(
     public async Task<PeopleResult> SaveAsync(Guid responseId, FormAnswersRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var (row, failure, schema) = await WritableAsync(responseId, cancellationToken).ConfigureAwait(false);
+        var (row, failure, schema) = await WritableAsync(responseId, cancellationToken, hrPart: true).ConfigureAwait(false);
         if (row is null)
         {
             return failure!;
@@ -266,7 +267,9 @@ internal sealed class FormResponseService(
             return PeopleResult.Conflict(PersonService.Concurrency);
         }
 
-        var writeRoles = await WriteRolesAsync(row, cancellationToken).ConfigureAwait(false);
+        // HR's own section of a probation review while the proposal waits (G30): the manager's answers and the score stay as the manager signed them.
+        var hrPart = row.Status == "submitted";
+        IReadOnlyList<string> writeRoles = hrPart ? [FormRoles.Hr] : await WriteRolesAsync(row, cancellationToken).ConfigureAwait(false);
         var issues = FormRules.CheckAnswers(schema!, writeRoles, request.Answers, submit: false);
         if (issues.Count > 0)
         {
@@ -275,7 +278,8 @@ internal sealed class FormResponseService(
         }
 
         row.Answers = JsonSerializer.SerializeToDocument(Merge(schema!, writeRoles, row.Answers.RootElement, request.Answers));
-        row.Score = row.ContextType == FormValues.ContextExit ? null : FormRules.Score(schema!, writeRoles, row.Answers.RootElement); // an exit form is not a rating (S1.71c)
+        row.Score = hrPart ? row.Score : row.ContextType == FormValues.ContextExit ? null // an exit form is not a rating (S1.71c)
+            : FormRules.Score(schema!, await ProbationForms.ReviewOfAsync(db, row, cancellationToken).ConfigureAwait(false) is null ? writeRoles : ProbationForms.Signs, row.Answers.RootElement);
         EmploymentApplier.Bump(row, clock.UtcNow, actor.UserId);
         return await SaveAsync(row, cancellationToken).ConfigureAwait(false);
     }
@@ -286,6 +290,13 @@ internal sealed class FormResponseService(
         if (row is null)
         {
             return failure!;
+        }
+
+        // The form of a probation review is signed with the proposal, in one step (G30).
+        if (await ProbationForms.ReviewOfAsync(db, row, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            db.ChangeTracker.Clear();
+            return PeopleResult.Conflict(WithProposal);
         }
 
         var writeRoles = await WriteRolesAsync(row, cancellationToken).ConfigureAwait(false);
@@ -385,8 +396,14 @@ internal sealed class FormResponseService(
             await accessLog.RecordAsync("hrm.form_responses", row.Id, ["answers"], "view", 1, cancellationToken).ConfigureAwait(false);
         }
 
+        var subject = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.SubjectEmploymentId).Select(e => new { e.EmployeeNo, Mine = e.UserRef == actor.UserId }).FirstAsync(cancellationToken).ConfigureAwait(false);
+        var review = await ProbationForms.ReviewOfAsync(db, row, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
+            employeeNo = subject.EmployeeNo, mine = subject.Mine,
+            // G30: the form of a probation review goes with the proposal, and the questions HR may answer now while it waits.
+            probationId = subject.Mine ? null : review?.Id,
+            hrQuestions = await HrPartOpenAsync(row, cancellationToken).ConfigureAwait(false) ? FormRules.HrPart(schema).Blocks.Where(b => b.Kind != FormBlockKinds.Section).Select(b => b.Id).ToList() : [],
             id = row.Id, status = row.Status, formVersionId = row.FormVersionId, subjectEmploymentId = row.SubjectEmploymentId, respondentEmploymentId = row.RespondentEmploymentId,
             contextType = row.ContextType, contextId = row.ContextId, submittedAt = row.SubmittedAt, score = canSeeScore ? row.Score : null, rowVersion = row.RowVersion,
             canEdit = row.Status == "draft" && await CanWriteAsync(row, cancellationToken).ConfigureAwait(false),
@@ -433,12 +450,22 @@ internal sealed class FormResponseService(
                 || (r.Status != "draft" && readable.Contains(r.SubjectEmploymentId))).ToList(); // review L3: HR does not see that a form was begun
         }
 
+        var signed = visible.Where(r => r.ContextType == FormValues.ContextProbation && mine.Contains(r.SubjectEmploymentId) && !(r.RespondentEmploymentId is { } own && mine.Contains(own))).Select(r => r.ContextId).ToList();
+        if (signed.Count > 0)
+        {
+            var untold = await ProbationForms.UntoldAsync(db, signed, cancellationToken).ConfigureAwait(false);
+            visible = visible.Where(r => !untold.Contains(r.ContextId) || !mine.Contains(r.SubjectEmploymentId)).ToList(); // G30, R-1748
+        }
+
+        var subjects = visible.Select(r => r.SubjectEmploymentId).Distinct().ToList();
+        var numbers = await db.Set<Employment>().AsNoTracking().Where(e => subjects.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, cancellationToken).ConfigureAwait(false);
         var scoresShown = await ScoresShownAsync(visible.Where(r => r.ContextType != FormValues.ContextExit).ToList(), cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
             items = visible.Select(r => new
             {
                 id = r.Id, status = r.Status, formVersionId = r.FormVersionId, subjectEmploymentId = r.SubjectEmploymentId, respondentEmploymentId = r.RespondentEmploymentId,
+                employeeNo = numbers.GetValueOrDefault(r.SubjectEmploymentId), mine = mine.Contains(r.SubjectEmploymentId),
                 contextType = r.ContextType, contextId = r.ContextId, submittedAt = r.SubmittedAt, score = scoresShown.Contains(r.Id) ? r.Score : null,
             }).ToList(),
         });
@@ -448,7 +475,7 @@ internal sealed class FormResponseService(
 
     // ------------------------------------------------------------------ helpers
 
-    private async Task<(FormResponse? Row, PeopleResult? Failure, FormSchemaDocument? Schema)> WritableAsync(Guid responseId, CancellationToken ct)
+    private async Task<(FormResponse? Row, PeopleResult? Failure, FormSchemaDocument? Schema)> WritableAsync(Guid responseId, CancellationToken ct, bool hrPart = false)
     {
         if (!await permissions.HasPermissionAsync(FormPermissions.Respond, ct).ConfigureAwait(false))
         {
@@ -474,7 +501,8 @@ internal sealed class FormResponseService(
             return (null, row.ContextType == FormValues.ContextExit ? PeopleResult.NotFound : PeopleResult.Forbidden(NotYours), null);
         }
 
-        if (row.Status != "draft")
+        var hr = hrPart && await HrPartOpenAsync(row, ct).ConfigureAwait(false);
+        if (row.Status != "draft" && !hr)
         {
             db.ChangeTracker.Clear();
             return (null, PeopleResult.Conflict(NotDraft), null);
@@ -494,8 +522,13 @@ internal sealed class FormResponseService(
             return (null, PeopleResult.Conflict(SchemaBroken), null);
         }
 
-        return (row, null, schema);
+        return (row, null, hr ? FormRules.HrPart(schema) : schema);
     }
+
+    /// <summary>Whether the caller, as HR, may answer HR's own section now: the form of a probation review whose proposal waits for the sign-off (G30).</summary>
+    private async Task<bool> HrPartOpenAsync(FormResponse row, CancellationToken ct) =>
+        row.Status == "submitted" && await DesignsAsync(row, ct).ConfigureAwait(false)
+        && await ProbationForms.ReviewOfAsync(db, row, ct).ConfigureAwait(false) is { } review && ProbationForms.Waits(review);
 
     private async Task<(FormResponse? Row, PeopleResult? Failure, List<string> Roles, bool Hr)> ReadableAsync(Guid responseId, CancellationToken ct)
     {
@@ -535,6 +568,11 @@ internal sealed class FormResponseService(
         {
             // What a manager wrote about the employee stays with the manager and HR until it is signed off.
             return (null, PeopleResult.NotFound, [], false);
+        }
+
+        if (subjectIsMe && !respondentIsMe && row.ContextType == FormValues.ContextProbation && (await ProbationForms.UntoldAsync(db, [row.ContextId], ct).ConfigureAwait(false)).Count > 0)
+        {
+            return (null, PeopleResult.NotFound, [], false); // "not confirmed" is not first learned from the signed form (G30, R-1748)
         }
 
         List<string> roles = hr ? [.. FormRoles.All] : subjectIsMe ? [FormRoles.Employee] : [FormRoles.Manager];
@@ -592,10 +630,14 @@ internal sealed class FormResponseService(
         : await DesignsAsync(row, ct).ConfigureAwait(false)
         || (row.RespondentEmploymentId is { } rid && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == rid && e.UserRef == actor.UserId, ct).ConfigureAwait(false));
 
-    /// <summary>Whether the caller is HR (designs forms) for the person of this response: the right of a role for another company does not count (S1.84c, R-2600).</summary>
+    /// <summary>
+    /// Whether the caller is HR (designs forms) for the person of this response: the right of a role for another company does not count (S1.84c, R-2600), and nobody is HR for a form about
+    /// themself (G30).
+    /// </summary>
     private async Task<bool> DesignsAsync(FormResponse row, CancellationToken ct) =>
         await permissions.HasPermissionAsync(FormPermissions.Design, ct).ConfigureAwait(false)
-        && await scope.AllowsAsync(row, FormResponseAccess.Scope.AskedBy(FormPermissions.Design), "design", Source, ct).ConfigureAwait(false);
+        && await scope.AllowsAsync(row, FormResponseAccess.Scope.AskedBy(FormPermissions.Design), "design", Source, ct).ConfigureAwait(false)
+        && !await IsMineAsync(row.SubjectEmploymentId, ct).ConfigureAwait(false);
 
     private async Task<HashSet<Guid>> DesignedAsync(IReadOnlyList<FormResponse> rows, CancellationToken ct)
     {

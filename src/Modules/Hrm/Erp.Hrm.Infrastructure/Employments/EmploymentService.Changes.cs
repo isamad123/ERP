@@ -6,6 +6,7 @@ using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Employments;
+using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Payroll;
 using Erp.Hrm.Infrastructure.Positions;
@@ -204,6 +205,10 @@ internal sealed partial class EmploymentService
             if (kind == "confirmation" && employment.ConfirmationDate is not null)
             {
                 errors.Add("kind", AlreadyConfirmed);
+            }
+            else if (kind == "confirmation" && await applier.ReviewFormDecidesAsync(employment.Id, today, ct).ConfigureAwait(false))
+            {
+                errors.Add("kind", SeparationErrors.ReviewFormDecides); // G30: the policy asks for a review form that the manager and HR sign
             }
 
             if (rootKind == "confirmation")

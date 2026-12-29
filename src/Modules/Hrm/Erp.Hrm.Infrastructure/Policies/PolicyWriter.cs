@@ -25,6 +25,7 @@ internal static class PolicyErrors
     public const string Retired = "errors.hrm.policy.retired";
     public const string NotDraft = "errors.hrm.policy.not_draft";
     public const string DraftExists = "errors.hrm.policy.draft_exists";
+    public const string ReviewFormUnknown = "errors.hrm.policy.review_form_unknown";
     public const string ActivateAfter = "errors.hrm.policy.activate_after";
 
     /// <summary>CR-125 (R-415 (1)): a pay policy version may not start inside (or before) a period a pay run of its company has already calculated.</summary>

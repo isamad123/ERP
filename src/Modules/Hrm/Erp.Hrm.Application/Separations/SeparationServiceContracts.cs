@@ -41,4 +41,10 @@ public interface IProbationReviewService
 
     /// <summary>The manager (or HR) proposes confirm, extend or not confirm; HR signs off through the workflow.</summary>
     Task<PeopleResult> ProposeAsync(Guid probationId, ProbationProposal request, CancellationToken cancellationToken);
+
+    /// <summary>How far the form of this review is (G30, FR-HRM-ONB-12); no answer and no mark.</summary>
+    Task<PeopleResult> FormAsync(Guid probationId, CancellationToken cancellationToken);
+
+    /// <summary>Starts the form the probation policy names for this review, or answers the one already begun (G30).</summary>
+    Task<PeopleResult> StartFormAsync(Guid probationId, CancellationToken cancellationToken);
 }
