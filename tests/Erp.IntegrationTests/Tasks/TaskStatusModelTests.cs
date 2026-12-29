@@ -81,6 +81,7 @@ public sealed class TaskStatusModelTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_KRN_MET_30_S174c_review_M5_the_right_held_for_one_company_does_not_change_the_customers_rules()
     {
+        await _h.CompanyAsync(Ct); // with exactly one company a role for it covers the whole customer (R-2981): the test makes its own second one (R-3220)
         var user = await _h.UserAsync(Ct, null);
         var role = await _h.RoleAsync(Ct, ["cfg.status_models.read", "cfg.status_models.update"]);
         await _h.AssignAsync(user, role, await _h.DefaultCompanyAsync(Ct), _h.Today.AddDays(-1), null, Ct);

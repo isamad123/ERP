@@ -349,6 +349,7 @@ public sealed partial class PrivacyTests
         ["hrm.survey_responses.answers"] = "never shown with a name; results as the anonymity rules allow", ["hrm.survey_responses.segment"] = "as the answers",
         ["hrm.task_activity.details"] = "TaskService.HistoryAsync leaves distance_m out for whoever does not read that person's location evidence (R-2284); the rest is codes, counts and ids",
         ["hrm.tasks.custom"] = "a customer's own fields, by the custom-field rules",
+        ["hrm.task_recurrences.custom_values"] = "a customer's own fields, as hrm.tasks.custom; read by the person the rule runs as and who manages task templates",
         ["hrm.task_submissions.answers"] = "who may see the evidence of the task", ["hrm.trail_assignments.rule"] = "a rule, no value of a person",
         ["iam.support_grant_mirrors.scope"] = "module codes", ["itg.file_exchanges.definition"] = "the list, columns and filters of an exchange",
         ["itg.portable_exports.manifest"] = "tables and counts", ["itg.portable_exports.parts"] = "file ids, sizes and check sums", ["itg.upload_sessions.chunk_hashes"] = "check sums",

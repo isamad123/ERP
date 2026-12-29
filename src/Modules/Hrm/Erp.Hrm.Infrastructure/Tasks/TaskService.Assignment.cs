@@ -363,6 +363,7 @@ internal sealed partial class TaskService
         OrgUnitId = group.OrgUnitId,
         LocationId = group.LocationId,
         ProjectRef = group.ProjectRef,
+        ActivityCode = group.ActivityCode,
         AssignerUserId = actor.UserId,
         ReviewerRule = group.ReviewerRule,
         ReviewerEmploymentId = group.ReviewerEmploymentId,
@@ -386,7 +387,7 @@ internal sealed partial class TaskService
 
     /// <summary>
     /// Advice for the person assigning (FR-HRM-TFA-10): approved leave and rest days or holidays between the start (or today) and the due day, at most 31 days, and
-    /// open tasks at or above <c>hrm.tfa.workload_limit</c>. Never a refusal.
+    /// open tasks at or above <c>hrm.tfa.workload_limit</c>, and a due time outside the shift of the due day. Never a refusal.
     /// </summary>
     private async Task<List<object>> WarningsAsync(WorkTask task, IReadOnlyList<Guid> employmentIds, CancellationToken ct)
     {
@@ -441,8 +442,36 @@ internal sealed partial class TaskService
             {
                 warnings.Add(new { employmentId, kind = "workload", openTasks = count, limit });
             }
+
+            if (task.DueAt is { } dueAt && await OutsideShiftAsync(employmentId, TimeZoneInfo.ConvertTime(dueAt, zone).DateTime, ct).ConfigureAwait(false) is { } hours)
+            {
+                warnings.Add(new { employmentId, kind = "outside_shift", start = hours.Start, end = hours.End });
+            }
         }
 
         return warnings;
+    }
+
+    /// <summary>
+    /// The shift of the due day when the due time (company wall clock) falls outside it (FR-HRM-TFA-10, R-3290): a working day with shift times; a night shift that
+    /// started the day before and still runs at the due time counts as inside. Null when nothing is to be said (no shift known, or a rest day, which has its own warning).
+    /// </summary>
+    private async Task<(TimeOnly Start, TimeOnly End)?> OutsideShiftAsync(Guid employmentId, DateTime due, CancellationToken ct)
+    {
+        var day = DateOnly.FromDateTime(due);
+        var time = TimeOnly.FromDateTime(due);
+        if (await shifts.ReadAsync(employmentId, day, ct).ConfigureAwait(false) is not { DayType: Erp.Hrm.Contracts.Attendance.DayTypes.Working, Start: { } start, End: { } end } shift)
+        {
+            return null;
+        }
+
+        if (time >= start && (shift.CrossesMidnight || time <= end))
+        {
+            return null;
+        }
+
+        return await shifts.ReadAsync(employmentId, day.AddDays(-1), ct).ConfigureAwait(false) is { CrossesMidnight: true, DayType: Erp.Hrm.Contracts.Attendance.DayTypes.Working, End: { } before } && time <= before
+            ? null
+            : (start, end);
     }
 }

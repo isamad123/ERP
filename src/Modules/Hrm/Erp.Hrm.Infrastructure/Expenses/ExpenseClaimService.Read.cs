@@ -59,6 +59,13 @@ internal sealed partial class ExpenseClaimService
         var employee = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == claim.EmploymentId).Select(e => new { e.EmployeeNo, e.UserRef }).FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var input = claim.PayInputId is { } pid ? await db.Set<PayInput>().AsNoTracking().Where(i => i.Id == pid).Select(i => i.Status).FirstOrDefaultAsync(ct).ConfigureAwait(false) : null;
         var amounts = seat.AmountsOpen;
+
+        // The rate and the quantity have no class of the product's own. Once the customer gives them one, they are shown to whom the amounts are: the person, the one who decides, and whoever may read them (R-3251).
+        var closed = await fields.ClosedAsync(ExpenseClaimLineAccess.Fields, ExpenseClaimLineAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
+        var ratesClosed = await fields.ClosedAsync(ExchangeRateAccess.Fields, ExchangeRateAccess.Scope.IsScoped, null, ct).ConfigureAwait(false);
+        var theirs = seat.Party || seat.Approver;
+        var showsRate = theirs || (!closed.Contains("exchange_rate") && !ratesClosed.Contains("rate"));
+        var showsQuantity = theirs || !closed.Contains("quantity");
         var maker = claim.Status == "draft" && (seat.Party || await permissions.HasPermissionAsync(ExpensePermissions.Create, ct).ConfigureAwait(false) && await scope.AllowsAsync(claim, ExpenseClaimAccess.Scope, "create", Source, ct).ConfigureAwait(false));
         // Review S1.75d L1: whoever decides a claim sees the person's other open advances; a claim that names no trip is paid in full.
         var advances = !seat.Approver ? [] : await (from r in db.Set<TravelRequest>().AsNoTracking()
@@ -106,10 +113,10 @@ internal sealed partial class ExpenseClaimService
                 expenseDate = l.ExpenseDate,
                 originalCurrencyCode = l.OriginalCurrencyCode,
                 originalAmount = amounts ? l.OriginalAmount : null,
-                exchangeRate = l.ExchangeRate,
+                exchangeRate = showsRate ? l.ExchangeRate : null,
                 rateDate = l.RateDate,
                 amount = amounts ? l.Amount : (decimal?)null,
-                quantity = l.Quantity,
+                quantity = showsQuantity ? l.Quantity : null,
                 description = l.Description,
                 receiptFileId = l.ReceiptFileId,
                 project = Coding(l.CostAllocation, "project"),

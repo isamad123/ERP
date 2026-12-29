@@ -101,10 +101,10 @@ public static class TaskReportCodes
     /// <summary>The column <c>group</c> a report may be grouped by; the first is the default.</summary>
     public static IReadOnlyList<string> GroupsOf(string code) => code switch
     {
-        AssignmentCompletion => ["employee", "department", "manager", "type"],
+        AssignmentCompletion => ["employee", "department", "manager", "type", "month"],
         DepartmentPerformance => ["department", "location"],
         FieldActivityArea => ["location", "branch", "department"],
-        CompletionTurnaround => ["type", "department"],
+        CompletionTurnaround => ["type", "department", "month"],
         ReviewTurnaround => ["reviewer", "type"],
         _ => [],
     };
