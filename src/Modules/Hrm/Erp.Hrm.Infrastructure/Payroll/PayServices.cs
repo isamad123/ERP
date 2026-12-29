@@ -38,10 +38,12 @@ public static class PayServices
         services.AddScoped<IPayCompaniesService, PayCompaniesService>(); // S1.75b: every company's payroll on one screen
         services.AddScoped<IPayReadinessCheck, BankDataCompleteCheck>();
         services.AddScoped<IPayReadinessCheck, StructuresAssignedCheck>();
+        services.AddScoped<IPayReadinessCheck, PayGroupsAssignedCheck>(); // G6 (R-3284): nobody employed is in no pay group
         services.AddScoped<IPayReadinessCheck, Attendance.AttendanceLockedCheck>(); // S1.31 (FR-XM-26)
         services.AddScoped<IPayReadinessCheck, Engine.InputsDecidedCheck>(); // R-3612: no one-time input of the period waits for a payroll manager
         services.AddScoped<IPayReadinessCheck, Stages.PayChecksConfiguredCheck>(); // S1.38a the payroll checks' settings (ruling Q2, R-243)
         Compensation.CompensationServices.AddHrmCompensation(services); // S1.44a bands, increment cycles, benefits
+        services.AddScoped<Application.Choices.IFormChoiceService, Choices.FormChoiceService>(); // gap part G2: names for the forms that choose a linked record
         services.AddHrmLoans(); // S1.41 loan types, applications, recovery and reports
         services.AddHrmJournal(); // S1.45 journal export
         services.AddHrmPayments(); // S1.40a payment batches, bank files, status and failed payments
@@ -129,6 +131,7 @@ public static class PayServices
         services.AddScoped<ILoanTypeService, LoanTypeService>();
         services.AddScoped<ILoanService, LoanService>();
         services.AddScoped<ILoanReportService, LoanReportService>();
+        services.AddScoped<IPayReadinessCheck, ClaimsApprovedCheck>(); // G6 (R-3287): the readiness item claims_approved
         services.AddScoped<IPayReadinessCheck, LoansUpdatedCheck>(); // the readiness item loans_updated
         services.AddScoped<IWorkflowOutcomeHandler, LoanApplicationHandler>();
         services.AddPayRequestAmounts(); // S1.93: who reads the amounts of a request besides its approver

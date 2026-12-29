@@ -113,6 +113,12 @@ internal sealed class SettlementRig
         return rig;
     }
 
+    /// <summary>
+    /// The company's leave year begins with <paramref name="month"/>, so the months of a case lie in one leave year on whatever day it runs. Without it a case of the last two months crosses the turn of
+    /// the leave year in January and February, and leave of a year that no year end has closed waits, as it must (R-3220). To be called before the first entry of leave.
+    /// </summary>
+    public Task LeaveYearFromAsync(DateOnly month) => SettingAsync("hrm.leave.year_start_month", month.Month);
+
     public async Task SettingAsync(string key, object value)
     {
         var held = await _h.PutAsync(Admin, "/api/cfg/settings/" + key, new { layer = "company", scopeId = Company, value, reason = "test" }, Ct);

@@ -37,11 +37,13 @@ public sealed class PayRunStageUnitTests
     public void FR_HRM_PAY_11_BR_10_negative_net_missing_bank_duplicate_and_incomplete_block_and_the_other_flags_are_warnings()
     {
         // S1.54b: the deduction limit and the minimum wage block when the company's setting says block.
-        Assert.Equal([PayFlags.NegativeNet, PayFlags.Incomplete, PayFlags.MissingBank, PayFlags.Duplicate, PayFlags.DeductionAboveLimitBlocking, PayFlags.BelowMinimumWageBlocking, PayFlags.ExchangeRateChanged], PayFlags.Blocking);
+        Assert.Equal([PayFlags.NegativeNet, PayFlags.Incomplete, PayFlags.MissingBank, PayFlags.Duplicate, PayFlags.DeductionAboveLimitBlocking, PayFlags.BelowMinimumWageBlocking, PayFlags.ExchangeRateChanged,
+            PayFlags.MonthlyAmountUndivided], PayFlags.Blocking); // G6 (R-3283)
         Assert.Equal(
             [PayFlags.VarianceAboveThreshold, PayFlags.NoAttendance, PayFlags.MissingTaxId, PayFlags.MissingStatutoryId, PayFlags.ContributionComponentMissing, PayFlags.ContributionNotRegistered, PayFlags.RetroWaiting,
                 PayFlags.DeductionAboveLimit, PayFlags.BelowMinimumWage, PayFlags.MinimumWageUnknown,
-                PayFlags.EarlyOtherCurrency, PayFlags.EarlyMonthOpen, PayFlags.EarlyAfterMove, PayFlags.LockedMonthUnpaid, PayFlags.InputWaiting], // S1.82a (R-2171, R-2172), S1.92 (R-2353), S1.87 (R-2547), R-3612
+                PayFlags.EarlyOtherCurrency, PayFlags.EarlyMonthOpen, PayFlags.EarlyAfterMove, PayFlags.LockedMonthUnpaid,
+                PayFlags.OvertimeNotPaid, PayFlags.LatenessNotDeducted, PayFlags.UnpaidLeaveNotDeducted, PayFlags.AbsenceNotDeducted, PayFlags.LeavePayoutNotPaid, PayFlags.TaxComponentMissing, PayFlags.TaxWordMissing, PayFlags.DaysWithoutSalary, PayFlags.DaysWithoutPayGroup, PayFlags.StructureNotForPerson, PayFlags.LeaveTakenTwice, PayFlags.InputWaiting], // G6; S1.82a (R-2171, R-2172), S1.92 (R-2353), S1.87 (R-2547), R-3612
             PayFlags.Warnings); // S1.39b: retro_waiting; S1.54b: the limits' warnings
         Assert.Equal([PayFlags.AbsentDeduction], PayFlags.Approvals); // S1.54b G1
         Assert.Empty(PayFlags.Approvals.Intersect(PayFlags.Blocking.Concat(PayFlags.Warnings)));

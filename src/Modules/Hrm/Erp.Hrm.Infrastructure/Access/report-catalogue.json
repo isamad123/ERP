@@ -394,6 +394,22 @@
       "listedBy": "S1.51a"
     },
     {
+      "code": "att.overtime",
+      "module": "hrm",
+      "kind": "report",
+      "nameKey": "reports.hr.att_overtime.name",
+      "descriptionKey": "reports.hr.att_overtime.description",
+      "permission": "hrm.attendance_reports.read",
+      "api": "/api/hrm/attendance/reports/overtime",
+      "source": "hrm.rpt_att_overtime",
+      "filters": ["companyId", "from", "to", "unitId", "branchId", "locationId", "status", "search"],
+      "exportType": "hrm.rpt_att_overtime",
+      "exportFormats": ["csv", "xlsx"],
+      "requirement": "FR-HRM-ATT-19",
+      "slice": "S1.89c",
+      "listedBy": "S1.89c"
+    },
+    {
       "code": "att.exception_ageing",
       "module": "hrm",
       "kind": "report",

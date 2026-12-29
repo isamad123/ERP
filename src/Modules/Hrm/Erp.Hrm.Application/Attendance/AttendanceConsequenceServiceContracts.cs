@@ -3,6 +3,12 @@ using Erp.Hrm.Application.People;
 namespace Erp.Hrm.Application.Attendance;
 
 /// <summary>A claim of worked overtime (post-approval, slice S1.29b Build item 9) with the reason; the entry is the engine's worked-out one.</summary>
+/// <summary>The minutes the approver allows; null takes the limit away.</summary>
+public sealed class OvertimeAllowInput
+{
+    public int? Minutes { get; init; }
+}
+
 public sealed class OvertimeClaimInput
 {
     public string? Reason { get; init; }
@@ -36,6 +42,9 @@ public sealed class PenaltyWaiverInput
 /// </summary>
 public interface IAttendanceConsequenceService
 {
+    /// <summary>The person whose turn it is to decide the overtime sets the most minutes the approval may allow, or takes that away (G10, FR-HRM-ATT-12, R-3559).</summary>
+    Task<PeopleResult> AllowOvertimeAsync(Guid entryId, OvertimeAllowInput request, CancellationToken cancellationToken);
+
     Task<PeopleResult> ClaimOvertimeAsync(Guid entryId, OvertimeClaimInput request, CancellationToken cancellationToken);
 
     Task<PeopleResult> RequestOvertimeAsync(OvertimeRequestInput request, CancellationToken cancellationToken);

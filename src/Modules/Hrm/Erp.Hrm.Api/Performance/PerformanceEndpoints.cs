@@ -39,8 +39,8 @@ public static class PerformanceEndpoints
         Tag(app.MapPost("/api/hrm/performance/cycles/{id:guid}/close", async (Guid id, PerformanceRowVersion? body, IPerformanceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CloseCycleAsync(id, body?.RowVersion, ct).ConfigureAwait(false))), "record_action", "hrm.review_cycles", PerformancePermissions.ManageCycles);
 
-        Tag(app.MapGet("/api/hrm/performance/cycles/{id:guid}/participants", async (Guid id, string? status, int? limit, IPerformanceService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.ParticipantsAsync(id, status, limit, ct).ConfigureAwait(false))), "record_action", "hrm.review_cycles", PerformancePermissions.ReadParticipants);
+        Tag(app.MapGet("/api/hrm/performance/cycles/{id:guid}/participants", async (Guid id, string? status, int? limit, int? offset, IPerformanceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.ParticipantsAsync(id, status, limit, offset, ct).ConfigureAwait(false))), "record_action", "hrm.review_cycles", PerformancePermissions.ReadParticipants);
         Tag(app.MapPost("/api/hrm/performance/cycles/{id:guid}/participants/generate", async (Guid id, GenerateInput? body, IPerformanceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GenerateParticipantsAsync(id, body ?? new GenerateInput(false), ct).ConfigureAwait(false))), "record_action", "hrm.review_cycles", PerformancePermissions.ManageParticipants);
         Tag(app.MapPost("/api/hrm/performance/cycles/{id:guid}/participants", async (Guid id, ParticipantAddInput body, IPerformanceService s, CancellationToken ct) =>
@@ -52,8 +52,8 @@ public static class PerformanceEndpoints
 
         Tag(app.MapGet("/api/hrm/performance/my", async (IPerformanceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MyAsync(ct).ConfigureAwait(false))), "catalog", "hrm.goals", PerformancePermissions.ReadGoals);
-        Tag(app.MapGet("/api/hrm/performance/goals", async (Guid? cycleId, Guid? employmentId, Guid? orgUnitId, string? view, int? limit, IPerformanceService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.GoalsAsync(cycleId, employmentId, orgUnitId, view, limit, ct).ConfigureAwait(false))), "catalog", "hrm.goals", PerformancePermissions.ReadGoals);
+        Tag(app.MapGet("/api/hrm/performance/goals", async (Guid? cycleId, Guid? employmentId, Guid? orgUnitId, string? view, int? limit, int? offset, IPerformanceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.GoalsAsync(cycleId, employmentId, orgUnitId, view, limit, offset, ct).ConfigureAwait(false))), "catalog", "hrm.goals", PerformancePermissions.ReadGoals);
         Tag(app.MapGet("/api/hrm/performance/goals/{id:guid}", async (Guid id, IPerformanceService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GoalAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.goals", PerformancePermissions.ReadGoals);
         Tag(app.MapGet("/api/hrm/performance/cycles/{id:guid}/goal-tree", async (Guid id, Guid? rootGoalId, IPerformanceService s, CancellationToken ct) =>

@@ -63,6 +63,8 @@ export interface CriticalRoleView {
 }
 
 export const talentApi = {
+  /** A colleague to give feedback to: name, and number where the caller reads it (gap part G2; no directory licence needed). */
+  colleagues: (search: string, signal?: AbortSignal) => requestJson<{ enabled: boolean; people: { employmentId: string; employeeNo: string | null; name: string | null }[] }>('GET', `/api/hrm/feedback/colleagues${q({ search })}`, { signal }),
   cycleRules: (cycleId: string, signal?: AbortSignal) => requestJson<CycleRules>('GET', `/api/hrm/review-cycles/${enc(cycleId)}`, { signal }),
   calibration: (cycleId: string, signal?: AbortSignal) => requestJson<Calibration>('GET', `/api/hrm/performance/cycles/${enc(cycleId)}/calibration`, { signal }),
   setGuideline: (cycleId: string, guideline: Guideline | null, rowVersion: number) => requestJson<unknown>('PUT', `/api/hrm/performance/cycles/${enc(cycleId)}/calibration/guideline`, { body: { guideline, rowVersion } }),

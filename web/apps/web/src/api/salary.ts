@@ -23,7 +23,8 @@ export interface VersionRow {
   id: string; componentId?: string; validFrom: string; validTo: string | null; method: Method; formula: string | null; baseComponentIds: string[]; statutoryTableCode: string | null;
   proRataRule: ProRata; proRataParams: { divisor: number; count: string } | null; statutoryFlags: Record<string, boolean>; taxTreatment: string | null;
 }
-export interface ComponentDetail extends ComponentRow { rowVersion: number; source: string; incomplete: string[]; currentVersionId: string | null; versions: VersionRow[] }
+export interface ComponentDetail extends ComponentRow { rowVersion: number; source: string; incomplete: string[]; currentVersionId: string | null; versions: VersionRow[]; /** The words the company's tax rule and schemes look for (G6). */ words?: PayWords }
+export interface PayWords { tax: { word: string; effect: 'added' | 'taken_off' | 'left_out' }[]; other: string[]; kinds: string[] }
 export interface VersionBody {
   validFrom: string; method: Method; formula?: string; baseComponentIds?: string[]; statutoryTableCode?: string; proRataRule: ProRata; proRataParams?: { divisor: number; count: string };
   statutoryFlags: Record<string, boolean>; taxTreatment?: string;
@@ -117,5 +118,12 @@ export const salaryApi = {
   addInput: (body: InputBody) => call<Saved | undefined>('POST', '/api/hrm/pay-inputs', { body: { items: [body] } }),
   cancelInput: (id: string) => call<Saved | undefined>('POST', `/api/hrm/pay-inputs/${enc(id)}/cancel`),
   /** Who the inputs are about (at most 100 employments a call). */
-  people: (ids: string[], signal?: AbortSignal) => call<Page<PersonOf>>('GET', `/api/hrm/employee-list?limit=100&${ids.map((id) => `ids=${enc(id)}`).join('&')}`, { signal }),
+  people: async (ids: string[], signal?: AbortSignal): Promise<Page<PersonOf>> => {
+    let answer: Page<PersonOf> | undefined;
+    for (let at = 0; at < ids.length || !answer; at += 100) {
+      const part = await call<Page<PersonOf>>('GET', `/api/hrm/employee-list?limit=100&${ids.slice(at, at + 100).map((id) => `ids=${enc(id)}`).join('&')}`, { signal });
+      answer = answer ? { ...part, items: [...answer.items, ...part.items] } : part;
+    }
+    return answer;
+  },
 };

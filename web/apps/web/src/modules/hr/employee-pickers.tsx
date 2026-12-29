@@ -10,6 +10,7 @@ import { Banner, ComboBoxField, DateField, SelectField, type Option } from '@erp
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, type EmployeeRow } from '../../api/employees';
+import { everyPage } from '../../api/every-page';
 import { directoryApi } from '../../api/talent';
 import { useShell } from '../../shell/context';
 import './employees-messages';
@@ -30,7 +31,7 @@ export function useCompanyOptions(kind: 'units' | 'branches', companyId: string)
   const list = useQuery({
     queryKey: ['hrm', 'pick', kind, companyId],
     enabled: companyId !== '',
-    queryFn: async () => (kind === 'units' ? (await unitApi.list({ companyId, isActive: true, limit: 200, sort: 'code' })).items : (await branchApi.list({ companyId, isActive: true, limit: 200, sort: 'code' })).items),
+    queryFn: () => everyPage<{ id: string; code: string; nameI18n?: Record<string, string> | null }>((page) => (kind === 'units' ? unitApi : branchApi).list({ companyId, isActive: true, sort: 'code', ...page })),
   });
   const options = useMemo(() => (list.data ?? []).map((x) => ({ id: x.id, label: nameOf(x.nameI18n, lang, x.code), detail: x.code })), [list.data, lang]);
   return { options, isPending: companyId !== '' && list.isPending };
@@ -42,7 +43,7 @@ export function usePayGroups(companyId: string): { may: boolean; options: Option
   const { locale } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const may = companyId !== '' && can('hrm.pay_groups.read', companyId);
-  const list = useQuery({ queryKey: ['hrm', 'pick', 'pay-groups', companyId], enabled: may, queryFn: async () => (await payGroupApi.list({ companyId, limit: 200, sort: 'code' })).items });
+  const list = useQuery({ queryKey: ['hrm', 'pick', 'pay-groups', companyId], enabled: may, queryFn: () => everyPage((page) => payGroupApi.list({ companyId, sort: 'code', ...page })) });
   return useMemo(() => {
     const all = (list.data ?? []).map((g) => ({ id: g.id, label: nameOf(g.nameI18n, lang, g.code), detail: g.code, isActive: g.isActive }));
     return { may, isPending: may && list.isPending, options: all.filter((g) => g.isActive).map(({ id, label, detail }) => ({ id, label, detail })), nameOfGroup: (id: string) => all.find((g) => g.id === id)?.label ?? id };
@@ -73,30 +74,40 @@ export function PayGroupField({ companyId, value, onChange, error, fresh = false
 export function useBankOptions(): Option[] {
   const { locale } = useLocaleSettings();
   const lang = locale === 'ur' ? 'ur' : 'en';
-  const list = useQuery({ queryKey: ['hrm', 'pick', 'banks'], queryFn: async () => (await bankApi.list({ limit: 200 })).items.filter((b) => b.isActive) });
+  const list = useQuery({ queryKey: ['hrm', 'pick', 'banks'], queryFn: async () => (await everyPage((page) => bankApi.list(page))).filter((b) => b.isActive) });
   return useMemo(() => (list.data ?? []).map((b) => ({ id: b.id, label: nameOf(b.nameI18n, lang, b.code), detail: b.code })), [list.data, lang]);
 }
 
 export const personName = (r: EmployeeRow): string => [r.person?.firstName, r.person?.middleName, r.person?.lastName].filter((x) => x && x.trim() !== '').join(' ');
 
-/** Looks employees up by name, number or title; the chosen option's id is the employment (a manager) or the person (a rehire). */
-export function EmployeePicker({ label, mode, value, onChange, error, help, isRequired, colleagues }: {
-  label: string; mode: 'employment' | 'person'; value: Option | null; onChange: (option: Option | null) => void; error?: string | null; help?: string; isRequired?: boolean;
+/**
+ * The one employee picker (gap part G2): it asks the server as the person types, so anybody the caller's data scope covers can be found, however large the company is. It shows the name and the
+ * number only. The chosen option's id is the employment (a manager) or the person (a rehire); its `detail` is the employee number where the label is a name (else the label is the number).
+ */
+export function EmployeePicker({ label, mode, value, onChange, error, help, isRequired, isDisabled, companyId, listsOnOpen = false, colleagues }: {
+  label: string; mode: 'employment' | 'person'; value: Option | null; onChange: (option: Option | null) => void; error?: string | null; help?: string; isRequired?: boolean; isDisabled?: boolean;
+  /** Only people of this company. */
+  companyId?: string;
+  /** Offer the first people by number before anything is typed, on the pages whose list always did. */
+  listsOnOpen?: boolean;
   /** What a function answers to somebody who reads no employee records (it must not change between renders); without it the staff directory is asked. */
   colleagues?: (text: string, signal: AbortSignal) => Promise<Option[]>;
 }) {
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
-    if (text.trim().length < 2) return [];
+    const term = text.trim();
+    // The box shows the chosen person: looking again for that text would offer nobody else.
+    if ((term.length < 2 && !(listsOnOpen && term === '')) || term === value?.label) return value ? [value] : [];
     let page;
-    try { page = await employeesApi.list({ search: text.trim(), limit: 15 }, signal); } catch (problem) {
+    try { page = await employeesApi.list({ ...(term ? { search: term } : { sort: 'employeeNo' }), limit: 25, ...(companyId ? { companyId } : {}) }, signal); } catch (problem) {
       // A recruiter reads no employee records: colleagues are found in the staff directory (R-3266). It names employments only, so a person's record is not picked from it.
       if (mode !== 'employment' || !(problem instanceof ApiProblem) || problem.status !== 403) throw problem;
-      if (colleagues) return colleagues(text.trim(), signal);
-      return (await directoryApi.search(text.trim(), signal)).people.map((p) => ({ id: p.employmentId, label: p.name ?? p.employeeNo ?? p.title ?? '', detail: [p.employeeNo, p.title].filter(Boolean).join(' · ') })).filter((p) => p.label !== '');
+      if (term.length < 2) return [];
+      if (colleagues) return colleagues(term, signal);
+      return (await directoryApi.search(term, signal)).people.map((p) => ({ id: p.employmentId, label: p.name ?? p.employeeNo ?? p.title ?? '', ...(p.name && p.employeeNo ? { detail: p.employeeNo } : {}) })).filter((p) => p.label !== '');
     }
-    return page.items.map((r) => ({ id: mode === 'person' ? r.personId : r.id, label: personName(r) || r.employeeNo, detail: `${r.employeeNo} · ${r.title ?? ''}`.replace(/ · $/, '') }));
-  }, [mode, colleagues]);
-  return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(error ? { error } : {})} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} />;
+    return page.items.map((r) => ({ id: mode === 'person' ? r.personId : r.id, label: personName(r) || r.employeeNo, ...(personName(r) ? { detail: r.employeeNo } : {}) }));
+  }, [mode, companyId, value, listsOnOpen, colleagues]);
+  return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(error ? { error } : {})} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} {...(isDisabled ? { isDisabled } : {})} />;
 }
 
 /** A select over a catalogue of codes with names in two languages. */

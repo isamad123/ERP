@@ -4,15 +4,15 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast } from '@erp/ui';
+import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, useToast, type Option } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { checklistsApi, type ChecklistRow } from '../../api/checklists';
-import { policiesApi } from '../../api/policies';
 import { useShell } from '../../shell/context';
 import { NoteDialog, TASKS_KEY, TONE, useRefusal } from './my-tasks';
 import { textIn } from './checklists-model';
 import './checklists-messages';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 const LISTS_KEY = ['hrm', 'checklists'] as const;
 const STATUSES = ['open', 'completed', 'cancelled'] as const;
@@ -124,16 +124,14 @@ function StartDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }
   const refusal = useRefusal();
   const queryClient = useQueryClient();
   const [company, setCompany] = useState<string>(activeCompany?.id ?? me.companies[0]?.id ?? '');
-  const [number, setNumber] = useState('');
+  const [person, setPerson] = useState<Option | null>(null);
   const [template, setTemplate] = useState('first');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company });
+
   const templates = useQuery({ queryKey: ['hrm', 'checklist-templates', 'onboarding'], queryFn: async ({ signal }) => (await checklistsApi.templates('onboarding', signal)).items });
-  const wanted = number.trim();
-  const employment = wanted === '' ? undefined : (people.data ?? []).find((e) => e.employeeNo.toLowerCase() === wanted.toLowerCase());
-  const unknown = wanted !== '' && people.data && !employment;
+
   const send = useMutation({
-    mutationFn: () => checklistsApi.start(employment?.id ?? '', template === 'first' ? {} : { templateId: template }),
+    mutationFn: () => checklistsApi.start(person?.id ?? '', template === 'first' ? {} : { templateId: template }),
     onSuccess: async () => { toast.success(t('ck.start.ok')); await queryClient.invalidateQueries({ queryKey: LISTS_KEY }); onOpenChange(false); },
     onError: (e) => setProblem(e instanceof ApiProblem ? e : null),
   });
@@ -145,11 +143,11 @@ function StartDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }
     <Dialog title={t('ck.start.title')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
         <Button variant="quiet" onPress={close}>{t('ck.dialog.cancel')}</Button>
-        <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !employment} onPress={() => send.mutate()}>{t('ck.start.send')}</Button>
+        <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !person} onPress={() => send.mutate()}>{t('ck.start.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
-      {companies.length > 1 && <SelectField label={t('ck.start.company')} options={companies} value={company} onChange={(id) => { setCompany(id); setTemplate('first'); }} />}
-      <TextField label={t('ck.start.number')} help={t('ck.start.number.help')} isRequired value={number} onChange={setNumber} error={unknown ? t('ck.start.unknown', { number: wanted }) : null} />
+      {companies.length > 1 && <SelectField label={t('ck.start.company')} options={companies} value={company} onChange={(id) => { setCompany(id); setTemplate('first'); setPerson(null); }} />}
+      <EmployeePicker label={t('ck.start.number')} mode="employment" companyId={company} help={t('ck.start.number.help')} isRequired value={person} onChange={setPerson} />
       <SelectField label={t('ck.start.template')} options={[{ id: 'first', label: t('ck.start.template.first') }, ...choices]} value={template} onChange={setTemplate} error={field('templateId')} />
     </Dialog>
   );

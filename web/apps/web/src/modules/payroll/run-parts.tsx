@@ -7,7 +7,7 @@ import { formatDate, formatDateTime, formatInteger, formatDecimal, useLocaleSett
 import { ApiProblem } from '../../api/client';
 import { payRunApi, type FlagChoice, type FlagItem, type RunSummary, type VarianceEmployee } from '../../api/payruns';
 import { useShell } from '../../shell/context';
-import { approvalPermission, isApprovalFlag, isBlockingFlag, isWarningFlag, useCodeText, useMoney, useRefusal } from './run-support';
+import { approvalPermission, isApprovalFlag, isBlockingFlag, isWarningFlag, OUTSIDE, useCodeText, useMoney, useRefusal } from './run-support';
 import './runs-messages';
 import './runs.css';
 
@@ -64,6 +64,7 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
                       {(item.approved ?? []).map((f) => <li key={`p-${f}`}><StatusChip status="approved" label={`${codes.flag(f)} · ${t('run.flags.approved')}`} /></li>)}
                       {item.accepted.map((f) => <li key={`a-${f}`}><StatusChip status="approved" label={`${codes.flag(f)} · ${t('run.flags.accepted')}`} /></li>)}
                     </ul>
+                    {item.taxWordParts && item.taxWordParts.length > 0 && <p>{t('run.flags.taxWord', { parts: item.taxWordParts.join(', ') })}</p>}
                     {item.lockedMonths?.map((m) => <p key={m.start}>{t('run.flags.lockedMonth', { from: day(m.start), to: day(m.end) })}</p>)}
                   </td>
                   <td>
@@ -79,6 +80,22 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
             </tbody>
           </table>
         </ScrollRegion>
+      )}
+      {data.outside && data.outside.total > 0 && (
+        <section className="erp-stack" aria-labelledby="erp-run-outside">
+          <h3 id="erp-run-outside" className="erp-h4">{codes.flag(OUTSIDE)}</h3>
+          <p>{t('run.flags.outside', { count: formatInteger(data.outside.total, numbers) })}</p>
+          <ul className="erp-stack">
+            {data.outside.items.map((p) => (
+              <li key={p.employmentId} className="erp-row erp-wrap">
+                <bdi>{p.employeeNo}</bdi>
+                {p.hasSalary && <StatusChip status="pending" label={t('run.flags.outside.salary')} />}
+                {mayAccept && <Button variant="secondary" aria-label={t('run.flags.act.aria', { action: t('run.flags.act.accept'), employee: p.employeeNo })}
+                  onPress={() => setActing({ action: 'accept', item: { ...p, status: '', flags: [OUTSIDE], open: [OUTSIDE], accepted: [], blocking: false, excludedAs: null } })}>{t('run.flags.act.accept')}</Button>}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {acting && <ResolveDialog run={run} {...acting} onClose={() => setActing(null)} onDone={async () => { setActing(null); await flags.refetch(); await onChanged(); }} />}
     </div>
@@ -113,7 +130,7 @@ function ResolveDialog({ run, action, item, onClose, onDone }: { run: RunSummary
       )}>
       <div className="erp-stack">
         {problem && <Banner tone="danger">{problem}</Banner>}
-        <p>{t(`run.flags.reason.${action}` as MessageKey)}</p>
+        <p>{t((picked === OUTSIDE ? 'run.flags.reason.outside' : `run.flags.reason.${action}`) as MessageKey)}</p>
         {picking && <SelectField label={t(action === 'approve' ? 'run.flags.approvalPick' : 'run.flags.flagPick')} options={warnings.map((f) => ({ id: f, label: codes.flag(f) }))} value={picked} onChange={setPicked} />}
         <TextAreaField label={t('run.flags.reason')} help={t('run.flags.reason.help')} value={reason} onChange={setReason} maxLength={500} isRequired />
       </div>

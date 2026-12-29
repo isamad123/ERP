@@ -2,6 +2,7 @@
 // FR-HRM-PAY-20, -26, FR-HRM-CMP-07, GHR-06). Everything is worked out by the server: amounts arrive as JSON numbers of at most four decimals and are shown through the money
 // formatter as exact decimal strings, never calculated here. A salary-class amount the person may not read is absent from the answer (never a zero).
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 const query = (values: Record<string, string | number | null | undefined>): string => {
@@ -42,7 +43,7 @@ interface TableRow { id: string; code: string; validFrom: string; validTo?: stri
 
 export const contributionsApi = {
   /** The runs the person may read (the generated list of pay runs), to choose one whose contributions to see. */
-  runs: async (signal?: AbortSignal): Promise<RunChoice[]> => (await requestJson<{ items: RunChoice[] }>('GET', '/api/hrm/pay-runs?limit=100', { signal })).items,
+  runs: (signal?: AbortSignal): Promise<RunChoice[]> => everyRow<RunChoice>('/api/hrm/pay-runs?sort=-runNo', signal),
   summary: (run: string, scheme: string | null, page: number, signal?: AbortSignal) =>
     requestJson<ContributionSummary>('GET', `/api/hrm/pay/contributions${query({ run, scheme, page, pageSize: 100 })}`, { signal }),
   missing: (companyId: string, scheme: string | null, signal?: AbortSignal) =>
@@ -50,7 +51,7 @@ export const contributionsApi = {
   preview: (runId: string, versionIds: string[]) => requestJson<PreviewAnswer>('POST', '/api/hrm/pay/contributions/preview', { body: { runId, versionIds } }),
   /** Statutory table versions that start on or after the day (new versions to preview), from the generated list. */
   futureTables: async (from: string, signal?: AbortSignal): Promise<VersionChoice[]> =>
-    (await requestJson<{ items: TableRow[] }>('GET', '/api/hrm/statutory-tables?limit=200', { signal })).items
+    (await everyRow<TableRow>('/api/hrm/statutory-tables', signal))
       .filter((t) => t.validFrom >= from).map((t) => ({ id: t.id, kind: 'table' as const, code: t.code, label: `${t.code} (${t.validFrom})` })),
   gratuity: (employmentId: string, asOf: string | null, policyVersionId: string | null, signal?: AbortSignal) =>
     requestJson<GratuityAnswer>('GET', `/api/hrm/employments/${enc(employmentId)}/gratuity${query({ asOf, policyVersionId })}`, { signal }),

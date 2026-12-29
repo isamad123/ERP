@@ -24,6 +24,45 @@ public static class ComplianceRiskRules
         _ => [],
     };
 
+    /// <summary>G6 (B43, R-3287): the check behind a category is switched off, so a count of zero says nothing.</summary>
+    public const string NotSetUp = "not_set_up";
+
+    /// <summary>R-3498: the minimum wage check is off in some of the companies in view: the count says nothing about their people.</summary>
+    public const string NotSetUpSomewhere = "not_set_up_somewhere";
+
+    /// <summary>G6: no payroll run in view was validated, so nothing was looked for yet.</summary>
+    public const string NotChecked = "not_checked";
+
+    /// <summary>G6: statutory numbers are checked, but nobody said which numbers are tax numbers, so those are not.</summary>
+    public const string TaxIdNotSetUp = "tax_id_not_set_up";
+
+    /// <summary>
+    /// G6 (B43, R-3287): why a count of a flag category does not mean "nothing found", or null when it does. The minimum wage check is off in every company in view, or in some; no latest run of a pay group was validated; or the
+    /// tax numbers are left out of the check of numbers.
+    /// </summary>
+    public static string? WhyUncertain(string category, int companies, int withoutMinimumWage, bool taxIdsNamed, int payGroups, int uncheckedPayGroups) => category switch
+    {
+        MinimumWage when companies > 0 && withoutMinimumWage == companies => NotSetUp,
+        _ when payGroups == uncheckedPayGroups => NotChecked,
+        MinimumWage when withoutMinimumWage > 0 => NotSetUpSomewhere,
+        MissingStatutoryId when !taxIdsNamed => TaxIdNotSetUp,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Whether a run was validated since it was calculated: it went on from there, or its stage log has a validation after the last calculation (R-3492). The marks on the employees prove nothing: a calculation and an
+    /// exclusion write some of their own.
+    /// </summary>
+    public static bool Validated(string runStatus, IEnumerable<string> stages)
+    {
+        if (runStatus is not ("created" or "inputs_imported" or "calculated"))
+        {
+            return true;
+        }
+
+        return (stages ?? []).LastOrDefault(s => s is "validated" or "validation_failed" or "calculation_requested" or "recalculation_requested" or "calculation_incomplete" or "calculated") is "validated" or "validation_failed";
+    }
+
     /// <summary>The flag as the run stores it, without the acceptance prefix.</summary>
     public static string Bare(string flag)
     {
