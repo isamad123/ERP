@@ -12,7 +12,7 @@ namespace Erp.IntegrationTests.Access;
 /// message log, a session ends with the account, loosening a security setting of the whole customer, and whose accounts the administrator of one company sees.
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class AdministrationRuleTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class AdministrationRuleTests(TenancyFixture fx) : IAsyncLifetime
 {
     private AccessHarness _h = null!;
 

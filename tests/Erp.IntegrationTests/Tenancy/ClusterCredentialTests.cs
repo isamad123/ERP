@@ -49,6 +49,16 @@ public sealed class ClusterCredentialTests(TenancyFixture fx)
         Assert.True(Assert.Single(await arrange.ArrangeAsync(takeFromHosts: true, name, Ct)) is { Taken: false, Refused: false });
         await operators.PutAsync(reference, new DatabaseCredential("nobody_" + fx.Suffix, "wrong").ToSecret(), Ct);
         Assert.True(Assert.Single(await arrange.ArrangeAsync(takeFromHosts: true, name, Ct)).Refused);
+
+        // Nothing is taken out of a store while the server takes neither; the one it takes is kept, whichever store held it (review point R-3778).
+        await hosts.PutAsync(reference, new DatabaseCredential("nobody_" + fx.Suffix, "wrong too").ToSecret(), Ct);
+        Assert.True(Assert.Single(await arrange.ArrangeAsync(takeFromHosts: true, name, Ct)) is { Refused: true, Taken: false, StillWithHosts: true });
+        Assert.NotNull(await hosts.GetAsync(reference, Ct));
+        await hosts.PutAsync(reference, credential.ToSecret(), Ct);
+        Assert.True(Assert.Single(await arrange.ArrangeAsync(takeFromHosts: true, name, Ct)) is { Refused: false, Taken: true });
+        Assert.Equal(credential, DatabaseCredential.Parse((await operators.GetAsync(reference, Ct))!));
+        Assert.Null(await hosts.GetAsync(reference, Ct));
+
         await operators.RemoveAsync(reference, Ct);
         Assert.True(Assert.Single(await arrange.ArrangeAsync(takeFromHosts: true, name, Ct)).Missing);
 
@@ -75,7 +85,7 @@ public sealed class ClusterCredentialTests(TenancyFixture fx)
     {
         await using var cp = await fx.OpenControlPlaneAsync(Ct);
         var cluster = await TenantProvisioner.ReadClusterAsync(cp, null, fx.ClusterName, Ct);
-        await using var console = await new ClusterAdministrator(new HostSecretStore(fx.Secrets)).OpenAdminAsync(cluster, "postgres", Ct);
+        await using var console = await new ClusterAdministrator(new HostSecretStore(fx.Secrets)).OpenServerAsync(cluster, Ct);
         Assert.Equal(0L, await TenancyFixture.CountAsync(console, "select count(*) from pg_roles where rolname = current_user and (rolsuper or rolreplication or rolbypassrls)", Ct));
         // The customers an operator command made (this fixture's) are its to work with; it is no member of the shared group roles.
         Assert.Equal(1L, await TenancyFixture.CountAsync(console, $"select count(*) from pg_roles where rolname = '{TenantLogins.LoginName(fx.CodeA, TenantLogins.Owner)}' and pg_has_role(current_user, oid, 'SET')", Ct));
@@ -94,6 +104,38 @@ public sealed class ClusterCredentialTests(TenancyFixture fx)
             var ex = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.ExecAsync(console, refused, Ct));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, ex.SqlState);
         }
+    }
+
+    [Fact]
+    public async Task X2_R3778_a_store_written_by_root_keeps_its_owner_group_and_rights()
+    {
+        if (OperatingSystem.IsWindows() || !Environment.IsPrivilegedProcess)
+        {
+            Assert.Skip("only root can give a file away");
+            return;
+        }
+
+        var path = fx.TempFile("x2-owner.bin");
+        using var store = new EncryptedFileSecretStore(path, RandomNumberGenerator.GetBytes(32));
+        await store.PutAsync("a", "1", Ct);
+        await RunAsync("chown", "nobody:nogroup", path);
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+        File.Delete(path + ".lock");
+        await store.PutAsync("a", "2", Ct);
+        Assert.Equal("nobody nogroup 640", await StatAsync(path));
+        Assert.StartsWith("nobody nogroup", await StatAsync(path + ".lock"), StringComparison.Ordinal);
+        Assert.Equal("2", await store.GetAsync("a", Ct));
+    }
+
+    private static Task<string> StatAsync(string path) => RunAsync("stat", "-c", "%U %G %a", path);
+
+    private static async Task<string> RunAsync(string program, params string[] arguments)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program, arguments) { RedirectStandardOutput = true })!;
+        var text = await process.StandardOutput.ReadToEndAsync(Ct);
+        await process.WaitForExitAsync(Ct);
+        Assert.Equal(0, process.ExitCode);
+        return text.Trim();
     }
 
     [Theory]

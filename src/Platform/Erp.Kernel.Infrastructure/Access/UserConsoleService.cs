@@ -14,7 +14,7 @@ namespace Erp.Kernel.Infrastructure.Access;
 /// The administrator's views over users (slice S1.13a): the user list with roles, companies and second-factor state, the
 /// access data of one user, the small people lookup, and the two single-item revocations of the user record. Every value is
 /// a parameter. Reads need <c>iam.users.read</c>; the endpoints check it, and the lookup checks its own rule. Everybody sees the people of the companies their right covers
-/// (<see cref="PeopleReach"/>, R-3345); whoever gives roles also finds a person of another company, by the whole user name or e-mail address only, to give them a role for the own one.
+/// (<see cref="PeopleReach"/>, R-3345); whoever gives roles also finds a person of another company, by the whole user name or e-mail address only (no other filter of the list ever answers with such a row), to give them a role for the own one.
 /// </summary>
 public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock clock, ICurrentActor actor, ICallerAccess caller) : IUserConsoleService
 {
@@ -49,7 +49,8 @@ public sealed class UserConsoleService(ITenantConnectionProvider tenant, IClock 
                    not {AccountEnd.OpenSql("u", "$9")} as access_ended, o.of_another_company
             from iam.users u cross join lateral (select not (u.id = $10 or {PeopleReach.Sql("u", "$11", "$1")}) as of_another_company) o
             where not u.is_deleted and not u.is_system
-              and (not o.of_another_company or lower(u.username) = $12::text or lower(u.email) = $12::text)
+              and (not o.of_another_company
+                   or ((lower(u.username) = $12::text or lower(u.email) = $12::text) and $3::text is null and $4::uuid is null and $5::uuid is null and $6::boolean is null))
               and ($2::text is null or meta.search_fold(u.username) ilike meta.search_fold($2) or meta.search_fold(u.email) ilike meta.search_fold($2) or meta.search_fold(u.display_name) ilike meta.search_fold($2))
               and ($3::text is null or u.status = $3)
               and ($4::uuid is null or exists (select 1 from active_roles a where a.user_id = u.id and a.role_id = $4))

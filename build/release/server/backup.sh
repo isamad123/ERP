@@ -55,7 +55,7 @@ pg() { runuser -u "erp-$I-db" -- "$@"; }
 export PGHOST="$SOCKET" PGPORT="$PORT" PGUSER=postgres
 if [ "$INIT" = yes ]; then restic cat config > /dev/null 2>&1 || restic init -q; fi
 restic cat config > /dev/null || fail "the store cannot be opened (the first time: --init yes)"
-rm -rf "$WORK"; install -d -m 700 "$WORK"; trap 'rm -rf "$WORK"' EXIT
+rm -rf "$WORK"; install -d -m 700 "$WORK"; GUEST=""; trap 'instance_guest_end; rm -rf "$WORK"' EXIT
 
 ROWS="select n.nspname || '.' || c.relname || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from only %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
   from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') order by 1"
@@ -64,20 +64,23 @@ bytes="$(pg psql -d postgres -qAtXc "select coalesce(sum(pg_database_size(datnam
 instance_room "/srv/erp-$I" $((bytes / 2)) "the backup"
 for folder in "$FILES" "$(dirname "$SECRETS")"; do [ -d "$folder" ] && [ ! -L "$folder" ] || fail "$folder is not an ordinary folder"; done
 pg psql -d postgres -qAtXc "select datname from pg_database where not datistemplate and datname <> 'postgres' order by datname <> '$CP', datname" > "$WORK/databases"
+instance_guest_begin
 while read -r db; do
   # One open transaction gives pg_dump and the count the same moment.
   [[ "$db" =~ ^[a-z_][a-z0-9_]*$ ]] || fail "a database has a name this product does not make: $(printf %q "$db")" # it becomes a file name
-  coproc KEEP { pg psql -d "$db" -qAtX -v ON_ERROR_STOP=1; }
+  instance_guest_for "$db" || fail "$db: nobody may read it"
+  coproc KEEP { as_guest psql -d "$db" -qAtX -v ON_ERROR_STOP=1; }
   in="${KEEP[1]}" out="${KEEP[0]}" pid="$KEEP_PID"
   echo "begin isolation level repeatable read, read only; select pg_export_snapshot();" >&"$in"
   IFS= read -r -t 60 -u "$out" snapshot || fail "$db: no snapshot"
-  pg pg_dump -d "$db" --snapshot="$snapshot" -Fc < /dev/null > "$WORK/$db.dump" || fail "$db: pg_dump"
+  as_guest pg_dump -d "$db" --snapshot="$snapshot" -Fc < /dev/null > "$WORK/$db.dump" || fail "$db: pg_dump"
   printf '%s;\nselect %s;\n' "$ROWS" "'end of list'" >&"$in"
   : > "$WORK/$db.rows"; line=""
   while IFS= read -r -t 900 -u "$out" line && [ "$line" != "end of list" ]; do echo "$line" >> "$WORK/$db.rows"; done
   [ "$line" = "end of list" ] || fail "$db: its rows could not be counted"
   echo "\\q" >&"$in"; wait "$pid" || true
 done < "$WORK/databases"
+instance_guest_end # not among the logins that are stored
 pg pg_dumpall --globals-only > "$WORK/globals.sql"
 { echo "instance=$I"; echo "taken=$(date -u +%FT%TZ)"; echo "release=$(cat "$(instance_release "$I")/VERSION")"; echo "port=$PORT"; echo "control=$CP"; echo "files=$FILES"; echo "secrets=$SECRETS"; echo "bytes=$bytes"; } > "$WORK/about"
 runuser -u "erp-$I" -- cat "$SECRETS" > "$WORK/secret-store.json" # as its owner: root would follow a link to anywhere

@@ -30,11 +30,17 @@ The people who administer an installation, a customer or one company see and cha
 10. **Four small ones**: the draft of a claim keeps the quantity and the rate the person is not shown (R-3486); the answers about a shift follow the customer's classes and a new version keeps what was not shown (R-3487); a headcount plan has one
     line for a post (R-3488); a goal without a target is shown as one measured by its completion (R-3489).
 
+11. **After the review** (`docs/reviews/X2-review.md`, R-3770 to R-3779): whatever works in a customer's database (restore, comparison, copy, masking, reading a restored copy, the backup and the restore of a whole installation) works
+    with a login of that customer or with the rights of the database's owner, and the login of the server works on the server only (R-3771); the automatic lock after wrong passwords leaves the person at work (R-3770); a decision about a phone
+    and an approval lock in one order (R-3772); the second administrator is asked for with the waiting time of a request in view, and one whose account is closed is told by e-mail (R-3773); every action on an account is for the people of
+    the companies the right covers (R-3774, R-3777); the logs follow the rule for parties of a case (R-3775); `cluster credentials` keeps the credential the server takes, and a store keeps its owner and group (R-3778).
+
 ## Rules
 - The hosts never open the operator's store; a new host setting never names it. Nothing a role gives by itself is widened.
 - Texts in English and Urdu in the same change. No size allowance is raised here.
 
 ## Acceptance
 - `ClusterCredentialTests`, `WorkerLoginTests`; install test on premises and SaaS with the upgrade of an older installation; upgrade test; two installations on one machine.
+- `OwnWork` in the tests of restore, move, copy and rollback; `CustomerDatabaseLoginTests` (architecture).
 - `AdministrationRuleTests` with the shipped roles; `SecurityFloorTests`; `X2_…` cases in `DeviceTests`, `ChecklistTests`, `HelpdeskTests`, `CaseTests`, `ClosedDraftTests`, `PlanningTests`.
 - Tenant isolation of the new read; unit, architecture, web checks, i18n gate, endpoint pages, scope ledger.

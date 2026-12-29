@@ -18,19 +18,39 @@ public sealed record ClusterInfo(Guid Id, string Name, string Host, int Port, st
 /// </summary>
 public sealed partial class ClusterAdministrator(ISecretStore secrets)
 {
-    public async Task<NpgsqlConnection> OpenAdminAsync(ClusterInfo cluster, string database, CancellationToken cancellationToken, int? commandSeconds = null)
+    /// <summary>
+    /// A connection for work on the server itself (databases, logins, their rights), always to the server's own database <c>postgres</c>. What stands in a customer's database is worked on with
+    /// that customer's own login (<see cref="OpenCustomerAsync"/>), whoever does it (R-3771): there is no way here to open a customer's database with the login of the server.
+    /// </summary>
+    public async Task<NpgsqlConnection> OpenServerAsync(ClusterInfo cluster, CancellationToken cancellationToken) =>
+        await OpenServerAsync(cluster, await CredentialAsync(cluster, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+
+    /// <summary>The same with a credential that is only being tried (<see cref="ClusterCredentials"/>).</summary>
+    internal static Task<NpgsqlConnection> OpenServerAsync(ClusterInfo cluster, DatabaseCredential credential, CancellationToken cancellationToken) =>
+        OpenAsync(cluster, "postgres", credential, "erp-provisioning", null, cancellationToken, "pg_catalog, pg_temp");
+
+    /// <summary>A customer's database (or a restored copy of it) opened with the customer's own owner login, the only login that works in it (R-3771).</summary>
+    public async Task<NpgsqlConnection> OpenCustomerAsync(ClusterInfo cluster, string database, string appSecretRef, CancellationToken cancellationToken, int? commandSeconds = null) =>
+        await OpenAsync(cluster, database, await OwnerAsync(appSecretRef, cancellationToken).ConfigureAwait(false), "erp-customer", commandSeconds, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>The credential of a customer's owner login (<paramref name="appSecretRef"/>: <c>tenant/&lt;code&gt;</c>).</summary>
+    public async Task<DatabaseCredential> OwnerAsync(string appSecretRef, CancellationToken cancellationToken) =>
+        DatabaseCredential.Parse(await secrets.GetAsync(TenantLogins.SecretRef(appSecretRef, TenantLogins.Owner), cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"No {TenantLogins.Owner} credential is stored for {appSecretRef}."));
+
+    private static async Task<NpgsqlConnection> OpenAsync(ClusterInfo cluster, string database, DatabaseCredential login, string name, int? commandSeconds, CancellationToken cancellationToken, string? searchPath = null)
     {
         ArgumentNullException.ThrowIfNull(cluster);
-        var admin = await CredentialAsync(cluster, cancellationToken).ConfigureAwait(false);
         var builder = new NpgsqlConnectionStringBuilder
         {
             Host = cluster.Host,
             Port = cluster.Port,
             Database = database,
-            Username = admin.Username,
-            Password = admin.Password,
+            Username = login.Username,
+            Password = login.Password,
             Pooling = false,
-            ApplicationName = "erp-provisioning",
+            ApplicationName = name,
+            SearchPath = searchPath,
         };
         if (commandSeconds is { } seconds)
         {
@@ -43,7 +63,7 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
     }
 
     /// <summary>The administrator's credential when this program may read it, else the console's own login.</summary>
-    public async Task<DatabaseCredential> CredentialAsync(ClusterInfo cluster, CancellationToken cancellationToken)
+    internal async Task<DatabaseCredential> CredentialAsync(ClusterInfo cluster, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cluster);
         return DatabaseCredential.Parse(await secrets.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false)
@@ -57,7 +77,7 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
         ArgumentNullException.ThrowIfNull(cluster);
         TenantCodes.Validate(tenantCode);
         var database = TenantLogins.DatabaseName(tenantCode);
-        await using (var connection = await OpenAdminAsync(cluster, "postgres", cancellationToken).ConfigureAwait(false))
+        await using (var connection = await OpenServerAsync(cluster, cancellationToken).ConfigureAwait(false))
         {
             await EnsureLoginsAsync(connection, cluster.Name, appSecretRef, kind => TenantLogins.LoginName(tenantCode, kind), cancellationToken).ConfigureAwait(false);
 
@@ -79,6 +99,26 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
             }
 
             await GrantDatabaseAsync(connection, database, tenantCode, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Lets the owner of a copy hold the copy's triggers off while it is masked (<c>session_replication_role</c>), or ends that right again; the login works in its own copy only.
+    /// <paramref name="server"/> is a connection to the server itself. Two at the same moment go one after the other: PostgreSQL keeps these rights in one row per parameter.
+    /// </summary>
+    public static async Task MayHoldTriggersAsync(NpgsqlConnection server, string login, bool allow, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        await Sql.ExecuteAsync(server, null, "select pg_advisory_lock(hashtext('erp.cluster_console_login'))", cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await Sql.ExecuteAsync(server, null, allow
+                ? $"grant set on parameter session_replication_role to {Sql.Identifier(login)}"
+                : $"revoke set on parameter session_replication_role from {Sql.Identifier(login)}", cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await Sql.ExecuteAsync(server, null, "select pg_advisory_unlock(hashtext('erp.cluster_console_login'))", CancellationToken.None).ConfigureAwait(false);
         }
     }
 

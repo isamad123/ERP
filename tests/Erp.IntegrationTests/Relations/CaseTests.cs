@@ -350,6 +350,61 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         Assert.False((await _h.PostAsync(owner, $"{CaseRig.Cases}/{id}/members", new { userId = namedUser, role = "investigator" }, Ct)).Status == HttpStatusCode.Created);
     }
 
+    /// <summary>X2 (review point R-3775): a designated auditor of cases finds the entries of cases in the logs, except those of a case they are a party to; another auditor finds them all.</summary>
+    [Trait("Requirement", "BR-14")]
+    [Fact]
+    public async Task X2_R3775_the_logs_follow_the_rule_for_parties_of_a_case()
+    {
+        var r = await CaseRig.CreateAsync(_h);
+        var logs = await _h.RoleAsync(Ct, ["hrm.cases.audit", "aud.changes.view", "aud.access_log.view", "aud.history.view", "aud.export"], [("*", "all")]);
+        var (named, namedUser) = await r.Org.HireAsync("employee");
+        var second = await _h.UserAsync(Ct, null, "employee");
+        await _h.ExecAsync("update hrm.employments set user_ref = null where id = $1", Ct, named);
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, named, second); // the person's other user counts as they do
+        var (neutral, _) = (await _h.UserAsync(Ct), 0);
+        foreach (var user in new[] { second, neutral })
+        {
+            await _h.AssignAsync(user, logs, null, _h.Today.AddDays(-1), null, Ct);
+        }
+
+        var type = await r.TypeAsync(employeeMayRaise: true, intake: [r.Investigator]);
+        async Task<Guid> RaisedAsync(Guid respondent)
+        {
+            var raised = await _h.PostAsync(r.ComplainantUser, "/api/hrm/my/cases", new { typeId = type, employmentId = r.Complainant, respondentEmploymentId = respondent, summary = "How I was treated." }, Ct);
+            Assert.True(raised.Status == HttpStatusCode.Created, raised.Body);
+            var id = raised.Json.GetProperty("id").GetGuid();
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Investigator, $"{CaseRig.Cases}/{id}/declaration", new { noConflict = true }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.OK, (await r.GetAsync(r.Investigator, id)).Status); // an entry of the access log
+            return id;
+        }
+
+        var (about, another) = (await RaisedAsync(named), await RaisedAsync(r.Respondent));
+        async Task<List<bool>> FoundAsync(Guid reader, Guid id)
+        {
+            var member = await _h.ScalarAsync<Guid>("select id from hrm.case_members where case_id = $1 limit 1", Ct, id);
+            var found = new List<bool>();
+            foreach (var path in new[]
+            {
+                $"/api/aud/changes?entityType=hrm.cases&entityId={id}", $"/api/aud/changes?entityType=hrm.case_members&entityId={member}", $"/api/aud/export?entityType=hrm.cases&entityId={id}",
+                $"/api/aud/access-log?entityType=hrm.cases&entityId={id}",
+            })
+            {
+                var answer = await _h.GetAsync(reader, path, Ct);
+                Assert.True(answer.Status == HttpStatusCode.OK, path + answer.Body);
+                found.Add(answer.Body.Contains(id.ToString(), StringComparison.Ordinal) || answer.Body.Contains(member.ToString(), StringComparison.Ordinal));
+            }
+
+            var history = await _h.GetAsync(reader, $"/api/aud/history/hrm.cases/{id}", Ct);
+            found.Add(history.Status == HttpStatusCode.OK && history.Body.Contains("create", StringComparison.Ordinal));
+            return found;
+        }
+
+        Assert.All(await FoundAsync(second, about), Assert.False);
+        Assert.All((await FoundAsync(second, another)).Take(4), Assert.True);
+        Assert.All((await FoundAsync(neutral, about)).Take(4), Assert.True);
+        _ = namedUser;
+    }
+
     [Trait("Requirement", "BR-14")]
     [Trait("Requirement", "FR-HRM-ERL-01")]
     [Fact]

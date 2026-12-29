@@ -58,6 +58,10 @@ public sealed class TenantMoveTests(TenancyFixture fx)
         var approver = await PersonAsync(PlatformRoles.PlatformAdmin);
         Assert.True((await requests.ApproveAsync(new PlatformCaller(approver.Id, Guid.NewGuid(), approver.Email, "Approver", approver.Role), requestId, "ok", PlatformRequestInfo.CommandLine, Ct)).Done);
         var before = await CountsAsync(code);
+        await using (var owner = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct))
+        {
+            await OwnWork.AskedForAsync(owner, Ct); // review point R-3771
+        }
 
         var outcome = await moves.MoveAsync(fx.Admin, code, target, folder, key, Environment.GetEnvironmentVariable("ERP_PG_BIN"), Ct);
         Assert.True(outcome.Switched, outcome.FailureCode);
@@ -77,6 +81,7 @@ public sealed class TenantMoveTests(TenancyFixture fx)
         var move = Assert.Single(await moves.ListAsync(code, Ct));
         Assert.Equal(TenantMoves.Switched, move.Status);
         Assert.NotEqual(move.FromDatabase, move.ToDatabase);
+        await OwnWork.StandsInAsync(fx.AdminConnectionString, move.ToDatabase, Ct);
         Assert.Contains("\"mismatches\": 0", move.Verification!, StringComparison.Ordinal);
         await using (var admin = new NpgsqlConnection(fx.AdminConnectionString))
         {

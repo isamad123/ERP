@@ -198,6 +198,25 @@ public sealed class HelpdeskTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    /// <summary>X2 (R-3479, R-3779): the same holds when the person asked with another user of theirs.</summary>
+    [Trait("Requirement", "FR-HRM-ERL-05")]
+    [Fact]
+    public async Task X2_R3479_FR_HRM_ERL_05_a_request_made_with_another_user_of_the_same_person_is_ones_own()
+    {
+        var d = await DeskAsync();
+        var id = await RaiseAsync(d);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(d.HrAdmin, $"{Base}/tickets/{id}/messages", new { body = "A word among us", @internal = true }, Ct)).Status);
+        Assert.Contains("A word among us", (await _h.GetAsync(d.Agent, $"{Base}/tickets/{id}", Ct)).Body, StringComparison.Ordinal);
+
+        // The agent's employment is one of the same person's: the ticket is their own from now on.
+        await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $2) where user_ref = $1", Ct, d.Agent, d.RequesterEmployment);
+        var own = await _h.GetAsync(d.Agent, $"{Base}/tickets/{id}", Ct);
+        Assert.True(own.Status == HttpStatusCode.OK, own.Body);
+        Assert.DoesNotContain("A word among us", own.Body, StringComparison.Ordinal);
+        Assert.False(own.Json.GetProperty("internalNotes").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(d.Agent, $"{Base}/tickets/{id}/messages", new { body = "mine", @internal = true }, Ct)).Status);
+    }
+
     [Trait("Requirement", "FR-HRM-ERL-05")]
     [Fact]
     public async Task FR_HRM_ERL_05_tickets_merge_and_link_and_the_report_gives_exact_figures()

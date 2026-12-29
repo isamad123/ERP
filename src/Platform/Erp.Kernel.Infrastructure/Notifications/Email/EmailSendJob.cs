@@ -265,7 +265,8 @@ public sealed class EmailSendJob(MailServerResolver servers, IEmailTransport tra
                              and (u.status = 'active'
                                   or (u.status = 'invited' and $2 = 'identity.invitation')
                                   or (u.status = 'locked' and $2 = 'identity.password_reset' and cr.locked_until is not null)
-                                  or (u.status = 'locked' and $2 = 'identity.email_changed')))
+                                  or (u.status = 'locked' and $2 = 'identity.email_changed')
+                                  or (u.status in ('locked', 'disabled', 'archived') and $2 = 'identity.account_closed')))
             """, ct, user, row.EventCode ?? string.Empty, await Identity.AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false)).ConfigureAwait(false);
         return ok && !string.IsNullOrWhiteSpace(row.Recipient) ? row.Recipient : null;
     }

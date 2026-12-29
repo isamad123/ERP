@@ -24,41 +24,53 @@ public sealed class ClusterCredentials(ControlPlaneOptions options, EncryptedFil
     {
         var outcomes = new List<ClusterCredentialOutcome>();
         var secrets = new OperatorSecretStore(hosts, operators);
-        var administrator = new ClusterAdministrator(secrets);
         foreach (var (cluster, logins) in await ClustersAsync(clusterName, cancellationToken).ConfigureAwait(false))
         {
             var before = await hosts.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false);
-            if (await operators.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false) is null)
+            var kept = await operators.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false);
+            if (kept is null && before is null)
             {
-                if (before is null)
-                {
-                    outcomes.Add(new ClusterCredentialOutcome(cluster.Name, Missing: true, Refused: false, Taken: false, StillWithHosts: false));
-                    continue;
-                }
-
-                await operators.PutAsync(cluster.AdminSecretRef, before, cancellationToken).ConfigureAwait(false);
+                outcomes.Add(new ClusterCredentialOutcome(cluster.Name, Missing: true, Refused: false, Taken: false, StillWithHosts: false));
+                continue;
             }
 
+            // The operator's credential first, then the one of the hosts (a password changed with an older release stands only there): what the server takes is kept (R-3778).
             NpgsqlConnection? admin = null;
-            try
+            var accepted = string.Empty;
+            foreach (var candidate in new[] { kept, before }.OfType<string>().Distinct(StringComparer.Ordinal))
             {
-                admin = await administrator.OpenAdminAsync(cluster, "postgres", cancellationToken).ConfigureAwait(false);
-            }
-            catch (NpgsqlException)
-            {
-                // Said in the outcome; the other servers and the customers are not held up by it.
-            }
-
-            if (admin is not null)
-            {
-                await using (admin.ConfigureAwait(false))
+                try
                 {
-                    await ClusterConsoleLogin.EnsureAsync(admin, secrets, cluster.Name, logins, cancellationToken).ConfigureAwait(false);
+                    admin = await ClusterAdministrator.OpenServerAsync(cluster, DatabaseCredential.Parse(candidate), cancellationToken).ConfigureAwait(false);
+                    accepted = candidate;
+                    break;
+                }
+                catch (NpgsqlException)
+                {
+                    // Said in the outcome; the other servers and the customers are not held up by it.
                 }
             }
 
+            if (admin is null)
+            {
+                // Nothing is taken out while the server takes none of them.
+                if (kept is null)
+                {
+                    await operators.PutAsync(cluster.AdminSecretRef, before!, cancellationToken).ConfigureAwait(false);
+                }
+
+                outcomes.Add(new ClusterCredentialOutcome(cluster.Name, Missing: false, Refused: true, Taken: false, StillWithHosts: before is not null));
+                continue;
+            }
+
+            await using (admin.ConfigureAwait(false))
+            {
+                await ClusterConsoleLogin.EnsureAsync(admin, secrets, cluster.Name, logins, cancellationToken).ConfigureAwait(false);
+            }
+
+            await operators.PutAsync(cluster.AdminSecretRef, accepted, cancellationToken).ConfigureAwait(false);
             var taken = takeFromHosts && await hosts.RemoveAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false);
-            outcomes.Add(new ClusterCredentialOutcome(cluster.Name, Missing: false, Refused: admin is null, taken, StillWithHosts: before is not null && !takeFromHosts));
+            outcomes.Add(new ClusterCredentialOutcome(cluster.Name, Missing: false, Refused: false, taken, StillWithHosts: before is not null && !takeFromHosts));
         }
 
         return outcomes;

@@ -203,8 +203,8 @@ public sealed partial class AccessAdministrationService : IAccessSettingsService
     }
 
     /// <summary>
-    /// Whether the change loosens a security setting (<see cref="Application.Settings.SecurityFloors"/>) and somebody else may decide it. The only administrator of all companies, who could approve
-    /// it, changes it alone; everybody else waits, and is refused with the way out when nobody could decide (R-2980). A reset is compared with what then holds: the customer's value or the default.
+    /// Whether the change loosens a security setting (<see cref="Application.Settings.SecurityFloors"/>) and somebody else may decide it, or could until a short while ago (R-3773). The only
+    /// administrator of all companies, who could approve it, changes it alone; everybody else waits, and is refused with the way out when nobody could decide (R-2980). A reset is compared with what then holds: the customer's value or the default.
     /// </summary>
     internal async Task<bool> WaitsForSecondPersonAsync(NpgsqlConnection c, NpgsqlTransaction tx, string key, string layer, Guid? scopeId, string? valueJson, Guid by, DateTimeOffset now, CancellationToken ct)
     {
@@ -224,7 +224,7 @@ public sealed partial class AccessAdministrationService : IAccessSettingsService
         using var next = JsonDocument.Parse(valueJson ?? inherited ?? "null");
         return Application.Settings.SecurityFloors.Loosens(key, old.RootElement, next.RootElement)
             && (!await caller.CoversCompanyAsync(AccessControlPermissions.ApproveChanges, null, ct).ConfigureAwait(false)
-                || (await SecondPerson.OthersAsync(c, tx, by, SecondPerson.OfSettings, [], now, ct).ConfigureAwait(false)).Count > 0);
+                || (await SecondPerson.OthersAsync(c, tx, by, SecondPerson.OfSettings, [], now, ct, await SecondPerson.SinceAsync(c, tx, now, ct).ConfigureAwait(false)).ConfigureAwait(false)).Count > 0);
     }
 
     /// <summary>

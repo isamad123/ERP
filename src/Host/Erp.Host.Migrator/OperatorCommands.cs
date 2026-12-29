@@ -452,7 +452,7 @@ public static class OperatorCommands
         foreach (var o in outcomes)
         {
             await c.Output.WriteLineAsync($"cluster {o.Cluster}: " + (o.Missing ? "REVIEW no administrator credential is stored; give it again with `cluster add`"
-                : o.Refused ? "REVIEW the server cannot be reached or does not take the stored administrator credential; the console has no login there until `cluster add` or `cluster credentials` succeeds"
+                : o.Refused ? "REVIEW the server cannot be reached or does not take the stored administrator credential, nothing was taken out of a store; the console has no login there until `cluster add` or `cluster credentials` succeeds"
                 : "administrator credential in the operator's store, console login ready"
                     + (o.Taken ? ", taken out of the hosts' store: give the administrator a new password when convenient" : string.Empty)
                     + (o.StillWithHosts ? "; still in the hosts' store for the hosts of the release before: run `cluster credentials` when they are out of service" : string.Empty))).ConfigureAwait(false);

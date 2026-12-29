@@ -53,6 +53,7 @@ public sealed class DeviceService(
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, "select 1 from iam.users where id = $1 for update", cancellationToken, userId).ConfigureAwait(false);
+        await MobileDevices.LockTrustRequestsAsync(c, tx, userId, cancellationToken).ConfigureAwait(false);
         var device = await MobileDevices.FindAsync(c, tx, "id = $1 and user_id = $2", cancellationToken, deviceId, userId).ConfigureAwait(false);
         if (device is null || !await MobileDevices.RevokeAsync(c, tx, device, Reason(reason) ?? "self_revoked", userId, now, cancellationToken).ConfigureAwait(false))
         {
@@ -161,12 +162,26 @@ public sealed class DeviceService(
         await RequireAsync(DevicePermissions.Manage, cancellationToken).ConfigureAwait(false);
         var why = Reason(reason) ?? throw new DeviceRequestException(400, DeviceRefusals.ReasonRequired);
         var row = await InScopeAsync(deviceId, "manage", cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await DecideOnceAsync(row, why, action, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.DeadlockDetected)
+        {
+            return await DecideOnceAsync(row, why, action, cancellationToken).ConfigureAwait(false); // nothing was changed; another decision about the phone is through by now (R-3772)
+        }
+    }
+
+    private async Task<DeviceDecision> DecideOnceAsync(Domain.Generated.Iam.Device row, string why, Func<NpgsqlConnection, NpgsqlTransaction, DeviceRow, Guid, DateTimeOffset, string, Task<DeviceDecision>> action,
+        CancellationToken cancellationToken)
+    {
         var now = clock.UtcNow;
         var by = actor.UserId;
         await using var c = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await IdentityDb.ExecuteAsync(c, tx, "select 1 from iam.users where id = $1 for update", cancellationToken, row.UserId).ConfigureAwait(false);
-        var device = await MobileDevices.FindAsync(c, tx, "id = $1", cancellationToken, deviceId).ConfigureAwait(false)
+        await MobileDevices.LockTrustRequestsAsync(c, tx, row.UserId, cancellationToken).ConfigureAwait(false);
+        var device = await MobileDevices.FindAsync(c, tx, "id = $1", cancellationToken, row.Id).ConfigureAwait(false)
             ?? throw new DeviceRequestException(404, DeviceRequestException.NotFound);
         var decision = await action(c, tx, device, by, now, why).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);

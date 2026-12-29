@@ -176,10 +176,11 @@ systemctl stop postgresql@16-prod; runuser -u erp-test-db -- python3 -c "$sit" 5
 is "erp-test-db sits on the database port of prod, and nobody hears it" "" "$(heard 5432)"; wait $! || true
 systemctl start postgresql@16-prod erp-api-prod erp-worker-prod; for _ in $(seq 1 120); do healthy && break; sleep 1; done; smoke prod
 is "a system service cannot open the pages of the proxy from this machine, a person's tunnel can" "closed closed" "$(for u in erp-test clamav; do id $u > /dev/null 2>&1 || { echo closed; continue; }; python3 -c "$sit" 80 4 > /dev/null & sleep 1; runuser -u $u -- timeout 3 bash -c 'exec 3<> /dev/tcp/127.0.0.1/80' 2>/dev/null && echo open || echo closed; wait $! || true; done | paste -sd' ')"
-# Links planted by a service user that was taken over: an operator program run by root must not follow them out of the installation.
+# Links planted by a service user that was taken over: an operator program run by root must not follow them out of the installation. It writes under a name nobody knows, so it does its work.
 goal="$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"; dir=/srv/erp-test/state/secrets
 runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets/secret-store.json $dir/secret-store.json.tmp
-ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password > "$WORK/planted" 2>&1 && die "the operator program followed a planted link" || true
+ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password > "$WORK/planted" 2>&1 || { tail -5 "$WORK/planted" >&2; die "a link beside its store stopped the operator program"; }
+is "the link planted there is as it was" "/srv/erp-prod/state/secrets/secret-store.json" "$(readlink $dir/secret-store.json.tmp)"
 is "a planted link does not lead root into the secret store of prod" "$goal" "$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"
 rm $dir/secret-store.json.tmp; ERP_MAIL_PASSWORD=stored "$NEW/deploy/server/migrator.sh" test mail relay-password > /dev/null; is "the operator program works, and the secret store stays the service user's" erp-test "$(stat -c %U $dir/secret-store.json)"
 programs="$(cd /opt && find . -type f -newer "$WORK/planted" | head -3)"; is "no program file was changed" "" "$programs"

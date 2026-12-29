@@ -101,7 +101,7 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
                 return false;
             }
 
-            // A new file of a name nobody knows beforehand, then one move.
+            // A new file of a name nobody knows beforehand, with the rights, owner and group of the one it replaces (R-3778), then one move.
             var temp = $"{_path}.{Guid.NewGuid():N}.tmp";
             var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
             if (!OperatingSystem.IsWindows())
@@ -115,6 +115,12 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
             {
                 await using (var file = new FileStream(temp, options))
                 {
+                    FileOwner.Give(file.SafeFileHandle, FileOwner.Of(_path));
+                    if (options.UnixCreateMode is { } mode && !OperatingSystem.IsWindows())
+                    {
+                        File.SetUnixFileMode(file.SafeFileHandle, mode); // whatever the process's umask took away
+                    }
+
                     await file.WriteAsync(Encrypt(JsonSerializer.SerializeToUtf8Bytes(all)), cancellationToken).ConfigureAwait(false);
                 }
 
@@ -147,7 +153,15 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
         {
             try
             {
-                return new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                if (!File.Exists(_path + ".lock"))
+                {
+                    // Made by this process alone (a link of that name is refused), so it may be given to the owner of the store.
+                    var made = new FileStream(_path + ".lock", FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+                    FileOwner.Give(made.SafeFileHandle, FileOwner.Of(_path));
+                    return made;
+                }
+
+                return new FileStream(_path + ".lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             }
             catch (IOException) when (attempt < 100)
             {

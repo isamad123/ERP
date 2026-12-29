@@ -16,31 +16,63 @@ internal static class SecondPerson
     /// <summary>Who decides a held change of a setting of the whole customer may also change it.</summary>
     public static readonly IReadOnlyList<string> OfSettings = [AccessControlPermissions.ApproveChanges, Contracts.Settings.SettingsPermissions.Update];
 
-    /// <summary>The active people, other than the requester and <paramref name="gaining"/>, whose roles give every one of the permissions for all companies today (the reach of <see cref="AccessSnapshot.Covers"/>).</summary>
-    public static async Task<IReadOnlyList<Guid>> OthersAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid requester, IReadOnlyCollection<string> permissions, IReadOnlyCollection<Guid> gaining, DateTimeOffset now, CancellationToken ct)
+    /// <summary>
+    /// The active people, other than the requester and <paramref name="gaining"/>, whose roles give every one of the permissions for all companies today (the reach of <see cref="AccessSnapshot.Covers"/>).
+    /// With <paramref name="since"/> also those who were such a person at any time after it (R-3773): an account locked, disabled or archived, a last day, a role, a group, a membership or a right
+    /// of a role ended after that moment, and an account locked by wrong passwords, which opens again by itself.
+    /// </summary>
+    public static async Task<IReadOnlyList<Guid>> OthersAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid requester, IReadOnlyCollection<string> permissions, IReadOnlyCollection<Guid> gaining, DateTimeOffset now, CancellationToken ct,
+        DateTimeOffset? since = null)
     {
+        const string since6 = "$6::timestamptz";
         var today = DateOnly.FromDateTime(now.UtcDateTime);
-        await using var command = IdentityDb.Command(c, tx, $"""
+
+        // What ended after `since` still counts: in each table by the row's own last change, elsewhere by the event that recorded it.
+        string Runs(string g) => $"({g}.valid_to is null or {g}.valid_to > $4 or {g}.updated_at >= {since6} or {g}.valid_to >= {since6}::date)";
+        string InUse(string row) => $"((not {row}.is_deleted and {row}.is_active) or {row}.updated_at >= {since6})";
+        string Events(params string[] types) => $"from aud.security_events e where e.occurred_at >= {since6} and e.event_type in ({string.Join(", ", types.Select(t => $"'{t}'"))})";
+        await using var command = IdentityDb.Command(c, tx, $$"""
             with held as (
                 select ur.user_id, ur.role_id from iam.user_roles ur
-                where ur.valid_from <= $4 and (ur.valid_to is null or ur.valid_to > $4) and (ur.company_id is null or ur.company_id = {AccessDb.SoleCompanySql})
+                where ur.valid_from <= $4 and {{Runs("ur")}} and (ur.company_id is null or ur.company_id = {{AccessDb.SoleCompanySql}})
                 union
                 select m.user_id, gr.role_id from iam.user_group_roles gr
-                join iam.user_groups g on g.id = gr.group_id and not g.is_deleted and g.is_active
-                join iam.user_group_members m on m.group_id = gr.group_id
-                where gr.valid_from <= $4 and (gr.valid_to is null or gr.valid_to > $4) and (gr.company_id is null or gr.company_id = {AccessDb.SoleCompanySql})
+                join iam.user_groups g on g.id = gr.group_id and {{InUse("g")}}
+                join (select group_id, user_id from iam.user_group_members
+                      union
+                      select split_part(e.subject, ':', 2)::uuid, (e.details #>> '{payload,user_id}')::uuid {{Events(AccessEvents.GroupMemberRemoved)}}) m on m.group_id = gr.group_id
+                where gr.valid_from <= $4 and {{Runs("gr")}} and (gr.company_id is null or gr.company_id = {{AccessDb.SoleCompanySql}})
+            ), gives as (
+                select rp.role_id, p.code from iam.role_permissions rp join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = any($2)
+                union
+                select x.role_id, x.code from (select split_part(e.subject, ':', 2)::uuid as role_id, jsonb_array_elements_text(e.details #> '{payload,removed}') as code
+                    {{Events(AccessEvents.RolePermissionsChanged)}}) x where x.code = any($2)
             )
             select u.id from iam.users u
             join held h on h.user_id = u.id
-            join iam.roles r on r.id = h.role_id and r.is_active and not r.is_deleted
-            join iam.role_permissions rp on rp.role_id = r.id
-            join iam.permissions p on p.id = rp.permission_id and p.retired_at is null and p.code = any($2)
-            where u.status = 'active' and {AccountEnd.OpenSql("u", "$5")} and not u.is_system and not u.is_deleted and u.id <> $1 and u.id <> all($3)
-            group by u.id having count(distinct p.code) = cardinality($2)
+            join iam.roles r on r.id = h.role_id and {{InUse("r")}}
+            join gives on gives.role_id = r.id
+            where not u.is_system and not u.is_deleted and u.id <> $1 and u.id <> all($3)
+              and ((u.status = 'active' and {{AccountEnd.OpenSql("u", "$5")}})
+                   or ({{since6}} is not null and (
+                       ((u.status = 'active' or (u.status = 'locked' and exists (select 1 from iam.user_credentials cr where cr.user_id = u.id and cr.locked_until is not null)))
+                        and (u.access_valid_to is null or u.access_valid_to >= {{since6}}::date - 1 or exists (select 1 from aud.change_log l
+                             where l.entity_type = 'iam.users' and l.entity_id = u.id and l.occurred_at >= {{since6}} and l.changes @> '[{"field": "access_valid_to"}]')))
+                       or (u.status in ('locked', 'disabled', 'archived') and exists (select 1 {{Events(IdentityEvents.UserStatusChanged, IdentityEvents.UserLocked)}} and e.subject = 'iam.user:' || u.id)))))
+            group by u.id having count(distinct gives.code) = cardinality($2)
             order by u.id
-            """, requester, permissions.Distinct(StringComparer.Ordinal).ToArray(), gaining.ToArray(), today, await AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false));
+            """, requester, permissions.Distinct(StringComparer.Ordinal).ToArray(), gaining.ToArray(), today, await AccountEnd.TodayAsync(c, tx, now, ct).ConfigureAwait(false), since);
         return await AccessDb.IdsAsync(command, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// How far back somebody still counts as the second person for a change that loosens a security setting (R-3773): as long as a change waits for its approval, and never less than the
+    /// product's own period (the default of <c>iam.maker_checker.expiry_days</c>).
+    /// </summary>
+    public static async Task<DateTimeOffset> SinceAsync(NpgsqlConnection c, NpgsqlTransaction tx, DateTimeOffset now, CancellationToken ct) =>
+        now.AddDays(-Math.Max(DefaultWaitDays, await AccessDb.SettingIntAsync(c, tx, IdentitySettings.MakerCheckerExpiryDays, DefaultWaitDays, ct).ConfigureAwait(false)));
+
+    private const int DefaultWaitDays = 7;
 
     /// <summary>What an approver of a kernel change must hold for all companies, or null when it belongs to one company; the same rights as <c>ApproverProblemAsync</c> asks.</summary>
     public static async Task<IReadOnlyList<string>?> NeededAsync(NpgsqlConnection c, NpgsqlTransaction tx, AccessChange change, DateOnly today, CancellationToken ct)

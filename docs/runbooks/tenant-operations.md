@@ -60,7 +60,8 @@ refuses to start when no key exists. `Auth__SigningPublicKeys__0` may add a furt
 2. Register each PostgreSQL server: `ERP_CLUSTER_ADMIN_PASSWORD=... M cluster add --name pk-main --region pk-1 --host db1 --port 5432 --max-databases 200 --admin-user postgres`.
    The administrator login must be able to create roles and databases (a superuser in Release 1.0). Its credential goes into the operator's store. The same command makes the console's login
    on that server (`erp_console_<name>`: no superuser, may create customer databases and logins and reaches only the customers' own), whose password goes into the store of the hosts (X2, R-3340).
-   `M cluster credentials` checks both for every server, repairs what is missing and takes an administrator's credential out of the hosts' store; `M migrate` does the same at its end.
+   `M cluster credentials` checks both for every server, repairs what is missing and takes an administrator's credential out of the hosts' store; `M migrate` does the same at its end. Of two different credentials (a password changed with an older release stands in the hosts' store only) it keeps the one the server
+   takes; while the server takes neither, both stay where they are and the command says so (exit code 3). **The login of the server works on the server only (R-3771):** backups, restores, copies and moves work in a customer's database with that customer's own login.
    Running `cluster add` again with the same name updates the credential or capacity. It refuses to change the host or port
    of a cluster that holds customer databases, because that moves all of them. After they have really been moved, repeat
    with `--change-address yes`, then restart the API hosts (S1.03 review finding 6).
@@ -126,7 +127,8 @@ vendor then runs `tenant admin-grant` (below) to make them an administrator. Fro
 Employee and so on) to somebody else and the other approves it in Approvals. Administrators never give such a role to themselves; an administrator who is also an
 employee may be given `employee` by the other one, and sees their own records with it.
 Without the vendor: while they are the only administrator, they can switch **Approval of sensitive role changes** (`iam.maker_checker.sensitive_roles`) off, give the
-Tenant Admin role, and **switch it on again at once**: until then every other sensitive role change applies without a second person. Check that it is on before go-live.
+Tenant Admin role, and **switch it on again at once**: until then every other sensitive role change applies without a second person. Check that it is on before go-live. Where a second administrator left a short while
+ago, such a change waits as long as a request does (R-3773); in a hurry the vendor names another administrator with `tenant admin-grant`, who approves it.
 **For all companies (S1.94).** Both administrators need the role for all companies: only they change and approve what the companies share. While the customer has one company, the role for that company counts as well; before a
 second company is added somebody must have it for all, else the company is refused. `migrate` prints `REVIEW administrators` for a customer with several companies and nobody for all: use `tenant admin-grant`.
 A change nobody else could approve is refused when it is asked for, with this way out in the message.

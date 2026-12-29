@@ -272,6 +272,7 @@ internal static class MobileDevices
     /// </summary>
     public static async Task<int> RevokeAllAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, string reason, Guid by, DateTimeOffset now, CancellationToken ct)
     {
+        await LockTrustRequestsAsync(c, tx, userId, ct).ConfigureAwait(false);
         var devices = await ReadAsync(c, tx, "select id, user_id, trust_state, app_version, wipe_requested_at, wipe_confirmed_at from iam.devices where user_id = $1 and trust_state <> 'revoked' order by id for update",
             ct, userId).ConfigureAwait(false);
         var sessions = await IdentityDb.ScalarAsync<long>(c, tx, "select count(*) from iam.sessions s join iam.devices d on d.id = s.device_id where s.user_id = $1 and s.revoked_at is null and d.trust_state <> 'revoked'",
@@ -306,6 +307,16 @@ internal static class MobileDevices
         await Sync.PushTokenRows.EndForDeviceAsync(c, tx, device.Id, Sync.PushTokenRows.DeviceBlocked, by, now, ct).ConfigureAwait(false); // S1.61b, FR-HRM-NTF-15
         await RaiseAsync(c, tx, BlockedEvent, device.Id, device.UserId, by, now, new { user = device.UserId, from = device.TrustState, to = DeviceTrustStates.Blocked, reason, sessions_revoked = ended }, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The requests to trust one of the person's phones that wait for a second person, before the phones themselves: the approval of such a request locks in this order, and so does whoever
+    /// decides about a phone (R-3772).
+    /// </summary>
+    public static Task LockTrustRequestsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid userId, CancellationToken ct) =>
+        IdentityDb.ExecuteAsync(c, tx, """
+            select 1 from iam.maker_checker_requests r where r.action_type = $1 and r.status = 'pending' and r.subject_id in (select d.id from iam.devices d where d.user_id = $2)
+            order by r.id for update of r
+            """, ct, MobileCodes.HeldTrust, userId);
 
     /// <summary>X2 (R-3344): a block or a revoke ends the requests to trust the phone that still wait for a second person.</summary>
     private static async Task EndTrustRequestsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid deviceId, Guid by, DateTimeOffset now, CancellationToken ct)

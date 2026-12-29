@@ -49,8 +49,8 @@ public static class ClusterConsoleLogin
         await Sql.ExecuteAsync(admin, null, statement!, cancellationToken).ConfigureAwait(false);
         // A role it creates is its own to use at once (PostgreSQL 16: otherwise only to administer).
         await Sql.ExecuteAsync(admin, null, $"alter role {name} set createrole_self_grant = 'set, inherit'", cancellationToken).ConfigureAwait(false);
-        // Masking a copy holds the copy's triggers off for its transaction (MaskingEngine).
-        await Sql.ExecuteAsync(admin, null, $"grant set on parameter session_replication_role to {name}", cancellationToken).ConfigureAwait(false);
+        // Masking a copy holds the copy's triggers off for its transaction: the console gives that right to the copy's own login for the time of the masking (MayHoldTriggersAsync).
+        await Sql.ExecuteAsync(admin, null, $"grant set on parameter session_replication_role to {name} with grant option", cancellationToken).ConfigureAwait(false);
         foreach (var role in TenantLogins.GroupRoles)
         {
             // It may put a customer's login into its group; it is no member itself.

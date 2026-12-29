@@ -277,7 +277,7 @@ public sealed class AccountService(
 /// with the acting administrator (ruling Q4). System users and other customers' users are never found.
 /// What gives somebody the account or shuts them out of it (status, the second step) needs the right for every company the account's roles reach (S1.94, R-2982); unlocking gives nobody the account and stays with the permission (R-2984).
 /// </summary>
-public sealed class UserAdministrationService(ITenantConnectionProvider database, IClock clock, ICurrentActor actor, ILimitGuard limits, ICallerAccess caller) : IUserAdministrationService
+public sealed class UserAdministrationService(ITenantConnectionProvider database, IClock clock, ICurrentActor actor, ILimitGuard limits, ICallerAccess caller, Notifications.NotificationCatalog catalog) : IUserAdministrationService
 {
     public const string NotLocked = "errors.user.not_locked";
     public const string NoPassword = "errors.user.no_password";
@@ -285,7 +285,7 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
     public const string TransitionNotAllowed = "errors.user.transition_not_allowed";
 
     public Task<AdminResult> UnlockAsync(Guid userId, string? reason, CancellationToken cancellationToken) =>
-        RunAsync(userId, async (c, tx, account, by, now) =>
+        RunAsync(userId, Contracts.Identity.IdentityPermissions.Unlock, async (c, tx, account, by, now) =>
         {
             if (account.Status != UserStatuses.Locked)
             {
@@ -304,7 +304,7 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
         }, cancellationToken);
 
     public Task<AdminResult> ForcePasswordChangeAsync(Guid userId, string? reason, CancellationToken cancellationToken) =>
-        RunAsync(userId, async (c, tx, account, by, now) =>
+        RunAsync(userId, Contracts.Identity.IdentityPermissions.ForcePasswordChange, async (c, tx, account, by, now) =>
         {
             if (!account.HasCredential)
             {
@@ -330,7 +330,7 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
         }, cancellationToken);
 
     public Task<AdminResult> RevokeSessionsAsync(Guid userId, string? reason, CancellationToken cancellationToken) =>
-        RunAsync(userId, async (c, tx, account, by, now) =>
+        RunAsync(userId, Contracts.Identity.IdentityPermissions.RevokeSessions, async (c, tx, account, by, now) =>
         {
             var count = await IdentityDb.RevokeAllSessionsAsync(c, tx, userId, "admin", now, cancellationToken).ConfigureAwait(false);
             await TrustedDevices.RevokeAllAsync(c, tx, userId, TrustedDevices.SessionsRevoked, by, now, cancellationToken).ConfigureAwait(false);
@@ -364,6 +364,8 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
 
             // The last tenant admin cannot be disabled or archived (spec 02 BR; slice S1.06 item 9).
             var admins = await Access.TenantAdminGuard.CountAsync(c, tx, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false);
+            var decides = status is UserStatuses.Locked or UserStatuses.Disabled or UserStatuses.Archived
+                && (await Access.SecondPerson.OthersAsync(c, tx, by, Access.SecondPerson.OfSettings, [], now, cancellationToken, await Access.SecondPerson.SinceAsync(c, tx, now, cancellationToken).ConfigureAwait(false)).ConfigureAwait(false)).Contains(userId);
             await IdentityDb.SetStatusAsync(c, tx, userId, status, by, now, cancellationToken).ConfigureAwait(false);
             if (await Access.TenantAdminGuard.RemovedLastAsync(c, tx, admins, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false))
             {
@@ -391,6 +393,12 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
             }
 
             await IdentityDb.RaiseAsync(c, tx, IdentityEvents.UserStatusChanged, userId, by, now, new { from = account.Status, to = status, reason, sessions_revoked = revoked }, cancellationToken).ConfigureAwait(false);
+
+            // R-3773: whoever decides over security settings with somebody else hears that their account was closed.
+            if (decides)
+            {
+                await IdentityMail.QueueAsync(c, tx, catalog, null, userId, IdentityMail.AccountClosed, new { }, new Dictionary<string, string>(), now, cancellationToken).ConfigureAwait(false);
+            }
 
             // FR-ADM-USR-03 (slice S1.10b ruling P7): a user who can no longer approve may still hold approval tasks. The
             // number is filled in by the endpoint from the caller's own list of that user's tasks (IWorkflowMonitor), so it
@@ -420,19 +428,20 @@ public sealed class UserAdministrationService(ITenantConnectionProvider database
 
     /// <summary>As <see cref="RunAsync"/>, for a caller whose right covers every company the account's roles reach (R-2982).</summary>
     private Task<AdminResult> CoveredAsync(Guid userId, string permission, Func<NpgsqlConnection, NpgsqlTransaction, UserAccount, Guid, DateTimeOffset, Task<AdminResult>> action, CancellationToken cancellationToken) =>
-        RunAsync(userId, async (c, tx, account, by, now) =>
+        RunAsync(userId, permission, async (c, tx, account, by, now) =>
             await (await Access.AccountReach.OfAsync(c, tx, userId, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false)).CoveredByAsync(caller, permission, cancellationToken).ConfigureAwait(false)
                 ? await action(c, tx, account, by, now).ConfigureAwait(false)
                 : new AdminResult(AdminOutcome.Forbidden, Access.AccountReach.NotCovered), cancellationToken);
 
-    private async Task<AdminResult> RunAsync(Guid userId, Func<NpgsqlConnection, NpgsqlTransaction, UserAccount, Guid, DateTimeOffset, Task<AdminResult>> action, CancellationToken cancellationToken)
+    /// <summary>One action on a person the caller's right for it covers (<see cref="Access.PeopleReach"/>, R-3345); for anybody else there is no such person.</summary>
+    private async Task<AdminResult> RunAsync(Guid userId, string permission, Func<NpgsqlConnection, NpgsqlTransaction, UserAccount, Guid, DateTimeOffset, Task<AdminResult>> action, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
         var by = actor.UserId;
         await using var connection = await IdentityDb.OpenAsync(database.DataSource, cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var account = await IdentityDb.GetAccountAsync(connection, tx, userId, cancellationToken).ConfigureAwait(false);
-        if (account is null)
+        if (account is null || !await Access.PeopleReach.SeesAsync(connection, tx, caller, permission, userId, by, DateOnly.FromDateTime(now.UtcDateTime), cancellationToken).ConfigureAwait(false))
         {
             return AdminResult.NotFound;
         }

@@ -119,7 +119,7 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
             Directory.CreateDirectory(backupFolder);
             await new TenantBackup(options, secrets, clock, postgresBin).BackupAsync(actor, code, file, backupKey, ct).ConfigureAwait(false);
 
-            await using (var connection = await admin.OpenAdminAsync(target, "postgres", ct).ConfigureAwait(false))
+            await using (var connection = await admin.OpenServerAsync(target, ct).ConfigureAwait(false))
             {
                 await admin.EnsureLoginsAsync(connection, target.Name, appSecretRef, kind => TenantLogins.LoginName(code, kind), ct).ConfigureAwait(false);
                 // The customer's own name on the target; a cluster on the same database server (registered apart for capacity) already holds that name.
@@ -131,14 +131,14 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
 
             await RecordTargetNameAsync(moveId, toDatabase, ct).ConfigureAwait(false);
             restored = true; // from here a failure drops the target copy (review L2), until the switch
-            var verification = await new TenantBackup(options, secrets, clock, postgresBin).RestoreForMoveAsync(actor, code, file, target, toDatabase, backupKey, ct, beforeVerify).ConfigureAwait(false);
+            var verification = await new TenantBackup(options, secrets, clock, postgresBin).RestoreForMoveAsync(actor, code, appSecretRef, file, target, toDatabase, backupKey, ct, beforeVerify).ConfigureAwait(false);
             if (!verification.Verified)
             {
                 await DropTargetAsync(admin, target, toDatabase).ConfigureAwait(false);
                 return await FailAsync(actor, code, moveId, databaseId, requestId, source, fromDatabase, "verification", verification).ConfigureAwait(false);
             }
 
-            await using (var connection = await admin.OpenAdminAsync(target, "postgres", ct).ConfigureAwait(false))
+            await using (var connection = await admin.OpenServerAsync(target, ct).ConfigureAwait(false))
             {
                 await ClusterAdministrator.GrantDatabaseAsync(connection, toDatabase, code, ct).ConfigureAwait(false);
             }
@@ -223,7 +223,7 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
         var dropped = false;
         if (!(target.Host == source.Host && target.Port == source.Port && toDatabase == fromDatabase))
         {
-            await using var connection = await admin.OpenAdminAsync(target, "postgres", ct).ConfigureAwait(false);
+            await using var connection = await admin.OpenServerAsync(target, ct).ConfigureAwait(false);
             dropped = await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_database where datname = $1)", ct, toDatabase).ConfigureAwait(false);
         }
 
@@ -386,7 +386,7 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
     /// <summary>Takes the customer's logins' connect right on the source away (and ends their sessions), or gives it back.</summary>
     private static async Task SourceConnectAsync(ClusterAdministrator admin, ClusterInfo source, string database, string code, bool allow, CancellationToken ct)
     {
-        await using var connection = await admin.OpenAdminAsync(source, "postgres", ct).ConfigureAwait(false);
+        await using var connection = await admin.OpenServerAsync(source, ct).ConfigureAwait(false);
         foreach (var (kind, _) in TenantLogins.All.Where(l => l.Kind != TenantLogins.Backup))
         {
             var login = Sql.Identifier(TenantLogins.LoginName(code, kind));
@@ -405,7 +405,7 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
 
     private static async Task DropTargetAsync(ClusterAdministrator admin, ClusterInfo target, string database)
     {
-        await using var connection = await admin.OpenAdminAsync(target, "postgres", CancellationToken.None).ConfigureAwait(false);
+        await using var connection = await admin.OpenServerAsync(target, CancellationToken.None).ConfigureAwait(false);
         await Sql.ExecuteAsync(connection, null, $"drop database if exists {Sql.Identifier(database)} with (force)", CancellationToken.None).ConfigureAwait(false);
     }
 

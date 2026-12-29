@@ -53,8 +53,8 @@ if [ "$REBUILD" = yes ]; then
   [ "$(pg psql -d postgres -qAtXc "select count(*) from pg_database where not datistemplate and datname <> 'postgres'")" = 0 ] || fail "the database server holds databases already: a rebuild is for an empty place only"
   [ ! -e "$SECRETS" ] || fail "$STATE holds an installation already"
 fi
-cleanup() { [ "$TRIAL" = no ] || [ ! -d "$WORK/server" ] || runuser -u "$DBUSER" -- "$BIN/pg_ctl" -D "$WORK/server" -m immediate -w stop > /dev/null 2>&1 || true; rm -rf "$WORK"; }
-trap cleanup EXIT
+cleanup() { instance_guest_end; [ "$TRIAL" = no ] || [ ! -d "$WORK/server" ] || runuser -u "$DBUSER" -- "$BIN/pg_ctl" -D "$WORK/server" -m immediate -w stop > /dev/null 2>&1 || true; rm -rf "$WORK"; }
+GUEST=""; trap cleanup EXIT
 install -d -m 711 "$WORK"
 noted="$(restic dump -q --host "erp-$I" --tag complete "$SNAP" "/srv/erp-$I/backup-work/about" | sed -n 's/^bytes=//p')"
 fetched="$(restic stats -q --host "erp-$I" --tag complete --mode restore-size --json "$SNAP" | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p')"
@@ -77,16 +77,24 @@ fi
 grep -vE "^(CREATE|ALTER) ROLE (postgres|\"$DBUSER\")[ ;]" "$FROM/globals.sql" | pg psql -d postgres -qX -v ON_ERROR_STOP=1 > /dev/null
 ROWS="select n.nspname || '.' || c.relname || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from only %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
   from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') order by 1"
+instance_guest_begin
 while read -r db; do
   [[ "$db" =~ ^[a-z_][a-z0-9_]*$ ]] || fail "a database has an unusual name"
-  pg pg_restore -d postgres --create --exit-on-error < "$FROM/$db.dump" || fail "$db could not be restored"
-  pg psql -d "$db" -qAtX -v ON_ERROR_STOP=1 -c "$ROWS" > "$WORK/rows"
+  # The administrator makes the empty database with its owner, settings and rights to connect; what is in it is brought back with its owner's rights.
+  pg pg_restore -l --create < "$FROM/$db.dump" > "$WORK/list" || fail "$db: the backup cannot be read"
+  sed -nE '/^[0-9]+; [0-9]+ [0-9]+ (DATABASE|DATABASE PROPERTIES|(COMMENT|ACL|SECURITY LABEL) - DATABASE) /p' "$WORK/list" > "$WORK/list.database"
+  [ -s "$WORK/list.database" ] || fail "$db: the backup names no database"
+  pg pg_restore -d postgres --create --exit-on-error -L "$WORK/list.database" < "$FROM/$db.dump" || fail "$db could not be made"
+  instance_guest_for "$db" || fail "$db: nobody may work in it"
+  as_guest pg_restore -d "$db" --role="$GUEST_OWNER" --exit-on-error < "$FROM/$db.dump" || fail "$db could not be restored"
+  as_guest psql -d "$db" -qAtX -v ON_ERROR_STOP=1 -c "$ROWS" > "$WORK/rows"
   cmp -s "$WORK/rows" "$FROM/$db.rows" || { diff "$FROM/$db.rows" "$WORK/rows" | head -5 >&2; fail "$db: the numbers of rows differ from the ones noted at the backup"; }
   echo "  ok    $db: $(wc -l < "$WORK/rows") tables, $(awk -F'|' '{s += $2} END {print s + 0}' "$WORK/rows") rows, as noted at the backup"
 done < "$FROM/databases"
 
 # The secret store must open with the key of the settings file, and hold something of every customer: without it the files and the encrypted fields cannot be read.
-pg psql -d "$(about control)" -qAtXc "select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id where d.env_type = 'production' and d.status <> 'provisioning' order by 1" > "$WORK/customers"
+instance_guest_for "$(about control)" || fail "the control database cannot be read"
+as_guest psql -d "$(about control)" -qAtXc "select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id where d.env_type = 'production' and d.status <> 'provisioning' order by 1" > "$WORK/customers"
 ERP_SECRETS_KEY="$(setting ERP_SECRETS_KEY)" python3 -I - "$FROM/secret-store.json" "$WORK/customers" <<'P' || fail "the secret store of the backup does not open with this installation's key, or a customer is missing in it"
 import base64, json, os, sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM

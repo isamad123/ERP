@@ -959,6 +959,96 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         }
     }
 
+    /// <summary>X2 (R-3770, R-3779): on a phone too the automatic lock leaves the person at work, and an administrator's lock ends the session at the next request.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-28")]
+    [Fact]
+    public async Task X2_R3770_wrong_passwords_leave_a_phone_at_work_and_an_administrators_lock_ends_its_session()
+    {
+        var (user, name) = await PersonAsync();
+        var token = (await MobileSignInAsync(name, NewInstall())).Text("accessToken")!;
+        Task<Answer> AskAsync() => h.GetAsync(C, "/api/iam/me/devices", token, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await AskAsync()).Status);
+        for (var i = 0; i < 5; i++)
+        {
+            h.Clock.Advance(TimeSpan.FromSeconds(1));
+            await MobileSignInAsync(name, NewInstall(), password: "Wrong-Password-1");
+        }
+
+        Assert.Equal("locked", await ScalarAsync<string>("select status from iam.users where id = $1", user));
+        Assert.Equal(HttpStatusCode.OK, (await AskAsync()).Status);
+        await ExecAsync("update iam.user_credentials set locked_until = null, failed_attempts = 0 where user_id = $1", user); // the same word without an end is an administrator's lock
+        Assert.Equal(HttpStatusCode.Unauthorized, (await AskAsync()).Status);
+    }
+
+    /// <summary>X2 (R-3772, R-3779): a block or a removal of a phone and the approval of a request to trust it take the same order, so both are answered; a removal ends the waiting request too.</summary>
+    [Trait("Requirement", "FR-HRM-MOB-28")]
+    [Theory]
+    [InlineData("block", "blocked")]
+    [InlineData("revoke", "revoked")]
+    public async Task X2_R3772_a_decision_about_a_phone_and_an_approval_at_the_same_moment_are_both_answered(string decision, string state)
+    {
+        var restore = await SettingAsync("iam.device.trust_needs_second_person", "true");
+        var restoreNew = await SettingAsync("iam.device.new_device", "\"approval\"");
+        try
+        {
+            var (_, name) = await PersonAsync();
+            var (maker, checker) = (await AdminAsync(), await AdminAsync());
+            async Task<(Guid Device, Guid Request)> WaitingAsync()
+            {
+                var device = DeviceOf((await MobileSignInAsync(name, NewInstall())).Text("accessToken")!);
+                var asked = await h.PostAsync(C, $"/api/iam/devices/{device}/trust", new { reason = "known phone" }, fx.Token(C, user: maker), Ct);
+                h.Clock.Advance(TimeSpan.FromSeconds(1));
+                return (device, asked.Json.GetProperty("requestId").GetGuid());
+            }
+
+            Task<Answer> DecideAsync(Guid device) => h.PostAsync(C, $"/api/iam/devices/{device}/{decision}", new { reason = "lost" }, fx.Token(C, user: maker), Ct);
+
+            // Held here as an approval holds it: the request first. The other decision waits for it and holds no phone meanwhile.
+            var (first, request) = await WaitingAsync();
+            await using (var c = await h.OwnerAsync(C, Ct))
+            await using (var tx = await c.BeginTransactionAsync(Ct))
+            {
+                async Task SqlAsync(string sql, Guid id)
+                {
+                    await using var command = new Npgsql.NpgsqlCommand(sql, c, tx) { Parameters = { new() { Value = id } } };
+                    await command.ExecuteNonQueryAsync(Ct);
+                }
+
+                await SqlAsync("select 1 from iam.maker_checker_requests where id = $1 for update", request);
+                var other = DecideAsync(first);
+                await using var server = new Npgsql.NpgsqlConnection(fx.AdminConnectionString); // who waits for a lock is shown to the server's administrator
+                await server.OpenAsync(Ct);
+                while (await TenancyFixture.CountAsync(server, "select count(*) from pg_stat_activity where datname = $1 and wait_event_type = 'Lock'", Ct, c.Database) == 0)
+                {
+                    Assert.False(other.IsCompleted, "the decision did not wait for the request");
+                    await Task.Delay(20, Ct);
+                }
+
+                await SqlAsync("select 1 from iam.devices where id = $1 for update nowait", first);
+                await tx.CommitAsync(Ct);
+                Assert.Equal(HttpStatusCode.NoContent, (await other).Status);
+            }
+
+            Assert.Equal("expired", await ScalarAsync<string>("select status from iam.maker_checker_requests where id = $1", request));
+
+            // And both for real, several times.
+            for (var i = 0; i < 8; i++)
+            {
+                var (device, waiting) = await WaitingAsync();
+                var approve = h.PostAsync(C, $"/api/iam/maker-checker-requests/{waiting}/approve", new { reason = "agreed" }, fx.Token(C, user: checker), Ct);
+                var answers = await Task.WhenAll(approve, DecideAsync(device));
+                Assert.True((int)answers[0].Status < 500, answers[0].Body);
+                Assert.True(answers[1].Status == HttpStatusCode.NoContent, answers[1].Status + answers[1].Body);
+                Assert.Equal(state, await ScalarAsync<string>("select trust_state from iam.devices where id = $1", device));
+            }
+        }
+        finally
+        {
+            await restore();
+            await restoreNew();
+        }
+    }
+
     /// <summary>
     /// G22 (A22): a phone without a waiting request answers "none", not the empty id. Until then the page took every phone for one whose request waits, and nobody could
     /// approve a new phone or let a blocked one in again. The page is tested with this very answer.

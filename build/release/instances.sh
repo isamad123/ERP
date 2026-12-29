@@ -108,6 +108,30 @@ instance_room() {
   echo "$3 needs about $(($2 / 1048576)) MB on the disk of $1, which has $((free / 1048576)) MB free; a tenth of it must stay free" >&2; return 1
 }
 
+# Work inside a database is done with the rights of the database's owner, never with those of the server's administrator (R-3771). For the scripts that read or restore whole databases:
+#   instance_guest_begin          makes a login for this run; the caller's pg() and PG* variables say where. Put instance_guest_end into the caller's trap.
+#   instance_guest_for <database> lets it work with the rights of that database's owner, and of nobody else
+#   as_guest <program> ...        runs a PostgreSQL program as that login
+instance_guest_begin() {
+  GUEST="erp_guest_$(openssl rand -hex 6)" GUEST_PASSWORD="$(openssl rand -hex 32)" GUEST_OWNER=""
+  GUEST_PASSWORD="$GUEST_PASSWORD" pg psql -d postgres -qAtX -v ON_ERROR_STOP=1 > /dev/null <<SQL
+\\getenv password GUEST_PASSWORD
+create role "$GUEST" login noinherit password :'password' valid until 'tomorrow';
+SQL
+}
+instance_guest_for() {
+  local owner
+  owner="$(pg psql -d postgres -qAtX -v ON_ERROR_STOP=1 -c "select r.rolname from pg_database d join pg_roles r on r.oid = d.datdba where d.datname = '$1' and not r.rolsuper")"
+  [[ "$owner" =~ ^[a-z_][a-z0-9_]*$ ]] || { echo "$1 has no owner of its own" >&2; return 1; }
+  [ "$owner" != "$GUEST_OWNER" ] || return 0
+  [ -z "$GUEST_OWNER" ] || pg psql -d postgres -qX -v ON_ERROR_STOP=1 -c "revoke \"$GUEST_OWNER\" from \"$GUEST\"" || return 1
+  GUEST_OWNER=""
+  pg psql -d postgres -qX -v ON_ERROR_STOP=1 -c "grant \"$owner\" to \"$GUEST\" with inherit true, set true, admin false" || return 1
+  GUEST_OWNER="$owner"
+}
+as_guest() { PGUSER="$GUEST" PGPASSWORD="$GUEST_PASSWORD" PGOPTIONS="-c role=$GUEST_OWNER" pg "$@"; }
+instance_guest_end() { [ -z "${GUEST:-}" ] || pg psql -d postgres -qX -v ON_ERROR_STOP=1 -c "drop role if exists \"$GUEST\"" > /dev/null || echo "the login $GUEST of this run could not be removed: drop role \"$GUEST\"" >&2; GUEST=""; }
+
 # instances_firewall: between the installations of this machine (R-3210, R-3321). Written again at every install, loaded at every start of the machine.
 #  1. No system user of one installation opens the database or the API port of another one. (At the database the passwords stop it already; the API believes callers from this machine about the
 #     address of the caller, which only the proxy may tell it.)

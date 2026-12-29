@@ -112,6 +112,35 @@ public sealed class IdentityTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("locked", await h.OutcomesAsync(A, locked, ct));
     }
 
+    /// <summary>X2 (R-3770): the automatic lock shuts the sign-in; the person at work goes on and renews the session. An administrator's lock ends it at the next request.</summary>
+    [Trait("Requirement", "FR-KRN-IAM-04")]
+    [Fact]
+    public async Task X2_R3770_wrong_passwords_leave_an_open_session_at_work_and_an_administrators_lock_ends_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (userId, username, _) = await h.ActiveUserAsync(A, ct);
+        var tokens = await h.SignInAsync(A, username, IdentityHarness.Password, ct);
+        for (var i = 0; i < 5; i++)
+        {
+            h.Clock.Advance(TimeSpan.FromSeconds(1));
+            await h.SignInAsync(A, username, "Wrong-Password-1", ct);
+        }
+
+        Assert.Equal("locked", await h.StatusAsync(A, userId, ct));
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(A, "/api/iam/me/sessions", tokens.Text("accessToken"), ct)).Status);
+        var renewed = await h.RefreshAsync(A, tokens.Text("refreshToken")!, ct);
+        Assert.Equal(HttpStatusCode.OK, renewed.Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync(A, "/api/iam/me/sessions", renewed.Text("accessToken"), ct)).Status);
+
+        Assert.True((int)(await h.PostAsync(A, $"/api/iam/users/{userId}/unlock", new { reason = "known" }, h.AdminToken(A), ct)).Status is >= 200 and < 300);
+        await using (var owner = await h.OwnerAsync(A, ct))
+        {
+            await IdentityHarness.ExecAsync(owner, "update iam.users set status = 'locked' where id = $1", ct, userId); // the lock alone, without the end of the sessions that comes with it
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.GetAsync(A, "/api/iam/me/sessions", renewed.Text("accessToken"), ct)).Status);
+    }
+
     [Fact]
     public async Task FR_KRN_IAM_01_five_wrong_passwords_lock_the_account_until_the_lock_ends_or_an_admin_unlocks()
     {
