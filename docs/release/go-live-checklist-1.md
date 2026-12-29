@@ -17,7 +17,7 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Outside security tester | F1 |
 | Hosting and operations | G1 to G17 |
 | Firebase, Google Play, a real phone | H1 to H10 |
-| The customer's own people | I1 to I19 |
+| The customer's own people | I1 to I20 |
 | Build team, final round | J1 to J14 |
 
 ## A. Product owner: decisions
@@ -152,6 +152,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | I17 | **The real limits and interest of loans and expenses, the insurance premiums and the rules of the provident fund** (who may take money out, how profit is shared) are entered; what the program holds until then is invented. | Payroll with the trustees of the fund | C | Each value on paper, signed by who decided it, and entered | R-3462 |
 | I18 | **Notice periods, probation, the kinds of employee and the reasons for a change** are entered or confirmed; the program has no values for the first two and marks the lists "provisional". | HR with a labour-law professional | C | Each value on paper, with its source, and entered | R-3468, list D46 |
 | I19 | **The figures of senior management**: from how many people on a group is shown, who may see pay totals, and what "employer cost" shall mean. | Customer with the accountant | C | Written down; the settings and the right are entered | R-3473, list D47 |
+| I20 | **Employee cases**: the stages, the days for an answer, the letters and the notice for reports without a name are written with a lawyer and entered before the first case; what the program holds are examples. | HR with a lawyer | C (if cases) | Entered and read once | R-3670, list D48 |
 
 ## J. Build team: the final round, on the finished code
 | # | What | State on 2026-12-26 | Behind it |
