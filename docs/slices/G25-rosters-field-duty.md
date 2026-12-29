@@ -33,7 +33,7 @@ these, with the column `at_field_duty`; the older view `hrm.rpt_att_location_sit
 ## Rulings (recommendations, CR-083)
 - **R-3780 A manager's roster is the one they made.** HR's rosters stay HR's; HR sees, corrects, throws away and publishes the managers' rosters. A manager does not change a published roster: that is putting shifts in force, HR's step. "Direct team" is who reports to the manager today.
 - **R-3781 A shift is given to people, a department, a grade or an extra field**; no named groups of people are kept.
-- **R-3782 A locked day is refused, not warned about**: a plan that says something else than the result paid from it helps nobody; the way for such a day is the attendance adjustment (S1.31).
+- **R-3782 A locked day is refused, not warned about**: a plan that says something else than the result paid from it helps nobody; the way for such a day is the attendance adjustment (S1.31). It concerns days that are over; the plan of days still ahead stays changeable, also while their period is locked, as before.
 - **R-3783 Throwing away a draft** asks the right to change drafts. A draft is in force for nobody, so days of one's own that somebody else wrote do not stand in the way.
 - **R-3784 Whole months stay whole months.** The day a longer month has more takes the shift of the same weekday a week before; the person's rule of days off decides as for every copied day.
 - **R-3785 One page of planned shifts**, own and team, instead of opening HR's roster to employees: a roster names colleagues.
