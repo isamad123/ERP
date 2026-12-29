@@ -98,3 +98,7 @@ Head `a79b6498c8e5fb3e7007e892c83fbe1d4303ef77`, joined with #501, #502, #505 (`
 - The rest of the two joins keeps both sides (roster tests and texts, registers).
 
 Run on this head: build without warnings; unit 2,927; architecture 102; integration: leave 79, rosters and settlements 40, classed pages, approvals and gates 31 of 32; web types and 194 tests of leave, rosters and requests; text gate 0 failures. The one failure is `PayGateTests` for the addresses of #511, known and not of this part. Not run: isolation, browser, phone, year simulation (they passed on `8c5147cf`).
+
+## J1 after its repair (2026-12-29)
+
+**Verdict: merge `a79b6498c8e5fb3e7007e892c83fbe1d4303ef77` together with the repair of J1 that stands in the coordinator's joined branch.** That branch is not pushed yet, so the repair was judged from its text and tried on this head: 17 combinations of what a request may name, on both addresses, also for a caller with two employments. The answer is right in each. No case is left open. The code that is merged needs to be the same condition as this text.
