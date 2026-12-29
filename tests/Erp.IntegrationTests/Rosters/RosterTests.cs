@@ -368,6 +368,9 @@ public sealed class RosterTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(2, refused.Json.GetProperty("messages").EnumerateArray().Count(m => m.GetProperty("severity").GetString() == "error"));
         Assert.Equal("draft", await _h.ScalarAsync<string>("select status from hrm.rosters where id = $1", Ct, first.Id));
 
+        // The page is tested with this very answer: the facts of a finding are an object, not a text (G22, A18).
+        Web.WebAnswers.Same("roster-checks", checks, "status", "code", "severity", "key", "date", "restMinutes", "minimumMinutes");
+
         // A reason on the rest day clears that warning.
         await ChangeAsync(o, first.Id, (employment, "2026-03-07", "working", day.Id, "Plant shutdown cover"));
         Assert.DoesNotContain("rest_day_work", Codes(await ChecksAsync(o, first.Id)));

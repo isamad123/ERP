@@ -21,7 +21,7 @@ public sealed class ExportReaderTests
 
     private static List<Type> Readers() =>
         [.. ProductAssemblies.Product.Where(p => p.Name.StartsWith("Erp.", StringComparison.Ordinal)).Select(p => Assembly.Load(AssemblyName.GetAssemblyName(ProductAssemblies.PathOf(p)))).Distinct()
-            .SelectMany(a => a.GetTypes()).Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IExportRowReader).IsAssignableFrom(t))];
+            .SelectMany(a => a.GetTypes()).Where(t => t is { IsClass: true, IsAbstract: false } && typeof(IExportRowReader).IsAssignableFrom(t) && t.Name != "PlainExportReader")]; // the wrapper answers as the list it wraps (R-3204)
 
     // The three facts are constants of the type, so no reader has to be put together with its services.
     private static IExportRowReader Bare(Type t) => (IExportRowReader)RuntimeHelpers.GetUninitializedObject(t);

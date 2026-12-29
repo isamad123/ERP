@@ -56,7 +56,8 @@ internal sealed partial class TaskService(
     IEffectiveShiftReader shifts,
     TaskLocationCapture capture,
     IFieldEncryptorProvider keys,
-    ISensitiveAccessLog accessLog) : ITaskService
+    ISensitiveAccessLog accessLog,
+    Erp.Kernel.Contracts.Org.IOrgStructure org) : ITaskService
 {
     public const string Stale = "errors.data.concurrency";
     public const string GroupTask = "errors.hrm.task.group";

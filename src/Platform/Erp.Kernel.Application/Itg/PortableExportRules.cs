@@ -56,7 +56,7 @@ public static partial class PortableExportRules
         ["hrm.requisition_costs"] = "hrm.requisition_costs.manage", ["hrm.requisition_hires"] = "hrm.requisitions.read", ["hrm.scorecard_scores"] = "hrm.scorecards.read_all",
         ["hrm.scorecards"] = "hrm.scorecards.read_all", ["hrm.survey_responses"] = "hrm.surveys.results", ["hrm.surveys"] = "hrm.surveys.manage",
         ["hrm.talent_placements"] = "hrm.talent_placements.manage", ["hrm.talent_pool_members"] = "hrm.talent_pools.read", ["hrm.task_activity"] = "hrm.tasks.read",
-        ["hrm.task_assignees"] = "hrm.tasks.read", ["hrm.task_checkpoints"] = "hrm.tasks.read", ["hrm.task_reminders"] = "hrm.tasks.read", ["hrm.task_submissions"] = "hrm.tasks.read",
+        ["hrm.task_assignees"] = "hrm.tasks.read", ["hrm.task_checkpoints"] = "hrm.tasks.read", ["hrm.task_recurrence_runs"] = "hrm.task_templates.manage", ["hrm.task_recurrences"] = "hrm.task_templates.manage", ["hrm.task_reminders"] = "hrm.tasks.read", ["hrm.task_submissions"] = "hrm.tasks.read",
         // S1.81b (CR-199 Part B): who may be recorded with the right to assign; the rules, notices and answers with the right to configure.
         ["hrm.trail_assignments"] = "hrm.trails.assign", ["hrm.trail_assignment_members"] = "hrm.trails.assign", ["hrm.trail_protected_members"] = "hrm.trails.configure",
         ["hrm.trail_policies"] = "hrm.trails.configure", ["hrm.trail_notices"] = "hrm.trails.configure", ["hrm.trail_acknowledgements"] = "hrm.trails.configure",

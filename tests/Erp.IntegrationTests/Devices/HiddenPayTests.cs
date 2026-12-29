@@ -212,14 +212,22 @@ public sealed class HiddenPayTests(TenancyFixture fx) : IAsyncLifetime
     {
         var addresses = EndpointInventory.All.Where(e => !e.Generated && !e.Anonymous).Select(e => e.Pattern.TrimEnd('/')).ToList();
         var tables = _h.App.Services.GetRequiredService<ResourceCatalog>();
-        foreach (var (path, shown) in Erp.Hrm.Api.PlainTables.All)
+        foreach (var (path, shown) in Erp.Hrm.Api.PlainTables.Pages.Select(p => (p.Path, p.Tables)))
         {
             Assert.True(addresses.Any(a => a == path || a.StartsWith(path + "/", StringComparison.Ordinal)), path + " leads nowhere");
             foreach (var table in shown)
             {
                 var known = tables.Find(table.Table);
                 Assert.True(known is not null && table.Columns.All(c => known.Fields.DesignFields.Any(f => f.Key == c)), path + ": " + table);
+                var named = table.Names.Keys.Concat(table.Asked).Concat(table.WorkedOut).Where(c => !known!.Fields.DesignFields.Any(f => f.Key == c)).ToList(); // R-3202
+                Assert.True(named.Count == 0, path + ": " + table.Table + " has no " + string.Join(", ", named));
             }
+        }
+
+        foreach (var copy in Erp.Hrm.Infrastructure.Access.HrmFieldResources.Copies.All)
+        {
+            Assert.Contains(tables.FieldsOf(copy.Resource), f => f.Key == copy.Key);
+            Assert.Contains(tables.FieldsOf(copy.CopyResource), f => f.Key == copy.CopyKey);
         }
     }
 

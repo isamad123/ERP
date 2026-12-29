@@ -169,6 +169,7 @@ internal sealed partial class ShiftService(
 
         next.Id = Guid.CreateVersion7(now);
         next.PreviousShiftId = row.Id;
+        await db.KeepUnseenAsync("hrm.shifts", row, next, cancellationToken).ConfigureAwait(false); // R-3198
         next.ValidFrom = request.EffectiveFrom;
         next.ValidTo = null;
         next.CreatedAt = now;

@@ -114,6 +114,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | G15 | Measure again on the real servers for a customer above 10,000 people: payroll of everyone, reports, a neighbour customer during payroll, database size. Plan disk by `sizing-guide.md` (70 GB for 50,000 people and 24 months). | C (if above 10,000 people) | Figures added to the load report | 1.0: 6; R-528, R-570 |
 | G16 | A time window for upgrading a large customer (filling the monthly attendance totals took 42 to 49 s for 9 million day rows on a database made before S1.52b). Very large one-step jobs, such as comparing a run of 10,000 people with the old system, are run outside working hours. | C (if large) | Window agreed | 1.0: 7; R-572, R-1816, R-1892 |
 | G17 | **Somebody outside the server watches that the background program lives**: it sends the alerts, so it cannot report its own end. | C | The watch rings when the program is stopped once on purpose | R-025 |
+| G18 | **Production and test on one server** (`docs/runbooks/single-server-ubuntu.md`): the owner knows that one fault stops both (R-3212), has decided how much work may be lost (R-3215), and has the settings and keys in the vault, proved by a trial restore with the copy from there (R-3320). | C (if one server) | Both smoke tests, one trial restore of each, the Monday e-mail of the daily check, the two decisions written down | CR-229 |
 
 ## H. Firebase, Google Play, a real phone
 | # | What | Who | When | Done when | Behind it |

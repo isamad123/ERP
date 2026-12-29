@@ -212,7 +212,7 @@ public sealed class NumberingApiTests(TenancyFixture fx) : IAsyncLifetime
         await _rig.PostAsync(new NumberRequest("hrm.letter_no", company, null, new DateOnly(2025, 12, 1)), true, Ct);
         await _rig.Voids.RecordAsync(new VoidRequest("hrm.letter_no", company, null, "LTR-2026-00003", "issued in error", null), null, Ct);
 
-        var report = await _h.GetAsync(auditor, $"/api/cfg/numbering/void-report?schemeId={scheme}&from=2026-01-01&to=2026-12-31", Ct);
+        var report = await _h.GetAsync(auditor, $"/api/cfg/numbering/void-report?schemeId={scheme}&from=2026-01-01&to={Math.Max(2026, _h.Today.Year + 1)}-12-31", Ct); // the voids are found by the day they were recorded: today, whatever the year (R-3220)
         Assert.True(report.Status == HttpStatusCode.OK, report.Body);
         var issued = report.Json.GetProperty("issued");
         Assert.Equal(1, issued.GetArrayLength());

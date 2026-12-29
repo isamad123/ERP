@@ -1,10 +1,10 @@
 // A field task's page (slice S1.67c Build items 18, 19; FR-HRM-TFA-15 to -36, -45, -46, -48, -49, -53, -68): the task with its instructions and checkpoints, the buttons its status
 // and the person's rights offer (the assignee's work, the manager's moves, the review's way in), the evidence the reviewer sees, the history, the comments, and for the assignee
 // the page "who sees what of my task". The server decides every move; nothing here is a rule, only what is worth offering.
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
-import { useDocumentTitle } from '@erp/engine';
+import { CustomValue, shownCustom, useCustomFields, useDocumentTitle } from '@erp/engine';
 import { Banner, Button, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, Tabs, TextAreaField, useToast } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { tasksApi, type HistoryRow, type TaskDetail } from '../../api/tasks';
@@ -12,7 +12,7 @@ import { useShell } from '../../shell/context';
 import { EvidenceViewer } from './task-evidence';
 import { CannotPerformDialog, CheckpointDialog, ProgressDialog, ReasonDialog, ReassignDialog, SubmitDialog, type ReasonAction } from './task-dialogs';
 import { assigneeActions, checkpointProgress, managerActions, minutesParts, nextCheckpointIds, textOf } from './tasks-model';
-import { isDenied, People, TASKS_KEY, TaskStatusChip, useRefusal, useWhen } from './tasks-parts';
+import { isDenied, People, TASKS_KEY, TaskStatusChip, useRefusal, useWhen, WithEngine } from './tasks-parts';
 import { VisibilityPanel } from './task-visibility';
 import './tasks-messages';
 
@@ -70,6 +70,10 @@ function Comments({ task, writable, canReview }: { task: TaskDetail; writable: b
 }
 
 export default function TaskPage() {
+  return <WithEngine><TaskDetailPage /></WithEngine>;
+}
+
+function TaskDetailPage() {
   const { t } = useText();
   const { id = '' } = useParams();
   const { can, writable } = useShell();
@@ -86,6 +90,7 @@ export default function TaskPage() {
     queryFn: ({ signal }) => tasksApi.mine({ search: task.data?.taskNo, limit: 5 }, signal),
   });
   useDocumentTitle(task.data ? `${task.data.taskNo} ${task.data.title}` : t('tf.page.title'));
+  const fields = useCustomFields('hrm.tasks', task.data?.companyId ?? null, !!task.data);
   const version = task.data?.rowVersion ?? 0;
   const act = useMutation({
     mutationFn: (action: 'acknowledge' | 'rework' | 'resume' | 'start') => (action === 'start' ? tasksApi.start(id, { rowVersion: version }) : tasksApi.act(id, action, { rowVersion: version })),
@@ -130,6 +135,12 @@ export default function TaskPage() {
         {d.startDate && <><dt>{t('tf.facts.start')}</dt><dd>{when.date(d.startDate)}</dd></>}
         {d.dueAt && <><dt>{t('tf.facts.due')}</dt><dd>{when.moment(d.dueAt)}</dd></>}
         {minutes && <><dt>{t('tf.facts.expected')}</dt><dd>{t('tf.duration', { hours: formatInteger(minutes.hours, numbers), minutes: formatInteger(minutes.minutes, numbers) })}</dd></>}
+        {d.orgUnit && <><dt>{t('tf.form.unit')}</dt><dd><bdi>{textOf(d.orgUnit.name, when.lang) || d.orgUnit.code}</bdi></dd></>}
+        {d.location && <><dt>{t('tf.form.location')}</dt><dd><bdi>{textOf(d.location.name, when.lang) || d.location.code}</bdi></dd></>}
+        {d.activity && <><dt>{t('tf.form.activity')}</dt><dd><bdi>{textOf(d.activity.name, when.lang) || d.activity.code}</bdi></dd></>}
+        {shownCustom(fields.data ?? [], d.custom ?? {}).filter((f) => d.custom?.[f.fieldKey] !== undefined).map((f) => <Fragment key={f.fieldKey}><dt><bdi>{textOf(f.label, when.lang) || f.fieldKey}</bdi></dt><dd><CustomValue field={f} value={d.custom?.[f.fieldKey]} /></dd></Fragment>)}
+        {(d.dependencies ?? []).length > 0 && <><dt>{t('tf.form.depends')}</dt><dd><ul>{(d.dependencies ?? []).map((x) => (
+          <li key={x.id}>{x.readable ? <Link href={`/tasks/${x.id}`}><bdi>{x.taskNo} {x.title}</bdi></Link> : <bdi>{x.taskNo}</bdi>} <TaskStatusChip status={x.status as TaskDetail['status']} /></li>))}</ul></dd></>}
         <dt>{t('tf.facts.assignees')}</dt><dd><People items={d.assignees} /></dd>
         {d.formerAssignees.length > 0 && <><dt>{t('tf.facts.former')}</dt><dd><People items={d.formerAssignees} /></dd></>}
         <dt>{t('tf.facts.mode')}</dt><dd>{t(`tf.mode.${d.completionMode}` as MessageKey)}</dd>

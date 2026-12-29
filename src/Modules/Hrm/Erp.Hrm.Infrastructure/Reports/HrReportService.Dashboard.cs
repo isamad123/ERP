@@ -1,13 +1,15 @@
 using System.Globalization;
 using System.Linq.Expressions;
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Reports;
 using Erp.Hrm.Contracts.Leave;
 using Erp.Hrm.Contracts.Reports;
 using Erp.Hrm.Infrastructure.Attendance.Reports;
+using Erp.Hrm.Infrastructure.Leave;
+using Erp.Hrm.Infrastructure.Leave.Reports;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -206,9 +208,13 @@ internal sealed partial class HrReportService
         }
 
         var b = f.Base;
-        var year = b.Today.Year;
         var leave = services.GetRequiredService<ILeaveReportService>();
-        var answered = await leave.RunAsync("balance_summary", new LeaveReportQuery { CompanyId = b.CompanyId, UnitId = b.UnitId, LeaveYear = year }, 1, 0, ct).ConfigureAwait(false);
+        if (leave is not LeaveReportService report || await report.QuantitiesClosedAsync(ct).ConfigureAwait(false))
+        {
+            return new { available = false, reason = "permission" }; // R-3206: the tile adds up what the person may not read
+        }
+
+        var answered = await leave.RunAsync("balance_summary", new LeaveReportQuery { CompanyId = b.CompanyId, UnitId = b.UnitId }, 1, 0, ct).ConfigureAwait(false);
         if (answered.Outcome != PeopleOutcome.Done)
         {
             return new { available = false, reason = "permission" };
@@ -224,10 +230,13 @@ internal sealed partial class HrReportService
                 people = g.Sum(x => x["people"]!.GetValue<long>()),
                 balance = g.Sum(x => x["balance"]!.GetValue<decimal>()).ToString("0.####", CultureInfo.InvariantCulture),
             }).OrderBy(x => x.code, StringComparer.Ordinal).ToList();
-        var drillQuery = new Dictionary<string, object?> { ["companyId"] = b.CompanyId, ["unitId"] = b.UnitId, ["leaveYear"] = year }.Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => kv.Value);
+        // R-3221: the leave years in force, as the report answers them; two when companies or leave types begin theirs in different months. The lists behind the tile ask for no year either, so they show the same rows.
+        IReadOnlyList<int> years = groups.Count == 0 ? await services.GetRequiredService<LeaveYearsInForce>().YearsAsync(b.CompanyId, ct).ConfigureAwait(false)
+            : [.. groups.OfType<JsonObject>().SelectMany(g => new[] { g["firstYear"]!.GetValue<int>(), g["lastYear"]!.GetValue<int>() }).Distinct().Order()];
+        var drillQuery = new Dictionary<string, object?> { ["companyId"] = b.CompanyId, ["unitId"] = b.UnitId }.Where(kv => kv.Value is not null).ToDictionary(kv => kv.Key, kv => kv.Value);
         return new
         {
-            available = true, leaveYear = year, byType,
+            available = true, leaveYear = years.Count == 1 ? years[0] : (int?)null, leaveYears = years, byType,
             valuationDrill = new Dictionary<string, object?> { ["code"] = LeaveLiabilityReport.Code, ["query"] = drillQuery },
             drill = new Dictionary<string, object?> { ["code"] = "balance_summary", ["query"] = drillQuery },
         };

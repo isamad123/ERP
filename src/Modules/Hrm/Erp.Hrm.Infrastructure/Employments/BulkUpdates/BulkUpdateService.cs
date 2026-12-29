@@ -33,6 +33,7 @@ internal sealed class BulkUpdateService(
     ICurrentActor actor,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    IFieldAccess fields,
     IWorkflowService workflow,
     IEmploymentService employments,
     EmploymentApplier applier,
@@ -129,6 +130,11 @@ internal sealed class BulkUpdateService(
         }
 
         var company = request.CompanyId!.Value;
+        if (await ClosedAsync(field!, request.Selection!, company, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(FieldShaping.NotEditable);
+        }
+
         var date = request.EffectiveDate!.Value;
         var kind = request.Kind!;
 
@@ -657,6 +663,19 @@ internal sealed class BulkUpdateService(
         }
 
         return subjects;
+    }
+
+    /// <summary>
+    /// Whether the change sets, or the filter picks people by, a field of the job that the customer classed and the caller may not read for everybody (R-3202): who is found, and who already has the value, would
+    /// say what the field holds.
+    /// </summary>
+    private async Task<bool> ClosedAsync(BulkField field, BulkSelection selection, Guid company, CancellationToken ct)
+    {
+        var closed = await fields.ClosedAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope.IsScoped, company, ct).ConfigureAwait(false);
+        var f = selection.Mode == "filter" ? selection.Filter : null;
+        (string Column, bool Asked)[] picks = [("org_unit_id", f?.OrgUnitId is not null), ("branch_id", f?.BranchId is not null), ("location_id", f?.LocationId is not null), ("position_id", f?.PositionId is not null),
+            ("grade_id", f?.GradeId is not null), ("manager_employment_id", f?.ManagerEmploymentId is not null), (BulkUpdateRules.PayGroupCode, f?.WithoutPayGroup is not null)];
+        return closed.Contains(field.Code) || picks.Any(p => p.Asked && closed.Contains(p.Column));
     }
 
     /// <summary>

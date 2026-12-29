@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Performance;
@@ -619,6 +620,7 @@ internal sealed partial class PerformanceService
                 UpdatedBy = actor.UserId,
                 RowVersion = 1,
             };
+            await db.KeepUnseenAsync("hrm.goals", goal, next, cancellationToken).ConfigureAwait(false); // R-3198
             db.Add(next);
             return await StartApprovalAsync(next, cycle!, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);

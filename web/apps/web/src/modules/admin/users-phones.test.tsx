@@ -2,6 +2,7 @@
 // signals and the erase command; each decision asks for a reason, states its effect and sends it; a trust waiting for a second administrator says so;
 // without the right to manage, no decision is offered. The installation identifier is never shown (the server never sends it).
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import PHONES from '../../../../../../tests/WebAnswers/phones.json';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -60,6 +61,19 @@ describe('S1.61a FR-HRM-MOB-28 the Phones tab', () => {
     const revoked = screen.getByTestId('phone-b');
     expect(within(revoked).getByText(/Data erase requested/)).toBeTruthy();
     expect(within(revoked).queryAllByRole('button')).toHaveLength(0); // revoked is final
+  });
+
+  it('G22 FR-KRN-SYN-12 FR-HRM-MOB-25 with the real answer of the server a waiting and a blocked phone can be trusted, one whose request waits cannot', async () => {
+    serve(PHONES.items as DeviceLine[], []);
+    show();
+    const offered = async (find: (d: (typeof PHONES.items)[number]) => boolean) => {
+      const card = await screen.findByTestId(`phone-${PHONES.items.find(find)?.id}`);
+      return { waits: within(card).queryByText('A request to trust it waits for a second administrator') !== null, buttons: within(card).queryAllByRole('button').map((b) => b.textContent) };
+    };
+    expect(await offered((d) => d.trustState === 'pending' && d.pendingTrustRequestId === null)).toEqual({ waits: false, buttons: ['Trust', 'Block', 'Revoke'] });
+    expect(await offered((d) => d.trustState === 'blocked')).toEqual({ waits: false, buttons: ['Trust', 'Revoke'] });
+    expect(await offered((d) => d.pendingTrustRequestId !== null)).toEqual({ waits: true, buttons: ['Block', 'Revoke'] });
+    expect(await offered((d) => d.trustState === 'revoked')).toEqual({ waits: false, buttons: [] });
   });
 
   it('revoking asks for a reason, states that the data is erased and sends the decision', async () => {
