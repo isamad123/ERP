@@ -78,26 +78,56 @@ instance_sandbox() {
 }
 
 # instance_apart <name> <systemd properties> <command> ...: runs a job of one installation as root in that installation's own share of the machine and without a sight of the others: what it
-# stores is written by a service user, who could have laid links.
+# stores is written by a service user, who could have laid links. Ended with the signal of Ctrl-C, the one restic tidies up after (R-3742).
 instance_apart() {
   local name="$1" other hidden=(); shift
   for other in /srv/erp-* /etc/erp/*/; do case "${other%/}" in "/srv/erp-$name"|"/etc/erp/$name") ;; *) [ ! -d "$other" ] || hidden+=(-p "InaccessiblePaths=${other%/}") ;; esac; done
-  systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" "${hidden[@]}" -E ERP_IN_SLICE=1 -p Nice=10 "$@"
+  systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" "${hidden[@]}" -E ERP_IN_SLICE=1 -p KillSignal=SIGINT -p Nice=10 "$@"
 }
 
-# instance_own_store <name> <variable of backup.env>: is it filled in, a store nobody else on this machine names, under a password no other installation has? Never prints a value.
+# A program gets only the settings it needs (R-3740): the storage's login and password go to restic alone, and what runs as another user starts with an empty environment.
+# instance_store <name> <variable of backup.env that names the place> <what restic shall do> ...
+instance_store() {
+  local name="$1" which="$2"; shift 2
+  (set -a; . "/etc/erp/$name/backup.env"; RESTIC_REPOSITORY="${!which:-}" RESTIC_CACHE_DIR="/var/cache/erp-backup-$name" RESTIC_PROGRESS_FPS=0.01 GOGC=20 GOMAXPROCS=2; exec restic "$@")
+}
+# instance_as <system user> <program> ...: with nothing but the address of the database server, when the caller has set one.
+instance_as() {
+  local user="$1" v given=(PATH=/usr/local/bin:/usr/bin:/bin HOME=/nonexistent LANG=C.UTF-8 TZ=UTC); shift
+  for v in PGHOST PGPORT PGUSER PGCONNECT_TIMEOUT; do [ -z "${!v:-}" ] || given+=("$v=${!v}"); done
+  runuser -u "$user" -- env -i "${given[@]}" "$@"
+}
+# instance_secret_store <name> <file>: a copy of the encrypted secret store, read as its owner (root would follow a link to anywhere) and only up to a size no secret store has (R-3745).
+instance_secret_store() {
+  local most=67108864
+  instance_as "erp-$1" timeout 60 head -c $((most + 1)) "$(instance_value "$1" ERP_SECRETS_FILE)" > "$2" || { echo "the secret store cannot be read" >&2; return 1; }
+  [ -s "$2" ] && [ "$(stat -c %s "$2")" -le "$most" ] || { rm -f "$2"; echo "the secret store is empty or larger than 64 MB: that is none" >&2; return 1; }
+}
+
+# instance_own_store <name> <variable of backup.env>: is it filled in, a place nobody else on this machine names, with a password and a login no other installation has? Never prints a value.
 instance_own_store() {
-  local file="/etc/erp/$1/backup.env" other v mine pass theirs
+  local file="/etc/erp/$1/backup.env" other v mine pass login theirs
   [ -f "$file" ] || { echo "$file is missing" >&2; return 1; }
-  mine="$(. "$file"; printf '%s' "${!2:-}")" pass="$(. "$file"; printf '%s' "${RESTIC_PASSWORD:-}")"
+  mine="$(. "$file"; printf '%s' "${!2:-}")" pass="$(. "$file"; printf '%s' "${RESTIC_PASSWORD:-}")" login="$(. "$file"; printf '%s' "${AWS_ACCESS_KEY_ID:-}")"
   [ -n "$mine" ] && [ -n "$pass" ] || { echo "$2 or RESTIC_PASSWORD is not set in $file" >&2; return 1; }
   for other in /etc/erp/*/backup.env; do
-    for v in RESTIC_REPOSITORY RESTIC_REPOSITORY_CONTINUOUS RESTIC_PASSWORD; do
+    for v in RESTIC_REPOSITORY RESTIC_REPOSITORY_CONTINUOUS RESTIC_PASSWORD AWS_ACCESS_KEY_ID; do
       theirs="$(. "$other"; printf '%s' "${!v:-}")"; [ -n "$theirs" ] || continue
-      if [ "$v" = RESTIC_PASSWORD ]; then [ "$other" != "$file" ] || continue; else [ "$other $v" != "$file $2" ] || continue; fi
-      [ "${theirs%/}" != "${mine%/}" ] && [ "$theirs" != "$pass" ] || { echo "$other names the same store or the same password" >&2; return 1; }
+      case "$v" in RESTIC_REPOSITORY*) [ "$other $v" != "$file $2" ] || continue ;; *) [ "$other" != "$file" ] || continue ;; esac
+      [ "${theirs%/}" != "${mine%/}" ] && [ "$theirs" != "$pass" ] && [ "$theirs" != "$login" ] || { echo "$other names the same store, the same password or the same login" >&2; return 1; }
     done
   done
+}
+
+# instance_pg_conf <name>: the settings of the database server belong to root; its user reads them (R-3744). Refuses when something else than plain files and folders lies there.
+instance_pg_conf() {
+  local conf="/etc/postgresql/16/$1" group="erp-$1-db" odd log=""
+  [ "$(readlink "$conf/log" 2> /dev/null)" != "/srv/erp-$1/log/postgresql.log" ] || log="$conf/log" # Ubuntu's own link to the log
+  chown -h "root:$group" "$conf"; chmod 750 "$conf"
+  odd="$(find "$conf" ! -type d ! -type f ! -path "$log")"; [ -z "$odd" ] || { echo "$odd is not an ordinary file: look who put it there; nothing was changed" >&2; return 1; }
+  find "$conf" -mindepth 1 -type d -exec chown "root:$group" {} + -exec chmod 750 {} +
+  odd="$(find "$conf" ! -type d ! -type f ! -path "$log")"; [ -z "$odd" ] || { echo "$odd is not an ordinary file: look who put it there; nothing was changed" >&2; return 1; }
+  find "$conf" -type f -exec chown "root:$group" {} + -exec chmod 640 {} +
 }
 
 # What of /etc/erp/<name> belongs in the vault: with these files and a backup, an installation can be built again on another machine.

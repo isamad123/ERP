@@ -93,6 +93,7 @@ if ! cluster; then
     --username postgres --auth-local peer --auth-host scram-sha-256 --data-checksums > /dev/null
 fi
 conf="/etc/postgresql/16/$I"
+instance_pg_conf "$I" || fail "the settings of the database server"
 if [ ! -e "$conf/conf.d/erp.conf" ]; then
   mkdir -p "$conf/conf.d"
   grep -q "^include_dir" "$conf/postgresql.conf" || echo "include_dir = 'conf.d'" >> "$conf/postgresql.conf"
@@ -109,8 +110,8 @@ if [ ! -e "$conf/conf.d/erp.conf" ]; then
     else
       printf "%s\n" "max_connections = 100" "shared_buffers = '384MB'" "effective_cache_size = '1GB'" "work_mem = '8MB'" "maintenance_work_mem = '64MB'" "max_wal_size = '1GB'" "max_parallel_workers_per_gather = 0"
     fi; } > "$conf/conf.d/erp.conf"
-  chown -R "$DBUSER:" "$conf"; chmod 640 "$conf"/pg_hba.conf "$conf"/pg_ident.conf
 fi
+instance_pg_conf "$I"
 chmod 700 "$HOME_DIR/db"
 systemctl enable -q "$UNIT"; systemctl start "$UNIT" # by its unit alone (start-conf manual), so that "systemctl disable" really switches it off
 admin() { runuser -u "$DBUSER" -- psql -h "$SOCKET" -p "$PGP" -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }

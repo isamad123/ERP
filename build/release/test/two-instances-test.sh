@@ -134,6 +134,7 @@ done
 for f in api.env migrator.env; do ! runuser -u erp-test -- cat /etc/erp/test/settings/$f > /dev/null 2>&1 || die "the service user can read $f"; done; ok "the service user cannot read its settings files, the control-plane owner's login least of all"
 is "the service user can change nothing in /etc or among the programs" "" "$(runuser -u erp-test -- find /etc /opt /usr/lib/systemd -writable ! -type l 2>/dev/null | head -3 || true)"
 is "no settings file stands in a folder of the service user" "" "$(find /srv/erp-test/state -name '*.env' | head -3)"
+is "the database server's user can change nothing there either, its own settings included" "" "$(runuser -u erp-test-db -- find /etc /opt /usr/lib/systemd -writable ! -type l 2>/dev/null | head -3 || true)"
 is "cron takes work from root only" "refused refused" "$(for u in erp-test erp-test-db; do echo '* * * * * true' | runuser -u $u -- crontab - 2>/dev/null && echo taken || echo refused; done | paste -sd' ')"
 # While a server of prod restarts, its port is free for a moment. Nobody else can sit down on it (limits of the share), and if somebody could, nobody would hear their answer (rules).
 sit='import socket, sys, threading
@@ -301,6 +302,43 @@ done
 [ -z "$(ls -A /srv/erp-prod/backup-work /srv/erp-prod/restore-work 2>/dev/null)" ] && ok "nothing readable is left behind" || die "a work folder was left"
 ! grep -rqa "Acme prod" "$WORK/store-prod" && ok "the store holds nothing readable" || die "the store is not encrypted"
 
+# Every program gets only the settings it needs. A look from inside, while each job runs, by both system users; and a program started by a rule of the database when a trial brings it back.
+cat > /usr/local/bin/erp-look <<'L'
+found=none
+keys='^(RESTIC_|AWS_|ERP_SECRETS_KEY=|ERP_BACKUP_KEY=)'; [ "$(id -un)" != erp-test ] || keys='^(RESTIC_|AWS_)' # the hosts themselves need the key of the secret store
+for f in /proc/[0-9]*/environ; do if (tr '\0' '\n' < "$f" | grep -E "$keys") > /dev/null 2>&1; then found=environment; fi; done
+for f in /etc/erp/test/backup.env /srv/erp-test/state/secrets/secret-store.json /srv/erp-test/restore-work/out/srv/erp-test/backup-work/secret-store.json; do if cat "$f" > /dev/null 2>&1 && [ "${1:-}" = inside ]; then found=file; fi; done
+if [ "${1:-}" = inside ]; then
+  if (exec 3<> /dev/tcp/127.0.0.1/5433) 2> /dev/null; then found=network; fi
+  if touch /srv/erp-test/log-out/planted 2> /dev/null; then found=folder; fi
+fi
+echo "$found"
+L
+looked() { # user, command ...: what the user finds while the command runs
+  local user="$1" pid; shift; : > "$WORK/looks"; "$@" > "$WORK/looked" 2>&1 & pid=$!
+  while kill -0 $pid 2> /dev/null; do runuser -u "$user" -- bash /usr/local/bin/erp-look >> "$WORK/looks"; done; wait $pid || { cat "$WORK/looked" >&2; echo "the job failed"; return; }; sort -u "$WORK/looks" | paste -sd' '; }
+(cd /; exec env RESTIC_PASSWORD=control runuser -u erp-test-db -- sleep 20) & control=$!; sleep 1; is "(the look finds what is there to be found)" environment "$(runuser -u erp-test-db -- bash /usr/local/bin/erp-look)"; kill $control; wait $control || true; pkill -u erp-test-db sleep || true
+is "during a backup the database server's user finds no login of the storage" none "$(looked erp-test-db "$NEW/deploy/server/backup.sh" --instance test)"
+is "nor does the service user" none "$(looked erp-test "$NEW/deploy/server/backup.sh" --instance test)"
+acme() { psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtX -v ON_ERROR_STOP=1 "$@"; }
+acme <<'Q'
+create function public.look() returns boolean language plpgsql as $f$
+declare said text;
+begin
+  if current_setting('listen_addresses') <> '' then return true; end if; -- in service
+  create temp table seen (line text);
+  copy pg_temp.seen from program 'bash /usr/local/bin/erp-look inside';
+  select line into said from pg_temp.seen;
+  raise exception 'seen from inside: %', said;
+end $f$;
+create table public.ruled (n int check (public.look()));
+insert into public.ruled values (1);
+Q
+"$NEW/deploy/server/backup.sh" --instance test > /dev/null
+refused "a program started from inside the database during a trial finds no login, no key, no network and no other folder" "seen from inside: none" "$NEW/deploy/server/restore.sh" --instance test --trial yes
+is "nothing of the trial goes on" "" "$(systemctl list-units --no-legend 'erp-restore-*'; ls -d /srv/erp-test/restore-work 2>/dev/null)"
+acme -c "drop table public.ruled; drop function public.look()"; "$NEW/deploy/server/backup.sh" --instance test > /dev/null
+
 psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc 'create database "../../planted"'
 refused "a database name that leads to another folder stops the backup" "a name this product does not make" "$NEW/deploy/server/backup.sh" --instance test
 [ ! -e /srv/planted.dump ] && [ ! -e /srv/erp-test/planted.dump ] || die "the name was followed"
@@ -309,6 +347,8 @@ psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc 'drop database "../
 # A link where the secret store should be: root must not store what it leads to.
 systemctl stop erp-api-test erp-worker-test; dir=/srv/erp-test/state/secrets; runuser -u erp-test -- mv $dir/secret-store.json $dir/kept; runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets/secret-store.json $dir/secret-store.json
 "$NEW/deploy/server/backup.sh" --instance test > "$WORK/planted" 2>&1 && die "the backup of test followed a link into prod" || ok "the backup of test does not follow a link into prod"
+rm $dir/secret-store.json; runuser -u erp-test -- ln -s /dev/zero $dir/secret-store.json
+refused "nor does it take a secret store without an end" "larger than 64 MB" "$NEW/deploy/server/backup.sh" --instance test
 rm $dir/secret-store.json; mv $dir/kept $dir/secret-store.json; systemctl start erp-api-test erp-worker-test
 read -r size free < <(df --output=size,avail -B1M /srv/erp-test | tail -1); fallocate -l "$((free - size / 11))M" /srv/erp-test/full
 refused "a restore that would fill the disk does not begin" "a tenth of it must stay free" "$NEW/deploy/server/restore.sh" --instance test --trial yes; rm /srv/erp-test/full
@@ -338,23 +378,108 @@ mv "$WORK/store-test-log" "$WORK/gone"; refused "the other place does not answer
 healthy && data "select 1" > /dev/null && ok "and people go on working" || die "the database of test does not answer"
 echo $(($(date +%s) - 2400)) > /var/lib/erp-backup/test.copy; watch; watch; is "after half an hour an e-mail says so, once" 1 "$(letters "has stopped")"
 [ -d "$WORK/store-test-log" ] && rm -rf "$WORK/store-test-log"; mv "$WORK/gone" "$WORK/store-test-log"; continuous test --run copy; watch; is "it goes on by itself, and an e-mail says that, too" 1 "$(letters "works again")"
-# Too much waits: it is thrown away before it can hurt the database, and the copy begins again by itself.
-conf=/etc/postgresql/16/test/conf.d/z-erp-continuous.conf; sed -i 's/ 10000 "%p"/ 1 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2
-data "create table public.much as select n, md5(n::text) from generate_series(1, 400000) n; drop table public.much" > /dev/null; data "select pg_switch_wal()" > /dev/null
-for _ in $(seq 1 60); do [ -e /srv/erp-test/log-out/gap ] && break; sleep 1; done; [ -e /srv/erp-test/log-out/gap ] && ok "beyond its limit the waiting log is thrown away" || die "no gap was noted"
-for _ in $(seq 1 60); do [ "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null | wc -l)" = 0 ] && break; sleep 1; done; is "and none of it stays on the database's own disk" 0 "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null | wc -l)"
-sed -i 's/ 1 "%p"/ 10000 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2; rm /var/lib/erp-backup/test.copy; continuous test --run copy | tail -1
-for _ in $(seq 1 120); do [ -e /var/lib/erp-backup/test.continuous/broken ] || break; sleep 1; done; [ ! -e /var/lib/erp-backup/test.continuous/broken ] && ok "a new base copy was made by itself" || { journalctl -n 20 --no-pager -u erp-base-test >&2; die "no new base copy"; }
-for _ in $(seq 1 10); do continuous test --run copy > "$WORK/copy-run" 2>&1 && [ -e /var/lib/erp-backup/test.copy ] && break; sleep 3; done; [ -e /var/lib/erp-backup/test.copy ] && ok "and the copy is complete again" || { cat "$WORK/copy-run" >&2; die "the copy after the gap"; }
+systemctl stop erp-copy-test.timer erp-base-test.timer; systemctl start erp-copy-test.service # from here each step is done by hand
+# Too much waits: it is thrown away before it can hurt the database, and the copy begins again by itself, with the limit as it is (R-3741). Here 3 MB stand for 10 GB.
+status=/var/lib/erp-backup/test.continuous conf=/etc/postgresql/16/test/conf.d/z-erp-continuous.conf
+sed -i 's/ 10000 "%p"/ 3 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2
+much() { data "create table public.much as select n, md5(n::text) from generate_series(1, 400000) n; drop table public.much" > /dev/null; data "select pg_switch_wal()" > /dev/null; }
+handed() { for _ in $(seq 1 120); do [ -z "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null)" ] && return; sleep 0.5; done; die "the log is not handed over"; }
+mv "$WORK/store-test-log" "$WORK/gone"; much; handed; much; handed
+[ -e /srv/erp-test/log-out/gap ] && ok "beyond its limit the waiting log is thrown away, and none of it stays on the database's own disk" || die "no gap was noted"
+rm /var/lib/erp-backup/test.copy; systemctl start erp-copy-test.service 2> /dev/null && die "a copy without a place" || true
+mv "$WORK/gone" "$WORK/store-test-log"
+for _ in $(seq 1 40); do systemctl start erp-copy-test.service || true; [ ! -e /var/lib/erp-backup/test.copy ] || break; sleep 3; done
+[ -e /var/lib/erp-backup/test.copy ] && ok "when the place answers again, the copy goes on by itself, with a new base copy" || { journalctl -n 30 --no-pager -u erp-copy-test -u erp-base-test >&2; die "the copy did not go on"; }
+echo $(($(date +%s) - 90000)) > /var/lib/erp-backup/test.copy; echo "more than 3 MB waited to be copied" > $status/broken; watch; grep -lq "Log was thrown away: more than 3 MB waited" "$WORK"/mails/*.eml && ok "its e-mail says why log was thrown away" || die "the reason is not in the e-mail"; rm $status/broken
+sed -i 's/ 3 "%p"/ 10000 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2; continuous test --run copy > /dev/null; watch
 for i in prod test; do "$NEW/deploy/server/restore.sh" --instance $i --trial yes --at latest > "$WORK/trial" 2>&1 || { cat "$WORK/trial" >&2; die "trial restore of the continuous copy of $i"; }; grep "  ok " "$WORK/trial"; ok "trial restore of the continuous copy of $i"; done
-# A piece is missing at the other place: the restore must say so, and until when it reaches, not come back with less and call it good.
-data "create table public.holes (n int)"; hole="$(data "select pg_walfile_name(pg_switch_wal() - 1)")"; data "insert into public.holes values (1)"; for _ in $(seq 1 60); do [ -e /srv/erp-test/log-out/$hole.gz ] && break; sleep 0.5; done
+# A piece is missing at the other place: the restore must say so, and until when it reaches, not come back with less and call it good. The moment it names has the last work in it (R-3748).
+data "create table public.holes (n int)"; data "insert into public.holes values (1)"; data "select pg_switch_wal()" > /dev/null; sleep 2; hole="$(data "insert into public.holes values (2); select pg_walfile_name(pg_switch_wal() - 1)")"; data "insert into public.holes values (3)"; handed
 mv /srv/erp-test/log-out/$hole.gz "$WORK/piece.gz"; continuous test --run copy > /dev/null
 refused "a trial finds a missing piece of the log, and says until when it reaches" "a piece of the log is missing: it reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at latest; tail -1 "$WORK/refused"
-mv "$WORK/piece.gz" /srv/erp-test/log-out/$hole.gz; data "drop table public.holes"; continuous test --run copy > /dev/null
+until="$(grep -o 'it reaches until [0-9: -]*' "$WORK/refused" | sed 's/it reaches until //; s/ *$//')"
+"$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$until" --bring-back erp_t_acme > "$WORK/back" 2>&1 || { cat "$WORK/back" >&2; die "the moment it named"; }; back="$(grep -o 'erp_r_acme_[0-9]*' "$WORK/back" | head -1)"
+is "the moment it names holds the last work before the hole" 1 "$(psql -h /run/erp-test-db -p 5433 -U postgres -d "$back" -qAtXc "select max(n) from public.holes")"; psql -h /run/erp-test-db -p 5433 -U postgres -d postgres -qc "drop database $back"
+mv "$WORK/piece.gz" /srv/erp-test/log-out/$hole.gz; continuous test --run copy > /dev/null
+"$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$(date -u -d "@$(cat /var/lib/erp-backup/test.copy)" '+%F %T')" > "$WORK/back" 2>&1 && ok "a moment after the last work is no reason to refuse" || { cat "$WORK/back" >&2; die "the moment of the copy itself"; }
+data "drop table public.holes"
 ! grep -rqa "Acme prod" "$WORK/store-prod-log" && ok "the place holds nothing readable" || die "the continuous copy is not encrypted"
 refused "a moment that was not copied yet is refused" "reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$(date -u -d '+1 hour' '+%F %T')"
 refused "a moment before the first base copy, too" "no base copy is as old" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$(date -u -d '-2 hours' '+%F %T')"
+
+log "10b. what must hold when something goes wrong"
+there() { (set -a; . /etc/erp/test/backup.env; RESTIC_REPOSITORY="$RESTIC_REPOSITORY_CONTINUOUS"; set +a; exec restic -q "$@"); }
+when() { cat /var/lib/erp-backup/test.copy; }
+is "during a copy the database server's user finds no login of the storage" none "$(looked erp-test-db continuous test --run copy)"
+is "nor during a base copy" none "$(looked erp-test-db continuous test --run base)"
+is "nor does the service user" none "$(looked erp-test continuous test --run copy)"
+archiver="$(pgrep -u erp-test-db -f 'archiver')"; waiting() { for _ in $(seq 1 100); do [ -z "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null)" ] || return 0; sleep 0.2; done; die "no piece of the log waits"; }
+kill -STOP "$archiver"; data "create table public.later (n int); drop table public.later"; continuous test --run copy > "$WORK/copy-run" 2>&1 & one=$!; waiting; sleep 1; later=$(date +%s); data "create table public.later (n int); drop table public.later"; sleep 1; kill -CONT "$archiver"; wait $one
+[ "$(when)" -lt "$later" ] && ok "a copy claims only the work before it began" || die "a copy claims work it does not hold"
+data "create table public.later (n int); drop table public.later"; was="$(when)"; kill -STOP "$archiver"
+refused "a copy without its last piece of the log is not complete" "not handed over within a minute" "$NEW/deploy/server/continuous.sh" --instance test --run copy; kill -CONT "$archiver"; is "and does not count as one" "$was" "$(when)"; handed
+was="$(cat $status/bases)"; rm -f $status/trying; continuous test --run base > "$WORK/copy-run" 2>&1 & one=$!; for _ in $(seq 1 100); do [ -e $status/trying ] && break; sleep 0.1; done
+runuser -u erp-test-db -- touch /srv/erp-test/log-out/gap; ! wait $one && grep -q "thrown away meanwhile" "$WORK/copy-run" && ok "a base copy during which log was thrown away fails" || { cat "$WORK/copy-run" >&2; die "a base copy with a gap"; }
+is "and is not on the list" "$was" "$(cat $status/bases)"; runuser -u erp-test-db -- rm /srv/erp-test/log-out/gap
+
+# Which pieces of the log stay here. Three base copies; their times are then moved back.
+first() { sed -n "$1p" "$WORK/three" | cut -d' ' -f4; }
+aged() { # hours since each of the three
+  local n=0 h now; now=$(date +%s); for h in "$@"; do n=$((n + 1)); sed -n "${n}p" "$WORK/three" | awk -v b=$(($(date +%s) - h * 60)) '{$2 = b; $3 = b + 30; print}'; done > $status/bases; }
+have() { if [ -e "/srv/erp-test/log-out/$(first "$1").gz" ]; then echo here; else echo gone; fi; }
+for n in 1 2 3; do much; continuous test --run base > /dev/null; much; done; tail -3 $status/bases > "$WORK/three"; continuous test --run copy > /dev/null
+is "base copies one soon after the other: nothing is dropped" "here here here" "$(have 1) $(have 2) $(have 3)"
+aged 400 70 60; continuous test --run copy > /dev/null; is "only one that is two hours older than the last lets older log go" "here here here" "$(have 1) $(have 2) $(have 3)"
+aged 900 400 60; continuous test --run copy > /dev/null; is "the log since the base copy before the last one stays, older log goes" "gone here here" "$(have 1) $(have 2) $(have 3)"
+
+# What stays at the other place: every copy of three days, then one an hour, for 16 days; one after which log was dropped early stays all the time.
+old() { echo x | there backup --host erp-test --tag "$1" ${3:+--tag "$3"} --time "$(date -u -d "$2" '+%F %T')" --stdin --stdin-filename x; }
+for at in "2 days ago" "2 days ago 1 minute" "15 days ago" "20 days ago"; do old log "$at"; done; day="$(date -u -d '5 days ago' +%F)"; old log "$day 10:10"; old log "$day 10:20" kept; old log "$day 10:40"; old log "20 days ago" kept; old base "15 days ago"; old base "20 days ago"
+seen() { there snapshots --json | python3 -c 'import json, sys, datetime, re
+now = datetime.datetime.now(datetime.timezone.utc); out = []
+for s in json.load(sys.stdin):
+    at = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00")); days = (now - at).days
+    if days >= 1: out.append((-days, at.strftime("%H:%M") if days in (4, 5) else "", "+".join(s["tags"])))
+print(" ".join(f"{-d}d{t}:{g}" for d, t, g in sorted(out)))'; }
+is "(before the cleaning ten old ones are there)" 10 "$(seen | wc -w)"
+continuous test --run base > /dev/null; seen > "$WORK/seen"
+[ "$(tr ' ' '\n' < "$WORK/seen" | sed 's/^[0-9]*d//' | sort | paste -sd' ')" = "$(printf '%s\n' ":log" ":log" ":log" ":base" "10:20:log+kept" "10:40:log" | sort | paste -sd' ')" ] && ok "every copy of three days, one an hour of 16 days, the kept ones and the base copies are still there; older ones are not: $(cat "$WORK/seen")" || { cat "$WORK/seen" >&2; die "what stays at the other place"; }
+
+# A copy that is cut short, with the file it was sending. The machine restarts, say: its lock stays there.
+head -c 400M /dev/urandom > /srv/erp-test/state/files/large; chown erp-test: /srv/erp-test/state/files/large; rm /var/lib/erp-backup/test.copy
+continuous test --run copy > "$WORK/copy-run" 2>&1 & one=$!; for _ in $(seq 1 200); do [ -n "$(ls "$WORK/store-test-log/locks" 2>/dev/null)" ] && [ -d /srv/erp-test/copy-work ] && pgrep -f 'restic .*backup .*erp-test' > /dev/null && break; sleep 0.1; done
+run="$(systemctl list-units --no-legend --plain 'run-*' | grep "continuous.sh" | awk '{print $1}' | head -1)"; is "the first copy has hours, not minutes" 12h "$(systemctl show -p RuntimeMaxUSec --value "$run")"
+sleep 1; pkill -KILL -f 'restic .*backup .*erp-test' || die "the copy had ended already"; wait $one && die "a copy without its program" || true
+[ -n "$(ls "$WORK/store-test-log/locks")" ] && ok "a copy that was cut short leaves its lock there" || die "no lock was left"
+timeout 120 "$NEW/deploy/server/continuous.sh" --instance test --run base > "$WORK/copy-run" 2>&1 && [ -z "$(ls "$WORK/store-test-log/locks")" ] && ok "the next base copy takes it away and cleans" || { cat "$WORK/copy-run" >&2; die "the lock"; }
+rm /srv/erp-test/state/files/large; continuous test --run copy > /dev/null
+rm $status/cleaned; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  test: the place of the continuous copy was cleaned"* ]] && ok "the daily check asks when the place was last cleaned" || die "the cleaning in the check"
+continuous test --run base > /dev/null; [ -s $status/cleaned ] && ok "a cleaning that is due is made" || die "no cleaning"
+
+# What a service user or the database server's user can lay down.
+dir=/srv/erp-test/state/secrets; systemctl stop erp-api-test erp-worker-test; runuser -u erp-test -- mv $dir/secret-store.json $dir/kept; runuser -u erp-test -- ln -s /dev/zero $dir/secret-store.json
+refused "a secret store without an end is not taken" "larger than 64 MB" "$NEW/deploy/server/continuous.sh" --instance test --run copy; rm $dir/secret-store.json; mv $dir/kept $dir/secret-store.json; systemctl start erp-api-test erp-worker-test
+echo "root only" > "$WORK/roots"; pgconf=/etc/postgresql/16/test; mv $conf $conf.kept; mv $conf.kept "$WORK/z.conf"; chown -R erp-test-db: $pgconf; runuser -u erp-test-db -- ln -s "$WORK/roots" $conf # a place as an older release left it
+for what in --start --stop; do refused "root follows no link among the settings of the database server ($what)" "not an ordinary file" "$NEW/deploy/server/continuous.sh" --instance test $what yes; done
+is "the file it leads to is as it was" "root only root" "$(cat "$WORK/roots") $(stat -c %U "$WORK/roots")"; rm $conf; mv "$WORK/z.conf" $conf
+
+# Switched off on a place whose settings do not know the log yet: nothing may pile up on the database's own disk.
+sed -i.new '/^archive_/d' $pgconf/conf.d/erp.conf; mv $pgconf/conf.d/erp.conf.new "$WORK/erp.conf"; continuous test --stop yes > /dev/null; sleep 1; much; handed
+is "switched off, the database server keeps no log, also on a place of an older release" "on /bin/true 0" "$(data "show archive_mode") $(data "show archive_command") $(ls /srv/erp-test/log-out | wc -l)"
+cp "$WORK/erp.conf" $pgconf/conf.d/erp.conf
+
+# The window is closed during the first copy; the timers go on.
+"$NEW/deploy/server/continuous.sh" --instance test --start yes > "$WORK/started" 2>&1 & one=$!; for _ in $(seq 1 300); do grep -q "the first base copy" "$WORK/started" && break; sleep 0.1; done; kill -KILL $one; wait $one 2> /dev/null || true
+is "whatever happens to the window of the first copy, the timers are there" "active active" "$(systemctl is-active erp-copy-test.timer erp-base-test.timer | paste -sd' ')"
+for _ in $(seq 1 40); do systemctl start erp-copy-test.service || true; [ ! -e /var/lib/erp-backup/test.copy ] || break; sleep 3; done; [ -e /var/lib/erp-backup/test.copy ] && ok "and complete the first copy" || { journalctl -n 20 --no-pager -u erp-copy-test -u erp-base-test >&2; die "the first copy"; }
+
+# The place is damaged: another one is named, as the runbook says.
+sed -i "s|^RESTIC_REPOSITORY_CONTINUOUS=.*|RESTIC_REPOSITORY_CONTINUOUS=$WORK/store-test-other|" /etc/erp/test/backup.env
+refused "another place is not begun without being asked" "names another place than before" "$NEW/deploy/server/continuous.sh" --instance test --run copy
+continuous test --start yes > "$WORK/started" 2>&1 || { cat "$WORK/started" >&2; die "another place"; }; is "at another place the list of base copies begins anew" 1 "$(wc -l < $status/bases)"
+"$NEW/deploy/server/restore.sh" --instance test --trial yes --at latest > "$WORK/trial" 2>&1 && ok "and the copy there can be restored" || { cat "$WORK/trial" >&2; die "trial at another place"; }
+cp /etc/erp/test/backup.env "$WORK/backup.env"; sed -i "s|^RESTIC_PASSWORD=.*|RESTIC_PASSWORD=wrong|" /etc/erp/test/backup.env
+refused "a wrong password is one clear sentence" "cannot be opened with the place, login and password" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at latest; is "and no more" 1 "$(wc -l < "$WORK/refused")"; cat "$WORK/backup.env" > /etc/erp/test/backup.env
 
 log "11. test is upgraded while prod is asked twice a second"
 (while :; do healthy && echo ok || echo no; sleep 0.5; done) > "$WORK/asked" 2>/dev/null & PROBE=$!
@@ -441,6 +566,7 @@ is "nothing of test starts again by itself" "disabled disabled disabled" "$(syst
 [[ "$("$NEW/deploy/server/check.sh" || true)" == *"test is switched off on purpose"* ]] && ok "the daily check knows it" || die "the daily check of a switched-off test"
 systemctl disable -q erp-api-prod; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  prod, the production, is switched off"* ]] && ok "a switched-off production is no matter of course" || die "a switched-off production"; systemctl enable -q erp-api-prod
 healthy && ok "prod answers" || die "prod does not answer"
+"$NEW/deploy/server/continuous.sh" --instance prod --stop yes > /dev/null; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  prod: no continuous copy"* ]] && ok "a production without its continuous copy is no matter of course" || die "a production without a continuous copy"
 systemctl enable -q --now postgresql@16-test erp-api-test erp-worker-test erp-backup-test.timer; smoke test
 
 log "memory now (idle, one customer each)"

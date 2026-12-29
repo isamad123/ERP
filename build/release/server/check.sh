@@ -37,6 +37,9 @@ days() { if [ -f "$1" ]; then echo $(( ($(date +%s) - $(cat "$1")) / 86400 )); e
 age() { if [ -f "$1" ]; then echo "$(days "$1") day(s) ago"; else echo "never"; fi; }
 minutes() { if [ -f "$1" ]; then echo $(( ($(date +%s) - $(cat "$1")) / 60 )); else echo 999999; fi; }
 copied() { if [ -f "/var/lib/erp-backup/$1.copy" ]; then echo "holds everything until $(date -u -d "@$(cat "/var/lib/erp-backup/$1.copy")" '+%F %H:%M') UTC"; else echo "is not complete yet"; fi; }
+asked_for() { [ -n "$(. "/etc/erp/$1/backup.env" 2>/dev/null; printf '%s' "${RESTIC_REPOSITORY_CONTINUOUS:-}")" ]; } # a place for the continuous copy is filled in
+customers() { # does a customer work there?
+  [ "$(PGHOST="/run/erp-$1-db" PGPORT="$(instance_cp_field "$1" Port)" PGUSER=postgres PGCONNECT_TIMEOUT=10 instance_as "erp-$1-db" timeout 30 psql -d "$(instance_cp_field "$1" Database)" -qAtXc "select count(*) > 0 from cp.tenants where status = 'active'" 2>/dev/null)" = t ]; }
 continuous() { [ -d "/var/lib/erp-backup/$1.continuous" ]; }
 send() { # subject; the text is $OUT
   (set -a; . "/etc/erp/$MAIL/erp.env"; set +a; python3 -I - "$OUT" "$1" <<'P'
@@ -60,13 +63,16 @@ if [ "$WATCH" = yes ]; then
   for I in $(instance_list); do
     [ "$I" != - ] && continuous "$I" && [ "$(systemctl is-enabled "erp-api-$I" 2>/dev/null)" != disabled ] || continue
     note="/var/lib/erp-backup/$I.alarm"; : > "$OUT"
-    if [ "$(minutes "/var/lib/erp-backup/$I.copy")" -le 30 ]; then
+    if [ ! -e "/var/lib/erp-backup/$I.copy" ] && [ ! -e "$note" ] && [ "$(minutes "/var/lib/erp-backup/$I.continuous/started")" -le 360 ]; then good "$I: the first continuous copy is under way"
+    elif [ "$(minutes "/var/lib/erp-backup/$I.copy")" -le 30 ]; then
       good "$I: the continuous copy $(copied "$I")"
       if [ -e "$note" ]; then echo "The continuous copy of $I works again." >> "$OUT"; [ -z "$MAIL" ] || send "the continuous copy of $I works again" && rm -f "$note"; fi
     else
       bad "$I: the continuous copy $(copied "$I"); it should be younger than 30 minutes"
       if [ "$(minutes "$note")" -ge 1440 ]; then
-        { echo; echo "If this machine were lost now, the work since then would be lost. People can go on working meanwhile. The last lines:"
+        { echo; echo "If this machine were lost now, the work since then would be lost. People can go on working meanwhile."
+          [ ! -s "/var/lib/erp-backup/$I.continuous/broken" ] || echo "Log was thrown away: $(head -c 200 "/var/lib/erp-backup/$I.continuous/broken")."
+          echo "The last lines:"
           journalctl -q -n 12 --no-pager -o cat -u "erp-copy-$I" -u "erp-base-$I" 2>/dev/null; echo; echo "What to do: docs/runbooks/single-server-ubuntu.md, step 8a."; } >> "$OUT"
         [ -z "$MAIL" ] || send "the continuous copy of $I has stopped" && date +%s > "$note"
       fi
@@ -99,8 +105,11 @@ for I in $(instance_list); do
   if continuous "$I"; then
     rule "$I: the continuous copy $(copied "$I")" [ "$(minutes "/var/lib/erp-backup/$I.copy")" -le 30 ]
     rule "$I: a base copy was made in the last two days" [ "$(tail -1 "/var/lib/erp-backup/$I.continuous/bases" 2>/dev/null | awk -v now="$(date +%s)" '{print int((now - $2) / 86400)}' | grep . || echo 9999)" -le 1 ]
+    rule "$I: the place of the continuous copy was cleaned in the last nine days" [ "$(days "/var/lib/erp-backup/$I.continuous/cleaned")" -le 8 ]
     rule "$I: the last trial with the continuous copy: $(age "/var/lib/erp-backup/$I.trial-continuous")" [ "$(days "/var/lib/erp-backup/$I.trial-continuous")" -le 40 ]
     rule "$I: somebody is told when the continuous copy stops (check.sh --watch yes --schedule yes)" systemctl is-active -q erp-watch.timer
+  elif [ "$(cat "/etc/erp/$I/size" 2>/dev/null)" = production ] && { asked_for "$I" || customers "$I"; }; then
+    bad "$I: no continuous copy: up to a day of work can be lost. Before the first real customer works here it must run (continuous.sh; go-live list, G6)"
   elif [ "$(cat "/etc/erp/$I/size" 2>/dev/null)" = production ]; then echo "  note  $I: no continuous copy; it must run before the first real customer works here (continuous.sh; go-live list, G6)" | tee -a "$OUT"; fi
   rule "$I: the last trial restore: $(age "/var/lib/erp-backup/$I.trial")" [ "$(days "/var/lib/erp-backup/$I.trial")" -le 40 ]
   rule "$I: the vault holds today's settings and keys (settings-copy.sh, then restore.sh --trial yes --vault-copy)" [ "$(cat "/etc/erp/$I/vault" 2>/dev/null)" = "$(instance_vault_print "$I")" ]
