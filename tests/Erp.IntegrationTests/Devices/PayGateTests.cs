@@ -229,8 +229,8 @@ public sealed partial class PayGateTests
         // Papers a person hands in or is given that are not a statement of pay: bills, medical notes, proofs of a deduction, certificates of a course, the photo and the card.
         "BenefitClaimAttachmentOwner", "ExpenseClaimAttachmentOwner", "TaxDeclarationFileOwner", "LeaveRequestAttachmentOwner", "EmployeeDocumentAttachmentOwner", "LearningFileOwner",
         "PersonPhotoAttachmentOwner", "IdCardAttachmentOwner",
-        // G14: proofs of a change of personal data and papers on an HR request or a helpdesk ticket, handed in like the vault's papers.
-        "ChangeRequestFileOwner", "ServiceRequestFileOwner", "HelpdeskTicketFileOwner",
+        // G14: proofs of a change of personal data, which only the employee's side adds. Papers on an HR request or a ticket ask the gate once somebody else added one (R-3755).
+        "ChangeRequestFileOwner",
         // Evidence of work, time and performance.
         "RegularizationAttachmentOwner", "DutyRequestAttachmentOwner", "LocationExceptionAttachmentOwner", "TaskFileOwner", "ChecklistItemFileOwner", "PerformanceFileOwner",
         // Cases and candidates: their own rules, and no pay.
