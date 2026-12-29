@@ -11140,6 +11140,19 @@
           "enum_values": []
         },
         {
+          "name": "status_before",
+          "kind": "Enum",
+          "type": "text",
+          "not_null": true,
+          "has_default": false,
+          "generated": false,
+          "sensitive": false,
+          "enum_values": [
+            "active",
+            "suspended"
+          ]
+        },
+        {
           "name": "reason",
           "kind": "Text",
           "type": "text",
@@ -11506,6 +11519,7 @@
         "uq_tenant_offboardings_certificate_no"
       ],
       "checks": [
+        "ck_tenant_offboardings_status_before",
         "ck_tenant_offboardings_copy_state",
         "ck_tenant_offboardings_copy_stated_via",
         "ck_tenant_offboardings_error_code_code",

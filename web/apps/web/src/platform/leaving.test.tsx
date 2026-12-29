@@ -28,11 +28,12 @@ const ADMIN = ['platform.tenants.delete'];
 
 interface Sent { url: string; body: unknown }
 const sent: Sent[] = [];
+let certificate: unknown = CERTIFICATE;
 function show(view: unknown, permissions: string[], write: () => Response | Promise<Response> = () => json(view), locale: 'en' | 'ur' = 'en', move = false) {
   sent.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if ((init?.method ?? 'GET') !== 'GET') { sent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null }); return write(); }
-    if (url.endsWith('/certificate')) return json(CERTIFICATE);
+    if (url.endsWith('/certificate')) return json(certificate);
     if (url.endsWith('/moves')) return json(MOVES);
     if (url.endsWith('/clusters')) return json([{ name: 'pk-1', region: 'pk', status: 'active', databases: 3, maxDatabases: 50 }, { name: 'pk-2', region: 'pk', status: 'active', databases: 50, maxDatabases: 50 }]);
     return json(view);
@@ -41,7 +42,7 @@ function show(view: unknown, permissions: string[], write: () => Response | Prom
   render(<I18nRoot locale={locale}><ToastProvider><MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     {move ? <MoveTab code={code} status="active" can={can} /> : <LeavingTab code={code} can={can} />}</QueryClientProvider></MemoryRouter></ToastProvider></I18nRoot>);
 }
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); certificate = CERTIFICATE; });
 const button = (name: string) => screen.queryByRole('button', { name });
 const pressed = async (name: string) => { await userEvent.click(await screen.findByRole('button', { name })); return screen.getByRole('dialog'); };
 
@@ -50,6 +51,7 @@ describe('FR-ADM-PLT-11 a customer who leaves', () => {
     show(open, PROVISIONING, () => json(CLOSED, 201));
     const dialog = await pressed('Ask to close the customer');
     expect(within(dialog).getByText(/Nothing is deleted/)).toBeTruthy();
+    expect(within(dialog).getByText(/First ask the customer: a full copy needs two people/)).toBeTruthy(); // R-3724
     const send = within(dialog).getByRole('button', { name: 'Send' });
     const type = async (label: RegExp, text: string) => userEvent.type(within(dialog).getByRole('textbox', { name: label }), text);
     await type(/^Reason/, 'Contract ended');
@@ -204,6 +206,24 @@ describe('FR-ADM-PLT-11 a customer who leaves', () => {
     render(<I18nRoot locale="en"><LeavingRequest row={{ ...APPROVED.request, kind: 'tenant_close', payload: { contact_name: 'Amina Shah', contact_email: 'amina@customer.test', agreed_until: '2031-01-31', repeats: 'D-1' } } as unknown as RequestRow} /></I18nRoot>);
     expect(screen.getByText('Contact: Amina Shah, amina@customer.test')).toBeTruthy();
     expect(screen.getByText(/certificate D-1/)).toBeTruthy();
+    expect(screen.queryByText(/First ask the customer/)).toBeNull(); // a deletion that is repeated: there is no copy to make
+    cleanup();
+    render(<I18nRoot locale="en"><LeavingRequest row={{ ...APPROVED.request, kind: 'tenant_close', payload: { contact_name: 'Amina Shah', contact_email: 'amina@customer.test' } } as unknown as RequestRow} /></I18nRoot>);
+    expect(screen.getByText(/First ask the customer: a full copy needs two people/)).toBeTruthy(); // R-3724: who approves reads it too
+  });
+
+  it('R-3725, R-3729: says what the customer is again when they stay, and in the certificate what nobody could look at', async () => {
+    show({ ...CLOSED, closing: { ...CLOSED.closing, statusBefore: 'suspended' } }, PROVISIONING);
+    expect(within(await pressed('The customer stays: ask to open it again')).getByText(/what it was before the closing \(Suspended\)/)).toBeTruthy();
+    cleanup();
+    show(DELETED, []);
+    await screen.findByRole('region', { name: `Certificate of deletion ${CERTIFICATE.number}` });
+    expect(screen.queryByText(/knows of no exchange folder|are no backups of the product/)).toBeNull();
+    cleanup();
+    certificate = { ...CERTIFICATE, certificate: { ...CERTIFICATE.certificate, exchange_folder_known: false, other_files_beside_backups: 2 } };
+    show({ ...DELETED, closing: { ...DELETED.closing, otherFiles: ['notes.txt', 'list.csv'] } }, []);
+    expect(await screen.findByText(/This server knows of no exchange folder/)).toBeTruthy();
+    expect(screen.getByText(/2 files in the backup folder are no backups of the product/).textContent).toContain('notes.txt, list.csv');
   });
 });
 

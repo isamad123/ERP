@@ -13,7 +13,7 @@ export default function LeavingRequest({ row }: { row: RequestRow }) {
   if (row.kind === 'tenant_move') return <p>{t('pcl.move.to')}: <bdi className="erp-code">{text('to_cluster')}</bdi></p>;
   return (
     <>
-      {row.kind === 'tenant_close' && <p>{t('pcl.close.effect')}</p>}
+      {row.kind === 'tenant_close' && <><p>{t('pcl.close.effect')}</p>{!text('repeats') && <Banner tone="warning">{t('pcl.close.first')}</Banner>}</>}
       {row.kind === 'tenant_delete' && <Banner tone="warning">{t('pcl.request.warning')}</Banner>}
       <ul>
         {text('contact_name') && <li>{t('pcl.request.contact', { name: text('contact_name'), email: text('contact_email') })}</li>}

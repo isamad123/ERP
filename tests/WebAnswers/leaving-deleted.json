@@ -1,13 +1,13 @@
 {
-  "customer": "lv17fa60f7",
-  "name": "Customer LV17FA60F7",
+  "customer": "lvde64bd7f",
+  "name": "Customer LVDE64BD7F",
   "customerStatus": "deleted",
   "legalHold": false,
   "floorDays": 30,
   "legalKeepDays": 45,
   "firstDay": null,
   "filesHeld": 0,
-  "countedAt": "2026-12-29T07:58:34+00:00",
+  "countedAt": "2026-12-29T13:48:01+00:00",
   "unmet": [
     "errors.platform.offboarding.begun"
   ],
@@ -27,68 +27,68 @@
     "check"
   ],
   "closing": {
-    "id": "01a2c0cd-f9b0-7e84-a636-84caade7b8ac",
+    "id": "01a2c20d-e808-78fa-b1fd-e59bdf64ff1b",
     "status": "deleted",
-    "closedAt": "2026-12-29T07:57:34+00:00",
+    "closedAt": "2026-12-29T13:47:01+00:00",
     "reason": "Contract ended",
     "contactName": "Amina Shah",
     "contactEmail": "amina@customer.test",
     "agreedUntil": null,
-    "noticeSentAt": "2026-12-29T07:57:34+00:00",
+    "noticeSentAt": "2026-12-29T13:47:01+00:00",
     "copy": {
       "state": "declined",
       "via": "vendor",
       "by": "Test provisioning",
       "statement": "Amina Shah wrote on 3 July by letter that no copy is wanted.",
-      "at": "2026-12-29T07:58:34+00:00",
+      "at": "2026-12-29T13:48:01+00:00",
       "manifestSha256": null
     },
     "outsideCopiesUntil": "2028-03-19",
     "outsideCopiesNote": "Daily backup of the whole machine",
     "outsideConfirmedAt": null,
     "outsideConfirmedBy": null,
-    "deletionStartedAt": "2027-02-13T07:59:34+00:00",
+    "deletionStartedAt": "2027-02-13T13:49:01+00:00",
     "deletionStartedBy": "Test platform_admin",
     "steps": [
       {
         "step": "addresses",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       },
       {
         "step": "copies",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       },
       {
         "step": "databases",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       },
       {
         "step": "logins",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       },
       {
         "step": "files",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       },
       {
         "step": "exchange",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       },
       {
         "step": "backups",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       },
       {
         "step": "keys",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       },
       {
         "step": "registry",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       },
       {
         "step": "check",
-        "at": "2027-02-13T07:59:34+00:00"
+        "at": "2027-02-13T13:49:01+00:00"
       }
     ],
     "found": {
@@ -102,9 +102,11 @@
     },
     "errorCode": null,
     "places": [],
-    "deletedAt": "2027-02-13T07:59:34+00:00",
+    "deletedAt": "2027-02-13T13:49:01+00:00",
     "cancelledAt": null,
-    "certificateNo": "D-20270213-ADE7B8AC",
-    "repeatsCertificateNo": null
+    "certificateNo": "D-20270213-DF64FF1B",
+    "repeatsCertificateNo": null,
+    "otherFiles": [],
+    "statusBefore": "active"
   }
 }

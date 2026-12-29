@@ -1,6 +1,5 @@
 using System.Net;
 using System.Security.Cryptography;
-using Erp.Host.Migrator;
 using Erp.IntegrationTests.PlatformConsole;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Domain.ControlPlane;
@@ -82,40 +81,7 @@ public sealed class MoveTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>The operator's command, as a person of the vendor types it.</summary>
-    private async Task<(int Exit, string Output, string Errors)> CommandAsync(params string[] args)
-    {
-        var names = new Dictionary<string, string?>
-        {
-            ["ERP_CONTROL_PLANE"] = fx.Options.ConnectionString, ["ERP_SECRETS_FILE"] = fx.SecretsFile, ["ERP_SECRETS_KEY"] = fx.SecretsKeyBase64, ["ERP_MIGRATIONS_ROOT"] = Infrastructure.MigratedDatabases.Root,
-            ["ERP_BACKUP_FOLDER"] = _backups, ["ERP_BACKUP_KEY"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
-        };
-        var saved = names.Keys.ToDictionary(k => k, Environment.GetEnvironmentVariable);
-        try
-        {
-            foreach (var (name, value) in names)
-            {
-                Environment.SetEnvironmentVariable(name, value);
-            }
-
-            // Every command takes an authenticator code of its own: a code is good once.
-            await using (var cp = await fx.OpenControlPlaneAsync(Ct))
-            {
-                await TenancyFixture.ExecAsync(cp, "update cp.platform_mfa_devices set last_used_at = null where platform_user_id = $1", Ct, _person.Id);
-            }
-
-            using var output = new StringWriter();
-            using var errors = new StringWriter();
-            var exit = await OperatorCommands.RunAsync([.. args, "--as", _person.Email, "--otp", Kernel.Domain.Identity.Totp.Code(_person.Secret, Kernel.Domain.Identity.Totp.StepAt(DateTimeOffset.UtcNow))], output, errors, Ct);
-            return (exit, output.ToString(), errors.ToString());
-        }
-        finally
-        {
-            foreach (var (k, v) in saved)
-            {
-                Environment.SetEnvironmentVariable(k, v);
-            }
-        }
-    }
+    private Task<(int Exit, string Output, string Errors)> CommandAsync(params string[] args) => OperatorLine.RunAsync(fx, _person, new() { ["ERP_BACKUP_FOLDER"] = _backups }, Ct, args);
 
     private async Task<(string Cluster, string Database, string Status, bool Reachable, string Move)> CustomerAsync(string code)
     {

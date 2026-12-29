@@ -20,6 +20,7 @@ internal sealed class TenantOffboardingConfiguration : IEntityTypeConfiguration<
         builder.Property(e => e.TenantId).HasColumnName("tenant_id").HasColumnType("uuid");
         builder.Property(e => e.CloseRequestId).HasColumnName("close_request_id").HasColumnType("uuid");
         builder.Property(e => e.ClosedAt).HasColumnName("closed_at").HasColumnType("timestamptz");
+        builder.Property(e => e.StatusBefore).HasColumnName("status_before").HasColumnType("text").IsRequired();
         builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text").IsRequired();
         builder.Property(e => e.ContactName).HasColumnName("contact_name").HasColumnType("text").IsRequired();
         builder.Property(e => e.ContactEmail).HasColumnName("contact_email").HasColumnType("text").IsRequired();

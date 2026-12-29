@@ -16,6 +16,7 @@ the examples below leave the two options out for brevity). The set-up and read c
 | `ERP_PLATFORM_ACTOR` | Platform user the command runs as (defaults to the admin) |
 | `ERP_CLUSTER_ADMIN_PASSWORD` | Only for `cluster add` |
 | `ERP_BACKUP_KEY` | Backup encryption key (base64 of 32 bytes); see tenant-backup-restore.md |
+| `ERP_BACKUP_FOLDER` | The folder of the product's backups; `migrate` and `installation mark` write the installation's mark into it (`customer-leaves.md`) |
 | `ERP_MIGRATIONS_ROOT` | Optional; defaults to the migration files shipped next to the executable |
 | `ERP_TEMPLATES_ROOT` | Optional; folder of the edition templates for `entitlement draft` (defaults to `EntitlementTemplates` next to the executable) |
 
@@ -382,7 +383,7 @@ On the console: the customer's page, tab "Server" (G19, R-3379): `provisioning` 
 4. `tenant move-list --tenant <code>` names the source database each move left; the product never drops it: drop it by hand after the retention you choose.
 5. **If the `tenant move` process was killed** (lost session, crash), the customer stays in maintenance. Run `tenant move-abort --tenant <code> --reason <text> --as <you>`
    (review M3, R-1388): when the control plane already points at the target it records the move as switched; otherwise it gives the source its connections back, lifts
-   maintenance, drops the copy on the target and ends the move `interrupted`; the approval can be used again within its 7 days.
+   maintenance, drops the copy on the target and ends the move `interrupted`; the approval can be used again within its 7 days. It refuses while the move still runs, in whichever process.
 
 Only the production database moves (review L3): a UAT or sandbox copy stays on the source cluster, in its region. Retire it (`tenant environment retire`) and make it again after
 the move if it must follow the customer.

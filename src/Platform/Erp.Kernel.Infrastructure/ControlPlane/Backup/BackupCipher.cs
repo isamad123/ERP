@@ -14,6 +14,14 @@ public static class BackupCipher
     private const int ChunkSize = 1 << 20;
     private static readonly byte[] Magic = "ERPB1"u8.ToArray();
 
+    /// <summary>Whether a file is a backup of the product, told by its first bytes: its name says nothing. An empty file is none.</summary>
+    public static async Task<bool> IsBackupAsync(string path, CancellationToken cancellationToken)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var head = new byte[Magic.Length];
+        return await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false) == head.Length && head.AsSpan().SequenceEqual(Magic);
+    }
+
     public static byte[] KeyFromSetting(string? base64Key)
     {
         if (string.IsNullOrWhiteSpace(base64Key))

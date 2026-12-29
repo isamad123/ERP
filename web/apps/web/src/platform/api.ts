@@ -411,7 +411,7 @@ export interface Closing {
   id: string; status: 'closed' | 'deleting' | 'deleted' | 'cancelled'; closedAt: string; reason: string; contactName: string; contactEmail: string; agreedUntil: string | null; noticeSentAt: string | null;
   copy: CopyStatement | null; outsideCopiesUntil: string | null; outsideCopiesNote: string | null; outsideConfirmedAt: string | null; outsideConfirmedBy: string | null;
   deletionStartedAt: string | null; deletionStartedBy: string | null; steps: { step: string; at: string }[]; found: Record<string, number>; errorCode: string | null; places: string[];
-  deletedAt: string | null; cancelledAt: string | null; certificateNo: string | null; repeatsCertificateNo: string | null;
+  deletedAt: string | null; cancelledAt: string | null; certificateNo: string | null; repeatsCertificateNo: string | null; otherFiles: string[]; statusBefore: 'active' | 'suspended';
 }
 
 export interface Leaving {
@@ -422,7 +422,7 @@ export interface Leaving {
 export interface CertificateText {
   number: string; customer: { code: string; name: string }; closed: { at: string; asked_by: string; approved_by: string }; copy: { state: string; by: string } | null;
   deleted: { asked_by: string; approved_by: string; started_by: string; started_at: string; finished_at: string }; destroyed: Record<string, number>; kept: string[];
-  outside_copies: { until: string | null; note: string }; servers_not_seen: string[];
+  outside_copies: { until: string | null; note: string }; servers_not_seen: string[]; exchange_folder_known: boolean; other_files_beside_backups: number;
 }
 
 export interface Certificate { number: string; certificate: CertificateText; signature: string; keyId: string; publicKey: string; signedText: string; algorithm: string }

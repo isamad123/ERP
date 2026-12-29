@@ -24,6 +24,9 @@ public sealed partial class TenantOffboarding : global::Erp.BuildingBlocks.Domai
     /// <summary>closed_at: the waiting time runs from here</summary>
     public global::System.DateTimeOffset ClosedAt { get; set; }
 
+    /// <summary>status_before: what the customer was when they were closed, and is again if they stay (R-3725)</summary>
+    public string StatusBefore { get; set; } = null!;
+
     /// <summary>reason</summary>
     public string Reason { get; set; } = null!;
 

@@ -11,10 +11,12 @@ public sealed record PlatformDeletionStep(string Step, DateTimeOffset At);
 /// <summary>
 /// A closing of a customer and what became of it. Kept after the customer's data is gone. <paramref name="Found"/>: what there was when the deletion began, by kind (counts only);
 /// <paramref name="ErrorCode"/> and <paramref name="Places"/>: why it stopped and where to look (names of servers, databases or backup files, never a customer value).
+/// <paramref name="OtherFiles"/>: files in the backup folder that are no backups of the product, so nobody looked into them. <paramref name="StatusBefore"/>: what the customer is again if they stay.
 /// </summary>
 public sealed record PlatformClosing(Guid Id, string Status, DateTimeOffset ClosedAt, string Reason, string ContactName, string ContactEmail, DateOnly? AgreedUntil, DateTimeOffset? NoticeSentAt,
     PlatformCopyStatement? Copy, DateOnly? OutsideCopiesUntil, string? OutsideCopiesNote, DateTimeOffset? OutsideConfirmedAt, string? OutsideConfirmedBy, DateTimeOffset? DeletionStartedAt, string? DeletionStartedBy,
-    IReadOnlyList<PlatformDeletionStep> Steps, IReadOnlyDictionary<string, long> Found, string? ErrorCode, IReadOnlyList<string> Places, DateTimeOffset? DeletedAt, DateTimeOffset? CancelledAt, string? CertificateNo, string? RepeatsCertificateNo);
+    IReadOnlyList<PlatformDeletionStep> Steps, IReadOnlyDictionary<string, long> Found, string? ErrorCode, IReadOnlyList<string> Places, DateTimeOffset? DeletedAt, DateTimeOffset? CancelledAt, string? CertificateNo, string? RepeatsCertificateNo,
+    IReadOnlyList<string> OtherFiles, string StatusBefore);
 
 /// <summary>
 /// Where a customer stands on the way out: the conditions of a deletion that are not met (<paramref name="Unmet"/>, error keys), the first possible day, the open request, the latest closing.

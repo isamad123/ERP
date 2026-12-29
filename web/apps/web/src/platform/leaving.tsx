@@ -86,7 +86,7 @@ export default function LeavingTab({ code, can }: { code: string; can: (permissi
       {step === 'copy' && <CopyForm code={code} onClose={() => setStep(null)} />}
       {step === 'delete' && <DeleteForm v={v} onClose={() => setStep(null)} />}
       {step === 'start' && <StartForm v={v} onClose={() => setStep(null)} />}
-      {step === 'stay' && <NoteForm title={t('pcl.stay')} effect={t('pcl.stay.effect')} label={t('pcc.dialog.reason')} done={t('pcl.asked')} send={(note) => customersApi.askResume(code, note)} onClose={() => setStep(null)} />}
+      {step === 'stay' && <NoteForm title={t('pcl.stay')} effect={t('pcl.stay.effect', { state: t(c?.statusBefore === 'suspended' ? 'pcc.status.suspended' : 'pcc.status.active') })} label={t('pcc.dialog.reason')} done={t('pcl.asked')} send={(note) => customersApi.askResume(code, note)} onClose={() => setStep(null)} />}
       {step === 'outside' && <NoteForm title={t('pcl.cert.confirm')} effect={c?.outsideCopiesNote ?? ''} label={t('pcl.cert.confirm.note')} done={t('pcl.done')} send={(note) => leavingApi.outsideGone(code, note)} onClose={() => setStep(null)} />}
     </div>
   );
@@ -158,6 +158,8 @@ function CertificateView({ code, v, confirm }: { code: string; v: Leaving; confi
       <h3>{t('pcl.cert.outside')}</h3>
       <p>{x.outside_copies.until ? t('pcl.cert.outside.until', { day: day(x.outside_copies.until), note: x.outside_copies.note }) : t('pcl.cert.outside.none', { note: x.outside_copies.note })}</p>
       {x.servers_not_seen.length > 0 && <p>{t('pcl.cert.notSeen', { servers: x.servers_not_seen.join(', ') })}</p>}
+      {!x.exchange_folder_known && <p>{t('pcl.cert.noExchange')}</p>}
+      {x.other_files_beside_backups > 0 && <p>{t('pcl.cert.otherFiles', { n: x.other_files_beside_backups })}{c && c.otherFiles.length > 0 && <bdi className="erp-console-noprint"> {t('pcl.stopped.where', { places: c.otherFiles.join(', ') })}</bdi>}</p>}
       {c?.outsideConfirmedAt && <p>{t('pcl.cert.confirmed', { when: moment(c.outsideConfirmedAt), by: c.outsideConfirmedBy ?? '' })}</p>}
       <p className="erp-muted">{t('pcl.cert.signature', { key: file.keyId })}</p>
       <div className="erp-console-filter-actions erp-wrap erp-console-noprint">
@@ -180,6 +182,7 @@ function CloseForm({ code, onClose }: { code: string; onClose: () => void }) {
     <StepDialog title={t('pcl.close')} effect={t('pcl.close.effect')} danger action={t('pcc.dialog.send')} done={t('pcl.asked')} onClose={onClose}
       ready={Boolean(f.reason.trim() && f.name.trim() && f.email.trim()) && (!f.agreed || DAY.test(f.agreed)) && (!repeat || file !== null)}
       send={() => leavingApi.close(code, { reason: f.reason.trim(), contactName: f.name.trim(), contactEmail: f.email.trim(), agreedUntil: f.agreed || null, earlierCertificate: repeat ? file?.text ?? null : null })}>
+      <Banner tone="warning">{t('pcl.close.first')}</Banner>
       <TextAreaField label={t('pcc.dialog.reason')} help={t('pcc.dialog.reasonHelp')} value={f.reason} onChange={set('reason')} isRequired maxLength={500} />
       <TextField label={t('pcl.contact.name')} help={t('pcl.contact.help')} value={f.name} onChange={set('name')} isRequired maxLength={200} />
       <TextField label={t('pcl.contact.email')} value={f.email} onChange={set('email')} isRequired isCode />

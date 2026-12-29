@@ -43,12 +43,16 @@ certificate states it, and a person confirms afterwards that they are gone. With
 The signed certificate is then the proof that lets it be done without a new waiting time.
 
 **R-3379 Certificate and move.** The certificate has a number, states customer, dates, the two people of each step, what was destroyed with counts, what is kept and why, and copies elsewhere; it is signed with a key of the platform, shown and printed in English and Urdu, saved as a file, and sent to the contact by e-mail.
-Moving a customer to another server (the last sentence of C159) gets its page: ask, approve, start, state, and recovery of a move that was cut off. The move itself is the one of S1.74a2, unchanged.
+Moving a customer to another server (the last sentence of C159) gets its page: ask, approve, start, state, and recovery of a move that was cut off. The move itself is the one of S1.74a2; it is ended only when nobody runs it (R-3720).
 
 Refused: a customer without a database here (an on-premises licence record), and an installation at the customer (`Deployment:Mode` `on_prem`): there the customer owns the machine; removing it is `docs/runbooks/single-server-ubuntu.md`.
 
+## After the fresh review (R-3720 to R-3729, `docs/reviews/G19-review.md`)
+A deletion works only on stores that carry the mark of this installation, and looks at every file of the backup folder; an approval is good for 7 days; what a full copy needs is said before the closing, and the role for it can still be given after it; who was suspended is suspended again when they stay;
+the certificate says what nobody could look at; the copy fetches a few files side by side. Each protection has a test of its own. Rulings in `docs/registers/risks-and-changes.md`.
+
 ## Data design (D-35)
-`cp.tenant_offboardings` (control plane, std): `tenant_id`, `close_request_id`, `status` (`closed`, `deleting`, `deleted`, `cancelled`), `closed_at`, `reason`, `contact_name`, `contact_email`, `agreed_until`, `notice_sent_at`; the copy: `copy_state` (`received`, `declined`), `copy_stated_via` (`customer`, `vendor`),
+`cp.tenant_offboardings` (control plane, std): `tenant_id`, `close_request_id`, `status` (`closed`, `deleting`, `deleted`, `cancelled`), `status_before` (`active`, `suspended`), `closed_at`, `reason`, `contact_name`, `contact_email`, `agreed_until`, `notice_sent_at`; the copy: `copy_state` (`received`, `declined`), `copy_stated_via` (`customer`, `vendor`),
 `copy_stated_by`, `copy_statement`, `copy_stated_at`, `copy_export_id`, `copy_manifest_sha256`; the deletion: `delete_request_id`, `legal_keep_days`, `outside_copies_until`, `outside_copies_note`, `outside_confirmed_at`, `outside_confirmed_by`, `deletion_started_at`, `deletion_started_by`, `progress`, `error_code`, `deleted_at`, `cancelled_at`,
 `certificate_no`, `certificate`, `certificate_signature`, `certificate_key_id`, `repeats_certificate_no` (R-3378). `cp.tenant_databases.files_held`: files the customer's own people put on hold, as last counted. Migration `V202612240515__controlplane__design_s1_138.sql`. One open row per customer. New request kinds `tenant_close`, `tenant_delete`. Rights: `cp_console` select, insert, update; `cp_api` select and update of the copy columns only (the customer's statement); `cp_worker` none.
 

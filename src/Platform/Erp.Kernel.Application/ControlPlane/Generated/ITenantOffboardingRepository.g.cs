@@ -48,6 +48,7 @@ public static class TenantOffboardingAccess
         new("tenant_id", "TenantId", null),
         new("close_request_id", "CloseRequestId", null),
         new("closed_at", "ClosedAt", null),
+        new("status_before", "StatusBefore", null),
         new("reason", "Reason", null),
         new("contact_name", "ContactName", null),
         new("contact_email", "ContactEmail", null),

@@ -41,6 +41,11 @@ public static class OperatorCommands
           migrate [--tenant <code>] [--control-plane-only yes]
                                                          control-plane set-up, then pending migrations for every customer
                                                          (control-plane only: before a fleet release, S1.63a)
+          installation mark [--exchange-folder <path>]   writes this installation's mark into the file store, the backup folder and the exchange folder
+                                                         where there is none (migrate does it too); without it no customer can be deleted (G19)
+          installation mark --take-over yes --reason <text> [--exchange-folder <path>]
+                                                         after a restore on another server: puts the mark over the one of the installation that was
+                                                         there. Never while that installation still works with the same store   [as]
           cluster add --name <n> --region <r> --host <h> --port <p> --max-databases <n> --admin-user <u>
                                                          [--change-address yes] (only to re-point a cluster that holds databases)
                                                          (password from ERP_CLUSTER_ADMIN_PASSWORD)
@@ -227,6 +232,7 @@ public static class OperatorCommands
                 "licence refresh" => await LicenceRefreshAsync(context, cancellationToken).ConfigureAwait(false),
                 "tenant report-refresh" => await TenantReportAsync(context, cancellationToken).ConfigureAwait(false), // S1.74b (FR-ADM-PLT-06, -08)
                 "licence online" => await LicenceOnlineAsync(context, cancellationToken).ConfigureAwait(false), // S1.74a2 (FR-KRN-ENT-11)
+                "installation mark" => await InstallationMarkAsync(context, cancellationToken).ConfigureAwait(false),
                 "tenant move-request" or "tenant move" or "tenant move-list" or "tenant move-abort" or "cluster status"
                     => await MoveCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
@@ -367,6 +373,7 @@ public static class OperatorCommands
             : "platform administrators: 1; WARNING nobody can approve their requests (people, licences, releases): " + (hindrance is null
                 ? "set ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME to a second person and run migrate again"
                 : $"{Env("ERP_PLATFORM_ADMIN2_EMAIL")} (ERP_PLATFORM_ADMIN2_EMAIL) {hindrance}, so no second administrator was made: name another person there and run migrate again")).ConfigureAwait(false);
+        await MarkStoresAsync(c, takeOver: null, cancellationToken).ConfigureAwait(false);
         if (c.OptionalOption("control-plane-only") == "yes")
         {
             // Slice S1.63a: the customers are migrated by a fleet release (fleet plan, fleet start), not all at once.
@@ -424,6 +431,69 @@ public static class OperatorCommands
 
         await c.Output.WriteLineAsync($"customers: {outcomes.Count(o => o.Succeeded)} migrated, {outcomes.Count(o => !o.Succeeded)} failed").ConfigureAwait(false);
         return outcomes.Any(o => !o.Succeeded) ? 3 : 0;
+    }
+
+    private static async Task<int> InstallationMarkAsync(Context c, CancellationToken cancellationToken)
+    {
+        (PlatformActor, string)? takeOver = null;
+        if (c.OptionalOption("take-over") == "yes")
+        {
+            takeOver = (await c.AuthorizedAsync(PlatformPermissions.TenantsDelete, "installation mark", cancellationToken).ConfigureAwait(false), c.Option("reason"));
+        }
+
+        return await MarkStoresAsync(c, takeOver, cancellationToken).ConfigureAwait(false) ? 0 : 3;
+    }
+
+    /// <summary>
+    /// G19 (R-3721): the mark of this installation in every place customers' data stands outside the databases, as far as this command knows the places (the settings of the hosts as environment variables). It never fails
+    /// `migrate`: a place without the mark only means that no customer can be deleted. True when every place asked for carries it.
+    /// </summary>
+    private static async Task<bool> MarkStoresAsync(Context c, (PlatformActor Actor, string Reason)? takeOver, CancellationToken cancellationToken)
+    {
+        await using var control = new Npgsql.NpgsqlConnection(Context.ControlPlane.ConnectionString);
+        await control.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var id = await InstallationMark.IdAsync(control, cancellationToken).ConfigureAwait(false);
+        var (store, _, s3) = DocumentRegistration.HostSettings(name => Env(name.Replace(":", "__", StringComparison.Ordinal)));
+        var all = true;
+        foreach (var (place, known, open) in new (string, bool, Func<IFileStore>)[]
+        {
+            ("file store", store.Store != "local" || store.Root is not null, () => store.Store == "local" ? InstallationMark.Folder(store.Root!) : DocumentRegistration.CreateStore(store, s3, c.Secrets)),
+            ("backup folder", Env("ERP_BACKUP_FOLDER") is not null, () => InstallationMark.Folder(Env("ERP_BACKUP_FOLDER")!)),
+            ("exchange folder", c.OptionalOption("exchange-folder") is not null, () => InstallationMark.Folder(c.Option("exchange-folder"))),
+        })
+        {
+            if (!known)
+            {
+                continue;
+            }
+
+            string said;
+            try
+            {
+                var before = await InstallationMark.EnsureAsync(open(), id, c.Clock.UtcNow, takeOver is not null, cancellationToken).ConfigureAwait(false);
+                said = before switch
+                {
+                    MarkState.Own => "carries this installation's mark",
+                    MarkState.None => "marked as this installation's",
+                    _ when takeOver is not null => "taken over from another installation",
+                    _ => "REVIEW it carries the mark of ANOTHER installation, so no customer can be deleted here: give each installation its own; after a restore on another server see docs/runbooks/customer-leaves.md",
+                };
+                all &= before != MarkState.Foreign || takeOver is not null;
+                if (before == MarkState.Foreign && takeOver is var (actor, reason))
+                {
+                    await PlatformAudit.WriteAsync(control, null, c.Clock, actor, "installation.mark_take_over", null, new { place, reason }, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                all = false;
+                said = $"WARNING not marked ({e.GetType().Name}: {e.Message}); until it is, no customer can be deleted";
+            }
+
+            await c.Output.WriteLineAsync($"{place}: {said}").ConfigureAwait(false);
+        }
+
+        return all;
     }
 
     private static async Task<int> ClusterAddAsync(Context c, CancellationToken cancellationToken)

@@ -600,6 +600,7 @@
     - [tenant_id, uuid, req, fk cp.tenants]
     - [close_request_id, uuid, req, "fk cp.platform_requests; the approved tenant_close request"]
     - [closed_at, ts, req, "the waiting time runs from here"]
+    - [status_before, "enum(active,suspended)", req, "what the customer was when they were closed, and is again if they stay (R-3725)"]
     - [reason, text, req]
     - [contact_name, text, req, "the customer's contact for the leaving"]
     - [contact_email, text, req]

@@ -21,9 +21,12 @@ internal sealed class DeletionStoppedException(string code, params IReadOnlyList
     public IReadOnlyList<string> Places { get; } = places;
 }
 
-/// <summary>What there is of a customer at this moment. <paramref name="Counts"/> by kind; the certificate says these numbers.</summary>
+/// <summary>
+/// What there is of a customer at this moment. <paramref name="Counts"/> by kind; the certificate says these numbers, and a kind nobody could look at is not among them. <paramref name="OtherFiles"/>: files in the
+/// backup folder that are no backups of the product; nobody looked into them.
+/// </summary>
 internal sealed record Remains(IReadOnlyList<(ClusterInfo Cluster, string Database)> Databases, IReadOnlyList<(ClusterInfo Cluster, string Login)> Logins, IReadOnlyList<string> Backups, IReadOnlyList<string> SkippedServers,
-    IReadOnlyDictionary<string, long> Counts);
+    IReadOnlyDictionary<string, long> Counts, IReadOnlyList<string> OtherFiles);
 
 /// <summary>
 /// Destroys everything that belongs to one customer and nothing else (slice G19, R-3376; FR-KRN-TEN-10). A customer's code holds only small letters and digits (<see cref="TenantCodes"/>), so its databases
@@ -48,19 +51,64 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
     /// <summary>Looks everywhere and touches nothing. Whatever cannot be looked at stops the deletion here, while the customer is still whole.</summary>
     public async Task<Remains> LookAsync(Guid tenantId, CancellationToken ct)
     {
+        var exchanged = ExchangeFiles();
+        await MarksAsync(exchanged > 0, ct).ConfigureAwait(false);
         var (databases, logins, skipped, addresses) = await ServersAsync(tenantId, ct).ConfigureAwait(false);
-        var backups = await BackupsAsync(ct).ConfigureAwait(false);
+        var (backups, others) = await BackupsAsync(ct).ConfigureAwait(false);
         var counts = new Dictionary<string, long>(StringComparer.Ordinal)
         {
-            [OffboardingFound.Databases] = databases.Count, [OffboardingFound.Logins] = logins.Count, [OffboardingFound.Addresses] = addresses, [OffboardingFound.Files] = await FilesAsync(ct).ConfigureAwait(false), [OffboardingFound.ExchangeFiles] = ExchangeFiles(),
+            [OffboardingFound.Databases] = databases.Count, [OffboardingFound.Logins] = logins.Count, [OffboardingFound.Addresses] = addresses, [OffboardingFound.Files] = await FilesAsync(ct).ConfigureAwait(false),
             [OffboardingFound.Backups] = backups.Count, [OffboardingFound.Secrets] = await SecretsAsync(ct).ConfigureAwait(false),
         };
-        return new Remains(databases, logins, backups, skipped, counts);
+        if (exchanged is { } count)
+        {
+            counts[OffboardingFound.ExchangeFiles] = count;
+        }
+
+        return new Remains(databases, logins, backups, skipped, counts, others);
     }
 
-    private long ExchangeFiles()
+    /// <summary>The file store, the backup folder and, where the customer has files in it, the exchange folder must carry this installation's mark: a customer's files are found by their code alone (R-3721).</summary>
+    private async Task MarksAsync(bool exchanged, CancellationToken ct)
     {
-        if (exchange.Root is { } root && !Directory.Exists(root))
+        string id;
+        await using (var cp = await PlatformDb.OpenAsync(console, ct).ConfigureAwait(false))
+        {
+            id = await InstallationMark.IdAsync(cp, ct).ConfigureAwait(false);
+        }
+
+        foreach (var (place, unreachable, store) in new (string, string, Func<IFileStore>)[]
+        {
+            ("Files", OffboardingStops.FilesUnreachable, () => files), ("Backup:Folder", OffboardingStops.BackupsUnreachable, () => InstallationMark.Folder(backupFolder)),
+            ("FileExchange:Root", OffboardingStops.ExchangeUnknown, () => InstallationMark.Folder(exchange.Root!)),
+        }.Take(exchanged ? 3 : 2))
+        {
+            MarkState state;
+            try
+            {
+                state = await InstallationMark.StateAsync(store(), id, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                throw new DeletionStoppedException(unreachable, place);
+            }
+
+            if (state != MarkState.Own)
+            {
+                throw new DeletionStoppedException(state == MarkState.Foreign ? OffboardingStops.ForeignStore : OffboardingStops.UnmarkedStore, place);
+            }
+        }
+    }
+
+    /// <summary>The customer's files in the exchange folder; null when this host knows of no such folder, which is not the same as "none" (R-3729).</summary>
+    private long? ExchangeFiles()
+    {
+        if (exchange.Root is null)
+        {
+            return null;
+        }
+
+        if (!Directory.Exists(exchange.Root))
         {
             throw new DeletionStoppedException(OffboardingStops.ExchangeUnknown, "FileExchange:Root"); // a share that is not mounted is not an empty folder
         }
@@ -192,7 +240,7 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
 
                 break;
             case OffboardingSteps.Backups:
-                foreach (var file in await BackupsAsync(ct).ConfigureAwait(false))
+                foreach (var file in (await BackupsAsync(ct).ConfigureAwait(false)).Own)
                 {
                     File.Delete(Path.Combine(backupFolder, file));
                 }
@@ -267,50 +315,45 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
     }
 
     /// <summary>
-    /// The customer's backups in the backup folder. Whose backup a file is, is written inside it, encrypted; a file that cannot be read is the customer's when its name says so (their code and a dash),
-    /// and otherwise nobody can say whose it is: that stops the deletion.
+    /// The customer's backups in the backup folder. Every file is looked at: a backup of the product is known by its first bytes, whatever it is called, and whose it is stands encrypted inside it. One that cannot be
+    /// opened stops the deletion, also when its name begins with the customer's code: another installation may have a customer of that code. So does a file that is called a backup of the product or carries the code in
+    /// its name, and is none; the others that are none are named, because nobody looked into them.
     /// </summary>
-    private async Task<List<string>> BackupsAsync(CancellationToken ct)
+    private async Task<(List<string> Own, List<string> Others)> BackupsAsync(CancellationToken ct)
     {
         if (!Directory.Exists(backupFolder))
         {
             throw new DeletionStoppedException(OffboardingStops.BackupsUnreachable, "Backup:Folder");
         }
 
-        List<string> paths;
+        var (own, others, unknown) = (new List<string>(), new List<string>(), new List<string>());
         try
         {
-            paths = [.. Directory.EnumerateFiles(backupFolder, "*.erpbak", SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
+            foreach (var path in Directory.EnumerateFiles(backupFolder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToList())
+            {
+                var name = Path.GetRelativePath(backupFolder, path);
+                if (name == InstallationMark.Key)
+                {
+                    continue;
+                }
+
+                var (kind, tenant) = await BackupOwner.OfAsync(path, backupKey, ct).ConfigureAwait(false);
+                (kind switch
+                {
+                    BackupKind.Gone => [],
+                    BackupKind.Backup when tenant is null => unknown,
+                    BackupKind.Backup => _runtimeCodes.Contains(tenant!, StringComparer.Ordinal) ? own : [],
+                    _ when name.EndsWith(".erpbak", StringComparison.OrdinalIgnoreCase) => unknown, // called a backup of the product, and cut off or damaged
+                    _ => name.ToLowerInvariant().Split([.. name.ToLowerInvariant().Where(ch => !char.IsAsciiLetterOrDigit(ch)).Distinct()]).Contains(code, StringComparer.Ordinal) ? unknown : others,
+                }).Add(name);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new DeletionStoppedException(OffboardingStops.BackupsUnreachable, "Backup:Folder");
         }
 
-        var own = new List<string>();
-        var unreadable = new List<string>();
-        foreach (var path in paths)
-        {
-            var name = Path.GetRelativePath(backupFolder, path);
-            var file = Path.GetFileName(path);
-            if (await BackupOwner.OfAsync(path, backupKey, ct).ConfigureAwait(false) is { } tenant)
-            {
-                if (_runtimeCodes.Contains(tenant, StringComparer.Ordinal))
-                {
-                    own.Add(name);
-                }
-            }
-            else if (file.StartsWith(code + "-", StringComparison.Ordinal) || file.StartsWith($"env_{code}-", StringComparison.Ordinal))
-            {
-                own.Add(name);
-            }
-            else
-            {
-                unreadable.Add(name);
-            }
-        }
-
-        return unreadable.Count == 0 ? own : throw new DeletionStoppedException(OffboardingStops.BackupUnreadable, [.. unreadable.Take(20)]);
+        return unknown.Count == 0 ? (own, others) : throw new DeletionStoppedException(OffboardingStops.BackupUnreadable, [.. unknown.Take(20)]);
     }
 
     // ------------------------------------------------------------------ steps in the registry
@@ -369,6 +412,14 @@ internal static class PersonHolds
         .Where(h => h.Reason is null || HoldReasons.Parts(h.Reason).Person is not null).Sum(h => (int)h.Count);
 }
 
+/// <summary>What a file in the backup folder is: a backup of the product, another file, or one that went away while it was looked at.</summary>
+internal enum BackupKind
+{
+    Backup,
+    Other,
+    Gone,
+}
+
 /// <summary>Reads only the beginning of an encrypted backup: the customer it was made of.</summary>
 internal static class BackupOwner
 {
@@ -377,11 +428,47 @@ internal static class BackupOwner
         public string Tenant { get; } = tenant;
     }
 
-    public static async Task<string?> OfAsync(string path, byte[] key, CancellationToken ct)
+    /// <summary>
+    /// The kind of a file and, for a backup, its customer (null when it cannot be opened). A backup that is being written has no readable beginning for a moment: it is asked again (R-3727). While it is still empty
+    /// there is nothing in it.
+    /// </summary>
+    public static async Task<(BackupKind Kind, string? Tenant)> OfAsync(string path, byte[] key, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var writing = path.EndsWith(TenantBackup.BeingWritten, StringComparison.Ordinal);
+                if (writing && new FileInfo(path).Length == 0)
+                {
+                    return (BackupKind.Gone, null);
+                }
+
+                if (!await BackupCipher.IsBackupAsync(path, ct).ConfigureAwait(false) && !writing)
+                {
+                    return (BackupKind.Other, null);
+                }
+
+                var tenant = await TenantAsync(path, key, ct).ConfigureAwait(false);
+                if (tenant is not null || !writing || attempt == 20)
+                {
+                    return (BackupKind.Backup, tenant);
+                }
+            }
+            catch (FileNotFoundException)
+            {
+                return (BackupKind.Gone, null);
+            }
+
+            await Task.Delay(250, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<string?> TenantAsync(string path, byte[] key, CancellationToken ct)
     {
         try
         {
-            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read);
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             await using var splitter = new ManifestSplitter(Stream.Null, m => throw new FoundException(m.Tenant));
             await BackupCipher.DecryptAsync(file, splitter, key, ct).ConfigureAwait(false);
             return null;
@@ -390,7 +477,7 @@ internal static class BackupOwner
         {
             return e.Tenant;
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException or UnauthorizedAccessException)
+        catch (Exception e) when (e is EndOfStreamException or InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException)
         {
             return null;
         }

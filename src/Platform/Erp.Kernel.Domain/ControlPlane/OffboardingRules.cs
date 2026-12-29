@@ -104,6 +104,12 @@ public static class OffboardingStops
     public const string BackupsUnreachable = "backups_unreachable";
     public const string BackupUnreadable = "backup_unreadable";
     public const string ExchangeUnknown = "exchange_unknown";
+
+    /// <summary>The file store, the backup folder or the exchange folder carries the mark of another installation: a customer there may have the same code (R-3721).</summary>
+    public const string ForeignStore = "foreign_store";
+
+    /// <summary>One of them carries no mark, so nobody can say whose it is.</summary>
+    public const string UnmarkedStore = "unmarked_store";
     public const string MoreHolds = "more_holds";
     public const string ConditionsChanged = "conditions_changed";
     public const string LegalHold = "legal_hold";
@@ -111,7 +117,7 @@ public static class OffboardingStops
     public const string Interrupted = "interrupted";
     public const string Failed = "failed";
 
-    public static readonly IReadOnlyList<string> All = [ServerUnreachable, ForeignDatabase, FilesUnreachable, SecretsUnreachable, BackupsUnreachable, BackupUnreadable, ExchangeUnknown, MoreHolds, ConditionsChanged,
+    public static readonly IReadOnlyList<string> All = [ServerUnreachable, ForeignDatabase, FilesUnreachable, SecretsUnreachable, BackupsUnreachable, BackupUnreadable, ExchangeUnknown, ForeignStore, UnmarkedStore, MoreHolds, ConditionsChanged,
         LegalHold, LeftOver, Interrupted, Failed];
 }
 

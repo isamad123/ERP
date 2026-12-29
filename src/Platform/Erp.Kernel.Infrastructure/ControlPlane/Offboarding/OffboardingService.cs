@@ -61,7 +61,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
             closing is null ? null : new PlatformClosing(closing.Id, closing.Status, closing.ClosedAt, closing.Reason, closing.ContactName, closing.ContactEmail, closing.AgreedUntil, closing.NoticeSentAt,
                 closing.CopyState is null ? null : new PlatformCopyStatement(closing.CopyState, closing.CopyVia!, closing.CopyBy!, closing.CopyStatement, closing.CopyAt!.Value, closing.CopyManifest),
                 closing.OutsideUntil, closing.OutsideNote, closing.OutsideConfirmedAt, closing.OutsideConfirmedBy, closing.StartedAt, closing.StartedBy, progress.Steps, progress.Found, closing.ErrorCode, progress.Places,
-                closing.DeletedAt, closing.CancelledAt, closing.CertificateNo, closing.Repeats));
+                closing.DeletedAt, closing.CancelledAt, closing.CertificateNo, closing.Repeats, progress.OtherFiles, closing.StatusBefore));
     }
 
     private IReadOnlyList<string> Unmet(LeavingCustomer t) => OffboardingRules.Unmet(t.Facts(o.OnPremises, o.LegalKeepDays), o.Clock.UtcNow) is var unmet && Configured ? unmet : [.. unmet, OffboardingErrors.NotConfigured];
@@ -134,10 +134,10 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
             }
 
             await PlatformDb.ExecuteAsync(c, tx, """
-                insert into cp.tenant_offboardings (id, tenant_id, close_request_id, status, closed_at, reason, contact_name, contact_email, agreed_until, repeats_certificate_no, created_at, created_by, updated_at, updated_by)
-                values ($1, $2, $3, 'closed', $4, $5, $6, $7, $8, $9, $4, $10, $4, $10)
+                insert into cp.tenant_offboardings (id, tenant_id, close_request_id, status, closed_at, reason, contact_name, contact_email, agreed_until, repeats_certificate_no, status_before, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, 'closed', $4, $5, $6, $7, $8, $9, $11, $4, $10, $4, $10)
                 """, ct, id, found.Id, row.Id, now, row.Reason, Text("contact_name"), Text("contact_email"), Text("agreed_until") is { } day ? DateOnly.ParseExact(day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null,
-                Text("repeats"), approver.Id).ConfigureAwait(false);
+                Text("repeats"), approver.Id, found.Status).ConfigureAwait(false);
             await PlatformAudit.WriteAsync(c, tx, o.Clock, approver, "tenant.close", found.Id, new { code = found.Code, reason = row.Reason, request = row.Id, asked_by = row.RequestedByEmail, legal_hold = found.LegalHold }, ct).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
             customer = found;
@@ -175,9 +175,10 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
             return OffboardingErrors.Begun;
         }
 
-        await PlatformDb.ExecuteAsync(c, tx, "update cp.tenants set status = 'active', updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and status = 'offboarding'", ct, found.Id, now, approver.Id).ConfigureAwait(false);
+        // Whoever was suspended when they were closed (did not pay, for example) is suspended again (R-3725).
+        await PlatformDb.ExecuteAsync(c, tx, "update cp.tenants set status = $4, updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1 and status = 'offboarding'", ct, found.Id, now, approver.Id, found.Closing!.StatusBefore).ConfigureAwait(false);
         await OffboardingStore.VoidDeletionApartAsync(o.Api, found.Id, "resumed", approver.Id, now, ct).ConfigureAwait(false);
-        await PlatformAudit.WriteAsync(c, tx, o.Clock, approver, "tenant.close_cancelled", found.Id, new { code = found.Code, reason = row.Reason, request = row.Id, asked_by = row.RequestedByEmail }, ct).ConfigureAwait(false);
+        await PlatformAudit.WriteAsync(c, tx, o.Clock, approver, "tenant.close_cancelled", found.Id, new { code = found.Code, status = found.Closing.StatusBefore, reason = row.Reason, request = row.Id, asked_by = row.RequestedByEmail }, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
         forget(found.Code);
         return null;
@@ -406,7 +407,8 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
 
         await StepHookAsync(OffboardingSteps.Check, ct).ConfigureAwait(false);
         forget(t.Code);
-        var left = (await destroyer.LookAsync(t.Id, ct).ConfigureAwait(false)).Counts.Where(k => k.Value > 0).Select(k => k.Key).ToList();
+        var last = await destroyer.LookAsync(t.Id, ct).ConfigureAwait(false);
+        var left = last.Counts.Where(k => k.Value > 0).Select(k => k.Key).ToList();
         if (left.Count > 0)
         {
             // Something came back while the steps ran (a backup or a job of another host): the steps are done again at the next start.
@@ -416,7 +418,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
             throw new DeletionStoppedException(OffboardingStops.LeftOver, [.. left]);
         }
 
-        await FinishAsync(actor, t, remains.SkippedServers, ct).ConfigureAwait(false);
+        await FinishAsync(actor, t, [.. remains.SkippedServers.Union(last.SkippedServers, StringComparer.Ordinal)], last.OtherFiles, ct).ConfigureAwait(false);
         run.StepDone(OffboardingSteps.Check);
     }
 
@@ -452,7 +454,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
             update cp.tenant_offboardings set status = 'deleting', delete_request_id = $2, legal_keep_days = $3, outside_copies_until = $4, outside_copies_note = $5, deletion_started_at = $6, deletion_started_by = $7,
                 progress = $8, error_code = null, updated_at = $6, updated_by = $7, row_version = row_version + 1
             where tenant_id = $1 and status = 'closed'
-            """, ct, t.Id, request.Id, o.LegalKeepDays, until, p.GetProperty("outside_note").GetString(), now, actor.Id, new DeletionProgress(remains.Counts, [], []).ToJson()).ConfigureAwait(false);
+            """, ct, t.Id, request.Id, o.LegalKeepDays, until, p.GetProperty("outside_note").GetString(), now, actor.Id, new DeletionProgress(remains.Counts, [], [], remains.OtherFiles).ToJson()).ConfigureAwait(false);
         await PlatformAudit.WriteAsync(c, tx, o.Clock, actor, "tenant.delete_begin", t.Id, new { code = t.Code, request = request.Id, found = remains.Counts, files_held = held }, ct).ConfigureAwait(false);
         // Last before the commit, on the login that owns the requests: no deletion without an approval that is used up by it. If the commit fails after this, the deletion is asked for again.
         if (!await PlatformRequestStore.EndApprovedAsync(o.Api, request.Id, PlatformRequestStatuses.Applied, actor.Id, now, new { tenant = t.Code, found = remains.Counts }, ct).ConfigureAwait(false))
@@ -493,7 +495,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
         await PlatformAudit.WriteAsync(c, null, o.Clock, actor.Id, "tenant.delete_stopped", t.Id, new { code, stop, places, begun = closing.Status == OffboardingStatuses.Deleting }, PlatformAudit.Failed, null, null, CancellationToken.None).ConfigureAwait(false);
     }
 
-    private async Task FinishAsync(PlatformActor actor, LeavingCustomer seen, IReadOnlyList<string> notSeen, CancellationToken ct)
+    private async Task FinishAsync(PlatformActor actor, LeavingCustomer seen, IReadOnlyList<string> notSeen, IReadOnlyList<string> otherFiles, CancellationToken ct)
     {
         var now = o.Clock.UtcNow;
         var key = await DeletionCertificate.KeyAsync(o.Secrets, now, ct).ConfigureAwait(false);
@@ -526,6 +528,8 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
                 ["kept"] = new JsonArray([.. OffboardingKept.All.Select(k => (JsonNode)k)]),
                 ["outside_copies"] = new JsonObject { ["until"] = Day(closing.OutsideUntil), ["note"] = closing.OutsideNote },
                 ["servers_not_seen"] = new JsonArray([.. notSeen.Select(s => (JsonNode)s)]),
+                // Said instead of a zero nobody counted: this server knows of no exchange folder; files beside the backups that are none (their names, which may name others, stand on the console's page only).
+                ["exchange_folder_known"] = o.Exchange.Root is not null, ["other_files_beside_backups"] = otherFiles.Count,
                 ["repeats"] = closing.Repeats,
             };
             await PlatformDb.ExecuteAsync(c, tx, """
@@ -533,7 +537,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
                     updated_at = $2, updated_by = $8, row_version = row_version + 1
                 where id = $1
                 """, ct, closing.Id, now, number, new PlatformDb.Json(certificate.ToJsonString()), DeletionCertificate.Sign(key, certificate), key.KeyId,
-                (DeletionProgress.Parse(closing.Progress) is var p ? p with { Steps = [.. p.Steps, new PlatformDeletionStep(OffboardingSteps.Check, now)], Places = [] } : DeletionProgress.None).ToJson(), actor.Id).ConfigureAwait(false);
+                (DeletionProgress.Parse(closing.Progress) is var p ? p with { Steps = [.. p.Steps, new PlatformDeletionStep(OffboardingSteps.Check, now)], Places = [], OtherFiles = otherFiles } : DeletionProgress.None).ToJson(), actor.Id).ConfigureAwait(false);
             await PlatformDb.ExecuteAsync(c, tx, "update cp.tenants set status = 'deleted', updated_at = $2, updated_by = $3, row_version = row_version + 1 where id = $1", ct, t.Id, now, actor.Id).ConfigureAwait(false);
             await PlatformAudit.WriteAsync(c, tx, o.Clock, actor, "tenant.deleted", t.Id, new { code = t.Code, certificate = number }, ct).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);

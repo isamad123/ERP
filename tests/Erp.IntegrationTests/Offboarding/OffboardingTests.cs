@@ -5,8 +5,9 @@ using Erp.IntegrationTests.Identity;
 using Erp.IntegrationTests.PlatformConsole;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Domain.ControlPlane;
-using Erp.Kernel.Infrastructure.ControlPlane.Offboarding;
 using Erp.Kernel.Infrastructure.ControlPlane;
+using Erp.Kernel.Infrastructure.ControlPlane.Offboarding;
+using Erp.Kernel.Infrastructure.ControlPlane.Platform;
 using Erp.Kernel.Infrastructure.Documents;
 using Erp.Kernel.Infrastructure.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,11 +21,12 @@ namespace Erp.IntegrationTests.Offboarding;
 /// takes everything of this customer and nothing of a neighbour whose code begins alike, goes on after a stop, and ends with a signed certificate. The host runs with the two narrow logins of an installation (G31).
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const int KeepDays = 45;
     private readonly string _work = Directory.CreateTempSubdirectory("erp-g19-").FullName;
     private readonly List<string> _made = [];
+    private readonly byte[] _key = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
     private Func<string, CancellationToken, Task>? _before;
     private PlatformHarness h = null!;
 
@@ -42,17 +44,29 @@ public sealed class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(_work, "files"));
         h = await StartAsync(KeepDays.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Directory.CreateDirectory(Backups);
+        await MarkAsync();
         // Servers other tests registered with an address nobody answers: a retired one that cannot be reached is named on the certificate, any other stops the deletion (tested below).
         await using var cp = await fx.OpenControlPlaneAsync(Ct);
         await TenancyFixture.ExecAsync(cp, "update cp.db_clusters set status = 'retired' where port <> (select port from cp.db_clusters where name = $1)", Ct, fx.ClusterName);
     }
 
-    private Task<PlatformHarness> StartAsync(string? keepDays) => PlatformHarness.StartOperationsAsync(fx, Ct, extra: s =>
+    /// <summary>What <c>migrate</c> does at an installation: its mark in the places that keep customers' data outside the databases (R-3721).</summary>
+    private async Task MarkAsync()
+    {
+        await using var cp = await fx.OpenControlPlaneAsync(Ct);
+        var id = await InstallationMark.IdAsync(cp, Ct);
+        foreach (var store in new IFileStore[] { Files, InstallationMark.Folder(Backups), InstallationMark.Folder(Exchange) })
+        {
+            await InstallationMark.EnsureAsync(store, id, h.Clock.UtcNow, takeOver: false, Ct);
+        }
+    }
+
+    private Task<PlatformHarness> StartAsync(string? keepDays, bool exchangeKnown = true) => PlatformHarness.StartOperationsAsync(fx, Ct, extra: s =>
     {
         s.RemoveAll<IFileStore>();
         s.AddSingleton<IFileStore>(Files);
         s.AddSingleton(new DeletionStepHook((step, ct) => _before?.Invoke(step, ct) ?? Task.CompletedTask));
-    }, more: new Dictionary<string, string?> { ["Platform:Offboarding:LegalKeepDays"] = keepDays, ["FileExchange:Root"] = Exchange });
+    }, more: new Dictionary<string, string?> { ["Platform:Offboarding:LegalKeepDays"] = keepDays, ["FileExchange:Root"] = exchangeKnown ? Exchange : null, ["ERP_BACKUP_KEY"] = Convert.ToBase64String(_key) });
 
     public async ValueTask DisposeAsync()
     {

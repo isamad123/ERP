@@ -10,6 +10,7 @@ create table if not exists cp.tenant_offboardings (
     tenant_id uuid not null,
     close_request_id uuid not null,
     closed_at timestamptz not null,
+    status_before text not null,
     reason text not null,
     contact_name text not null,
     contact_email text not null,
@@ -46,6 +47,7 @@ create table if not exists cp.tenant_offboardings (
     updated_by uuid not null,
     row_version bigint not null default 1,
     constraint pk_tenant_offboardings primary key (id),
+    constraint ck_tenant_offboardings_status_before check (status_before in ('active', 'suspended')),
     constraint ck_tenant_offboardings_copy_state check (copy_state in ('received', 'declined')),
     constraint ck_tenant_offboardings_copy_stated_via check (copy_stated_via in ('customer', 'vendor')),
     constraint ck_tenant_offboardings_error_code_code check (length(error_code) between 1 and 40 and error_code = btrim(error_code)),
@@ -127,6 +129,7 @@ comment on table cp.tenant_offboardings is 'A customer who leaves: the closing, 
 comment on column cp.tenant_offboardings.tenant_id is 'fk cp.tenants';
 comment on column cp.tenant_offboardings.close_request_id is 'fk cp.platform_requests; the approved tenant_close request';
 comment on column cp.tenant_offboardings.closed_at is 'the waiting time runs from here';
+comment on column cp.tenant_offboardings.status_before is 'what the customer was when they were closed, and is again if they stay (R-3725)';
 comment on column cp.tenant_offboardings.contact_name is 'the customer''s contact for the leaving';
 comment on column cp.tenant_offboardings.agreed_until is 'a day agreed with the customer before which nothing is deleted';
 comment on column cp.tenant_offboardings.notice_sent_at is 'when the notice of the closing went to the contact';

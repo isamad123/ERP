@@ -1,6 +1,6 @@
 {
-  "customer": "lv17fa60f7",
-  "name": "Customer LV17FA60F7",
+  "customer": "lvde64bd7f",
+  "name": "Customer LVDE64BD7F",
   "customerStatus": "offboarding",
   "legalHold": false,
   "floorDays": 30,
@@ -29,14 +29,14 @@
     "check"
   ],
   "closing": {
-    "id": "01a2c0cd-f9b0-7e84-a636-84caade7b8ac",
+    "id": "01a2c20d-e808-78fa-b1fd-e59bdf64ff1b",
     "status": "closed",
-    "closedAt": "2026-12-29T07:57:34+00:00",
+    "closedAt": "2026-12-29T13:47:01+00:00",
     "reason": "Contract ended",
     "contactName": "Amina Shah",
     "contactEmail": "amina@customer.test",
     "agreedUntil": null,
-    "noticeSentAt": "2026-12-29T07:57:34+00:00",
+    "noticeSentAt": "2026-12-29T13:47:01+00:00",
     "copy": null,
     "outsideCopiesUntil": null,
     "outsideCopiesNote": null,
@@ -51,6 +51,8 @@
     "deletedAt": null,
     "cancelledAt": null,
     "certificateNo": null,
-    "repeatsCertificateNo": null
+    "repeatsCertificateNo": null,
+    "otherFiles": [],
+    "statusBefore": "active"
   }
 }

@@ -19,12 +19,12 @@ internal sealed record LeavingCustomer(Guid Id, string Code, string Name, string
 internal sealed record ClosingRow(Guid Id, string Status, Guid CloseRequestId, DateTimeOffset ClosedAt, string Reason, string ContactName, string ContactEmail, DateOnly? AgreedUntil, DateTimeOffset? NoticeSentAt,
     string? CopyState, string? CopyVia, string? CopyBy, string? CopyStatement, DateTimeOffset? CopyAt, string? CopyManifest, Guid? DeleteRequestId, int? KeepDays, DateOnly? OutsideUntil, string? OutsideNote,
     DateTimeOffset? OutsideConfirmedAt, string? OutsideConfirmedBy, DateTimeOffset? StartedAt, string? StartedBy, string? Progress, string? ErrorCode, DateTimeOffset? DeletedAt, DateTimeOffset? CancelledAt,
-    string? CertificateNo, string? Certificate, string? Signature, string? KeyId, string? Repeats);
+    string? CertificateNo, string? Certificate, string? Signature, string? KeyId, string? Repeats, string StatusBefore);
 
-/// <summary>What a deletion wrote down about itself (<c>progress</c>): what there was at its beginning, the steps done and, when it stopped, where to look.</summary>
-internal sealed record DeletionProgress(IReadOnlyDictionary<string, long> Found, IReadOnlyList<PlatformDeletionStep> Steps, IReadOnlyList<string> Places)
+/// <summary>What a deletion wrote down about itself (<c>progress</c>): what there was at its beginning, the steps done, the files of the backup folder nobody looked into and, when it stopped, where to look.</summary>
+internal sealed record DeletionProgress(IReadOnlyDictionary<string, long> Found, IReadOnlyList<PlatformDeletionStep> Steps, IReadOnlyList<string> Places, IReadOnlyList<string> OtherFiles)
 {
-    public static readonly DeletionProgress None = new(new Dictionary<string, long>(), [], []);
+    public static readonly DeletionProgress None = new(new Dictionary<string, long>(), [], [], []);
 
     public static DeletionProgress Parse(string? json)
     {
@@ -34,7 +34,8 @@ internal sealed record DeletionProgress(IReadOnlyDictionary<string, long> Found,
         }
 
         return new DeletionProgress((o["found"] as JsonObject ?? []).ToDictionary(f => f.Key, f => (long)f.Value!, StringComparer.Ordinal),
-            [.. (o["steps"] as JsonArray ?? []).Select(s => new PlatformDeletionStep((string)s!["step"]!, (DateTimeOffset)s["at"]!))], [.. (o["places"] as JsonArray ?? []).Select(p => (string)p!)]);
+            [.. (o["steps"] as JsonArray ?? []).Select(s => new PlatformDeletionStep((string)s!["step"]!, (DateTimeOffset)s["at"]!))], [.. (o["places"] as JsonArray ?? []).Select(p => (string)p!)],
+            [.. (o["other_files"] as JsonArray ?? []).Select(p => (string)p!)]);
     }
 
     public PlatformDb.Json ToJson() => PlatformDb.Json.Of(new JsonObject
@@ -42,6 +43,7 @@ internal sealed record DeletionProgress(IReadOnlyDictionary<string, long> Found,
         ["found"] = new JsonObject(Found.Select(f => new KeyValuePair<string, JsonNode?>(f.Key, f.Value))),
         ["steps"] = new JsonArray([.. Steps.Select(s => (JsonNode)new JsonObject { ["step"] = s.Step, ["at"] = s.At })]),
         ["places"] = new JsonArray([.. Places.Select(p => (JsonNode)p)]),
+        ["other_files"] = new JsonArray([.. OtherFiles.Take(200).Select(p => (JsonNode)p)]),
     });
 
     public bool Done(string step) => Steps.Any(s => s.Step == step);
@@ -54,7 +56,7 @@ internal static class OffboardingStore
         o.id, o.status, o.close_request_id, o.closed_at, o.reason, o.contact_name, o.contact_email, o.agreed_until, o.notice_sent_at, o.copy_state, o.copy_stated_via, o.copy_stated_by, o.copy_statement,
         o.copy_stated_at, o.copy_manifest_sha256, o.delete_request_id, o.legal_keep_days, o.outside_copies_until, o.outside_copies_note, o.outside_confirmed_at,
         (select u.display_name from cp.platform_users u where u.id = o.outside_confirmed_by), o.deletion_started_at, (select u.display_name from cp.platform_users u where u.id = o.deletion_started_by),
-        o.progress::text, o.error_code, o.deleted_at, o.cancelled_at, o.certificate_no, o.certificate::text, o.certificate_signature, o.certificate_key_id, o.repeats_certificate_no
+        o.progress::text, o.error_code, o.deleted_at, o.cancelled_at, o.certificate_no, o.certificate::text, o.certificate_signature, o.certificate_key_id, o.repeats_certificate_no, o.status_before
         """;
 
     private static T? Get<T>(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? default : r.GetFieldValue<T>(i);
@@ -62,7 +64,7 @@ internal static class OffboardingStore
     private static ClosingRow Closing(NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetFieldValue<DateTimeOffset>(3), r.GetString(4), r.GetString(5), r.GetString(6), Get<DateOnly?>(r, 7),
         Get<DateTimeOffset?>(r, 8), Get<string>(r, 9), Get<string>(r, 10), Get<string>(r, 11), Get<string>(r, 12), Get<DateTimeOffset?>(r, 13), Get<string>(r, 14), Get<Guid?>(r, 15), Get<int?>(r, 16),
         Get<DateOnly?>(r, 17), Get<string>(r, 18), Get<DateTimeOffset?>(r, 19), Get<string>(r, 20), Get<DateTimeOffset?>(r, 21), Get<string>(r, 22), Get<string>(r, 23), Get<string>(r, 24),
-        Get<DateTimeOffset?>(r, 25), Get<DateTimeOffset?>(r, 26), Get<string>(r, 27), Get<string>(r, 28), Get<string>(r, 29), Get<string>(r, 30), Get<string>(r, 31));
+        Get<DateTimeOffset?>(r, 25), Get<DateTimeOffset?>(r, 26), Get<string>(r, 27), Get<string>(r, 28), Get<string>(r, 29), Get<string>(r, 30), Get<string>(r, 31), r.GetString(32));
 
     /// <summary>The customer with their latest closing, or null. <paramref name="tx"/> given: read in it, after the caller took the locks it needs.</summary>
     public static async Task<LeavingCustomer?> FindAsync(NpgsqlConnection c, NpgsqlTransaction? tx, string? code, CancellationToken ct)
@@ -99,12 +101,12 @@ internal static class OffboardingStore
         await PlatformDb.ExecuteAsync(c, tx, "select 1 from cp.tenants where id = $1 for update", ct, tenantId).ConfigureAwait(false);
     }
 
-    /// <summary>The waiting or approved request of a kind about a customer.</summary>
+    /// <summary>The waiting or approved request of a kind about a customer. An approval is good for 7 days (<see cref="PlatformRequestRules.Lifetime"/>), as for a move: an older one counts as none (R-3723).</summary>
     public static async Task<PlatformRequestRow?> OpenRequestAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid tenantId, IReadOnlyCollection<string> kinds, DateTimeOffset now, CancellationToken ct)
     {
         var id = await PlatformDb.ScalarAsync<Guid?>(c, tx, """
-            select id from cp.platform_requests where tenant_id = $1 and kind = any($2) and (status = 'approved' or (status = 'pending' and expires_at > $3)) order by requested_at desc limit 1
-            """, ct, tenantId, kinds.ToArray(), now).ConfigureAwait(false);
+            select id from cp.platform_requests where tenant_id = $1 and kind = any($2) and ((status = 'approved' and decided_at > $4) or (status = 'pending' and expires_at > $3)) order by requested_at desc limit 1
+            """, ct, tenantId, kinds.ToArray(), now, now - PlatformRequestRules.Lifetime).ConfigureAwait(false);
         return id is { } found ? await PlatformRequestStore.GetAsync(c, tx, found, now, false, ct).ConfigureAwait(false) : null;
     }
 

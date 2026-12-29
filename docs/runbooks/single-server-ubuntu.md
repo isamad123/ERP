@@ -261,7 +261,7 @@ It refuses `prod`, and it refuses while the last backup is older than a day. Lat
 Order a new one and point the names to it. Steps 1 to 3 as above (with the release that was in use: the backup names it), then, for each installation:
 1. Bring the settings from the vault with `scp` and put them back: `sudo install -d -m 700 /etc/erp/<name> && sudo tar -C /etc/erp -xzf erp-settings-<date>.tar.gz <name>`. For an SFTP storage, root's new key goes to its provider first (step 8).
 2. `instance.sh` as in step 4, with the same ports. It keeps the settings that came back.
-3. `sudo deploy/server/restore.sh --instance <name> --rebuild yes`, then `install.sh` as in step 6, then steps 7 to 9. People sign in with their passwords and authenticators of before.
+3. `sudo deploy/server/restore.sh --instance <name> --rebuild yes`, then `install.sh` as in step 6, then steps 7 to 9. If it says that a store carries the mark of another installation: it is the mark of the lost machine; take it over (`customer-leaves.md`, "After a restore"). People sign in with their passwords and authenticators of before.
 
 The test does exactly this with `test`. How long it takes depends on the databases: about 25 MB a second (`sizing-guide.md`) plus the download.
 
