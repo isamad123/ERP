@@ -1,6 +1,6 @@
 # Release 1: the differences of the chapter reports in the list of gaps
 
-Made on 2026-12-28 (R-3410, R-3461, R-3467). The functionality document is written chapter by chapter by using the running program; each chapter ends with its differences between plan and product. This page says which line of `release-1-gaps.md` each difference is. More chapters follow.
+Made on 2026-12-28 (R-3410, R-3461, R-3467, R-3472). The functionality document is written chapter by chapter by using the running program; each chapter ends with its differences between plan and product. This page says which line of `release-1-gaps.md` each difference is. More chapters follow.
 
 "Report" is the group the chapter proposed; "here" is the group in the list. Where they differ, the reason stands below.
 
@@ -336,6 +336,75 @@ Made on 2026-12-28 (R-3410, R-3461, R-3467). The functionality document is writt
 | D24 | D | D38 | D | was in the list |
 | D25 | D | D42 | D | was in the list |
 
+## Performance, learning and planning (25)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A39 | A | new |
+| D2 | A | A40 | A | new |
+| D3 | B | B156 | B | new |
+| D4 | B | B157 | B | new |
+| D5 | B | B158 | B | new |
+| D6 | B | B159 | B | new |
+| D7 | B | B160 | B | new |
+| D8 | B | B161 | B | new |
+| D9 | B | B162 | B | new |
+| D10 | B | B163 | B | new |
+| D11 | B | B164 | B | new |
+| D12 | B | B165 | B | new |
+| D13 | B | B166 | B | new |
+| D14 | C | C219 | C | new |
+| D15 | C | B174 | B | new |
+| D16 | C | C220 | C | new |
+| D17 | C | C221 | C | new |
+| D18 | C | C222 | C | new |
+| D19 | C | C223 | C | new |
+| D20 | C | B175 | B | new |
+| D21 | C | C224 | C | new |
+| D22 | C | C225 | C | new |
+| D23 | C | B175 | B | new |
+| D24 | C | B175 | B | new |
+| D25 | D | D25 | D | was in the list |
+
+## Reports and dashboards (34)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A41 | A | new |
+| D2 | A | A42 | A | new |
+| D3 | A | A1 | A | was in the list |
+| D4 | B | B167 | B | new |
+| D5 | B | B168 | B | new |
+| D6 | B | B169 | B | new |
+| D7 | B | B170 | B | new |
+| D8 | B | B171 | B | new |
+| D9 | B | B172 | B | new |
+| D10 | B | B173 | B | new |
+| D11 | B | B63 | B | was in the list |
+| D12 | B | B64 | B | was in the list |
+| D13 | B | B65 | B | was in the list |
+| D14 | B | B66 | B | was in the list |
+| D15 | B | B176, B107 | B | new |
+| D16 | B | B69 | B | was in the list |
+| D17 | B | B27 | B | was in the list |
+| D18 | B | C185 | B | was in the list |
+| D19 | C | B176 | B | new |
+| D20 | C | C226 | C | new |
+| D21 | C | C227 | C | new |
+| D22 | C | B177 | B | new |
+| D23 | C | B178, C92 | B | new |
+| D24 | C | C228 | C | new |
+| D25 | C | C229 | C | new |
+| D26 | C | C230 | C | new |
+| D27 | C | C91, B177 | C | was in the list |
+| D28 | C | C231 | C | new |
+| D29 | C | C90 | C | was in the list |
+| D30 | C | C91 | C | was in the list |
+| D31 | C | C89 | C | was in the list |
+| D32 | C | B177 | B | new |
+| D33 | D | D25 | D | was in the list |
+| D34 | D | D47 | D | new |
+
 ## Why a group is another one here
 
 - **Payroll D3 (B88) and D4 (B89): B, not A.** In D3 the program stops and says why, nothing is paid wrongly, and payroll can enter the amount by hand. D4 is how the roles are shipped on purpose (R-2418); the payroll manager can do it.
@@ -362,3 +431,7 @@ Made on 2026-12-28 (R-3410, R-3461, R-3467). The functionality document is writt
 - **Employee records D32: D2.** The web address of the ID cards is one more choice only the customer can make (checklist I16).
 - **Vendor D9: line C159 is B already** (R-3367, part G19). **D11: C160 stays C**; the installer does it, and a page that replaces the program would be a new way in.
 - **Vendor D17 to D19:** the choice of packs is B85 and the customer's own address C163, both in G17; the other commands stay commands (C217).
+- **Performance D15, D20, D23 and D24, reports D19, D22, D23, D32 and a part of D27: B, not C.** Wrong words and display faults go into part G27 (R-3465).
+- **Reports D13: B65**, with the same cause: the shipped role of the manager may not read what stands behind the figures, so joiners, leavers and attrition on the dashboard are 0 as well. The repair in G1 is checked on the dashboard too.
+- **Reports D14: B66.** The chapter saw it on pages for senior management too; in the program that page counts the sections (ExecutiveIndicatorService.cs, the subtree). Whoever builds B66 looks again.
+- **Reports D8: B171, not part of A14.** The cause is the same, and the product owner decided for a ready-made role of its own (R-3476, part G35).
