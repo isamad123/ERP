@@ -135,5 +135,19 @@
   "ros.hijri.month.9": "Ramzan",
   "ros.hijri.month.10": "Shawwal",
   "ros.hijri.month.11": "Dhul Qadah",
-  "ros.hijri.month.12": "Dhul Hijjah"
+  "ros.hijri.month.12": "Dhul Hijjah",
+  "ros.shifts.parts.help": "Only needed to say when the breaks are, or to split the day. Times like 09:00.",
+  "ros.shifts.parts.split": "A split shift needs at least two stretches of work, for example 08:00 to 12:00 and 16:00 to 20:00.",
+  "ros.shifts.parts.from": "From (part {n})",
+  "ros.shifts.parts.to": "To (part {n})",
+  "ros.shifts.parts.kind": "Kind (part {n})",
+  "ros.shifts.parts.work": "Work",
+  "ros.shifts.parts.break": "Break",
+  "ros.shifts.parts.add": "Add a part",
+  "ros.shifts.parts.remove": "Remove part {n}",
+  "ros.field.site": "Site",
+  "ros.field.site.help": "Where the person works that day, instead of their usual site. On a published roster it changes only from tomorrow.",
+  "ros.field.site.asNow": "As it is now",
+  "ros.field.site.keep": "Keep what each day has",
+  "ros.field.site.none": "No site of its own"
 }

@@ -10,6 +10,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Policies;
+using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Reports;
@@ -40,7 +41,8 @@ internal sealed class AttendanceDashboardService(
     PolicyResolver resolver,
     PolicyTypeCatalog policyTypes,
     IEffectiveShiftReader effective,
-    AttendanceSettingReader settings) : IAttendanceDashboardService, ITeamDayClassifier
+    AttendanceSettingReader settings,
+    IOrgStructure org) : IAttendanceDashboardService, ITeamDayClassifier
 {
     private const int DefaultRefreshSeconds = 60;
     private const int DefaultRows = 100;
@@ -191,29 +193,31 @@ internal sealed class AttendanceDashboardService(
         var companyIds = await scoped.Select(e => e.CompanyId).Distinct().OrderBy(c => c).ToListAsync(ct).ConfigureAwait(false);
         var companies = new List<CompanyDay>();
         var all = new List<DashPerson>();
+        var units = await ReportQueryExtensions.UnitsAsync(org, unitId, DateOnly.FromDateTime(now.UtcDateTime), ct).ConfigureAwait(false);
         foreach (var company in companyIds)
         {
             var zone = await applier.ZoneAsync(company, ct).ConfigureAwait(false);
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
             companies.Add(new CompanyDay(company, today));
-            all.AddRange(await CompanyAsync(scoped.Where(e => e.CompanyId == company), company, today, zone, now, unitId, locationId, ct).ConfigureAwait(false));
+            all.AddRange(await CompanyAsync(scoped.Where(e => e.CompanyId == company), company, today, zone, now, units, locationId, ct).ConfigureAwait(false));
         }
 
         return (companies, all);
     }
 
-    private async Task<List<DashPerson>> CompanyAsync(IQueryable<Employment> employments, Guid company, DateOnly today, TimeZoneInfo zone, DateTimeOffset now, Guid? unitId, Guid? locationId, CancellationToken ct)
+    private async Task<List<DashPerson>> CompanyAsync(IQueryable<Employment> employments, Guid company, DateOnly today, TimeZoneInfo zone, DateTimeOffset now, IReadOnlyCollection<Guid?>? units, Guid? locationId, CancellationToken ct)
     {
+        var unitList = units?.ToArray();
         var rows = await (from e in employments.Where(e => e.JoiningDate <= today && (e.SeparationDate == null || e.SeparationDate >= today))
                           join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
                           join a in db.Set<EmploymentAssignment>().AsNoTracking() on e.Id equals a.EmploymentId
                           where a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)
-                             && (unitId == null || a.OrgUnitId == unitId) && (locationId == null || a.LocationId == locationId)
+                             && (unitList == null || unitList.Contains(a.OrgUnitId)) && (locationId == null || a.LocationId == locationId)
                           join l in db.Set<RosterLine>().AsNoTracking().Where(l => l.CompanyId == company && l.WorkDate == today && l.RosterStatus == "published" && l.DayType == "working") on e.Id equals l.EmploymentId into lines
                           from line in lines.DefaultIfEmpty()
                           join s in db.Set<Shift>().AsNoTracking() on (line == null ? null : line.ShiftId) equals s.Id into shifts
                           from shift in shifts.DefaultIfEmpty()
-                          select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName, a.OrgUnitId, a.BranchId, a.LocationId, ShiftId = shift == null ? (Guid?)null : shift.Id, shift!.StartTime, shift.EndTime, Crosses = shift != null && shift.CrossesMidnight, shift.PolicyId })
+                          select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName, a.OrgUnitId, a.BranchId, a.LocationId, ShiftId = shift == null ? (Guid?)null : shift.Id, shift!.StartTime, shift.EndTime, Core = shift != null && shift.ShiftType == ShiftTypes.Flexible ? shift.CoreStart : null, Crosses = shift != null && shift.CrossesMidnight, shift.PolicyId })
             .ToListAsync(ct).ConfigureAwait(false);
 
         var punches = (await db.Set<AttendanceEvent>().AsNoTracking().Where(v => v.CompanyId == company && v.EventDate == today && !v.IsDuplicate)
@@ -246,8 +250,10 @@ internal sealed class AttendanceDashboardService(
                 end = AttendanceRequestRules.LocalInstant(today, seasonEnd, season.CrossesMidnight || seasonEnd <= seasonStart ? 1 : 0, zone);
             }
 
+            // The same rule as the day's result (DayRules): on a flexible shift only the core hours count for lateness (FR-HRM-ATT-06, R-3558).
+            var lateFrom = hasShift && r.Core is { } core ? AttendanceRequestRules.LocalInstant(today, core, r.Crosses && core < r.StartTime ? 1 : 0, zone) : start;
             var first = punches.TryGetValue(r.Id, out var at) ? at : (DateTimeOffset?)null;
-            var status = DashboardRules.Classify(hasShift, start, end, grace.TryGetValue(r.Id, out var minutes) ? minutes : null, now, first, onLeave.Contains(r.Id), onDuty.Contains(r.Id));
+            var status = DashboardRules.Classify(hasShift, lateFrom, end, grace.TryGetValue(r.Id, out var minutes) ? minutes : null, now, first, onLeave.Contains(r.Id), onDuty.Contains(r.Id));
             result.Add(new DashPerson(r.Id, company, r.EmployeeNo, r.FirstName, r.LastName, r.OrgUnitId, r.BranchId, r.LocationId, status, hasShift ? start : null, hasShift ? end : null, first,
                 located.GetValueOrDefault(r.Id) ?? LocationFlags.None));
         }

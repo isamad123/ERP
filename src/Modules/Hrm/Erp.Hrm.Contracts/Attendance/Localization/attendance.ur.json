@@ -175,6 +175,8 @@
   "errors.hrm.attendance.penalty.leave_year_closed": "کاٹی گئی چھٹی کا سال بند ہے، اس لیے سزا معاف نہیں ہو سکتی؛ ایچ آر سے ایڈجسٹمنٹ کے لیے کہیں۔",
   "permissions.hrm.overtime_entries.submit": "کیے گئے اوور ٹائم کا دعویٰ یا دن سے پہلے اوور ٹائم کی درخواست",
   "permissions.hrm.attendance_penalties.waive": "تاخیر کی سزا کی معافی کی درخواست",
+  "errors.hrm.attendance.overtime.allow_too_many": "آپ کم از کم 1 منٹ اور مانگے گئے یا کیے گئے وقت سے زیادہ نہیں رکھ سکتے۔",
+  "errors.hrm.attendance.overtime.allow_own": "کوئی اپنے اوور ٹائم کا فیصلہ خود نہیں کرتا۔",
   "errors.hrm.attendance.overtime.changed": "اسی دوران ریکارڈ بدل گیا؛ دوبارہ کوشش کریں۔",
   "permissions.hrm.attendance_dashboard.read": "آج کی لائیو حاضری دیکھنا (حاضر، تاخیر، غیر حاضر، چھٹی پر، ابھی پنچ نہیں کیا)",
   "permissions.hrm.attendance_reports.read": "حاضری کی معیاری رپورٹیں چلانا",

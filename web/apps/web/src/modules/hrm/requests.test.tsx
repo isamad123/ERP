@@ -3,7 +3,7 @@
 // the server's words, withdrawing goes through the approval endpoint, the exception queue filters and opens the form for its day, and a person without the
 // permission is told so and nothing is sent.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -265,5 +265,26 @@ describe('proof files of a request (R-161; FR-KRN-DOC-01)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Files' }));
     expect(await screen.findByText('order.pdf')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Delete order.pdf' })).toBeNull();
+  });
+});
+
+describe('several exceptions at once', () => {
+  it('FR-HRM-ATT-61 filters by department and site and accepts the ticked location exceptions, naming the one that was refused', async () => {
+    const rows = ['1', '2'].map((n) => ({ ...EXCEPTION, id: `x${n}`, employeeNo: `E-${n}`, kind: 'outside_fence', eventId: `ev${n}` }));
+    serve((method, url) => {
+      if (method === 'POST') return url.includes('/x2/') ? json({ title: 'errors.hrm.attendance.location.review_running', status: 409 }, 409) : json({}, 200);
+      if (url.includes('/api/org/org-units')) return json({ items: [{ id: 'u1', code: 'OPS', nameI18n: { en: 'Operations' } }] });
+      if (url.includes('/api/hrm/attendance/sites')) return json({ total: 1, items: [{ id: 'st1', locationCode: 'GATE', locationName: { en: 'North gate' } }] });
+      if (url.includes('/api/hrm/attendance/exceptions')) return json({ items: rows, more: false, unmapped: null });
+      return json({ items: [] });
+    });
+    show(<ExceptionsScreen />, shell([...READ, 'hrm.attendance_exceptions.decide', 'hrm.attendance_sites.read']));
+    await userEvent.click(await screen.findByRole('button', { name: /Site/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'GATE North gate' }));
+    await waitFor(() => expect(sent.some((c) => c.url.includes('siteId=st1'))).toBe(true));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Tick all 2/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Accept ticked (2)' }));
+    await waitFor(() => expect(sent.filter((c) => c.method === 'POST').map((c) => c.url)).toHaveLength(2));
+    expect(await screen.findByText(/E-2 2026-11-18:/)).toBeTruthy();
   });
 });

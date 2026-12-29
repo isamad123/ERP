@@ -10,6 +10,7 @@ using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.People;
+using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Attendance;
@@ -30,7 +31,8 @@ internal sealed class AttendanceDayService(
     IDataScopeFilter scope,
     IFieldAccess fields,
     EmploymentApplier applier,
-    AttendanceDayProcessor processor) : IAttendanceDayService
+    AttendanceDayProcessor processor,
+    IOrgStructure org) : IAttendanceDayService
 {
     /// <summary>
     /// The metres of a flagged punch belong to the location evidence, whose readers see them with the grid cell (R-973, R-1929; S1.84a, R-2284): asked over the exceptions, located by
@@ -197,10 +199,11 @@ internal sealed class AttendanceDayService(
             query = query.Where(x => x.WorkDate <= latest);
         }
 
-        if (orgUnitId is { } unit)
+        if (await Reports.ReportQueryExtensions.UnitsAsync(org, orgUnitId, today, cancellationToken).ConfigureAwait(false) is { } tree)
         {
-            // The unit the person sits in today (S1.30a: the queue's filter by unit; the unit's own people, not its sub-units).
-            query = query.Where(x => db.Set<EmploymentAssignment>().Any(a => a.EmploymentId == x.EmploymentId && a.OrgUnitId == unit && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)));
+            // The unit the person sits in today, a section of the chosen department included (FR-HRM-ATT-61, R-3299).
+            var units = tree.ToArray();
+            query = query.Where(x => db.Set<EmploymentAssignment>().Any(a => a.EmploymentId == x.EmploymentId && units.Contains(a.OrgUnitId) && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today)));
         }
 
         // S1.64b (FR-HRM-ATT-61): reviewers filter location exceptions only, or those at one site (the site the punch was judged against).

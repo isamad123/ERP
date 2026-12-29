@@ -596,6 +596,57 @@ public sealed class AttendanceConsequenceTests(TenancyFixture fx) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task G10_FR_HRM_ATT_12_FR_XM_32_the_person_deciding_allows_fewer_overtime_minutes_and_only_they()
+    {
+        var (o, _, user, entry) = await ClaimableAsync(WorkingOvertime("post", null, null));
+        var allow = $"/api/hrm/attendance/overtime-entries/{entry}/allow";
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(o.Approver, allow, new { minutes = 30 }, Ct)).Status); // nothing waits yet
+        var claim = await _h.PostAsync(user, $"/api/hrm/attendance/overtime-entries/{entry}/claim", new { reason = "Close" }, Ct);
+        Assert.True(claim.Status == HttpStatusCode.Accepted, claim.Body);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(user, allow, new { minutes = 30 }, Ct)).Status); // one's own
+        Assert.Equal(HttpStatusCode.NotFound, (await _h.PostAsync(o.Hr, allow, new { minutes = 30 }, Ct)).Status); // not their turn
+        var tooMany = await _h.PostAsync(o.Approver, allow, new { minutes = 100000 }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.Status);
+        Assert.Contains("errors.hrm.attendance.overtime.allow_too_many", tooMany.Body, StringComparison.Ordinal);
+        var set = await _h.PostAsync(o.Approver, allow, new { minutes = 45 }, Ct);
+        Assert.True(set.Status == HttpStatusCode.OK, set.Body);
+
+        Assert.True((await _h.PostAsync(o.Approver, $"/api/wf/tasks/{await TaskOfAsync(claim)}/approve", new { comment = "ok" }, Ct)).Status == HttpStatusCode.OK);
+        Assert.Equal("approved|45", await _h.ScalarAsync<string>("select status || '|' || approved_minutes from hrm.overtime_entries where id = $1", Ct, entry));
+    }
+
+    [Fact]
+    public async Task G10_FR_HRM_ATT_19_the_overtime_report_lists_what_nobody_has_claimed_and_what_was_approved()
+    {
+        var (o, employment, user, entry) = await ClaimableAsync(WorkingOvertime("post", null, null));
+        var url = $"/api/hrm/attendance/reports/overtime?companyId={o.Company}&from={Iso(o.Monday)}&to={Iso(o.Monday)}";
+        async Task<List<string>> RowsAsync(string status)
+        {
+            var answer = await _h.GetAsync(o.Hr, url + status, Ct);
+            Assert.True(answer.Status == HttpStatusCode.OK, answer.Body);
+            return [.. answer.Json.GetProperty("items").EnumerateArray().Select(r => $"{r.GetProperty("employmentId").GetGuid()}|{r.GetProperty("status").GetString()}|{r.GetProperty("workedMinutes").GetInt32()}")];
+        }
+
+        var unclaimed = $"{employment}|calculated|120";
+        Assert.Equal([unclaimed], await RowsAsync("&status=calculated"));
+        var claim = await _h.PostAsync(user, $"/api/hrm/attendance/overtime-entries/{entry}/claim", new { reason = "Close" }, Ct);
+        Assert.Empty(await RowsAsync("&status=calculated"));
+        Assert.True((await _h.PostAsync(o.Approver, $"/api/wf/tasks/{await TaskOfAsync(claim)}/approve", new { comment = "ok" }, Ct)).Status == HttpStatusCode.OK);
+        Assert.Equal([$"{employment}|approved|120"], await RowsAsync(string.Empty));
+    }
+
+    [Fact]
+    public async Task G10_FR_HRM_ATT_12_what_was_allowed_goes_with_a_claim_that_is_sent_back()
+    {
+        var (o, _, user, entry) = await ClaimableAsync(WorkingOvertime("post", null, null));
+        var claim = await _h.PostAsync(user, $"/api/hrm/attendance/overtime-entries/{entry}/claim", new { reason = "Close" }, Ct);
+        Assert.True((await _h.PostAsync(o.Approver, $"/api/hrm/attendance/overtime-entries/{entry}/allow", new { minutes = 45 }, Ct)).Status == HttpStatusCode.OK);
+        Assert.True((await _h.PostAsync(o.Approver, $"/api/wf/tasks/{await TaskOfAsync(claim)}/return", new { comment = "Which job?" }, Ct)).Status == HttpStatusCode.OK);
+        Assert.Equal(0L, await CountAsync("select count(*) from hrm.overtime_entries where id = $1 and allowed_minutes is not null", entry));
+    }
+
+    [Fact]
     public async Task review_1_FR_HRM_ATT_13_a_returned_waiver_is_sent_again_and_approved()
     {
         var policy = Base();

@@ -9,7 +9,7 @@ export interface ExceptionRow {
 }
 export interface UnmappedItem { id: string; companyId: string; deviceId: string; deviceUserNo: string; punchedAt: string; direction: string; kind: 'unmapped' }
 export interface ExceptionQueue { status: string; items: ExceptionRow[]; more: boolean; unmapped: { count: number; items: UnmappedItem[] } | null }
-export interface ExceptionFilter { companyId?: string; status?: string; kind?: string; minAgeDays?: string; unitId?: string; from?: string; to?: string }
+export interface ExceptionFilter { companyId?: string; status?: string; kind?: string; minAgeDays?: string; unitId?: string; siteId?: string; from?: string; to?: string }
 
 export interface RegularizationBody {
   employmentId?: string; exceptionId?: string; workDate?: string; requestedInTime?: string; requestedInDayOffset?: number; requestedOutTime?: string; requestedOutDayOffset?: number; reason: string;

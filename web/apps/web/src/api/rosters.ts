@@ -7,7 +7,7 @@ import { requestJson } from './client';
 const enc = encodeURIComponent;
 
 export interface RosterAssign { shiftId: string; employmentIds?: string[]; everyone?: boolean; from?: string; to?: string; replace?: boolean }
-export interface DayChange { employmentId: string; workDate: string; dayType: 'working' | 'weekly_off' | 'holiday'; shiftId?: string; reason?: string }
+export interface DayChange { employmentId: string; workDate: string; dayType: 'working' | 'weekly_off' | 'holiday'; shiftId?: string; reason?: string; siteId?: string; clearSite?: boolean }
 /** S1.100 (FR-HRM-ATT-07): what changes of a draft. A field that is not sent keeps its value; `wholeCompany` takes the unit away. */
 export interface RosterChange { name?: string; orgUnitId?: string; wholeCompany?: boolean; periodStart?: string; periodEnd?: string }
 /** The facts of a finding: the other roster of a double shift, or the rest found and the rest asked for (`RosterChecks.cs`; tests/WebAnswers/roster-checks.json is a real answer). */

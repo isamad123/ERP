@@ -10,6 +10,7 @@ using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Kernel.Contracts.Org;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Hrm.Infrastructure.Attendance.Reports;
@@ -25,7 +26,8 @@ internal sealed class AttendanceReportService(
     IClock clock,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
-    EmploymentApplier applier) : IAttendanceReportService
+    EmploymentApplier applier,
+    IOrgStructure org) : IAttendanceReportService
 {
     public const string RangeOrder = "errors.hrm.attendance.report.range_order";
     public const string RangeTooLong = "errors.hrm.attendance.report.range_too_long";
@@ -96,6 +98,15 @@ internal sealed class AttendanceReportService(
             q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.ExceptionId),
             async (q, ct) => (await q.GroupBy(r => r.Kind).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "kind." + x.Key, x => x.N),
             (rows, today) => { foreach (var r in rows) { r.AgeDays = Math.Max(0, today.DayNumber - r.WorkDate.DayNumber); } }),
+
+        // G10 (FR-HRM-ATT-19, R-3561): every overtime entry; "calculated" is worked overtime nobody has claimed.
+        new ReportDef<OvertimeRow>(AttendanceReportCodes.Overtime, "select * from hrm.rpt_att_overtime", Target<OvertimeRow>("hrm.overtime_entries", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
+            (q, f) => q.Dated(f, r => r.WorkDate).Place(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId, r => r.LocationId)
+                .Maybe(f.Status is "calculated" ? (Expression<Func<OvertimeRow, bool>>)(r => r.Status == "calculated" && r.WorkedMinutes > 0)
+                    : f.Status is { Length: > 0 } s2 ? (Expression<Func<OvertimeRow, bool>>)(r => r.Status == s2) : null)
+                .Maybe(Search<OvertimeRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
+            q => q.OrderBy(r => r.WorkDate).ThenBy(r => r.EmployeeNo).ThenBy(r => r.OvertimeId),
+            async (q, ct) => (await q.GroupBy(r => r.Status).Select(g => new { g.Key, N = g.LongCount() }).ToListAsync(ct).ConfigureAwait(false)).ToDictionary(x => "status." + x.Key, x => x.N)),
 
         // S1.64c (R-978; FR-HRM-RPT-09, -10, ATT-81): aggregates of phone punches by site, counts only. Located by company alone, so only a grant covering the whole company
         // sees rows (a team scope cannot be applied to a count of everyone, and fails closed).
@@ -248,7 +259,8 @@ internal sealed class AttendanceReportService(
         }
 
         var oldest = q.MinAgeDays is { } age and > 0 ? today.AddDays(-age) : (DateOnly?)null;
-        return (new ResolvedFilters(q.CompanyId, from, to, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, oldest), null);
+        var units = await ReportQueryExtensions.UnitsAsync(org, q.UnitId, today, ct).ConfigureAwait(false);
+        return (new ResolvedFilters(q.CompanyId, from, to, today, q.UnitId, q.BranchId, q.LocationId, q.EmploymentId, q.Search?.Trim(), q.Status, q.Kind, oldest) { Units = units }, null);
     }
 
     private static ScopeTarget<T> Target<T>(string resource, Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>>? employment, Expression<Func<T, Guid?>>? unit, Expression<Func<T, Guid?>>? branch)
@@ -297,7 +309,11 @@ internal sealed record MonthlyFact(Guid EmploymentId, Guid? UnitId, Guid? Locati
 
 /// <summary>The query after defaults (see <c>AttendanceReportService.FiltersAsync</c>).</summary>
 internal sealed record ResolvedFilters(
-    Guid? CompanyId, DateOnly? From, DateOnly? To, DateOnly Today, Guid? UnitId, Guid? BranchId, Guid? LocationId, Guid? EmploymentId, string? Search, string? Status, string? Kind, DateOnly? OldestWorkDate);
+    Guid? CompanyId, DateOnly? From, DateOnly? To, DateOnly Today, Guid? UnitId, Guid? BranchId, Guid? LocationId, Guid? EmploymentId, string? Search, string? Status, string? Kind, DateOnly? OldestWorkDate)
+{
+    /// <summary>The chosen unit and every unit below it (FR-HRM-RPT-02, R-3299); null when no unit is chosen.</summary>
+    public IReadOnlyCollection<Guid?>? Units { get; init; }
+}
 
 internal static class ReportQueryExtensions
 {
@@ -327,7 +343,31 @@ internal static class ReportQueryExtensions
 
     /// <summary>The company, person, unit, branch and location filters.</summary>
     public static IQueryable<T> Place<T>(this IQueryable<T> q, ResolvedFilters f, Expression<Func<T, Guid?>> company, Expression<Func<T, Guid?>> employment, Expression<Func<T, Guid?>> unit, Expression<Func<T, Guid?>> branch, Expression<Func<T, Guid?>> location) =>
-        q.Equal(company, f.CompanyId).Equal(employment, f.EmploymentId).Equal(unit, f.UnitId).Equal(branch, f.BranchId).Equal(location, f.LocationId);
+        q.Equal(company, f.CompanyId).Equal(employment, f.EmploymentId).In(unit, f.Units).Equal(branch, f.BranchId).Equal(location, f.LocationId);
+
+    /// <summary>The chosen unit and its sections, as the reporting hierarchies have them on the date.</summary>
+    public static async Task<IReadOnlyCollection<Guid?>?> UnitsAsync(IOrgStructure org, Guid? unitId, DateOnly asOf, CancellationToken ct)
+    {
+        if (unitId is not { } unit)
+        {
+            return null;
+        }
+
+        var tree = (await org.SubtreesAsync([unit], asOf, ct).ConfigureAwait(false)).GetValueOrDefault(unit);
+        return tree is null || tree.Count == 0 ? [unit] : [.. tree.Select(u => (Guid?)u)];
+    }
+
+    /// <summary>Keeps rows whose member is one of the values; nothing happens for a null list.</summary>
+    public static IQueryable<T> In<T>(this IQueryable<T> q, Expression<Func<T, Guid?>> member, IReadOnlyCollection<Guid?>? values)
+    {
+        if (values is null)
+        {
+            return q;
+        }
+
+        var list = values.ToArray();
+        return q.Where(Expression.Lambda<Func<T, bool>>(Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [typeof(Guid?)], Expression.Constant(list), member.Body), member.Parameters));
+    }
 
     /// <summary>Keeps rows whose member equals the value; nothing happens for a null value.</summary>
     public static IQueryable<T> Equal<T>(this IQueryable<T> q, Expression<Func<T, Guid?>> member, Guid? value) =>

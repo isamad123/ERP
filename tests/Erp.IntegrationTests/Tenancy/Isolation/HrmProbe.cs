@@ -3210,6 +3210,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.29b: A's worked-out overtime entry and applied warning penalty (written directly: the engine makes them), and overtime asked for a day in 2030
             // under the attendance policy of the material (pre-approval on working days).
             "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim" => ($"/api/hrm/attendance/overtime-entries/{m.Overtime}/claim", Json(new { reason = "Probe claim" })),
+            "POST /api/hrm/attendance/overtime-entries/{id:guid}/allow" => ($"/api/hrm/attendance/overtime-entries/{ProbeCard(m.Employment, "overtime")}/allow", Json(new { minutes = 30 })), // G10
             "POST /api/hrm/attendance/overtime-requests" => ("/api/hrm/attendance/overtime-requests", Json(new { employmentId = m.Employment, workDate = "2030-03-05", minutes = 60, reason = "Probe overtime" })),
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver" => ($"/api/hrm/attendance/penalties/{m.Penalty}/waiver", Json(new { reason = "Probe waiver" })),
             // S1.31: the lock console on A's July pay period (open, past its cut-off) and August period (locked by a calculated run), an adjustment of an
@@ -4064,6 +4065,21 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 insert into hrm.overtime_entries (id, company_id, employment_id, work_date, day_type, minutes, rate_multiplier, attendance_day_id, status, created_at, created_by, updated_at, updated_by)
                 select $1, company_id, employment_id, work_date, 'working', 60, 1.5, id, 'calculated', now(), $3, now(), $3 from hrm.attendance_days where id = $2
                 """, overtime, dayId, by);
+            // G10: overtime that waits for the token user (somebody else's, asked by somebody else), written as the engine and the approval leave it.
+            var waiting = ProbeCard(employment, "overtime");
+            var instance = Guid.CreateVersion7();
+            await Exec("""
+                insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, started_at, context, status, subject_user_ids, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, (select active_version_id from wf.workflow_definitions where code = 'hrm.overtime'), 'hrm.overtime', $3, (select id from iam.users where id <> $4 order by created_at, id limit 1), now(), '{}'::jsonb, 'running', '{}'::uuid[], now(), $4, now(), $4)
+                """, instance, org.Company, waiting, by);
+            await Exec("""
+                insert into wf.workflow_tasks (id, instance_id, step_key, assignee_user_id, status, escalation_level, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'manager', $3, 'pending', 0, now(), $3, now(), $3)
+                """, Guid.CreateVersion7(), instance, by);
+            await Exec("""
+                insert into hrm.overtime_entries (id, company_id, employment_id, work_date, day_type, minutes, requested_minutes, rate_multiplier, status, workflow_instance_id, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, $4, 'working', 0, 60, 1.5, 'submitted', $5, now(), $6, now(), $6)
+                """, waiting, org.Company, employment, new DateOnly(2030, 4, 1), instance, by);
             await Exec("""
                 insert into hrm.attendance_penalties (id, company_id, employment_id, work_date, kind, minutes, occurrence, action, attendance_day_id, period_id, policy_version_id,
                                                       explanation, status, created_at, created_by, updated_at, updated_by)

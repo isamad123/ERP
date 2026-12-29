@@ -85,7 +85,8 @@ internal sealed class OvertimeHandler(IServiceProvider services, IClock clock, I
                 throw new WorkflowException(allowed.CappedBy == LatenessAndOvertime.CappedAnnual ? AnnualCapReached : CapReached);
             }
 
-            row.ApprovedMinutes = allowed.Minutes;
+            // Never more than the person deciding allowed (R-3559).
+            row.ApprovedMinutes = row.AllowedMinutes is { } most ? Math.Min(most, allowed.Minutes) : allowed.Minutes;
             row.Status = "approved";
             EmploymentApplier.Bump(row, now, actor.UserId);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -97,10 +98,18 @@ internal sealed class OvertimeHandler(IServiceProvider services, IClock clock, I
         }
         else if (outcome.Outcome == WorkflowOutcomes.Returned)
         {
-            return; // sent back to the requester: the request stays open (resubmitted or withdrawn later; review S1.29b finding 1)
+            // Sent back to the requester: the request stays open (resubmitted or withdrawn later; review S1.29b finding 1). What the approver allowed goes with the round.
+            if (row.AllowedMinutes is null)
+            {
+                return;
+            }
+
+            row.AllowedMinutes = null;
+            EmploymentApplier.Bump(row, now, actor.UserId);
         }
         else if (outcome.Outcome == WorkflowOutcomes.Rejected || row.RequestedMinutes is not null)
         {
+            row.AllowedMinutes = null;
             row.Status = "rejected";
             EmploymentApplier.Bump(row, now, actor.UserId);
         }
@@ -109,6 +118,7 @@ internal sealed class OvertimeHandler(IServiceProvider services, IClock clock, I
             // A claim withdrawn by its requester (or cancelled by an administrator) goes back to worked out and may be claimed again.
             row.Status = "calculated";
             row.WorkflowInstanceId = null;
+            row.AllowedMinutes = null;
             EmploymentApplier.Bump(row, now, actor.UserId);
         }
 

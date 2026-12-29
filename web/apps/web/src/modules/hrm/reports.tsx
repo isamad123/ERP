@@ -13,6 +13,11 @@ import { useShell } from '../../shell/context';
 import { useRefusal } from './requests-forms';
 import { isDenied, useCompanyChoice, useNumberText, useOrgNames } from './live-parts';
 import './attendance-reports-messages';
+// The words of the values the reports answer are those of the screens they come from (B107).
+import './attendance-days-messages';
+import './attendance-messages';
+import './devices-messages';
+import './requests-messages';
 import './live.css';
 
 const exportApi: EngineApi = { send: sendText };
@@ -26,16 +31,27 @@ const APPLIES: Record<string, Applies[]> = {
   absenteeism: ['dates', 'unit', 'location', 'search'],
   late_early: ['dates', 'unit', 'location', 'search'],
   punch_log: ['dates', 'unit', 'location', 'search', 'kind'],
+  overtime: ['dates', 'unit', 'location', 'search', 'status'],
   device_sync: ['location', 'status'],
   exception_ageing: ['dates', 'unit', 'location', 'search', 'status', 'kind', 'minAge'],
   // S1.64c (R-978): phone punches with a location check counted by site and day, and the exception rate by site and week; counts only.
   location_sites: ['dates', 'location'],
   location_weeks: ['dates', 'location'],
 };
-const EXCEPTION_STATUSES = ['open', 'regularized', 'accepted', 'rejected', 'closed'];
 const EXCEPTION_KINDS = ['missing_in', 'missing_out', 'late', 'early', 'absent', 'unscheduled', 'odd_count', 'outside_tolerance'];
 /** Columns that only carry an id the person cannot use (the name beside it is shown instead). */
-const HIDDEN = new Set(['employmentId', 'shiftId', 'deviceId', 'branchId', 'siteId']);
+const HIDDEN = new Set(['companyId', 'employmentId', 'shiftId', 'deviceId', 'branchId', 'siteId', 'dayId', 'eventId', 'exceptionId', 'attendanceDayId', 'supersedesEventId', 'overtimeId']);
+/** The text of a coded value: the prefix of its key, by column (and by report where the same column means something else). */
+const VALUE_TEXTS: Record<string, string> = { dayType: 'atd.daytype', result: 'atd.result', direction: 'att.direction', source: 'att.source', kind: 'exc.kind' };
+const STATUS_TEXTS: Record<string, string> = { device_sync: 'dev.status', exception_ageing: 'exc.status', overtime: 'atd.ot.status', muster_daily: 'atd.result' };
+/** The choices of the status filter of a report that has one. */
+const STATUSES: Record<string, string[]> = {
+  muster_daily: ['present', 'absent', 'late', 'half_day', 'on_leave', 'holiday', 'weekly_off', 'on_duty', 'incomplete'],
+  device_sync: ['active', 'offline', 'retired'],
+  exception_ageing: ['open', 'regularized', 'accepted', 'rejected', 'closed'],
+  overtime: ['calculated', 'submitted', 'approved', 'rejected', 'paid', 'converted_to_comp_off'],
+};
+const SOURCES = ['web', 'mobile', 'biometric', 'kiosk', 'qr', 'hr_entry', 'import', 'regularization'];
 const UNIT_COLUMNS = new Set(['orgUnitId', 'unitId']);
 const DAY_COLUMNS = new Set(['workDate', 'eventDate', 'weekStart']);
 /** Shares written as a decimal (a percentage or a fraction), shown as the exact decimal the server sent. */
@@ -43,12 +59,12 @@ const DECIMAL_COLUMNS = new Set(['absencePercent', 'exceptionShare']);
 const KNOWN = new Set(['employeeNo', 'firstName', 'lastName', 'orgUnitId', 'unitId', 'locationId', 'workDate', 'dayType', 'result', 'firstIn', 'lastOut', 'workedMinutes', 'lateMinutes', 'earlyMinutes', 'overtimeMinutes',
   'month', 'presentDays', 'absentDays', 'lateDays', 'halfDays', 'leaveDays', 'holidayDays', 'weeklyOffDays', 'dutyDays', 'incompleteDays', 'scheduledDays', 'absencePercent', 'eventDate', 'eventAt', 'direction',
   'source', 'deviceSerialNo', 'receivedAt', 'isDuplicate', 'serialNo', 'model', 'status', 'lastSeenAt', 'lastSyncAt', 'lastError', 'syncCursorAt', 'openUnmappedPunches', 'kind', 'ageDays', 'createdAt',
-  'punches', 'people', 'inside', 'outside', 'accuracyInsufficient', 'unavailable', 'suspect', 'exceptions', 'sentLater', 'weekStart', 'exceptionShare']);
+  'requestedMinutes', 'approvedMinutes', 'compOffMinutes', 'updatedAt', 'rows', 'days', 'punches', 'people', 'inside', 'outside', 'accuracyInsufficient', 'unavailable', 'suspect', 'exceptions', 'sentLater', 'weekStart', 'exceptionShare']);
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_MONTH = /^\d{4}-\d{2}$/;
 
 export default function ReportsScreen() {
-  const { t } = useText();
+  const { t, has } = useText();
   const { can } = useShell();
   const text = useNumberText();
   const { numbers } = useLocaleSettings();
@@ -92,6 +108,14 @@ export default function ReportsScreen() {
   const reportOptions = (catalogue.data?.reports.map((r) => r.code) ?? [...REPORT_CODES]).map((c) => ({ id: c, label: t(`arep.report.${c}` as MessageKey) }));
   const columns = (info?.columns ?? Object.keys(report.data?.items[0] ?? {})).filter((c) => !HIDDEN.has(c));
   const label = (c: string) => (KNOWN.has(c) ? t(`arep.col.${c}` as MessageKey) : c);
+  /** A coded value in words; a value this build has no words for stays as it is. */
+  const worded = (prefix: string | undefined, v: string) => (prefix && has(`${prefix}.${v}`) ? t(`${prefix}.${v}` as MessageKey) : v);
+  const textsOf = (column: string) => (column === 'status' ? STATUS_TEXTS[code] : VALUE_TEXTS[column]);
+  const summaryLabel = (key: string) => {
+    const [group = '', value] = key.split('.');
+    return value === undefined ? label(group) : worded(textsOf(group), value);
+  };
+  const statusOptions = (STATUSES[code] ?? []).map((s) => ({ id: s, label: worded(STATUS_TEXTS[code], s) }));
   const cell = (c: string, row: ReportRow): string => {
     const v = row[c];
     if (v === null || v === undefined || v === '') return '';
@@ -102,7 +126,7 @@ export default function ReportsScreen() {
     if (DAY_COLUMNS.has(c) && ISO_DAY.test(v)) return text.date(v);
     if (c === 'month' && (ISO_MONTH.test(v) || ISO_DAY.test(v))) return text.date(`${v.slice(0, 7)}-01`);
     if (/^\d{4}-\d{2}-\d{2}T/.test(v)) return text.dateTime(v);
-    return v;
+    return worded(textsOf(c), v);
   };
   const data = report.data;
   const exportColumns = columns.map((c) => ({ field: c, label: label(c) }));
@@ -121,12 +145,11 @@ export default function ReportsScreen() {
           {applies.includes('unit') && <SelectField label={t('arep.unit')} options={[{ id: ALL, label: t('arep.all') }, ...names.units]} value={unit} onChange={change(setUnit)} />}
           {applies.includes('location') && <SelectField label={t('arep.location')} options={[{ id: ALL, label: t('arep.all') }, ...names.locations]} value={location} onChange={change(setLocation)} />}
           {applies.includes('search') && <TextField label={t('arep.search')} value={search} onChange={change(setSearch)} />}
-          {applies.includes('status') && (code === 'exception_ageing'
-            ? <SelectField label={t('arep.status')} options={EXCEPTION_STATUSES.map((s) => ({ id: s, label: t(`exc.status.${s}` as MessageKey) }))} value={effectiveStatus} onChange={change(setStatus)} />
-            : <TextField label={t('arep.status')} value={status} onChange={change(setStatus)} isCode />)}
+          {applies.includes('status') && <SelectField label={t('arep.status')} options={code === 'exception_ageing' ? statusOptions : [{ id: ALL, label: t('arep.all') }, ...statusOptions]}
+            value={effectiveStatus || ALL} onChange={change((v: string) => setStatus(v === ALL ? '' : v))} />}
           {applies.includes('kind') && (code === 'exception_ageing'
             ? <SelectField label={t('arep.kind')} options={[{ id: ALL, label: t('arep.exc.kind.all') }, ...EXCEPTION_KINDS.map((k) => ({ id: k, label: t(`exc.kind.${k}` as MessageKey) }))]} value={kind || ALL} onChange={change(setKind)} />
-            : <TextField label={t('arep.kind.source')} value={kind} onChange={change(setKind)} isCode />)}
+            : <SelectField label={t('arep.kind.source')} options={[{ id: ALL, label: t('arep.all') }, ...SOURCES.map((k) => ({ id: k, label: worded('att.source', k) }))]} value={kind || ALL} onChange={change(setKind)} />)}
           {applies.includes('minAge') && <TextField label={t('arep.minAge')} value={minAge} onChange={change(setMinAge)} inputMode="numeric" isCode maxLength={3} />}
           {can('itg.exports.run') && info && data && (
             <EngineProvider api={exportApi}>
@@ -141,7 +164,7 @@ export default function ReportsScreen() {
         )}
         {data && Object.keys(data.summary).length > 0 && (
           <dl className="erp-row erp-wrap" aria-label={t('arep.summary')}>
-            {Object.entries(data.summary).map(([key, value]) => <div key={key} className="erp-card erp-live-card" data-static="true"><dt className="erp-live-card-label"><bdi>{key}</bdi></dt><dd className="erp-live-card-count">{text.count(value)}</dd></div>)}
+            {Object.entries(data.summary).map(([key, value]) => <div key={key} className="erp-card erp-live-card" data-static="true"><dt className="erp-live-card-label"><bdi>{summaryLabel(key)}</bdi></dt><dd className="erp-live-card-count">{text.count(value)}</dd></div>)}
           </dl>
         )}
         {data && (data.items.length === 0 ? <EmptyState title={t('arep.empty')}>{t('arep.empty.body')}</EmptyState> : (

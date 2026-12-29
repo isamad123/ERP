@@ -135,5 +135,19 @@
   "ros.hijri.month.9": "رمضان",
   "ros.hijri.month.10": "شوال",
   "ros.hijri.month.11": "ذوالقعدہ",
-  "ros.hijri.month.12": "ذوالحجہ"
+  "ros.hijri.month.12": "ذوالحجہ",
+  "ros.shifts.parts.help": "صرف تب ضروری ہے جب وقفوں کا وقت بتانا ہو یا دن کو حصوں میں بانٹنا ہو۔ وقت 09:00 کی طرح لکھیں۔",
+  "ros.shifts.parts.split": "تقسیم شدہ شفٹ میں کام کے کم از کم دو حصے ضروری ہیں، مثلاً 08:00 سے 12:00 اور 16:00 سے 20:00۔",
+  "ros.shifts.parts.from": "سے (حصہ {n})",
+  "ros.shifts.parts.to": "تک (حصہ {n})",
+  "ros.shifts.parts.kind": "قسم (حصہ {n})",
+  "ros.shifts.parts.work": "کام",
+  "ros.shifts.parts.break": "وقفہ",
+  "ros.shifts.parts.add": "حصہ شامل کریں",
+  "ros.shifts.parts.remove": "حصہ {n} ہٹائیں",
+  "ros.field.site": "جگہ",
+  "ros.field.site.help": "اس دن شخص عام جگہ کی بجائے کہاں کام کرے گا۔ شائع شدہ روسٹر میں یہ صرف کل سے بدلتی ہے۔",
+  "ros.field.site.asNow": "جیسی ابھی ہے",
+  "ros.field.site.keep": "ہر دن کی موجودہ جگہ رہنے دیں",
+  "ros.field.site.none": "کوئی الگ جگہ نہیں"
 }

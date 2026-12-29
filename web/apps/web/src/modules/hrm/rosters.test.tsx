@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import CHECKS from '../../../../../../tests/WebAnswers/roster-checks.json';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nRoot, loadLocale } from '@erp/i18n';
 import { ToastProvider } from '@erp/ui';
@@ -13,6 +13,7 @@ import { accessFacts } from '../../navigation/screens';
 import { ShellValueProvider, type ShellValue } from '../../shell/context';
 import OptionalHolidaysScreen from './optional-holidays';
 import RostersScreen from './rosters';
+import ShiftsScreen from './shifts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const COMPANY = '00000000-0000-7000-8000-000000000001';
@@ -101,6 +102,25 @@ describe('roster grid', () => {
     await waitFor(() => expect(screen.getByRole('columnheader', { name: '03' }).getAttribute('title')).toBe('Pakistan Day, 12 Ramzan 1447 AH'));
     expect(await screen.findByText('No problems found.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('FR-HRM-ATT-28 lets HR say at which site a person works on a day', async () => {
+    serve((method, url) => {
+      if (method === 'PUT') return json({ changed: 1 });
+      if (url.includes('/api/hrm/attendance/sites')) return json({ total: 1, items: [{ id: 'st1', locationCode: 'GATE', locationName: { en: 'North gate' } }] });
+      if (url.includes('/checks')) return json({ messages: [] });
+      if (url.includes('/api/hrm/roster-lines')) return json({ items: LINES, next: null });
+      if (url.match(/\/api\/hrm\/rosters\/r1$/)) return json(ROSTER);
+      if (url.includes('/api/hrm/shifts')) return json({ items: [{ id: 's1', code: 'DAY', nameI18n: { en: 'Day' } }], next: null });
+      if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY }] });
+      return json({ companyId: COMPANY, holidays: [] });
+    });
+    showGrid([...GRID_PERMISSIONS, 'hrm.attendance_sites.read']);
+    await userEvent.click(await screen.findByRole('button', { name: /E-1, .*: DAY\./ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Site/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'GATE North gate' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect((sent.find((s) => s.method === 'PUT')?.body as { changes: { siteId?: string }[] }).changes[0]?.siteId).toBe('st1'));
   });
 
   it('FR-HRM-ATT-07 blocks publishing while a check is an error and says so', async () => {
@@ -207,5 +227,26 @@ describe('optional holidays', () => {
     show(<OptionalHolidaysScreen />, shell([]));
     expect(await screen.findByText('You may not see holidays.')).toBeTruthy();
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe('split shift', () => {
+  const SHIFT = { id: 's9', companyId: COMPANY, code: 'SPL', nameI18n: { en: 'Split' }, shiftType: 'split', startTime: '08:00:00', endTime: '20:00:00', coreStart: null, coreEnd: null, crossesMidnight: false,
+    segments: [{ start: '08:00', end: '12:00', kind: 'work' }], minFullDayMinutes: 480, policyId: null, isActive: true, validFrom: '2026-03-01', validTo: null, rowVersion: 2 };
+
+  it('FR-HRM-ATT-06 gives the shift form a place for the parts of the day and sends them', async () => {
+    serve((method) => (method === 'GET' ? json(SHIFT) : json({ ...SHIFT, rowVersion: 3 })));
+    const router = createMemoryRouter([{ path: '/time/shifts/*', element: <ShiftsScreen /> }], { initialEntries: ['/time/shifts/s9'] });
+    render(
+      <I18nRoot locale="en"><ToastProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ShellValueProvider value={shell(['hrm.shifts.read', 'hrm.shifts.update'])}><RouterProvider router={router} /></ShellValueProvider>
+      </QueryClientProvider></ToastProvider></I18nRoot>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a part' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'From (part 2)' }), '16:00');
+    await userEvent.type(screen.getByRole('textbox', { name: 'To (part 2)' }), '20:00');
+    await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect((sent.find((s) => s.method === 'PUT')?.body as { segments?: unknown } | undefined)?.segments)
+      .toEqual([{ start: '08:00', end: '12:00', kind: 'work' }, { start: '16:00', end: '20:00', kind: 'work' }]));
   });
 });
