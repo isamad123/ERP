@@ -32,6 +32,7 @@ export interface FieldEditorProps {
   readOnly: boolean;
   error: string | null;
   help: string | undefined;
+  required: boolean;
   /** Every value of the form, for a field that depends on another (a branch of the chosen company). */
   values: FormValues;
 }
@@ -59,7 +60,7 @@ export interface FormPageProps {
   ruleTexts?: Record<string, string>;
   /** Help under a field (field → text). */
   help?: Record<string, string>;
-  /** Own editors for fields the engine shows read-only (field → editor), e.g. an address or opening hours (S1.14a). */
+  /** Own editors for fields the engine shows read-only (field → editor), e.g. an address or opening hours (S1.14a); a reference to another record takes `recordEditor`. */
   editors?: Record<string, FieldEditor>;
   /** What deleting removes and keeps, said in the confirmation. */
   deleteText?: (row: FormValues) => string;
@@ -419,7 +420,7 @@ interface FieldInputProps {
 function FieldInput({ field, value, label, readOnly, required, error, help, hidden, companies, editor, values, onChange, onBlur }: FieldInputProps): ReactNode {
   const { t } = useText();
   const name = label(field.labelKey);
-  if (editor && !hidden) return editor({ label: name, value, onChange, readOnly, error, help, values });
+  if (editor && !hidden) return editor({ label: name, value, onChange, readOnly, error, help, required, values });
   const common = { label: name, isRequired: required && !readOnly, error, ...(help ? { help } : {}) };
   const company = field.references === 'org.companies' ? companies?.find((c) => c.id === value) : undefined;
   if (hidden || readOnly && (field.kind === 'I18n' || field.kind === 'Json' || field.kind === 'Bool' || field.references || field.kind === 'Enum')) {

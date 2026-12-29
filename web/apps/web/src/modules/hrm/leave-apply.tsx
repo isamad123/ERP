@@ -8,18 +8,17 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { Camera, Paperclip, X } from 'lucide-react';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, DateField, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, TextAreaField, TextField, useToast } from '@erp/ui';
+import { Banner, Button, DateField, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { isolate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { leaveApi, type LeaveBody, type LeavePart, type LeavePreview } from '../../api/leave';
 import { PROOF_ACCEPT, PROOF_OWNER } from '../../api/attendance-requests';
-import { policiesApi } from '../../api/policies';
 import { useShell } from '../../shell/context';
 import { UploadProgress, useProofUploads } from './proof-files';
-import { DayList, TypeLabel, typeNameOf, useLeaveRefusal, useLeaveTypes, useQuantity, useReasons } from './leave-parts';
+import { PersonPicker } from './talent-parts';
+import { DayList, LeaveSum, TypeLabel, typeNameOf, useLeaveRefusal, useLeaveTypes, useQuantity, useReasons } from './leave-parts';
 import './leave.css';
 
-const SELF = '__self__';
 const PARTS: LeavePart[] = ['full', 'first_half', 'second_half'];
 const IMAGE_ACCEPT = 'image/*';
 
@@ -44,7 +43,7 @@ function FilePicker({ uploads, required, isDisabled }: { uploads: ReturnType<typ
           {uploads.files.map((f, i) => (
             <li key={`${f.name}-${i}`} className="erp-row erp-wrap">
               <bdi>{f.name}</bdi>
-              <IconButton label={t('leave.apply.document.remove', { name: f.name })} icon={<X size={16} aria-hidden="true" />} isDisabled={isDisabled} onPress={() => uploads.remove(i)} />
+              {uploads.states[i] !== 'done' && <IconButton label={t('leave.apply.document.remove', { name: f.name })} icon={<X size={16} aria-hidden="true" />} isDisabled={isDisabled} onPress={() => uploads.remove(i)} />}
             </li>))}
         </ul>
       )}
@@ -77,7 +76,7 @@ function ApplyForm() {
 
   const source = useQuery({ queryKey: ['hrm', 'leave', 'details', sourceId], queryFn: ({ signal }) => leaveApi.details(sourceId as string, signal), enabled: !!sourceId });
   const [company, setCompany] = useState<string>(activeCompany?.id ?? me.defaultCompanyId ?? me.companies[0]?.id ?? '');
-  const [employment, setEmployment] = useState<string>(SELF);
+  const [person, setPerson] = useState<Option | null>(null); // nobody named: the leave is one's own
   const [typeId, setTypeId] = useState('');
   const [start, setStart] = useState<CalendarDate | null>(null);
   const [end, setEnd] = useState<CalendarDate | null>(null);
@@ -104,15 +103,16 @@ function ApplyForm() {
     setEndPart(d.endPart);
     setHours(d.hours === null ? '' : String(d.hours));
     setReason(d.reason ?? '');
-    if (!d.onBehalf) setEmployment(SELF); else setEmployment(d.employmentId);
+    setPerson(d.onBehalf ? { id: d.employmentId, label: d.employeeName ?? d.employeeNo } : null);
   }, [source.data]);
 
   const onBehalfAllowed = can('hrm.employments.read');
   const types = useLeaveTypes(company, true);
   const type = types.data?.find((x) => x.id === typeId);
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company && onBehalfAllowed, staleTime: 60_000 });
-  const chosenPerson = people.data?.find((p) => p.id === employment);
-  const behalf = employment !== SELF;
+  const behalf = person !== null;
+  // One's own list holds only the types that are for oneself (CR-230, D19); without it every type is offered and the server says no.
+  const own = useQuery({ queryKey: ['hrm', 'leave', 'my-balances', company], queryFn: ({ signal }) => leaveApi.myBalances(company, signal), enabled: !!company && !behalf });
+  const mine = !behalf && own.data?.employmentId ? new Set(own.data.balances.map((b) => b.leaveTypeId)) : null;
 
   const hourly = type?.unit === 'hour';
   const halfDays = type?.unit === 'half_day';
@@ -125,14 +125,14 @@ function ApplyForm() {
     if (!type || !start || !hoursOk) return null;
     const lastIsSingle = effectiveEnd === null || effectiveEnd.compare(start) === 0;
     return {
-      ...(behalf ? { employmentId: employment } : {}),
+      ...(person ? { employmentId: person.id } : {}),
       leaveTypeId: type.id,
       startDate: start.toString(),
       endDate: (effectiveEnd ?? start).toString(),
       ...(halfDays ? { startPart, endPart: lastIsSingle ? startPart : endPart } : {}),
       ...(hourly ? { hours: hoursNumber } : {}),
     };
-  }, [type, start, effectiveEnd, startPart, endPart, hoursNumber, hoursOk, halfDays, hourly, behalf, employment]);
+  }, [type, start, effectiveEnd, startPart, endPart, hoursNumber, hoursOk, halfDays, hourly, person]);
 
   // The preview waits for a short pause in typing, then asks the server (it saves nothing).
   const [asked, setAsked] = useState<LeaveBody | null>(null);
@@ -142,7 +142,8 @@ function ApplyForm() {
   }, [body]);
   const preview = useQuery({
     queryKey: ['hrm', 'leave', 'preview', asked],
-    queryFn: ({ signal }) => leaveApi.preview(asked as LeaveBody, signal),
+    // Of a change or a draft the server is told which leave it is about, so its own days are no obstacle (CR-230, D2).
+    queryFn: ({ signal }) => leaveApi.preview({ ...(asked as LeaveBody), ...(changeId ? { modifiesRequestId: changeId } : draftId ? { requestId: draftId } : {}) }, signal),
     enabled: asked !== null && body !== null,
     retry: false,
     staleTime: 0,
@@ -152,26 +153,28 @@ function ApplyForm() {
 
   const documentMissing = !!type?.requiresDocument && uploads.files.length === 0 && !draft;
   const send = useMutation({
-    mutationFn: async () => {
+    /** `keep`: only saved as a draft, nothing is sent. */
+    mutationFn: async (keep: boolean) => {
       if (!body) throw new ApiProblem(0, 'leave.error.generic', [], {}, null);
       const full: LeaveBody = { ...body, reason };
-      const withFiles = uploads.files.length > 0 || (type?.requiresDocument ?? false);
+      const withFiles = keep || uploads.files.length > 0 || (type?.requiresDocument ?? false);
       let saved: { id: string; rowVersion: number };
       if (draft) saved = draft;
       else if (draftId) saved = await leaveApi.updateDraft(draftId, { ...full, submit: false, rowVersion: source.data?.rowVersion ?? 0 });
       else if (changeId) saved = await leaveApi.change(changeId, { ...full, submit: !withFiles });
       else saved = await leaveApi.create({ ...full, submit: !withFiles });
-      if (!withFiles && !draftId) return saved;
+      if (!withFiles && !draftId && !draft) return saved;
       // A draft is attached to, then sent (a document of a new request can only be attached once the request exists).
       setDraft(saved);
       const ok = uploads.files.length === 0 || (uploads.states.length > 0 ? await uploads.retry() : await uploads.start(saved.id));
       if (!ok) throw new ApiProblem(0, 'leave.upload.failed', [], {}, null);
+      if (keep) return saved;
       const fresh = await leaveApi.details(saved.id);
       return await leaveApi.submit(saved.id, fresh.rowVersion);
     },
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, keep) => {
       setProblem(null);
-      toast.success(t('leave.apply.sent'));
+      toast.success(t(keep ? 'leave.apply.draftSaved' : 'leave.apply.sent'));
       await queryClient.invalidateQueries({ queryKey: ['hrm', 'leave'] });
       await queryClient.invalidateQueries({ queryKey: ['wf'] });
       void navigate(`/time/leave/requests/${saved.id}`);
@@ -187,19 +190,18 @@ function ApplyForm() {
     },
   });
 
-  const press = () => {
+  const press = (keep = false) => {
     setFieldProblems({});
-    if (documentMissing) { setProblem(t('leave.apply.documentMissing')); return; }
+    if (documentMissing && !keep) { setProblem(t('leave.apply.documentMissing')); return; }
     setProblem(null);
-    send.mutate();
+    send.mutate(keep);
   };
 
   if (sourceId && source.isPending) return <div className="erp-page"><PageHeader title={t('leave.apply.title')} /><Skeleton lines={6} /></div>;
   if (sourceId && source.isError) return <div className="erp-page"><PageHeader title={t('leave.apply.title')} /><ErrorPanel title={t('leave.loadError')} message={refusal(source.error)} action={<Button onPress={() => { void source.refetch(); }}>{t('leave.retry')}</Button>} /></div>;
 
   const companyOptions = me.companies.map((c) => ({ id: c.id, label: c.name[locale] ?? c.name.en ?? c.code }));
-  const typeOptions = (types.data ?? []).map((x) => ({ id: x.id, label: typeNameOf(x, locale), detail: t(`leave.unit.label.${x.unit}` as MessageKey) }));
-  const personOptions = [{ id: SELF, label: t('leave.apply.forMyself') }, ...(people.data ?? []).map((p) => ({ id: p.id, label: p.employeeNo }))];
+  const typeOptions = (types.data ?? []).filter((x) => !mine || mine.has(x.id) || x.id === typeId).map((x) => ({ id: x.id, label: typeNameOf(x, locale), detail: t(`leave.unit.label.${x.unit}` as MessageKey) }));
   const partOptions = PARTS.map((p) => ({ id: p, label: t(`leave.part.${p}` as MessageKey) }));
   const field = (name: string) => fieldProblems[name] ?? null;
   const reasonList = result && !result.allowed ? reasons(result.error, result.errors, result.details) : [];
@@ -215,11 +217,11 @@ function ApplyForm() {
         <form className="erp-leave-form" onSubmit={(e) => { e.preventDefault(); press(); }} aria-label={t('leave.apply.form')}>
           {problem && <Banner tone="danger" title={problem}>{null}</Banner>}
           {companyOptions.length > 1 && !changeId && !draftId && <SelectField label={t('leave.apply.company')} options={companyOptions} value={company} isDisabled={lockedForm}
-            onChange={(id) => { setCompany(id); setTypeId(''); setEmployment(SELF); }} />}
+            onChange={(id) => { setCompany(id); setTypeId(''); setPerson(null); }} />}
           {onBehalfAllowed && !changeId && (
-            <SelectField label={t('leave.apply.employee')} help={t('leave.apply.employee.help')} options={personOptions} value={employment} isDisabled={lockedForm || draftId !== null} onChange={setEmployment} />)}
+            <PersonPicker label={t('leave.apply.employee')} help={t('leave.apply.employee.help')} from="employees" companyId={company} value={person} isDisabled={lockedForm || draftId !== null} onChange={setPerson} />)}
           {(behalf || source.data?.onBehalf) && (
-            <Banner tone="info" title={t('leave.apply.actingFor', { you: isolate(me.displayName), employee: isolate(chosenPerson?.employeeNo ?? source.data?.employeeNo ?? '') })}>{t('leave.apply.actingFor.body')}</Banner>)}
+            <Banner tone="info" title={t('leave.apply.actingFor', { you: isolate(me.displayName), employee: isolate(person?.label ?? source.data?.employeeNo ?? '') })}>{t('leave.apply.actingFor.body')}</Banner>)}
           <SelectField label={t('leave.apply.type')} isRequired options={typeOptions} value={typeId || null} error={field('leaveTypeId')}
             isDisabled={lockedForm || types.isPending} onChange={(id) => { setTypeId(id); setStartPart('full'); setEndPart('full'); }}
             help={types.isError ? t('leave.apply.type.loadError') : undefined} />
@@ -233,12 +235,13 @@ function ApplyForm() {
             </>)}
           {hourly && <TextField label={t('leave.apply.hours')} help={t('leave.apply.hours.help')} isRequired value={hours} isDisabled={lockedForm} inputMode="numeric" error={field('hours')} onChange={setHours} isCode />}
           <TextAreaField label={t('leave.apply.reason')} value={reason} maxLength={500} isDisabled={lockedForm} error={field('reason')} onChange={setReason} />
-          {type && <FilePicker uploads={uploads} required={type.requiresDocument} isDisabled={send.isPending || !!draft && !uploads.states.some((s) => s === 'failed')} />}
+          {type && <FilePicker uploads={uploads} required={type.requiresDocument} isDisabled={send.isPending} />}
           {documentMissing && <p role="status" className="erp-help">{t('leave.apply.documentMissing')}</p>}
           {field('fileIds') && <p role="alert" className="erp-field-error">{field('fileIds')}</p>}
-          {draft && <UploadProgress uploads={uploads} onRetry={() => press()} onClose={() => { void navigate(`/time/leave/requests/${draft.id}`); }} />}
+          {draft && <UploadProgress uploads={uploads} sent={false} onRetry={() => press()} onClose={() => { void navigate(`/time/leave/requests/${draft.id}`); }} />}
           <div className="erp-row">
             <Button variant="primary" type="submit" isPending={send.isPending} isDisabled={!sendable}>{t(changeId ? 'leave.change.send' : 'leave.apply.send')}</Button>
+            {!draft && <Button isPending={send.isPending} isDisabled={!sendable} onPress={() => press(true)}>{t('leave.apply.draft')}</Button>}
             <Button variant="quiet" onPress={() => { void navigate('/time/leave'); }}>{t('leave.apply.cancel')}</Button>
           </div>
           {!writable && <p className="erp-muted">{t('leave.readOnly')}</p>}
@@ -263,9 +266,7 @@ function ApplyForm() {
               <DayList unit={plan.unit} days={plan.days.map((d) => ({ date: d.date, quantity: d.quantity, kind: d.kind, text: server(d.reason) }))} />
               <dl className="erp-leave-sum">
                 <dt>{t('leave.preview.total')}</dt><dd data-strong>{qty(plan.total, plan.unit)}</dd>
-                {plan.balance !== null && <><dt>{t('leave.preview.before')}</dt><dd>{qty(plan.balance, plan.unit)}</dd></>}
-                {plan.pending !== null && plan.pending !== 0 && <><dt>{t('leave.preview.pending')}</dt><dd>{qty(plan.pending, plan.unit)}</dd></>}
-                {plan.after !== null && <><dt>{t('leave.preview.after')}</dt><dd data-strong>{qty(plan.after, plan.unit)}</dd></>}
+                <LeaveSum of={plan} unit={plan.unit} />
                 {plan.lowest !== null && plan.after !== null && plan.lowest !== plan.after && <><dt>{t('leave.preview.lowest')}</dt><dd>{qty(plan.lowest, plan.unit)}</dd></>}
                 {plan.leaveYear !== null && <><dt>{t('leave.preview.year')}</dt><dd><bdi>{plan.leaveYear}</bdi></dd></>}
               </dl>

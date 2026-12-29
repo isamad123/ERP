@@ -12,6 +12,8 @@ export type AdjustmentStatus = 'submitted' | 'approved' | 'rejected' | 'withdraw
 export const DAY_RESULTS = ['present', 'absent', 'late', 'half_day', 'on_leave', 'holiday', 'weekly_off', 'on_duty', 'incomplete'] as const;
 export type DayResult = (typeof DAY_RESULTS)[number];
 
+/** What a lock would accept now; the requests still waiting are counted for a locked period too (G6). */
+export interface OpenItems { unprocessedDays: number; openExceptions: number; waitingRequests: number }
 export interface LockPeriod {
   payPeriodId: string;
   companyId: string;
@@ -41,7 +43,7 @@ export interface LockPeriod {
 
 export interface LockPeriodDetail {
   period: LockPeriod;
-  openItems: { unprocessedDays: number; openExceptions: number };
+  openItems: OpenItems;
   canRequestLock: boolean;
   lockRefusal: string | null;
   canRequestReopen: boolean;

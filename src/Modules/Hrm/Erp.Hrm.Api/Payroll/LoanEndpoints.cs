@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
+using Erp.Hrm.Application.Choices;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Payroll;
@@ -25,6 +26,10 @@ public static class LoanEndpoints
     public static IEndpointRouteBuilder MapHrmLoanEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
+
+        // Gap part G2 (R-2944): the pay parts and loan policies a type is made from, as names only, for whoever may make or change a type.
+        Tag(app.MapGet("/api/hrm/loan-types/choices", async (Guid companyId, IFormChoiceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.LoanTypeAsync(companyId, ct).ConfigureAwait(false))), "catalog", Types, LoanPermissions.TypesCreate);
 
         Tag(app.MapPost("/api/hrm/loan-types", async (LoanTypeRequest body, ILoanTypeService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.CreateAsync(body, ct).ConfigureAwait(false))), "create", Types, LoanPermissions.TypesCreate);

@@ -75,6 +75,15 @@ public static class LeaveEndpoints
             PersonEndpoints.Answer(await s.ConfirmAsync(id, body, ct).ConfigureAwait(false))), "record_action", YearEnds, LeavePermissions.YearEndConfirm);
         Tag(app.MapPost("/api/hrm/leave-year-end-runs/{id:guid}/rollback", async (Guid id, LeaveYearEndDecision body, ILeaveYearEndService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.RollbackAsync(id, body, ct).ConfigureAwait(false))), "record_action", YearEnds, LeavePermissions.YearEndConfirm);
+        // CR-230 (R-3231): the leave jobs of one company, started and followed with the leave right itself; the job centre keeps its own rights.
+        Tag(app.MapPost("/api/hrm/leave-year-end-runs/prepare", async (LeaveYearEndPrepare body, ILeaveRunService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PrepareYearEndAsync(body, ct).ConfigureAwait(false))), "create", YearEnds, LeavePermissions.YearEndConfirm);
+        Tag(app.MapGet("/api/hrm/leave-year-end-runs/preparations/{id:guid}", async (Guid id, ILeaveRunService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PreparationAsync(id, ct).ConfigureAwait(false))), "record_action", YearEnds, LeavePermissions.YearEndConfirm);
+        Tag(app.MapPost("/api/hrm/leave-postings", async (LeavePostingsStart body, ILeaveRunService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PostDueAsync(body, ct).ConfigureAwait(false))), "create", Ledger, LeavePermissions.LedgerPost);
+        Tag(app.MapGet("/api/hrm/leave-postings/{id:guid}", async (Guid id, ILeaveRunService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.PostingsAsync(id, ct).ConfigureAwait(false))), "record_action", Ledger, LeavePermissions.LedgerPost);
         Tag(app.MapGet("/api/hrm/employments/{id:guid}/leave-transfer", async (Guid id, ILeaveTransferService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GetAsync(id, ct).ConfigureAwait(false))), "record_action", Employments, LeavePermissions.LedgerRead);
         Tag(app.MapPost("/api/hrm/employments/{id:guid}/leave-transfer", async (Guid id, LeaveTransferMapInput body, ILeaveTransferService s, CancellationToken ct) =>

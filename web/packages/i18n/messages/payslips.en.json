@@ -68,7 +68,6 @@
   "psl.notice.failed": "Failed",
   "psl.notice.skipped": "Skipped",
   "psl.notice.none": "Not sent yet",
-  "psl.reason.no_user": "The employee has no linked user.",
   "rpt.title": "Payroll reports",
   "rpt.heading": "Payroll reports",
   "rpt.denied": "You may not open the payroll reports.",
@@ -130,7 +129,6 @@
   "rpt.col.taxTreatment": "Tax treatment",
   "rpt.yes": "Yes",
   "rpt.no": "No",
-  "rpt.total.label": "Total",
   "psl.widget.new": "{n, plural, one {You have {count} new payslip} other {You have {count} new payslips}}",
   "psl.widget.none": "Your payslips",
   "psl.widget.open": "Open my payslips",
@@ -167,5 +165,7 @@
   "rpt.tot.status_held": "Held",
   "rpt.tot.status_error": "Incomplete",
   "rpt.tot.status_cancelled": "Cancelled",
-  "psl.early": "Early payment, provisional"
+  "psl.early": "Early payment, provisional",
+  "rpt.tot.notInPayGroup": "In no pay group",
+  "rpt.tot.status_not_in_pay_group": "In no pay group"
 }

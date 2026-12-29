@@ -63,6 +63,7 @@ public static class OvertimeEntryAccess
         new("reason", "Reason", null),
         new("policy_version_id", "PolicyVersionId", null),
         new("comp_off_minutes", "CompOffMinutes", null),
+        new("allowed_minutes", "AllowedMinutes", null),
         new("status", "Status", null),
         new("created_at", "CreatedAt", null),
         new("created_by", "CreatedBy", null),

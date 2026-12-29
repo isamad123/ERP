@@ -29,4 +29,26 @@ public sealed class ComplianceRiskUnitTests
         Assert.Equal(3, ComplianceRiskRules.DaysOverdue(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 4)));
         Assert.Equal(0, ComplianceRiskRules.DaysOverdue(new DateOnly(2026, 12, 4), new DateOnly(2026, 12, 4)));
     }
+
+    [Theory]
+    [InlineData(ComplianceRiskRules.MinimumWage, 2, true, 2, 0, ComplianceRiskRules.NotSetUp)]
+    [InlineData(ComplianceRiskRules.MinimumWage, 1, true, 2, 0, ComplianceRiskRules.NotSetUpSomewhere)] // R-3498: on in one company, off in the other
+    [InlineData(ComplianceRiskRules.MinimumWage, 0, true, 2, 2, ComplianceRiskRules.NotChecked)]
+    [InlineData(ComplianceRiskRules.MinimumWage, 0, true, 0, 0, ComplianceRiskRules.NotChecked)] // no payroll run at all
+    [InlineData(ComplianceRiskRules.MinimumWage, 0, false, 2, 1, null)]
+    [InlineData(ComplianceRiskRules.MissingStatutoryId, 0, false, 2, 0, ComplianceRiskRules.TaxIdNotSetUp)]
+    [InlineData(ComplianceRiskRules.MissingStatutoryId, 2, true, 2, 0, null)]
+    [InlineData(ComplianceRiskRules.MissingRegistration, 2, false, 2, 0, null)]
+    public void G6_FR_HRM_CPL_03_a_count_of_zero_says_why_when_nobody_looked(string category, int wageOff, bool taxIds, int groups, int left, string? expected) =>
+        Assert.Equal(expected, ComplianceRiskRules.WhyUncertain(category, 2, wageOff, taxIds, groups, left));
+
+    [Fact]
+    public void G6_FR_HRM_CPL_03_a_run_counts_as_checked_once_it_was_validated_or_stopped_by_its_flags()
+    {
+        Assert.False(ComplianceRiskRules.Validated("calculated", ["created", "calculation_requested", "lane_done", "calculated"]));
+        Assert.True(ComplianceRiskRules.Validated("calculated", ["created", "calculated", "validation_failed", "flags_resolved"]));
+        Assert.True(ComplianceRiskRules.Validated("calculated", ["created", "calculated", "validated", "lock_refused"]));
+        Assert.False(ComplianceRiskRules.Validated("calculated", ["created", "calculated", "validated", "recalculation_requested", "calculated", "flags_resolved"])); // R-3492: worked out again since
+        Assert.True(ComplianceRiskRules.Validated("locked", []));
+    }
 }

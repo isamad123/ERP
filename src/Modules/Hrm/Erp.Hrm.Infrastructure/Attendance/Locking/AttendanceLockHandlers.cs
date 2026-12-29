@@ -50,7 +50,8 @@ internal sealed class PeriodLockHandler(IServiceProvider services, IClock clock,
             if (result.Outcome == PeriodLockOutcome.Refused)
             {
                 throw new WorkflowException(result.ErrorKey ?? AttendancePeriodLocks.OpenItems,
-                    [string.Create(System.Globalization.CultureInfo.InvariantCulture, $"unprocessedDays={result.UnprocessedDays}"), string.Create(System.Globalization.CultureInfo.InvariantCulture, $"openExceptions={result.OpenExceptions}")]);
+                    [string.Create(System.Globalization.CultureInfo.InvariantCulture, $"unprocessedDays={result.UnprocessedDays}"), string.Create(System.Globalization.CultureInfo.InvariantCulture, $"openExceptions={result.OpenExceptions}"),
+                     string.Create(System.Globalization.CultureInfo.InvariantCulture, $"waitingRequests={result.WaitingRequests}")]);
             }
 
             return;

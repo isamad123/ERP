@@ -628,7 +628,8 @@
                           "female",
                           "other",
                           "unspecified"
-                        ]
+                        ],
+                        "title": "hrm.policy.param.leave.gender"
                       },
                       "title": "hrm.policy.param.leave.genders"
                     },

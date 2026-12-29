@@ -21,6 +21,9 @@ internal sealed partial class LeaveTypePackHandler : IPackObjectHandler
 
     private static readonly string[] Countings = ["calendar_days", "working_days", "hours"];
     private static readonly string[] Units = ["day", "half_day", "hour"];
+    /// <summary>What never changes once the type was used (G6, R-3289).</summary>
+    private static readonly string[] Fixed = ["counting", "unit", "isPaid", "isUnpaidDeduction"];
+
     private static readonly string[] Flags = ["isPaid", "requiresDocument", "isCompOff", "isUnpaidDeduction"];
 
     public string ObjectType => "leave_type";
@@ -148,6 +151,18 @@ internal sealed partial class LeaveTypePackHandler : IPackObjectHandler
                     """, cancellationToken, id, company, key, value["name"], Flag(value, "isPaid"), Text(value, "counting"), Text(value, "unit"), Flag(value, "requiresDocument"),
                     Flag(value, "isCompOff"), Flag(value, "isUnpaidDeduction"), context.Now, context.ActorUserId).ConfigureAwait(false);
                 return [new PackObjectChange("hrm.leave_types", id, company, "create", null, after)];
+            }
+
+            // G6 (R-3289): what LeaveTypeService refuses a person, a pack does not do either: the pay and the counting of days already taken never change behind them.
+            if (Fixed.Any(f => !JsonNode.DeepEquals(current.Value[f], after[f])))
+            {
+                await using var used = Command(context, """
+                    select exists (select 1 from hrm.leave_ledger where leave_type_id = $1) or exists (select 1 from hrm.leave_requests where leave_type_id = $1 and status <> 'draft')
+                    """, current.EntityId);
+                if (await used.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
+                {
+                    throw new PackObjectRefusedException(Refused, $"leave type {key} was used: {string.Join(", ", Fixed)} no longer change; a new type is made instead");
+                }
             }
 
             var before = current.Value.DeepClone().AsObject();

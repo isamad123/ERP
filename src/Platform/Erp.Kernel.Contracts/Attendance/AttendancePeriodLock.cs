@@ -15,8 +15,8 @@ public interface IAttendancePeriodLock
     Task<bool> IsLockedAsync(Guid employmentId, DateOnly day, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Locks the attendance and leave of a pay period of a pay group (Lock(period, run)): refused while employee days are not processed or exceptions
-    /// are open unless <see cref="PeriodLockRequest.AcceptOpenItems"/> is set (the counts are recorded); a period already locked answers
+    /// Locks the attendance and leave of a pay period of a pay group (Lock(period, run)): refused while employee days are not processed, exceptions
+    /// are open or requests still wait for a decision unless <see cref="PeriodLockRequest.AcceptOpenItems"/> is set (the counts are recorded); a period already locked answers
     /// <see cref="PeriodLockOutcome.AlreadyLocked"/>. Publishes <c>hrm.attendance.locked</c> with the employments of the period. Runs in
     /// <paramref name="transaction"/> when given (the caller's), else in its own.
     /// </summary>
@@ -50,6 +50,6 @@ public enum PeriodLockOutcome
 
 /// <summary>
 /// The answer of a lock or reopen: the outcome, the attendance period, the reason of a refusal as a localization key, and the days not processed and the
-/// open exceptions counted (the lock's own counts, or what refused it).
+/// open exceptions counted (the lock's own counts, or what refused it), and the requests of the period that still wait for a decision (G6, R-3286).
 /// </summary>
-public sealed record PeriodLockResult(PeriodLockOutcome Outcome, Guid? PeriodId, string? ErrorKey = null, int UnprocessedDays = 0, int OpenExceptions = 0);
+public sealed record PeriodLockResult(PeriodLockOutcome Outcome, Guid? PeriodId, string? ErrorKey = null, int UnprocessedDays = 0, int OpenExceptions = 0, int WaitingRequests = 0);

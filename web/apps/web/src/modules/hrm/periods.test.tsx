@@ -51,7 +51,7 @@ const open = (path: string, permissions = HR, writable = true) => show(path.star
   path.startsWith('/time/periods') ? <PeriodsScreen /> : <AdjustmentsScreen />, shell(permissions, writable));
 
 const detail = (p: LockPeriod, extra: Partial<LockPeriodDetail> = {}): LockPeriodDetail => ({
-  period: p, openItems: { unprocessedDays: 12, openExceptions: 2 }, canRequestLock: p.state === 'open', lockRefusal: null, canRequestReopen: false, reopenRefusal: null, ...extra,
+  period: p, openItems: { unprocessedDays: 12, openExceptions: 2, waitingRequests: 3 }, canRequestLock: p.state === 'open', lockRefusal: null, canRequestReopen: false, reopenRefusal: null, ...extra,
 });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -79,11 +79,22 @@ describe('FR-XM-26 FR-HRM-ATT-17 the attendance periods', () => {
     await user.click(await screen.findByRole('button', { name: 'Ask to lock' }));
     const dialog = await screen.findByRole('dialog', { name: /Ask to lock period/ });
     await user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'Payroll of October');
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Lock with 12 employee days not processed and 2 open exceptions' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Lock with 12 employee days not processed, 2 open exceptions and 3 requests waiting for a decision' }));
     await user.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({ method: 'POST', url: '/api/hrm/attendance/periods/p1/lock-request', body: { reason: 'Payroll of October', acceptOpenItems: true } });
     expect(await screen.findByText('The lock waits for approval.')).toBeTruthy();
+  });
+
+  it('G6 FR-HRM-ATT-17 says how many requests still wait for a decision in a month that is closed', async () => {
+    serve({ sent: [], periods: [locked], detail: () => detail(locked) });
+    open('/time/periods/p2');
+    expect(await screen.findByText(/^3 requests about this period still wait for a decision\./)).toBeTruthy();
+    cleanup();
+    serve({ sent: [], periods: [locked], detail: () => detail(locked, { openItems: { unprocessedDays: 0, openExceptions: 0, waitingRequests: 0 } }) });
+    open('/time/periods/p2');
+    await screen.findByText(/The lock accepted/);
+    expect(screen.queryByText(/still wait for a decision/)).toBeNull();
   });
 
   it('shows the server\'s refusal of a lock in plain words and offers no button', async () => {
@@ -97,7 +108,7 @@ describe('FR-XM-26 FR-HRM-ATT-17 the attendance periods', () => {
   it('FR-HRM-ATT-21 offers the reopen of a payroll lock and lists the punches received after the lock', async () => {
     const sent: Server['sent'] = [];
     const runLock = { ...locked, lockKind: 'payroll' as const, lockedByRunId: 'r1' };
-    serve({ sent, periods: [runLock], detail: () => detail(runLock, { canRequestReopen: true, openItems: { unprocessedDays: 0, openExceptions: 0 } }) });
+    serve({ sent, periods: [runLock], detail: () => detail(runLock, { canRequestReopen: true, openItems: { unprocessedDays: 0, openExceptions: 0, waitingRequests: 0 } }) });
     const user = userEvent.setup();
     open('/time/periods/p2');
     const punches = await screen.findByRole('table', { name: 'Punches received after the lock' });

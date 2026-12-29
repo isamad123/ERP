@@ -147,6 +147,7 @@ public sealed partial class CompanyMoveTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_XM_30_FR_HRM_CMP_07_FR_HRM_LVE_13_S183e_a_move_with_the_service_releases_what_the_old_company_set_aside_once_and_only_when_nothing_is_owed_there()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-1)); // both months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         await r.GratuityPolicyAsync();
         var there = await SecondCompanyAsync(r);

@@ -151,7 +151,7 @@ describe('FR-HRM-ONB-03 Separations: HR\'s list, record and detail', () => {
     };
     serve((method, url) => {
       if (url.endsWith('/api/hrm/separation-catalogue')) return json(catalogue);
-      if (url.includes('/api/hrm/employments?')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: 'co1' }, { id: 'e9', employeeNo: 'E-9', status: 'active', companyId: 'co1' }] });
+      if (url.includes('/api/hrm/employee-list?')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: 'co1' }, { id: 'e9', employeeNo: 'E-9', status: 'active', companyId: 'co1' }] });
       if (url.endsWith('/exit-data') && method === 'PUT') return json(separation({ status: 'accepted', rowVersion: 5 }));
       if (url.endsWith('/reverse') && method === 'POST') { state.detail.separation = separation({ status: 'accepted', reversePending: true }); return json({}, 202); }
       if (url.includes('/letters/') && method === 'POST') { state.detail.letters = [{ ...(state.detail.letters[0] as object), draftLetterId: 'l1' }, state.detail.letters[1]]; return json({ letterId: 'l1', status: 'draft' }, 201); }
@@ -190,16 +190,14 @@ describe('FR-HRM-ONB-03 Separations: HR\'s list, record and detail', () => {
     expect(screen.queryByRole('button', { name: 'Record an exit' })).toBeNull();
   });
 
-  it('FR-HRM-ONB-06 records an exit by employee number: an unknown number is named, a last day is needed for a termination, and the body goes to the server', async () => {
+  it('FR-HRM-ONB-06 records an exit for the employee chosen in the search: a last day is needed for a termination, and the body goes to the server', async () => {
     hr();
     show(<SeparationsScreen />, shell(HR));
     await userEvent.click(await screen.findByRole('button', { name: 'Record an exit' }));
-    const number = await screen.findByRole('textbox', { name: /Employee number/ });
-    await userEvent.type(number, 'E-7');
-    expect(await screen.findByText('Not found in this company: E-7')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Record the exit' }) as HTMLButtonElement).disabled).toBe(true);
-    await userEvent.clear(number);
-    await userEvent.type(number, 'e-9');
+    expect((await screen.findByRole('button', { name: 'Record the exit' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(screen.getByRole('combobox', { name: /^Employee/ }), 'E-9');
+    await userEvent.click(await screen.findByRole('option', { name: 'E-9' }, { timeout: 3000 }));
+    expect(sent.some((c) => c.url.includes('/api/hrm/employee-list?') && c.url.includes('search=E-9'))).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Record the exit' }));
     await vi.waitFor(() => expect(screen.getAllByText(/Needed for every exit except a resignation/)).toHaveLength(2)); // the help and the error
     expect(sent.some((c) => c.method === 'POST')).toBe(false);

@@ -1,6 +1,7 @@
 // Client of travel requests and corporate card statements (slice S1.75d; FR-HRM-EXP-04, FR-HRM-EXP-08, FR-XM-32, GHR-06). Amounts are exact decimals, read and written as in api/expenses.
 import { decimalJson, exactJson } from './expenses';
 import { requestJson, sendText } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 const get = async <T>(path: string, signal?: AbortSignal): Promise<T> => exactJson<T>(await sendText('GET', path, undefined, signal));
@@ -31,7 +32,7 @@ export const travelApi = {
   record: (id: string, body: { kind: 'paid' | 'returned'; amount: string; date: string; reference: string }) => send<TripView>('POST', `${T}/${enc(id)}/advance-entries`, body),
   /** The approved trips of one person that a claim can settle. */
   open: async (employmentId: string, signal?: AbortSignal) =>
-    (await get<{ items: TripRow[] }>(`${T}?status=approved&employmentId=${enc(employmentId)}&limit=100&sort=-requestNo`, signal)).items.filter((r) => r.employmentId === employmentId),
+    (await everyRow<TripRow>(`${T}?status=approved&employmentId=${enc(employmentId)}&sort=-requestNo`, signal, exactJson)).filter((r) => r.employmentId === employmentId),
 };
 
 export type PaidBy = 'company' | 'employee';
