@@ -61,7 +61,7 @@ internal sealed class LeaveReportService(
                 .ToListAsync(ct).ConfigureAwait(false)).OrderBy(g => g.OrgUnitId).ThenBy(g => g.LeaveTypeCode, StringComparer.Ordinal).Take(LeaveReportDef<LeaveBalanceRow>.MostGroups).Cast<object>().ToList()),
         new LeaveReportDef<LeaveTakenRow>(LeaveReportCodes.LeaveTaken, "select * from hrm.rpt_leave_taken",
             Target<LeaveTakenRow>("hrm.leave_request_days", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
-            (q, f) => q.Between(r => r.Month, MonthOf(f.From ?? new DateOnly(f.Today.Year, 1, 1)), MonthOf(f.To ?? f.Today))
+            (q, f) => q.Between(r => r.Month, f.From is { } first ? MonthOf(first) : null, MonthOf(f.To ?? f.Today)).Maybe(f.TakenInForce)
                 .PlaceLeave(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.LeaveTypeId)
                 .Maybe(Search<LeaveTakenRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.Month).ThenBy(r => r.LeaveTypeCode).ThenBy(r => r.EmployeeNo).ThenBy(r => r.EmploymentId).ThenBy(r => r.OrgUnitId),
@@ -187,7 +187,7 @@ internal sealed class LeaveReportService(
         return (use, people);
     }
 
-    /// <summary>The query with its defaults: the company's date, the leave years in force for the balance summary when none is asked for (R-3221) and the date range (at most a year).</summary>
+    /// <summary>The query with its defaults: the company's date, the leave years in force for the balance summary when none is asked for, and for the leave taken when no first day is (R-3221), and the date range (at most a year).</summary>
     private async Task<(LeaveFilters? Value, (string Field, string Key)? Error)> FiltersAsync(string code, LeaveReportQuery q, CancellationToken ct)
     {
         var now = clock.UtcNow;
@@ -215,6 +215,7 @@ internal sealed class LeaveReportService(
         {
             Units = units,
             InForce = code == LeaveReportCodes.BalanceSummary && q.LeaveYear is null ? await inForce.RowsAsync(q.CompanyId, ct).ConfigureAwait(false) : null,
+            TakenInForce = code == LeaveReportCodes.LeaveTaken && q.From is null ? await inForce.TakenAsync(q.CompanyId, ct).ConfigureAwait(false) : null,
         }, null);
     }
 

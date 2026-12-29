@@ -97,6 +97,11 @@ public sealed class AttendanceContractTests(TenancyFixture fx) : IAsyncLifetime
             {
                 var mode = (string?)ask["mode"] ?? "C";
                 var acknowledged = (bool?)ask["acknowledged"] == true;
+                if (TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).Day == 1)
+                {
+                    _h.Clock.Advance(TimeSpan.FromDays(1)); // the app asks for this month and the cases work on yesterday: on the first of a month that is another one (R-3220)
+                }
+
                 _rig = await LocationRig.CreateAsync(_h, LocationRig.Policy(mode, reason: false), notice: acknowledged);
                 if (!acknowledged)
                 {

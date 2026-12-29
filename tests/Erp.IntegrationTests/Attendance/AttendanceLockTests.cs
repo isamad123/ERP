@@ -641,7 +641,8 @@ public sealed class AttendanceLockTests(TenancyFixture fx) : IAsyncLifetime
         }, from, Ct);
         var set = await _h.ActivateSetAsync(o.Hr, o.Company, "leave", from, Ct, (policy, 1, [new { attribute = "employee_type", @operator = "in", values = new[] { "permanent" } }]));
         Assert.True(set.Status == HttpStatusCode.OK, set.Body);
-        var grant = await _h.PostAsync(o.Hr, $"{Employments}/{employment}/leave-ledger", new { leaveTypeId = unpaid, kind = "grant", quantity = 10, entryDate = Iso(o.Monday.AddDays(-20)), reason = "Granted" }, Ct);
+        var granted = o.Monday.AddDays(-20).Year == o.Monday.Year ? o.Monday.AddDays(-20) : new DateOnly(o.Monday.Year, 1, 1); // in the leave year of the days asked for: in February they lie in January (R-3220)
+        var grant = await _h.PostAsync(o.Hr, $"{Employments}/{employment}/leave-ledger", new { leaveTypeId = unpaid, kind = "grant", quantity = 10, entryDate = Iso(granted), reason = "Granted" }, Ct);
         Assert.True(grant.Status == HttpStatusCode.Created, grant.Body);
         var tuesday = o.Monday.AddDays(1);
         var asked = await _h.PostAsync(user, "/api/hrm/leave-requests", new { leaveTypeId = unpaid, startDate = Iso(tuesday), endDate = Iso(tuesday.AddDays(1)), reason = "Family" }, Ct);

@@ -182,6 +182,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_HRM_CMP_07_FR_XM_29_FR_XM_05_S183b_the_lock_of_a_settlement_releases_what_was_set_aside_for_the_leaver_once_also_when_it_paid_nothing_and_nobody_elses()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-1)); // both months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         await r.GratuityPolicyAsync(false, "termination"); // TEST ONLY: a termination earns none
         var leaveCode = SettlementRig.Code("TL");
@@ -420,6 +421,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_HRM_CMP_07_S183b_a_release_is_no_accrual_of_its_month_and_never_clears_leave_that_no_policy_decided_on()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-2)); // the three months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         await r.GratuityPolicyAsync();
         var type = await PayableLeaveAsync(r, new { cap = 10 }, null);
@@ -461,6 +463,7 @@ public sealed class SettlementTests(TenancyFixture fx) : IAsyncLifetime
     public async Task FR_HRM_CMP_07_FR_HRM_LVE_13_S183d_days_no_policy_decided_on_keep_their_set_aside_when_another_leave_type_is_paid()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-2)); // the three months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         await r.GratuityPolicyAsync();
         var (m0, m1) = (r.LastMonth.AddMonths(-2), r.LastMonth.AddMonths(-1));
