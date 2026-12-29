@@ -194,15 +194,11 @@ internal sealed class TrailAssignmentWriter(HrmDbContext db, IOrgStructure org)
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        var company = series.First().CompanyId;
-        var running = await db.Set<TrailSession>().AsNoTracking().Where(s => s.CompanyId == company && s.ClosedAt == null).Select(s => new { s.Id, s.EmploymentId, s.SessionDate }).ToListAsync(ct).ConfigureAwait(false);
-        foreach (var day in running.GroupBy(s => s.SessionDate))
-        {
-            var covered = (await _coverage.PeopleAsync(company, day.Key, ct, (now, zone)).ConfigureAwait(false)).ToHashSet(); // one reading for everybody, whatever their number
-            var over = day.Where(s => !covered.Contains(s.EmploymentId)).Select(s => s.Id).ToList();
-            await TrailEnding.CloseAsync(db, s => over.Contains(s.Id), now, TrailEnds.AssignmentEnded, now, actor, ct).ConfigureAwait(false);
-        }
+        await _coverage.CloseAsync(series.First().CompanyId, zone, now, now, actor, ct).ConfigureAwait(false);
     }
+
+    /// <summary>After an assignment was written: its maker may now have assigned more people than one person may, so running sessions of newcomers of their other assignments end (R-3336).</summary>
+    public Task<int> CloseUncoveredAsync(Guid company, TimeZoneInfo zone, DateTimeOffset now, Guid actor, CancellationToken ct) => _coverage.CloseAsync(company, zone, now, now, actor, ct);
 
     /// <summary>Writes the plan as the next version of its series (the first of a new one); the caller holds the transaction and has made every check.</summary>
     public async Task<TrailAssignment> AddAsync(TrailAssignmentPlan plan, IReadOnlyCollection<TrailAssignment> series, IReadOnlyCollection<(Guid Id, Guid? User)> people, Guid maker, Guid? approver, DateTimeOffset now, CancellationToken ct)
@@ -442,6 +438,7 @@ internal sealed class TrailAssignmentService(
 
         await _writer.MakeRoomAsync(series, plan.ValidFrom, now, actor.UserId, ct).ConfigureAwait(false);
         var row = await _writer.AddAsync(plan, series, named, actor.UserId, null, now, ct).ConfigureAwait(false);
+        await _writer.CloseUncoveredAsync(plan.CompanyId, await applier.ZoneAsync(plan.CompanyId, ct).ConfigureAwait(false), now, actor.UserId, ct).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Created, Body: Body(row, today, true, plan.EmploymentIds, null, false));
     }, TrailAssignmentWriter.Refusal, ct).ConfigureAwait(false);
 
@@ -775,6 +772,7 @@ internal sealed class TrailAssignmentChangeHandler(IServiceProvider services, ID
         {
             await writer.MakeRoomAsync(series, plan.ValidFrom, now, actor.UserId, ct).ConfigureAwait(false);
             await writer.AddAsync(plan, series, people, maker, actor.UserId, now, ct).ConfigureAwait(false);
+            await writer.CloseUncoveredAsync(plan.CompanyId, await applier.ZoneAsync(plan.CompanyId, ct).ConfigureAwait(false), now, actor.UserId, ct).ConfigureAwait(false);
             return null;
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && TrailAssignmentWriter.Refusal(pg) is { } refused)

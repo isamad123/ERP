@@ -434,6 +434,9 @@ public sealed class AttendanceCaptureTests(TenancyFixture fx) : IAsyncLifetime
         Task<Answer> Type(Guid screen, string number, string direction = "in") => _h.PostAsync(screen, $"{Base}/kiosk/punch", new { companyId = company, badgeNo = number, direction, idempotencyKey = Key() }, Ct);
         Task<long> Told() => _h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'hrm.attendance.kiosk_stopped' and subject = $1 and severity = 'warning'", Ct, $"iam.user:{station}");
 
+        // Late in a minute: the pause does not begin with the minute (R-3339).
+        _h.Clock.Advance(TimeSpan.FromSeconds(110 - _h.Clock.UtcNow.Second));
+
         // A right number between the wrong ones does not start the count again.
         Assert.Equal(HttpStatusCode.NotFound, (await Type(station, "NOPE-1")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await Type(station, "NOPE-2")).Status);
@@ -447,7 +450,7 @@ public sealed class AttendanceCaptureTests(TenancyFixture fx) : IAsyncLifetime
         var paused = await Type(station, badge, "out");
         Assert.Equal(HttpStatusCode.TooManyRequests, paused.Status);
         Assert.Equal("errors.hrm.attendance.kiosk_paused", Title(paused));
-        Assert.InRange(paused.Json.GetProperty("retryAfterSeconds").GetInt32(), 1, 180);
+        Assert.Equal(180, paused.Json.GetProperty("retryAfterSeconds").GetInt32()); // of the five minutes two have passed, whatever second of the minute it began (R-3339)
         Assert.Equal(HttpStatusCode.TooManyRequests, (await Type(station, "NOPE-4")).Status);
         Assert.Equal(1L, await CountAsync(employment));
         Assert.Equal(HttpStatusCode.Created, (await Type(other, badge, "out")).Status);

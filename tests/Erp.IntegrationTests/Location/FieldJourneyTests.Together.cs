@@ -36,7 +36,9 @@ public sealed partial class FieldJourneyTests
         // The assignment being changed counts as it will be; one that has ended counts no more.
         var swapped = await _h.PostAsync(r.Org.Hr, $"{Assignments}/{first.GetProperty("id").GetGuid()}/change", Named(r, tomorrow, null, 1, r.ManagerEmployment), Ct);
         Assert.True(swapped.Status == HttpStatusCode.Created, swapped.Body);
-        var parallel = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ => await _h.PostAsync(second, Assignments, Named(r, tomorrow, employments: (await r.Org.HireAsync()).Employment), Ct)));
+        var (fourth, fifth) = ((await r.Org.HireAsync()).Employment, (await r.Org.HireAsync()).Employment);
+        var parallel = await Trails.TrailCoverTests.TogetherAsync(_h, "hrm.field_journeys:" + r.Org.Company.ToString("D"),
+            [.. new[] { fourth, fifth }.Select(p => (Func<Task<Identity.Answer>>)(() => _h.PostAsync(second, Assignments, Named(r, tomorrow, employments: p), Ct)))]);
         Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Accepted], parallel.Select(p => p.Status).Order());
     }
 
@@ -65,10 +67,22 @@ public sealed partial class FieldJourneyTests
         // Beyond it, those counted when it was made stay, the others wait, and one request is made, however often the days are recorded.
         var (three, _) = await r.Org.HireAsync(place: place);
         Assert.Equal(2, (await RowAsync(r)).GetProperty("waitingPeople").GetInt32());
+        Task<long> AskedAsync() => CountAsync("select count(*) from iam.maker_checker_requests where action_type = 'hrm.field_journey.assign' and payload ->> 'companyId' = $1::uuid::text and payload ->> 'maker' is not null", r.Org.Company);
         r.ClockTo(2, "00:20");
-        Assert.Contains("second persons asked: 1", await RecordDayAsync(), StringComparison.Ordinal);
+        foreach (var recorded in new[] { false, true }) // the same whether the day is written down already or worked out for one person
+        {
+            if (recorded)
+            {
+                await RecordDayAsync();
+            }
+
+            Assert.Equal((true, false, false), ((await DayAsync(r.Org.Hr, one, r.FirstDay.AddDays(2))).Assigned, (await DayAsync(r.Org.Hr, two, r.FirstDay.AddDays(2))).Assigned, (await DayAsync(r.Org.Hr, three, r.FirstDay.AddDays(2))).Assigned));
+        }
+
+        Assert.Equal(1L, await AskedAsync());
         r.ClockTo(3, "00:20");
-        Assert.Contains("second persons asked: 0", await RecordDayAsync(), StringComparison.Ordinal);
+        await RecordDayAsync();
+        Assert.Equal(1L, await AskedAsync());
         var day = r.FirstDay.AddDays(3);
         Assert.Equal((true, false, false), ((await DayAsync(r.Org.Hr, one, day)).Assigned, (await DayAsync(r.Org.Hr, two, day)).Assigned, (await DayAsync(r.Org.Hr, three, day)).Assigned));
         var row = await RowAsync(r);
@@ -93,5 +107,32 @@ public sealed partial class FieldJourneyTests
         {
             Assert.True((await DayAsync(r.Org.Hr, person, r.FirstDay.AddDays(4))).Assigned);
         }
+    }
+
+    [Trait("Requirement", "FR-XM-32")]
+    [Fact]
+    public async Task CR_247_R_3337_a_unit_without_its_first_people_stored_keeps_those_it_named_then_and_has_them_written_down()
+    {
+        var r = await LocationRig.CreateAsync(_h);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(r.Org.Hr, Root + "/location-use/acknowledge", new { version = 1, language = "en" }, Ct)).Status);
+        await AllowAloneAsync(r, 1);
+        var unit = await SecondUnitAsync(r);
+        var place = (unit, r.Org.Place.Branch);
+        var (one, _) = await r.Org.HireAsync(place: place);
+        var tomorrow = r.FirstDay.AddDays(1);
+        Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(r.Org.Hr, Assignments, new { companyId = r.Org.Company, targetKind = "unit", orgUnitId = unit, validFrom = Iso(tomorrow) }, Ct)).Status);
+        await using (var owner = await _h.OwnerAsync(null, Ct))
+        {
+            await Access.AccessHarness.ExecAsync(owner, "alter table hrm.field_journey_members disable trigger user", Ct); // as an assignment of before R-3335 stands in the database
+            await Access.AccessHarness.ExecAsync(owner, "delete from hrm.field_journey_members where company_id = $1", Ct, r.Org.Company);
+            await Access.AccessHarness.ExecAsync(owner, "alter table hrm.field_journey_members enable trigger user", Ct);
+        }
+
+        r.ClockTo(1, "00:10");
+        var (two, _) = await r.Org.HireAsync(place: place);
+        Assert.Equal((true, false), ((await DayAsync(r.Org.Hr, one, tomorrow)).Assigned, (await DayAsync(r.Org.Hr, two, tomorrow)).Assigned));
+        await RecordDayAsync();
+        Assert.Equal(1L, await CountAsync("select count(*) from hrm.field_journey_members where company_id = $1", r.Org.Company));
+        Assert.Equal((true, false), ((await DayAsync(r.Org.Hr, one, tomorrow)).Assigned, (await DayAsync(r.Org.Hr, two, tomorrow)).Assigned));
     }
 }

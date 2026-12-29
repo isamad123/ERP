@@ -80,9 +80,13 @@ public sealed record FieldKeyColumns(string Module, IReadOnlyList<string> Column
 /// What counts as a look at evidence for the alert kind <see cref="SecurityAlertKinds.EvidenceAccess"/> (X1, R-3332; FR-HRM-PRV-05): entries of the access log about <paramref name="Resources"/>
 /// that showed one of <paramref name="Fields"/>, and openings of files whose owner type is one of <paramref name="FileOwnerTypes"/>. A module registers its own in the hosts that run jobs. A look at
 /// somebody else's evidence is logged with its view scope (<c>ISensitiveAccessLog.RecordAsync</c> with <c>viewScope</c>), a look at one's own without: only the first counts. A file opened by whoever
-/// uploaded it does not count.
+/// uploaded it does not count, and neither does a look that showed nothing (a row count of 0).
 /// </summary>
-public sealed record EvidenceLooks(string Module, IReadOnlyList<string> Resources, IReadOnlyList<string> Fields, IReadOnlyList<string> FileOwnerTypes);
+public sealed record EvidenceLooks(string Module, IReadOnlyList<string> Resources, IReadOnlyList<string> Fields, IReadOnlyList<string> FileOwnerTypes)
+{
+    /// <summary>Endings of the view scope of uses that show no person's evidence, counts only (additive).</summary>
+    public IReadOnlyList<string> CountsOnly { get; init; } = [];
+}
 
 /// <summary>Names of the field-key rotation (S1.74a2, R-1380).</summary>
 public static class FieldKeyRotationNames

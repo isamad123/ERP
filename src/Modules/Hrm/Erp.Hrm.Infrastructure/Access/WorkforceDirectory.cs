@@ -129,7 +129,7 @@ public static class HrmAccessServices
         });
         // X1 (CR-247, R-3332; FR-HRM-PRV-05): positions, map cells and routes of other people, the evidence of field tasks and the proof files of punches outside the rules.
         services.AddSingleton(new Erp.Kernel.Contracts.Access.EvidenceLooks("hrm", ["hrm.location_evidence", "hrm.trail_points"], ["position", "grid_cell", "route"],
-            [Contracts.Tasks.TaskNames.OwnerType, Contracts.Attendance.LocationNames.ExceptionOwnerType]));
+            [Contracts.Tasks.TaskNames.OwnerType, Contracts.Attendance.LocationNames.ExceptionOwnerType]) { CountsOnly = [";precision=" + Attendance.Location.LocationSimulator.Precision] });
         return services;
     }
 }

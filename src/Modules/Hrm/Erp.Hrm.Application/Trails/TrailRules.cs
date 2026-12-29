@@ -167,12 +167,26 @@ public static class TrailRules
     /// Whether the version covers a person: it names them, they neither made nor approved it (R-1932), and, when they are protected, a second person approved it (R-1933), so nobody
     /// protected slips in through a unit or a rule one person made alone.
     /// </summary>
-    public static bool Covers(TrailVersion version, PolicyAttributes who, Guid? user, bool isProtected, IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> subtrees)
+    public static bool Covers(TrailVersion version, PolicyAttributes who, Guid? user, bool isProtected, IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> subtrees) =>
+        MayCover(version, user, isProtected) && Names(version, who, subtrees);
+
+    /// <summary>The part of <see cref="Covers"/> that does not ask whom the version names: the person neither made nor approved it, and a protected one was approved by a second person.</summary>
+    public static bool MayCover(TrailVersion version, Guid? user, bool isProtected)
     {
         ArgumentNullException.ThrowIfNull(version);
         var own = user is { } u && (u == version.Maker || u == version.Approver);
-        return !own && (!isProtected || version.Approver is not null) && Names(version, who, subtrees);
+        return !own && (!isProtected || version.Approver is not null);
     }
+
+    /// <summary>What two stretches have in common; null when they do not meet.</summary>
+    public static TrailSpan? Common(TrailSpan a, TrailSpan b)
+    {
+        var (from, to) = (a.From > b.From ? a.From : b.From, a.To < b.To ? a.To : b.To);
+        return from < to ? new TrailSpan(from, to) : null;
+    }
+
+    /// <summary>The day of an instant in a time zone.</summary>
+    public static DateOnly DayOf(DateTimeOffset at, TimeZoneInfo zone) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime);
 
     /// <summary>When a version is in force: its days in the company's time zone, cut at the instant it was ended.</summary>
     public static TrailSpan InForce(TrailVersion version, TimeZoneInfo zone)

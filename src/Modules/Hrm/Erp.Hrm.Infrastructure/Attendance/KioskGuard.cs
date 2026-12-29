@@ -15,7 +15,7 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 
 /// <summary>
 /// The limit on wrong numbers of a shared check-in screen (X1, R-3331; FR-HRM-ATT-01). A screen is its signed-in user, as its punches are (R-155). Wrong numbers are counted in the customer's
-/// database, one row per minute under a keyed hash, so every host sees the same count; <c>hrm.att.kiosk_wrong_limit</c> of them within <c>hrm.att.kiosk_pause_minutes</c> and the screen takes no number,
+/// database, one row per time under a keyed hash, so every host sees the same count; <c>hrm.att.kiosk_wrong_limit</c> of them within <c>hrm.att.kiosk_pause_minutes</c> and the screen takes no number,
 /// a right one included, until the oldest of them are that long ago. The moment the limit is reached is a security event with the screen's user and the count, never a number that was typed.
 /// </summary>
 internal sealed class KioskGuard(HrmDbContext db, IClock clock, ICurrentActor actor, AttendanceSettingReader settings, IFieldEncryptorProvider encryptors, CareersGate counters, IAuditEvents events)
@@ -41,10 +41,10 @@ internal sealed class KioskGuard(HrmDbContext db, IClock clock, ICurrentActor ac
         if (wrong >= limit)
         {
             var until = now;
-            foreach (var minute in counted)
+            foreach (var time in counted)
             {
-                until = minute.WindowStart.AddMinutes(minutes);
-                wrong -= minute.Calls;
+                until = time.WindowStart.AddMinutes(minutes);
+                wrong -= time.Calls;
                 if (wrong < limit)
                 {
                     break;
@@ -61,7 +61,7 @@ internal sealed class KioskGuard(HrmDbContext db, IClock clock, ICurrentActor ac
         }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"delete from hrm.public_rate_windows where key_hash = {key} and window_start < {now.AddHours(-2)}", ct).ConfigureAwait(false);
-        await counters.CountAsync(key, new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero), 1, now, ct).ConfigureAwait(false);
+        await counters.CountAsync(key, now, 1, now, ct).ConfigureAwait(false); // at its own time, not at the start of its minute: the pause is as long as the setting says (R-3339)
         if (wrong + 1 >= limit)
         {
             await events.RecordAsync(AttendanceSecurityEvents.KioskStopped, "iam.user", station, new { company_id = companyId, wrong_numbers = wrong + 1, minutes }, tx.GetDbTransaction(), ct).ConfigureAwait(false);

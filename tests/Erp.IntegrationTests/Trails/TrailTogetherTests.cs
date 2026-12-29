@@ -27,11 +27,7 @@ public sealed class TrailTogetherTests(TenancyFixture fx) : IAsyncLifetime
         var r = await TrailRig.BareAsync(_h);
         await r.RulesAsync(TrailRig.Rules(r.Org.Company));
         var day = await r.EarliestAsync();
-        var unit = Guid.CreateVersion7();
-        await _h.ExecAsync("""
-            insert into org.org_units (id, company_id, code, name_i18n, unit_type_id, created_at, created_by, updated_at, updated_by)
-            select $1, company_id, $2, '{"en":"Meter unit","ur":"میٹر یونٹ"}', unit_type_id, now(), created_by, now(), updated_by from org.org_units where id = $3
-            """, Ct, unit, "U" + Guid.NewGuid().ToString("N")[..8], r.Org.Place.OrgUnit);
+        var unit = await TrailCoverTests.UnitAsync(_h, r);
         var place = (unit, r.Org.Place.Branch);
         var (one, _) = await r.Org.HireAsync(place: place);
 
@@ -51,14 +47,20 @@ public sealed class TrailTogetherTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal([one, r.Location.Employment], (await CoveredAsync(r, day)).OrderBy(e => e == one ? 0 : 1));
         var row = (await _h.GetAsync(r.Org.Hr, $"{Assignments}?companyId={r.Org.Company}", Ct)).Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("targetKind").GetString() == "unit");
         Assert.Equal((1, 0), (row.GetProperty("waitingPeople").GetInt32(), row.GetProperty("employmentIds").GetArrayLength()));
-        Assert.Contains(await r.RunJobAsync(fx, "hrm.trail_sessions_close"), l => l.Contains("1 assignment(s) that have grown", StringComparison.Ordinal));
-        Assert.Contains(await r.RunJobAsync(fx, "hrm.trail_sessions_close"), l => l.Contains("0 assignment(s) that have grown", StringComparison.Ordinal));
+        for (var run = 0; run < 2; run++) // counted for this company: another test of the customer may leave assignments of its own
+        {
+            await r.RunJobAsync(fx, "hrm.trail_sessions_close");
+            Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from iam.maker_checker_requests where action_type = 'hrm.trail.assign' and payload ->> 'companyId' = $1::uuid::text and payload ->> 'maker' is not null", Ct, r.Org.Company));
+        }
 
         var request = (await _h.GetAsync(r.Second, "/api/iam/maker-checker-requests/pending", Ct)).Json.GetProperty("toDecide").EnumerateArray()
             .Single(p => p.GetProperty("details").EnumerateArray().Any(d => d.GetProperty("label").GetString() == "hrm.trail.detail.grown")).GetProperty("id").GetGuid();
         var own = await r.ApproveAsync(r.Org.Hr, request);
         Assert.Equal(HttpStatusCode.Forbidden, own.Status);
         Assert.Contains("errors.hrm.trail.own_approval", own.Body, StringComparison.Ordinal);
+        var rejected = await _h.PostAsync(r.Org.Hr, $"/api/iam/maker-checker-requests/{request}/reject", new { reason = "not needed" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, rejected.Status);
+        Assert.Contains("errors.hrm.trail.own_approval", rejected.Body, StringComparison.Ordinal);
         var approved = await r.ApproveAsync(r.Second, request);
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
 

@@ -115,13 +115,13 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
         // Noon of the next day (UTC), so the looks of the test lie on one day.
         _h.Clock.Advance(new DateTimeOffset(_h.Clock.UtcNow.UtcDateTime.Date.AddDays(1).AddHours(12), TimeSpan.Zero) - _h.Clock.UtcNow);
         await using var owner = await _h.OwnerAsync(code, Ct);
-        async Task LookAsync(Guid who, string what, string field, string? scope, Guid? entity = null)
+        async Task LookAsync(Guid who, string what, string field, string? scope, Guid? entity = null, int rows = 1)
         {
             _h.Clock.Advance(TimeSpan.FromSeconds(1));
             await AccessHarness.ExecAsync(owner, """
                 insert into aud.access_log (id, occurred_at, actor_user_id, entity_type, entity_id, fields, action, row_count, view_scope, created_at, created_by)
-                values (gen_random_uuid(), $1, $2, $3, $4, array[$5::text], 'view', 1, $6::text, $1, $2)
-                """, Ct, _h.Clock.UtcNow, who, what, entity ?? (object)DBNull.Value, field, scope ?? (object)DBNull.Value);
+                values (gen_random_uuid(), $1, $2, $3, $4, array[$5::text], 'view', $7, $6::text, $1, $2)
+                """, Ct, _h.Clock.UtcNow, who, what, entity ?? (object)DBNull.Value, field, scope ?? (object)DBNull.Value, rows);
         }
 
         async Task<Guid> FileAsync(string owned, Guid by)
@@ -143,11 +143,13 @@ public sealed class SecurityAlertTests(TenancyFixture fx) : IAsyncLifetime
             await RunAsync(rig);
         }
 
-        // One's own positions, a look that showed none, one's own uploads and files that are no evidence do not count; nor do two people together.
+        // One's own positions, a look that showed none or found nothing, a trial of the rules that shows counts only, one's own uploads and files that are no evidence do not count; nor do two people together.
         for (var i = 0; i < 4; i++)
         {
             await LookAsync(viewer, "hrm.location_evidence", "position", null);
             await LookAsync(viewer, "hrm.location_evidence", "result", "view=journey");
+            await LookAsync(viewer, "hrm.trail_points", "position", "view=trail", rows: 0);
+            await LookAsync(viewer, "hrm.location_evidence", "position", "company=x;precision=" + Erp.Hrm.Infrastructure.Attendance.Location.LocationSimulator.Precision, rows: 40);
             await LookAsync(viewer, "doc.files", "content", null, await FileAsync("hrm.tasks", viewer));
             await LookAsync(viewer, "doc.files", "content", null, await FileAsync("hrm.employee_documents", second));
         }

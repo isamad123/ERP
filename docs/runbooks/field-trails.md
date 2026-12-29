@@ -58,7 +58,7 @@ One line per role: {role, reach, periods, route, times}. The role also needs the
 | Question | Answer |
 |---|---|
 | Why is there no trail for a day? | `GET /api/hrm/trails/people` shows the person's answer. Otherwise: no check-in on their own phone, a day off, a holiday or leave, or the phone had no permission. |
-| A session ended before the check-out | It ends at the shift's end plus your grace, at your most minutes a day, when the assignment ended, or when leave for that day was approved. "Forgotten" means no check-out ever came. |
+| A session ended before the check-out | It ends at the shift's end plus your grace, at your most minutes a day, when the assignment ended or no longer covered the person (someone joined or moved, the number was lowered, the same person assigned more people), or when leave for that day was approved. "Forgotten" means no check-out ever came. |
 | Many gaps "app stopped" | The phone's battery saver closes apps, or the person swipes the app away and Android ends it. Ask them to exclude the app from battery saving; the next opening goes on. |
 | Gap "no signal" all day | Only the approximate location is allowed, or the accuracy in your rules is too strict for the places they work in. |
 | Someone joined an assigned unit | They are covered from that day, but only recorded after they accepted. If one person made the assignment alone and it now names more people than one person may assign (all of that person's assignments count together), the new ones wait until a second person approves; the software asks by itself, once, and the list says how many wait. A protected person is not covered unless a second person approved the assignment. |

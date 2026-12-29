@@ -362,11 +362,12 @@ public sealed class SecurityAlertJob : IJobHandler
                 select l.actor_user_id
                 from aud.access_log l
                 where l.occurred_at >= $1 and l.occurred_at <= $3
-                  and ((l.entity_type = any($4) and l.fields && $5 and l.view_scope is not null)
+                  and ((l.entity_type = any($4) and l.fields && $5 and l.view_scope is not null and l.row_count > 0
+                            and not exists (select 1 from unnest($8::text[]) as counts(ending) where right(l.view_scope, length(counts.ending)) = counts.ending))
                        or (l.entity_type = 'doc.files' and exists (select 1 from doc.files f where f.id = l.entity_id and f.owner_type = any($6) and f.created_by <> l.actor_user_id)))
                 group by l.actor_user_id, (l.occurred_at at time zone 'UTC')::date
                 having count(*) >= $7 and count(*) filter (where l.occurred_at <= $2) < $7) reached
-            """, ct, firstDay, from, to, All(e => e.Resources), All(e => e.Fields), All(e => e.FileOwnerTypes), threshold).ConfigureAwait(false);
+            """, ct, firstDay, from, to, All(e => e.Resources), All(e => e.Fields), All(e => e.FileOwnerTypes), threshold, All(e => e.CountsOnly)).ConfigureAwait(false);
     }
 
     internal static async Task<IReadOnlyList<Guid>> RecipientsAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid[] users, string[] roles, DateTimeOffset now, CancellationToken ct)

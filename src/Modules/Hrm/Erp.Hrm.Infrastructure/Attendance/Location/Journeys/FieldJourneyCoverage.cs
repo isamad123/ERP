@@ -28,6 +28,8 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org, A
 
     private static readonly IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> NoSubtrees = new Dictionary<Guid, IReadOnlySet<Guid>>();
 
+    private readonly Dictionary<(Guid Company, DateOnly Day), Dictionary<Guid, PolicyAttributes>> _details = [];
+
     /// <summary>The days of a range on which an assignment covers the person; <paramref name="today"/> is the company's.</summary>
     public async Task<HashSet<DateOnly>> DaysAsync(Employment person, DateOnly from, DateOnly to, DateOnly today, CancellationToken ct) =>
         [.. (await CoveringAsync(person, from, to, today, ct).ConfigureAwait(false)).Keys];
@@ -147,9 +149,9 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org, A
     }
 
     private async Task<List<(Guid Id, Guid? User)>> MatchAsync(Guid companyId, FieldJourneyVersion version, string[] statuses, DateOnly day,
-        Func<FieldJourneyVersion, PolicyAttributes, Guid?, IReadOnlyDictionary<Guid, IReadOnlySet<Guid>>, bool> matches, CancellationToken ct)
+        Func<FieldJourneyVersion, PolicyAttributes, Guid?, IReadOnlyDictionary<Guid, IReadOnlySet<Guid>>, bool> matches, CancellationToken ct, DateTimeOffset? known = null)
     {
-        var people = db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId && statuses.Contains(e.Status) && e.JoiningDate <= day);
+        var people = db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId && statuses.Contains(e.Status) && e.JoiningDate <= day && (known == null || e.CreatedAt <= known));
         if (version.Rule is null)
         {
             var named = version.Members.ToList();
@@ -157,9 +159,20 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org, A
         }
 
         var rows = await people.Select(e => new { e.Id, e.UserRef }).ToListAsync(ct).ConfigureAwait(false);
-        var attributes = version.Rule is not null ? await PolicyAttributeReader.CompanyAttributesAsync(db, companyId, statuses, day, ct).ConfigureAwait(false) : [];
+        var attributes = version.Rule is not null ? await DetailsAsync(companyId, day, ct).ConfigureAwait(false) : [];
         var subtrees = await SubtreesAsync([version], day, ct).ConfigureAwait(false);
         return [.. rows.Where(r => matches(version, attributes.GetValueOrDefault(r.Id) ?? NoDetails(r.Id, companyId), r.UserRef, subtrees)).Select(r => (r.Id, r.UserRef))];
+    }
+
+    /// <summary>The details of everybody of a company on a day, read once by one instance.</summary>
+    private async Task<Dictionary<Guid, PolicyAttributes>> DetailsAsync(Guid companyId, DateOnly day, CancellationToken ct)
+    {
+        if (!_details.TryGetValue((companyId, day), out var details))
+        {
+            _details[(companyId, day)] = details = await PolicyAttributeReader.CompanyAttributesAsync(db, companyId, Shown, day, ct).ConfigureAwait(false);
+        }
+
+        return details;
     }
 
     private static PolicyAttributes NoDetails(Guid employment, Guid company) => new(employment, company, string.Empty, string.Empty, false, null, null, null, null, default, null);
@@ -171,7 +184,10 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org, A
         return await ReadAsync(rows, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Stored versions as the rules read them, with the people they name or that were counted when they were made.</summary>
+    /// <summary>
+    /// Stored versions as the rules read them, with the people they name or that were counted when they were made. A rule or a unit made alone before these were kept (R-3335) has none stored: its
+    /// first people are those it names on its first day, until the daily record has written them down (<see cref="KeepFirstAsync"/>, R-3337).
+    /// </summary>
     public async Task<List<FieldJourneyVersion>> ReadAsync(IReadOnlyCollection<FieldJourney> rows, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -184,11 +200,28 @@ internal sealed class FieldJourneyCoverage(HrmDbContext db, IOrgStructure org, A
             var rule = RuleOf(row.TargetKind, row.Rule, row.OrgUnitId, row.IncludeSubUnits);
             if (row.TargetKind == FieldJourneyTargets.Employees || rule is not null) // a stored rule that no longer reads covers nobody
             {
-                versions.Add(new FieldJourneyVersion(row.Id, rule, byVersion[row.Id].ToHashSet(), row.ValidFrom, row.ValidTo, false, row.CreatedBy, row.ApprovedBy));
+                var version = new FieldJourneyVersion(row.Id, rule, byVersion[row.Id].ToHashSet(), row.ValidFrom, row.ValidTo, false, row.CreatedBy, row.ApprovedBy);
+                versions.Add(FieldJourneyRules.MadeAlone(version) && version.Members.Count == 0
+                    ? version with { Members = (await MatchAsync(row.CompanyId, version, Shown, version.From, (v, who, _, subtrees) => FieldJourneyRules.Names(v, who, subtrees), ct, row.CreatedAt).ConfigureAwait(false)).Select(p => p.Id).ToHashSet() } : version);
             }
         }
 
         return versions;
+    }
+
+    /// <summary>Writes down the first people of the versions that have none stored (R-3337).</summary>
+    public async Task KeepFirstAsync(IReadOnlyCollection<FieldJourney> rows, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var ids = rows.Select(r => r.Id).ToList();
+        var kept = (await db.Set<FieldJourneyMember>().Where(m => ids.Contains(m.JourneyId)).Select(m => m.JourneyId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        foreach (var version in await ReadAsync([.. rows.Where(r => !kept.Contains(r.Id))], ct).ConfigureAwait(false))
+        {
+            var company = rows.First(r => r.Id == version.Id).CompanyId;
+            db.AddRange(version.Members.Select(e => new FieldJourneyMember { Id = Guid.CreateVersion7(now), CompanyId = company, JourneyId = version.Id, EmploymentId = e, CreatedAt = now, CreatedBy = actor }));
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     public static PolicyRule? RuleOf(string kind, JsonDocument? rule, Guid? unit, bool subUnits) => kind switch

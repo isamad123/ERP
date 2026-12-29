@@ -149,14 +149,25 @@ internal sealed class TrailGate(HrmDbContext db, ILicensedFeatures licences, Att
 
 /// <summary>
 /// Whom a trail assignment covers and when (slice S1.81b; R-1930 to R-1933): the versions in force, matched on the person's own details of the day. Reads under no permission of the caller; the
-/// services decide what may be shown. A rule or a unit one person made alone covers newcomers only while everybody its maker has assigned is no more than one person may assign (X1, R-3335).
+/// services decide what may be shown. A rule or a unit one person made alone covers newcomers only while everybody its maker has assigned is no more than one person may assign (X1, R-3335); a moment
+/// in the past is judged by the assignments and the number as they stood then (R-3336). One instance answers one piece of work: it reads the people of a company once per day.
 /// </summary>
 internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
 {
     private static readonly IReadOnlyDictionary<Guid, IReadOnlySet<Guid>> NoSubtrees = new Dictionary<Guid, IReadOnlySet<Guid>>();
 
-    /// <summary>The versions covering a person by their details of a day, each with the time it is in force.</summary>
-    public async Task<IReadOnlyList<(TrailVersion Version, TrailSpan Span)>> OfAsync(Employment person, DateOnly day, TimeZoneInfo zone, CancellationToken ct)
+    /// <summary>How long a transaction that writes an assignment or the rules may still run after the time it writes: a session opened so shortly before is asked again.</summary>
+    private static readonly TimeSpan Overlap = TimeSpan.FromMinutes(5);
+
+    private readonly Dictionary<(Guid Company, DateOnly Day), List<Person>> _people = [];
+
+    private sealed record Person(Guid Id, Guid? User, string Status, DateOnly Joined, DateOnly? Left, DateTimeOffset Known, PolicyAttributes Details);
+
+    /// <summary>
+    /// The versions covering a person by their details of a day, each with the time it covers them. <paramref name="opened"/> is the person's running or ended session: the check-in has asked whom its
+    /// assignment names and whether they wait, and whatever ends that later ends the session (<see cref="CloseAsync"/>), so its points are judged by the session and not by the details of now (R-3336).
+    /// </summary>
+    public async Task<IReadOnlyList<(TrailVersion Version, TrailSpan Span)>> OfAsync(Employment person, DateOnly day, TimeZoneInfo zone, CancellationToken ct, TrailSession? opened = null)
     {
         ArgumentNullException.ThrowIfNull(person);
         var versions = await VersionsAsync(person.CompanyId, day, day.AddDays(1), ct).ConfigureAwait(false);
@@ -168,95 +179,176 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
         var policy = await TrailRows.PolicyAsync(db, person.CompanyId, ct).ConfigureAwait(false);
         var isProtected = policy is not null && await db.Set<TrailProtectedMember>().AsNoTracking().AnyAsync(m => m.PolicyId == policy.Id && m.EmploymentId == person.Id, ct).ConfigureAwait(false);
         var subtrees = await SubtreesAsync(versions, day, ct).ConfigureAwait(false);
-        var covering = versions.FindAll(v => TrailRules.Covers(v, who, person.UserRef, isProtected, subtrees));
-        foreach (var version in covering.Where(v => TrailRules.MadeAlone(v) && !v.Members.Contains(person.Id)).ToList())
+        var found = new List<(TrailVersion, TrailSpan)>();
+        foreach (var version in versions)
         {
-            if (await BeyondAsync(person.CompanyId, version.Maker, day, ct).ConfigureAwait(false))
+            var admitted = opened?.AssignmentId == version.Id;
+            if (admitted ? !TrailRules.MayCover(version, person.UserRef, isProtected) : !TrailRules.Covers(version, who, person.UserRef, isProtected, subtrees))
             {
-                covering.Remove(version);
+                continue;
             }
+
+            var span = TrailRules.InForce(version, zone);
+            if (!TrailRules.MadeAlone(version) || version.Members.Contains(person.Id))
+            {
+                found.Add((version, span));
+                continue;
+            }
+
+            found.AddRange((await RoomAsync(person.CompanyId, version.Maker, day, zone, ct, admitted ? opened!.CreatedAt - Overlap : null).ConfigureAwait(false)).Select(r => TrailRules.Common(span, r)).OfType<TrailSpan>().Select(r => (version, r)));
         }
 
-        return [.. covering.Select(v => (v, TrailRules.InForce(v, zone)))];
+        return found;
     }
 
     /// <summary>
-    /// The employments of a company an assignment covers on a day (an ended version covers until its instant, so it counts for that day); with <paramref name="at"/>, by their details of the day,
-    /// only those a version covers at that instant.
+    /// The employments of a company an assignment covers at some time of a day; with <paramref name="at"/>, by their details of the day, only those a version covers at that instant.
     /// </summary>
-    public async Task<IReadOnlyList<Guid>> PeopleAsync(Guid companyId, DateOnly day, CancellationToken ct, (DateTimeOffset Instant, TimeZoneInfo Zone)? at = null)
+    public async Task<IReadOnlyList<Guid>> PeopleAsync(Guid companyId, DateOnly day, TimeZoneInfo zone, CancellationToken ct, DateTimeOffset? at = null)
     {
         var versions = await VersionsAsync(companyId, day, at is null ? day : day.AddDays(1), ct).ConfigureAwait(false);
-        versions.RemoveAll(v => at is { } a && !TrailRules.InForce(v, a.Zone).Holds(a.Instant));
+        versions.RemoveAll(v => at is { } a && !TrailRules.InForce(v, zone).Holds(a));
         if (versions.Count == 0)
         {
             return [];
         }
 
         var guarded = await TrailRows.ProtectedAsync(db, (await TrailRows.PolicyAsync(db, companyId, ct).ConfigureAwait(false))?.Id, ct).ConfigureAwait(false);
+        var whole = new TrailSpan(TrailRules.StartOf(day, zone), TrailRules.StartOf(day.AddDays(1), zone));
         var beyond = new HashSet<Guid>();
         foreach (var maker in versions.Where(TrailRules.MadeAlone).Select(v => v.Maker).Distinct())
         {
-            if (await BeyondAsync(companyId, maker, day, ct).ConfigureAwait(false))
+            var full = at is { } a
+                ? await BeyondAsync(companyId, maker, TrailRules.DayOf(a, zone), (a, zone), ct).ConfigureAwait(false)
+                : !(await RoomAsync(companyId, maker, day, zone, ct).ConfigureAwait(false)).Any(r => TrailRules.Common(whole, r) is not null);
+            if (full)
             {
                 beyond.Add(maker);
             }
         }
 
-        bool Waits(TrailVersion v, Guid employment) => TrailRules.MadeAlone(v) && beyond.Contains(v.Maker) && !v.Members.Contains(employment);
-        return [.. (await MatchAsync(companyId, versions, TrailRows.Shown, day, (v, who, user, trees) => TrailRules.Covers(v, who, user, guarded.Contains(who.EmploymentId), trees) && !Waits(v, who.EmploymentId), ct)
+        // Whoever was recorded that day was covered then, whatever has changed since (R-3338).
+        var recorded = at is null && beyond.Count > 0
+            ? (await db.Set<TrailSession>().AsNoTracking().Where(s => s.CompanyId == companyId && s.SessionDate == day).Select(s => s.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet() : [];
+        bool Waits(TrailVersion v, Guid employment) => TrailRules.MadeAlone(v) && beyond.Contains(v.Maker) && !v.Members.Contains(employment) && !recorded.Contains(employment);
+        return [.. (await MatchAsync(companyId, versions, p => TrailRows.Shown.Contains(p.Status), day, (v, who, user, trees) => TrailRules.Covers(v, who, user, guarded.Contains(who.EmploymentId), trees) && !Waits(v, who.EmploymentId), ct)
             .ConfigureAwait(false)).Select(p => p.Id)];
+    }
+
+    /// <summary>
+    /// Ends every running session of a company that no assignment covers at <paramref name="at"/> (R-1931, R-3336): called by whatever may have ended somebody's cover, in its transaction. One reading
+    /// serves everybody, whatever their number. Answers how many ended.
+    /// </summary>
+    public async Task<int> CloseAsync(Guid companyId, TimeZoneInfo zone, DateTimeOffset at, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        var running = await db.Set<TrailSession>().AsNoTracking().Where(s => s.CompanyId == companyId && s.ClosedAt == null && s.OpenedAt <= at).Select(s => new { s.Id, s.EmploymentId, s.SessionDate }).ToListAsync(ct).ConfigureAwait(false);
+        var ended = 0;
+        foreach (var day in running.GroupBy(s => s.SessionDate))
+        {
+            var covered = (await PeopleAsync(companyId, day.Key, zone, ct, at).ConfigureAwait(false)).ToHashSet();
+            var over = day.Where(s => !covered.Contains(s.EmploymentId)).Select(s => s.Id).ToList();
+            ended += over.Count == 0 ? 0 : await TrailEnding.CloseAsync(db, s => over.Contains(s.Id), at, TrailEnds.AssignmentEnded, now, actor, ct).ConfigureAwait(false);
+        }
+
+        return ended;
     }
 
     /// <summary>Everybody a version would name on a day, its maker included, with their users.</summary>
     public Task<List<(Guid Id, Guid? User)>> NamedAsync(Guid companyId, TrailVersion version, DateOnly day, CancellationToken ct) =>
-        MatchAsync(companyId, [version], TrailRows.Current, day, (v, who, _, trees) => TrailRules.Names(v, who, trees), ct);
+        MatchAsync(companyId, [version], p => TrailRows.Current.Contains(p.Status), day, (v, who, _, trees) => TrailRules.Names(v, who, trees), ct);
 
     /// <summary>
     /// Everybody the assignments one person made name, started or planned, approved ones too, each once (X1, R-3334): as they stand on <paramref name="day"/>, a planned one on its first day.
     /// <paramref name="except"/> is the assignment being changed, which counts as it will be.
     /// </summary>
-    public async Task<HashSet<Guid>> AssignedByAsync(Guid companyId, Guid maker, DateOnly day, Guid? except, CancellationToken ct)
+    public Task<HashSet<Guid>> AssignedByAsync(Guid companyId, Guid maker, DateOnly day, Guid? except, CancellationToken ct) => AssignedAsync(companyId, maker, day, null, except, ct);
+
+    /// <summary>As <see cref="AssignedByAsync"/>, with <paramref name="then"/> as it stood at that instant: assignments made since do not count, those ended since do, and so does who has left since (R-3336).</summary>
+    private async Task<HashSet<Guid>> AssignedAsync(Guid companyId, Guid maker, DateOnly day, (DateTimeOffset At, TimeZoneInfo Zone)? then, Guid? except, CancellationToken ct)
     {
-        var rows = await db.Set<TrailAssignment>().AsNoTracking()
-            .Where(a => a.CompanyId == companyId && a.CreatedBy == maker && a.WithdrawnAt == null && a.EndedAt == null && a.ValidTo > day && (except == null || a.SeriesId != except)).ToListAsync(ct).ConfigureAwait(false);
+        var query = db.Set<TrailAssignment>().AsNoTracking().Where(a => a.CompanyId == companyId && a.CreatedBy == maker && a.ValidTo > day && (except == null || a.SeriesId != except));
+        var at = then?.At;
+        query = at is null ? query.Where(a => a.WithdrawnAt == null && a.EndedAt == null)
+            : query.Where(a => a.CreatedAt <= at && (a.WithdrawnAt == null || a.WithdrawnAt > at) && (a.EndedAt == null || a.EndedAt > at));
+        var known = then is { } t ? TrailRules.StartOf(day.AddDays(1), t.Zone) : (DateTimeOffset?)null;
         var people = new HashSet<Guid>();
-        foreach (var version in await ReadAsync(rows, ct).ConfigureAwait(false))
+        foreach (var version in await ReadAsync(await query.ToListAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false))
         {
-            people.UnionWith((await NamedAsync(companyId, version, version.From > day ? version.From : day, ct).ConfigureAwait(false)).Select(p => p.Id));
+            var first = version.From > day ? version.From : day;
+            bool Counts(Person p) => known is null ? TrailRows.Current.Contains(p.Status) : p.Known < known && (TrailRows.Current.Contains(p.Status) || p.Left >= first);
+            people.UnionWith((await MatchAsync(companyId, [version], Counts, first, (v, who, _, trees) => TrailRules.Names(v, who, trees), ct).ConfigureAwait(false)).Select(p => p.Id));
         }
 
         return people;
     }
 
-    /// <summary>Whether one person has assigned more people than one person may (X1, R-3334, R-3335).</summary>
-    private async Task<bool> BeyondAsync(Guid companyId, Guid maker, DateOnly day, CancellationToken ct) =>
-        TrailRules.NeedsSecondPerson((await AssignedByAsync(companyId, maker, day, null, ct).ConfigureAwait(false)).Count,
-            (await TrailRows.PolicyAsync(db, companyId, ct).ConfigureAwait(false))?.ApprovalAbove, anyProtected: false);
+    /// <summary>Whether one person has assigned more people than one person may (X1, R-3334, R-3335), now or as it stood at an instant.</summary>
+    private async Task<bool> BeyondAsync(Guid companyId, Guid maker, DateOnly day, (DateTimeOffset At, TimeZoneInfo Zone)? then, CancellationToken ct)
+    {
+        var policy = then is { } t ? await TrailRows.PolicyAtAsync(db, companyId, t.At, ct).ConfigureAwait(false) : await TrailRows.PolicyAsync(db, companyId, ct).ConfigureAwait(false);
+        return TrailRules.NeedsSecondPerson((await AssignedAsync(companyId, maker, day, then, null, ct).ConfigureAwait(false)).Count, policy?.ApprovalAbove, anyProtected: false);
+    }
+
+    /// <summary>
+    /// When, from the start of a day on, one person has assigned no more people than one person may (R-3336): asked at the start of the day and of the next one, and at every time one of their
+    /// assignments was made or ended or the company's rules changed; the last answer holds on. With <paramref name="since"/> there was room until then, and only what was written after it is asked, so
+    /// the ordinary batch of a running session reads nobody else.
+    /// </summary>
+    private async Task<IReadOnlyList<TrailSpan>> RoomAsync(Guid companyId, Guid maker, DateOnly day, TimeZoneInfo zone, CancellationToken ct, DateTimeOffset? since = null)
+    {
+        var (from, next, to) = (TrailRules.StartOf(day, zone), TrailRules.StartOf(day.AddDays(1), zone), TrailRules.StartOf(day.AddDays(2), zone));
+        var made = await db.Set<TrailAssignment>().AsNoTracking()
+            .Where(a => a.CompanyId == companyId && a.CreatedBy == maker && ((a.CreatedAt > from && a.CreatedAt < to) || (a.WithdrawnAt > from && a.WithdrawnAt < to) || (a.EndedAt > from && a.EndedAt < to)))
+            .Select(a => new { a.CreatedAt, a.WithdrawnAt, a.EndedAt }).ToListAsync(ct).ConfigureAwait(false);
+        var rules = await db.Set<TrailPolicy>().AsNoTracking().Where(p => p.CompanyId == companyId && p.CreatedAt > from && p.CreatedAt < to).Select(p => p.CreatedAt).ToListAsync(ct).ConfigureAwait(false);
+        var times = made.SelectMany(a => new[] { a.CreatedAt, a.WithdrawnAt, a.EndedAt }).OfType<DateTimeOffset>().Concat(rules).Where(t => t > (since ?? from) && t > from && t < to).Concat(since is null ? [from, next] : []).Distinct().Order();
+        List<(DateTimeOffset, bool)> values = since is null ? [] : [(from, true)];
+        foreach (var t in times)
+        {
+            var room = !await BeyondAsync(companyId, maker, t < next ? day : day.AddDays(1), (t, zone), ct).ConfigureAwait(false);
+            if (values.Count == 0 || values[^1].Item2 != room)
+            {
+                values.Add((t, room)); // a time that changes nothing splits no stretch
+            }
+        }
+
+        return TrailRules.OnSpans(values);
+    }
 
     /// <summary>The ones among the people a version names who wait for a second person's approval because the assignment has grown (X1, R-3335).</summary>
     public async Task<HashSet<Guid>> WaitingAsync(Guid companyId, TrailVersion version, IReadOnlyCollection<(Guid Id, Guid? User)> people, DateOnly day, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(version);
         var newcomers = TrailRules.MadeAlone(version) ? people.Select(p => p.Id).Where(p => !version.Members.Contains(p)).ToHashSet() : [];
-        return newcomers.Count > 0 && await BeyondAsync(companyId, version.Maker, day, ct).ConfigureAwait(false) ? newcomers : [];
+        return newcomers.Count > 0 && await BeyondAsync(companyId, version.Maker, day, null, ct).ConfigureAwait(false) ? newcomers : [];
     }
 
-    private async Task<List<(Guid Id, Guid? User)>> MatchAsync(Guid companyId, List<TrailVersion> versions, string[] statuses, DateOnly day,
+    private async Task<List<(Guid Id, Guid? User)>> MatchAsync(Guid companyId, List<TrailVersion> versions, Func<Person, bool> counted, DateOnly day,
         Func<TrailVersion, PolicyAttributes, Guid?, IReadOnlyDictionary<Guid, IReadOnlySet<Guid>>, bool> matches, CancellationToken ct)
     {
-        var people = db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId && statuses.Contains(e.Status) && e.JoiningDate <= day);
-        if (versions.TrueForAll(v => v.Rule is null))
+        var people = versions.TrueForAll(v => v.Rule is null)
+            ? await ReadPeopleAsync(companyId, [.. versions.SelectMany(v => v.Members).Distinct()], [], ct).ConfigureAwait(false)
+            : await CompanyAsync(companyId, day, ct).ConfigureAwait(false);
+        var subtrees = await SubtreesAsync(versions, day, ct).ConfigureAwait(false);
+        return [.. people.Where(p => p.Joined <= day && counted(p) && versions.Exists(v => matches(v, p.Details, p.User, subtrees))).Select(p => (p.Id, p.User))];
+    }
+
+    /// <summary>Everybody of a company with their details of a day, read once.</summary>
+    private async Task<List<Person>> CompanyAsync(Guid companyId, DateOnly day, CancellationToken ct)
+    {
+        if (!_people.TryGetValue((companyId, day), out var people))
         {
-            var named = versions.SelectMany(v => v.Members).Distinct().ToList();
-            people = people.Where(e => named.Contains(e.Id));
+            people = await ReadPeopleAsync(companyId, null, await PolicyAttributeReader.CompanyAttributesAsync(db, companyId, TrailRows.Shown, day, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+            _people[(companyId, day)] = people;
         }
 
-        var rows = await people.Select(e => new { e.Id, e.UserRef }).ToListAsync(ct).ConfigureAwait(false);
-        var attributes = versions.Exists(v => v.Rule is not null) ? await PolicyAttributeReader.CompanyAttributesAsync(db, companyId, statuses, day, ct).ConfigureAwait(false) : [];
-        var subtrees = await SubtreesAsync(versions, day, ct).ConfigureAwait(false);
-        return [.. rows.Where(r => versions.Exists(v => matches(v, attributes.GetValueOrDefault(r.Id) ?? NoDetails(r.Id, companyId), r.UserRef, subtrees))).Select(r => (r.Id, r.UserRef))];
+        return people;
     }
+
+    private async Task<List<Person>> ReadPeopleAsync(Guid companyId, List<Guid>? named, Dictionary<Guid, PolicyAttributes> details, CancellationToken ct) =>
+        [.. (await db.Set<Employment>().AsNoTracking().Where(e => e.CompanyId == companyId && TrailRows.Shown.Contains(e.Status) && (named == null || named.Contains(e.Id)))
+            .Select(e => new { e.Id, e.UserRef, e.Status, e.JoiningDate, e.SeparationDate, e.CreatedAt }).ToListAsync(ct).ConfigureAwait(false))
+            .Select(e => new Person(e.Id, e.UserRef, e.Status, e.JoiningDate, e.SeparationDate, e.CreatedAt, details.GetValueOrDefault(e.Id) ?? NoDetails(e.Id, companyId)))];
 
     private static PolicyAttributes NoDetails(Guid employment, Guid company) => new(employment, company, string.Empty, string.Empty, false, null, null, null, null, default, null);
 
@@ -266,15 +358,42 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
         return await ReadAsync(rows, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Stored versions as the rules read them, with the people they name or that were counted when they were made.</summary>
+    /// <summary>
+    /// Stored versions as the rules read them, with the people they name or that were counted when they were made. A rule or a unit made alone before these were kept (R-3335) has none stored: its
+    /// first people are those it names on its first day, until the daily job has written them down (<see cref="KeepFirstAsync"/>, R-3337).
+    /// </summary>
     public async Task<List<TrailVersion>> ReadAsync(IReadOnlyCollection<TrailAssignment> rows, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var ids = rows.Select(r => r.Id).ToList();
         var members = ids.Count == 0 ? [] : await db.Set<TrailAssignmentMember>().AsNoTracking().Where(m => ids.Contains(m.AssignmentId)).Select(m => new { m.AssignmentId, m.EmploymentId }).ToListAsync(ct).ConfigureAwait(false);
         var byVersion = members.ToLookup(m => m.AssignmentId, m => m.EmploymentId);
-        // A stored rule that no longer reads covers nobody.
-        return [.. rows.Select(r => VersionOf(r, byVersion[r.Id])).Where(v => v.Rule is not null || v.Members.Count > 0)];
+        var versions = new List<TrailVersion>();
+        foreach (var version in rows.Select(r => VersionOf(r, byVersion[r.Id])).Where(v => v.Rule is not null || v.Members.Count > 0)) // a stored rule that no longer reads covers nobody
+        {
+            versions.Add(TrailRules.MadeAlone(version) && version.Members.Count == 0
+                ? version with { Members = await FirstAsync(rows.First(r => r.Id == version.Id), version, ct).ConfigureAwait(false) } : version);
+        }
+
+        return versions;
+    }
+
+    private async Task<HashSet<Guid>> FirstAsync(TrailAssignment row, TrailVersion version, CancellationToken ct) =>
+        [.. (await MatchAsync(row.CompanyId, [version], p => p.Known <= row.CreatedAt, version.From, (v, who, _, trees) => TrailRules.Names(v, who, trees), ct).ConfigureAwait(false)).Select(p => p.Id)];
+
+    /// <summary>Writes down the first people of the versions that have none stored (R-3337).</summary>
+    public async Task KeepFirstAsync(IReadOnlyCollection<TrailAssignment> rows, DateTimeOffset now, Guid actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var ids = rows.Select(r => r.Id).ToList();
+        var kept = (await db.Set<TrailAssignmentMember>().Where(m => ids.Contains(m.AssignmentId)).Select(m => m.AssignmentId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet();
+        foreach (var version in await ReadAsync([.. rows.Where(r => !kept.Contains(r.Id))], ct).ConfigureAwait(false))
+        {
+            var company = rows.First(r => r.Id == version.Id).CompanyId;
+            db.AddRange(version.Members.Select(e => new TrailAssignmentMember { Id = Guid.CreateVersion7(now), CompanyId = company, AssignmentId = version.Id, EmploymentId = e, CreatedAt = now, CreatedBy = actor }));
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     public static TrailVersion VersionOf(TrailAssignment row, IEnumerable<Guid> members)

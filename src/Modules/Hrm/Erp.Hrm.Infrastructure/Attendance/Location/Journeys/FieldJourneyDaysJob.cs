@@ -46,7 +46,7 @@ internal sealed class FieldJourneyDaysJob(IClock clock) : IJobHandler
                 }
 
                 var coverage = new FieldJourneyCoverage(db, job.Services.GetRequiredService<IOrgStructure>(), new AttendanceSettingReader(context.Settings));
-                asked += await AskAsync(job.Services.GetRequiredService<IHeldChanges>(), db, coverage, company, today, context.Now, transaction, ct).ConfigureAwait(false);
+                asked += await AskAsync(job.Services.GetRequiredService<IHeldChanges>(), db, coverage, company, today, context.Now, context.Actor, transaction, ct).ConfigureAwait(false);
                 var pairs = await coverage.PairsAsync(company, today, today, ct).ConfigureAwait(false);
                 var last = await db.Set<FieldJourneyDay>().AsNoTracking().Where(d => d.CompanyId == company && d.WorkDate < today).OrderByDescending(d => d.WorkDate)
                     .Select(d => (Guid?)d.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
@@ -103,13 +103,14 @@ internal sealed class FieldJourneyDaysJob(IClock clock) : IJobHandler
     /// Asks once per version (<c>growth_asked_at</c>): the version again, unchanged, from tomorrow, held for a second person in the name of whoever made it. Until it is approved the newcomers wait
     /// (<see cref="FieldJourneyCoverage.WaitingAsync"/>).
     /// </summary>
-    private static async Task<int> AskAsync(IHeldChanges held, HrmDbContext db, FieldJourneyCoverage coverage, Guid company, DateOnly today, DateTimeOffset now, System.Data.Common.DbTransaction transaction, CancellationToken ct)
+    private static async Task<int> AskAsync(IHeldChanges held, HrmDbContext db, FieldJourneyCoverage coverage, Guid company, DateOnly today, DateTimeOffset now, Guid actor, System.Data.Common.DbTransaction transaction, CancellationToken ct)
     {
         var tomorrow = today.AddDays(1);
         var rows = await db.Set<FieldJourney>().AsNoTracking()
             .Where(j => j.CompanyId == company && j.WithdrawnAt == null && j.ApprovedBy == null && j.TargetKind != FieldJourneyTargets.Employees && j.GrowthAskedAt == null && j.ValidFrom <= today
                 && (j.ValidTo == null || j.ValidTo > tomorrow) && !db.Set<FieldJourney>().Any(n => n.SeriesId == j.SeriesId && n.VersionNo > j.VersionNo && n.WithdrawnAt == null))
             .OrderBy(j => j.CreatedAt).ToListAsync(ct).ConfigureAwait(false);
+        await coverage.KeepFirstAsync(rows, now, actor, ct).ConfigureAwait(false);
         var asked = 0;
         foreach (var version in await coverage.ReadAsync(rows, ct).ConfigureAwait(false))
         {
