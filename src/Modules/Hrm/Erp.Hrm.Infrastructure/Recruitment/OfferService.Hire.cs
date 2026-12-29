@@ -28,6 +28,7 @@ internal sealed partial class OfferService
     public const string AlreadyHired = "errors.hrm.offer.already_hired";
     public const string HireFormRequired = "errors.hrm.offer.hire_form_required";
     public const string StructureRequired = "errors.hrm.offer.structure_required";
+    public const string NoPayLines = "errors.hrm.offer.no_pay_lines";
     public const string HireUnitDiffers = "errors.hrm.offer.hire_unit_differs";
     public const string HireGradeDiffers = "errors.hrm.offer.hire_grade_differs";
     public const string PayReasonKey = "hrm.offer.hire_pay_reason";
@@ -396,6 +397,11 @@ internal sealed partial class OfferService
         if (await PayGivenAsync(offer, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Conflict(AlreadyHired);
+        }
+
+        if (!await db.Set<OfferLine>().AsNoTracking().AnyAsync(l => l.OfferId == id, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Conflict(NoPayLines);
         }
 
         // One request at a time: the offer row is locked for the step and a request still waiting for its second person stops a second one (review S1.66c M5).
