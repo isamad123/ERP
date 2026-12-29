@@ -34,8 +34,14 @@ public static class PlatformRequestKinds
     /// </summary>
     public const string LicenceClockReset = "licence_clock_reset";
 
+    /// <summary>Closing a customer who leaves (G19, R-3372): the customer is locked and the waiting time begins; nothing is deleted.</summary>
+    public const string TenantClose = "tenant_close";
+
+    /// <summary>Deleting everything of a closed customer (G19, R-3372): the approval itself deletes nothing, a platform admin starts it afterwards.</summary>
+    public const string TenantDelete = "tenant_delete";
+
     public static readonly IReadOnlyList<string> All = [UserCreate, UserReset, UserRole, EntitlementChange, TenantSuspend, TenantResume, FleetRun, TenantMaintenance, FleetRollback, PushRelayUnblock, TenantMove,
-        LicenceClockReset];
+        LicenceClockReset, TenantClose, TenantDelete];
 }
 
 /// <summary>Statuses of a platform request (<c>cp.platform_requests.status</c>).</summary>
@@ -70,7 +76,8 @@ public static class PlatformRequestRules
     {
         PlatformRequestKinds.UserCreate or PlatformRequestKinds.UserReset or PlatformRequestKinds.UserRole => PlatformPermissions.UsersManage,
         PlatformRequestKinds.EntitlementChange or PlatformRequestKinds.LicenceClockReset => PlatformPermissions.EntitlementsManage,
-        PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume or PlatformRequestKinds.TenantMove => PlatformPermissions.TenantsLifecycle,
+        PlatformRequestKinds.TenantSuspend or PlatformRequestKinds.TenantResume or PlatformRequestKinds.TenantMove
+            or PlatformRequestKinds.TenantClose or PlatformRequestKinds.TenantDelete => PlatformPermissions.TenantsLifecycle,
         PlatformRequestKinds.FleetRun or PlatformRequestKinds.TenantMaintenance or PlatformRequestKinds.FleetRollback => PlatformPermissions.FleetRun,
         PlatformRequestKinds.PushRelayUnblock => PlatformPermissions.PushRelayManage,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown request kind."),

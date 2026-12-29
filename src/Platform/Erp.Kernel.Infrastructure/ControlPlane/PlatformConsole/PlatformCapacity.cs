@@ -26,7 +26,7 @@ public sealed class TenantReports(ControlPlaneOptions options, ISecretStore secr
         {
             targets = await PlatformDb.ReadAsync(cp, null, """
                 select d.id, t.code from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id
-                where d.env_type = 'production' and d.status in ('ready', 'migrating') and t.status in ('active', 'suspended') and ($1::text is null or t.code = $1)
+                where d.env_type = 'production' and d.status in ('ready', 'migrating') and t.status in ('active', 'suspended', 'offboarding') and ($1::text is null or t.code = $1)
                 order by t.code
                 """, r => new Target(r.GetGuid(0), r.GetString(1)), cancellationToken, string.IsNullOrWhiteSpace(onlyCode) ? null : onlyCode.Trim().ToLowerInvariant()).ConfigureAwait(false);
         }

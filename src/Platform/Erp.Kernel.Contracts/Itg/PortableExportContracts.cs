@@ -47,7 +47,16 @@ public sealed record PortableExportView(Guid Id, string Status, Guid RequestedBy
     string? ManifestSha256, string? ErrorKey, IReadOnlyList<PortableExportPartView> Parts)
 {
     public IReadOnlyList<PortableExportLeftOut> LeftOut { get; init; } = [];
+
+    /// <summary>The attached files of a finished copy; null for a copy made before files were part of it (slice G19, R-3370; additive).</summary>
+    public PortableExportFiles? Files { get; init; }
 }
+
+/// <summary>What a copy holds of the attached files: how many, how large, how many the store could not give any more, and which kinds of record stayed out and why.</summary>
+public sealed record PortableExportFiles(int Count, long Bytes, int Lost, IReadOnlyList<PortableExportFilesLeftOut> LeftOut);
+
+/// <summary>Files of one kind of record that are not in the copy; <paramref name="Whole"/> is false when only some of them are missing.</summary>
+public sealed record PortableExportFilesLeftOut(string OwnerType, string Reason, bool Whole);
 
 /// <summary>The answer to a request: it waits for a second person as this held request.</summary>
 public sealed record PortableExportRequested(Guid RequestId);

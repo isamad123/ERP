@@ -20,7 +20,7 @@ namespace Erp.IntegrationTests.PortableExports;
 
 /// <summary>The portable tenant export (slice S1.74b2, FR-ADM-DAT-09, R-1518): held for a second person, zip parts with a manifest, secrets and confidential records left out.</summary>
 [Collection(TenancyGroup.Name)]
-public sealed class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class PortableExportTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Base = "/api/itg/portable-exports";
     private ImportRig _rig = null!;

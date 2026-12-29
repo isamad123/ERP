@@ -15,8 +15,9 @@ public static class TenantAccessPolicy
         var byTenant = tenantStatus switch
         {
             "active" => TenantAccessMode.Full,
-            "suspended" => TenantAccessMode.Locked,
-            "provisioning" or "offboarding" => TenantAccessMode.Unavailable,
+            // G19 (R-3372): a customer who leaves still signs in, sees the licence page and takes the copy of all data along; everything else is closed.
+            "suspended" or "offboarding" => TenantAccessMode.Locked,
+            "provisioning" => TenantAccessMode.Unavailable,
             _ => TenantAccessMode.NotFound, // deleted, or a status this code does not know: fail closed
         };
 
