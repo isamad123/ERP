@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { EngineProvider, FormPage, ListPage, useDocumentTitle, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
-import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, ScrollRegion } from '@erp/ui';
+import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, ScrollRegion } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { rosterLines, rosters, shifts as shiftApi, type Roster, type RosterLine } from '@erp/generated/api/hrm';
@@ -16,7 +16,7 @@ import { useAnswerWords, useChange } from '../../app/answer';
 import { ApiProblem, sendText } from '../../api/client';
 import { policiesApi } from '../../api/policies';
 import { sitesApi } from '../../api/sites';
-import { holidayApi, rosterApi, type DayChange, type HijriDate, type HolidayRow } from '../../api/rosters';
+import { holidayApi, rosterApi, type DayChange, type HijriDate, type HolidayRow, type RosterChecks, type RosterFacts } from '../../api/rosters';
 import { companyName, useShell } from '../../shell/context';
 import { ChangeDialog } from './rosters-change';
 import './rosters-messages';
@@ -255,8 +255,22 @@ function Grid({ roster, lines, people, shifts, holidays, editable, onOpen }: {
   );
 }
 
-function Checks({ result, people, pending, remove }: { result: { messages: { code: string; severity: string; employmentId: string | null; date: string | null; detail: string | null }[] } | undefined; people: { id: string; employeeNo: string }[]; pending: boolean; remove: { id: string; refresh: () => Promise<void> } | null }) {
-  const { t, server } = useText();
+/** Minutes as hours, `11:00`. */
+const hours = (minutes: number) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+
+/** What a finding is about, in words: how much rest there is and how much the policy asks for, or the other roster, named only when the person may read it. */
+function Facts({ otherRosterId, restMinutes, minimumMinutes }: RosterFacts) {
+  const { t } = useText();
+  const other = useQuery({ queryKey: ['hrm', 'roster', otherRosterId], queryFn: () => rosters.get(otherRosterId ?? ''), enabled: !!otherRosterId, staleTime: 60_000, retry: false });
+  if (otherRosterId) {
+    return <div className="erp-small">{other.data ? <>{t('ros.check.other')} <Link href={`${ROSTERS_PATH}/${otherRosterId}`}><bdi>{other.data.name}</bdi></Link></> : other.isError && t('ros.check.otherRoster')}</div>;
+  }
+  if (restMinutes === undefined || minimumMinutes === undefined) return null;
+  return <div className="erp-small">{t(restMinutes > 0 ? 'ros.check.rest' : 'ros.check.noRest', { rest: hours(Math.max(restMinutes, 0)), minimum: hours(minimumMinutes) })}</div>;
+}
+
+function Checks({ result, people, pending, remove }: { result: RosterChecks | undefined; people: { id: string; employeeNo: string }[]; pending: boolean; remove: { id: string; refresh: () => Promise<void> } | null }) {
+  const { t } = useText();
   // A day outside the roster stands in no cell of the grid, so it is taken away here (R-3166).
   const refresh = async () => remove?.refresh();
   const answer = useAnswerWords('');
@@ -274,7 +288,7 @@ function Checks({ result, people, pending, remove }: { result: { messages: { cod
       {messages.map((m, i) => (
         <li key={`${m.code}-${m.employmentId}-${m.date}-${i}`}>
           <span className={m.severity === 'error' ? 'erp-ros-check-error' : undefined}>{t(m.severity === 'error' ? 'ros.checks.error' : 'ros.checks.warning')}: </span>
-          {t(`ros.check.${m.code}` as MessageKey)} <bdi>{no(m.employmentId)} {m.date ?? ''}</bdi>{m.detail ? <> <bdi>{server(m.detail) ?? m.detail}</bdi></> : null}
+          {t(`ros.check.${m.code}` as MessageKey)} <bdi>{no(m.employmentId)} {m.date ?? ''}</bdi>{m.detail && <Facts {...m.detail} />}
           {takeAway(outside(m))}
         </li>
       ))}

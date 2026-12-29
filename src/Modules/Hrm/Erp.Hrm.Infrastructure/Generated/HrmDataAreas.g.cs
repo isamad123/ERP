@@ -246,6 +246,8 @@ public static class HrmDataAreas
         ["hrm.task_activity"] = "hrm.tasks",
         ["hrm.task_assignees"] = "hrm.tasks",
         ["hrm.task_checkpoints"] = "hrm.tasks",
+        ["hrm.task_recurrence_runs"] = "hrm.tasks",
+        ["hrm.task_recurrences"] = "hrm.tasks",
         ["hrm.task_reminders"] = "hrm.tasks",
         ["hrm.task_submissions"] = "hrm.tasks",
         ["hrm.task_templates"] = "hrm.tasks",

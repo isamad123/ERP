@@ -9,6 +9,8 @@ public static class DeviceTrustStates
     public const string Trusted = "trusted";
     public const string Blocked = "blocked";
     public const string Revoked = "revoked";
+
+    public static IReadOnlyList<string> All { get; } = [Pending, Trusted, Blocked, Revoked];
 }
 
 /// <summary>Platforms of the mobile app; Android only in Release 1.1 (R-622).</summary>

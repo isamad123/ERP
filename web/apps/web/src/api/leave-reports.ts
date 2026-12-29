@@ -20,7 +20,7 @@ export interface LeaveValueItem {
   amount: string | null; units: LeaveValueUnits[];
 }
 export interface LeaveValueSummary {
-  tooLarge: boolean; mostPeople?: number; people?: number; valued?: number; notPayable?: number; cannotValue?: number; amountsShown?: boolean;
+  tooLarge: boolean; notAvailable?: boolean; mostPeople?: number; people?: number; valued?: number; notPayable?: number; cannotValue?: number; amountsShown?: boolean;
   totals?: { currencyCode: string; amount: string }[] | null;
 }
 export interface LeaveValuePage { code: string; items: LeaveValueItem[]; more: boolean; next: number | null; total: number | null; summary: LeaveValueSummary }

@@ -16,7 +16,7 @@
 # where it was; 4 = the connection was lost and nobody could be asked: the message says how to find out.
 set -euo pipefail
 
-CODE="" RESTORED="" PGH="" PGP="5432" PGU="postgres" CLOSED="no" CPH="" CPP="" CPU="" CPD="erp_control_plane"
+CODE="" RESTORED="" PGH="" PGP="" PGU="postgres" CLOSED="no" CPH="" CPP="" CPU="" CPD="erp_control_plane"
 while [ $# -gt 0 ]; do
   [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 1; }
   case "$1" in
@@ -29,6 +29,12 @@ done
 [ -n "$PGH" ] && [ -n "$CODE" ] && [ -n "$RESTORED" ] || { echo "see the usage in $0" >&2; exit 1; }
 [[ "$CODE" =~ ^[a-z][a-z0-9]{1,29}$ ]] && [[ "$RESTORED" =~ ^[a-z][a-z0-9_]{0,62}$ ]] && [[ "$CPD" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] \
   || { echo "--code, --restored or --cp-database is not a name this product makes" >&2; exit 1; }
+# With several installations on the machine the usual port is one of them, perhaps not the one that is meant (CR-229).
+if [ -z "$PGP" ]; then
+  shopt -s nullglob; units=(/etc/systemd/system/erp-api-*.service); shopt -u nullglob
+  [ "${#units[@]}" = 0 ] || { echo "this machine carries installations with names: --pg-port says which one is meant (ERP_PG_PORT in /etc/erp/<name>/erp.env); nothing was changed" >&2; exit 1; }
+  PGP=5432
+fi
 [[ "$PGP" =~ ^[0-9]{1,5}$ ]] || { echo "--pg-port is a number" >&2; exit 1; }
 case "$CLOSED" in yes) STATUS=maintenance ;; no) STATUS=ready ;; *) echo "--maintenance is yes or no" >&2; exit 1 ;; esac
 export PGCONNECT_TIMEOUT=15

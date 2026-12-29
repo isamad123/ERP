@@ -194,7 +194,7 @@ export function LeaveTile({ tile }: { tile: Tiles['leaveLiability'] }) {
     <Tile title={t('hrDash.leave.title')}>
       {(table) => (
         <>
-          <span className="erp-muted">{t('hrDash.leave.year', { year: String(tile.leaveYear) })}</span>
+          {tile.leaveYears.length > 0 && <span className="erp-muted">{tile.leaveYears.length === 1 ? t('hrDash.leave.year', { year: String(tile.leaveYears[0]) }) : t('hrDash.leave.years', { years: tile.leaveYears.join(', ') })}</span>}
           {items.length === 0 ? <p className="erp-muted">{t('hrDash.leave.none')}</p> : table ? (
             <TableView caption={t('hrDash.leave.chart')} headers={[t('hrDash.leave.type'), t('hrDash.leave.people'), t('hrDash.leave.balance')]} numeric={[1, 2]}
               rows={tile.byType.map((b, i) => ({ key: items[i]?.key ?? b.code, cells: [b.code, text.count(b.people), items[i]?.display ?? ''] }))} />

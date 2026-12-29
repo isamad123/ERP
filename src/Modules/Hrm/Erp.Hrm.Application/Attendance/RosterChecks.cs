@@ -28,6 +28,10 @@ public static class RosterChecks
     public const string OutsideEmployment = "outside_employment";
     public const string OutsidePeriod = "outside_period";
     public const string RestDayWork = "rest_day_work";
+
+    /// <summary>Every kind of finding; the roster page has a text for each (<c>ros.check.*</c>, R-3442).</summary>
+    public static IReadOnlyList<string> Kinds { get; } = [DoubleAssignment, ShortRest, OutsideEmployment, OutsidePeriod, RestDayWork];
+
     public const string Error = "error";
     public const string Warning = "warning";
 

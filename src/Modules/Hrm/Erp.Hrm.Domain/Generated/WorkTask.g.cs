@@ -60,6 +60,9 @@ public sealed partial class WorkTask : global::Erp.BuildingBlocks.Domain.Entitie
     /// <summary>project_ref: a Finance project dimension value once Finance is licensed (plain uuid, D-10)</summary>
     public global::System.Guid? ProjectRef { get; set; }
 
+    /// <summary>activity_code: the business activity the task belongs to: an item of the customer's option list hrm.task_activities (TFA-03, G11)</summary>
+    public string? ActivityCode { get; set; }
+
     /// <summary>assigner_user_id: the person who assigned it (iam.users; plain uuid)</summary>
     public global::System.Guid? AssignerUserId { get; set; }
 

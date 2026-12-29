@@ -123,6 +123,20 @@ describe('leave reports screen', () => {
     expect(screen.getByText('3 people: 1 valued, 1 not paid out, 1 cannot be valued')).toBeTruthy();
   });
 
+  it('R-3205 says that the value is not available to a person who may not see the quantities, and shows no figure', async () => {
+    serve((_m, url) => {
+      const org = orgAnswer(url);
+      if (org) return org;
+      if (url.endsWith('/api/hrm/leave/reports')) return json(CATALOGUE);
+      if (url.includes('/api/hrm/leave/reports/')) return json(BALANCE());
+      if (url.includes('/api/hrm/leave/liability')) return json(VALUE({ summary: { tooLarge: false, notAvailable: true, people: 0, valued: 0, notPayable: 0, cannotValue: 0, amountsShown: false, totals: null }, items: [] }));
+      return json({ items: [], total: 0 });
+    });
+    show(<LeaveReportsScreen />, shell(PERMS));
+    expect(await screen.findByText('The leave value is not available to you: it is worked out from quantities you may not see.')).toBeTruthy();
+    expect(screen.queryByText(/0 people/)).toBeNull();
+  });
+
   it('FR-HRM-LVE-10 leave taken shows a type by month table built from the groups with unpaid leave noted', async () => {
     reports((url) => json(url.includes('leave_taken') ? TAKEN : BALANCE()));
     show(<LeaveReportsScreen />, shell(PERMS));

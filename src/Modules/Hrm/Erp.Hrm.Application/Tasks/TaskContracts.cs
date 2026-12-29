@@ -73,7 +73,8 @@ public sealed record TaskWrite(
     IReadOnlyList<Guid>? DependsOn,
     bool? BlockStart,
     JsonElement? Custom,
-    long? RowVersion);
+    long? RowVersion,
+    string? ActivityCode = null);
 
 /// <summary>Who to assign: one employee (<c>employee</c>, the employment), the direct team of a manager (<c>team</c>, the manager's employment) or a department (<c>department</c>, the unit).</summary>
 public sealed record TaskAssigneeWrite(string? Kind, Guid? Id);
@@ -192,6 +193,9 @@ public interface ITaskService
 
     /// <summary>The reasons an assignee may give when a task cannot be performed (the option list <c>hrm.task_blockers</c>, FR-HRM-TFA-36): configuration, no personal data, read by anyone who may act on tasks (S1.67c, R-1130).</summary>
     Task<PeopleResult> BlockersAsync(CancellationToken cancellationToken);
+
+    /// <summary>The business activities a task may be given (the option list <c>hrm.task_activities</c>, FR-HRM-TFA-03, G11): configuration, no personal data, read by those who make tasks.</summary>
+    Task<PeopleResult> ActivitiesAsync(CancellationToken cancellationToken);
 
     Task<PeopleResult> CommentAsync(Guid id, TaskComment comment, CancellationToken cancellationToken);
 

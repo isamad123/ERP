@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Leave;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Leave;
@@ -28,7 +29,9 @@ internal sealed class LeaveReportService(
     IClock clock,
     IPermissionChecker permissions,
     IDataScopeFilter scope,
+    IFieldAccess fields,
     EmploymentApplier applier,
+    LeaveYearsInForce inForce,
     IOrgStructure org) : ILeaveReportService
 {
     public const string RangeOrder = "errors.hrm.leave.report.range_order";
@@ -43,11 +46,11 @@ internal sealed class LeaveReportService(
     [
         new LeaveReportDef<LeaveBalanceRow>(LeaveReportCodes.BalanceSummary, "select * from hrm.rpt_leave_balances",
             Target<LeaveBalanceRow>("hrm.leave_ledger", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
-            (q, f) => q.PlaceLeave(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.LeaveTypeId).Where(r => r.LeaveYear == f.LeaveYear)
+            (q, f) => q.PlaceLeave(f, r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.LeaveTypeId).Where(f.InForce ?? (r => r.LeaveYear == f.LeaveYear))
                 .Maybe(Search<LeaveBalanceRow>(f.Search, (r, t) => EF.Functions.ILike(r.EmployeeNo, t) || EF.Functions.ILike(global::Erp.Hrm.Infrastructure.Generated.HrmDbContext.SearchFold(r.FirstName + " " + (r.LastName ?? string.Empty)), t))),
             q => q.OrderBy(r => r.OrgUnitId).ThenBy(r => r.LeaveTypeCode).ThenBy(r => r.EmployeeNo).ThenBy(r => r.EmploymentId),
             async (q, _, ct) => (await q.GroupBy(r => new { r.OrgUnitId, r.LeaveTypeCode, r.Unit })
-                .Select(g => new BalanceGroup(g.Key.OrgUnitId, g.Key.LeaveTypeCode, g.Key.Unit, g.LongCount(), g.Sum(r => r.Added), g.Sum(r => r.Used), g.Sum(r => r.Adjusted), g.Sum(r => r.Removed), g.Sum(r => r.Balance)))
+                .Select(g => new BalanceGroup(g.Key.OrgUnitId, g.Key.LeaveTypeCode, g.Key.Unit, g.LongCount(), g.Sum(r => r.Added), g.Sum(r => r.Used), g.Sum(r => r.Adjusted), g.Sum(r => r.Removed), g.Sum(r => r.Balance), g.Min(r => r.LeaveYear), g.Max(r => r.LeaveYear)))
                 .ToListAsync(ct).ConfigureAwait(false)).OrderBy(g => g.OrgUnitId).ThenBy(g => g.LeaveTypeCode, StringComparer.Ordinal).Take(LeaveReportDef<LeaveBalanceRow>.MostGroups).Cast<object>().ToList()),
         new LeaveReportDef<LeaveTakenRow>(LeaveReportCodes.LeaveTaken, "select * from hrm.rpt_leave_taken",
             Target<LeaveTakenRow>("hrm.leave_request_days", r => r.CompanyId, r => r.EmploymentId, r => r.OrgUnitId, r => r.BranchId),
@@ -151,13 +154,22 @@ internal sealed class LeaveReportService(
     }
 
     /// <summary>
-    /// The balance summary's rows of a leave year under the data scope of <paramref name="resource"/> (slice S1.69c, R-1390), added and used per unit, location, leave type and unit of
+    /// Whether the customer classed a leave quantity the caller may not read for everybody (R-3202, R-3205): what is worked out from the reports then says that it is not available. The report's own page and file
+    /// leave the figures out themselves.
+    /// </summary>
+    internal async Task<bool> QuantitiesClosedAsync(CancellationToken ct) =>
+        (await fields.ClosedAsync(LeaveLedgerAccess.Fields, LeaveLedgerAccess.Scope.IsScoped, null, ct).ConfigureAwait(false)).Contains("quantity")
+        || (await fields.ClosedAsync(LeaveRequestDayAccess.Fields, LeaveRequestDayAccess.Scope.IsScoped, null, ct).ConfigureAwait(false)).Contains("quantity")
+        || (await fields.ClosedAsync(LeaveRequestAccess.Fields, LeaveRequestAccess.Scope.IsScoped, null, ct).ConfigureAwait(false)).Overlaps(["days", "hours"]);
+
+    /// <summary>
+    /// The balance summary's rows of the leave years in force (R-3221) under the data scope of <paramref name="resource"/> (slice S1.69c, R-1390), added and used per unit, location, leave type and unit of
     /// measure, with the people they cover; and the people per unit and location (every person's balance rows share the place of their assignment, so a person is counted once).
     /// </summary>
-    internal async Task<(IReadOnlyList<LeaveUseCell> Use, IReadOnlyList<LeavePeopleCell> People)> ExecutiveBalancesAsync(Guid? companyId, int leaveYear, string resource, CancellationToken ct)
+    internal async Task<(IReadOnlyList<LeaveUseCell> Use, IReadOnlyList<LeavePeopleCell> People)> ExecutiveBalancesAsync(Guid? companyId, string resource, CancellationToken ct)
     {
         var report = (LeaveReportDef<LeaveBalanceRow>)Reports.First(r => r.Code == LeaveReportCodes.BalanceSummary);
-        var filters = (await FiltersAsync(report.Code, new LeaveReportQuery { CompanyId = companyId, LeaveYear = leaveYear }, ct).ConfigureAwait(false)).Value!;
+        var filters = (await FiltersAsync(report.Code, new LeaveReportQuery { CompanyId = companyId }, ct).ConfigureAwait(false)).Value!;
         var rows = await report.RowsAsync(new ReportContext(db, scope, Source), filters, resource, ct).ConfigureAwait(false);
         var use = await rows.GroupBy(r => new { r.OrgUnitId, r.LocationId, r.LeaveTypeCode, r.Unit })
             .Select(g => new LeaveUseCell(g.Key.OrgUnitId, g.Key.LocationId, g.Key.LeaveTypeCode, g.Key.Unit, g.Select(r => r.EmploymentId).Distinct().LongCount(), g.Sum(r => r.Added), g.Sum(r => r.Used)))
@@ -168,7 +180,7 @@ internal sealed class LeaveReportService(
         return (use, people);
     }
 
-    /// <summary>The query with its defaults: the company's date, the leave year of the balance summary and the date range (at most a year).</summary>
+    /// <summary>The query with its defaults: the company's date, the leave years in force for the balance summary when none is asked for (R-3221) and the date range (at most a year).</summary>
     private async Task<(LeaveFilters? Value, (string Field, string Key)? Error)> FiltersAsync(string code, LeaveReportQuery q, CancellationToken ct)
     {
         var now = clock.UtcNow;
@@ -192,7 +204,11 @@ internal sealed class LeaveReportService(
         }
 
         var units = await ReportQueryExtensions.UnitsAsync(org, q.UnitId, today, ct).ConfigureAwait(false);
-        return (new LeaveFilters(q.CompanyId, q.UnitId, q.EmploymentId, q.LeaveTypeId, q.LeaveYear ?? today.Year, q.From, q.To, today, q.Search?.Trim(), q.Status) { Units = units }, null);
+        return (new LeaveFilters(q.CompanyId, q.UnitId, q.EmploymentId, q.LeaveTypeId, q.LeaveYear, q.From, q.To, today, q.Search?.Trim(), q.Status)
+        {
+            Units = units,
+            InForce = code == LeaveReportCodes.BalanceSummary && q.LeaveYear is null ? await inForce.RowsAsync(q.CompanyId, ct).ConfigureAwait(false) : null,
+        }, null);
     }
 
     private static DateOnly MonthOf(DateOnly date) => new(date.Year, date.Month, 1);
@@ -230,7 +246,7 @@ internal sealed record LeaveUseCell(Guid? UnitId, Guid? LocationId, string Leave
 internal sealed record LeavePeopleCell(Guid? UnitId, Guid? LocationId, long People);
 
 /// <summary>Balance summary group: one unit and leave type over every row of the filter.</summary>
-internal sealed record BalanceGroup(Guid? OrgUnitId, string LeaveTypeCode, string Unit, long People, decimal Added, decimal Used, decimal Adjusted, decimal Removed, decimal Balance);
+internal sealed record BalanceGroup(Guid? OrgUnitId, string LeaveTypeCode, string Unit, long People, decimal Added, decimal Used, decimal Adjusted, decimal Removed, decimal Balance, int FirstYear, int LastYear);
 
 /// <summary>Leave taken group: one leave type and month over every row of the filter.</summary>
 internal sealed record TakenGroup(string LeaveTypeCode, string Unit, DateOnly Month, int People, long Requests, decimal Taken, decimal Unpaid);

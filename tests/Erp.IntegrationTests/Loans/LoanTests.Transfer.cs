@@ -46,10 +46,7 @@ public sealed partial class LoanTests
     {
         await using var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
         var dispatcher = jobs.Provider().GetRequiredService<EventDispatcher>();
-        for (var pass = 0; pass < 6; pass++)
-        {
-            await dispatcher.DispatchOnceAsync(_h.Code, Ct);
-        }
+        await dispatcher.DrainAsync(_h.Code, Ct);
     }
 
     /// <summary>The event the lock of a run publishes, as far as the loan transfer reads it (these tests lock by the rig's shortcut).</summary>
@@ -517,7 +514,7 @@ public sealed partial class LoanTests
             await using (var take = new NpgsqlCommand("select cfg.numbering_next(id, row_version, $2, now()) from cfg.numbering_schemes where document_type = 'hrm.loan_no' and company_id = $1", other, held))
             {
                 take.Parameters.Add(new NpgsqlParameter { Value = second.Company });
-                take.Parameters.Add(new NpgsqlParameter { Value = first.Next.Start.Year.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+                take.Parameters.Add(new NpgsqlParameter { Value = (Today > first.Next.Start ? Today : first.Next.Start).Year.ToString(System.Globalization.CultureInfo.InvariantCulture) }); // the move is never dated before the loan's last entry, today's payout (R-3220)
                 Assert.Equal(1L, await take.ExecuteScalarAsync(Ct));
             }
 

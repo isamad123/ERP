@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Erp.BuildingBlocks.Infrastructure.Persistence;
 using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Learning;
 using Erp.Hrm.Application.People;
@@ -263,6 +264,21 @@ internal sealed partial class LearningService
             return PeopleResult.Conflict(LearningRules.AlreadyCorrected);
         }
 
+        // What the person was not shown comes from the record they correct (R-3198); a value they send for it is refused below.
+        var unseen = await db.UnseenAsync("hrm.learning_records", cancellationToken).ConfigureAwait(false);
+        input = input with
+        {
+            Title = string.IsNullOrWhiteSpace(input.Title) && unseen.Contains("title") ? old.Title : input.Title,
+            CompletedOn = input.CompletedOn ?? (unseen.Contains("completed_on") ? old.CompletedOn : null),
+            Hours = input.Hours ?? (unseen.Contains("hours") ? old.Hours : null),
+            Outcome = input.Outcome ?? (unseen.Contains("outcome") ? old.Outcome : null),
+            Score = input.Score ?? (unseen.Contains("score") ? old.Score : null),
+            AttendancePct = input.AttendancePct ?? (unseen.Contains("attendance_pct") ? old.AttendancePct : null),
+            Result = input.Result ?? (unseen.Contains("result") ? old.Result : null),
+            CertificateFileId = input.CertificateFileId ?? (unseen.Contains("certificate_file_id") ? old.CertificateFileId : null),
+            ExpiresOn = input.ExpiresOn ?? (unseen.Contains("expires_on") ? old.ExpiresOn : null),
+        };
+
         var refused = await CheckRecordAsync(input.Title, input.CompletedOn, input.Hours, input.Outcome, input.Score, input.AttendancePct, input.ExpiresOn, old.CompanyId, old.EmploymentId, input.CertificateFileId, cancellationToken).ConfigureAwait(false);
         if (refused is not null)
         {
@@ -271,6 +287,7 @@ internal sealed partial class LearningService
 
         var now = clock.UtcNow;
         var row = NewRecord(old.CompanyId, old.EmploymentId, old.CourseId, old.EnrollmentId, Trimmed(input.Title)!, input.CompletedOn!.Value, input.Hours, input.Outcome ?? "completed", input.Score, input.AttendancePct, Trimmed(input.Result), input.CertificateFileId, input.ExpiresOn, old.Feedback, "correction", old.Id, now);
+        await db.KeepUnseenAsync("hrm.learning_records", old, row, cancellationToken).ConfigureAwait(false);
         db.Add(row);
         return await SaveRecordAsync(row, PeopleOutcome.Created, cancellationToken).ConfigureAwait(false);
     }

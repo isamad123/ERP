@@ -383,6 +383,11 @@ public sealed class PayCurrencyTests(TenancyFixture fx) : IAsyncLifetime
             """, Ct, s.Rig.Company, employment, run, s.Rig.Period.Id, component.Id, s.Own);
         await _h.ExecAsync("update hrm.pay_component_versions set statutory_flags = '{\"taxable\": true}' where component_id = $1", Ct, component.Id);
         var next = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, s.Rig.Group, s.Rig.Period.End.AddDays(1));
+        if (s.Rig.Today <= s.Rig.Period.End.AddDays(1))
+        {
+            _h.Clock.Advance(TimeSpan.FromDays(1)); // on the first day of a month no cut-off date of that month has passed yet (R-3220)
+        }
+
         await _h.ExecAsync("update hrm.pay_periods set cut_off_date = $1 where id = $2", Ct, s.Rig.Today.AddDays(-1), next);
         var later = await s.Rig.RunAsync(next);
         await s.Rig.AskAsync(later);

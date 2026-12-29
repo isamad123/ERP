@@ -126,6 +126,21 @@ tables:
         check: { name: ck_task_checkpoints_sort_order, sql: "sort_order >= 1" }
       - text: "(completed_at is null) = (completed_by is null)"
         check: { name: ck_task_checkpoints_completed, sql: "(completed_at is null) = (completed_by is null)" }
+  # G11 (FR-HRM-TFA-08): repeating tasks.
+  hrm.task_recurrences:
+    checks:
+      - text: "frequency <> 'monthly' or month_day between 1 and 31"
+        check: { name: ck_task_recurrences_month_day, sql: "frequency <> 'monthly' or (month_day is not null and month_day between 1 and 31)" }
+      - text: "jsonb_typeof(assignees) = 'array' and jsonb_typeof(weekdays) = 'array' and jsonb_typeof(custom_values) = 'object'"
+        check: { name: ck_task_recurrences_json, sql: "jsonb_typeof(assignees) = 'array' and jsonb_typeof(weekdays) = 'array' and jsonb_typeof(custom_values) = 'object'" }
+      - text: "due_after_days between 0 and 366"
+        check: { name: ck_task_recurrences_due, sql: "due_after_days between 0 and 366" }
+      - text: "ends_on is null or ends_on >= starts_on"
+        check: { name: ck_task_recurrences_dates, sql: "ends_on is null or ends_on >= starts_on" }
+  hrm.task_recurrence_runs:
+    checks:
+      - text: "(task_id is null) <> (error_key is null)"
+        check: { name: ck_task_recurrence_runs_outcome, sql: "(task_id is null) <> (error_key is null)" }
   hrm.task_activity:
     checks:
       - text: "work_minutes is null or work_minutes between 0 and 100000"

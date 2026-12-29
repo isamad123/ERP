@@ -157,7 +157,7 @@ public sealed class PlatformCapacity(ControlPlaneOptions apiOptions, TenantRepor
             var published = catalogue.Where(p => p.PackId == id).ToList();
             var versions = published.Select(p => p.Version).Union(running.Where(r => r.PackId == id).Select(r => r.Version), StringComparer.Ordinal).ToList();
             versions.Sort((a, b) => PackVersions.Compare(b, a));
-            var rows = versions.Select(v => new PlatformPackVersionRow(v, published.FirstOrDefault(p => p.Version == v) is { } p ? p.ReleasedAt : null,
+            var rows = versions.Select(v => new PlatformPackVersionRow(v, published.Where(p => p.Version == v).Select(p => (DateTimeOffset?)p.ReleasedAt).FirstOrDefault(),
                 published.FirstOrDefault(p => p.Version == v).CompatibleFrom, published.Any(p => p.Version == v), [.. running.Where(r => r.PackId == id && r.Version == v).Select(r => r.Customer)])).ToList();
             return new PlatformPackRow(id, published.Count > 0 ? published[0].Kind : "unknown", versions.Count > 0 ? versions[0] : string.Empty, running.Where(r => r.PackId == id).Select(r => r.Customer).Distinct(StringComparer.Ordinal).Count(), rows);
         })];
