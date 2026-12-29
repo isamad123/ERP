@@ -53,6 +53,12 @@ public sealed class PlatformMoves(PlatformConsoleOptions console, ControlPlaneOp
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
         var approved = await ApprovedAsync(c, key, cancellationToken).ConfigureAwait(false);
         var error = approved is null ? PlatformRequestErrors.NotApproved : console.BackupFolder is not { Length: > 0 } || console.BackupKey is not { Length: > 0 } ? PlatformErrors.BackupNotConfigured : null;
+        // A move by the operator's command, or on another host, is as much a move as one of this host (R-3720).
+        if (error is null && await CustomerClaim.HeldAsync(c, CustomerClaim.Move, key, cancellationToken).ConfigureAwait(false))
+        {
+            error = PlatformErrors.BackupBusy;
+        }
+
         if (error is null && !registry.TryStart(Kind, key, ["move"], clock.UtcNow, out _))
         {
             error = PlatformErrors.BackupBusy;
@@ -108,10 +114,13 @@ public sealed class PlatformMoves(PlatformConsoleOptions console, ControlPlaneOp
         var cluster = await PlatformDb.ScalarAsync<string>(c, null, """
             select s.name from cp.tenant_databases d join cp.db_clusters s on s.id = d.db_cluster_id join cp.tenants t on t.id = d.tenant_id where t.code = $1 and d.env_type = 'production'
             """, cancellationToken, key).ConfigureAwait(false);
-        var running = await RunningAsync(c, key, cancellationToken).ConfigureAwait(false);
         var run = registry.Find(Kind, key)?.State();
-        return new PlatformMoveView(cluster, await ApprovedAsync(c, key, cancellationToken).ConfigureAwait(false), run?.Status != "running" && running, run);
+        return new PlatformMoveView(cluster, await ApprovedAsync(c, key, cancellationToken).ConfigureAwait(false), await CutOffAsync(c, key, cancellationToken).ConfigureAwait(false), run);
     }
+
+    /// <summary>A move is cut off when it is written down as running and no process holds it; asked before and after, because a move may begin or end between the two questions.</summary>
+    private static async Task<bool> CutOffAsync(Npgsql.NpgsqlConnection c, string key, CancellationToken ct) =>
+        !await CustomerClaim.HeldAsync(c, CustomerClaim.Move, key, ct).ConfigureAwait(false) && await RunningAsync(c, key, ct).ConfigureAwait(false) && !await CustomerClaim.HeldAsync(c, CustomerClaim.Move, key, ct).ConfigureAwait(false);
 
     private static Task<bool> RunningAsync(Npgsql.NpgsqlConnection c, string key, CancellationToken ct) => PlatformDb.ScalarAsync<bool>(c, null, "select exists (select 1 from cp.tenant_moves m join cp.tenants t on t.id = m.tenant_id where t.code = $1 and m.status = 'running')", ct, key);
 
@@ -127,16 +136,26 @@ public sealed class PlatformMoves(PlatformConsoleOptions console, ControlPlaneOp
         ArgumentNullException.ThrowIfNull(body);
         var key = Key(code);
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
-        var running = await RunningAsync(c, key, cancellationToken).ConfigureAwait(false);
-        // A move that still runs in this host is not cut off from here: it ends by itself, moved or as before.
-        var error = string.IsNullOrWhiteSpace(body.Reason) || body.Reason.Length > 500 ? PlatformErrors.ReasonRequired : !running || registry.Find(Kind, key)?.State().Status == "running" ? PlatformErrors.TenantState : null;
+        // A move is ended only when nobody runs it: one that runs, here or anywhere, ends by itself, moved or as before.
+        var error = string.IsNullOrWhiteSpace(body.Reason) || body.Reason.Length > 500 ? PlatformErrors.ReasonRequired : !await CutOffAsync(c, key, cancellationToken).ConfigureAwait(false) ? PlatformErrors.TenantState : null;
+        if (error is null)
+        {
+            try
+            {
+                await Mover.AbortAsync(Actor(caller), key, body.Reason!.Trim(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException)
+            {
+                error = PlatformErrors.TenantState; // it was taken up or ended meanwhile
+            }
+        }
+
         if (error is not null)
         {
             await RefusedAsync(caller, "platform.move.abort", code, error, request, cancellationToken).ConfigureAwait(false);
             return PlatformOperationResult.Refused(error);
         }
 
-        await Mover.AbortAsync(Actor(caller), key, body.Reason!.Trim(), cancellationToken).ConfigureAwait(false);
         forget(key);
         return new PlatformOperationResult(true);
     }

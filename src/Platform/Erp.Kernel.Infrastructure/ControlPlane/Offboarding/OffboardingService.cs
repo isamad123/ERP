@@ -310,7 +310,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
         }
 
         // One process at a time: a second host would destroy what the first one is looking at. The claim is a session lock, so a host that stops lets go of it.
-        var claim = await OffboardingClaim.TryAsync(o.Customers, t.Code, cancellationToken).ConfigureAwait(false);
+        var claim = await CustomerClaim.TryAsync(o.Customers, CustomerClaim.Leaving, t.Code, cancellationToken).ConfigureAwait(false);
         if (claim is null || !registry.TryStart(Kind, t.Code, OffboardingSteps.All, o.Clock.UtcNow, out var run))
         {
             if (claim is not null)
@@ -327,7 +327,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
         return await DoneAsync(caller, t.Code, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task RunAsync(PlatformActor actor, string code, OffboardingClaim claim, PlatformOperationRegistry.Run run, IFileStore store, EnvironmentService environments)
+    private async Task RunAsync(PlatformActor actor, string code, CustomerClaim claim, PlatformOperationRegistry.Run run, IFileStore store, EnvironmentService environments)
     {
         await using (claim.ConfigureAwait(false))
         {
@@ -367,7 +367,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
     }
 
     /// <summary>The deletion itself. Every step finds out what is there, so the same call begins it and goes on with it.</summary>
-    private async Task DeleteAsync(PlatformActor actor, string code, OffboardingClaim claim, PlatformOperationRegistry.Run run, IFileStore store, EnvironmentService environments, CancellationToken ct)
+    private async Task DeleteAsync(PlatformActor actor, string code, CustomerClaim claim, PlatformOperationRegistry.Run run, IFileStore store, EnvironmentService environments, CancellationToken ct)
     {
         LeavingCustomer t;
         await using (var c = await PlatformDb.OpenAsync(o.Customers, ct).ConfigureAwait(false))
@@ -617,38 +617,4 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
 
     private Task AuditAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid user, string action, Guid? tenantId, object details, string outcome, PlatformRequestInfo request, CancellationToken ct) =>
         PlatformAudit.WriteAsync(c, tx, o.Clock, user, action, tenantId, details, outcome, request.IpAddress, request.CorrelationId, ct);
-}
-
-/// <summary>Holds one customer's deletion for one process: a session advisory lock of the control plane on a connection of its own (as <see cref="Environments.EnvironmentClaim"/>).</summary>
-internal sealed class OffboardingClaim : IAsyncDisposable
-{
-    private readonly NpgsqlConnection _connection;
-
-    private OffboardingClaim(NpgsqlConnection connection) => _connection = connection;
-
-    public static async Task<OffboardingClaim?> TryAsync(ControlPlaneOptions options, string code, CancellationToken ct)
-    {
-        var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(options.ConnectionString) { Pooling = false, KeepAlive = 30, ApplicationName = "erp-offboarding" }.ConnectionString);
-        try
-        {
-            await connection.OpenAsync(ct).ConfigureAwait(false);
-            if (await Sql.ScalarAsync<bool>(connection, null, "select pg_try_advisory_lock(hashtextextended('cp.offboarding:' || $1::text, 0))", ct, code).ConfigureAwait(false))
-            {
-                return new OffboardingClaim(connection);
-            }
-        }
-        catch
-        {
-            await connection.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
-
-        await connection.DisposeAsync().ConfigureAwait(false);
-        return null;
-    }
-
-    /// <summary>Fails when the claim's connection is gone: the lock went with it, and another process may be deleting.</summary>
-    public Task CheckAsync(CancellationToken ct) => Sql.ExecuteAsync(_connection, null, "select 1", ct);
-
-    public ValueTask DisposeAsync() => _connection.DisposeAsync();
 }
