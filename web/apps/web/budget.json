@@ -58,8 +58,8 @@
       "match": [
         "^(apps/web/src/modules/[a-z]+/|apps/web/src/api/|packages/i18n/messages/)(task|tasks)(?=[-._A-Z]|$)"
       ],
-      "measuredKb": 44.2,
-      "allowanceKb": 49
+      "measuredKb": 52.3,
+      "allowanceKb": 54
     },
     "payroll": {
       "match": [

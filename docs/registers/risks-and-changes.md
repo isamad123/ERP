@@ -2415,5 +2415,5 @@ Reserved numbers (2026-11-19, to stop two sessions taking the same number): S1.1
 | R-3295 | 2026-12-28 | Recommendation (FR-HRM-TFA-08) | **A repeating task is made and assigned as the person who set the rule up**, through the ordinary services, so their rights, scope and required fields apply each time. Only they change it; who manages task templates of the company may stop it |
 | R-3296 | 2026-12-28 | Recommendation (FR-HRM-TFA-08) | Every day, chosen weekdays, or a day of the month (a shorter month takes its last day). **Holidays are not skipped** ("every working day" is the working weekdays) |
 | R-3297 | 2026-12-28 | Recommendation (FR-HRM-TFA-08) | **Days missed while nothing ran are not made up**: only the latest due day. A day that cannot be made is shown with its reason and the owner is told |
-| R-3298 | 2026-12-28 | Question to the product owner (R-1820) | The web size allowance `field-tasks` (49 KB) is too small for these pages: they measure 52.2 KB (44.2 before). **Recommended: raise it to 54 KB.** Totals are inside budget. Until then the web check of this part fails |
+| R-3298 | 2026-12-29 | Ruling (product owner, R-1820) | The web size allowance `field-tasks` is raised from 49 KB to 54 KB; the field task pages measure 52.3 KB (44.2 before) |
 
