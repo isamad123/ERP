@@ -1,6 +1,6 @@
 # Release 1: the differences of the chapter reports in the list of gaps
 
-Made on 2026-12-28 (R-3410, R-3461). The functionality document is written chapter by chapter by using the running program; each chapter ends with its differences between plan and product. This page says which line of `release-1-gaps.md` each difference is. More chapters follow.
+Made on 2026-12-28 (R-3410, R-3461, R-3467, R-3472). The functionality document is written chapter by chapter by using the running program; each chapter ends with its differences between plan and product. This page says which line of `release-1-gaps.md` each difference is. More chapters follow.
 
 "Report" is the group the chapter proposed; "here" is the group in the list. Where they differ, the reason stands below.
 
@@ -221,15 +221,15 @@ Made on 2026-12-28 (R-3410, R-3461). The functionality document is written chapt
 | D16 | B | B124 | B | new |
 | D17 | C | B48 | B | was in the list |
 | D18 | C | B50, C190 | B | was in the list |
-| D19 | C | C191 | C | new |
-| D20 | C | C192 | C | new |
-| D21 | C | C193 | C | new |
-| D22 | C | C194 | C | new |
+| D19 | C | C191 | B | new |
+| D20 | C | C192 | B | new |
+| D21 | C | C193 | B | new |
+| D22 | C | C194 | B | new |
 | D23 | C | C195 | C | new |
 | D24 | C | C196 | C | new |
 | D25 | C | C197 | C | new |
-| D26 | C | C198 | C | new |
-| D27 | C | C199 | C | new |
+| D26 | C | C198 | B | new |
+| D27 | C | C199 | B | new |
 | D28 | D | C69, B49 | C | was in the list |
 | D29 | D | B48 | B | was in the list |
 
@@ -262,12 +262,148 @@ Made on 2026-12-28 (R-3410, R-3461). The functionality document is written chapt
 | D23 | C | C202 | C | new |
 | D24 | C | C203 | C | new |
 | D25 | C | C204 | C | new |
-| D26 | C | C205 | C | new |
-| D27 | C | C206 | C | new |
+| D26 | C | C205 | B | new |
+| D27 | C | C206 | B | new |
 | D28 | C | C57 | C | was in the list |
-| D29 | C | C207 | C | new |
+| D29 | C | C207 | B | new |
 | D30 | D | D19 | D | was in the list |
 | D31 | D | D44 | D | new |
+
+## Organisation and employee records (32)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A4 | A | was in the list |
+| D2 | A | A2 | A | was in the list |
+| D3 | B | B137 | B | new |
+| D4 | B | B138 | B | new |
+| D5 | B | B139 | B | new |
+| D6 | B | B140 | B | new |
+| D7 | B | B141 | B | new |
+| D8 | B | B6 | B | was in the list |
+| D9 | B | B142 | B | new |
+| D10 | B | B13 | B | was in the list |
+| D11 | B | B2 | B | was in the list |
+| D12 | B | B143, B9 | B | new |
+| D13 | B | B144 | B | new |
+| D14 | B | B145 | B | new |
+| D15 | B | B146 | B | new |
+| D16 | C | C82 | C | was in the list |
+| D17 | C | C208 | C | new |
+| D18 | C | C209 | C | new |
+| D19 | C | C210 | C | new |
+| D20 | C | C211, C184 | C | new |
+| D21 | C | C14, C212 | C | was in the list |
+| D22 | C | C213 | C | new |
+| D23 | C | B147 | B | new |
+| D24 | C | B148 | B | new |
+| D25 | C | C130 | C | was in the list |
+| D26 | C | C139 | C | was in the list |
+| D27 | C | C214 | C | new |
+| D28 | C | C11 | C | was in the list |
+| D29 | C | C215 | C | new |
+| D30 | D | D46 | D | new |
+| D31 | D | D31 | D | was in the list |
+| D32 | D | D2 | D | was in the list |
+
+## The vendor's console, licences and installation (25)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A34 | A | new |
+| D2 | A | A35 | A | new |
+| D3 | A | A36 | A | new |
+| D4 | A | A37 | A | new |
+| D5 | A | A38 | A | new |
+| D6 | B | B86 | B | was in the list |
+| D7 | B | B149, D39 | B | new |
+| D8 | B | B150 | B | new |
+| D9 | B | C159 | B | was in the list |
+| D10 | B | B151 | B | new |
+| D11 | B | C160 | C | was in the list |
+| D12 | B | B152 | B | new |
+| D13 | B | B87 | B | was in the list |
+| D14 | C | B153 | B | new |
+| D15 | C | B154, B116 | B | new |
+| D16 | C | B155 | B | new |
+| D17 | C | C216 | C | new |
+| D18 | C | C217, C163 | C | new |
+| D19 | C | B85, C155 | B | was in the list |
+| D20 | C | C218 | C | new |
+| D21 | C | D37 | D | was in the list |
+| D22 | D | D45 | D | new |
+| D23 | D | D7, D9 | D | was in the list |
+| D24 | D | D38 | D | was in the list |
+| D25 | D | D42 | D | was in the list |
+
+## Performance, learning and planning (25)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A39 | A | new |
+| D2 | A | A40 | A | new |
+| D3 | B | B156 | B | new |
+| D4 | B | B157 | B | new |
+| D5 | B | B158 | B | new |
+| D6 | B | B159 | B | new |
+| D7 | B | B160 | B | new |
+| D8 | B | B161 | B | new |
+| D9 | B | B162 | B | new |
+| D10 | B | B163 | B | new |
+| D11 | B | B164 | B | new |
+| D12 | B | B165 | B | new |
+| D13 | B | B166 | B | new |
+| D14 | C | C219 | C | new |
+| D15 | C | B174 | B | new |
+| D16 | C | C220 | C | new |
+| D17 | C | C221 | C | new |
+| D18 | C | C222 | C | new |
+| D19 | C | C223 | C | new |
+| D20 | C | B175 | B | new |
+| D21 | C | C224 | C | new |
+| D22 | C | C225 | C | new |
+| D23 | C | B175 | B | new |
+| D24 | C | B175 | B | new |
+| D25 | D | D25 | D | was in the list |
+
+## Reports and dashboards (34)
+
+| Difference | Report | Line | Here | |
+| --- | --- | --- | --- | --- |
+| D1 | A | A41 | A | new |
+| D2 | A | A42 | A | new |
+| D3 | A | A1 | A | was in the list |
+| D4 | B | B167 | B | new |
+| D5 | B | B168 | B | new |
+| D6 | B | B169 | B | new |
+| D7 | B | B170 | B | new |
+| D8 | B | B171 | B | new |
+| D9 | B | B172 | B | new |
+| D10 | B | B173 | B | new |
+| D11 | B | B63 | B | was in the list |
+| D12 | B | B64 | B | was in the list |
+| D13 | B | B65 | B | was in the list |
+| D14 | B | B66 | B | was in the list |
+| D15 | B | B176, B107 | B | new |
+| D16 | B | B69 | B | was in the list |
+| D17 | B | B27 | B | was in the list |
+| D18 | B | C185 | B | was in the list |
+| D19 | C | B176 | B | new |
+| D20 | C | C226 | C | new |
+| D21 | C | C227 | C | new |
+| D22 | C | B177 | B | new |
+| D23 | C | B178, C92 | B | new |
+| D24 | C | C228 | C | new |
+| D25 | C | C229 | C | new |
+| D26 | C | C230 | C | new |
+| D27 | C | C91, B177 | C | was in the list |
+| D28 | C | C231 | C | new |
+| D29 | C | C90 | C | was in the list |
+| D30 | C | C91 | C | was in the list |
+| D31 | C | C89 | C | was in the list |
+| D32 | C | B177 | B | new |
+| D33 | D | D25 | D | was in the list |
+| D34 | D | D47 | D | new |
 
 ## Why a group is another one here
 
@@ -289,3 +425,13 @@ Made on 2026-12-28 (R-3410, R-3461). The functionality document is written chapt
 - **Recruitment D18 and D29: B50 and B48 stay B** for the page and the templates; only the sign-in with Google or LinkedIn is new and C.
 - **Loans D10: part of A12**, the same page and the same repair. **D13:** the wrong report is B131; upper limits and proof stay C63.
 - **Loans D14: C62 stays C.** An ordinary loan can be used meanwhile (R-467); it is among the lines the product owner looks at.
+- **C191 to C194, C198, C199 and C205 to C207 are now B.** The product owner moved them to Release 1 (R-3465, part G27).
+- **Employee records D23 and D24, vendor D14, D15 and D16: B, not C.** Wrong words and display faults of the later chapters go into part G27 (R-3465).
+- **Employee records D1 and D2: A4 and A2**, found by both ways. D2 adds that work sites, holidays and rules by place do not find the person.
+- **Employee records D32: D2.** The web address of the ID cards is one more choice only the customer can make (checklist I16).
+- **Vendor D9: line C159 is B already** (R-3367, part G19). **D11: C160 stays C**; the installer does it, and a page that replaces the program would be a new way in.
+- **Vendor D17 to D19:** the choice of packs is B85 and the customer's own address C163, both in G17; the other commands stay commands (C217).
+- **Performance D15, D20, D23 and D24, reports D19, D22, D23, D32 and a part of D27: B, not C.** Wrong words and display faults go into part G27 (R-3465).
+- **Reports D13: B65**, with the same cause: the shipped role of the manager may not read what stands behind the figures, so joiners, leavers and attrition on the dashboard are 0 as well. The repair in G1 is checked on the dashboard too.
+- **Reports D14: B66.** The chapter saw it on pages for senior management too; in the program that page counts the sections (ExecutiveIndicatorService.cs, the subtree). Whoever builds B66 looks again.
+- **Reports D8: B171, not part of A14.** The cause is the same, and the product owner decided for a ready-made role of its own (R-3476, part G35).

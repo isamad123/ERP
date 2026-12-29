@@ -4,7 +4,7 @@ Status: APPROVED by the standing ruling (CR-083); line A14 ruled by the product 
 Lines of the gap list: A1, A14, B4, B35, B54, B33, B65, B8 (`docs/slices/release-1-gaps-parts.md`, part G1), and a ready-made role for shared check-in screens (coordinator, 2026-12-28).
 Second instalment (coordinator, the same day): A17, A24, A25, A29, A30, B89 (decided by the product owner, R-3415), B98, B119 and the test R-3463 recommends.
 Requirements: FR-HRM-ROL-01, FR-KRN-NTF-01, FR-HRM-ONB-01, FR-HRM-CPL-01, FR-HRM-PAY-04, FR-HRM-PAY-08, FR-HRM-WFP-02, FR-HRM-MOB-80, FR-HRM-RPT-02, FR-HRM-EMP-11, FR-HRM-ERL-01 to -03, FR-HRM-ATT-01, FR-HRM-REC-06, FR-ADM-ROL-03, FR-KRN-IAM-15; second instalment: FR-HRM-PAY-06, -07, FR-XM-32, FR-HRM-LON-02, FR-HRM-EXP-02, FR-HRM-CMP-02, -06, FR-HRM-REC-01, -02, -04, -06, FR-HRM-WSP-22.
-Not here: the right HR needs for the year-end preview of leave (session of the leave repairs); who sees the maps of the whole company (`hrm.location_map.executive`, `hrm.tasks.map_executive`: not ruled).
+Not here: the right HR needs for the year-end preview of leave (session of the leave repairs); who sees the maps of the whole company (`hrm.location_map.executive`, `hrm.tasks.map_executive`: ruled in R-3476, a role of its own, part G35).
 
 ## Build
 1. **Every ready-made role works alone (A1, B35).** Notices and their settings, saving lists as files, the names of the organisation, grades, policies, substitutes and one's own requests, for the roles whose pages use them. No role gets a wider right than its page needs.

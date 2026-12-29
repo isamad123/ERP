@@ -355,7 +355,7 @@ compliance hrm.pay_runs.read hr_admin
 delegations iam.delegations.read company_admin
 field-duty hrm.attendance_sites.read auditor line_manager
 
-[map] The map of the whole company for managers: no ready-made role holds it, which is the product owner's decision (R-983, R-1053, R-3258).
+[map] The map of the whole company for managers: no ready-made role holds it, until part G35 adds one for named persons (R-983, R-1053, R-3476).
 location-map hrm.location_map.executive line_manager hr_admin
 
 [screen] The account of a check-in screen has no notices and no pages of its own on purpose (R-3269).
