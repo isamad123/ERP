@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Erp.IntegrationTests.Identity;
+using Erp.IntegrationTests.PlatformConsole;
 using Erp.IntegrationTests.Tenancy;
 using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Infrastructure.ControlPlane.Offboarding;
@@ -12,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
-namespace Erp.IntegrationTests.PlatformConsole;
+namespace Erp.IntegrationTests.Offboarding;
 
 /// <summary>
 /// A customer who leaves (slice G19; FR-ADM-PLT-11, FR-KRN-TEN-10, R-3372 to R-3379): closed and deleted by two people each, never before the waiting time, the copy, the holds and the legal hold allow it; the deletion
