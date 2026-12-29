@@ -3,7 +3,7 @@
 // finding. The record-an-exit dialog is opened and checked, a person without an employment is refused in words, and an employee with only the baseline role cannot open the alumni or probation screens. The data of leavers and probations is
 // proved by the integration tests of S1.25b (the control server has no helper that makes an employment, so the lists show their empty states here).
 import { expect, test } from '@playwright/test';
-import { accessible, display, fitsWidth, noProblems, openPage, PASSWORD, person, shot } from './support';
+import { accessible, display, fitsWidth, noProblems, openPage, PASSWORD, person, server, shot } from './support';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -88,4 +88,81 @@ test('FR-HRM-ONB-14 an employee without an employment is refused in words when r
   }
   noProblems(nobody.page);
   await nobody.context.close();
+});
+
+test('G30 FR-HRM-ONB-05 FR-HRM-ONB-12 with the shipped roles: the leaver sends the exit form and closes the task; the manager and HR sign the form of the probation review', async ({ browser }) => {
+  const shipped = (baselineRole: string, displayName: string) => person(browser, { permissions: [], baselineRole, displayName });
+  const manager = await shipped('line_manager', 'Mahnoor Manager');
+  const employee = await shipped('employee', 'Bilal Employee');
+  const hr = await shipped('hr_admin', 'Hina Signs');
+  const seed = await server.reviewFormSeed(manager.username, employee.username);
+
+  // The exit form, on the web, by the person who leaves.
+  await employee.page.goto('/me/tasks');
+  const task = employee.page.getByRole('listitem', { name: 'Exit form' });
+  await expect(task.getByText('Fill in a form (not done yet)')).toBeVisible();
+  await expect(task.getByRole('button', { name: 'Mark done' })).toHaveCount(0);
+  await accessible(employee.page, 'leaver tasks');
+  await task.getByRole('button', { name: 'Open the form' }).click();
+  await expect(employee.page.getByRole('heading', { name: seed.exitForm })).toBeVisible();
+  await employee.page.getByRole('button', { name: 'Send to HR' }).click(); // nothing answered: refused, and it can be sent afterwards
+  await expect(employee.page.getByText('Some answers need attention. They are marked below.')).toBeVisible();
+  await employee.page.getByRole('textbox', { name: /Why are you leaving/ }).fill('TEST the way to work is too long');
+  await employee.page.getByRole('button', { name: 'Send to HR' }).click();
+  await expect(employee.page.getByText('Go back to your tasks and mark this one done.')).toBeVisible();
+  await expect(employee.page.getByText('TEST the way to work')).toHaveCount(0);
+  await accessible(employee.page, 'exit form sent');
+  await shot(employee.page, 'exit-form-sent-en-light-1280');
+  await employee.page.getByRole('button', { name: 'Back to my tasks' }).click();
+  await task.getByRole('button', { name: 'Mark done' }).click();
+  await expect(employee.page.getByText('No tasks for you')).toBeVisible();
+
+  // The manager fills in the review form; the outcome can be proposed when it is complete.
+  const row = (page: typeof manager.page) => page.getByRole('row', { name: new RegExp(seed.number) });
+  await manager.page.goto('/people/probations');
+  await expect(row(manager.page).getByText(/not begun yet/)).toBeVisible();
+  await expect(row(manager.page).getByRole('button', { name: /Propose outcome/ })).toHaveCount(0);
+  await row(manager.page).getByRole('button', { name: /Open the review form/ }).click();
+  await expect(manager.page.getByRole('heading', { name: seed.form })).toBeVisible();
+  await expect(manager.page.getByText('For HR')).toHaveCount(0);
+  await manager.page.getByRole('button', { name: 'Save and go to the outcome' }).click();
+  await expect(manager.page.getByText('Some answers need attention. They are marked below.')).toBeVisible();
+  await manager.page.getByRole('button', { name: /Quality of work/ }).click();
+  await manager.page.getByRole('option', { name: '4' }).click();
+  await accessible(manager.page, 'review form of the manager');
+  await shot(manager.page, 'review-form-manager-en-light-1280');
+  await manager.page.getByRole('button', { name: 'Save and go to the outcome' }).click();
+  await row(manager.page).getByRole('button', { name: /Propose outcome/ }).click();
+  await manager.page.getByRole('button', { name: 'Send the proposal' }).click();
+  await expect(row(manager.page).getByText(/signed by the manager with the proposal/)).toBeVisible();
+  await accessible(manager.page, 'probation reviews with a form');
+  await shot(manager.page, 'probation-reviews-form-en-light-1280');
+
+  // The words of the exit form are HR's alone: the manager finds the review among the forms, and no exit form.
+  await manager.page.goto('/people/forms');
+  await expect(manager.page.getByRole('region', { name: 'My reviews' }).getByText('Waiting for sign-off')).toBeVisible();
+  await expect(manager.page.getByText('Exit form')).toHaveCount(0);
+
+  // HR reads the form, answers HR's question and approves in the inbox.
+  await hr.page.goto('/people/probations');
+  await row(hr.page).getByRole('link', { name: 'Read the form' }).click();
+  await expect(hr.page.getByText(/The manager's part is signed/)).toBeVisible();
+  await hr.page.getByRole('button', { name: /Papers complete/ }).click();
+  await hr.page.getByRole('option', { name: 'Yes' }).click();
+  await accessible(hr.page, 'review form of HR');
+  await shot(hr.page, 'review-form-hr-en-light-1280');
+  await hr.page.getByRole('button', { name: "Save HR's answers" }).click();
+  await expect(hr.page.getByText('Your answers were saved.')).toBeVisible();
+  await hr.page.goto('/approvals');
+  await hr.page.getByText(new RegExp(`Probation review of ${seed.number}`)).first().click();
+  await expect(hr.page.getByRole('region', { name: 'Review form' }).getByRole('link', { name: 'Read the form' })).toBeVisible();
+  await shot(hr.page, 'review-form-approval-en-light-1280');
+  await hr.page.getByRole('button', { name: 'Approve', exact: true }).first().click();
+  await hr.page.getByRole('dialog').getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(hr.page.getByText(new RegExp(`Probation review of ${seed.number}`))).toHaveCount(0);
+
+  await hr.page.goto('/people/forms');
+  await expect(hr.page.getByRole('row', { name: new RegExp(`Probation review.*${seed.number}.*Signed off`) })).toBeVisible();
+  await expect(hr.page.getByRole('row', { name: new RegExp(`Exit form.*${seed.number}.*Sent to HR`) })).toBeVisible();
+  for (const who of [employee, manager, hr]) { noProblems(who.page); await who.context.close(); }
 });

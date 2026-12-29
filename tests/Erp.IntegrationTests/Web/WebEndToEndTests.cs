@@ -832,6 +832,124 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 return Results.Problem(ex.ToString());
             }
         });
+        // G30: the named employee under the named line manager, in probation, with a published review form that only this person's policy names; and leaving, with an offboarding checklist whose first
+        // task is a published exit form. Every step on it is taken on the pages.
+        app.MapPost("/review-form/seed", async (ReviewSeedBody body) =>
+        {
+            try
+            {
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                var company = (Guid)(await new NpgsqlCommand("select id from org.companies where lower(code) = lower($1)", c) { Parameters = { new NpgsqlParameter { Value = code } } }.ExecuteScalarAsync(Ct))!;
+                var branch = (Guid)(await new NpgsqlCommand("select id from org.branches where company_id = $1 order by created_at, id limit 1", c) { Parameters = { new NpgsqlParameter { Value = company } } }.ExecuteScalarAsync(Ct))!;
+                var mark = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+                var (manager, employee) = (await UserIdAsync(code, body.Manager), await UserIdAsync(code, body.Employee));
+                await using var tx = await c.BeginTransactionAsync(Ct);
+                var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
+                    (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
+                var unit = await Row("org.org_units");
+                async Task<Guid> PersonAsync(string first, string number, Guid user, string type, Guid? under)
+                {
+                    var person = await Row("hrm.persons", ("first_name", first), ("middle_name", null), ("last_name", "Seed"), ("merged_into_person_id", null), ("anonymised_at", null));
+                    var joined = today.AddDays(-85);
+                    var employment = await Row("hrm.employments", ("company_id", company), ("person_id", person), ("employee_no", number), ("user_ref", user), ("status", "active"), ("employee_type", type), ("is_primary", true),
+                        ("joining_date", joined), ("service_start_date", joined), ("confirmation_date", null), ("separation_date", null), ("previous_employment_id", null));
+                    var change = await Row("hrm.employment_events", ("company_id", company), ("employment_id", employment));
+                    await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", employment), ("event_id", change), ("org_unit_id", unit), ("branch_id", branch),
+                        ("valid_from", joined), ("valid_to", null), ("location_id", null), ("manager_employment_id", under), ("pay_group_id", null));
+                    return employment;
+                }
+
+                async Task SqlAsync(string sql, params object[] values)
+                {
+                    await using var command = new NpgsqlCommand(sql, c, tx);
+                    foreach (var value in values)
+                    {
+                        command.Parameters.Add(new NpgsqlParameter { Value = value });
+                    }
+
+                    await command.ExecuteNonQueryAsync(Ct);
+                }
+
+                var by = BaselineSeed.SystemUserId;
+                async Task FormAsync(string formCode, string name, string purpose, string schema)
+                {
+                    var (form, version) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+                    await SqlAsync("""
+                        insert into hrm.form_definitions (id, company_id, code, name_i18n, purpose, is_active, created_at, created_by, updated_at, updated_by)
+                        values ($1, $2, $3, jsonb_build_object('en', $4::text, 'ur', 'فارم'), $5, true, now(), $6, now(), $6)
+                        """, form, company, formCode, name, purpose, by);
+                    await SqlAsync("""
+                        insert into hrm.form_versions (id, form_id, version, schema, status, created_at, created_by, updated_at, updated_by)
+                        values ($1, $2, 1, $3::text::jsonb, 'draft', now(), $4, now(), $4)
+                        """, version, form, schema, by);
+                    await SqlAsync("update hrm.form_versions set status = 'active' where id = $1", version); // a version starts as a draft
+                    await SqlAsync("update hrm.form_definitions set active_version_id = $2 where id = $1", form, version);
+                }
+
+                await FormAsync("RV" + mark, "Probation form " + mark, "probation_review", """
+                    {"scales":[{"code":"five","name":{"en":"Five points","ur":"پانچ درجے"},"min":1,"max":5}],"blocks":[
+                    {"id":"s1","kind":"section","label":{"en":"The work","ur":"کام"},"access":["manager"]},
+                    {"id":"quality","kind":"competency","label":{"en":"Quality of work","ur":"کام کا معیار"},"scale":"five","weight":1,"mandatory":true},
+                    {"id":"s2","kind":"section","label":{"en":"For HR","ur":"ایچ آر کے لیے"},"access":["hr"]},
+                    {"id":"papers","kind":"yes_no","label":{"en":"Papers complete","ur":"کاغذات مکمل"},"mandatory":true}]}
+                    """);
+                await FormAsync("EX" + mark, "Exit form " + mark, "custom", """
+                    {"blocks":[{"id":"why","kind":"long_text","label":{"en":"Why are you leaving?","ur":"آپ کیوں جا رہے ہیں؟"},"mandatory":true}]}
+                    """);
+                var type = "rv_" + mark;
+                var policy = Guid.CreateVersion7();
+                await SqlAsync("""
+                    insert into hrm.policies (id, company_id, code, name_i18n, policy_type, source, is_active, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, jsonb_build_object('en', $3::text), 'probation', 'tenant', true, now(), $4, now(), $4)
+                    """, policy, company, "RV" + mark, by);
+                await SqlAsync("""
+                    insert into hrm.policy_versions (id, policy_id, version, parameters, status, is_overridden, valid_from, created_at, created_by, updated_at, updated_by)
+                    values (gen_random_uuid(), $1, 1, jsonb_build_object('months', 3, 'reviewForm', $2::text), 'active', false, date '2020-01-01', now(), $3, now(), $3)
+                    """, policy, "RV" + mark, by);
+                await SqlAsync("""
+                    insert into hrm.policy_assignments (id, company_id, policy_id, precedence, rule, valid_from, created_at, created_by, updated_at, updated_by)
+                    values (gen_random_uuid(), $1, $2, 1, jsonb_build_object('conditions', jsonb_build_array(jsonb_build_object('attribute', 'employee_type', 'operator', 'in', 'values', jsonb_build_array($3::text)))),
+                        date '2020-01-01', now(), $4, now(), $4)
+                    """, company, policy, type, by);
+                var managers = await PersonAsync("Mahnoor" + mark, "MG-" + mark, manager, "permanent", null);
+                var employment = await PersonAsync("Bilal" + mark, "PB-" + mark, employee, type, managers);
+                await Row("hrm.probation_records", ("company_id", company), ("employment_id", employment), ("start_date", today.AddDays(-85)), ("end_date", today.AddDays(5)), ("extended_to", null), ("status", "in_progress"),
+                    ("review_form_response_id", null), ("decision_date", null), ("proposed_outcome", null), ("proposed_extension_to", null), ("proposal_comments", null), ("proposed_by", null), ("proposed_at", null), ("workflow_instance_id", null));
+                var template = Guid.CreateVersion7();
+                var (separation, checklist) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+                await SqlAsync("""
+                    insert into hrm.checklist_templates (id, company_id, code, name_i18n, kind, applies_rule, is_active, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, jsonb_build_object('en', 'Offboarding'), 'offboarding', '{"conditions":[]}', false, now(), $4, now(), $4)
+                    """, template, company, "OF" + mark, by);
+                await SqlAsync("""
+                    insert into hrm.separations (id, company_id, employment_id, kind, submitted_on, notice_period_days, last_working_day, status, accepted_at, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, 'resignation', $4, 0, $5, 'accepted', now(), now(), $6, now(), $6)
+                    """, separation, company, employment, today, today.AddDays(30), employee);
+                await SqlAsync("""
+                    insert into hrm.checklists (id, company_id, employment_id, template_id, kind, separation_id, anchor_date, status, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, $4, 'offboarding', $5, $6, 'open', now(), $7, now(), $7)
+                    """, checklist, company, employment, template, separation, today.AddDays(30), by);
+                var templateItem = Guid.CreateVersion7();
+                await SqlAsync("""
+                    insert into hrm.checklist_template_items (id, template_id, seq, title_i18n, owner_kind, due_offset_days, is_clearance, action_kind, action_ref, created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, 10, jsonb_build_object('en', 'Exit form', 'ur', 'رخصتی فارم'), 'employee', -2, true, 'form', $3, now(), $4, now(), $4)
+                    """, templateItem, template, "EX" + mark, by);
+                await SqlAsync("""
+                    insert into hrm.checklist_items (id, checklist_id, template_item_id, seq, title_i18n, owner_kind, due_date, is_clearance, action_kind, action_ref, status, created_at, created_by, updated_at, updated_by)
+                    select gen_random_uuid(), $1, t.id, t.seq, t.title_i18n, t.owner_kind, $3, t.is_clearance, t.action_kind, t.action_ref, 'pending', now(), $4, now(), $4 from hrm.checklist_template_items t where t.id = $2
+                    """, checklist, templateItem, today.AddDays(28), by);
+                await tx.CommitAsync(Ct);
+                return Results.Ok(new { number = "PB-" + mark, form = "Probation form " + mark, exitForm = "Exit form " + mark });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+
         // S1.98: somebody who applied for a published job, as the careers page stores it; and what is left of them (the proof that erasing did what the page says).
         app.MapPost("/candidate/seed", async () =>
         {
@@ -1412,6 +1530,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
     private sealed record LeaveSeedBody(string Username);
 
     private sealed record PeopleSeedBody(string Username);
+
+    private sealed record ReviewSeedBody(string Manager, string Employee);
 
     private sealed record CasesSeedBody(string Opener, string[] Usernames);
 

@@ -190,6 +190,11 @@ public sealed class ProbationFormTests(TenancyFixture fx) : IAsyncLifetime
         var signed = await DecideAsync(r, r.Hr, "approve");
         Assert.True(signed.Status == HttpStatusCode.OK, signed.Body);
         Assert.Equal("locked", await StatusAsync(response));
+        foreach (var reader in new[] { r.Manager, r.Hr, r.Person })
+        {
+            Assert.Contains(response.ToString(), (await _h.GetAsync(reader, "/api/hrm/form-responses/mine", Ct)).Body, StringComparison.Ordinal);
+        }
+
         Assert.Equal("confirmed", await _h.ScalarAsync<string>("select status from hrm.probation_records where id = $1", Ct, r.Record));
         Assert.Equal(HttpStatusCode.Conflict, (await SaveAsync(r.Hr, response, new { papers = false })).Status);
 
