@@ -62,3 +62,51 @@ R-3720 to R-3724 hold the merge. R-3725 to R-3729 can follow; the tests of R-372
 | Text gate, integration shards | no failure |
 
 Not run here: the browser tests, the install test and the full isolation suite. The full CI has not run on this head and must be green before the merge. Real S3 was not tried.
+
+
+---
+
+# Second look: `08a774dd15aa87d1f8f04e9790f3f444e276d5f9`
+
+Reviewed: the ten repairs and what they touch (`0cdfa306e..08a774dd1`), joined with `main` (`32c6e2ef`) and #516 (`23c79138`). The verdict at the top belongs to the first head.
+
+**Verdict: DO NOT MERGE YET `08a774dd15aa87d1f8f04e9790f3f444e276d5f9`.** All ten findings of the first look are repaired, and every fault put in on purpose is now noticed. High 0, Medium 0, Low 4. Two of the four, (a) and (b), are what is left of R-3721: unlikely, but they concern the loss of data,
+and that holds the merge whatever its grade. Their repair is small, mostly words. Nothing else holds it; after that, #516 first and the full CI green on the new head.
+
+| No | Now | How known |
+|---|---|---|
+| **R-3720** | **Repaired**, also the part that was left to the coordinator. A move holds a lock of the control database for as long as it runs; page, ending and command ask for it | Run, with the scenario of the first look: while the move is held elsewhere the page no longer says "cut off" and ending is refused (409). With the lock gone it can be ended, and the customer keeps everything |
+| **R-3721** | **Repaired but for two limits.** File store, backup folder and exchange folder carry the mark of their installation; another's, an unreadable one or none stops the deletion before anything is touched. A backup nobody can open always stops. Two installations of one machine with one bucket are refused. Taking a store over needs a platform administrator, a code and a reason, and is logged. The limits: (a) and (b) | Builder's tests, read, two of the new faults below |
+| **R-3722** | **Repaired.** Every file of the backup folder is looked at and known by its first bytes. What is no backup is named on the page and counted on the certificate; with the customer's code in its name it stops the deletion | Builder's test, read |
+| **R-3723** | **Repaired.** Seven days, asked on the page, at the start and at the point of no return; an old approval does not block a new request | Builder's test, one of the new faults below |
+| **R-3724** | **Repaired.** Said in the closing form and in the runbook; a role can be given and approved on the page of the copy. The right to make copies alone gives nobody a role: the ordinary checks of giving and approving apply, and any other waiting change is "not found" there. One limit: see (c) | Builder's test, read down to the checks |
+| **R-3725** | **Repaired** | Builder's test |
+| **R-3726** | **Repaired.** The five faults of the first look were put in again, and five new ones (the mark is not asked; a backup nobody can open counts as the customer's; the age of the approval is not asked; two in the move), one at a time: **each of the ten is noticed** by exactly one test | Run |
+| **R-3727** | **Repaired.** A backup gets its name when it is complete | Builder's tests; backup, restore drill, test copies and releases run (26) |
+| **R-3728** | **Repaired.** Eight contents side by side, written in order; who may take a file is still asked one after the other. Sizes are stated | Read; the copy's suite |
+| **R-3729** | **Repaired.** The certificate says that no exchange folder is known instead of "0" | Read, one of the faults below |
+
+## Low
+
+- **(a) and (b), hold the merge:** two limits of the mark of an installation (R-3721). Details with the coordinator.
+
+For later:
+
+- **(c) Giving a role to a closed customer's person takes three people, not two.** Who gives a sensitive role does not approve it, and who gets it does not either (`OwnGain`). A customer with exactly two people, neither of whom has the HR and payroll roles, still has to be opened again. Closing form and runbook should say it.
+- **(d)** An approval older than seven days still stands as approved on the page of the requests and in the customer list (`PlatformRequestStore.ListAsync`, `PlatformCustomers`), though it is good for nothing any more. Read.
+
+## Suites run on this head
+
+| Suite | Result |
+|---|---|
+| Unit, architecture | 3,027 and 103 passed |
+| Closing, deletion, move, mark (`Offboarding`) | 21 passed |
+| Copy of all data (`PortableExports`) | 38 passed |
+| Moves, exact rights of the logins, phone gate, contracts in the worker, data design | 1,020 passed |
+| Backup drill, test copies, releases across customers | 26 passed |
+| Vendor's console | 46 passed |
+| Isolation, the new and changed addresses only | 25 passed |
+| Web: the console's folder and the page of the copy | 96 passed |
+| Text gate, integration shards, syntax of the changed scripts | no failure |
+
+Not run here: the browser tests, the install and upgrade tests (their scripts were changed: run the manual `release` workflow before the next release), the full isolation suite, real S3.
