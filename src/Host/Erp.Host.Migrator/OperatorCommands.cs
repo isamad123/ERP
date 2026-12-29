@@ -31,7 +31,7 @@ namespace Erp.Host.Migrator;
 /// <summary>
 /// Command line of the migrator host. Settings come from environment variables only (never the repository):
 /// ERP_CONTROL_PLANE (connection string), ERP_SECRETS_FILE, ERP_SECRETS_KEY, ERP_PLATFORM_ADMIN_EMAIL,
-/// ERP_PLATFORM_ADMIN_NAME, ERP_PLATFORM_ACTOR (defaults to the admin), ERP_BACKUP_KEY, ERP_CLUSTER_ADMIN_PASSWORD,
+/// ERP_PLATFORM_ADMIN_NAME, ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME (the second platform admin, G31), ERP_PLATFORM_ACTOR (defaults to the admin), ERP_BACKUP_KEY, ERP_CLUSTER_ADMIN_PASSWORD,
 /// ERP_MIGRATIONS_ROOT (defaults to the copy next to the executable). See docs/runbooks/tenant-operations.md.
 /// </summary>
 public static class OperatorCommands
@@ -102,8 +102,9 @@ public static class OperatorCommands
         authenticator code>; the platform user's role must allow the command, and every attempt is in the platform audit. (--code is still
         taken as the authenticator code by the commands that name the customer with --tenant; the tenant commands need --otp, R-541.)
           platform admin-link --email <e> --host <console host> [--recover yes --reason <text>]
-                                                         host-only: activation link of a platform admin while no platform admin
-                                                         can sign in (first set-up); with --recover, of an admin who lost their
+                                                         host-only: activation link of a platform admin made by migrate who has
+                                                         not activated yet (both of them at the first set-up), or of any while no
+                                                         platform admin can sign in; with --recover, of an admin who lost their
                                                          authenticator or password, even while others can sign in (audited)
           tenant provision --code <c> --name <n> --host <h[,h2]> --region <r> --country <CC> --currency <CUR>
                            --size-profile <micro|sme|mid|enterprise> --cluster <n> --legal-name <n>
@@ -350,12 +351,20 @@ public static class OperatorCommands
     {
         SchemaMigrationResult? controlPlane = null;
         var admin = await c.Admin.BootstrapAsync(Context.Migrations, Required(Env("ERP_PLATFORM_ADMIN_EMAIL"), "ERP_PLATFORM_ADMIN_EMAIL"),
-            Required(Env("ERP_PLATFORM_ADMIN_NAME"), "ERP_PLATFORM_ADMIN_NAME"), cancellationToken, r => controlPlane = r).ConfigureAwait(false);
+            Required(Env("ERP_PLATFORM_ADMIN_NAME"), "ERP_PLATFORM_ADMIN_NAME"), cancellationToken, r => controlPlane = r,
+            Env("ERP_PLATFORM_ADMIN2_EMAIL") is { } second ? (second, Required(Env("ERP_PLATFORM_ADMIN2_NAME"), "ERP_PLATFORM_ADMIN2_NAME")) : null).ConfigureAwait(false);
         await TokenSigningKeys.EnsureAsync(c.Secrets, NewTokenKeyId(c.Clock), cancellationToken).ConfigureAwait(false);
         // Slice S1.17a: the platform console's own token key and the platform field key (authenticator secrets of vendor staff).
         await TokenSigningKeys.EnsureAsync(c.Secrets, "ck-" + c.Clock.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), TokenSigningKeys.ConsolePrefix, cancellationToken).ConfigureAwait(false);
         await PlatformFieldKey.EnsureAsync(c.Secrets, cancellationToken).ConfigureAwait(false);
         await c.Output.WriteLineAsync($"control plane: up to date, {controlPlane?.Applied} applied, {controlPlane?.AlreadyApplied} already applied (token signing keys present)").ConfigureAwait(false);
+        var admins = await c.Admin.ActiveAdminsAsync(cancellationToken).ConfigureAwait(false);
+        var hindrance = admins.Count < 2 && Env("ERP_PLATFORM_ADMIN2_EMAIL") is { } named ? await c.Admin.SecondAdminHindranceAsync(named, cancellationToken).ConfigureAwait(false) : null;
+        await c.Output.WriteLineAsync(admins.Count >= 2
+            ? $"platform administrators: {admins.Count}"
+            : "platform administrators: 1; WARNING nobody can approve their requests (people, licences, releases): " + (hindrance is null
+                ? "set ERP_PLATFORM_ADMIN2_EMAIL and ERP_PLATFORM_ADMIN2_NAME to a second person and run migrate again"
+                : $"{Env("ERP_PLATFORM_ADMIN2_EMAIL")} (ERP_PLATFORM_ADMIN2_EMAIL) {hindrance}, so no second administrator was made: name another person there and run migrate again")).ConfigureAwait(false);
         if (c.OptionalOption("control-plane-only") == "yes")
         {
             // Slice S1.63a: the customers are migrated by a fleet release (fleet plan, fleet start), not all at once.

@@ -17156,13 +17156,14 @@ Constraints:
 - `fk_tenant_databases_parent_tenant_database_id` FOREIGN KEY (parent_tenant_database_id) REFERENCES cp.tenant_databases(id)
 - `fk_tenant_databases_tenant_id` FOREIGN KEY (tenant_id) REFERENCES cp.tenants(id)
 - `pk_tenant_databases` PRIMARY KEY (id)
-- `uq_tenant_databases_db_cluster_id_database_name` UNIQUE (db_cluster_id, database_name)
 
 Indexes:
 
+- `ix_tenant_databases_db_cluster_id` CREATE INDEX ix_tenant_databases_db_cluster_id ON cp.tenant_databases USING btree (db_cluster_id)
 - `ix_tenant_databases_parent_tenant_database_id` CREATE INDEX ix_tenant_databases_parent_tenant_database_id ON cp.tenant_databases USING btree (parent_tenant_database_id)
 - `ix_tenant_databases_status_expires_at` CREATE INDEX ix_tenant_databases_status_expires_at ON cp.tenant_databases USING btree (status, expires_at)
 - `ix_tenant_databases_tenant_id` CREATE INDEX ix_tenant_databases_tenant_id ON cp.tenant_databases USING btree (tenant_id)
+- `uq_tenant_databases_db_cluster_id_database_name` CREATE UNIQUE INDEX uq_tenant_databases_db_cluster_id_database_name ON cp.tenant_databases USING btree (db_cluster_id, database_name) WHERE (status <> 'retired'::text)
 - `uq_tenant_databases_tenant_id_env_type` CREATE UNIQUE INDEX uq_tenant_databases_tenant_id_env_type ON cp.tenant_databases USING btree (tenant_id, env_type) WHERE (status <> 'retired'::text)
 
 ### cp.tenant_domains

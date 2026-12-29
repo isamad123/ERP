@@ -549,7 +549,7 @@ public sealed class RowFactory(NpgsqlConnection connection, NpgsqlTransaction tr
             values["to_currency"] = await into.ExecuteScalarAsync(ct).ConfigureAwait(false);
             values["approved_by"] = Guid.Parse("01930000-0000-7000-8000-00000000075b");
             values["reference_rate_id"] = values["source_kind"] is "reference" ? Guid.CreateVersion7() : null;
-            values["source_text"] = "TEST";
+            values["source_text"] ??= "TEST";
         }
 
         if (table.FullName == "hrm.pay_result_reversals" && values.TryGetValue("result_id", out var reversed))

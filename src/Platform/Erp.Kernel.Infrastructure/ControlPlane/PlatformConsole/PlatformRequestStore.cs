@@ -8,6 +8,14 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.PlatformConsole;
 /// <summary>Reads and writes <c>cp.platform_requests</c> (slice S1.17b); parameterized SQL only. A waiting request past its end shows as expired.</summary>
 internal static class PlatformRequestStore
 {
+    /// <summary>
+    /// Holds everybody else who asks for something about the same customer until this transaction ends, so "is there an open request of this kind" and the new
+    /// request are one step (G31, A34). An advisory lock on purpose: these requests are written with the API host's login (<c>cp_api</c>), which may only read
+    /// <c>cp.tenants</c>, and PostgreSQL asks for the right to change a row before it locks one. What the caller then reads is the state after the wait.
+    /// </summary>
+    public static Task<int> LockCustomerAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid tenantId, CancellationToken ct) =>
+        PlatformDb.ExecuteAsync(c, tx, "select pg_advisory_xact_lock(hashtextextended('cp.platform_requests:' || $1::text, 0))", ct, tenantId.ToString());
+
     public static async Task<Guid> InsertAsync(NpgsqlConnection c, NpgsqlTransaction tx, DateTimeOffset now, Guid requestedBy, string kind, Guid? tenantId, Guid? targetUserId, string reason, object payload, CancellationToken ct)
     {
         var id = Guid.CreateVersion7(now);
@@ -53,6 +61,23 @@ internal static class PlatformRequestStore
             order by r.requested_at desc, r.id desc
             limit 200
             """, r => Map(r, now), ct, tenantCode, view, callerId, now);
+
+    /// <summary>
+    /// The administrators <c>migrate</c> made who have not activated yet and whom <paramref name="caller"/> may not send a new activation link (review G31 M2). Whoever re-links an account can never have
+    /// that person approve their requests (<see cref="TouchedAsync"/>), and nobody else is there who could: the link comes from the server (<c>platform admin-link</c>), which bars nobody.
+    /// </summary>
+    public static Task<List<Guid>> LinkOnServerAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid caller, CancellationToken ct) =>
+        PlatformDb.ReadAsync(c, tx, """
+            with touched as (
+                select coalesce(details ->> 'user', details -> 'change' ->> 'user') as person from cp.platform_audit
+                where platform_user_id = $1 and outcome = 'success' and action in ('platform.users.create', 'platform.users.reset_sign_in', 'platform.users.activation_link')),
+            admins as (
+                select u.id, u.created_by, u.mfa_enrolled, exists (select 1 from touched t where t.person = u.id::text) as touched
+                from cp.platform_users u where u.role = 'platform_admin' and u.status = 'active' and not u.is_deleted and u.id <> $1)
+            select a.id from admins a
+            where a.created_by = a.id and not a.mfa_enrolled and not a.touched
+              and not exists (select 1 from admins o where o.id <> a.id and o.mfa_enrolled and not o.touched)
+            """, r => r.GetGuid(0), ct, caller);
 
     /// <summary>True when <paramref name="asker"/> created, reset or re-linked the account of <paramref name="person"/> (the platform audit; S1.17a review finding 4).</summary>
     public static Task<bool> TouchedAsync(NpgsqlConnection c, NpgsqlTransaction? tx, Guid asker, Guid person, CancellationToken ct) =>
