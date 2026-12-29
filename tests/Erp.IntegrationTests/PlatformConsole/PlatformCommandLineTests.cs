@@ -189,7 +189,7 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(await h.AuditOfAsync(id, ct), a => a.Action == "platform.admin_link");
     }
 
-    private static readonly string[] Variables = ["ERP_CONTROL_PLANE", "ERP_SECRETS_FILE", "ERP_SECRETS_KEY", "ERP_MIGRATIONS_ROOT"];
+    private static readonly string[] Variables = ["ERP_CONTROL_PLANE", "ERP_SECRETS_FILE", "ERP_SECRETS_KEY", "ERP_OPERATOR_SECRETS_FILE", "ERP_OPERATOR_SECRETS_KEY", "ERP_MIGRATIONS_ROOT"];
 
     [Fact]
     public async Task FR_ADM_PLT_10_review3_an_admin_who_lost_their_authenticator_is_recovered_from_the_migrator_host()
@@ -250,6 +250,9 @@ public sealed class PlatformCommandLineTests(TenancyFixture fx) : IAsyncLifetime
         Environment.SetEnvironmentVariable("ERP_CONTROL_PLANE", fx.Options.ConnectionString);
         Environment.SetEnvironmentVariable("ERP_SECRETS_FILE", fx.SecretsFile);
         Environment.SetEnvironmentVariable("ERP_SECRETS_KEY", fx.SecretsKeyBase64);
+        // X2: this fixture keeps both in one file; ClusterCredentialTests has them apart, as an installation does.
+        Environment.SetEnvironmentVariable("ERP_OPERATOR_SECRETS_FILE", fx.SecretsFile);
+        Environment.SetEnvironmentVariable("ERP_OPERATOR_SECRETS_KEY", fx.SecretsKeyBase64);
         Environment.SetEnvironmentVariable("ERP_MIGRATIONS_ROOT", Infrastructure.MigratedDatabases.Root);
         try
         {

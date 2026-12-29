@@ -13,16 +13,15 @@ namespace Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 public sealed record ClusterInfo(Guid Id, string Name, string Host, int Port, string AdminSecretRef, string Status, int MaxDatabases);
 
 /// <summary>
-/// Server-level work done with the cluster administrator login: the spec 03 section 3.7 group roles, one set of logins
-/// per customer (CR-004) and the customer database itself. Every step is safe to repeat.
+/// Server-level work: the spec 03 section 3.7 group roles, one set of logins per customer (CR-004) and the customer database itself. The operator program does it with the server
+/// administrator's login, the API host (the console's customer actions) with the narrower <see cref="ClusterConsoleLogin"/> (slice X2, R-3340). Every step is safe to repeat.
 /// </summary>
 public sealed partial class ClusterAdministrator(ISecretStore secrets)
 {
     public async Task<NpgsqlConnection> OpenAdminAsync(ClusterInfo cluster, string database, CancellationToken cancellationToken, int? commandSeconds = null)
     {
         ArgumentNullException.ThrowIfNull(cluster);
-        var admin = DatabaseCredential.Parse(await secrets.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"No administrator credential is stored for cluster {cluster.Name}."));
+        var admin = await CredentialAsync(cluster, cancellationToken).ConfigureAwait(false);
         var builder = new NpgsqlConnectionStringBuilder
         {
             Host = cluster.Host,
@@ -43,6 +42,15 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
         return connection;
     }
 
+    /// <summary>The administrator's credential when this program may read it, else the console's own login.</summary>
+    public async Task<DatabaseCredential> CredentialAsync(ClusterInfo cluster, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(cluster);
+        return DatabaseCredential.Parse(await secrets.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false)
+            ?? await secrets.GetAsync(ClusterSecretRefs.Console(cluster.Name), cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"No credential for cluster {cluster.Name} is stored where this program may read it (operator command: cluster add, cluster credentials)."));
+    }
+
     /// <summary>Creates the customer's logins (passwords to the secret store first) and its database, and closes it to everyone else.</summary>
     public async Task CreateDatabaseAsync(ClusterInfo cluster, string tenantCode, string appSecretRef, CancellationToken cancellationToken)
     {
@@ -51,7 +59,7 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
         var database = TenantLogins.DatabaseName(tenantCode);
         await using (var connection = await OpenAdminAsync(cluster, "postgres", cancellationToken).ConfigureAwait(false))
         {
-            await EnsureLoginsAsync(connection, appSecretRef, kind => TenantLogins.LoginName(tenantCode, kind), cancellationToken).ConfigureAwait(false);
+            await EnsureLoginsAsync(connection, cluster.Name, appSecretRef, kind => TenantLogins.LoginName(tenantCode, kind), cancellationToken).ConfigureAwait(false);
 
             // A database of this name is taken over only if it is the customer's own, from an earlier run of this step (S1.03
             // review finding 12); anything else on the server with that name stops provisioning.
@@ -78,7 +86,7 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
     /// The group roles and one login of each kind (passwords to the secret store first), named by <paramref name="loginName"/>: a customer's logins at
     /// provisioning, a UAT or sandbox copy's own logins (slice S1.63b, R-754).
     /// </summary>
-    public async Task EnsureLoginsAsync(NpgsqlConnection connection, string appSecretRef, Func<string, string> loginName, CancellationToken cancellationToken)
+    public async Task EnsureLoginsAsync(NpgsqlConnection connection, string clusterName, string appSecretRef, Func<string, string> loginName, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loginName);
         await EnsureGroupRolesAsync(connection, cancellationToken).ConfigureAwait(false);
@@ -87,6 +95,8 @@ public sealed partial class ClusterAdministrator(ISecretStore secrets)
             var credential = await EnsureCredentialAsync(TenantLogins.SecretRef(appSecretRef, kind), loginName(kind), cancellationToken).ConfigureAwait(false);
             await EnsureLoginAsync(connection, credential, groupRole, cancellationToken).ConfigureAwait(false);
         }
+
+        await ClusterConsoleLogin.GiveNewAsync(connection, clusterName, [.. TenantLogins.All.Select(l => loginName(l.Kind))], cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

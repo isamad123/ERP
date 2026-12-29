@@ -1,0 +1,88 @@
+using Erp.Kernel.Infrastructure.ControlPlane.Platform;
+using Erp.Kernel.Infrastructure.ControlPlane.Secrets;
+using Npgsql;
+
+namespace Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
+
+/// <summary>
+/// What was done for one database server. <paramref name="Missing"/>: no store holds its administrator's credential; <paramref name="Refused"/>: the server cannot be reached or does not take
+/// it. In both cases <c>cluster add</c> gives it again.
+/// </summary>
+public sealed record ClusterCredentialOutcome(string Cluster, bool Missing, bool Refused, bool Taken, bool StillWithHosts);
+
+/// <summary>
+/// The operator's work on the credentials of the registered database servers (slice X2, R-3340): each administrator credential stands in the operator's store, each server has the
+/// console's login with the customers' logins of that server, and the store of the hosts keeps no administrator credential.
+/// </summary>
+public sealed class ClusterCredentials(ControlPlaneOptions options, EncryptedFileSecretStore hosts, EncryptedFileSecretStore operators)
+{
+    /// <summary>
+    /// One server, or every server that is not retired. <paramref name="takeFromHosts"/> is false while hosts of an older release are still in service beside the new one
+    /// (<c>migrate --control-plane-only yes</c>): the credential is copied, and taken out of the hosts' store by <c>cluster credentials</c> once they are gone.
+    /// </summary>
+    public async Task<IReadOnlyList<ClusterCredentialOutcome>> ArrangeAsync(bool takeFromHosts, string? clusterName, CancellationToken cancellationToken)
+    {
+        var outcomes = new List<ClusterCredentialOutcome>();
+        var secrets = new OperatorSecretStore(hosts, operators);
+        var administrator = new ClusterAdministrator(secrets);
+        foreach (var (cluster, logins) in await ClustersAsync(clusterName, cancellationToken).ConfigureAwait(false))
+        {
+            var before = await hosts.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false);
+            if (await operators.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false) is null)
+            {
+                if (before is null)
+                {
+                    outcomes.Add(new ClusterCredentialOutcome(cluster.Name, Missing: true, Refused: false, Taken: false, StillWithHosts: false));
+                    continue;
+                }
+
+                await operators.PutAsync(cluster.AdminSecretRef, before, cancellationToken).ConfigureAwait(false);
+            }
+
+            NpgsqlConnection? admin = null;
+            try
+            {
+                admin = await administrator.OpenAdminAsync(cluster, "postgres", cancellationToken).ConfigureAwait(false);
+            }
+            catch (NpgsqlException)
+            {
+                // Said in the outcome; the other servers and the customers are not held up by it.
+            }
+
+            if (admin is not null)
+            {
+                await using (admin.ConfigureAwait(false))
+                {
+                    await ClusterConsoleLogin.EnsureAsync(admin, secrets, cluster.Name, logins, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            var taken = takeFromHosts && await hosts.RemoveAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false);
+            outcomes.Add(new ClusterCredentialOutcome(cluster.Name, Missing: false, Refused: admin is null, taken, StillWithHosts: before is not null && !takeFromHosts));
+        }
+
+        return outcomes;
+    }
+
+    private async Task<List<(ClusterInfo Cluster, List<string> Logins)>> ClustersAsync(string? name, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(options.ConnectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var clusters = new List<(ClusterInfo Cluster, List<string> Logins)>();
+        await using var command = Sql.Command(connection, null, """
+            select c.id, c.name, c.host, c.port, c.admin_secret_ref, c.status, c.max_databases,
+                   coalesce(array_agg(distinct t.code || '/' || d.env_type) filter (where d.id is not null), '{}')
+            from cp.db_clusters c left join cp.tenant_databases d on d.db_cluster_id = c.id and d.status <> 'retired' left join cp.tenants t on t.id = d.tenant_id
+            where c.status <> 'retired' and ($1::text is null or c.name = $1) group by c.id order by c.name
+            """, [name]);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var logins = reader.GetFieldValue<string[]>(7).Select(d => d.Split('/')).SelectMany(d => TenantLogins.All.Select(k =>
+                d[1] == "production" ? TenantLogins.LoginName(d[0], k.Kind) : TenantLogins.EnvironmentLoginName(d[0], d[1], k.Kind)));
+            clusters.Add((new ClusterInfo(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.GetString(4), reader.GetString(5), reader.GetInt32(6)), [.. logins]));
+        }
+
+        return clusters;
+    }
+}

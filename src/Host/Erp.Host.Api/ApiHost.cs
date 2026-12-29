@@ -119,7 +119,7 @@ public static partial class ApiHost
         services.AddSingleton<IClock, SystemClock>();
         services.AddHealthChecks();
         services.AddHttpContextAccessor();
-        var secretStore = secrets ?? EncryptedFileSecretStore.FromSettings(config["ERP_SECRETS_FILE"], config["ERP_SECRETS_KEY"]);
+        ISecretStore secretStore = new HostSecretStore(secrets ?? EncryptedFileSecretStore.FromSettings(config["ERP_SECRETS_FILE"], config["ERP_SECRETS_KEY"])); // X2 (R-3340)
         services.AddErpTenancy(options, secretStore);
         // Audit (S1.07): every EF save writes its change-log entries in the same transaction; one correlation id per request.
         services.AddKernelAudit([.. KernelAuditCatalog.All, .. HrmAuditCatalog.All]);

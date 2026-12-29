@@ -130,6 +130,13 @@ public sealed class TenancyFixture : IAsyncLifetime
         var server = new NpgsqlConnectionStringBuilder(_server.ConnectionString);
         // Capacity 160 (S1.14a added three customers; was 120): the job tests of S1.11a give each test its own customer.
         await admin.AddClusterAsync(Admin, ClusterName, "pk-1", server.Host!, server.Port, 160, new DatabaseCredential(server.Username!, server.Password!), ct);
+        await using (var serverAdmin = new NpgsqlConnection(_server.ConnectionString))
+        {
+            // X2 (R-3340): what `cluster add` does after it registered the server; the API hosts below never read the administrator's credential.
+            await serverAdmin.OpenAsync(ct);
+            await ClusterConsoleLogin.EnsureAsync(serverAdmin, Secrets, ClusterName, [], ct);
+        }
+
         await admin.AddSigningKeyAsync(Admin, "it-" + Suffix, "entitlement", _entitlementKey.ExportSubjectPublicKeyInfo(), ct);
 
         await ProvisionAsync(CodeA, ct);
@@ -233,6 +240,11 @@ public sealed class TenancyFixture : IAsyncLifetime
             }
 
             await ExecAsync(connection, $"drop role if exists {WorkerLogin}", ct);
+            foreach (var cluster in _consoleClusters.Prepend(ClusterName))
+            {
+                var login = ClusterConsoleLogin.NameOf(cluster);
+                await ExecAsync(connection, $"do $do$ begin if exists (select 1 from pg_roles where rolname = '{login}') then drop owned by {login}; drop role {login}; end if; end $do$", ct);
+            }
         }
 
         if (_controlPlane is not null)
@@ -250,6 +262,11 @@ public sealed class TenancyFixture : IAsyncLifetime
 
         await _server.DisposeAsync();
     }
+
+    private readonly List<string> _consoleClusters = [];
+
+    /// <summary>Another registered server name whose console login a test makes: dropped with the fixture.</summary>
+    public void DropConsoleLoginOf(string cluster) => _consoleClusters.Add(cluster);
 
     public static string RestoreTarget(string code) => "erp_r_" + code;
 

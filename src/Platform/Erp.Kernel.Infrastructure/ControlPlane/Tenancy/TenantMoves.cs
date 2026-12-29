@@ -121,7 +121,7 @@ public sealed class TenantMoves(ControlPlaneOptions options, ISecretStore secret
 
             await using (var connection = await admin.OpenAdminAsync(target, "postgres", ct).ConfigureAwait(false))
             {
-                await admin.EnsureLoginsAsync(connection, appSecretRef, kind => TenantLogins.LoginName(code, kind), ct).ConfigureAwait(false);
+                await admin.EnsureLoginsAsync(connection, target.Name, appSecretRef, kind => TenantLogins.LoginName(code, kind), ct).ConfigureAwait(false);
                 // The customer's own name on the target; a cluster on the same database server (registered apart for capacity) already holds that name.
                 if (await Sql.ScalarAsync<bool>(connection, null, "select exists (select 1 from pg_database where datname = $1)", ct, toDatabase).ConfigureAwait(false))
                 {

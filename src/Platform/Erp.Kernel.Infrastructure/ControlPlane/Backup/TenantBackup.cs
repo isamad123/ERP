@@ -105,9 +105,8 @@ public sealed partial class TenantBackup(ControlPlaneOptions options, ISecretSto
         CancellationToken cancellationToken, Func<string, CancellationToken, Task>? beforeVerify = null)
     {
         // Read before the target exists, so a missing secret leaves nothing behind (S1.03 review finding 5).
-        var adminCredential = DatabaseCredential.Parse(await secrets.GetAsync(cluster.AdminSecretRef, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"No administrator credential is stored for cluster {cluster.Name}."));
         var admin = new ClusterAdministrator(secrets);
+        var adminCredential = await admin.CredentialAsync(cluster, cancellationToken).ConfigureAwait(false);
         await using (var connection = await admin.OpenAdminAsync(cluster, "postgres", cancellationToken).ConfigureAwait(false))
         {
             await EnsureToolMatchesServerAsync("pg_restore", connection, cancellationToken).ConfigureAwait(false);

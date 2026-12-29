@@ -15,11 +15,15 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
     private static readonly byte[] Magic = "ERPS1"u8.ToArray();
     private readonly string _path;
     private readonly byte[] _key;
+    private readonly bool _ownerOnly;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Dictionary<string, string>? _cache;
     private DateTime _cacheStamp;
 
-    public EncryptedFileSecretStore(string path, byte[] key)
+    /// <param name="path">The store's file.</param>
+    /// <param name="key">Its key, 32 bytes.</param>
+    /// <param name="ownerOnly">The file is readable by its owner alone (the operator's store, slice X2); otherwise it keeps the rights it has.</param>
+    public EncryptedFileSecretStore(string path, byte[] key, bool ownerOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(key);
@@ -30,6 +34,7 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
 
         _path = Path.GetFullPath(path);
         _key = key.ToArray();
+        _ownerOnly = ownerOnly;
     }
 
     /// <summary>Builds the store from <c>ERP_SECRETS_FILE</c> and <c>ERP_SECRETS_KEY</c> values.</summary>
@@ -61,7 +66,28 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
     public async Task PutAsync(string reference, string value, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reference);
-        ArgumentNullException.ThrowIfNull(value);
+        await ChangeAsync(all =>
+        {
+            if (all.GetValueOrDefault(reference) == value)
+            {
+                return false;
+            }
+
+            all[reference] = value;
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Takes a value out of the store; false when it holds none (operator commands only, slice X2).</summary>
+    public Task<bool> RemoveAsync(string reference, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reference);
+        return ChangeAsync(all => all.Remove(reference), cancellationToken);
+    }
+
+    /// <summary>One change under the lock of the file; a change that changes nothing leaves the file as it is.</summary>
+    private async Task<bool> ChangeAsync(Func<Dictionary<string, string>, bool> change, CancellationToken cancellationToken)
+    {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -69,14 +95,39 @@ public sealed class EncryptedFileSecretStore : ISecretStore, IDisposable
             // The lock file serializes writers in different processes (operator commands, migrator).
             await using var fileLock = await AcquireFileLockAsync(cancellationToken).ConfigureAwait(false);
             _cache = null;
-            var all = new Dictionary<string, string>(await LoadAsync(cancellationToken).ConfigureAwait(false), StringComparer.Ordinal)
+            var all = new Dictionary<string, string>(await LoadAsync(cancellationToken).ConfigureAwait(false), StringComparer.Ordinal);
+            if (!change(all))
             {
-                [reference] = value,
-            };
-            var temp = _path + ".tmp";
-            await File.WriteAllBytesAsync(temp, Encrypt(JsonSerializer.SerializeToUtf8Bytes(all)), cancellationToken).ConfigureAwait(false);
-            File.Move(temp, _path, overwrite: true);
+                return false;
+            }
+
+            // A new file of a name nobody knows beforehand, then one move.
+            var temp = $"{_path}.{Guid.NewGuid():N}.tmp";
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = _ownerOnly ? UnixFileMode.UserRead | UnixFileMode.UserWrite
+                    : File.Exists(_path) ? File.GetUnixFileMode(_path) & ~(UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)
+                    : null;
+            }
+
+            try
+            {
+                await using (var file = new FileStream(temp, options))
+                {
+                    await file.WriteAsync(Encrypt(JsonSerializer.SerializeToUtf8Bytes(all)), cancellationToken).ConfigureAwait(false);
+                }
+
+                File.Move(temp, _path, overwrite: true);
+            }
+            catch
+            {
+                File.Delete(temp);
+                throw;
+            }
+
             _cache = null;
+            return true;
         }
         finally
         {

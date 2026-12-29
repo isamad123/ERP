@@ -263,7 +263,7 @@ public sealed class EnvironmentService(ControlPlaneOptions options, ISecretStore
         var copyOwner = Login(TenantLogins.Owner);
         await using (var server = await admin.OpenAdminAsync(plan.Cluster, "postgres", ct).ConfigureAwait(false))
         {
-            await admin.EnsureLoginsAsync(server, plan.AppSecretRef, Login, ct).ConfigureAwait(false);
+            await admin.EnsureLoginsAsync(server, plan.Cluster.Name, plan.AppSecretRef, Login, ct).ConfigureAwait(false);
             await Sql.ExecuteAsync(server, null, $"alter database {Sql.Identifier(plan.DatabaseName)} owner to {Sql.Identifier(copyOwner)}", ct).ConfigureAwait(false);
             await ClusterAdministrator.GrantDatabaseAsync(server, plan.DatabaseName, Login, ct).ConfigureAwait(false);
         }
