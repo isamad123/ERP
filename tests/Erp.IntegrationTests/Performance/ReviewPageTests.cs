@@ -96,6 +96,111 @@ public sealed class ReviewPageTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R3571_FR_HRM_PRF_04_the_combined_result_opens_once_when_nobody_of_the_kind_is_still_asked()
+    {
+        var rig = await ReviewRig.CreateAsync(_h, 5, 2);
+        var participant = await rig.ParticipantOfAsync(rig.Subject);
+        var silent = await rig.AddPeerAsync(participant, rig.Peers[3]);
+        var proposed = await _h.PostAsync(rig.Subject.User, $"{P}/participants/{participant}/assignments", new { reviewType = "peer", reviewerEmploymentId = rig.Peers[4].Employment }, Ct);
+        Assert.Equal(HttpStatusCode.Created, proposed.Status);
+        _ = await rig.PeersAnswerAsync(participant, [2, 3, 4], "Words of a peer");
+
+        // Three have answered and the smallest number is two, but one is still asked and one proposal waits: nothing, and no number that tells how many it is about.
+        await ClosedAsync(invited: 4);
+        WebAnswers.Same("review-waiting", Group(await ResultsAsync(rig.Manager.User, participant), "peer"), "reviewType", "anonymous", "withheld", "waiting");
+        WebAnswers.Same("review-waiting-reviewers", await ReviewersAsync(rig.Manager.User), "reviewType", "anonymous", "waiting");
+
+        // The proposal is turned down: the silent one is still asked. Once they decline, the whole result opens at once.
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Manager.User, $"{P}/assignments/{proposed.Json.GetProperty("id").GetGuid()}/decide", new { approve = false, reason = "No" }, Ct)).Status);
+        await ClosedAsync(invited: 4);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Peers[3].User, $"{P}/assignments/{silent}/decline", new { reason = "No time" }, Ct)).Status);
+        foreach (var user in new[] { rig.Manager.User, rig.Approver })
+        {
+            var peers = Group(await ResultsAsync(user, participant), "peer");
+            Assert.False(peers.GetProperty("withheld").GetBoolean());
+            Assert.Equal((3, 4), (peers.GetProperty("answered").GetInt32(), peers.GetProperty("invited").GetInt32()));
+            Assert.Equal(3, (await ReviewersAsync(user)).GetProperty("answered").GetInt32());
+        }
+
+        async Task ClosedAsync(int invited)
+        {
+            foreach (var user in new[] { rig.Manager.User, rig.Approver })
+            {
+                var results = await ResultsAsync(user, participant);
+                var peers = Group(results, "peer");
+                Assert.True(peers.GetProperty("withheld").GetBoolean());
+                Assert.True(peers.GetProperty("waiting").GetBoolean());
+                Assert.Equal(["anonymous", "invited", "minRespondents", "reviewType", "waiting", "withheld"], peers.EnumerateObject().Select(o => o.Name).Order(StringComparer.Ordinal));
+                Assert.Equal(invited, peers.GetProperty("invited").GetInt32());
+                Assert.DoesNotContain("Words of a peer", results.Body, StringComparison.Ordinal);
+                var reviewers = await ReviewersAsync(user);
+                Assert.Equal(JsonValueKind.Null, reviewers.GetProperty("answered").ValueKind);
+                Assert.True(reviewers.GetProperty("waiting").GetBoolean());
+            }
+        }
+
+        async Task<JsonElement> ReviewersAsync(Guid user) => Group(await _h.GetAsync(user, $"{P}/participants/{participant}/reviews", Ct), "peer");
+    }
+
+    [Fact]
+    public async Task R3571_FR_HRM_PRF_04_PRF_09_the_sign_off_opens_nothing_while_somebody_is_asked_and_asking_nobody_more_does_without_naming_or_counting()
+    {
+        var rig = await ReviewRig.CreateAsync(_h, 3, 2);
+        var participant = await rig.ParticipantOfAsync(rig.Subject);
+        _ = await rig.AddPeerAsync(participant, rig.Peers[2]);
+        _ = await rig.PeersAnswerAsync(participant, [2, 3], "Words of a peer");
+        _ = await rig.SignedOffAsync(participant);
+        foreach (var user in new[] { rig.Manager.User, rig.Approver, rig.Subject.User })
+        {
+            var results = await ResultsAsync(user, participant);
+            Assert.True(results.Json.GetProperty("released").GetBoolean());
+            Assert.True(Group(results, "peer").GetProperty("waiting").GetBoolean());
+            Assert.DoesNotContain("Words of a peer", results.Body, StringComparison.Ordinal);
+        }
+
+        // Only who manages the reviews of the person: never the person themself, nobody without the right, and only an anonymous kind.
+        var stop = $"{P}/participants/{participant}/assignments/stop";
+        Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(rig.Subject.User, stop, new { reviewType = "peer" }, Ct)).Status);
+        Assert.True((await _h.PostAsync(rig.Peers[0].User, stop, new { reviewType = "peer" }, Ct)).Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(rig.Manager.User, stop, new { reviewType = "manager" }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _h.PostAsync(rig.Manager.User, stop, new { }, Ct)).Status);
+        Assert.True(Group(await ResultsAsync(rig.Manager.User, participant), "peer").GetProperty("waiting").GetBoolean());
+
+        // The answer is the same whether something was open or not, and names nobody.
+        var first = await _h.PostAsync(rig.Manager.User, stop, new { reviewType = "peer" }, Ct);
+        Assert.True(first.Status == HttpStatusCode.OK, first.Body);
+        Assert.Equal(first.Body, (await _h.PostAsync(rig.Manager.User, stop, new { reviewType = "peer" }, Ct)).Body);
+        Assert.Equal(["participantId", "reviewType"], first.Json.EnumerateObject().Select(o => o.Name).Order(StringComparer.Ordinal));
+        foreach (var user in new[] { rig.Manager.User, rig.Approver, rig.Subject.User })
+        {
+            var peers = Group(await ResultsAsync(user, participant), "peer");
+            Assert.False(peers.GetProperty("withheld").GetBoolean());
+            Assert.Equal(2, peers.GetProperty("answered").GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task R3571_FR_HRM_PRF_04_below_the_smallest_number_asking_nobody_more_shows_neither_the_answers_nor_a_number_that_tells_how_many_there_are()
+    {
+        var rig = await ReviewRig.CreateAsync(_h, 3, 2);
+        var participant = await rig.ParticipantOfAsync(rig.Subject);
+        _ = await rig.PeersAnswerAsync(participant, [4], "Words of a peer");
+        _ = await rig.AddPeerAsync(participant, rig.Peers[1]);
+        _ = await rig.AddPeerAsync(participant, rig.Peers[2]);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Manager.User, $"{P}/participants/{participant}/assignments/stop", new { reviewType = "peer" }, Ct)).Status);
+        var results = await ResultsAsync(rig.Manager.User, participant);
+        var peers = Group(results, "peer");
+        Assert.True(peers.GetProperty("withheld").GetBoolean());
+        Assert.False(peers.GetProperty("waiting").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, peers.GetProperty("invited").ValueKind);
+        Assert.DoesNotContain("Words of a peer", results.Body, StringComparison.Ordinal);
+        var reviewers = Group(await _h.GetAsync(rig.Manager.User, $"{P}/participants/{participant}/reviews", Ct), "peer");
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (reviewers.GetProperty("invited").ValueKind, reviewers.GetProperty("answered").ValueKind));
+        var team = await _h.GetAsync(rig.Manager.User, $"{P}/cycles/{rig.Cycle}/reviews", Ct);
+        Assert.Equal(JsonValueKind.Null, team.Json.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("participantId").GetGuid() == participant).GetProperty("peersInvited").ValueKind);
+    }
+
+    [Fact]
     public async Task G33_FR_HRM_PRF_04_an_employee_finds_a_colleague_in_the_staff_directory_and_proposes_them()
     {
         var rig = await ReviewRig.CreateAsync(_h, 1, 3);

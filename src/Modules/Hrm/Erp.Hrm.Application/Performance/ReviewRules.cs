@@ -71,6 +71,24 @@ public static class ReviewRules
     /// <summary>Anonymous answers are shown only when at least the minimum number answered (and never fewer than <see cref="AbsoluteFloor"/>); a minimum of 0 (not set) means they are never shown (Q3).</summary>
     public static bool MinimumMet(int answered, int minimum) => minimum > 0 && answered >= Math.Max(minimum, AbsoluteFloor);
 
+    /// <summary>Whether an assignment in this status may still bring an answer: a waiting proposal too. Only a submitted, declined or cancelled one is finished (R-3571).</summary>
+    public static bool StillAsked(string status) => status is not ("submitted" or "declined" or "cancelled");
+
+    /// <summary>
+    /// Whether the combined result of an anonymous kind is shown (R-3571): once, when nobody of that kind is still asked, and with at least the smallest number of answers. Until then not even the number of
+    /// answers is said.
+    /// </summary>
+    public static bool CombinedShown(bool stillAsked, int answered, int minimum) => !stillAsked && MinimumMet(answered, minimum);
+
+    /// <summary>
+    /// How many were invited to an anonymous kind (every approved assignment that was not cancelled), or null when the number would tell how many answered: nobody is asked any more and the result stays withheld.
+    /// </summary>
+    public static int? InvitedShown(IReadOnlyCollection<string> statuses, int minimum)
+    {
+        ArgumentNullException.ThrowIfNull(statuses);
+        return statuses.Any(StillAsked) || MinimumMet(statuses.Count(s => s == "submitted"), minimum) ? statuses.Count(s => s is "pending" or "submitted" or "declined") : null;
+    }
+
     /// <summary>The smallest number as it is held to and said: 0 while the customer set none (then never shown), else at least <see cref="AbsoluteFloor"/> (G33: a page never promises "at least 0" or "at least 1").</summary>
     public static int HeldMinimum(int setting) => setting <= 0 ? 0 : Math.Max(setting, AbsoluteFloor);
 

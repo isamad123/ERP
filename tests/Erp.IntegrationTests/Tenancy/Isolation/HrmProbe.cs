@@ -3327,6 +3327,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/performance/participants/{id:guid}/assignments" => ($"/api/hrm/performance/participants/{m.RvParticipant}/assignments", Json(new { reviewType = "peer", reviewerEmploymentId = m.LateEmployment })),
             "POST /api/hrm/performance/assignments/{id:guid}/decide" => ($"/api/hrm/performance/assignments/{m.RvProposed}/decide", Json(new { approve = false, reason = "Probe" })),
             "POST /api/hrm/performance/assignments/{id:guid}/cancel" => ($"/api/hrm/performance/assignments/{m.RvCancel}/cancel", null),
+            "POST /api/hrm/performance/participants/{id:guid}/assignments/stop" => ($"/api/hrm/performance/participants/{m.RvParticipant}/assignments/stop", Json(new { reviewType = "360" })),
             "GET /api/hrm/performance/my-reviews" => ("/api/hrm/performance/my-reviews", null),
             "GET /api/hrm/performance/assignments/{id:guid}/form" => ($"/api/hrm/performance/assignments/{m.RvRater}/form", null),
             "PUT /api/hrm/performance/assignments/{id:guid}/answers" => ($"/api/hrm/performance/assignments/{m.RvRater}/answers", Json(new { answers = new { note = "Probe" }, rowVersion = 1 })),

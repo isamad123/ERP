@@ -19,7 +19,7 @@ A review can be filled in and read on every way to it. The manager and HR read t
 
 ## Build
 1. **Forms texts** loaded where the part is; every other page is checked by the test of item 9.
-2. **Results before the sign-off:** the page shows what the server's answer holds, with "Not signed off yet", also in the approval of the sign-off. The person reviewed gets nothing before the sign-off, as today. Peer and 360 answers stay combined, under the smallest number not shown, nobody named. The server's rule does not change.
+2. **Results before the sign-off:** the page shows what the server's answer holds, with "Not signed off yet", also in the approval of the sign-off. The person reviewed gets nothing before the sign-off, as today. Peer and 360 answers stay combined, under the smallest number not shown, nobody named. The combined answers open by the rule of item 10.
 3. **Pay totals:** the newest finished regular payroll of **every pay group**. Nobody is counted twice: whoever is in two of them (a move between pay groups) counts with the later one. A pay group that nobody belongs to any more counts only when its payroll belongs to the newest month. The page says which pay periods are added up and which pay groups have no finished payroll yet; a pay group with fewer people than the smallest group is counted, not named. The salary right is asked for every result added; the privacy pattern of S1.69c is unchanged.
 4. **Different currencies are never added.** One figure for each currency, each under the privacy pattern by itself.
 5. **Peers:** a person looks a colleague up in the staff directory; when the company has switched it off, the page says who names the peers instead. A manager looks peers up the same way; HR keeps the list of the company.
@@ -27,6 +27,8 @@ A review can be filled in and read on every way to it. The manager and HR read t
 7. **History of a goal:** the figure.
 8. **Task report of one person:** a field for the person, only for who may see individual figures; the report is not offered to others.
 9. **Two general tests** (R-3474): a page finds every text it asks for among the texts it loads itself; and a page that shows words of a list of the data design has a text for every word of that list.
+
+10. **Combined answers open once** (added on 2026-12-29, ruling R-3571): when nobody of the kind is still asked and the smallest number has answered; until then the pages say only that not all answers are in yet. A manager or HR can stop asking all of a kind together, without anybody being named or counted (R-3556).
 
 ## Rules
 - Nothing the server refuses is worked round in a page. No new right, table or setting.
@@ -37,4 +39,5 @@ A review can be filled in and read on every way to it. The manager and HR read t
 - Manager and HR read the named answers and the combined ones before the sign-off, and in the approval; the person reviewed reads nothing; with too few peers nobody reads them.
 - Two pay groups: the total is the sum of both. One without a finished payroll is said. Two currencies: two figures.
 - An employee proposes a colleague; the history shows figures; the report of one person's activity opens.
+- With one peer still asked nobody reads the combined answers, also after the sign-off; when the last one answers, declines or is no longer asked, they open whole.
 - The tests fail on the code of before.

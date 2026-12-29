@@ -268,6 +268,52 @@ internal sealed partial class ReviewService
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Asks nobody more of an anonymous kind (R-3571): what is still open there is cancelled, a waiting proposal too, so that the combined result can be shown although somebody never answers. The answer names
+    /// nobody and says no number, whatever was open.
+    /// </summary>
+    public async Task<PeopleResult> StopAskingAsync(Guid participantId, ReviewStopInput input, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (!await permissions.HasPermissionAsync(ReviewPermissions.ManageAssignments, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var peek = await db.Set<ReviewParticipant>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == participantId, cancellationToken).ConfigureAwait(false);
+        if (peek is null)
+        {
+            return PeopleResult.NotFound;
+        }
+
+        return await InTransactionAsync(peek.CycleId, async () =>
+        {
+            if (!await scope.AllowsAsync(new ReviewAssignment { CompanyId = peek.CompanyId, SubjectEmploymentId = peek.EmploymentId }, ReviewAssignmentAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.NotFound;
+            }
+
+            if (await IsMineAsync(peek.EmploymentId, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Forbidden();
+            }
+
+            if (input.ReviewType is not { } type || !ReviewRules.IsAnonymous(type))
+            {
+                return PeopleResult.Fields(new Dictionary<string, string[]> { ["reviewType"] = [ReviewRules.TypeInvalid] });
+            }
+
+            var now = clock.UtcNow;
+            foreach (var a in await db.Set<ReviewAssignment>().Where(a => a.ParticipantId == participantId && a.ReviewType == type && (a.Status == "pending" || a.Status == "proposed")).ToListAsync(cancellationToken).ConfigureAwait(false))
+            {
+                a.Status = "cancelled";
+                EmploymentApplier.Bump(a, now, actor.UserId);
+            }
+
+            return new PeopleResult(PeopleOutcome.Done, Body: new { participantId, reviewType = type });
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
     // ------------------------------------------------------------------ management reads (no rater of an anonymous type is ever returned)
 
     public async Task<PeopleResult> ParticipantReviewsAsync(Guid participantId, CancellationToken cancellationToken)
@@ -309,10 +355,11 @@ internal sealed partial class ReviewService
                 continue;
             }
 
-            // Anonymous types: counts only. "Invited" is every approved assignment; "answered" is shown once enough people answered, so one answer never stands out.
-            var invited = rows.Count(a => a.ReviewType == type && a.Status is "pending" or "submitted" or "declined");
+            // Anonymous types: counts only, by the rule of the results (R-3571). "Invited" is every approved assignment; "answered" is said once nobody is still asked and enough people answered.
+            var statuses = rows.Where(a => a.ReviewType == type).Select(a => a.Status).ToList();
+            var waiting = statuses.Exists(ReviewRules.StillAsked);
             var answered = (await AnswersAsync(p.Id, type, cancellationToken).ConfigureAwait(false)).Count;
-            groups.Add(new { reviewType = type, anonymous = true, invited, answered = ReviewRules.MinimumMet(answered, min) ? (int?)answered : null, minRespondents = min });
+            groups.Add(new { reviewType = type, anonymous = true, waiting, invited = ReviewRules.InvitedShown(statuses, min), answered = ReviewRules.CombinedShown(waiting, answered, min) ? (int?)answered : null, minRespondents = min });
         }
 
         var canSeeProposals = subjectIsMe || hr || await scope.AllowsAsync(new ReviewAssignment { CompanyId = p.CompanyId, SubjectEmploymentId = p.EmploymentId }, ReviewAssignmentAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false);
@@ -353,6 +400,7 @@ internal sealed partial class ReviewService
         var ids = participants.Select(p => p.Id).ToList();
         var assignments = await db.Set<ReviewAssignment>().AsNoTracking().Where(a => ids.Contains(a.ParticipantId)).Select(a => new { a.ParticipantId, a.ReviewType, a.Status }).ToListAsync(cancellationToken).ConfigureAwait(false);
         var people = await PeopleAsync([.. participants.Select(p => p.EmploymentId), .. participants.Where(p => p.ManagerEmploymentId != null).Select(p => p.ManagerEmploymentId!.Value)], cancellationToken).ConfigureAwait(false);
+        var min = await MinRespondentsAsync(cycle.CompanyId, cancellationToken).ConfigureAwait(false);
         var mineIds = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         var items = participants.Select(p =>
         {
@@ -363,7 +411,7 @@ internal sealed partial class ReviewService
                 participantId = p.Id, employmentId = p.EmploymentId, employeeNo = people.GetValueOrDefault(p.EmploymentId)?.No, name = people.GetValueOrDefault(p.EmploymentId)?.Name,
                 managerName = p.ManagerEmploymentId is { } m ? people.GetValueOrDefault(m)?.Name : null, status = p.Status, isMine = mineIds.Contains(p.EmploymentId),
                 selfSubmitted = Done("self"), managerSubmitted = Done("manager"), skipLevelSubmitted = Done("skip_level"),
-                peersInvited = mine.Count(a => a.ReviewType is "peer" && a.Status is "pending" or "submitted" or "declined"),
+                peersInvited = ReviewRules.InvitedShown([.. mine.Where(a => a.ReviewType == "peer").Select(a => a.Status)], min),
                 proposals = mine.Count(a => a.Status == "proposed"),
                 signoffWaiting = p.SignoffInstanceId != null && p.SignedOffAt == null, signedOffAt = p.SignedOffAt, acknowledgedAt = p.AcknowledgedAt,
             };

@@ -13,7 +13,7 @@ import { useShell } from '../../shell/context';
 import { EmploymentPicker } from './performance-pickers';
 import { ParticipantChip, isForbidden, isMissing, useFigure, usePerfMessage, usePerfRefusal, useWhen } from './performance-parts';
 import { ResultsPanel } from './reviews-results';
-import { REVIEWS, StatusWord, Who, useCycleList, useTypeText } from './reviews-parts';
+import { REVIEWS, StatusWord, Who, useCycleList, useHeldBack, useTypeText } from './reviews-parts';
 import { PersonPicker } from './talent-parts';
 import './reviews.css';
 import './reviews-messages';
@@ -58,11 +58,13 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
   const { writable } = useShell();
   const typeText = useTypeText();
   const figure = useFigure();
+  const heldBack = useHeldBack();
   const when = useWhen();
   const toast = useToast();
   const queryClient = useQueryClient();
   const refusal = usePerfRefusal();
   const [problem, setProblem] = useState<string | null>(null);
+  const [stopping, setStopping] = useState<ReviewType | null>(null);
   const [rejecting, setRejecting] = useState<Proposal | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['hrm', 'reviews'] });
   const decide = useMutation({
@@ -70,10 +72,12 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
     onSuccess: async (_a, v) => { setProblem(null); toast.success(t(v.approve ? 'rev.reviewers.approved' : 'rev.reviewers.rejected')); await refresh(); },
     onError: (e) => setProblem(refusal(e).message),
   });
+  /** One request by its id, or all that is open of an anonymous kind. */
   const cancel = useMutation({
-    mutationFn: (id: string) => reviewsApi.cancel(id),
+    mutationFn: (what: string) => (what === stopping ? reviewsApi.stopAsking(data.participantId, what as ReviewType) : reviewsApi.cancel(what)),
     onSuccess: async () => { setProblem(null); toast.success(t('rev.reviewers.cancelled')); await refresh(); },
     onError: (e) => setProblem(refusal(e).message),
+    onSettled: () => setStopping(null),
   });
   const manage = writable && data.canManage;
   return (
@@ -87,10 +91,11 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
           <h3>{typeText(g.reviewType)}</h3>
           {g.anonymous ? (
             <>
-              <p>{t('rev.reviewers.invited', { count: figure(g.invited) })}</p>
+              {g.invited !== null && <p>{t('rev.reviewers.invited', { count: figure(g.invited) })}</p>}
               {g.answered !== null
                 ? <p>{t('rev.reviewers.answered', { count: figure(g.answered) })}</p>
-                : <p className="erp-muted">{g.minRespondents > 0 ? t('rev.reviewers.notEnough', { min: figure(g.minRespondents) }) : t('rev.min.notSet')}</p>}
+                : <p className="erp-muted">{heldBack(g)}</p>}
+              {manage && g.waiting && <div className="erp-row"><Button variant="secondary" onPress={() => setStopping(g.reviewType)}>{t('rev.stop')}</Button></div>}
             </>
           ) : (
             <>
@@ -127,6 +132,15 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
           </ul>
         </section>)}
       {writable && (data.canManage || data.canPropose) && <AddReviewer data={data} manage={data.canManage} />}
+      {/* Peers are never named, so all that is open of the kind ends together, and nobody learns how many that were (R-3571). */}
+      {stopping && (
+        <Dialog title={t('rev.stop')} isOpen onOpenChange={(o) => { if (!o) setStopping(null); }}
+          actions={(close) => <>
+            <Button variant="quiet" onPress={close}>{t('perf.cancel')}</Button>
+            <Button variant="danger" isPending={cancel.isPending} onPress={() => cancel.mutate(stopping)}>{t('rev.stop')}</Button>
+          </>}>
+          <p>{t('rev.stop.body')}</p>
+        </Dialog>)}
       {rejecting && <RejectDialog proposal={rejecting} onClose={() => setRejecting(null)} onDone={() => { setRejecting(null); void refresh(); }} />}
     </section>
   );

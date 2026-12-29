@@ -9,6 +9,8 @@ import ur from '@erp/i18n/messages/reviews.ur.json';
 import BEFORE from '../../../../../../tests/WebAnswers/review-before-signoff.json';
 import COLLEAGUE from '../../../../../../tests/WebAnswers/directory-colleague.json';
 import OWN_BEFORE from '../../../../../../tests/WebAnswers/review-own-before-signoff.json';
+import WAITING_GROUP from '../../../../../../tests/WebAnswers/review-waiting.json';
+import WAITING_REVIEWERS from '../../../../../../tests/WebAnswers/review-waiting-reviewers.json';
 import { approvalCardFor } from '../kernel/approval-cards';
 import '../hrm';
 import css from './reviews.css?raw';
@@ -21,6 +23,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const BASE = '/api/hrm/performance';
 const RESPOND = ['hrm.review_participants.read', 'hrm.review_assignments.respond'];
 const TEAM = ['hrm.review_participants.read', 'hrm.review_assignments.manage'];
+/** The real answer before the sign-off while a peer is still asked (R-3571). */
+const WAITING = { ...BEFORE, groups: [WAITING_GROUP] };
 const never = () => new Promise<Response>(() => undefined) as unknown as Response;
 
 describe('FR-HRM-PRF-04 reviews I am asked to give', () => {
@@ -192,7 +196,7 @@ describe('FR-HRM-PRF-09 a person\'s review page', () => {
   const anon = (extra: Record<string, unknown>) => ({ reviewType: 'peer', anonymous: true, invited: 4, minRespondents: 3, ...extra });
 
   it('FR-HRM-PRF-04 a withheld anonymous group shows only the withheld notice, never a figure or a comment', async () => {
-    at({ res: released({ groups: [{ ...anon({ withheld: true }), answered: 2, averageScore: 4.9, comments: [{ blockId: 'c1', text: 'SECRET-COMMENT' }], blocks: [{ blockId: 'q1', kind: 'rating', count: 2, average: 4.9, counts: null }] } as never] }) });
+    at({ res: released({ groups: [{ ...anon({ withheld: true, waiting: false }), answered: 2, averageScore: 4.9, comments: [{ blockId: 'c1', text: 'SECRET-COMMENT' }], blocks: [{ blockId: 'q1', kind: 'rating', count: 2, average: 4.9, counts: null }] } as never] }) });
     expect(await screen.findByText(/withheld until at least 3 people have answered/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/SECRET-COMMENT/);
     expect(document.body.textContent).not.toMatch(/4\.9/);
@@ -222,11 +226,44 @@ describe('FR-HRM-PRF-09 a person\'s review page', () => {
     at({ rev: reviewers({ proposals: [] }) });
     expect(await screen.findByText('E-9 Boss Person')).toBeTruthy();
     expect(screen.getByText('3 invited')).toBeTruthy();
-    expect(screen.getByText(/The results appear once enough people have answered \(at least 3\)/)).toBeTruthy();
+    expect(screen.getByText(/^Not all answers are in yet\./)).toBeTruthy();
     cleanup();
-    at({ rev: reviewers({ proposals: [], groups: [{ reviewType: 'peer', anonymous: true, invited: 3, answered: 3, minRespondents: 3 }] }) });
+    at({ rev: reviewers({ proposals: [], groups: [{ reviewType: 'peer', anonymous: true, waiting: false, invited: null, answered: null, minRespondents: 3 }] }) });
+    expect(await screen.findByText(/withheld until at least 3 people have answered/)).toBeTruthy();
+    expect(screen.queryByText(/invited/)).toBeNull(); // the number would tell how many answered
+    expect(screen.queryByRole('button', { name: 'Stop asking' })).toBeNull();
+    cleanup();
+    at({ rev: reviewers({ proposals: [], groups: [{ reviewType: 'peer', anonymous: true, waiting: false, invited: 3, answered: 3, minRespondents: 3 }] }) });
     expect(await screen.findByText('3 answered')).toBeTruthy();
     expect(sent.every((c) => c.method === 'GET' ? !/reviewer|rater|peer-?id/i.test(c.url.replace(/\/reviews$/, '')) : true)).toBe(true);
+  });
+
+  it('R-3571 while somebody is still asked, the page and the approval say only that not all answers are in', async () => {
+    at({ rev: reviewers({ proposals: [], groups: [WAITING_REVIEWERS as never] }), res: WAITING });
+    expect(await screen.findAllByText('Not all answers are in yet. The combined result appears once nobody is still being asked.')).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/of 4 answered|Average score: 3|Words of a peer|at least/);
+    cleanup();
+    stub((_m, u) => (u === `${BASE}/participants/p2/results` ? json(WAITING) : undefined));
+    const Card = approvalCardFor('hrm.review_signoff')!;
+    show(<Suspense fallback={null}><Card documentType="hrm.review_signoff" documentId="p2" companyId="c1" instanceId="i1" requesterUserId={null} /></Suspense>, shell(TEAM));
+    expect(await screen.findByText(/^Not all answers are in yet\./, undefined, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stop asking' })).toBeNull();
+  });
+
+  it('R-3571 the manager stops asking the peers, after a question, without anybody being named', async () => {
+    at({ rev: reviewers({ proposals: [], groups: [WAITING_REVIEWERS as never] }) }, (m, u) => (m === 'POST' && u.endsWith('/assignments/stop') ? json({ participantId: 'p2', reviewType: 'peer' }) : undefined));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Stop asking' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Stop asking' });
+    expect(posts()).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Stop asking' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({ url: `${BASE}/participants/p2/assignments/stop`, body: { reviewType: 'peer' } });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    cleanup();
+    at({ rev: reviewers({ subjectIsMe: true, canManage: false, canPropose: false, proposals: [], groups: [WAITING_REVIEWERS as never] }), res: OWN_BEFORE });
+    expect(await screen.findByText(/^Not all answers are in yet\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stop asking' })).toBeNull();
   });
 
   it('approves a proposed peer and rejects another with a reason', async () => {
@@ -319,7 +356,7 @@ describe('FR-HRM-PRF-09 a person\'s review page', () => {
   });
 
   it('G33 (B158) without a smallest number the page says that nobody will see the answers, never "at least 0"', async () => {
-    at({ rev: reviewers({ proposals: [], groups: [{ reviewType: 'peer', anonymous: true, invited: 3, answered: null, minRespondents: 0 }] }), res: { ...BEFORE, groups: [{ reviewType: 'peer', anonymous: true, withheld: true, invited: 3, minRespondents: 0 }] } });
+    at({ rev: reviewers({ proposals: [], groups: [{ reviewType: 'peer', anonymous: true, waiting: true, invited: 3, answered: null, minRespondents: 0 }] }), res: { ...BEFORE, groups: [{ reviewType: 'peer', anonymous: true, withheld: true, waiting: true, invited: 3, minRespondents: 0 }] } });
     expect(await screen.findAllByText(/shown to nobody, because your company has not set how many people must answer/)).toHaveLength(2);
     expect(document.body.textContent).not.toMatch(/at least 0/);
   });

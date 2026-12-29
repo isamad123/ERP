@@ -5,6 +5,7 @@ import { SelectField, StatusChip, type Status } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { performanceApi, type Cycle, type ReviewType } from '../../api/performance';
 import type { AssignmentStatus, Subject } from '../../api/reviews';
+import { useFigure } from './performance-parts';
 import './reviews.css';
 import './reviews-messages';
 
@@ -40,4 +41,11 @@ export function useCycleList(enabled: boolean) {
 export function CyclePicker({ cycles, value, onChange }: { cycles: Cycle[]; value: string; onChange: (id: string) => void }) {
   const { t } = useText();
   return <SelectField label={t('perf.field.cycle')} value={value} onChange={onChange} options={cycles.map((c) => ({ id: c.id, label: c.name, detail: t(`perf.cycle.status.${c.status}` as MessageKey) }))} />;
+}
+
+/** Why the combined result of an anonymous kind is not shown: no smallest number is set, somebody is still asked, or too few have answered. How many answered or are still asked is never said (R-3571). */
+export function useHeldBack() {
+  const { t } = useText();
+  const figure = useFigure();
+  return (g: { minRespondents: number; waiting: boolean }) => g.minRespondents === 0 ? t('rev.min.notSet') : g.waiting ? t('rev.waiting') : t('rev.results.withheld', { min: figure(g.minRespondents) });
 }

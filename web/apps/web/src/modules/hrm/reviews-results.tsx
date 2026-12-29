@@ -11,7 +11,7 @@ import { useShell } from '../../shell/context';
 import { FormFill } from '../hr/forms-fill';
 import { labelIn } from '../hr/forms-model';
 import { useFigure, usePerfRefusal, useWhen } from './performance-parts';
-import { useTypeText } from './reviews-parts';
+import { useHeldBack, useTypeText } from './reviews-parts';
 import './reviews.css';
 import './reviews-messages';
 
@@ -65,6 +65,7 @@ function Group({ group, form }: { group: ResultGroup; form: FormView }) {
   const { t } = useText();
   const typeText = useTypeText();
   const figure = useFigure();
+  const heldBack = useHeldBack();
   const when = useWhen();
   const title = typeText(group.reviewType);
   if (!group.anonymous) {
@@ -88,7 +89,7 @@ function Group({ group, form }: { group: ResultGroup; form: FormView }) {
     return (
       <section className="erp-stack" aria-label={title}>
         <h3>{title}</h3>
-        <Banner tone={group.minRespondents > 0 ? 'info' : 'warning'}>{group.minRespondents > 0 ? t('rev.results.withheld', { min: figure(group.minRespondents) }) : t('rev.min.notSet')}</Banner>
+        <Banner tone={group.minRespondents > 0 ? 'info' : 'warning'}>{heldBack(group)}</Banner>
       </section>);
   }
   return (
