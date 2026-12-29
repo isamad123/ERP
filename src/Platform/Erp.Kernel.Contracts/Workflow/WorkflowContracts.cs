@@ -333,8 +333,8 @@ public static class WorkflowPermissions
 /// <summary>A task waiting for the person's decision (FR-XM-29).</summary>
 public sealed record OpenApprovalTask(Guid TaskId, Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string StepKey, DateTimeOffset? DueAt);
 
-/// <summary>A request of the person, or about the person, that has not ended (running, or returned for correction).</summary>
-public sealed record OpenApprovalRequest(Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string Status, Guid RequesterUserId, bool IsRequester);
+/// <summary>A request of the person, or about the person, that has not ended (running, or returned for correction). <paramref name="Told"/>: the person made it, or its type tells its subjects (<see cref="WorkflowDocumentType.TellSubjects"/>).</summary>
+public sealed record OpenApprovalRequest(Guid InstanceId, string DocumentType, Guid DocumentId, Guid CompanyId, string Status, Guid RequesterUserId, bool IsRequester, bool Told = true);
 
 /// <summary>What is still open for one person in the approval engine.</summary>
 public sealed record OpenApprovals(IReadOnlyList<OpenApprovalTask> TasksToDecide, IReadOnlyList<OpenApprovalRequest> OpenRequests)

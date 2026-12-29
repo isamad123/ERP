@@ -319,12 +319,83 @@ public sealed partial class ProbationFormTests
     public async Task G30_R_3664_FR_XM_32_nobody_begins_the_form_about_themself_and_neither_its_history_nor_the_data_copy_leads_to_it()
     {
         var r = await RigAsync();
-        await _h.AssignAsync(r.Person, await _h.ScalarAsync<Guid>("select id from iam.roles where code = 'hr_admin' and source = 'module'", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        await GiveHrAsync(r.Person);
         Assert.Equal((HttpStatusCode.Forbidden, Prefix + "own_separation"), await ErrorAsync(r.Person, r.Address));
         Assert.Equal((HttpStatusCode.Forbidden, Prefix + "own_separation"), await ErrorAsync(r.Person, r.Address + "?anew=true"));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.form_responses where context_id = $1", Ct, r.Record));
         var response = await ProposedAsync(r);
 
+        await InCustomerAsync(async services =>
+        {
+            // The gate itself, whatever else refuses the page today: the person is refused, HR is not; and the host uses it.
+            var db = services.GetRequiredService<HrmDbContext>();
+            Assert.Equal([response], await new ProbationFormHistoryGate(db, new As(r.Person)).RefusedAsync([response, Guid.NewGuid()], Ct));
+            Assert.Empty(await new ProbationFormHistoryGate(db, new As(r.Hr)).RefusedAsync([response], Ct));
+            Assert.Contains(services.GetServices<IRecordValueGate>(), g => g is ProbationFormHistoryGate);
+
+            // The person's own copy of their data says neither that a form exists nor where it is.
+            var subject = new PersonalDataSubject(await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, r.Employment), [r.Employment], [r.Person], r.Org.Hr);
+            var section = await services.GetServices<IPersonalDataSource>().Single(x => x.ModuleCode == "hrm").ExportAsync(subject, Ct);
+            Assert.DoesNotContain("review_form_response_id", section.Tables.Single(t => t.Table == "hrm.probation_records").Rows.SelectMany(x => x.Select(p => p.Key)));
+            Assert.DoesNotContain(response.ToString(), string.Concat(section.Tables.SelectMany(t => t.Rows).Select(x => x.ToJsonString())), StringComparison.Ordinal);
+            return true;
+        });
+    }
+
+    private async Task GiveHrAsync(Guid user) =>
+        await _h.AssignAsync(user, await _h.ScalarAsync<Guid>("select id from iam.roles where code = 'hr_admin' and source = 'module'", Ct), null, _h.Today.AddDays(-1), null, Ct);
+
+    [Fact]
+    public async Task G30_R_1751_FR_XM_29_a_persons_own_clearance_leaves_out_what_the_person_is_not_told_and_the_settlement_counts_it()
+    {
+        var r = await PlainRigAsync();
+        await GiveHrAsync(r.Person);
+        await ProposeAsync(r);
+        var instance = (await InstanceAsync(r)).ToString();
+        var address = $"/api/hrm/employments/{r.Employment}/clearance";
+        var hr = await _h.GetAsync(r.Hr, address, Ct);
+        Assert.Contains(instance, hr.Body, StringComparison.Ordinal);
+        Assert.False(hr.Json.GetProperty("complete").GetBoolean());
+        var own = await _h.GetAsync(r.Person, address, Ct);
+        Assert.Equal(HttpStatusCode.OK, own.Status);
+        Assert.True(!own.Body.Contains(instance, StringComparison.Ordinal) && !own.Body.Contains("probation", StringComparison.Ordinal), own.Body);
+        Assert.True(own.Json.GetProperty("complete").GetBoolean());
+        var whole = await InCustomerAsync(sp => sp.GetRequiredService<Erp.Hrm.Contracts.Separations.ISeparationClearance>().OpenItemsAsync(r.Employment, Ct));
+        Assert.True(!whole.Complete && whole.Items.Any(i => i.Key == instance));
+    }
+
+    [Fact]
+    public async Task G30_FR_XM_32_a_person_is_recognised_through_every_employment_of_theirs_in_a_probation_review()
+    {
+        // The person reviewed signs in through another employment; the one on probation names no user.
+        var r = await RigAsync();
+        var (other, user) = await r.Org.HireAsync("hr_admin");
+        await _h.ExecAsync("update hrm.employments set is_primary = false, user_ref = null, person_id = (select person_id from hrm.employments where id = $1) where id = $2", Ct, other, r.Employment);
+        Assert.Equal((HttpStatusCode.Forbidden, Prefix + "own_separation"), await ErrorAsync(user, r.Address));
+        var response = await ProposedAsync(r);
+        Assert.Contains(user, await _h.ScalarAsync<Guid[]>("select subject_user_ids from wf.workflow_instances where id = $1", Ct, await InstanceAsync(r)));
+        foreach (var page in new[] { "/api/hrm/probations?pageSize=200", r.Address, "/api/hrm/form-responses/mine", $"/api/hrm/form-responses/{response}/detail" })
+        {
+            var got = await _h.GetAsync(user, page, Ct);
+            Assert.True(!got.Body.Contains(response.ToString(), StringComparison.Ordinal) && !got.Body.Contains(ManagerWord, StringComparison.Ordinal), page + ": " + got.Body);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SaveAsync(user, response, new { papers = true })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SaveAsync(r.Hr, response, new { papers = true })).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await DecideAsync(r, user, "approve")).Status);
+        Assert.Equal("submitted", await StatusAsync(response));
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(r, r.Hr, "return")).Status);
+        var own = await _h.PostAsync(user, r.Proposal, new { outcome = "confirm", formRowVersion = await FormVersionAsync(r) }, Ct);
+        Assert.Equal((HttpStatusCode.Forbidden, Prefix + "own_separation"), (own.Status, own.Text("title")));
+
+        // "Not confirmed" starts an exit; the person does not decide that one either.
+        await ProposeAsync(r, "not_confirm", "not enough");
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(r, r.Hr, "approve")).Status);
+        Assert.Contains(user, await _h.ScalarAsync<Guid[]>("select i.subject_user_ids from wf.workflow_instances i join hrm.separations s on s.workflow_instance_id = i.id where s.source_probation_id = $1", Ct, r.Record));
+    }
+
+    private async Task<T> InCustomerAsync<T>(Func<IServiceProvider, Task<T>> action)
+    {
         ResolvedTenant tenant;
         await using (var cp = new NpgsqlConnection(fx.Options.ConnectionString))
         {
@@ -335,17 +406,6 @@ public sealed partial class ProbationFormTests
         var dataSource = await _h.App.Services.GetRequiredService<ITenantDataSourceFactory>().GetAsync(tenant, Ct);
         await using var scope = _h.App.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Bind(tenant, TenantAccessMode.Full, dataSource, await _h.App.Services.GetRequiredService<ILicenceResolver>().ResolveAsync(tenant, dataSource, Ct));
-
-        // The gate itself, whatever else refuses the page today: the person is refused, HR is not; and the host uses it.
-        var db = scope.ServiceProvider.GetRequiredService<HrmDbContext>();
-        Assert.Equal([response], await new ProbationFormHistoryGate(db, new As(r.Person)).RefusedAsync([response, Guid.NewGuid()], Ct));
-        Assert.Empty(await new ProbationFormHistoryGate(db, new As(r.Hr)).RefusedAsync([response], Ct));
-        Assert.Contains(scope.ServiceProvider.GetServices<IRecordValueGate>(), g => g is ProbationFormHistoryGate);
-
-        // The person's own copy of their data says neither that a form exists nor where it is.
-        var subject = new PersonalDataSubject(await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, r.Employment), [r.Employment], [r.Person], r.Org.Hr);
-        var section = await scope.ServiceProvider.GetServices<IPersonalDataSource>().Single(x => x.ModuleCode == "hrm").ExportAsync(subject, Ct);
-        Assert.DoesNotContain("review_form_response_id", section.Tables.Single(t => t.Table == "hrm.probation_records").Rows.SelectMany(x => x.Select(p => p.Key)));
-        Assert.DoesNotContain(response.ToString(), string.Concat(section.Tables.SelectMany(t => t.Rows).Select(x => x.ToJsonString())), StringComparison.Ordinal);
+        return await action(scope.ServiceProvider);
     }
 }

@@ -24,6 +24,10 @@ internal static class OwnRows
         return rows.Where(p => !own.Any(e => e.Id == p.EmploymentId));
     }
 
+    /// <summary>Every user of a person: the subjects of a request about any employment of theirs (FR-XM-32).</summary>
+    public static async Task<List<Guid>> UsersOfAsync(DbContext db, Guid person, CancellationToken ct) =>
+        await db.Set<Employment>().AsNoTracking().Where(e => e.PersonId == person && e.UserRef != null).Select(e => e.UserRef!.Value).Distinct().Order().ToListAsync(ct).ConfigureAwait(false);
+
     /// <summary>Every employment of the person behind a user.</summary>
     public static IQueryable<Employment> OfPerson(DbContext db, Guid user) =>
         db.Set<Employment>().AsNoTracking().Where(e => db.Set<Employment>().Any(mine => mine.UserRef == user && mine.PersonId == e.PersonId));

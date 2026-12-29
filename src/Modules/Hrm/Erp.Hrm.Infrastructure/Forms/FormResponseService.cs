@@ -10,6 +10,7 @@ using Erp.Hrm.Contracts.Checklists;
 using Erp.Hrm.Contracts.Forms;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Checklists;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
@@ -408,15 +409,16 @@ internal sealed class FormResponseService(
             await accessLog.RecordAsync("hrm.form_responses", row.Id, ["answers"], "view", 1, cancellationToken).ConfigureAwait(false);
         }
 
-        var subject = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.SubjectEmploymentId).Select(e => new { e.EmployeeNo, Mine = e.UserRef == actor.UserId }).FirstAsync(cancellationToken).ConfigureAwait(false);
+        var employeeNo = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == row.SubjectEmploymentId).Select(e => e.EmployeeNo).FirstAsync(cancellationToken).ConfigureAwait(false);
+        var mine = await IsMineAsync(row.SubjectEmploymentId, cancellationToken).ConfigureAwait(false);
         var review = await ProbationForms.ReviewOfAsync(db, row, cancellationToken).ConfigureAwait(false);
         var hrPart = await HrPartOpenAsync(row, cancellationToken).ConfigureAwait(false);
         var others = row.Status == "draft" && review is not null && !await ProbationForms.WrittenByAsync(db, row, actor.UserId, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
-            employeeNo = subject.EmployeeNo, mine = subject.Mine,
+            employeeNo, mine,
             // G30: the form of a probation review goes with the proposal, and the questions HR may answer now in a form somebody else writes; HR may begin one of its own instead (R-3703).
-            probationId = subject.Mine ? null : review?.Id,
+            probationId = mine ? null : review?.Id,
             mayBeginAnew = others && hrPart,
             hrQuestions = hrPart ? FormRules.HrPart(schema).Blocks.Where(b => b.Kind != FormBlockKinds.Section).Select(b => b.Id).ToList() : [],
             id = row.Id, status = row.Status, formVersionId = row.FormVersionId, subjectEmploymentId = row.SubjectEmploymentId, respondentEmploymentId = row.RespondentEmploymentId,
@@ -453,7 +455,7 @@ internal sealed class FormResponseService(
         query = await scope.ApplyAsync(query, FormResponseAccess.Scope, "respond", Source, cancellationToken).ConfigureAwait(false);
         var rows = await query.OrderByDescending(r => r.CreatedAt).Take(200).ToListAsync(cancellationToken).ConfigureAwait(false);
         var hrIds = await DesignedAsync(rows, cancellationToken).ConfigureAwait(false);
-        var mine = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var mine = await OwnRows.OfPerson(db, actor.UserId).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
         var respondentUsers = await UsersAsync(rows.Select(r => r.RespondentEmploymentId).OfType<Guid>().Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         // A person reviewed by someone else sees that response only once it is signed off (locked); the respondent and HR always see theirs.
         var visible = rows.Where(r => hrIds.Contains(r.Id) || (r.RespondentEmploymentId is { } rid && respondentUsers.GetValueOrDefault(rid) == actor.UserId) || !mine.Contains(r.SubjectEmploymentId) || r.Status == "locked").ToList();
@@ -589,7 +591,7 @@ internal sealed class FormResponseService(
         }
 
         var hr = await DesignsAsync(row, ct).ConfigureAwait(false);
-        var subjectIsMe = await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == row.SubjectEmploymentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+        var subjectIsMe = await IsMineAsync(row.SubjectEmploymentId, ct).ConfigureAwait(false);
         var respondentIsMe = row.RespondentEmploymentId is { } rid && await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == rid && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
         if (!hr && subjectIsMe && !respondentIsMe && row.Status != "locked")
         {
@@ -611,7 +613,7 @@ internal sealed class FormResponseService(
         row.ContextType == FormValues.ContextReview && await db.Set<ReviewAssignment>().AsNoTracking().AnyAsync(a => a.Id == row.ContextId, ct).ConfigureAwait(false);
 
     private Task<bool> IsMineAsync(Guid employmentId, CancellationToken ct) =>
-        db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && e.UserRef == actor.UserId, ct);
+        OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == employmentId, ct);
 
     /// <summary>Whether the item is a form item for the leaver on this employment's own offboarding checklist, and the caller is that leaver.</summary>
     private async Task<bool> IsOwnExitItemAsync(Guid itemId, Employment subject, CancellationToken ct) =>

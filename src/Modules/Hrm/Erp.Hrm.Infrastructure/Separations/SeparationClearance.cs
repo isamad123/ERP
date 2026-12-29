@@ -63,6 +63,19 @@ internal sealed class SeparationClearance(HrmDbContext db, IWorkflowQueries appr
 
         return new SeparationOpenItems(employmentId, separation?.Id, separation?.LastWorkingDay, items, !items.Any(i => i.Blocking));
     }
+
+    /// <summary>The same answer as the person themself reads it: without the requests their type does not tell its subjects of (R-1751). The settlement and HR keep the whole answer.</summary>
+    public static async Task<SeparationOpenItems> ForThePersonAsync(SeparationOpenItems open, HrmDbContext db, IWorkflowQueries approvals, CancellationToken ct)
+    {
+        if (await db.Set<Employment>().AsNoTracking().Where(e => e.Id == open.EmploymentId).Select(e => e.UserRef).FirstOrDefaultAsync(ct).ConfigureAwait(false) is not { } user)
+        {
+            return open;
+        }
+
+        var untold = (await approvals.OpenApprovalsOfAsync(user, null, ct).ConfigureAwait(false)).OpenRequests.Where(r => !r.Told).Select(r => r.InstanceId.ToString()).ToHashSet(StringComparer.Ordinal);
+        var items = open.Items.Where(i => i.Source != ApprovalSource || !untold.Contains(i.Key)).ToList();
+        return open with { Items = items, Complete = !items.Any(i => i.Blocking) };
+    }
 }
 
 /// <summary>Loans and advances as an open-item source (S1.41 offered <c>IOutstandingLoans</c> for clearance): one item per loan with something left to repay; no amount is shown.</summary>

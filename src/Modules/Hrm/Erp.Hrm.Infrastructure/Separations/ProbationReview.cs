@@ -281,7 +281,7 @@ internal sealed class ProbationReviewService(
         }
 
         var employment = await db.Set<Employment>().AsNoTracking().FirstAsync(e => e.Id == row.EmploymentId, cancellationToken).ConfigureAwait(false);
-        if (employment.UserRef == actor.UserId)
+        if (await OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == employment.Id, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.Forbidden(SeparationErrors.OwnSeparation); // nobody proposes the outcome of their own probation (FR-XM-32)
         }
@@ -350,7 +350,8 @@ internal sealed class ProbationReviewService(
                 values["employee"] = JsonSerializer.SerializeToElement(subject.ToString());
             }
 
-            var ask = new WorkflowStartRequest(SeparationEvents.ProbationDocumentType, row.Id, row.CompanyId, employment.UserRef is { } u ? [u] : [], values);
+            var users = await OwnRows.UsersOfAsync(db, employment.PersonId, cancellationToken).ConfigureAwait(false);
+            var ask = new WorkflowStartRequest(SeparationEvents.ProbationDocumentType, row.Id, row.CompanyId, users, values);
             var started = other ? await restart.RestartReturnedAsync(ask, "another person proposes the outcome", tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false)
                 : again ? await workflow.ResubmitAsync(SeparationEvents.ProbationDocumentType, row.Id, values, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false)
                 : await workflow.StartAsync(ask, tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
@@ -361,6 +362,7 @@ internal sealed class ProbationReviewService(
                 ["company_id"] = row.CompanyId,
                 ["employee_no"] = employment.EmployeeNo,
                 ["outcome"] = request.Outcome,
+                ["withheld_from"] = users,
                 ["link"] = "/people/probations",
             });
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
