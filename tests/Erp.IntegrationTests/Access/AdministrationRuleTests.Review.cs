@@ -37,9 +37,10 @@ public sealed partial class AdministrationRuleTests
         switch (ended)
         {
             case "role":
+                // Through the page the end of an administrator's role waits for that very administrator; here it has ended.
                 var role = await AccessHarness.ScalarAsync<Guid>(owner, "select id from iam.user_roles where user_id = $1", Ct, second);
-                var gone = await _h.PostAsync(first, $"/api/iam/user-roles/{role}/end", new { reason = "other work" }, Ct, code);
-                Assert.True((int)gone.Status is >= 200 and < 300, gone.Body);
+                Assert.Equal(HttpStatusCode.Accepted, (await _h.PostAsync(first, $"/api/iam/user-roles/{role}/end", new { reason = "other work" }, Ct, code)).Status);
+                await AccessHarness.ExecAsync(owner, "update iam.user_roles set valid_to = valid_from + 1, updated_at = $2 where id = $1", Ct, role, now);
                 break;
             case "last_day":
                 var user = (await _h.GetAsync(first, $"/api/iam/users/{second}", Ct, code)).Json;
@@ -69,7 +70,6 @@ public sealed partial class AdministrationRuleTests
         var alone = await LoosenAsync(8);
         Assert.True(alone.Status == HttpStatusCode.OK, alone.Body);
         Assert.Equal("8", await StoredAsync());
-        _h.Clock.Reset();
     }
 
     /// <summary>An ordinary person whose account is closed gets no such notice, and never counts as an administrator.</summary>

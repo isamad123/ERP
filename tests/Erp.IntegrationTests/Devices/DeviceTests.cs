@@ -991,10 +991,10 @@ public sealed class DeviceTests(TenancyFixture fx) : IAsyncLifetime
         var restoreNew = await SettingAsync("iam.device.new_device", "\"approval\"");
         try
         {
-            var (_, name) = await PersonAsync();
             var (maker, checker) = (await AdminAsync(), await AdminAsync());
             async Task<(Guid Device, Guid Request)> WaitingAsync()
             {
+                var (_, name) = await PersonAsync(); // a person each: a blocked phone still counts towards the number of phones
                 var device = DeviceOf((await MobileSignInAsync(name, NewInstall())).Text("accessToken")!);
                 var asked = await h.PostAsync(C, $"/api/iam/devices/{device}/trust", new { reason = "known phone" }, fx.Token(C, user: maker), Ct);
                 h.Clock.Advance(TimeSpan.FromSeconds(1));

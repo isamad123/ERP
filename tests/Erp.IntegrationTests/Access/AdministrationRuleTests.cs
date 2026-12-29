@@ -24,7 +24,11 @@ public sealed partial class AdministrationRuleTests(TenancyFixture fx) : IAsyncL
         _h.Clock.Reset();
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        _h.Clock.Reset(); // the clock is shared with the classes that run after this one
+        return ValueTask.CompletedTask;
+    }
 
     private Task<string> NameAsync(Guid user) => _h.ScalarAsync<string>("select username from iam.users where id = $1", Ct, user);
 
