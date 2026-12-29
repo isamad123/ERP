@@ -674,7 +674,7 @@ internal sealed partial class PerformanceService
 
     // ---- reads -----------------------------------------------------------------------------------------------------------------------------------------------
 
-    public async Task<PeopleResult> GoalsAsync(Guid? cycleId, Guid? employmentId, Guid? orgUnitId, string? view, int? limit, CancellationToken cancellationToken)
+    public async Task<PeopleResult> GoalsAsync(Guid? cycleId, Guid? employmentId, Guid? orgUnitId, string? view, int? limit, int? offset, CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(PerformancePermissions.ReadGoals, cancellationToken).ConfigureAwait(false))
         {
@@ -705,7 +705,7 @@ internal sealed partial class PerformanceService
             "shared" => query.Where(g => g.OwnerEmploymentId == null),
             _ => query,
         };
-        var rows = await query.OrderBy(g => g.CreatedAt).ThenBy(g => g.Id).Take(Math.Clamp(limit ?? 1000, 1, 5000)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await query.OrderBy(g => g.CreatedAt).ThenBy(g => g.Id).Skip(Math.Max(0, offset ?? 0)).Take(Math.Clamp(limit ?? 1000, 1, 5000)).ToListAsync(cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { items = await ViewsAsync(rows, cancellationToken).ConfigureAwait(false) });
     }
 
@@ -765,7 +765,7 @@ internal sealed partial class PerformanceService
             return PeopleResult.NotFound;
         }
 
-        var all = await GoalsAsync(cycleId, null, null, null, 5000, cancellationToken).ConfigureAwait(false);
+        var all = await GoalsAsync(cycleId, null, null, null, 5000, null, cancellationToken).ConfigureAwait(false);
         if (all.Outcome != PeopleOutcome.Done || rootGoalId is null)
         {
             return all;

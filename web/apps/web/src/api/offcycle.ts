@@ -3,6 +3,7 @@
 // Every request that changes money waits for a second person (the answer is 202 with the request); amounts are salary-class and absent from an answer the person may not read.
 // S1.62b: the claims and released salaries an expense payment or held-salary release run would pay, and those runs' creation.
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -95,6 +96,6 @@ export const offCycleApi = {
   cancelRun: (runId: string, reason: string) => requestJson<{ status: string }>('POST', `/api/hrm/pay-runs/${enc(runId)}/cancel`, { body: { reason } }),
   createRun: (body: { payGroupId: string; payPeriodId: string; kind?: string; advanceComponentId?: string; claimIds?: string[]; holdIds?: string[]; releaseComponentId?: string; employmentIds?: string[]; earlySalary?: EarlySalaryTerms }) =>
     requestJson<{ id: string; runNo?: string; members?: number }>('POST', '/api/hrm/pay-runs', { body }),
-  runs: (payGroupId: string, signal?: AbortSignal) => requestJson<{ items: RunRow[] }>('GET', `/api/hrm/pay-runs?payGroupId=${enc(payGroupId)}&limit=100`, { signal }),
-  components: (companyId: string) => requestJson<{ items: ComponentOption[] }>('GET', `/api/hrm/pay-components?companyId=${enc(companyId)}&limit=200`),
+  runs: async (payGroupId: string, signal?: AbortSignal) => ({ items: await everyRow<RunRow>(`/api/hrm/pay-runs?payGroupId=${enc(payGroupId)}`, signal) }),
+  components: async (companyId: string) => ({ items: await everyRow<ComponentOption>(`/api/hrm/pay-components?companyId=${enc(companyId)}`) }),
 };

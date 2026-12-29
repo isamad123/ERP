@@ -2,6 +2,7 @@
 // everything that changes a form or a response goes through these endpoints, which check the rules again and show a person only the sections of their own role. Texts in answers
 // are server keys, shown through `useText().server(key)`. The score is a rating (personal data): an answer for a caller whose role does not open it has no `score`.
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 const enc = encodeURIComponent;
 
@@ -35,7 +36,7 @@ export interface ResponseDetail extends ResponseRow { rowVersion: number; canEdi
 
 export const formsApi = {
   list: (companyId: string, signal?: AbortSignal) =>
-    requestJson<{ items: FormRow[] }>('GET', `/api/hrm/form-definitions?companyId=${enc(companyId)}&limit=200`, { signal }).then((r) => r.items),
+    everyRow<FormRow>(`/api/hrm/form-definitions?companyId=${enc(companyId)}`, signal),
   create: (v: { companyId: string; code: string; nameI18n: Labels; purpose: string }) => requestJson<FormRow>('POST', '/api/hrm/forms', { body: v }),
   detail: (id: string, signal?: AbortSignal) => requestJson<FormDetail>('GET', `/api/hrm/forms/${id}/detail`, { signal }),
   retire: (id: string) => requestJson<FormRow>('POST', `/api/hrm/forms/${id}/retire`, { body: {} }),

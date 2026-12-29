@@ -117,6 +117,17 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             path = made.Path;
             body = made.Body;
         }
+        else if (endpoint.Pattern is "/api/hrm/leave-year-end-runs/preparations/{id:guid}" or "/api/hrm/leave-postings/{id:guid}")
+        {
+            // CR-230: A starts the work for its own company (it waits in A's job queue; no worker runs here) and follows it; the other customer's calls name A's run.
+            var yearEnd = endpoint.Pattern.Contains("preparations", StringComparison.Ordinal);
+            var asked = await SendAsync(fx.HostA, tokenA, HttpMethod.Post, yearEnd ? "/api/hrm/leave-year-end-runs/prepare" : "/api/hrm/leave-postings",
+                yearEnd ? Json(new { companyId = a.Org.Company, leaveYear = 2024 }) : Json(new { companyId = a.Org.Company, kind = "expiry" }), hints: false, ct);
+            Assert.True(asked.Status == HttpStatusCode.Accepted, asked.Body);
+            var run = JsonDocument.Parse(asked.Body).RootElement.GetProperty("jobRunId").GetGuid();
+            markers.Add(run.ToString());
+            path = (yearEnd ? "/api/hrm/leave-year-end-runs/preparations/" : "/api/hrm/leave-postings/") + run;
+        }
         else if (endpoint.Pattern == "/api/hrm/pay-results/{id:guid}/trace")
         {
             // S1.35b: a result of A's run with its trace, written as the engine writes them (no worker runs here); the trace's id is A's result.
@@ -3205,6 +3216,10 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "GET /api/hrm/leave/reports/{code}" => ($"/api/hrm/leave/reports/balance_summary?companyId={m.Org.Company}&leaveYear=2025", null),
             "POST /api/hrm/leave-year-end-runs/{id:guid}/confirm" => ($"/api/hrm/leave-year-end-runs/{m.YearEndRun}/confirm", Json(new { reason = "Probe confirm" })),
             "POST /api/hrm/leave-year-end-runs/{id:guid}/rollback" => ($"/api/hrm/leave-year-end-runs/{m.YearEndRun}/rollback", Json(new { reason = "Probe roll back" })),
+            "POST /api/hrm/leave-year-end-runs/prepare" => ("/api/hrm/leave-year-end-runs/prepare", Json(new { companyId = m.Org.Company, leaveYear = 2024 })), // CR-230
+            "GET /api/hrm/leave-year-end-runs/preparations/{id:guid}" => ("/api/hrm/leave-year-end-runs/preparations/", null), // the run is started in RunAsync
+            "POST /api/hrm/leave-postings" => ("/api/hrm/leave-postings", Json(new { companyId = m.Org.Company, kind = "expiry" })),
+            "GET /api/hrm/leave-postings/{id:guid}" => ("/api/hrm/leave-postings/", null),
             "GET /api/hrm/employments/{id:guid}/leave-transfer" => ($"/api/hrm/employments/{m.Mover}/leave-transfer", null),
             "POST /api/hrm/employments/{id:guid}/leave-transfer" => ($"/api/hrm/employments/{m.Mover}/leave-transfer", Json(new { maps = new[] { new { fromLeaveTypeId = m.LeaveType, toLeaveTypeId = m.ToLeaveType } } })),
             "POST /api/hrm/employments/{id:guid}/attendance-days/process" => ($"/api/hrm/employments/{m.Employment}/attendance-days/process", Json(new { from = "2024-06-03", to = "2024-06-04" })),
@@ -3232,6 +3247,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             // S1.29b: A's worked-out overtime entry and applied warning penalty (written directly: the engine makes them), and overtime asked for a day in 2030
             // under the attendance policy of the material (pre-approval on working days).
             "POST /api/hrm/attendance/overtime-entries/{id:guid}/claim" => ($"/api/hrm/attendance/overtime-entries/{m.Overtime}/claim", Json(new { reason = "Probe claim" })),
+            "POST /api/hrm/attendance/overtime-entries/{id:guid}/allow" => ($"/api/hrm/attendance/overtime-entries/{ProbeCard(m.Employment, "overtime")}/allow", Json(new { minutes = 30 })), // G10
             "POST /api/hrm/attendance/overtime-requests" => ("/api/hrm/attendance/overtime-requests", Json(new { employmentId = m.Employment, workDate = "2030-03-05", minutes = 60, reason = "Probe overtime" })),
             "POST /api/hrm/attendance/penalties/{id:guid}/waiver" => ($"/api/hrm/attendance/penalties/{m.Penalty}/waiver", Json(new { reason = "Probe waiver" })),
             // S1.31: the lock console on A's July pay period (open, past its cut-off) and August period (locked by a calculated run), an adjustment of an
@@ -3395,6 +3411,12 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/learning/records" => ("/api/hrm/learning/records", Json(new { employmentId = m.LockedEmployment, title = "Probe learning", completedOn = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1)) })),
             "POST /api/hrm/learning/records/{id:guid}/correct" => ($"/api/hrm/learning/records/{m.LearningRecord}/correct", Json(new { title = "Probe learning corrected", completedOn = Iso(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1)), outcome = "passed" })),
             // S1.41: loan types, the application and its preview, the detail, cancel, payout, repayment and the two reports.
+            // Gap part G2 (R-3255, R-3256): the choices a form offers by name, for A's company, and the colleague lookup of feedback.
+            "GET /api/hrm/loan-types/choices" => ($"/api/hrm/loan-types/choices?companyId={m.Org.Company}", null),
+            "GET /api/hrm/expense-categories/choices" => ($"/api/hrm/expense-categories/choices?companyId={m.Org.Company}", null),
+            "GET /api/hrm/pay-groups/bank-accounts" => ($"/api/hrm/pay-groups/bank-accounts?companyId={m.Org.Company}", null),
+            "GET /api/hrm/pay/tax/rules" => ("/api/hrm/pay/tax/rules", null),
+            "GET /api/hrm/feedback/colleagues" => ("/api/hrm/feedback/colleagues?search=Probe", null),
             "POST /api/hrm/loan-types" => ("/api/hrm/loan-types", Json(new { companyId = m.Org.Company, code = "LT" + Guid.NewGuid().ToString("N")[..8], nameI18n = new { en = "Probe type" }, kind = "advance", policyId = m.LoanPolicy, deductionComponentId = m.LoanDeduction })),
             "PUT /api/hrm/loan-types/{id:guid}" => ($"/api/hrm/loan-types/{m.LoanType}", Json(new { rowVersion = m.LoanTypeVersion, isActive = true })),
             "POST /api/hrm/loans/preview" => ("/api/hrm/loans/preview", Json(new { employmentId = m.LoanEmployment, loanTypeId = m.LoanType, principal = 1000m, installments = 2 })),
@@ -4086,6 +4108,21 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 insert into hrm.overtime_entries (id, company_id, employment_id, work_date, day_type, minutes, rate_multiplier, attendance_day_id, status, created_at, created_by, updated_at, updated_by)
                 select $1, company_id, employment_id, work_date, 'working', 60, 1.5, id, 'calculated', now(), $3, now(), $3 from hrm.attendance_days where id = $2
                 """, overtime, dayId, by);
+            // G10: overtime that waits for the token user (somebody else's, asked by somebody else), written as the engine and the approval leave it.
+            var waiting = ProbeCard(employment, "overtime");
+            var instance = Guid.CreateVersion7();
+            await Exec("""
+                insert into wf.workflow_instances (id, company_id, version_id, document_type, document_id, requester_user_id, started_at, context, status, subject_user_ids, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, (select active_version_id from wf.workflow_definitions where code = 'hrm.overtime'), 'hrm.overtime', $3, (select id from iam.users where id <> $4 order by created_at, id limit 1), now(), '{}'::jsonb, 'running', '{}'::uuid[], now(), $4, now(), $4)
+                """, instance, org.Company, waiting, by);
+            await Exec("""
+                insert into wf.workflow_tasks (id, instance_id, step_key, assignee_user_id, status, escalation_level, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, 'manager', $3, 'pending', 0, now(), $3, now(), $3)
+                """, Guid.CreateVersion7(), instance, by);
+            await Exec("""
+                insert into hrm.overtime_entries (id, company_id, employment_id, work_date, day_type, minutes, requested_minutes, rate_multiplier, status, workflow_instance_id, created_at, created_by, updated_at, updated_by)
+                values ($1, $2, $3, $4, 'working', 0, 60, 1.5, 'submitted', $5, now(), $6, now(), $6)
+                """, waiting, org.Company, employment, new DateOnly(2030, 4, 1), instance, by);
             await Exec("""
                 insert into hrm.attendance_penalties (id, company_id, employment_id, work_date, kind, minutes, occurrence, action, attendance_day_id, period_id, policy_version_id,
                                                       explanation, status, created_at, created_by, updated_at, updated_by)

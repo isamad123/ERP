@@ -161,13 +161,13 @@ describe('FR-HRM-LVE-01 creating and changing a leave type', () => {
     expect(sent.filter((s) => s.method !== 'GET')).toHaveLength(0);
   });
 
-  it('always shows the warnings: pay flags are not refused after first use (R-307); code, counting and unit are fixed once used', async () => {
+  it('always shows the warnings: pay flags (R-307, R-3289), code, counting and unit are fixed once used', async () => {
     open();
     const user = userEvent.setup();
     await screen.findByText('Annual leave');
     await user.click(screen.getByRole('button', { name: 'Edit leave type AL' }));
     const dialog = await screen.findByRole('dialog', { name: 'Change leave type' });
-    expect(within(dialog).getByText('Changing whether a type is paid or an unpaid deduction is not refused by the system even after the type has been used; payroll reads past periods with the new flag. Change it only before first use.')).toBeTruthy();
+    expect(within(dialog).getByText('Whether a type is paid and whether payroll deducts it can change only until somebody has taken such leave; after that the server refuses the change. Make a new type of leave instead.')).toBeTruthy();
     expect(within(dialog).getByText('The code, how the type is counted and the unit it is taken in are fixed once the type is used; the server refuses the change.')).toBeTruthy();
   });
 
@@ -184,7 +184,7 @@ describe('FR-HRM-LVE-01 creating and changing a leave type', () => {
     const put = sent.find((s) => s.method === 'PUT');
     expect(put?.url).toBe('/api/hrm/leave-types/t1');
     expect(put?.body).toMatchObject({ code: 'AL', counting: 'calendar_days', unit: 'day', isPaid: true, rowVersion: 4, colorToken: 'success' });
-    expect(await within(dialog).findByText('The code, counting and unit cannot change once the leave type has ledger entries.')).toBeTruthy();
+    expect(await within(dialog).findByText(/The code, the counting, the unit, whether the leave is paid .* cannot change once somebody took such leave/)).toBeTruthy();
   });
 
   it('shows a plain message when someone else changed the type meanwhile', async () => {

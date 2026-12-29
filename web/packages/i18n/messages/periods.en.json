@@ -27,7 +27,7 @@
   "lock.details": "Details",
   "lock.details.aria": "Details of period {period} of {group}",
   "lock.detail.title": "Period {period} of {group}",
-  "lock.detail.openItems": "{days} employee days not processed and {exceptions} open exceptions.",
+  "lock.detail.openItems": "{days} employee days not processed, {exceptions} open exceptions and {requests} requests waiting for a decision.",
   "lock.detail.accepted": "The lock accepted {days} employee days not processed and {exceptions} open exceptions.",
   "lock.detail.reason": "Reason: {reason}",
   "lock.detail.requested": "Asked for by {who}: {reason}",
@@ -44,7 +44,7 @@
   "lock.lockForm.title": "Ask to lock period {period} of {group}",
   "lock.lockForm.explain": "Someone else approves the lock. From then on nobody changes the period's attendance and leave.",
   "lock.lockForm.reason": "Reason",
-  "lock.lockForm.accept": "Lock with {days} employee days not processed and {exceptions} open exceptions",
+  "lock.lockForm.accept": "Lock with {days} employee days not processed, {exceptions} open exceptions and {requests} requests waiting for a decision",
   "lock.lockForm.submit": "Send for approval",
   "lock.lockForm.done": "The lock waits for approval.",
   "lock.reopenForm.title": "Reopen period {period} of {group}",
@@ -123,5 +123,6 @@
   "adj.impact.leave": "{givenBack} of {type} given back: balance {before} now, {after} after (dated {on}).",
   "adj.impact.overtime": "{count} overtime entries on these days",
   "adj.impact.penalties": "{count} lateness penalties on these days",
-  "adj.error.generic": "The adjustment could not be sent."
+  "adj.error.generic": "The adjustment could not be sent.",
+  "lock.detail.waiting": "{requests} requests about this period still wait for a decision. The period is locked: a change now needs an adjustment."
 }

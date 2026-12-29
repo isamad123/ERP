@@ -2,6 +2,7 @@
 // the differences with their hints, the report and the mappings. Every figure is the server's: amounts arrive as exact decimals and are shown as text through the money formatter, never worked out
 // here; a person without the salary class gets no amount fields at all (and this client never fills them in).
 import { requestJson, send, problemOf } from './client';
+import { everyRow } from './every-page';
 
 const base = '/api/hrm';
 const enc = encodeURIComponent;
@@ -64,7 +65,7 @@ async function upload<T>(path: string, form: FormData): Promise<T> {
 export const parallelApi = {
   runs: (companyId: string, signal?: AbortSignal) => requestJson<{ companyId: string; runs: ParallelRun[] }>('GET', `${base}/parallel-runs${q({ companyId })}`, { signal }),
   payRuns: async (companyId: string, signal?: AbortSignal): Promise<RunChoice[]> =>
-    (await requestJson<{ items: RunChoice[] }>('GET', '/api/hrm/pay-runs?limit=100', { signal })).items.filter((r) => r.companyId === companyId && ['locked', 'paid', 'posted', 'closed'].includes(r.status)),
+    (await everyRow<RunChoice>('/api/hrm/pay-runs?sort=-runNo', signal)).filter((r) => r.companyId === companyId && ['locked', 'paid', 'posted', 'closed'].includes(r.status)),
   create: (input: NewRun) => post<ParallelRun>(`${base}/parallel-runs`, input),
   setTolerance: (id: string, amount: string | null, percent: string | null) => requestJson<ParallelRun>('PUT', `${base}/parallel-runs/${enc(id)}/tolerance`, { body: { amount, percent } }),
   importFile: (id: string, file: File, mapping: ImportMapping, preview: boolean) => {

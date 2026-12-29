@@ -83,6 +83,13 @@ test('FR-HRM-PAY-01 to PAY-07 PAY-10 to PAY-15 PAY-28 FR-XM-26 FR-XM-32 a first 
   await generate.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(generate).toBeHidden();
   await expect(page.getByRole('table')).toContainText(GROUP);
+  // G6 A16 (FR-HRM-PAY-38): the check list opens with the real answer of the server, in which a new customer has not set up the comparison with an old system.
+  await page.getByRole('button', { name: /^Readiness of period/ }).first().click();
+  const ready = page.getByRole('dialog', { name: /^Readiness of period/ });
+  await expect(ready.getByText('Not set up')).toBeVisible();
+  await expect(ready.getByRole('listitem')).toHaveCount(8);
+  await accessible(page, 'readiness of a period');
+  await ready.getByRole('button', { name: 'Close' }).last().click();
 
   // 3. HR hires the employee into the pay group, paid in cash.
   page = hr.page;

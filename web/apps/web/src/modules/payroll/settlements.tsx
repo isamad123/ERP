@@ -23,7 +23,7 @@ const CHIP: Record<string, Status> = { draft: 'draft', calculated: 'info', block
 const STATUSES = ['draft', 'calculated', 'blocked', 'submitted', 'approved', 'paid', 'cancelled'];
 const KINDS = ['pending_salary', 'leave_encashment', 'gratuity', 'notice_pay', 'notice_recovery', 'loan_recovery', 'advance_recovery', 'bond_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other', 'asset_recovery', 'early_salary_recovery'];
 const MANUAL = ['asset_recovery', 'bonus', 'tax_adjustment', 'pf_payout', 'other'];
-const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances', 'early_salary', 'benefit_claims'];
+const SOURCES = ['clearance', 'approval', 'loans', 'expenses', 'assets', 'tasks', 'compliance', 'travel_advances', 'early_salary', 'benefit_claims', 'field_tasks'];
 
 export default function SettlementsScreen() {
   return (
@@ -179,6 +179,9 @@ function SettlementPage() {
         <dt>{t('stl.run')}</dt><dd>{s.payRun ? t('stl.run.text', { run: s.payRun.runNo, status: s.payRun.status }) : ''}</dd>
         <dt>{t('stl.col.net')}</dt><dd>{s.result ? money(s.result.net) : s.netAmount !== null ? money(s.netAmount) : t('stl.net.waiting')}</dd>
       </dl>
+      {(s.fundsNotPaidOut?.length ?? 0) > 0 && (
+        <Banner tone="info">{t('stl.fund.open')} {can('hrm.provident_fund_accounts.read') && <Link className="erp-link" to="/payroll/fund"><bdi>{s.fundsNotPaidOut?.join(', ')}</bdi></Link>}</Banner>
+      )}
       {s.problems.length > 0 && (
         <Banner tone="warning">
           <p>{t('stl.problems')}</p>

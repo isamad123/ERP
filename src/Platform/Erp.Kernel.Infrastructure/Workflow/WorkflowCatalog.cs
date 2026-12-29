@@ -37,7 +37,8 @@ public static class WorkflowManifest
             t.SubjectEmploymentField,
             t.Confidential,
             t.TellSubjects ?? true,
-            t.OwnCancelNotice ?? false) { ClosedTitle = t.ClosedTitle })];
+            t.OwnCancelNotice ?? false,
+            t.TitleWhen is { } w ? new WorkflowTitleWhen(w.Field ?? string.Empty, w.Title ?? new Dictionary<string, string>()) : null) { ClosedTitle = t.ClosedTitle })];
     }
 
     /// <summary>The document types of the manifest folders (one <c>workflow.json</c> per module that has any).</summary>
@@ -99,6 +100,15 @@ public static class WorkflowManifest
         public bool? TellSubjects { get; init; }
 
         public bool? OwnCancelNotice { get; init; }
+
+        public TitleWhenEntry? TitleWhen { get; init; }
+    }
+
+    private sealed class TitleWhenEntry
+    {
+        public string? Field { get; init; }
+
+        public Dictionary<string, string>? Title { get; init; }
     }
 
     private sealed class FieldEntry
@@ -266,6 +276,15 @@ public sealed partial class WorkflowCatalog
             problems.Add($"subject_employment_field '{employment}' must name a field of type text");
         }
 
+        if (type.TitleWhen is { } when)
+        {
+            Bilingual(when.Title, "title_when title", problems);
+            if (!byName.ContainsKey(when.Field))
+            {
+                problems.Add($"title_when '{when.Field}' names no field");
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(type.Link))
         {
             problems.Add("link is required");
@@ -278,7 +297,7 @@ public sealed partial class WorkflowCatalog
             problems.Add($"field '{field.Name}': 'of' names a stored field as schema.table.column, and only for a field without a class");
         }
 
-        var inTitle = repeats.Where(f => type.Title.Values.Append(type.Link).Any(t => t.Contains('{' + f.Name + '}', StringComparison.Ordinal))).ToList();
+        var inTitle = repeats.Where(f => type.Title.Values.Concat(type.TitleWhen?.Title.Values ?? []).Append(type.Link).Any(t => t.Contains('{' + f.Name + '}', StringComparison.Ordinal))).ToList();
         if (type.ClosedTitle is { } closedTitle)
         {
             Bilingual(closedTitle, "closed_title", problems);
@@ -289,7 +308,7 @@ public sealed partial class WorkflowCatalog
             problems.Add($"the title names {string.Join(", ", inTitle.Select(f => f.Name))}, which a customer may class: closed_title says it without them");
         }
 
-        foreach (var text in type.Title.Values.Concat(type.ClosedTitle?.Values ?? []).Append(type.Link))
+        foreach (var text in type.Title.Values.Concat(type.TitleWhen?.Title.Values ?? []).Concat(type.ClosedTitle?.Values ?? []).Append(type.Link))
         {
             foreach (Match m in Placeholder().Matches(text))
             {
@@ -314,7 +333,14 @@ public sealed partial class WorkflowCatalog
         return problems;
     }
 
-    /// <summary>A title or link with its placeholders filled from the request's values.</summary>
+    /// <summary>The title that goes with a request's values: the ordinary one, or the other one while the field it names has a value (R-3236).</summary>
+    public static IReadOnlyDictionary<string, string> TitleOf(WorkflowDocumentType type, IReadOnlyDictionary<string, JsonElement> values)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(values);
+        return type.TitleWhen is { } when && values.TryGetValue(when.Field, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? when.Title : type.Title;
+    }
+
     /// <summary>The class of a field for the customer of this request: its own, or the one the customer gave the stored field it repeats (R-3252).</summary>
     public static string? ClassOf(WorkflowField field)
     {
@@ -323,6 +349,7 @@ public sealed partial class WorkflowCatalog
             ? Erp.BuildingBlocks.Application.Security.FieldClassOverlay.Current?.ClassOf(of[..dot], of[(dot + 1)..]) : null);
     }
 
+    /// <summary>A title or link with its placeholders filled from the request's values.</summary>
     public static string Render(string template, Guid documentId, IReadOnlyDictionary<string, JsonElement> values)
     {
         ArgumentNullException.ThrowIfNull(template);

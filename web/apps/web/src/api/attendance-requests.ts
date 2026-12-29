@@ -9,7 +9,7 @@ export interface ExceptionRow {
 }
 export interface UnmappedItem { id: string; companyId: string; deviceId: string; deviceUserNo: string; punchedAt: string; direction: string; kind: 'unmapped' }
 export interface ExceptionQueue { status: string; items: ExceptionRow[]; more: boolean; unmapped: { count: number; items: UnmappedItem[] } | null }
-export interface ExceptionFilter { companyId?: string; status?: string; kind?: string; minAgeDays?: string; unitId?: string; from?: string; to?: string }
+export interface ExceptionFilter { companyId?: string; status?: string; kind?: string; minAgeDays?: string; unitId?: string; siteId?: string; from?: string; to?: string }
 
 export interface RegularizationBody {
   employmentId?: string; exceptionId?: string; workDate?: string; requestedInTime?: string; requestedInDayOffset?: number; requestedOutTime?: string; requestedOutDayOffset?: number; reason: string;
@@ -33,7 +33,7 @@ export const attendanceRequestsApi = {
 export const PROOF_OWNER = { correction: 'hrm.regularization_requests', duty: 'hrm.duty_requests', leave: 'hrm.leave_requests', expense: 'hrm.expense_claims', learning: 'hrm.learning_uploads', goals: 'hrm.goals', compliance: 'hrm.compliance_tasks', tax: 'hrm.tax_declarations', previousEmployer: 'hrm.previous_employer_income', companyFund: 'hrm.company_contributions', taxElection: 'hrm.tax_elections', benefitClaim: 'hrm.benefit_claims' } as const;
 export type ProofOwner = (typeof PROOF_OWNER)[keyof typeof PROOF_OWNER];
 export interface ProofFile { id: string; fileName: string; contentType?: string; sizeBytes?: number; versionNo?: number }
-export const PROOF_ACCEPT = 'image/png,image/jpeg,application/pdf';
+export const PROOF_ACCEPT = 'image/png,image/jpeg,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.csv';
 
 export const proofFilesApi = {
   list: async (ownerType: ProofOwner, ownerId: string, signal?: AbortSignal): Promise<ProofFile[]> => {

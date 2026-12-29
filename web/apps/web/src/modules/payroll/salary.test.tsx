@@ -91,6 +91,30 @@ beforeEach(() => { raw.length = 0; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
 describe('FR-HRM-PAY-02 FR-HRM-PAY-03 FR-HRM-PAY-05 pay components', () => {
+  it('G6 FR-HRM-PAY-02 offers the words of the tax rule, writes a plain no for a part not taxed on purpose, and names a word no rule knows', async () => {
+    const words = { tax: [{ word: 'taxable', effect: 'added' }, { word: 'pre_tax', effect: 'taken_off' }], other: ['pensionable'], kinds: ['yearly_bonus'] };
+    const version = { ...VERSIONS[0]!, statutoryFlags: { taxabel: true, pensionable: false } };
+    api((m, u) => (m === 'POST' && u.endsWith('/versions') ? json({ ...component('basic'), incomplete: [], versions: [version] })
+      : u.includes('/pay-components/basic/detail') ? json({ ...component('basic'), incomplete: [], currentVersionId: 'v1', versions: [version], words }) : null));
+    open(<ComponentsScreen />, shell(ALL), '/basic');
+    expect(await screen.findByText('taxabel, pensionable: no')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'New version' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/Not a word of your tax rule or contribution schemes: taxabel\./)).toBeTruthy();
+    expect(within(dialog).getByText(/Your tax rule knows: yearly_bonus\./)).toBeTruthy();
+    const taxed = () => within(dialog).getByRole('checkbox', { name: 'taxable: added to the taxable income' }) as HTMLInputElement;
+    const never = () => within(dialog).getByRole('checkbox', { name: /^Not taxed, on purpose/ }) as HTMLInputElement;
+    await userEvent.click(taxed());
+    await userEvent.click(never());
+    expect([taxed().checked, never().checked]).toEqual([false, true]); // one or the other
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Other marks' }));
+    expect(within(dialog).queryByText(/Not a word of/)).toBeNull();
+    await typeDate(dialog, /Applies from/, '2027-01-01');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save the version' }));
+    await vi.waitFor(() => expect(posts().some((c) => c.url.endsWith('/versions'))).toBe(true));
+    expect((posts().find((c) => c.url.endsWith('/versions'))!.body as { statutoryFlags: unknown }).statutoryFlags).toEqual({ taxable: false, pensionable: false });
+  });
+
   it('shows the versions and sends a new one from its date, with a formula checked in the words of the server', async () => {
     api((m, u) => (u.endsWith('/pay-formulas/check') ? json({ valid: false, components: [], inputs: [], problems: [{ error: 'errors.hrm.pay.formula_name_unknown', name: 'BASICC' }] })
       : m === 'POST' && u.endsWith('/versions') ? problem('errors.data.validation', 400, { validFrom: ['errors.hrm.pay.version_not_later'] }) : null));

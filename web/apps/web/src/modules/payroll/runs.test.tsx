@@ -58,7 +58,7 @@ describe('S1.86b FR-HRM-PAY-10 FR-XM-26 R-2420 a calculation while the attendanc
   const refuse = (path: string) => (method: string, url: string, body: unknown) => {
     if (method !== 'POST' || !url.endsWith(path)) return undefined;
     return (body as { acceptOpenItems?: boolean }).acceptOpenItems ? json({ id: 'r1' }, 202)
-      : problem(409, 'errors.hrm.attendance.lock.open_items', { lock: { outcome: 'Refused', unprocessedDays: 1240, openExceptions: 3 } });
+      : problem(409, 'errors.hrm.attendance.lock.open_items', { lock: { outcome: 'Refused', unprocessedDays: 1240, openExceptions: 3, waitingRequests: 4 } });
   };
 
   it('names both numbers, asks for the reason and calculates with it; nothing is accepted without one', async () => {
@@ -67,6 +67,7 @@ describe('S1.86b FR-HRM-PAY-10 FR-XM-26 R-2420 a calculation while the attendanc
     const dialog = await screen.findByRole('dialog', { name: 'The attendance of this period is not finished' });
     expect(within(dialog).getByText('Employee days not processed: 1,240')).toBeTruthy();
     expect(within(dialog).getByText('Open attendance exceptions: 3')).toBeTruthy();
+    expect(within(dialog).getByText('Requests waiting for a decision: 4')).toBeTruthy(); // G6 (FR-HRM-ATT-17)
     expect(screen.queryByText(/unprocessedDays|openExceptions/)).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Accept and calculate' }));
     expect(within(dialog).getByText('Give the reason.')).toBeTruthy();
@@ -186,6 +187,28 @@ describe('FR-HRM-PAY-11 flags and their resolution', () => {
     expect(within(row).getByText(/Not paid for a locked month/)).toBeTruthy();
     expect(within(row).getByText(/2026 – .*2026 was locked without this employee/)).toBeTruthy();
     expect(within(row).getByRole('button', { name: /Accept/ })).toBeTruthy();
+  });
+
+  it('G6 FR-HRM-PAY-07 FR-HRM-PAY-02 names the pay part nobody spoke about, and people in no pay group, whom somebody accepts with a reason', async () => {
+    const item = { ...FLAGS.items[1]!, employeeNo: 'E-8', flags: ['tax_word_missing', 'monthly_amount_undivided'], open: ['tax_word_missing', 'monthly_amount_undivided'], taxWordParts: ['HOUSE'] };
+    const outside = { total: 2, items: [{ employmentId: 'o1', employeeNo: 'E-20', hasSalary: true }, { employmentId: 'o2', employeeNo: 'E-21', hasSalary: false }] };
+    await open('calculated', {}, HR, (m, url) => (url.includes('/flags') && m === 'GET' ? json({ ...FLAGS, counts: {}, items: [item], outside }) : undefined));
+    const row = (await screen.findByText('E-8')).closest('tr')!;
+    expect(within(row).getByText(/A pay part is left out of the tax and nobody said so · warning/)).toBeTruthy();
+    expect(within(row).getByText(/A whole month's contribution .* · blocking/)).toBeTruthy();
+    expect(within(row).getByText(/Not counted for tax: HOUSE\./)).toBeTruthy();
+    const people = screen.getByRole('region', { name: 'In no pay group' });
+    expect(within(people).getByText(/2 employees of this company are in no pay group/)).toBeTruthy();
+    expect(within(people).getAllByText('has a salary')).toHaveLength(1);
+    await userEvent.click(within(people).getByRole('button', { name: 'Accept: E-21' }));
+    expect(screen.getByText(/The person stays unpaid/)).toBeTruthy();
+    await userEvent.type(screen.getByRole('textbox', { name: /Reason/ }), 'A partner');
+    await userEvent.click(button('Confirm'));
+    await vi.waitFor(() => expect(sent.some((c) => c.url.endsWith('/flags/resolve'))).toBe(true));
+    expect(sent.find((c) => c.url.endsWith('/flags/resolve'))!.body).toEqual({ action: 'accept', flag: 'not_in_pay_group', employmentIds: ['o2'], reason: 'A partner' });
+    cleanup();
+    await open('calculated', {}, ['hrm.pay_runs.read', 'hrm.pay.run'], (m, url) => (url.includes('/flags') && m === 'GET' ? json({ ...FLAGS, items: [], outside }) : undefined));
+    expect(within(await screen.findByRole('region', { name: 'In no pay group' })).queryByRole('button')).toBeNull();
   });
 
   it('accepts a warning with its flag and reason, only with the accept permission', async () => {

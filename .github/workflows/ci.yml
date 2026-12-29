@@ -454,6 +454,7 @@ jobs:
           # fences and location routes, and the trails from shard 13, which took 25 (R-2201; about 15 and 16 minutes of tests each, measured from run 51847473502).
           # The access checks of S1.84c send one request more per HR address, so on 2026-12-27 shard 11 took 28 minutes and shard 16 took 25: shard 18 takes the employee-relations
           # case routes from shard 11 and persons from shard 16, and leave moved from shard 16 to shard 9 (minutes of tests, measured from run 52035895271: 11 has 13, 16 has 12, 18 has 14, 9 has 13).
+          # Shard 3 (performance, learning) took 26 minutes on main and was cancelled at the limit on 2026-12-29 (PR #514) with no failing test, so shard 19 takes learning.
           # A new HR area lands in shard 5, 13 or 16 by its first letter without any change.
           # Every case runs in exactly one shard.
           - name: 1 (HR, employments)
@@ -466,8 +467,10 @@ jobs:
             args: --filter-display-name "*/api/hrm/pay*"
           - name: 8 (HR, policies, rosters, positions, salary, loans)
             args: --filter-display-name "*/api/hrm/policy*" "*/api/hrm/policies*" "*/api/hrm/rosters*" "*/api/hrm/shifts*" "*/api/hrm/positions*" "*/api/hrm/salary*" "*/api/hrm/loan*"
-          - name: 3 (HR, performance, learning)
-            args: --filter-display-name "*/api/hrm/performance*" "*/api/hrm/learning*"
+          - name: 3 (HR, performance)
+            args: --filter-display-name "*/api/hrm/performance*"
+          - name: 19 (HR, learning; split from shard 3)
+            args: --filter-display-name "*/api/hrm/learning*"
           - name: 7 (HR, compliance, forms, checklists, separations, journals)
             args: --filter-display-name "*/api/hrm/compliance*" "*/api/hrm/form*" "*/api/hrm/checklist*" "*/api/hrm/onboarding*" "*/api/hrm/separation*" "*/api/hrm/probations*" "*/api/hrm/journals*"
           - name: 5 (HR, other areas, a to k)
@@ -669,7 +672,7 @@ jobs:
           - name: 5
             files: "rtl-sweep"
           - name: 6
-            files: "admin-devices first-payroll journeys parallel periods-width careers sites location cases engagement talent salary hr-pages"
+            files: "admin-devices first-payroll journeys parallel periods-width careers sites location cases engagement talent salary hr-pages pickers"
     name: web-e2e (shard ${{ matrix.shard.name }})
 
     services:

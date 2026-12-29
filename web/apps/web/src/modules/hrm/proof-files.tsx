@@ -7,6 +7,7 @@ import { Download, History, Paperclip, Trash2, X } from 'lucide-react';
 import { Banner, Button, ErrorPanel, IconButton, Skeleton, useToast } from '@erp/ui';
 import { useText } from '@erp/i18n';
 import { PROOF_ACCEPT, proofFilesApi, type ProofFile, type ProofOwner } from '../../api/attendance-requests';
+import { ApiProblem } from '../../api/client';
 import { useRefusal } from './requests-forms';
 import './requests-messages';
 
@@ -19,6 +20,7 @@ export function useProofUploads(owner: ProofOwner) {
   const [files, setFiles] = useState<File[]>([]);
   const [states, setStates] = useState<UploadState[]>([]);
   const [target, setTarget] = useState<string | null>(null);
+  const [refused, setRefused] = useState<ReadonlyMap<File, string>>(new Map());
   const run = async (ownerId: string, list: File[], current: UploadState[]): Promise<boolean> => {
     const next = [...current];
     for (let i = 0; i < list.length; i += 1) {
@@ -28,8 +30,9 @@ export function useProofUploads(owner: ProofOwner) {
       try {
         await proofFilesApi.upload(owner, ownerId, list[i] as File);
         next[i] = 'done';
-      } catch {
+      } catch (e) {
         next[i] = 'failed';
+        setRefused((all) => new Map(all).set(list[i] as File, e instanceof ApiProblem ? e.errors[0] ?? e.key : ''));
       }
       setStates([...next]);
     }
@@ -39,8 +42,10 @@ export function useProofUploads(owner: ProofOwner) {
     files,
     states,
     target,
+    /** Why the server refused a file, by the file itself: two may have the same name (a server key). */
+    refused,
     add: (added: File[]) => setFiles((current) => [...current, ...added]),
-    remove: (index: number) => setFiles((current) => current.filter((_, i) => i !== index)),
+    remove: (index: number) => { setFiles((current) => current.filter((_, i) => i !== index)); setStates((current) => current.filter((_, i) => i !== index)); },
     /** Ready for other files, once these arrived. */
     clear: () => { setFiles([]); setStates([]); setTarget(null); },
     /** Uploads every file to the request; resolves true when all arrived. */
@@ -75,17 +80,17 @@ export function ProofPicker({ uploads, isDisabled }: { uploads: ProofUploads; is
   );
 }
 
-/** After the request was made: one line per file with its state, and the retry for the failed ones. */
-export function UploadProgress({ uploads, onRetry, onClose }: { uploads: ProofUploads; onRetry: () => void; onClose: () => void }) {
-  const { t } = useText();
+/** After the request was made (`sent`) or saved as a draft: one line per file with its state and the reason of a refusal, and the retry for the failed ones. */
+export function UploadProgress({ uploads, sent = true, onRetry, onClose }: { uploads: ProofUploads; sent?: boolean; onRetry: () => void; onClose: () => void }) {
+  const { t, server } = useText();
   const failed = uploads.states.some((s) => s === 'failed');
   const busy = uploads.states.some((s) => s === 'uploading' || s === 'queued');
   return (
     <div className="erp-stack">
-      {failed && !busy && <Banner tone="warning" title={t('req.proof.sentTitle')}>{t('req.proof.sentBody')}</Banner>}
+      {sent && failed && !busy && <Banner tone="warning" title={t('req.proof.sentTitle')}>{t('req.proof.sentBody')}</Banner>}
       <ul className="erp-stack" aria-live="polite">
         {uploads.files.map((file, i) => (
-          <li key={`${file.name}-${i}`}><bdi>{file.name}</bdi>{' · '}{t(`req.proof.${uploads.states[i] ?? 'queued'}` as 'req.proof.queued')}</li>))}
+          <li key={`${file.name}-${i}`}><bdi>{file.name}</bdi>{' · '}{t(`req.proof.${uploads.states[i] ?? 'queued'}` as 'req.proof.queued')}{uploads.states[i] === 'failed' && <> {server(uploads.refused.get(file) ?? '')}</>}</li>))}
       </ul>
       <div className="erp-row">
         {failed && !busy && <Button variant="primary" onPress={onRetry}>{t('req.proof.retry')}</Button>}

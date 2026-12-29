@@ -162,6 +162,11 @@ internal sealed partial class EmploymentService
                 return problem;
             }
 
+            if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Conflict(OwnUser);
+            }
+
             if (!await users.IsLinkableAsync(user, Transaction, cancellationToken).ConfigureAwait(false))
             {
                 return Field("userId", UserNotLinkable);
@@ -205,6 +210,12 @@ internal sealed partial class EmploymentService
             if (problem is not null)
             {
                 return problem;
+            }
+
+            // The sign-in of a person's own employment is somebody else's to change, as linking it is (R-3432).
+            if (await OwnEmployment.IsAsync(db, employment, actor.UserId, cancellationToken).ConfigureAwait(false))
+            {
+                return PeopleResult.Conflict(OwnUser);
             }
 
             if (employment.UserRef is null)

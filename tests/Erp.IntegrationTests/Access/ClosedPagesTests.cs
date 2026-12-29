@@ -149,6 +149,7 @@ public sealed class ClosedPagesTests(TenancyFixture fx) : ClosedPagesRig(fx, "cp
             ("hrm.loans", "interest_rate", $"/api/hrm/loans/{loan}/detail", ["interestRate"]),
             ("hrm.leave_ledger", "quantity", $"/api/hrm/leave/reports/balance_summary?companyId={company}&leaveYear={entry["leave_year"]}", ["balance"]),
             ("hrm.leave_ledger", "quantity", $"/api/hrm/employments/{entry["employment_id"]}/leave-recompute", ["balance"]),
+            ("hrm.leave_ledger", "quantity", $"/api/hrm/employments/{entry["employment_id"]}/leave-balances", ["balance", "approvedAhead", "afterApproved"]),
         ];
         foreach (var page in pages)
         {

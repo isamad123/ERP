@@ -1,6 +1,7 @@
 // Expense categories and exchange rates (slice S1.42; FR-HRM-EXP-01, EXP-02, Q3): two lists and forms made by the engine from the generated metadata of `hrm.expense_categories` and
 // `hrm.exchange_rates`. The limits by grade and the per-diem and mileage rates are the `expense` policy type (HR policies); this screen holds the categories they refer to by code.
 import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
 import { useLocaleSettings, useText } from '@erp/i18n';
@@ -10,8 +11,10 @@ import categorySchema from '@erp/generated/validation/hrm.expense_categories.jso
 import rateMeta from '@erp/generated/metadata/hrm.exchange_rates.json';
 import rateSchema from '@erp/generated/validation/hrm.exchange_rates.json';
 import { sendText } from '../../api/client';
+import { expensesApi } from '../../api/expenses';
 import { companyName, useShell } from '../../shell/context';
 import './expenses-messages';
+import { recordEditor } from '../organization/org-record-picker';
 
 const api: EngineApi = { send: sendText };
 export const CATEGORIES_PATH = '/payroll/expense-categories';
@@ -43,6 +46,16 @@ function Categories() {
   );
 }
 
+const CATEGORY_EDITORS = {
+  reimbursementComponentId: recordEditor((values) => {
+    const { locale } = useLocaleSettings();
+    const company = typeof values.companyId === 'string' ? values.companyId : null;
+    const choices = useQuery({ queryKey: ['hrm', 'category-choices', company], enabled: company !== null, staleTime: 60_000, queryFn: ({ signal }) => expensesApi.categoryChoices(company as string, signal) });
+    const options = useMemo(() => (choices.data?.components ?? []).map((x) => ({ id: x.id, label: nameIn(x.name, locale) || x.code, detail: x.code })), [choices.data, locale]);
+    return { options, isPending: company !== null && choices.isPending, failed: choices.isError };
+  }),
+};
+
 function CategoryForm() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -58,7 +71,7 @@ function CategoryForm() {
     <FormPage metadata={categoryMeta as TableMetadata} schema={categorySchema as ValidationSchema} id={id ?? null}
       fields={['companyId', 'code', 'nameI18n', 'kind', 'requiresReceipt', 'flagsBlockSubmit', 'taxTreatment', 'reimbursementComponentId', 'isActive']}
       defaults={{ companyId: inHand?.id ?? creatable[0]?.id ?? null, isActive: true, nameI18n: {}, kind: 'general', requiresReceipt: false, flagsBlockSubmit: false }}
-      companies={id ? all : creatable} canCreate={writable && creatable.length > 0} canUpdate={writable && can('hrm.expense_categories.update')} canDelete={writable && can('hrm.expense_categories.delete')}
+      companies={id ? all : creatable} editors={CATEGORY_EDITORS} canCreate={writable && creatable.length > 0} canUpdate={writable && can('hrm.expense_categories.update')} canDelete={writable && can('hrm.expense_categories.delete')}
       canHistory={can('aud.history.view')} recordTitle={title}
       help={{ code: t('expc.categories.help.code'), kind: t('expc.categories.help.kind'), taxTreatment: t('expc.categories.help.tax'), reimbursementComponentId: t('expc.categories.help.component') }}
       deleteText={(row) => t('expc.categories.delete.body', { category: title(row) })}

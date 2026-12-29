@@ -4,6 +4,7 @@
 import { requestJson, send, problemOf } from './client';
 import type { Names } from './workflow';
 import type { RoleLine, SecurityEvent } from './users';
+import { everyRow } from './every-page';
 
 export const ACCESS_LEVELS = ['hidden', 'masked', 'read_only', 'editable'] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
@@ -123,7 +124,7 @@ const withSignal = (signal?: AbortSignal) => (signal ? { signal } : {});
 
 export const access = {
   catalog: () => requestJson<CatalogEntry[]>('GET', '/api/iam/permission-catalog'),
-  roles: async () => (await requestJson<Page<RoleRecord>>('GET', '/api/iam/roles?limit=200')).items,
+  roles: () => everyRow<RoleRecord>('/api/iam/roles'),
   summary: (roleId: string) => requestJson<RoleSummary>('GET', `/api/iam/roles/${id(roleId)}/summary`),
   compare: (left: string, right: string) => requestJson<RoleComparison>('GET', `/api/iam/roles/compare${query({ left, right })}`),
   createRole: (body: { code: string; name: Names; description?: Names; copyFromRoleId?: string; copyFromBaseline?: string }) => requestJson<AccessAnswer>('POST', '/api/iam/roles', { body }),
@@ -135,11 +136,11 @@ export const access = {
   setFields: (roleId: string, fields: { resource: string; field: string; access: AccessLevel | null }[], reason: string) => requestJson<AccessAnswer>('PUT', `/api/iam/roles/${id(roleId)}/field-policies`, { body: { fields, reason } }),
   fieldPreview: (roleId: string, resource: string) => requestJson<FieldPreview>('GET', `/api/iam/roles/${id(roleId)}/field-preview${query({ resource })}`),
 
-  scopes: async () => (await requestJson<Page<DataScopeRecord>>('GET', '/api/iam/data-scopes?limit=200')).items,
+  scopes: () => everyRow<DataScopeRecord>('/api/iam/data-scopes'),
   createScope: (body: { code: string; name: Names; kind: ScopeKind; definition: Record<string, unknown> }) => requestJson<AccessAnswer>('POST', '/api/iam/data-scopes', { body }),
   scopePreview: (userId: string, resource: string, limit = 20) => requestJson<ScopePreview>('GET', `/api/iam/data-scope-preview${query({ userId, resource, limit })}`),
 
-  groups: async () => (await requestJson<Page<GroupRecord>>('GET', '/api/iam/user-groups?limit=200')).items,
+  groups: () => everyRow<GroupRecord>('/api/iam/user-groups'),
   group: (groupId: string) => requestJson<GroupDetail>('GET', `/api/iam/user-groups/${id(groupId)}/detail`),
   createGroup: (code: string, name: Names) => requestJson<AccessAnswer>('POST', '/api/iam/user-groups', { body: { code, name } }),
   renameGroup: (groupId: string, name: Names, rowVersion: number) => requestJson<AccessAnswer>('PUT', `/api/iam/user-groups/${id(groupId)}`, { body: { name, rowVersion } }),
@@ -150,7 +151,7 @@ export const access = {
     requestJson<AccessAnswer>('POST', `/api/iam/user-groups/${id(groupId)}/roles`, { body }),
   endGroupRole: (assignmentId: string, endDate: string | null, reason: string) => requestJson<AccessAnswer>('POST', `/api/iam/user-group-roles/${id(assignmentId)}/end`, { body: { endDate, reason } }),
 
-  delegations: async () => (await requestJson<Page<DelegationRow>>('GET', '/api/iam/delegations?limit=200')).items,
+  delegations: () => everyRow<DelegationRow>('/api/iam/delegations'),
   createDelegation: (body: { fromUserId: string; toUserId: string; from: string; to: string; reason: string; documentTypes?: string[]; companyIds?: string[] }) =>
     requestJson<{ id: string }>('POST', '/api/iam/delegations', { body }),
   revokeDelegation: (delegationId: string, reason: string) => requestJson<unknown>('POST', `/api/iam/delegations/${id(delegationId)}/revoke`, { body: { reason } }),

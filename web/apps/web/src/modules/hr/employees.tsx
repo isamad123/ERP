@@ -15,6 +15,7 @@ import { IsoDateField, nameOf, personName } from './employee-pickers';
 import { BULK_PATH, DRAFTS_KEY, EMPLOYEES_PATH, EMPLOYMENT_STATUSES, EmploymentStatus, UNFINISHED_PATH, useRefusal } from './employees-common';
 import './employees-messages';
 import './employees.css';
+import { everyPage } from '../../api/every-page';
 
 const api: EngineApi = { send: sendText };
 const Hire = lazy(() => import('./employee-hire'));
@@ -63,7 +64,7 @@ function EmployeeList() {
   const text = useDebounced(search, 300);
   const filters = { ...(companyId !== 'all' ? { companyId } : {}), ...(status !== 'all' ? { status } : {}), ...(type !== 'all' ? { employeeType: type } : {}), ...(asOf ? { asOf } : {}) };
   const catalogue = useQuery({ queryKey: ['hrm', 'employment-catalogue'], queryFn: ({ signal }) => employeesApi.employmentCatalogue(signal), staleTime: 300_000 });
-  const units = useQuery({ queryKey: ['hrm', 'pick', 'all-units'], queryFn: async () => (await unitApi.list({ limit: 200 })).items });
+  const units = useQuery({ queryKey: ['hrm', 'pick', 'all-units'], queryFn: () => everyPage((page) => unitApi.list(page)) });
   const unitName = useMemo(() => new Map((units.data ?? []).map((u) => [u.id, nameOf(u.nameI18n, lang, u.code)])), [units.data, lang]);
   const drafts = useQuery({ queryKey: DRAFTS_KEY, queryFn: ({ signal }) => employeesApi.drafts(signal), enabled: can('hrm.employments.create') });
   const list = useInfiniteQuery({
