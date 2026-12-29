@@ -1594,7 +1594,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         return tail.StartsWith("pipelines", StringComparison.Ordinal) || tail.StartsWith("interviews", StringComparison.Ordinal) || tail.StartsWith("scorecard", StringComparison.Ordinal)
             || tail.StartsWith("my/scorecards", StringComparison.Ordinal) || tail.StartsWith("assessments", StringComparison.Ordinal) || tail.StartsWith("reference-checks", StringComparison.Ordinal)
             || tail.StartsWith("candidate-merges", StringComparison.Ordinal) || tail.Contains("/duplicates", StringComparison.Ordinal) || tail.EndsWith("/board", StringComparison.Ordinal)
-            || tail.EndsWith("/compare", StringComparison.Ordinal)
+            || tail.EndsWith("/compare", StringComparison.Ordinal) || tail.StartsWith("templates", StringComparison.Ordinal) || tail == "choices"
             || tail.StartsWith("offers", StringComparison.Ordinal) || tail.StartsWith("talent-", StringComparison.Ordinal) || tail.EndsWith("/erase", StringComparison.Ordinal)
             || (tail.StartsWith("applications/{id:guid}/", StringComparison.Ordinal) && !tail.EndsWith("/review", StringComparison.Ordinal));
     }
@@ -1717,6 +1717,23 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 return (Fill(id), Json(new { rowVersion = await VersionAsync("pipelines", id) }), markers);
             }
 
+            // The texts and choices of G15 belong to the whole customer (option lists): a template made here must never be seen with the other customer's session.
+            case "GET /api/hrm/recruitment/choices" or "GET /api/hrm/recruitment/templates" or "PUT /api/hrm/recruitment/templates/{id:guid}":
+            {
+                var item = Guid.CreateVersion7();
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into cfg.option_list_items (id, list_id, code, label_i18n, attributes, is_active, seq, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, l.id, $2, '{"en":"Probe template"}'::jsonb, '{"termsEn":"Dear {candidate_name}","termsUr":""}'::jsonb, true, 99, now(), $3, now(), $3, 1 from cfg.option_lists l where l.code = 'hrm.offer_templates'
+                    """, ct, item, "probe_" + item.ToString("N")[..12], by);
+                List<string> own = ["probe_" + item.ToString("N")[..12]];
+                return key.StartsWith("PUT", StringComparison.Ordinal)
+                    ? (Fill(item), Json(new { kind = "offer", name = new { en = "Probe changed" }, textEn = "Dear {candidate_name}", textUr = "", rowVersion = 1 }), own)
+                    : ($"{root}/{(key.EndsWith("/choices", StringComparison.Ordinal) ? "choices" : "templates")}", null, own);
+            }
+
+            case "POST /api/hrm/recruitment/templates":
+                return ($"{root}/templates", Json(new { kind = "offer", code = "np_" + Guid.NewGuid().ToString("N")[..10], name = new { en = "New template" }, textEn = "Dear {candidate_name}", textUr = "" }), markers);
+
             case "GET /api/hrm/recruitment/postings/{id:guid}/board" or "GET /api/hrm/recruitment/postings/{id:guid}/compare":
             {
                 await PipelineAsync(isDefault: true);
@@ -1726,7 +1743,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
             case "POST /api/hrm/recruitment/applications/{id:guid}/move" or "POST /api/hrm/recruitment/applications/{id:guid}/reject" or "POST /api/hrm/recruitment/applications/{id:guid}/withdraw"
                 or "POST /api/hrm/recruitment/applications/{id:guid}/reopen" or "GET /api/hrm/recruitment/applications/{id:guid}/history" or "POST /api/hrm/recruitment/applications/{id:guid}/parse"
-                or "POST /api/hrm/recruitment/applications/{id:guid}/parse/confirm":
+                or "POST /api/hrm/recruitment/applications/{id:guid}/parse/confirm" or "GET /api/hrm/recruitment/applications/{id:guid}/pay-items":
             {
                 await PipelineAsync(isDefault: true);
                 var made = await ApplicationAsync();

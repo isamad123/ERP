@@ -6,6 +6,7 @@ using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Hrm.Infrastructure.Payroll;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
@@ -54,6 +55,13 @@ internal sealed class EmploymentEventHandler(IServiceProvider services, IClock c
             e.Status = outcome.Outcome == WorkflowOutcomes.Returned ? "draft" : "cancelled";
             EmploymentApplier.Bump(e, now, by);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            // The pay that was asked for with this move does not stay without it (G15, R-3572).
+            foreach (var request in await db.Set<Offer>().AsNoTracking().Where(o => o.MoveEventId == e.Id && o.PayRequestId != null).Select(o => o.PayRequestId!.Value).ToListAsync(cancellationToken).ConfigureAwait(false))
+            {
+                await services.GetRequiredService<IHeldChanges>().EndAsync(request, transaction, cancellationToken).ConfigureAwait(false);
+            }
+
             return;
         }
 

@@ -994,6 +994,85 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             return Results.Ok(new { firstName = r.GetString(0), email = r.GetString(1), erased = r.GetBoolean(2), applications = r.IsDBNull(3) ? null : r.GetString(3) });
         });
 
+        // G15: an offer with pay that the candidate accepted and the company countersigned, and a salary structure that takes it. Nobody is hired and no salary is given: that is what the scenario does.
+        app.MapPost("/offer/seed", async () =>
+        {
+            try
+            {
+                await using var c = await fx.OpenTenantAsync(code, TenantLogins.Owner, Ct);
+                var by = BaselineSeed.SystemUserId;
+                var company = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select id::text from org.companies where lower(code) = lower($1)", Ct, code))!);
+                var currency = await TenancyFixture.ScalarTextAsync(c, "select base_currency_code::text from org.companies where id = $1", Ct, company);
+                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).DateTime);
+                var mark = Guid.NewGuid().ToString("N")[..6];
+                var posting = await Erp.IntegrationTests.Recruitment.CareersSupport.PostingAsync(c, company, Ct, "published", "TEST officer " + mark);
+                var catalog = Erp.IntegrationTests.Infrastructure.MigratedDatabases.Catalog;
+                await using (var tx = await c.BeginTransactionAsync(Ct))
+                {
+                    var factory = new Erp.IntegrationTests.Infrastructure.RowFactory(c, tx, catalog, NextSeedBase(), company);
+                    async Task<Guid> Row(string table, params (string Column, object? Value)[] values) =>
+                        (Guid)(await factory.InsertAsync(catalog.Tables.Single(t => t.Database == "tenant" && t.FullName == table), values.ToDictionary(v => v.Column, v => v.Value, StringComparer.Ordinal), Ct))["id"]!;
+                    var component = await Row("hrm.pay_components", ("company_id", company), ("code", "BAS" + mark.ToUpperInvariant()), ("kind", "earning"), ("is_active", true));
+                    var structure = await Row("hrm.salary_structures", ("company_id", company), ("code", "OFF" + mark.ToUpperInvariant()), ("name_i18n", "{\"en\":\"Office staff " + mark + "\",\"ur\":\"دفتری عملہ\"}"), ("is_active", true));
+                    await Row("hrm.salary_structure_components", ("company_id", company), ("structure_id", structure), ("component_id", component), ("currency_code", currency), ("is_mandatory", true), ("valid_from", today.AddYears(-1)), ("valid_to", null));
+
+                    // Somebody who works here and applied on the careers page like everybody else: the application does not say so (R-3576).
+                    var branch = Guid.Parse((await TenancyFixture.ScalarTextAsync(c, "select id::text from org.branches where company_id = $1 order by created_at, id limit 1", Ct, company))!);
+                    var oldUnit = await Row("org.org_units", ("is_active", true));
+                    var joined = today.AddYears(-1);
+                    var staff = await Row("hrm.persons", ("first_name", "Omar" + mark), ("middle_name", null), ("last_name", "Staff"), ("merged_into_person_id", null), ("anonymised_at", null));
+                    var works = await Row("hrm.employments", ("company_id", company), ("person_id", staff), ("employee_no", "OWN-" + mark.ToUpperInvariant()), ("user_ref", null), ("status", "active"), ("employee_type", "permanent"),
+                        ("is_primary", true), ("joining_date", joined), ("service_start_date", joined), ("separation_date", null), ("previous_employment_id", null), ("confirmation_date", null), ("expected_end_date", null));
+                    var job = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> { ["assignment"] = new Dictionary<string, object>
+                    {
+                        ["org_unit_id"] = oldUnit, ["branch_id"] = branch, ["title"] = "Clerk", ["fte"] = 1, ["is_acting"] = false, ["cost_allocation"] = new[] { new { department = oldUnit, pct = 1 } },
+                    } });
+                    var began = await Row("hrm.employment_events", ("company_id", company), ("employment_id", works), ("kind", "hire"), ("reason_code", "new_position"), ("effective_date", joined), ("status", "effective"), ("changes", job), ("corrects_event_id", null), ("workflow_instance_id", null));
+                    await Row("hrm.employment_assignments", ("company_id", company), ("employment_id", works), ("event_id", began), ("org_unit_id", oldUnit), ("branch_id", branch), ("title", "Clerk"), ("fte", 1m), ("is_acting", false),
+                        ("cost_allocation", $"[{{\"department\":\"{oldUnit}\",\"pct\":1}}]"), ("valid_from", joined), ("valid_to", null), ("location_id", null), ("position_id", null), ("grade_id", null), ("manager_employment_id", null), ("pay_group_id", null), ("work_schedule", null));
+                    await tx.CommitAsync(Ct);
+                }
+
+                var (candidate, application, offer) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.candidates (id, first_name, last_name, email, email_hash, phone, city, profile, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'Khan', $3, $4, '+923001234567', 'Lahore', '{"education":["BSc Accounting"],"experience":["Clerk, 3 years"],"skills":[]}'::jsonb, 'careers_page', now(), now(), $5, now(), $5, 1)
+                    """, Ct, candidate, "Zara" + mark, $"offer-{mark}@probe.test", Guid.NewGuid().ToByteArray(), by);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, p.company_id, $2, p.id, p.requisition_id, p.org_unit_id, 'careers_page', now(), false, 'active', now(), $3, now(), $3, 1 from hrm.job_postings p where p.id = $4
+                    """, Ct, application, candidate, by, posting.Posting);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.offers (id, application_id, candidate_id, version, job_title, start_date, expires_at, terms_template_code, terms_text, language, status, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, $3, 1, $4, $5, $6, 'standard', 'TEST terms', 'en', 'draft', now(), $7, now(), $7, 1)
+                    """, Ct, offer, application, candidate, "Officer " + mark, today.AddDays(14), clock.UtcNow.AddDays(5), by);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.offer_lines (id, offer_id, component_code, amount, currency_code, created_at, created_by, updated_at, updated_by, row_version) values (gen_random_uuid(), $1, $2, 150000, $3, now(), $4, now(), $4, 1)
+                    """, Ct, offer, "BAS" + mark.ToUpperInvariant(), currency!, by);
+                // Somebody else who applied for the same job and has no offer yet.
+                var second = Guid.CreateVersion7();
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.candidates (id, first_name, last_name, email, email_hash, profile, source, last_applied_at, created_at, created_by, updated_at, updated_by, row_version)
+                    values ($1, $2, 'Raza', $3, $4, '{"education":["Diploma in retail"],"experience":[],"skills":["Till"]}'::jsonb, 'careers_page', now(), now(), $5, now(), $5, 1)
+                    """, Ct, second, "Bilal" + mark, $"second-{mark}@probe.test", Guid.NewGuid().ToByteArray(), by);
+                await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into hrm.applications (id, company_id, candidate_id, posting_id, requisition_id, org_unit_id, source, submitted_at, review_needed, status, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, p.company_id, $2, p.id, p.requisition_id, p.org_unit_id, 'careers_page', now(), false, 'active', now(), $3, now(), $3, 1 from hrm.job_postings p where p.id = $4
+                    """, Ct, Guid.CreateVersion7(), second, by, posting.Posting);
+                foreach (var step in new[] { "status = 'pending'", "status = 'approved', decided_at = now(), decided_by = $2", "status = 'sent', sent_at = now(), sent_by = $2, token_hash = $3, document_sha256 = repeat('a', 64)", "status = 'accepted', responded_at = now(), token_hash = null, evidence = '{\"codeChecked\": true}'::jsonb", "countersigned_at = now(), countersigned_by = $2" })
+                {
+                    object?[] values = [offer, .. (step.Contains("$2", StringComparison.Ordinal) ? new object?[] { by } : []), .. (step.Contains("$3", StringComparison.Ordinal) ? new object?[] { Guid.NewGuid().ToByteArray() } : [])];
+                    await Erp.IntegrationTests.Recruitment.CareersSupport.ExecAsync(c, $"update hrm.offers set {step}, row_version = row_version + 1 where id = $1", Ct, values);
+                }
+
+                return Results.Ok(new { offer, name = "Zara" + mark, structure = "Office staff " + mark, title = "Officer " + mark, job = "TEST officer " + mark, second = "Bilal" + mark, component = "BAS" + mark.ToUpperInvariant(), staff = "Omar" + mark, staffNo = "OWN-" + mark.ToUpperInvariant() });
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.ToString());
+            }
+        });
+
         // S1.95: an open internal job of the customer's first company, with a question and a privacy notice in force, and a work e-mail address for the named employee (made by `/privacy/seed`).
         app.MapPost("/internal-jobs/seed", async (PeopleSeedBody body) =>
         {

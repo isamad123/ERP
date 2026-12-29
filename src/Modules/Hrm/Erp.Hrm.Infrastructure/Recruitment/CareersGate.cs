@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Erp.Hrm.Infrastructure.Recruitment;
 
 /// <summary>The careers page's settings as the gate read them for this request.</summary>
-internal sealed record CareersSettings(string NoticeVersion, string NoticeEn, string NoticeUr, int PoolMonths, int UploadMaxMb, IReadOnlyList<string> NationalIdKinds);
+internal sealed record CareersSettings(string NoticeVersion, string NoticeEn, string NoticeUr, int PoolMonths, int UploadMaxMb, IReadOnlyList<string> NationalIdKinds, string IntroEn, string IntroUr, string Group);
 
 /// <summary>
 /// The gate every public careers call passes first (slice S1.66 Build item 5, finding 3; R-692, R-694): the page is open only while <c>hrm.rec.careers_enabled</c>
@@ -48,7 +48,10 @@ internal sealed class CareersGate(HrmDbContext db, ISettings settings, IClock cl
             Text(await ValueAsync(HrmSettingKeys.HrmRecPrivacyNoticeUr, ct).ConfigureAwait(false)),
             Int(await ValueAsync(HrmSettingKeys.HrmRecPoolDefaultMonths, ct).ConfigureAwait(false)),
             Math.Max(1, Int(await ValueAsync(HrmSettingKeys.HrmRecUploadMaxMb, ct).ConfigureAwait(false))),
-            kinds.ValueKind == JsonValueKind.Array ? [.. kinds.EnumerateArray().Where(k => k.ValueKind == JsonValueKind.String).Select(k => k.GetString()!)] : []);
+            kinds.ValueKind == JsonValueKind.Array ? [.. kinds.EnumerateArray().Where(k => k.ValueKind == JsonValueKind.String).Select(k => k.GetString()!)] : [],
+            Text(await ValueAsync(HrmSettingKeys.HrmRecCareersIntroEn, ct).ConfigureAwait(false)).Trim(),
+            Text(await ValueAsync(HrmSettingKeys.HrmRecCareersIntroUr, ct).ConfigureAwait(false)).Trim(),
+            Text(await ValueAsync(HrmSettingKeys.HrmRecCareersGroup, ct).ConfigureAwait(false)));
 
         var now = clock.UtcNow;
         var minute = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero);

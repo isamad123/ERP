@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.Recruitment;
 using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Application.Tasks;
 using Erp.Hrm.Contracts.Attendance;
@@ -61,6 +62,9 @@ public sealed class WebWordTests
         ("Task reports", "tasks", "tf.reports.group.", () => TaskReportCodes.All.SelectMany(TaskReportCodes.GroupsOf)),
         ("Task reports", "tasks", "tf.reports.measure.", () => TaskMeasures.All.Select(m => m.Code)),
         ("Task reports", "tasks", "tf.report.value.", () => [.. Column("hrm-tasks.yaml", "hrm.tasks", "status"), .. Column("hrm-tasks.yaml", "hrm.tasks", "priority"), .. Column("hrm-tasks.yaml", "hrm.task_activity", "kind")]),
+        ("Offers", "recruitmentOffers", "off.pay.", () => Constants(typeof(OfferPayStates))),
+        ("Offers", "recruitmentOffers", "off.move.", () => Constants(typeof(OfferMoveStates))),
+        ("Hire from an offer", "employees", "emp.offer.paid.", () => Constants(typeof(OfferPayStates)).Except([OfferPayStates.None])), // the page says nothing about pay the offer does not name
     ];
 
     public static TheoryData<string, string, string> Cases()

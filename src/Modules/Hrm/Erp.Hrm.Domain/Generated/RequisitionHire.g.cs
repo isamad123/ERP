@@ -30,6 +30,9 @@ public sealed partial class RequisitionHire : global::Erp.BuildingBlocks.Domain.
     /// <summary>filled_at</summary>
     public global::System.DateTimeOffset FilledAt { get; set; }
 
+    /// <summary>is_move: default false; the request was filled by a move of an own employee (an employment event), not by a new employment (G15, R-3531)</summary>
+    public bool IsMove { get; set; }
+
     /// <summary>created_at</summary>
     public global::System.DateTimeOffset CreatedAt { get; set; }
 

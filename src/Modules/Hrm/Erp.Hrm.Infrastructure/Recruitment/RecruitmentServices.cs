@@ -92,6 +92,7 @@ public static class RecruitmentServices
     private static IServiceCollection AddRecruitmentPartD(this IServiceCollection services)
     {
         services.AddScoped<IInternalJobService, InternalJobService>();
+        services.AddScoped<IRecruitmentTemplates, RecruitmentTemplates>(); // G15
         services.AddScoped<IRecruitmentReportService, RecruitmentReportService>();
         services.AddScoped<IRequisitionCostService, RequisitionCostService>();
         services.AddRecruitmentExports();
