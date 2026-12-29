@@ -39,6 +39,7 @@
   "hrm.separation.open.early_salary": "{detail} کو قبل از وقت ادا کی گئی تنخواہ، ابھی برابر نہیں ہوئی",
   "hrm.separation.open.asset_custody": "اثاثہ {detail} ابھی واپس نہیں ہوا",
   "hrm.separation.open.expense_claim": "اخراجات کا دعویٰ {detail} ابھی ادا نہیں ہوا",
+  "hrm.separation.open.field_task": "فیلڈ کا کام {detail} ابھی کھلا ہے اور کوئی اور اس پر کام نہیں کر رہا",
   "hrm.separation.open.loan": "قرض یا پیشگی {detail} کا تصفیہ باقی ہے",
   "hrm.separation.open.travel_advance": "سفر {detail} کی پیشگی رقم کا تصفیہ باقی ہے",
   "permissions.hrm.probation_records.propose": "آزمائشی مدت کے اختتام پر تصدیق، توسیع یا عدم تصدیق تجویز کرنا",

@@ -21,6 +21,7 @@ public static partial class ComponentRules
     public const string ProRataParamsInvalid = "errors.hrm.pay.pro_rata_params";
     public const string FlagCodeInvalid = "errors.hrm.pay.flag_code";
     public const string CodeLabelInvalid = "errors.hrm.pay.code_label";
+    public const string FlagNeedsStatutory = "errors.hrm.pay.flag_needs_statutory";
     public const string AssignRuleInvalid = "errors.hrm.pay.assign_rule";
     public const string LineNeedsValue = "errors.hrm.pay.line_needs_value";
     public const string LineNegative = "errors.hrm.pay.line_negative";
@@ -157,6 +158,16 @@ public static partial class ComponentRules
         }
 
         return (JsonSerializer.SerializeToElement(new { divisor = d, count }), null);
+    }
+
+    /// <summary>
+    /// Whether the flags mark a part as income tax or a contribution without <c>statutory</c> (R-415 (2)): payroll's calculators take only parts that carry both, so this one would be an ordinary amount, nothing would be
+    /// worked out by law, and nobody would notice.
+    /// </summary>
+    public static bool LooksStatutory(IReadOnlyDictionary<string, bool> flags)
+    {
+        ArgumentNullException.ThrowIfNull(flags);
+        return !flags.GetValueOrDefault(SnapshotVersion.StatutoryFlag) && (flags.GetValueOrDefault(TaxCalculation.IncomeTaxFlag) || flags.GetValueOrDefault(ContributionCalculation.ContributionFlag));
     }
 
     /// <summary>

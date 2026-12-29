@@ -5,6 +5,7 @@
     {"code": "attendance_locked", "labelKey": "hrm.pay.readiness.attendance_locked", "slice": "S1.31", "requirement": "FR-XM-26"},
     {"code": "loans_updated", "labelKey": "hrm.pay.readiness.loans_updated", "slice": "S1.41", "requirement": "FR-HRM-LON-01"},
     {"code": "claims_approved", "labelKey": "hrm.pay.readiness.claims_approved", "slice": "S1.42", "requirement": "FR-HRM-EXP-01"},
+    {"code": "pay_groups_assigned", "labelKey": "hrm.pay.readiness.pay_groups_assigned", "slice": "G6", "requirement": "FR-HRM-PAY-38"},
     {"code": "bank_data_complete", "labelKey": "hrm.pay.readiness.bank_data_complete", "slice": "S1.34a", "requirement": "FR-HRM-PAY-38"},
     {"code": "structures_assigned", "labelKey": "hrm.pay.readiness.structures_assigned", "slice": "S1.34a", "requirement": "FR-HRM-PAY-04"},
     {"code": "pay_checks_configured", "labelKey": "hrm.pay.readiness.pay_checks_configured", "slice": "S1.38a", "requirement": "FR-HRM-PAY-11"},

@@ -84,7 +84,11 @@ public sealed partial class DataDesignTests(MigratedDatabases db)
         // S1.75b: the approved rate of a pay period.
         // S1.91: the home page set-up of a role.
         // S1.90 (CR-216): six tables of project timesheets.
-        Assert.Equal(422, design.Count);
+        // G11 (CR-234): the rules of repeating tasks and their runs.
+        // G19 (CR-238): cp.tenant_offboardings, a customer who leaves.
+        Assert.Contains(design, t => t.Schema == "cp" && t.Name == "tenant_offboardings");
+        Assert.Equal(425, design.Count);
+        Assert.Equal(2, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("task_recurrence", StringComparison.Ordinal)));
         Assert.Equal(6, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("timesheet", StringComparison.Ordinal)));
         // S1.81b (CR-199 Part B): the ten tables of work-time trails (hrm-trails.yaml).
         Assert.Equal(10, design.Count(t => t.Schema == "hrm" && t.Name.StartsWith("trail_", StringComparison.Ordinal)));

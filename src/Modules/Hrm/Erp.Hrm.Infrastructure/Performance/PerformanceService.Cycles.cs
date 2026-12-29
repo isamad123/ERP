@@ -397,7 +397,7 @@ internal sealed partial class PerformanceService
 
     // ---- participants ----------------------------------------------------------------------------------------------------------------------------------------
 
-    public async Task<PeopleResult> ParticipantsAsync(Guid cycleId, string? status, int? limit, CancellationToken cancellationToken)
+    public async Task<PeopleResult> ParticipantsAsync(Guid cycleId, string? status, int? limit, int? offset, CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(PerformancePermissions.ReadParticipants, cancellationToken).ConfigureAwait(false))
         {
@@ -417,7 +417,7 @@ internal sealed partial class PerformanceService
         }
 
         var take = Math.Clamp(limit ?? 500, 1, 2000);
-        var rows = await query.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Take(take).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await query.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Skip(Math.Max(0, offset ?? 0)).Take(take).ToListAsync(cancellationToken).ConfigureAwait(false);
         var ids = rows.Select(p => p.EmploymentId).Concat(rows.Where(p => p.ManagerEmploymentId != null).Select(p => p.ManagerEmploymentId!.Value)).Distinct().ToList();
         var people = await PeopleAsync(ids, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new

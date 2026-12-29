@@ -45,10 +45,28 @@ describe('attendance reports screen', () => {
     expect(within(table).getByText('E-1')).toBeTruthy();
     expect(within(table).getByText('Late minutes')).toBeTruthy();
     expect(within(table).queryByText('employmentId')).toBeNull();
-    expect(screen.getByLabelText('Summary').textContent).toContain('result.present');
+    expect(screen.getByLabelText('Summary').textContent).toContain('Present');
+    expect(screen.getByLabelText('Summary').textContent).not.toContain('result.present');
     expect(lastReport().url).toContain('/attendance/reports/muster_daily?');
     expect(lastReport().url).toContain('limit=100');
     expect(screen.queryByText(/salary|pay/i)).toBeNull();
+  });
+
+  it('FR-HRM-ATT-19 shows values in words, no identifier columns, and the status filter is a choice', async () => {
+    serve((_m, url) => {
+      const org = orgAnswer(url);
+      if (org) return org;
+      if (url.endsWith('/attendance/reports')) return json({ reports: [{ code: 'muster_daily', exportType: 'x', columns: ['companyId', 'dayId', 'employeeNo', 'dayType', 'result'] }] });
+      return json(PAGE({ items: [{ ...ROW, companyId: 'c-1', dayId: 'd-1', dayType: 'weekly_off', result: 'half_day' }], summary: { rows: 1 } }));
+    });
+    show(<ReportsScreen />, shell(PERMS));
+    const table = await screen.findByRole('table', { name: 'Daily muster' });
+    expect(within(table).getByText('Weekly off')).toBeTruthy();
+    expect(within(table).getByText('Half day')).toBeTruthy();
+    expect(within(table).queryByText(/companyId|dayId|c-1|d-1|weekly_off|half_day/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Status/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'On leave' }));
+    await vi.waitFor(() => expect(lastReport().url).toContain('status=on_leave'));
   });
 
   it('FR-HRM-ATT-19 changing the report asks for that report and shows only the filters that apply to it', async () => {

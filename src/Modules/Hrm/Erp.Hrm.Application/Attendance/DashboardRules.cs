@@ -7,7 +7,7 @@ namespace Erp.Hrm.Application.Attendance;
 /// service gathers the plan, the punches and the approved leave and duty; this decides. A person has exactly one status, so a count is always the length of its list.
 /// <list type="bullet">
 /// <item>No working shift today: <c>not_scheduled</c>.</item>
-/// <item>A punch today: <c>present</c>, or <c>late</c> when the first punch is after the shift start plus the grace of the attendance policy (late people are present too).</item>
+/// <item>A punch today: <c>present</c>, or <c>late</c> when the first punch is after the shift start (a flexible shift: the start of its core hours) plus the grace of the attendance policy (late people are present too).</item>
 /// <item>No punch, approved leave: <c>on_leave</c>; approved duty: <c>on_duty</c>.</item>
 /// <item>No punch and no attendance policy: <c>no_policy</c> (no number has a default; lateness cannot be judged).</item>
 /// <item>No punch: <c>absent</c> once the shift has ended; <c>not_yet_punched</c> once start plus grace has passed; before that <c>not_due</c>.</item>

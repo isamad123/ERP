@@ -2,16 +2,16 @@
 // themselves; HR and managers type the employee number of someone in their scope (the server decides what is in scope and records who acted).
 // Times are clock times of the company's day; the server turns them into instants in the company's time zone.
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { parseDate, type CalendarDate } from '@internationalized/date';
-import { Banner, Button, CheckboxField, DateField, Dialog, SelectField, TextAreaField, TextField, useToast } from '@erp/ui';
+import { Banner, Button, CheckboxField, DateField, Dialog, SelectField, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { PROOF_OWNER, attendanceRequestsApi, type ProofOwner, type Requested } from '../../api/attendance-requests';
-import { policiesApi } from '../../api/policies';
 import { useShell } from '../../shell/context';
 import { ProofPicker, UploadProgress, useProofUploads, type ProofUploads } from './proof-files';
 import './requests-messages';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 export const DUTY_KINDS = ['on_duty', 'official_visit', 'work_from_home', 'field_duty'] as const;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -24,13 +24,6 @@ export function useRefusal(): (error: unknown) => string {
     if (error instanceof ApiProblem) return error.status === 0 ? t('req.error.network') : server(error.key) ?? t('req.error.generic');
     return t('req.error.generic');
   };
-}
-
-function useEmployeeLookup(company: string, employeeNo: string) {
-  const { can } = useShell();
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company && employeeNo.trim() !== '' && can('hrm.employments.read'), staleTime: 60_000 });
-  const wanted = employeeNo.trim().toLowerCase();
-  return wanted === '' ? undefined : (people.data ?? []).find((e) => e.employeeNo.toLowerCase() === wanted)?.id ?? null;
 }
 
 /** After the request is made: send the chosen files to it; stay open (with a retry) when one fails, so the person knows what arrived. */
@@ -62,10 +55,10 @@ interface FormProps { company: string; isOpen: boolean; onOpenChange: (open: boo
 
 export function CorrectionDialog({ company, isOpen, onOpenChange, exceptionId, workDate, employmentId: fixedEmployment }: FormProps & { exceptionId?: string; workDate?: string; employmentId?: string }) {
   const { t, server } = useText();
-  const { writable } = useShell();
+  const { writable, can } = useShell();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
-  const [employeeNo, setEmployeeNo] = useState('');
+  const [person, setPerson] = useState<Option | null>(null);
   const [day, setDay] = useState<CalendarDate | null>(workDate ? parseDate(workDate) : null);
   const [timeIn, setTimeIn] = useState('');
   const [timeOut, setTimeOut] = useState('');
@@ -73,11 +66,10 @@ export function CorrectionDialog({ company, isOpen, onOpenChange, exceptionId, w
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const after = useAfterRequest(PROOF_OWNER.correction, onOpenChange);
-  const looked = useEmployeeLookup(company, fixedEmployment ? '' : employeeNo);
-  const found = fixedEmployment ?? looked;
+  const found = fixedEmployment ?? person?.id;
   const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
   const badTime = (v: string) => v.trim() !== '' && !TIME.test(v.trim());
-  const ready = reason.trim() !== '' && (exceptionId !== undefined || day !== null) && (timeIn.trim() !== '' || timeOut.trim() !== '') && !badTime(timeIn) && !badTime(timeOut) && found !== null;
+  const ready = reason.trim() !== '' && (exceptionId !== undefined || day !== null) && (timeIn.trim() !== '' || timeOut.trim() !== '') && !badTime(timeIn) && !badTime(timeOut) ;
   const send = useMutation({
     mutationFn: () => attendanceRequestsApi.regularize({
       ...(found ? { employmentId: found } : {}),
@@ -102,7 +94,7 @@ export function CorrectionDialog({ company, isOpen, onOpenChange, exceptionId, w
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !ready} onPress={() => send.mutate()}>{t('req.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
-      {fixedEmployment === undefined && <TextField label={t('req.form.employee')} help={t('req.form.employee.help')} value={employeeNo} onChange={setEmployeeNo} error={found === null ? t('req.error.generic') : field('employmentId')} isCode />}
+      {fixedEmployment === undefined && can('hrm.employments.read') && <EmployeePicker label={t('req.form.employee')} mode="employment" companyId={company} help={t('req.form.employee.help')} value={person} onChange={setPerson} error={field('employmentId')} />}
       {!exceptionId && <DateField label={t('req.form.day')} isRequired value={day} onChange={(v) => setDay(v ? parseDate(v.toString()) : null)} error={field('workDate')} />}
       <TextField label={t('req.form.in')} value={timeIn} onChange={setTimeIn} error={badTime(timeIn) ? t('req.error.generic') : field('requestedIn')} isCode inputMode="numeric" maxLength={5} />
       <TextField label={t('req.form.out')} value={timeOut} onChange={setTimeOut} error={badTime(timeOut) ? t('req.error.generic') : field('requestedOut')} isCode inputMode="numeric" maxLength={5} />
@@ -115,10 +107,10 @@ export function CorrectionDialog({ company, isOpen, onOpenChange, exceptionId, w
 
 export function DutyDialog({ company, isOpen, onOpenChange }: FormProps) {
   const { t, server } = useText();
-  const { writable } = useShell();
+  const { writable, can } = useShell();
   const refusal = useRefusal();
   const queryClient = useQueryClient();
-  const [employeeNo, setEmployeeNo] = useState('');
+  const [person, setPerson] = useState<Option | null>(null);
   const [kind, setKind] = useState('');
   const [first, setFirst] = useState<CalendarDate | null>(null);
   const [last, setLast] = useState<CalendarDate | null>(null);
@@ -127,10 +119,10 @@ export function DutyDialog({ company, isOpen, onOpenChange }: FormProps) {
   const [purpose, setPurpose] = useState('');
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const after = useAfterRequest(PROOF_OWNER.duty, onOpenChange);
-  const found = useEmployeeLookup(company, employeeNo);
+  const found = person?.id;
   const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
   const badTime = (v: string) => v.trim() !== '' && !TIME.test(v.trim());
-  const ready = kind !== '' && first !== null && last !== null && purpose.trim() !== '' && !badTime(from) && !badTime(until) && found !== null;
+  const ready = kind !== '' && first !== null && last !== null && purpose.trim() !== '' && !badTime(from) && !badTime(until) ;
   const send = useMutation({
     mutationFn: () => attendanceRequestsApi.duty({
       ...(found ? { employmentId: found } : {}), kind, startDate: first?.toString() ?? '', endDate: last?.toString() ?? '',
@@ -151,7 +143,7 @@ export function DutyDialog({ company, isOpen, onOpenChange }: FormProps) {
         <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !ready} onPress={() => send.mutate()}>{t('req.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
-      <TextField label={t('req.form.employee')} help={t('req.form.employee.help')} value={employeeNo} onChange={setEmployeeNo} error={found === null ? t('req.error.generic') : field('employmentId')} isCode />
+      {can('hrm.employments.read') && <EmployeePicker label={t('req.form.employee')} mode="employment" companyId={company} help={t('req.form.employee.help')} value={person} onChange={setPerson} error={field('employmentId')} />}
       <SelectField label={t('req.form.kind')} isRequired options={DUTY_KINDS.map((k) => ({ id: k, label: t(`req.kind.${k}` as MessageKey) }))} value={kind} onChange={setKind} error={field('kind')} />
       <DateField label={t('req.form.first')} isRequired value={first} onChange={(v) => setFirst(v ? parseDate(v.toString()) : null)} error={field('startDate')} />
       <DateField label={t('req.form.last')} isRequired value={last} onChange={(v) => setLast(v ? parseDate(v.toString()) : null)} error={field('endDate')} />

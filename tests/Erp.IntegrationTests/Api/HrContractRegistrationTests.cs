@@ -76,16 +76,24 @@ public sealed class HrContractRegistrationTests(TenancyFixture fx) : IAsyncLifet
     {
         var harness = await AccessHarness.ForAsync(fx);
         await using var scope = harness.App.Services.CreateAsyncScope();
+        await using (var cp = new Npgsql.NpgsqlConnection(fx.Options.ConnectionString))
+        {
+            await cp.OpenAsync(TestContext.Current.CancellationToken);
+            var tenant = (await Erp.Kernel.Infrastructure.ControlPlane.Tenancy.TenantDirectory.FindByCodeAsync(cp, harness.Code, TestContext.Current.CancellationToken))!;
+            var source = await harness.App.Services.GetRequiredService<Erp.Kernel.Application.ControlPlane.Tenancy.ITenantDataSourceFactory>().GetAsync(tenant, TestContext.Current.CancellationToken);
+            scope.ServiceProvider.GetRequiredService<Erp.Kernel.Application.ControlPlane.Tenancy.TenantContext>()
+                .Bind(tenant, Erp.BuildingBlocks.Application.Tenancy.TenantAccessMode.Full, source);
+        }
+
         var types = scope.ServiceProvider.GetRequiredService<Erp.Kernel.Infrastructure.Workflow.WorkflowCatalog>().All.Where(t => t.Module != "test").ToList();
         var open = types.SelectMany(t => t.Fields.Where(f => f.Type == Erp.Kernel.Domain.Workflow.FieldTypes.Money && f.FieldClass != "salary").Select(f => t.Code + "." + f.Name)).ToList();
         Assert.True(open.Count == 0, "money without class salary: " + string.Join(", ", open));
         var amounts = types.Where(t => t.Fields.Any(f => f.FieldClass == "salary")).Select(t => t.Code).Order(StringComparer.Ordinal).ToList();
         Assert.Equal(["hrm.loan_application", "hrm.pay_run", "hrm.settlement_writeoff"], amounts);
-        var rules = new ServiceCollection();
-        Erp.Hrm.Infrastructure.Payroll.PayServices.AddHrmLoans(rules);
-        Assert.Equal(amounts, rules.Where(d => d.ServiceType == typeof(Erp.Kernel.Contracts.Workflow.IWorkflowAmountAccess))
-            .Select(d => ((Erp.Kernel.Contracts.Workflow.IWorkflowAmountAccess)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(d.ImplementationType!)).DocumentType).Order(StringComparer.Ordinal));
-        Assert.True(harness.App.Services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(Erp.Kernel.Contracts.Workflow.IWorkflowAmountAccess)));
+        // R-3252: these hold values without a class of the product's own, which a customer may raise to pay; each has its rule too.
+        string[] mayBeRaised = ["hrm.leave_cancellation", "hrm.leave_request", "hrm.requisition"];
+        var rules = scope.ServiceProvider.GetServices<Erp.Kernel.Contracts.Workflow.IWorkflowAmountAccess>().Select(r => r.DocumentType).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(amounts.Concat(mayBeRaised).Order(StringComparer.Ordinal), rules);
     }
 
     [Fact]

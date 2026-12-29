@@ -190,6 +190,16 @@ public sealed partial class WorkflowEngine
 
     private static string AgeBucket(int days) => days <= 1 ? "0_1" : days <= 3 ? "2_3" : days <= 7 ? "4_7" : "8_plus";
 
+    public async Task<bool> AwaitsCallerAsync(string documentType, Guid documentId, CancellationToken cancellationToken)
+    {
+        await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
+        await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var work = new WorkflowWork(c, tx, clock.UtcNow, actor.UserId);
+        object?[] values = [work.Actor, ApproverResolution.Today(work), new[] { documentType }, work.Now, ConfidentialTypes(), await work.CustomerTodayAsync(cancellationToken).ConfigureAwait(false), documentId];
+        await using var command = IdentityDb.Command(c, tx, Access.AccessSnapshot.AssignmentsCte + InboxSql + " and i.document_id = $7 limit 1", values);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+    }
+
     /// <summary>
     /// The cross-module summary of the caller's inbox for the workspace (slice S1.69a, FR-HRM-WSP-06): the same tasks as the inbox (one query, so a count equals its list),
     /// grouped by document type and age. Escalated tasks and tasks of a person who delegated to the caller are counted so the workspace can say why they are there.

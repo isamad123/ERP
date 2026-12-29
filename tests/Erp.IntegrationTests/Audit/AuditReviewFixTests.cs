@@ -104,11 +104,8 @@ public sealed class AuditReviewFixTests(TenancyFixture fx) : IAsyncLifetime
     [Fact]
     public async Task FR_KRN_AUD_03_R_2408_the_anchors_of_every_customer_are_copied_and_one_that_fails_is_named_without_stopping_the_others()
     {
-        // Each customer gets its old entry at once: an entry of today made meanwhile by a test that works on every customer (the fleet's) would put it on today's anchor (R-3220).
-        var ready = await _h.ProvisionAsync("ra", Ct);
-        await AppendAsync(ready, _h.Clock.UtcNow.AddDays(-3));
-        var closed = await _h.ProvisionAsync("rb", Ct);
-        await AppendAsync(closed, _h.Clock.UtcNow.AddDays(-3));
+        var ready = await WithOldEntryAsync("ra");
+        var closed = await WithOldEntryAsync("rb");
         var lost = await _h.ProvisionAsync("rc", Ct);
 
         await using var cp = await fx.OpenControlPlaneAsync(Ct);
@@ -223,6 +220,28 @@ public sealed class AuditReviewFixTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// <summary>
+    /// A customer whose first entry of the chain is three days old. A test that works on every customer (the fleet's) may write an entry of today in the moment between the two steps; the old one
+    /// then lands on today's anchor, which no copy takes yet, and another customer is made (R-3220).
+    /// </summary>
+    private async Task<string> WithOldEntryAsync(string prefix)
+    {
+        var at = _h.Clock.UtcNow.AddDays(-3);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var code = await _h.ProvisionAsync(prefix, Ct);
+            await AppendAsync(code, at);
+            await using var tenant = await fx.OpenTenantAsync(code, TenantLogins.ReadWrite, Ct);
+            if (await TenancyFixture.CountAsync(tenant, "select count(*) from aud.chain_anchors where day = $1", Ct, DateOnly.FromDateTime(at.UtcDateTime)) == 1)
+            {
+                return code;
+            }
+        }
+
+        Assert.Fail("no customer kept an old entry");
+        return string.Empty;
+    }
 
     private async Task AppendAsync(string code, DateTimeOffset at, string entityType = "org.companies")
     {

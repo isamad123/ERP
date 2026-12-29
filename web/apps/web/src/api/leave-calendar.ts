@@ -1,6 +1,7 @@
 // Hand-written client of the team leave calendar (slice S1.33a Build item 4; FR-HRM-LVE-15, LVE-05). The server limits the people to the data scope of the caller's
 // leave-request read grant, answers at most 62 days, and pages the people (limit default 50, most 200).
 import { requestJson } from './client';
+import { everyRow } from './every-page';
 
 export type Names = Record<string, string>;
 export type LeaveDayStatus = 'submitted' | 'approved' | 'cancel_requested';
@@ -33,6 +34,6 @@ const query = (values: Record<string, string | number | undefined | null>) => {
 export const leaveCalendarApi = {
   calendar: (filter: LeaveCalendarFilter, signal?: AbortSignal) => requestJson<LeaveCalendar>('GET', `/api/hrm/leave-calendar${query({ ...filter })}`, { signal }),
   /** The leave types of the customer (names for the filter; the calendar answer carries only the types used in the range). */
-  leaveTypes: (signal?: AbortSignal) => requestJson<{ items: LeaveTypeChoice[] }>('GET', '/api/hrm/leave-types?limit=200', { signal }),
-  units: (signal?: AbortSignal) => requestJson<{ items: { id: string; code: string; nameI18n: Names }[] }>('GET', '/api/org/org-units?limit=200', { signal }),
+  leaveTypes: async (signal?: AbortSignal) => ({ items: await everyRow<LeaveTypeChoice>('/api/hrm/leave-types', signal) }),
+  units: async (signal?: AbortSignal) => ({ items: await everyRow<{ id: string; code: string; nameI18n: Names }>('/api/org/org-units', signal) }),
 };

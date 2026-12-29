@@ -10,14 +10,14 @@ There is one Release 1 (product owner, R-1990). This is its only checklist; it t
 | Who | Lines |
 | --- | --- |
 | Product owner | A1 to A20 |
-| Payroll and tax professional | B1 to B12 |
+| Payroll and tax professional | B1 to B13 |
 | Accountant | C1 to C5 |
 | Lawyer | D1 to D10 |
 | Native Urdu reviewer | E1 to E3 |
 | Outside security tester | F1 |
 | Hosting and operations | G1 to G19 |
 | Firebase, Google Play, a real phone | H1 to H10 |
-| The customer's own people | I1 to I19 |
+| The customer's own people | I1 to I20 |
 | Build team, final round | J1 to J14 |
 
 ## A. Product owner: decisions
@@ -60,6 +60,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | B10 | **The legal deadlines** for returns and payments, for the compliance calendar, which is empty at the start. | C | The deadlines are entered, each with its source | R-191, R-471, R-493 |
 | B11 | What to do with a tax certificate when the last month of the year does not add up with a later correction. Today the program names the person and holds the certificate back. | R | Rule given | R-2144 |
 | B12 | **Somebody who moves to another company of the group:** what the two companies and the two provident funds owe each other for the earlier years, who gets the profit for the days before the move, and what becomes of gratuity when the service does not go along. | C (if people move) | Rule given, with the accountant (C4) | R-2552, R-2565, R-2655 |
+| B13 | **Contributions of people who are not paid monthly**: how the monthly amount and the monthly ceiling of a contribution are shared over weeks, two weeks or half months, and how a week that lies in two months counts. Until then the program stops such a payroll run. | C (if a pay group is not monthly) | Rule given | R-3257, R-3283 |
 
 ## C. Accountant (the customer's)
 | # | What | When | Done when | Behind it |
@@ -155,6 +156,7 @@ Nobody qualified has checked a statutory value yet. The build may not decide any
 | I17 | **The real limits and interest of loans and expenses, the insurance premiums and the rules of the provident fund** (who may take money out, how profit is shared) are entered; what the program holds until then is invented. | Payroll with the trustees of the fund | C | Each value on paper, signed by who decided it, and entered | R-3462 |
 | I18 | **Notice periods, probation, the kinds of employee and the reasons for a change** are entered or confirmed; the program has no values for the first two and marks the lists "provisional". | HR with a labour-law professional | C | Each value on paper, with its source, and entered | R-3468, list D46 |
 | I19 | **The figures of senior management**: from how many people on a group is shown, who may see pay totals, and what "employer cost" shall mean. | Customer with the accountant | C | Written down; the settings and the right are entered | R-3473, list D47 |
+| I20 | **Employee cases**: the stages, the days for an answer, the letters and the notice for reports without a name are written with a lawyer and entered before the first case; what the program holds are examples. | HR with a lawyer | C (if cases) | Entered and read once | R-3670, list D48 |
 
 ## J. Build team: the final round, on the finished code
 | # | What | State on 2026-12-26 | Behind it |

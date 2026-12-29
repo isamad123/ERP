@@ -1,5 +1,7 @@
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
+using Erp.Hrm.Application.People;
+using Erp.Hrm.Application.Relations;
 using Erp.Hrm.Application.Performance;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Performance;
@@ -36,6 +38,19 @@ public static class TalentEndpoints
             PersonEndpoints.Answer(await s.GridAsync(id, ct).ConfigureAwait(false))), "record_action", "hrm.talent_placements", TalentPermissions.Grid);
         Tag(app.MapPut("/api/hrm/performance/cycles/{id:guid}/talent-grid/{employmentId:guid}", async (Guid id, Guid employmentId, GridPlacementInput body, ITalentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.PlaceAsync(id, employmentId, body, ct).ConfigureAwait(false))), "record_action", "hrm.talent_placements", TalentPermissions.Grid);
+
+        // Gap part G2 (B55, R-3270): a colleague to give feedback to, without the employee relations licence: name and number only, by the staff directory's own rule and switch.
+        Tag(app.MapGet("/api/hrm/feedback/colleagues", async (string? search, IEngagementService engagement, Erp.BuildingBlocks.Application.Security.IPermissionChecker permissions, CancellationToken ct) =>
+        {
+            // Only who may give feedback is offered a colleague; the directory's own rule then says whom (R-3270).
+            if (!await permissions.HasPermissionAsync(TalentPermissions.Feedback, ct).ConfigureAwait(false))
+            {
+                return PersonEndpoints.Answer(PeopleResult.Forbidden());
+            }
+
+            var found = await engagement.DirectoryAsync(null, null, null, search, 15, ct).ConfigureAwait(false);
+            return PersonEndpoints.Answer(search is { Length: > 1 } ? FeedbackColleagues.From(found) : FeedbackColleagues.None(found));
+        }), "catalog", "hrm.feedback_entries", TalentPermissions.Feedback);
 
         Tag(app.MapPost("/api/hrm/feedback", async (FeedbackInput body, ITalentService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.GiveFeedbackAsync(body, ct).ConfigureAwait(false))), "record_action", "hrm.feedback_entries", TalentPermissions.Feedback);
@@ -96,4 +111,30 @@ public static class TalentEndpoints
 
     private static void TagCore(RouteHandlerBuilder endpoint, string kind, string resource, string permission) =>
         endpoint.WithTags("hrm.planning").WithMetadata(new HrmEndpointMetadata(kind, resource, permission), Core);
+}
+
+/// <summary>Gap part G2 (R-3270): the directory's answer cut down to what a choice needs, the name and the number where the caller reads it.</summary>
+internal static class FeedbackColleagues
+{
+    public static PeopleResult From(PeopleResult directory) => Cut(directory, take: true);
+
+    /// <summary>Under two characters nobody is listed (the directory would list the first ones).</summary>
+    public static PeopleResult None(PeopleResult directory) => Cut(directory, take: false);
+
+    private static PeopleResult Cut(PeopleResult directory, bool take)
+    {
+        if (directory.Outcome != PeopleOutcome.Done || directory.Body is null)
+        {
+            return directory;
+        }
+
+        var body = System.Text.Json.JsonSerializer.SerializeToElement(directory.Body, System.Text.Json.JsonSerializerOptions.Web);
+        var people = take
+            ? body.GetProperty("people").EnumerateArray().Select(p => new { employmentId = p.GetProperty("employmentId").GetGuid(), employeeNo = Text(p, "employeeNo"), name = Text(p, "name") }).ToList()
+            : [];
+        return directory with { Body = new { enabled = body.GetProperty("enabled").GetBoolean(), people } };
+    }
+
+    private static string? Text(System.Text.Json.JsonElement row, string property) =>
+        row.TryGetProperty(property, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
 }

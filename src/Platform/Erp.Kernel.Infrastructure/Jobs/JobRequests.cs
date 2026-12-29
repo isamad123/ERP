@@ -105,7 +105,7 @@ internal sealed class JobRequests(ITenantConnectionProvider tenant, IClock clock
 
         await using var c = await IdentityDb.OpenAsync(tenant.DataSource, cancellationToken).ConfigureAwait(false);
         await using var command = IdentityDb.Command(c, null, """
-            select r.id, d.code, r.status, r.progress_pct, r.attempt, r.started_at, r.finished_at, r.cancel_requested_at, r.error
+            select r.id, d.code, r.status, r.progress_pct, r.attempt, r.started_at, r.finished_at, r.cancel_requested_at, r.error, r.company_id
             from job.runs r join job.definitions d on d.id = r.definition_id where r.id = any($1) order by r.id
             """, runIds.ToArray());
         var list = new List<JobRunState>();
@@ -115,7 +115,7 @@ internal sealed class JobRequests(ITenantConnectionProvider tenant, IClock clock
             list.Add(new JobRunState(
                 r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetDecimal(3), r.GetInt32(4),
                 r.IsDBNull(5) ? null : r.GetFieldValue<DateTimeOffset>(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateTimeOffset>(6),
-                r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetString(8)));
+                r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetGuid(9)));
         }
 
         return list;

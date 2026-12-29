@@ -6,7 +6,7 @@ import { Button, ComboBoxField, EmptyState, ErrorPanel, PageHeader, Skeleton, ty
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi } from '../../api/employees';
-import { directoryApi } from '../../api/talent';
+import { talentApi } from '../../api/talent';
 import { teamApi } from '../../api/team';
 import { personName } from '../hr/employee-pickers';
 import './talent.css';
@@ -64,26 +64,27 @@ export const who = (p: { employeeNo?: string | null; name?: string | null }): st
 export type PickFrom = 'employees' | 'team' | 'colleagues';
 
 /**
- * A person lookup. `team` searches the caller's team and falls back to the employee list when the team portal is not theirs; `colleagues` searches the staff directory and falls back the same way when
- * the directory is closed to them. The chosen option's id is the employment.
+ * A person lookup. `team` searches the caller's team and falls back to the employee list when the team portal is not theirs; `colleagues` searches the company's colleagues and falls back the same way when
+ * that is closed to them. The chosen option's id is the employment.
  */
-export function PersonPicker({ label, from, value, onChange, error, isRequired }: { label: string; from: PickFrom; value: Option | null; onChange: (option: Option | null) => void; error?: string | null; isRequired?: boolean }) {
+export function PersonPicker({ label, help, from, companyId, value, onChange, error, isRequired, isDisabled }: { label: string; help?: string; from: PickFrom; companyId?: string; value: Option | null; onChange: (option: Option | null) => void; error?: string | null; isRequired?: boolean; isDisabled?: boolean }) {
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     const term = text.trim();
     if (term.length < 2) return [];
-    const employees = async () => (await employeesApi.list({ search: term, limit: 15 }, signal)).items
+    const employees = async () => (await employeesApi.list({ search: term, limit: 15, ...(companyId ? { companyId } : {}) }, signal)).items
       .map((r) => ({ id: r.id, label: personName(r) || r.employeeNo, detail: r.employeeNo }));
     try {
       if (from === 'team') return (await teamApi.members({ search: term, pageSize: 15 }, signal)).items.map((m) => ({ id: m.employmentId, label: m.name ?? m.employeeNo, detail: m.employeeNo }));
       if (from === 'colleagues') {
-        const found = await directoryApi.search(term, signal);
-        if (found.enabled) return found.people.map((p) => ({ id: p.employmentId, label: p.name ?? p.employeeNo ?? p.title ?? '', detail: [p.employeeNo, p.title].filter(Boolean).join(' · ') })).filter((p) => p.label !== '');
+        // Gap part G2 (B55): the performance module's own colleague lookup, so the staff directory's licence is not needed.
+        const found = await talentApi.colleagues(term, signal);
+        if (found.enabled) return found.people.map((p) => ({ id: p.employmentId, label: p.name ?? p.employeeNo ?? '', detail: p.employeeNo ?? '' })).filter((p) => p.label !== '');
       }
       return await employees();
     } catch (problem) {
       if (from !== 'employees' && problem instanceof ApiProblem && (problem.status === 403 || problem.status === 404)) return employees();
       throw problem;
     }
-  }, [from]);
-  return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(error ? { error } : {})} {...(isRequired ? { isRequired } : {})} />;
+  }, [from, companyId]);
+  return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(error ? { error } : {})} {...(isRequired ? { isRequired } : {})} {...(help ? { help } : {})} {...(isDisabled ? { isDisabled } : {})} />;
 }

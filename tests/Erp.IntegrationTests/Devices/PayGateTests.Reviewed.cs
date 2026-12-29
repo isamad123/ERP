@@ -13,12 +13,16 @@ public sealed partial class PayGateTests
         [
             "GET /api/hrm/executive/dashboard", "GET /api/hrm/executive/definitions", "GET /api/hrm/executive/indicators/{code}", "GET /api/hrm/executive/map",
         ],
+        ["Names a form chooses from (gap part G2): pay parts and policies by code and name, and the company's own bank accounts by bank, title and currency; no amount and no person."] =
+        [
+            "GET /api/hrm/loan-types/choices", "GET /api/hrm/expense-categories/choices", "GET /api/hrm/pay-groups/bank-accounts",
+        ],
         ["Rules and rates of the company or the law, about nobody: tax tables, exchange rates, pay bands of grades, pay components and formulas, kinds of loans and benefits."] =
         [
             "GET /api/hrm/comp/bands", "POST /api/hrm/comp/bands", "GET /api/hrm/comp/benefit-plans", "POST /api/hrm/comp/benefit-plans", "PUT /api/hrm/comp/benefit-plans/{id:guid}",
             "POST /api/hrm/loan-types", "PUT /api/hrm/loan-types/{id:guid}", "POST /api/hrm/pay-components", "PUT /api/hrm/pay-components/{id:guid}",
             "GET /api/hrm/pay-components/{id:guid}/detail", "POST /api/hrm/pay-components/{id:guid}/versions", "POST /api/hrm/pay-formulas/check", "GET /api/hrm/pay-input-names",
-            "GET /api/hrm/pay-periods/{id:guid}/rates", "POST /api/hrm/pay-periods/{id:guid}/rates", "GET /api/hrm/pay-periods/{id:guid}/reference-rates", "GET /api/hrm/pay/tax/tables",
+            "GET /api/hrm/pay-periods/{id:guid}/rates", "POST /api/hrm/pay-periods/{id:guid}/rates", "GET /api/hrm/pay-periods/{id:guid}/reference-rates", "GET /api/hrm/pay/tax/rules", "GET /api/hrm/pay/tax/tables",
             "POST /api/hrm/pay/tax/tables",
         ],
         ["What the company spends on hiring, by post and month; nobody's pay."] =
@@ -152,7 +156,8 @@ public sealed partial class PayGateTests
         ["Leave in days and hours: requests, balances, the calendar and its reports; its value in money (leave/liability) asks the gate."] =
         [
             "POST /api/hrm/leave-ledger/{id:guid}/reverse", "POST /api/hrm/leave-types", "PUT /api/hrm/leave-types/{id:guid}", "POST /api/hrm/leave-year-end-runs/{id:guid}/confirm",
-            "POST /api/hrm/leave-year-end-runs/{id:guid}/rollback", "GET /api/hrm/leave/reports", "GET /api/hrm/leave/reports/{code}",
+            "POST /api/hrm/leave-year-end-runs/{id:guid}/rollback", "POST /api/hrm/leave-year-end-runs/prepare", "GET /api/hrm/leave-year-end-runs/preparations/{id:guid}",
+            "POST /api/hrm/leave-postings", "GET /api/hrm/leave-postings/{id:guid}", "GET /api/hrm/leave/reports", "GET /api/hrm/leave/reports/{code}",
         ],
         ["The person's record and its catalogues: names, contacts, job, dates, papers by title; identity numbers and accounts are masked, and the full number asks its own gate."] =
         [
@@ -211,6 +216,8 @@ public sealed partial class PayGateTests
         ],
         ["Field tasks: titles, places, times, evidence and states."] =
         [
+            "GET /api/hrm/task-activities", "GET /api/hrm/task-recurrences", "POST /api/hrm/task-recurrences", "PUT /api/hrm/task-recurrences/{id:guid}",
+            "POST /api/hrm/task-recurrences/{id:guid}/stop",
             "GET /api/hrm/task-map", "GET /api/hrm/task-reports/{code}", "GET /api/hrm/task-setup/export", "POST /api/hrm/task-setup/import", "GET /api/hrm/task-templates",
             "POST /api/hrm/task-templates", "GET /api/hrm/task-templates/{id:guid}", "POST /api/hrm/task-templates/{id:guid}/retire", "POST /api/hrm/task-templates/{id:guid}/versions",
             "GET /api/hrm/task-types", "POST /api/hrm/task-types", "GET /api/hrm/task-types/{id:guid}", "POST /api/hrm/task-types/{id:guid}/retire",

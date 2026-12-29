@@ -212,6 +212,7 @@ internal static class SettlementLocking
                                     {-units}, null, {SettlementEvents.SourceType}, {settlement.Id}, null, null, {"final settlement " + run.RunNo}, {now}, {actor})
                             on conflict (source_type, source_id, kind, leave_type_id) where source_id is not null do nothing
                             """, ct).ConfigureAwait(false);
+                        await Leave.LeaveExpiries.TakeBackAsync(db, settlement.EmploymentId, type, year, settlement.LastWorkingDay!.Value, onlyWhileNegative: true, now, actor, ct).ConfigureAwait(false); // R-3234
                         await tx.ReleaseSavepointAsync("settlement_leave", ct).ConfigureAwait(false);
                     }
                     catch (Npgsql.PostgresException)

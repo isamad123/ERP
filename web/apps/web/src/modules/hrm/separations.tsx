@@ -5,10 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, Route, Routes } from 'react-router';
 import { parseDate } from '@internationalized/date';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
-import { policiesApi } from '../../api/policies';
 import { SEPARATION_STATUSES, separationsApi } from '../../api/separations';
 import { useShell } from '../../shell/context';
 import { textIn } from './checklists-model';
@@ -16,6 +15,7 @@ import { NOTE_MAX, STATUS_TONE, checkRecord, pagesOf, type RecordDraft } from '.
 import { Pager, useCatalogue, useDay, useGeneral, useLang, useRefusal } from './separations-parts';
 import SeparationDetailScreen from './separation-detail';
 import './separations-messages';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 export const LIST_KEY = ['hrm', 'separations'] as const;
 const PAGE_SIZE = 25;
@@ -104,19 +104,16 @@ function RecordDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const patch = (change: Partial<RecordDraft>) => setDraft((d) => ({ ...d, ...change }));
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company });
-  const wanted = draft.employeeNo.trim();
-  const employment = wanted === '' ? undefined : (people.data ?? []).find((e) => e.employeeNo.toLowerCase() === wanted.toLowerCase());
-  const unknown = wanted !== '' && people.data && !employment;
-  const errors = tried ? checkRecord(draft, !!employment) : {};
+  const [person, setPerson] = useState<Option | null>(null);
+  const errors = tried ? checkRecord(draft, !!person) : {};
   const send = useMutation({
     mutationFn: () => separationsApi.record({
-      employmentId: employment?.id ?? '', kind: draft.kind, ...(draft.lastDay ? { lastWorkingDay: draft.lastDay } : {}), ...(draft.reason ? { exitReasonCode: draft.reason } : {}), ...(draft.note.trim() ? { note: draft.note.trim() } : {}),
+      employmentId: person?.id ?? '', kind: draft.kind, ...(draft.lastDay ? { lastWorkingDay: draft.lastDay } : {}), ...(draft.reason ? { exitReasonCode: draft.reason } : {}), ...(draft.note.trim() ? { note: draft.note.trim() } : {}),
     }),
     onSuccess: async () => { toast.success(t('sep.rec.ok')); await queryClient.invalidateQueries({ queryKey: ['hrm'] }); onOpenChange(false); },
     onError: (e) => setProblem(e instanceof ApiProblem ? e : null),
   });
-  const submit = () => { setTried(true); if (Object.keys(checkRecord(draft, !!employment)).length === 0) { setProblem(null); send.mutate(); } };
+  const submit = () => { setTried(true); if (Object.keys(checkRecord(draft, !!person)).length === 0) { setProblem(null); send.mutate(); } };
   const field = (name: string) => { const e = problem?.fieldErrors[name]?.[0]; return e ? server(e) ?? e : null; };
   const general = useGeneral()(problem, ['employmentId', 'kind', 'lastWorkingDay', 'exitReasonCode', 'note']);
   const companies = me.companies.map((c) => ({ id: c.id, label: c.name.en ?? c.code }));
@@ -125,11 +122,11 @@ function RecordDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void 
     <Dialog title={t('sep.rec.title')} isOpen onOpenChange={onOpenChange}
       actions={(close) => (<>
         <Button variant="quiet" onPress={close}>{t('sep.cancel')}</Button>
-        <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !employment} onPress={submit}>{t('sep.rec.send')}</Button>
+        <Button variant="primary" isPending={send.isPending} isDisabled={!writable || !person} onPress={submit}>{t('sep.rec.send')}</Button>
       </>)}>
       {general && <Banner tone="danger" title={general}>{null}</Banner>}
-      {companies.length > 1 && <SelectField label={t('sep.rec.company')} options={companies} value={company} onChange={setCompany} />}
-      <TextField label={t('sep.rec.number')} help={t('sep.rec.number.help')} isRequired value={draft.employeeNo} onChange={(v) => patch({ employeeNo: v })} error={unknown ? t('sep.rec.unknown', { number: wanted }) : field('employmentId')} />
+      {companies.length > 1 && <SelectField label={t('sep.rec.company')} options={companies} value={company} onChange={(id) => { setCompany(id); setPerson(null); }} />}
+      <EmployeePicker label={t('sep.rec.number')} mode="employment" companyId={company} help={t('sep.rec.number.help')} isRequired value={person} onChange={setPerson} error={(tried && !person ? t('sep.rec.number.help') : null) ?? field('employmentId')} />
       <SelectField label={t('sep.rec.kind')} isRequired value={draft.kind} onChange={(v) => patch({ kind: v })} error={say(errors.kind) ?? field('kind')}
         options={(catalogue.data?.kinds ?? ['termination']).map((k) => ({ id: k, label: t(`sep.kind.${k}` as MessageKey) }))} />
       <DateField label={t('sep.rec.lastDay')} help={t('sep.rec.lastDay.help')} isRequired={draft.kind !== 'resignation'} value={draft.lastDay ? parseDate(draft.lastDay) : null} onChange={(v) => patch({ lastDay: v ? v.toString() : '' })} error={say(errors.lastDay) ?? field('lastWorkingDay')} />

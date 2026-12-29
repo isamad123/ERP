@@ -245,4 +245,56 @@ public sealed class LeaveRequestUnitTests
         Assert.NotNull(leave.Validate("T", days)); // no entitlement in a type: that is a policy (and no statutory value is shipped)
         Assert.Equal(ok.ToJsonString(), leave.Normalize(ok).ToJsonString());
     }
+
+    // ------------------------------------------------------------------ CR-230
+
+    /// <summary>R-3233 (TEST ONLY numbers): what is taken back of a grant is taken from what the grant gave; only the rest from days that expire. Leave taken still uses the days that expire first.</summary>
+    [Theory]
+    [InlineData(-16.5, 5.0, 8.5)]
+    [InlineData(-22.0, 3.0, 3.0)]
+    public void FR_XM_30_FR_HRM_LVE_02_CR_230_a_leavers_correction_takes_the_grant_before_the_days_that_expire(double correction, double expiring, double closing)
+    {
+        var carried = Guid.CreateVersion7();
+        LotLine[] lines =
+        [
+            new(carried, D("2027-01-01"), 5m, D("2027-03-31"), null, null, "carry_forward"), new(Guid.CreateVersion7(), D("2027-01-01"), 20m, null, null, null, "grant"),
+            new(Guid.CreateVersion7(), D("2027-02-28"), (decimal)correction, null, null, null, "grant"),
+        ];
+        var p = LeaveLots.Project(lines, D("2027-02-28"));
+        Assert.Equal((decimal)closing, p.Closing);
+        Assert.Equal((decimal)expiring, Assert.Single(p.Open).Remaining);
+
+        var taken = LeaveLots.Project([.. lines[..2], new(Guid.CreateVersion7(), D("2027-02-28"), -4m, null, null, null, "usage")], D("2027-02-28"));
+        Assert.Equal(1m, Assert.Single(taken.Open).Remaining);
+    }
+
+    /// <summary>R-3235: leave to come counts what was taken after the day less what was given back; leave of the day itself is in the balance already.</summary>
+    [Fact]
+    public void FR_HRM_LVE_10_CR_230_leave_to_come_is_the_usage_after_the_day()
+    {
+        (DateOnly, string, decimal)[] entries = [(Mon, "usage", -2m), (Mon.AddDays(7), "usage", -3m), (Mon.AddDays(7), "usage_reversal", 3m), (Mon.AddDays(14), "usage", -1.5m), (Mon.AddDays(20), "accrual", 1m)];
+        Assert.Equal(1.5m, LeaveAhead.Of(entries, Mon));
+        Assert.Equal(3.5m, LeaveAhead.Of(entries, Mon.AddDays(-1)));
+        Assert.Equal(0m, LeaveAhead.Of(entries, Mon.AddDays(14)));
+    }
+
+    /// <summary>R-3430: the approval of a move to an earlier day used to date the reversal on the new first day; it counts from the day of the leave it takes back, a later one from its own.</summary>
+    [Fact]
+    public void FR_HRM_LVE_06_R_3430_a_reversal_never_counts_before_what_it_takes_back()
+    {
+        var taken = Guid.NewGuid();
+        var dates = new Dictionary<Guid, DateOnly> { [taken] = Mon.AddDays(14) };
+        Assert.Equal(Mon.AddDays(14), LeaveReversals.CountsFrom(Mon, taken, dates));
+        Assert.Equal(Mon.AddDays(20), LeaveReversals.CountsFrom(Mon.AddDays(20), taken, dates));
+        Assert.Equal(Mon, LeaveReversals.CountsFrom(Mon, null, dates));
+        Assert.Equal(Mon, LeaveReversals.CountsFrom(Mon, Guid.NewGuid(), dates));
+    }
+
+    /// <summary>D4: a draft that is still with the approvals is withdrawn there; one that never was sent is cancelled.</summary>
+    [Fact]
+    public void FR_HRM_MOB_52_CR_230_a_request_sent_back_is_withdrawn_not_cancelled()
+    {
+        Assert.Equal(["submit", "edit", "cancel"], MyLeaveRules.Actions("draft", Mon, Mon));
+        Assert.Equal(["submit", "edit", "withdraw"], MyLeaveRules.Actions("draft", Mon, Mon, onRoute: true));
+    }
 }

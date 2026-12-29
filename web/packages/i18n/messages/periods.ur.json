@@ -27,7 +27,7 @@
   "lock.details": "تفصیل",
   "lock.details.aria": "{group} کی مدت {period} کی تفصیل",
   "lock.detail.title": "{group} کی مدت {period}",
-  "lock.detail.openItems": "{days} ملازم دن پراسیس نہیں ہوئے اور {exceptions} استثنائیں کھلی ہیں۔",
+  "lock.detail.openItems": "{days} ملازم دن پراسیس نہیں ہوئے، {exceptions} استثنائیں کھلی ہیں اور {requests} درخواستیں فیصلے کی منتظر ہیں۔",
   "lock.detail.accepted": "لاک نے {days} غیر پراسیس شدہ ملازم دن اور {exceptions} کھلی استثنائیں قبول کیں۔",
   "lock.detail.reason": "وجہ: {reason}",
   "lock.detail.requested": "{who} کی درخواست: {reason}",
@@ -44,7 +44,7 @@
   "lock.lockForm.title": "{group} کی مدت {period} لاک کرنے کی درخواست",
   "lock.lockForm.explain": "لاک کوئی اور منظور کرتا ہے۔ اس کے بعد کوئی بھی اس مدت کی حاضری اور چھٹی نہیں بدلتا۔",
   "lock.lockForm.reason": "وجہ",
-  "lock.lockForm.accept": "{days} غیر پراسیس شدہ ملازم دنوں اور {exceptions} کھلی استثناؤں کے ساتھ لاک کریں",
+  "lock.lockForm.accept": "{days} غیر پراسیس شدہ ملازم دنوں، {exceptions} کھلی استثناؤں اور فیصلے کی منتظر {requests} درخواستوں کے ساتھ لاک کریں",
   "lock.lockForm.submit": "منظوری کے لیے بھیجیں",
   "lock.lockForm.done": "لاک منظوری کا منتظر ہے۔",
   "lock.reopenForm.title": "{group} کی مدت {period} دوبارہ کھولیں",
@@ -123,5 +123,6 @@
   "adj.impact.leave": "{type} کی {givenBack} واپس: بیلنس ابھی {before}، بعد میں {after} ({on} کی تاریخ سے)۔",
   "adj.impact.overtime": "ان دنوں کی {count} اوور ٹائم اندراجات",
   "adj.impact.penalties": "ان دنوں کی {count} تاخیر کی سزائیں",
-  "adj.error.generic": "درستی نہیں بھیجی جا سکی۔"
+  "adj.error.generic": "درستی نہیں بھیجی جا سکی۔",
+  "lock.detail.waiting": "اس دور کی {requests} درخواستیں ابھی فیصلے کی منتظر ہیں۔ دور لاک ہے: اب تبدیلی کے لیے ایڈجسٹمنٹ درکار ہے۔"
 }

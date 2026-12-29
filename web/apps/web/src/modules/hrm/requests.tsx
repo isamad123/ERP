@@ -15,6 +15,7 @@ import { CorrectionDialog, DutyDialog, useRefusal } from './requests-forms';
 import { ProofList } from './proof-files';
 import { PROOF_OWNER } from '../../api/attendance-requests';
 import './requests-messages';
+import { everyPage } from '../../api/every-page';
 
 type Status = 'submitted' | 'approved' | 'rejected' | 'cancelled';
 const CHIP: Record<Status, 'pending' | 'approved' | 'rejected' | 'inactive'> = { submitted: 'pending', approved: 'approved', rejected: 'rejected', cancelled: 'inactive' };
@@ -71,17 +72,17 @@ function Corrections({ company }: { company: string }) {
   const withdraw = useWithdraw();
   const [open, setOpen] = useState(false);
   const [filesOf, setFilesOf] = useState<string | null>(null);
-  const query = useQuery({ queryKey: ['hrm', 'attendance-requests', 'regularization', company], queryFn: () => regularizationRequests.list({ companyId: company, limit: 100 }), enabled: !!company });
+  const query = useQuery({ queryKey: ['hrm', 'attendance-requests', 'regularization', company], queryFn: () => everyPage((page) => regularizationRequests.list({ companyId: company, ...page })), enabled: !!company });
   const clock = (v: string | null) => (v ? formatDateTime(v, lang, timeZone, numbers) : '');
   return (
     <div className="erp-stack">
       {can('hrm.regularization_requests.create') && <div><Button variant="primary" isDisabled={!writable} onPress={() => setOpen(true)}>{t('req.new.correction')}</Button></div>}
       {query.isPending && <Skeleton />}
       {query.isError && <ErrorPanel title={t('req.loadError')} message={refusal(query.error)} />}
-      {query.data && (query.data.items.length === 0 ? <EmptyState title={t('req.empty')}>{t('req.empty.body')}</EmptyState> : (
+      {query.data && (query.data.length === 0 ? <EmptyState title={t('req.empty')}>{t('req.empty.body')}</EmptyState> : (
         <ScrollRegion className="erp-live-scroll" label={t('req.tab.corrections')}><table className="erp-table erp-pos-table">
           <thead><tr><th scope="col">{t('req.col.day')}</th><th scope="col">{t('req.col.times')}</th><th scope="col">{t('req.col.reason')}</th><th scope="col">{t('req.col.by')}</th><th scope="col">{t('req.col.status')}</th><th scope="col">{t('req.col.actions')}</th></tr></thead>
-          <tbody>{query.data.items.map((r: RegularizationRequest) => (
+          <tbody>{query.data.map((r: RegularizationRequest) => (
             <Fragment key={r.id}>
             <tr>
               <td><bdi>{formatDate(`${r.workDate}T12:00:00Z`, lang, timeZone, numbers)}</bdi></td>
@@ -112,16 +113,16 @@ function Duty({ company }: { company: string }) {
   const withdraw = useWithdraw();
   const [open, setOpen] = useState(false);
   const [filesOf, setFilesOf] = useState<string | null>(null);
-  const query = useQuery({ queryKey: ['hrm', 'attendance-requests', 'duty', company], queryFn: () => dutyRequests.list({ companyId: company, limit: 100 }), enabled: !!company });
+  const query = useQuery({ queryKey: ['hrm', 'attendance-requests', 'duty', company], queryFn: () => everyPage((page) => dutyRequests.list({ companyId: company, ...page })), enabled: !!company });
   return (
     <div className="erp-stack">
       {can('hrm.duty_requests.create') && <div><Button variant="primary" isDisabled={!writable} onPress={() => setOpen(true)}>{t('req.new.duty')}</Button></div>}
       {query.isPending && <Skeleton />}
       {query.isError && <ErrorPanel title={t('req.loadError')} message={refusal(query.error)} />}
-      {query.data && (query.data.items.length === 0 ? <EmptyState title={t('req.empty')}>{t('req.empty.body')}</EmptyState> : (
+      {query.data && (query.data.length === 0 ? <EmptyState title={t('req.empty')}>{t('req.empty.body')}</EmptyState> : (
         <ScrollRegion className="erp-live-scroll" label={t('req.tab.duty')}><table className="erp-table erp-pos-table">
           <thead><tr><th scope="col">{t('req.col.kind')}</th><th scope="col">{t('req.col.period')}</th><th scope="col">{t('req.col.purpose')}</th><th scope="col">{t('req.col.by')}</th><th scope="col">{t('req.col.status')}</th><th scope="col">{t('req.col.actions')}</th></tr></thead>
-          <tbody>{query.data.items.map((r: DutyRequest) => (
+          <tbody>{query.data.map((r: DutyRequest) => (
             <Fragment key={r.id}>
             <tr>
               <td>{t(`req.kind.${r.kind}` as MessageKey)}</td>

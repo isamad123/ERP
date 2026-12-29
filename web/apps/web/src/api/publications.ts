@@ -1,5 +1,6 @@
 // Hand-written client of policy publications (slice S1.24c; FR-HRM-DOC-06). HR's list, drafts (a multipart form with the PDF), publishing, new versions, withdrawing and the report; the
 // employee's own page and "I have read and accept". The PDF is the file attached to the publication under the owner type `hrm.policy_publications`, fetched through the signed-in client.
+import { allNumbered } from './every-page';
 import { problemOf, requestJson, send } from './client';
 
 export const PUBLICATION_OWNER = 'hrm.policy_publications';
@@ -38,7 +39,7 @@ const sendForm = async <T>(method: 'POST' | 'PUT', url: string, form: FormData):
 };
 
 export const publicationsApi = {
-  list: (status: string, signal?: AbortSignal) => requestJson<PublicationPage>('GET', `/api/hrm/policy-publications?pageSize=200${status !== 'all' ? `&status=${encodeURIComponent(status)}` : ''}`, { signal }),
+  list: (status: string, signal?: AbortSignal) => allNumbered<PublicationEntry, PublicationPage>((ask) => requestJson('GET', `/api/hrm/policy-publications?page=${ask.page}&pageSize=${ask.pageSize}${status !== 'all' ? `&status=${encodeURIComponent(status)}` : ''}`, { signal })),
   mine: async (signal?: AbortSignal): Promise<MyPublication[]> => (await requestJson<{ items: MyPublication[] }>('GET', '/api/hrm/policy-publications/mine', { signal })).items,
   report: (id: string, signal?: AbortSignal) => requestJson<PublicationReport>('GET', `/api/hrm/policy-publications/${id}/report`, { signal }),
   create: (v: PublicationForm) => sendForm<PublicationEntry>('POST', '/api/hrm/policy-publications', formOf(v)),
