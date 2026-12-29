@@ -2280,8 +2280,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
     {
         await using var c = await fx.OpenAdminAsync(fx.CodeA, ct);
         await using var command = new NpgsqlCommand("""
-            update hrm.payment_batches b set created_by = $2 from org.companies o where b.id = $1 and o.id = b.company_id
-            returning (b.downloaded_at at time zone coalesce(o.time_zone, 'Asia/Karachi'))::date
+            update hrm.payment_batches set created_by = $2 where id = $1 returning (downloaded_at at time zone 'Asia/Karachi')::date
             """, c) { Parameters = { new() { Value = batch }, new() { Value = BaselineSeed.SystemUserId } } };
         return (DateOnly)(await command.ExecuteScalarAsync(ct))!;
     }

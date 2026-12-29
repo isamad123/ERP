@@ -359,12 +359,12 @@ internal sealed class PaymentStatusService(
         var items = page.Select((p, i) =>
         {
             var was = refused[p.Line.Id];
-            var state = now[was.Id] is not { } account ? "none" : PaymentsOwed.SameAccount(was, account, enc) ? "same" : "corrected"; // what paying again would find (R-3633)
+            var state = now[was.Id] is not { } account ? PaymentTargets.None : PaymentsOwed.SameAccount(was, account, enc) ? PaymentTargets.Unchanged : PaymentTargets.Corrected; // what paying again would find (R-3633)
             var row = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["lineId"] = p.Line.Id, ["batchId"] = p.Line.BatchId, ["batchNo"] = p.BatchNo, ["reference"] = p.Line.PaymentReference, ["payRunId"] = p.Line.SourceRunId, ["employmentId"] = p.EmploymentId,
                 ["employeeNo"] = p.EmployeeNo, ["reason"] = was.FailureReason, ["bankReference"] = was.BankReference, ["failedAt"] = was.StatusAt, ["mode"] = p.Line.PaymentMode,
-                ["account"] = state, ["accountCorrected"] = state == "corrected",
+                ["account"] = state, ["accountCorrected"] = state == PaymentTargets.Corrected,
             };
             if (access[i].Of("amount") >= FieldAccessLevel.ReadOnly)
             {

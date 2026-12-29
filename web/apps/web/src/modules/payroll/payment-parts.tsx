@@ -1,14 +1,13 @@
-// The parts of the payment batch page (slice S1.40a; FR-HRM-PAY-23 to PAY-25, GHR-06): the lines with their actions (full account on request, marks of cheque and cash lines), and the bank's reply
-// with paying failed lines again. The reply file is read in the browser and only its text is sent to this system; a full account number is kept in memory while its dialog is open, never stored.
+// The parts of the payment batch page (slice S1.40a; FR-HRM-PAY-23 to PAY-25, GHR-06): the lines with their actions (full account on request, marks of cheque and cash lines), and the bank's reply.
+// The reply file is read in the browser and only its text is sent to this system; a full account number is kept in memory while its dialog is open, never stored.
 import { useId, useState, type ChangeEvent } from 'react';
-import { Link } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Banner, Button, CheckboxField, DateField, Dialog, EmptyState, ScrollRegion, Skeleton, StatusChip, TextField, useToast } from '@erp/ui';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { paymentsApi, type BatchDetail, type BatchSummary, type PaymentLine, type ReplyMapping, type ReplyResult } from '../../api/payments';
 import { useShell } from '../../shell/context';
-import { BATCH_PATH, FILE_MODES, LINE_CHIP, useAmount, useCodeText, useRefusal } from './payments-support';
+import { FILE_MODES, LINE_CHIP, useAmount, useCodeText, useRefusal } from './payments-support';
 import './payments-messages';
 import './runs.css';
 
@@ -149,12 +148,11 @@ const readText = (file: File): Promise<string> => new Promise((resolve, reject) 
 });
 const words = (text: string) => text.split(',').map((w) => w.trim()).filter(Boolean);
 
-export function ReplyPart({ batch, lines, onChanged }: { batch: BatchSummary; lines: PaymentLine[]; onChanged: () => Promise<unknown> }) {
+export function ReplyPart({ batch, onChanged }: { batch: BatchSummary; onChanged: () => Promise<unknown> }) {
   const { t } = useText();
   const { can, writable } = useShell();
   const refusal = useRefusal();
   const codes = useCodeText();
-  const toast = useToast();
   const { numbers } = useLocaleSettings();
   const fileId = useId();
   const [content, setContent] = useState<string | null>(null);
@@ -165,11 +163,9 @@ export function ReplyPart({ batch, lines, onChanged }: { batch: BatchSummary; li
   const [hasHeader, setHasHeader] = useState(true);
   const [result, setResult] = useState<ReplyResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [reissued, setReissued] = useState<BatchSummary[] | null>(null);
   const set = (k: keyof typeof layout) => (v: string) => setLayout((l) => ({ ...l, [k]: v }));
   const mayImport = writable && can('hrm.pay.payment_status.import') && FILE_MODES.has(batch.mode);
   const open = batch.status === 'downloaded' || batch.status === 'partially_paid';
-  const mayReissue = writable && can('hrm.payment_lines.reissue') && lines.some((l) => l.status === 'failed' && !l.reissuedInLineId);
   const mapping = (): ReplyMapping | null => own ? {
     delimiter: layout.delimiter, hasHeader, referenceColumn: layout.referenceColumn.trim(), statusColumn: layout.statusColumn.trim(), paidValues: words(layout.paid), failedValues: words(layout.failed),
     ...(layout.bankReferenceColumn.trim() ? { bankReferenceColumn: layout.bankReferenceColumn.trim() } : {}), ...(layout.reasonColumn.trim() ? { reasonColumn: layout.reasonColumn.trim() } : {}),
@@ -181,11 +177,6 @@ export function ReplyPart({ batch, lines, onChanged }: { batch: BatchSummary; li
     onSuccess: async (answer) => { setResult(answer); setProblem(null); await onChanged(); },
     onError: (e) => setProblem(refusal(e)),
   });
-  const reissue = useMutation({
-    mutationFn: () => paymentsApi.reissue(batch.id),
-    onSuccess: async (answer) => { setReissued(answer.items); toast.success(t('payx.reissue.done')); setProblem(null); await onChanged(); },
-    onError: (e) => setProblem(refusal(e)),
-  });
   const choose = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     setReadError(false);
@@ -194,12 +185,12 @@ export function ReplyPart({ batch, lines, onChanged }: { batch: BatchSummary; li
     if (!file) return;
     try { setContent(await readText(file)); } catch { setReadError(true); }
   };
-  if (!(mayImport && (open || result)) && !mayReissue && !reissued) return null;
+  if (!mayImport || !(open || result)) return null;
   return (
     <section aria-label={t('payx.reply.title')} className="erp-stack">
       <h2 className="erp-h3">{t('payx.reply.title')}</h2>
       {problem && <Banner tone="danger">{problem}</Banner>}
-      {mayImport && open && (
+      {open && (
         <div className="erp-stack">
           <p>{t('payx.reply.intro')}</p>
           <div className="erp-stack">
@@ -263,15 +254,6 @@ export function ReplyPart({ batch, lines, onChanged }: { batch: BatchSummary; li
             </div>
           )}
         </div>
-      )}
-      {mayReissue && (
-        <div className="erp-stack">
-          <p className="erp-muted">{t('payx.reissue.help')}</p>
-          <div className="erp-row"><Button variant="secondary" isPending={reissue.isPending} onPress={() => { setProblem(null); reissue.mutate(); }}>{t('payx.reissue')}</Button></div>
-        </div>
-      )}
-      {reissued && reissued.length > 0 && (
-        <ul className="erp-stack">{reissued.map((b) => <li key={b.id}><Link className="erp-link" to={`${BATCH_PATH}/${b.id}`}>{t('payx.reissue.open', { no: b.batchNo })}</Link></li>)}</ul>
       )}
     </section>
   );

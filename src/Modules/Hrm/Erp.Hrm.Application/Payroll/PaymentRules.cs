@@ -197,6 +197,18 @@ public sealed record PaymentTarget(string? Mode, Guid? BankId, string? Iban, str
 /// <summary>Whether a refused payment would go to the same place again (G23, R-3633; FR-HRM-PAY-25).</summary>
 public static class PaymentTargets
 {
+    /// <summary>The payment would go to another account now.</summary>
+    public const string Corrected = "corrected";
+
+    /// <summary>It would go to the account the bank refused.</summary>
+    public const string Unchanged = "same";
+
+    /// <summary>The person has no account in force that takes it.</summary>
+    public const string None = "none";
+
+    /// <summary>What the list of failed payments says of an account, for its texts.</summary>
+    public static IReadOnlyList<string> States { get; } = [Corrected, Unchanged, None];
+
     /// <summary>The same way of paying, bank, IBAN, account number and account title. Spaces and capitals of an IBAN or a title do not count; a corrected title does, for a bank refuses a wrong name too.</summary>
     public static bool Same(PaymentTarget refused, PaymentTarget now)
     {

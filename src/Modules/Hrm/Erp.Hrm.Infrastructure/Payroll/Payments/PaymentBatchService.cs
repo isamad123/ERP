@@ -358,7 +358,8 @@ internal sealed class PaymentBatchService(
         var page = await query.OrderByDescending(b => b.CreatedAt).ThenBy(b => b.BatchNo).Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 200)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var plan = await fields.PlanAsync(PaymentBatchAccess.Fields, PaymentBatchAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false);
         var access = await plan.ResolveAsync(page, Source, cancellationToken).ConfigureAwait(false);
-        return new PeopleResult(PeopleOutcome.Done, Body: new { total, items = page.Select((b, i) => Summary(b, access[i].Of("total_amount") >= FieldAccessLevel.ReadOnly)).ToList() });
+        var names = await DownloadedByAsync(page, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { total, items = page.Select((b, i) => Named(Summary(b, access[i].Of("total_amount") >= FieldAccessLevel.ReadOnly), b, names)).ToList() });
     }
 
     public async Task<PeopleResult> DetailAsync(Guid batchId, int limit, int offset, CancellationToken cancellationToken)
@@ -394,11 +395,21 @@ internal sealed class PaymentBatchService(
 
         return new PeopleResult(PeopleOutcome.Done, Body: new
         {
-            batch = Summary(batch!, amounts), validation = batch!.Validation?.RootElement, lines = items, total = await lineQuery.CountAsync(cancellationToken).ConfigureAwait(false),
+            batch = Named(Summary(batch!, amounts), batch!, await DownloadedByAsync([batch!], cancellationToken).ConfigureAwait(false)), validation = batch!.Validation?.RootElement, lines = items, total = await lineQuery.CountAsync(cancellationToken).ConfigureAwait(false),
             payAgain = await PaymentsOwed.Waiting(db, lineQuery).CountAsync(cancellationToken).ConfigureAwait(false),
             confirm = await MayConfirmAsync(batch!, cancellationToken).ConfigureAwait(false),
             confirmations = await ConfirmationsAsync(batch!, cancellationToken).ConfigureAwait(false),
         });
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, string>> DownloadedByAsync(IEnumerable<PaymentBatch> batches, CancellationToken ct) =>
+        await users.DisplayNamesAsync([.. batches.Select(b => b.DownloadedBy).OfType<Guid>().Distinct()], ct).ConfigureAwait(false);
+
+    /// <summary>Who downloaded the file, by name (G23): the pages showed the internal id.</summary>
+    private static Dictionary<string, object?> Named(Dictionary<string, object?> row, PaymentBatch b, IReadOnlyDictionary<Guid, string> names)
+    {
+        row["downloadedByName"] = b.DownloadedBy is { } by ? names.GetValueOrDefault(by) : null;
+        return row;
     }
 
     /// <summary>

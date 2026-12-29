@@ -1,0 +1,37 @@
+{
+  "total": 2,
+  "items": [
+    {
+      "lineId": "01a2c1d1-6f90-7594-b81d-5134ccf772ba",
+      "batchId": "01a2c1d1-6f90-781b-a668-9bc0c00ab6cd",
+      "batchNo": "PR-202611-01-B1",
+      "reference": "PR-202611-01-B1/0001",
+      "payRunId": "01a2c1d1-6f90-7173-b81a-a04ec033a39c",
+      "employmentId": "01a2c1d1-6f90-7e47-860b-fb0159465a34",
+      "employeeNo": "EMP-00001",
+      "reason": "Account closed",
+      "bankReference": "",
+      "failedAt": "2026-12-29T12:40:58+00:00",
+      "mode": "bank_transfer",
+      "account": "corrected",
+      "accountCorrected": true,
+      "amount": 50000.0000
+    },
+    {
+      "lineId": "01a2c1d1-6f90-7f61-bf1f-ce3431550a7c",
+      "batchId": "01a2c1d1-6f90-781b-a668-9bc0c00ab6cd",
+      "batchNo": "PR-202611-01-B1",
+      "reference": "PR-202611-01-B1/0002",
+      "payRunId": "01a2c1d1-6f90-7173-b81a-a04ec033a39c",
+      "employmentId": "01a2c1d1-6f90-7de5-9651-257916a38586",
+      "employeeNo": "EMP-00002",
+      "reason": "Account closed",
+      "bankReference": "",
+      "failedAt": "2026-12-29T12:40:58+00:00",
+      "mode": "bank_transfer",
+      "account": "same",
+      "accountCorrected": false,
+      "amount": 40000.0000
+    }
+  ]
+}

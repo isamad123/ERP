@@ -14,7 +14,7 @@ export interface BatchSummary {
   id: string; batchNo: string; payRunId: string; companyId: string; mode: PaymentMode; kind: 'regular' | 'repayment' | string;
   status: 'generated' | 'validated' | 'downloaded' | 'partially_paid' | 'paid' | 'cancelled' | string;
   lineCount: number; currencyCode: string; valueDate: string | null; companyBankAccountId: string | null; templateId: string | null;
-  validatedAt: string | null; downloadedAt: string | null; downloadedBy: string | null; fileId: string | null; fileChecksum: string | null;
+  validatedAt: string | null; downloadedAt: string | null; downloadedByName?: string | null; fileId: string | null; fileChecksum: string | null;
   cancelledAt: string | null; cancelReason: string | null; rowVersion: number; totalAmount?: number | null;
 }
 export interface Coverage {
@@ -30,7 +30,18 @@ export interface PaymentLine {
   accountTitle: string | null; bankId: string | null; accountNumber: string | null; iban: string | null; bankReference: string | null; failureReason: string | null;
   reissuedInLineId: string | null; valueDate: string | null; statusAt: string | null; splitNote: string | null; amount?: number | null;
 }
-export interface BatchDetail { batch: BatchSummary; validation: ValidationResult | null; lines: PaymentLine[]; total: number }
+/** Payments said to be made without a file of the bank (G23): who said it, when, and what they know it from. */
+export interface Confirmation { at: string; by: string; byName: string | null; valueDate: string; reference: string; reason: string; lines: number; alone: boolean }
+export interface BatchDetail {
+  batch: BatchSummary; validation: ValidationResult | null; lines: PaymentLine[]; total: number;
+  /** Payments of this batch that wait to be paid again. */
+  payAgain: number;
+  /** Whether the person may say that the bank made the waiting payments; null when there is nothing to say or no right to. */
+  confirm: { answer: 'yes' | 'alone' | 'somebody_else'; waiting: number } | null;
+  confirmations: Confirmation[];
+}
+/** What the server says when a refused payment would go to the account the bank refused. */
+export interface SameAccount { count: number; others: number; lines: { lineNo: number; employeeNo: string | null }[] }
 export interface DownloadAnswer { batchId: string; fileId: string; checksum: string; downloadedAt: string; downloadedBy: string; first: boolean }
 export interface ReplyMapping {
   delimiter: string; hasHeader: boolean; referenceColumn: string; statusColumn: string; paidValues: string[]; failedValues: string[];
@@ -44,7 +55,7 @@ export interface MakeBody { companyBankAccountId?: string; walletBankAccountId?:
 export interface InstructionProblem { employmentId: string; employeeNo: string | null; code: string }
 export interface FailedItem {
   lineId: string; batchId: string; batchNo: string; reference: string; payRunId: string; employmentId: string; employeeNo: string | null; reason: string | null;
-  bankReference: string | null; failedAt: string | null; mode: PaymentMode; accountCorrected: boolean; amount?: number | null;
+  bankReference: string | null; failedAt: string | null; mode: PaymentMode; account: 'corrected' | 'same' | 'none'; amount?: number | null;
 }
 export interface Page<T> { total: number; items: T[] }
 
@@ -58,8 +69,10 @@ export const paymentsApi = {
   cancel: (id: string, reason: string) => requestJson<{ cancelled: BatchSummary[] }>('POST', `/api/hrm/payment-batches/${enc(id)}/cancel`, { body: { reason } }),
   statusImport: (id: string, content: string, mapping: ReplyMapping | null, fileName: string | null) =>
     requestJson<ReplyResult>('POST', `/api/hrm/payment-batches/${enc(id)}/status-import`, { body: { content, mapping, ...(fileName ? { fileName } : {}) } }),
-  reissue: (id: string, body: { lineIds?: string[]; templateId?: string; companyBankAccountId?: string; valueDate?: string } = {}) =>
+  reissue: (id: string, body: { lineIds?: string[]; templateId?: string; companyBankAccountId?: string; valueDate?: string; sameAccountReason?: string; onlyCorrected?: boolean } = {}) =>
     requestJson<{ items: BatchSummary[]; reissued: { oldLineId: string; newLineId: string }[] }>('POST', `/api/hrm/payment-batches/${enc(id)}/reissue`, { body }),
+  confirm: (id: string, body: { valueDate: string; reference: string; reason: string; exceptLineNos: number[] }) =>
+    requestJson<{ batchId: string; paid: number; waiting: number; alone: boolean; batchStatus: string; runPaid: boolean }>('POST', `/api/hrm/payment-batches/${enc(id)}/confirm`, { body }),
   mark: (lineId: string, body: { status: 'issued' | 'paid'; reference?: string; valueDate?: string }) =>
     requestJson<{ lineId: string; status: string; batchStatus: string; runPaid: boolean }>('POST', `/api/hrm/payment-lines/${enc(lineId)}/mark`, { body }),
   reveal: (lineId: string) => requestJson<{ id: string; accountNumber: string | null; iban: string | null }>('GET', `/api/hrm/payment-lines/${enc(lineId)}/reveal`),

@@ -292,7 +292,7 @@ public sealed class PaymentAgainTests(TenancyFixture fx) : IAsyncLifetime
 
         // Kept: with the batch (never changed again), in the change log and in the security log, not as an override.
         Assert.Equal($"2|{other}|2|1", await _h.ScalarAsync<string>("select jsonb_array_length(confirmations) || '|' || (confirmations -> 0 ->> 'by') || '|' || (confirmations -> 0 ->> 'lines') || '|' || (confirmations -> 1 ->> 'lines') from hrm.payment_batches where id = $1", Ct, bank));
-        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'hrm.payment_batch.confirmed' and details -> 'payload' ->> 'kind' = 'confirmation' and details -> 'payload' ->> 'reason' like 'The bank sends%' and actor_user_id = $1", Ct, other));
+        Assert.Equal(2L, await _h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'hrm.payment_batch.confirmed' and details -> 'payload' ->> 'kind' = 'confirmation' and details -> 'payload' ->> 'reason' like 'The bank sends%' and actor = $1", Ct, other.ToString()));
         Assert.True(await _h.ScalarAsync<long>("select count(*) from aud.change_log where entity_type = 'hrm.payment_batches' and entity_id = $1 and actor_user_id = $2", Ct, bank, other) >= 2);
 
         // Paid for good: a reply that says otherwise changes nothing (FR-XM-05).
@@ -338,7 +338,7 @@ public sealed class PaymentAgainTests(TenancyFixture fx) : IAsyncLifetime
         var done = await _h.PostAsync(p.Officer, Api + bank + "/confirm", body, Ct);
         Assert.True(done.Status == HttpStatusCode.OK, done.Body);
         Assert.True(done.Json.GetProperty("alone").GetBoolean() && done.Json.GetProperty("runPaid").GetBoolean(), done.Body);
-        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'hrm.payment_batch.confirmed' and details -> 'payload' ->> 'kind' = 'override' and actor_user_id = $1", Ct, p.Officer));
+        Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from aud.security_events where event_type = 'hrm.payment_batch.confirmed' and details -> 'payload' ->> 'kind' = 'override' and actor = $1", Ct, p.Officer.ToString()));
         Assert.Equal("true", await _h.ScalarAsync<string>("select confirmations -> 0 ->> 'alone' from hrm.payment_batches where id = $1", Ct, bank));
 
         async Task RefusedAsync(string sql, params object?[] values)

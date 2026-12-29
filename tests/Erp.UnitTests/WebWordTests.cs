@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Erp.Hrm.Application.Attendance;
+using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Forms;
@@ -39,6 +40,9 @@ public sealed class WebWordTests
         ("My profile, my changes", "portal", "me.kind.", () => ChangeKinds.Accepted),
         ("Forms, mine", "forms", "form.context.", () => Constants(typeof(FormValues), "Context")),
         ("HR dashboard, leave", "hrReports", "hrDash.leave.unit.", () => Column("hrm-time.yaml", "hrm.leave_types", "unit")),
+        ("Failed payments", "payments", "payx.failed.account.", () => PaymentTargets.States),
+        ("Comparison with the old system", "parallel", "par.class.", () => ParallelClasses.All),
+        ("Comparison with the old system", "parallel", "par.status.", () => Column("hrm-pay.yaml", "hrm.parallel_runs", "status")),
         ("Packs", "packs", "packs.type.", PackObjectTypes),
     ];
 
