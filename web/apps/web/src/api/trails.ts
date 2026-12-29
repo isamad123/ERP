@@ -42,13 +42,13 @@ export interface TrailNoticeVersion {
 export type TrailTarget = 'employees' | 'rule' | 'unit';
 export interface TrailAssignment {
   id: string; seriesId: string; targetKind: TrailTarget; employmentIds: string[]; rule: { conditions: RuleCondition[] } | null; orgUnitId: string | null; unitName: Record<string, string> | null;
-  includeSubUnits: boolean; peopleCount: number; reason: string; validFrom: string; validTo: string; state: 'planned' | 'active' | 'ended' | 'withdrawn'; current: boolean; changeWaiting: boolean; rowVersion: number;
+  includeSubUnits: boolean; peopleCount: number; reason: string; validFrom: string; validTo: string; state: 'planned' | 'active' | 'ended' | 'withdrawn'; current: boolean; changeWaiting: boolean; waitingPeople?: number; rowVersion: number;
 }
 export interface TrailAssignments { today: string; earliest: string; approvalAbove: number | null; truncated: boolean; items: TrailAssignment[]; people: TrailPerson[]; numbers: TrailNumber[] }
 export interface TrailAssignmentWrite {
   companyId: string; targetKind: TrailTarget; employmentIds?: string[]; rule?: { conditions: RuleCondition[] }; orgUnitId?: string; includeSubUnits?: boolean; validFrom: string | null; validTo: string | null; reason: string; rowVersion?: number;
 }
-export interface TrailPreview { total: number; notShown: number; includesYou: boolean; includesProtected: boolean; needsSecondPerson: boolean; people: TrailPerson[] }
+export interface TrailPreview { total: number; inAll?: number; notShown: number; includesYou: boolean; includesProtected: boolean; needsSecondPerson: boolean; people: TrailPerson[] }
 
 export interface MyTrail {
   employmentId: string; companyId: string; recorded: boolean; why: string | null; assigned: boolean; assignedUntil: string | null;

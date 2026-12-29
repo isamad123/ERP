@@ -305,7 +305,7 @@ function AssignDialog({ roster, shifts, onClose, onDone }: { roster: Roster; shi
   const [replace, setReplace] = useState(false);
   const run = useMutation({
     mutationFn: () => rosterApi.assign(roster.id, { shiftId: shift, everyone, replace }),
-    onSuccess: (r) => a.finish(t('ros.assign.done', { people: r.people, created: r.created, kept: r.kept })),
+    onSuccess: (r) => a.finish(`${t('ros.assign.done', { people: r.people, created: r.created, kept: r.kept })}${r.ownLeftOut ? ` ${t('ros.ownLeftOut')}` : ''}`),
     onError: a.fail,
   });
   return (
@@ -351,7 +351,7 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
         <Button variant="primary" isPending={run.isPending} isDisabled={!employment || !from || !to || (dayType === 'working' && !shift) || (published && !reason.trim())} onPress={() => run.mutate()}>{t('ros.save')}</Button></>)}>
       {!single && <p>{t('ros.fill.help')}</p>}
       {a.problem && <Banner tone="danger" title={a.refusal(a.problem)}>{null}</Banner>}
-      <SelectField label={t('ros.field.employee')} isRequired isDisabled={!!single} options={employments} value={employment} onChange={setEmployment} />
+      <SelectField label={t('ros.field.employee')} isRequired isDisabled={!!single} options={employments} value={employment} onChange={setEmployment} error={a.field('changes[0].employmentId')} />
       <DateField label={t('ros.field.from')} isRequired isDisabled={!!single} value={from} onChange={(v) => setFrom(v ? parseDate(v.toString()) : null)} />
       <DateField label={t('ros.field.to')} isRequired isDisabled={!!single} value={to} onChange={(v) => setTo(v ? parseDate(v.toString()) : null)} />
       <SelectField label={t('ros.field.dayType')} isRequired options={DAY_TYPES.map((d) => ({ id: d, label: t(`ros.dayType.${d}` as MessageKey) }))} value={dayType} onChange={setDayType} />
@@ -367,7 +367,7 @@ function CopyDialog({ roster, onClose, onCopied }: { roster: Roster; onClose: ()
   const [name, setName] = useState('');
   const run = useMutation({
     mutationFn: () => rosterApi.copyForward(roster.id, name.trim() ? { name: name.trim() } : {}),
-    onSuccess: (r) => { a.toast.success(t('ros.copy.done')); onCopied(r.id); },
+    onSuccess: (r) => { a.toast.success(`${t('ros.copy.done')}${r.ownLeftOut ? ` ${t('ros.ownLeftOut')}` : ''}`); onCopied(r.id); },
     onError: a.fail,
   });
   return (
