@@ -66,7 +66,7 @@ public sealed partial class DependencyCoverageTests(TenancyFixture fx) : IAsyncL
         hrm.pay_component_versions.statutory_flags hrm.pay_component_versions.pro_rata_params hrm.pipeline_stages.required_actions hrm.pipeline_stages.auto_reject hrm.policy_publications.policy_code hrm.polls.options
         hrm.posting_questions.options hrm.posting_questions.knockout hrm.review_cycles.phases hrm.review_cycles.review_types hrm.review_cycles.phase_reminders hrm.review_cycles.outcome_rules
         hrm.review_cycles.calibration_guideline hrm.review_cycles.grid_rules hrm.scorecard_templates.competencies hrm.shifts.segments hrm.statutory_return_templates.field_sources hrm.statutory_table_rows.attributes
-        hrm.surveys.questions hrm.task_checkpoints.evidence_kinds hrm.task_templates.checkpoints hrm.task_templates.evidence_rules hrm.task_types.location_policy hrm.task_types.evidence_rules hrm.task_types.checkpoints
+        hrm.surveys.questions hrm.task_recurrences.assignees hrm.task_recurrences.weekdays hrm.task_recurrences.template_code hrm.task_checkpoints.evidence_kinds hrm.task_templates.checkpoints hrm.task_templates.evidence_rules hrm.task_types.location_policy hrm.task_types.evidence_rules hrm.task_types.checkpoints
         iam.api_clients.scopes iam.api_clients.ip_allow iam.data_scopes.definition iam.delegations.scope iam.support_grant_mirrors.scope itg.connectors.config itg.webhook_endpoints.event_codes job.definitions.schedule
         job.definitions.parameters job.definitions.retry_policy meta.local_entitlement.payload ntf.preferences.quiet_hours ntf.subscriptions.channels ntf.subscriptions.condition org.locations.address org.locations.operating_hours
         """;
