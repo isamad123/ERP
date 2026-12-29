@@ -283,10 +283,24 @@ public sealed partial class PrivacyTests
         ["itg.export_jobs.filter"] = "the filter and the search of a list somebody exported, for the readers of the export log (GHR-06)",
         ["itg.report_schedules.definition"] = "the list, columns and filters of a planned report",
         ["job.runs.parameters"] = "ids, dates and settings of a job",
+        ["cfg.custom_field_defs.help_i18n"] = OwnWords, ["hrm.courses.description_i18n"] = OwnWords, ["hrm.pipeline_stages.message_i18n"] = OwnWords, ["hrm.posting_questions.text_i18n"] = OwnWords,
+        ["hrm.statutory_tables.description_i18n"] = OwnWords, ["iam.roles.description_i18n"] = OwnWords,
+        ["cfg.pack_items.validation"] = "who checked a pack's content professionally, with qualification, date and source: it is there to be read (S1.54d)",
+        ["cfg.setting_value_history.new_value"] = SettingValue, ["cfg.setting_value_history.old_value"] = SettingValue,
         ["wf.workflow_instances.route_values"] = "totals the route tests; withheld from every generated read (api_withheld), so there is no field to hide (R-2690)",
     };
 
+    private const string OwnWords = "the customer's own wording about a thing, for everybody who works with it; replaced in a test copy because somebody can be named in it (review G31 M1)";
+    private const string SettingValue = "a setting is no value of a person; its few written texts are replaced in a test copy (review G31 M1)";
     private const string CustomFields = "a customer's own fields: each may have a rule or a class of its own (custom.<key>, FR-ADM-SEC-05)";
+
+    /// <summary>What stands on the list and not in the profiles, or in the profiles and not on the list.</summary>
+    private static string Difference(IEnumerable<string> listed, IEnumerable<string> found)
+    {
+        var difference = listed.ToHashSet(StringComparer.Ordinal);
+        difference.SymmetricExceptWith(found);
+        return string.Join("\n", difference.Order(StringComparer.Ordinal));
+    }
 
     [Fact]
     public void GHR_02_R2001_every_json_column_that_repeats_what_people_typed_has_a_class_or_a_reviewed_reason()
@@ -304,7 +318,8 @@ public sealed partial class PrivacyTests
         }
 
         Assert.True(copies.Count >= 15, $"{copies.Count} json columns read from the masking profiles");
-        Assert.Equal(UnclassedJson.Keys.Order(StringComparer.Ordinal), copies.Where(c => !classed.Contains(c)).Order(StringComparer.Ordinal));
+        var difference = Difference(UnclassedJson.Keys, copies.Where(c => !classed.Contains(c)));
+        Assert.True(difference.Length == 0, difference);
     }
 
     /// <summary>
@@ -355,6 +370,9 @@ public sealed partial class PrivacyTests
         ["hrm.tasks.custom"] = "a customer's own fields, by the custom-field rules",
         ["hrm.task_recurrences.custom_values"] = "a customer's own fields, as hrm.tasks.custom; read by the person the rule runs as and who manages task templates",
         ["hrm.task_submissions.answers"] = "who may see the evidence of the task", ["hrm.trail_assignments.rule"] = "a rule, no value of a person",
+        ["cfg.home_layouts.welcome"] = OwnWords, ["cfg.setting_values.value"] = SettingValue, ["hrm.checklist_items.title_i18n"] = OwnWords, ["hrm.checklist_template_items.title_i18n"] = OwnWords,
+        ["hrm.helpdesk_canned.body_i18n"] = OwnWords, ["hrm.surveys.questions"] = OwnWords, ["hrm.task_templates.checkpoints"] = OwnWords, ["hrm.task_types.checkpoints"] = OwnWords,
+        ["iam.sod_rules.description_i18n"] = OwnWords,
         ["iam.support_grant_mirrors.scope"] = "module codes", ["itg.file_exchanges.definition"] = "the list, columns and filters of an exchange",
         ["itg.portable_exports.manifest"] = "tables and counts", ["itg.portable_exports.parts"] = "file ids, sizes and check sums", ["itg.upload_sessions.chunk_hashes"] = "check sums",
     };
@@ -376,7 +394,8 @@ public sealed partial class PrivacyTests
             }
         }
 
-        Assert.Equal(HandServedJson.Keys.Order(StringComparer.Ordinal), copies.Order(StringComparer.Ordinal));
+        var difference = Difference(HandServedJson.Keys, copies);
+        Assert.True(difference.Length == 0, difference);
     }
 
     [Fact]

@@ -62,10 +62,62 @@ public sealed class EnvironmentUnitTests
     [InlineData("""{"reason": "names of things", "things": ["*.*"]}""", "is not schema.table.column")]
     [InlineData("""{"reason": "names of things", "things": ["ref.banks.code"], "businesses": ["ref.banks.code"]}""", "is in both lists")]
     [InlineData("""{"reason": "names of things", "businesses": ["*.name_i18n"]}""", "is named one by one")]
+    [InlineData("""{"reason": "names of things", "things": ["ref.banks.note"]}""", "people write in it in their own words")]
+    [InlineData("""{"reason": "names of things", "things": ["ref.banks.change_reason"], "reasons": {"ref.banks.change_reason": " "}}""", "people write in it in their own words")]
+    [InlineData("""{"reason": "names of things", "things": ["ref.banks.body_i18n"]}""", "people write in it in their own words")]
+    [InlineData("""{"reason": "names of things", "things": ["*.description_i18n"], "reasons": {"*.description_i18n": "the product's own words"}}""", "people write in it in their own words")]
+    [InlineData("""{"reason": "names of things", "things": ["ref.banks.code"], "reasons": {"ref.banks.note": "the product's own words"}}""", "which is not listed")]
     public void FR_KRN_TEN_05_G31_a_profile_with_a_broken_list_of_nobodys_data_is_refused(string nobody, string problem)
     {
         var refused = Assert.Throws<FormatException>(() => MaskingProfile.Parse($$$"""{"module": "kernel", "version": 9, "nobody": {{{nobody}}}, "tables": {}}"""));
         Assert.Contains(problem, refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Review G31 M1 (R-3591): a listed column people write in has a reason of its own; a rule for some rows only goes with a text, json or null rule.</summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-TEN-05")]
+    public void FR_KRN_TEN_05_G31_a_written_column_is_listed_with_its_own_reason_and_a_rule_for_some_rows_names_them()
+    {
+        var listed = MaskingProfile.Parse("""{"module": "kernel", "version": 9, "nobody": {"reason": "names of things", "things": ["ref.banks.note"], "reasons": {"ref.banks.note": "shipped with the product"}}, "tables": {}}""");
+        Assert.Equal("shipped with the product", listed.Nobody.Reasons["ref.banks.note"]);
+        static string Rule(string strategy, string values) => """{"module": "kernel", "version": 9, "tables": {"cfg.setting_values": {"columns": {"value": {"strategy": "STRATEGY", "when": {"column": "setting_key", "in": [VALUES]}}}}}}"""
+            .Replace("STRATEGY", strategy, StringComparison.Ordinal).Replace("VALUES", values, StringComparison.Ordinal);
+        Assert.Equal("a.b", Assert.Single(MaskingProfile.Parse(Rule("json_text", "\"a.b\"")).Tables.Single().Columns.Single().When!.In));
+        Assert.Contains("when names at least one value", Assert.Throws<FormatException>(() => MaskingProfile.Parse(Rule("json_text", string.Empty))).Message, StringComparison.Ordinal);
+        Assert.Contains("goes with a text, json or null rule only", Assert.Throws<FormatException>(() => MaskingProfile.Parse(Rule("email", "\"a.b\""))).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Review G31 M1: the settings are codes and numbers the product reads, and a few texts an administrator writes in their own words. A new setting of type text is one or the other: it is masked in a test
+    /// copy (<c>when</c> of <c>cfg.setting_values</c> and of its history), or it stands here because nobody can be named in it.
+    /// </summary>
+    [Fact]
+    [Trait("Requirement", "FR-KRN-TEN-05")]
+    public void FR_KRN_TEN_05_G31_every_setting_of_free_text_is_masked_in_a_copy_or_reviewed()
+    {
+        string[] nobody =
+        [
+            "cfg.branding.accent_colour", "cfg.branding.accent_text_colour", "cfg.branding.logo_file_id", "cfg.branding.product_name", "cfg.map.tile_attribution", "cfg.map.tile_url", "doc.scan.mode",
+            "hrm.idcard.verify_base_url", "hrm.loan.benchmark_table", "hrm.pay.minimum_wage_component_flag", "hrm.pay.minimum_wage_table", "hrm.rec.privacy_notice_version", "hrm.trail.legal_review_on",
+            "itg.mobile.current_version.android", "itg.mobile.min_version.android", "org.time_zone",
+            "ntf.email.reply_to", // an e-mail address: the search for addresses covers it, whoever's it is
+        ];
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Erp.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        string[] access = [Path.Combine(dir!.FullName, "src/Platform/Erp.Kernel.Infrastructure/Access"), Path.Combine(dir.FullName, "src/Modules/Hrm/Erp.Hrm.Infrastructure/Access")];
+        var texts = access.SelectMany(a =>
+        {
+            using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(a, "settings.g.json")));
+            return manifest.RootElement.GetProperty("settings").EnumerateArray().Where(s => s.GetProperty("type").GetString() == "text").Select(s => s.GetProperty("key").GetString()!).ToArray();
+        }).ToHashSet(StringComparer.Ordinal);
+        var tables = MaskingProfile.Parse(File.ReadAllText(Path.Combine(access[0], "masking-profile.json"))).Tables;
+        var rules = tables.Where(t => t.Table is "cfg.setting_values" or "cfg.setting_value_history").SelectMany(t => t.Columns).Where(c => c.Column.EndsWith("value", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(3, rules.Length);
+        Assert.All(rules, rule => Assert.Equal(texts.Except(nobody, StringComparer.Ordinal).Order(StringComparer.Ordinal), rule.When!.In.Order(StringComparer.Ordinal)));
     }
 
     [Fact]

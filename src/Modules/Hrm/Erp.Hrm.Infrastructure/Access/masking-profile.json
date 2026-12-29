@@ -3,14 +3,16 @@
   "version": 3,
   "about": "S1.72a (CR-161, R-1201): the four case tables are cleared in a test copy (no confidential case reaches a copy); case types are configuration and kept. Masking profile of the HR tables (slice S1.63b, FR-KRN-TEN-05). Strategies: ruling R-759 (docs/registers/risks-and-changes.md); guide docs/runbooks/environments.md. A new personal, restricted or binary column, custom column, event table, or free-text note, reason, comment, description, details or feedback column of a table about a person needs a rule here (integration test FR_KRN_TEN_05_S163b_the_shipped_masking_profiles_cover_every_classed_and_binary_column). S1.67a (CR-151): the task tables' free text is replaced, a submission's answers and a history row's details are masked as JSON, the recipient's typed name is a masked name, and the sealed task point and field-duty area are re-sealed under the copy's key. S1.66b (CR-148): the stage history, interview, scorecard, assessment and reference check tables and the consent note. A new column that holds only names of things (nobody of the list below) is named under nobody, else one word of a name found there refuses the copy (G31, R-3502; test G31_a_word_a_person_shares_with_a_bank).",
   "nobody": {
-    "reason": "Names of things, not of people: job titles, pay components, policies, courses, forms, notices, templates, insurers, schools, employers. A word of a person's name often stands in them (Habib Bank, Iqbal Day), so one word there is no proof that a real person's value is left. In things, two neighbouring words of one person's name still are; in businesses (often called after people) names are not compared. Addresses, phone numbers and numbers of people are searched for everywhere. A column not listed is searched word by word (G31, R-3502).",
+    "reason": "Names of things, not of people: job titles, pay components, policies, courses, forms, notices, templates, insurers, schools, employers. A word of a person's name often stands in them (Habib Bank, Iqbal Day), so one word there is no proof that a real person's value is left. In things, two neighbouring words of one person's name still are; in businesses (often called after people) names are not compared. Addresses, phone numbers and numbers of people are searched for everywhere. A column not listed is searched word by word (G31, R-3502). The question for each column: can somebody be named in it? What people write in their own words (descriptions, notes, reasons, instructions, the body of a notice or an article) gets a masking rule instead, and in doubt too (review G31 M1).",
+    "reasons": {
+      "hrm.bulk_update_items.message": "the key of a shipped text (why an item was refused), never a typed one"
+    },
     "things": [
       "*.*_no",
       "*.*_number",
       "*.applies_rule",
       "*.eligibility_rule",
       "*.scheme",
-      "*.title_i18n",
       "hrm.applications.source",
       "hrm.attendance_days.explanation",
       "hrm.attendance_devices.model",
@@ -35,9 +37,7 @@
       "hrm.checklist_items.action_ref",
       "hrm.checklist_items.reminder_stage",
       "hrm.checklist_template_items.action_ref",
-      "hrm.company_contributions.base_source",
       "hrm.company_contributions.calculation",
-      "hrm.compliance_obligations.description",
       "hrm.compliance_obligations.recurrence",
       "hrm.compliance_tasks.period_label",
       "hrm.compliance_tasks.reminder_stage",
@@ -50,46 +50,30 @@
       "hrm.final_settlement_items.source",
       "hrm.final_settlement_lines.steps",
       "hrm.form_versions.schema",
-      "hrm.geo_fences.label",
       "hrm.goals.perspective",
       "hrm.grades.defaults",
-      "hrm.headcount_plans.name",
-      "hrm.headcount_plans.scenario",
-      "hrm.helpdesk_canned.body_i18n",
+      "hrm.helpdesk_canned.title_i18n",
       "hrm.helpdesk_categories.routing",
       "hrm.increment_cycles.guidelines",
       "hrm.increment_cycles.name",
       "hrm.increment_proposals.rating",
-      "hrm.job_postings.description",
       "hrm.job_postings.title",
-      "hrm.job_versions.change_reason",
       "hrm.job_versions.competencies",
-      "hrm.job_versions.description",
-      "hrm.job_versions.qualifications",
-      "hrm.job_versions.responsibilities",
       "hrm.job_versions.title",
-      "hrm.kb_article_versions.body",
       "hrm.kb_article_versions.keywords",
       "hrm.kb_article_versions.title",
       "hrm.learning_records.result",
       "hrm.learning_records.title",
       "hrm.leave_restrictions.leave_types",
-      "hrm.location_notices.body",
       "hrm.location_notices.title",
       "hrm.location_purposes.access_roles",
-      "hrm.location_purposes.data_category",
-      "hrm.location_purposes.legal_basis",
-      "hrm.location_purposes.note",
-      "hrm.location_purposes.purpose",
       "hrm.offers.job_title",
-      "hrm.parallel_run_lines.explanation",
       "hrm.parallel_runs.column_map",
       "hrm.parallel_runs.legacy_label",
       "hrm.pay_component_versions.formula",
       "hrm.pay_component_versions.pro_rata_params",
       "hrm.pay_component_versions.statutory_flags",
       "hrm.pay_component_versions.tax_treatment",
-      "hrm.pay_period_rates.source_text",
       "hrm.pay_run_employees.snapshot",
       "hrm.pay_run_employees.validation_flags",
       "hrm.pay_traces.trace",
@@ -100,19 +84,17 @@
       "hrm.persons.marital_status",
       "hrm.persons.religion",
       "hrm.pipeline_stages.auto_reject",
-      "hrm.pipeline_stages.message_i18n",
       "hrm.pipeline_stages.owner_role",
       "hrm.pipeline_stages.required_actions",
       "hrm.policy_assignments.rule",
       "hrm.policy_publications.audience_rule",
+      "hrm.policy_publications.title_i18n",
       "hrm.policy_versions.parameters",
       "hrm.positions.title",
       "hrm.posting_questions.knockout",
       "hrm.posting_questions.options",
-      "hrm.posting_questions.text_i18n",
       "hrm.privacy_requests.categories",
       "hrm.requisitions.job_title",
-      "hrm.restructures.name",
       "hrm.review_assignments.source",
       "hrm.review_cycles.calibration_guideline",
       "hrm.review_cycles.grid_rules",
@@ -121,7 +103,6 @@
       "hrm.review_cycles.phases",
       "hrm.review_cycles.review_types",
       "hrm.review_participants.final_rating",
-      "hrm.rosters.name",
       "hrm.salary_structures.assign_rule",
       "hrm.scorecard_templates.competencies",
       "hrm.shifts.segments",
@@ -131,21 +112,11 @@
       "hrm.statutory_returns.period_label",
       "hrm.statutory_table_rows.attributes",
       "hrm.succession_candidates.readiness",
-      "hrm.surveys.questions",
-      "hrm.surveys.title",
       "hrm.talent_placements.performance_band",
       "hrm.talent_placements.potential_band",
       "hrm.task_checkpoints.evidence_kinds",
-      "hrm.task_checkpoints.title",
-      "hrm.task_templates.checkpoints",
-      "hrm.task_templates.deliverables",
-      "hrm.task_templates.instructions",
-      "hrm.task_templates.title",
-      "hrm.task_types.checkpoints",
-      "hrm.task_types.description",
       "hrm.task_types.evidence_rules",
       "hrm.task_types.location_policy",
-      "hrm.trail_notices.body",
       "hrm.trail_notices.title",
       "hrm.trail_notices.who_sees",
       "hrm.trail_policies.viewers",
@@ -839,8 +810,7 @@
           "strategy": "json_text"
         },
         "description": {
-          "strategy": "keep",
-          "reason": "the job's public description on the careers page, written about the job and not about a person (S1.63c, R-846)"
+          "strategy": "text"
         }
       }
     },
@@ -880,6 +850,9 @@
       "columns": {
         "notes": {
           "strategy": "text"
+        },
+        "title_i18n": {
+          "strategy": "json_text"
         }
       }
     },
@@ -1004,6 +977,9 @@
     "hrm.restructures": {
       "columns": {
         "reason": {
+          "strategy": "text"
+        },
+        "name": {
           "strategy": "text"
         }
       }
@@ -1237,6 +1213,9 @@
           "strategy": "rekey",
           "encrypted": true,
           "purpose": "hrm.geo_fences.geometry"
+        },
+        "label": {
+          "strategy": "text"
         }
       }
     },
@@ -1335,6 +1314,9 @@
     "hrm.task_checkpoints": {
       "columns": {
         "note": {
+          "strategy": "text"
+        },
+        "title": {
           "strategy": "text"
         }
       }
@@ -1565,6 +1547,12 @@
       "columns": {
         "assumptions": {
           "strategy": "text"
+        },
+        "name": {
+          "strategy": "text"
+        },
+        "scenario": {
+          "strategy": "text"
         }
       }
     },
@@ -1617,6 +1605,9 @@
       "columns": {
         "reverse_reason": {
           "strategy": "text"
+        },
+        "base_source": {
+          "strategy": "text"
         }
       }
     },
@@ -1638,6 +1629,168 @@
       "columns": {
         "withdraw_reason": {
           "strategy": "text"
+        }
+      }
+    },
+    "hrm.compliance_obligations": {
+      "columns": {
+        "description": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.job_versions": {
+      "columns": {
+        "change_reason": {
+          "strategy": "text"
+        },
+        "description": {
+          "strategy": "text"
+        },
+        "responsibilities": {
+          "strategy": "text"
+        },
+        "qualifications": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.kb_article_versions": {
+      "columns": {
+        "body": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.location_purposes": {
+      "columns": {
+        "purpose": {
+          "strategy": "text"
+        },
+        "data_category": {
+          "strategy": "text"
+        },
+        "legal_basis": {
+          "strategy": "text"
+        },
+        "note": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.task_templates": {
+      "columns": {
+        "title": {
+          "strategy": "text"
+        },
+        "instructions": {
+          "strategy": "text"
+        },
+        "deliverables": {
+          "strategy": "text"
+        },
+        "checkpoints": {
+          "strategy": "json_keys",
+          "value": "title"
+        }
+      }
+    },
+    "hrm.task_types": {
+      "columns": {
+        "description": {
+          "strategy": "text"
+        },
+        "checkpoints": {
+          "strategy": "json_keys",
+          "value": "title"
+        }
+      }
+    },
+    "hrm.pay_period_rates": {
+      "columns": {
+        "source_text": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.location_notices": {
+      "columns": {
+        "body": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.trail_notices": {
+      "columns": {
+        "body": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.surveys": {
+      "columns": {
+        "title": {
+          "strategy": "text"
+        },
+        "questions": {
+          "strategy": "json_keys",
+          "value": "text"
+        }
+      }
+    },
+    "hrm.rosters": {
+      "columns": {
+        "name": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.parallel_run_lines": {
+      "columns": {
+        "explanation": {
+          "strategy": "text"
+        }
+      }
+    },
+    "hrm.helpdesk_canned": {
+      "columns": {
+        "body_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.posting_questions": {
+      "columns": {
+        "text_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.pipeline_stages": {
+      "columns": {
+        "message_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.checklist_template_items": {
+      "columns": {
+        "title_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.courses": {
+      "columns": {
+        "description_i18n": {
+          "strategy": "json_text"
+        }
+      }
+    },
+    "hrm.statutory_tables": {
+      "columns": {
+        "description_i18n": {
+          "strategy": "json_text"
         }
       }
     }
