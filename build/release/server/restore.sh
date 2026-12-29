@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Brings back what backup.sh stored (CR-229, R-3214; docs/runbooks/single-server-ubuntu.md, steps 8 and 10). As root.
+# Brings back what backup.sh stored (CR-229, R-3214; docs/runbooks/single-server-ubuntu.md, steps 8 to 8b and 14). As root.
 #
 #   deploy/server/restore.sh --instance prod --trial yes [--vault-copy <file>] [--snapshot latest]
 #       fetches the backup from the other place, starts a database server of its own beside the running one (no port, gone afterwards), restores every database into it, compares the number of rows
@@ -10,18 +10,25 @@
 #       the machine was lost: on a new machine, after machine.sh, with /etc/erp/<name> (erp.env, backup.env, keys) back from the vault and after instance.sh, puts databases, files and secret
 #       store in their places. Refuses unless the place is empty. Then install.sh of the same release starts the installation.
 #
-# One customer who must go back a day is another matter: docs/runbooks/tenant-backup-restore.md.
+#   … --at "2026-12-29 10:13" | latest         (UTC) with either of them: from the continuous copy (continuous.sh) instead of the daily backup, everything as it was at that moment. The trial then
+#       checks the base copy against its own list, replays the log to that moment, checks every page and reads every database in full. --at latest: the last moment that was copied.
+#   … --trial yes --at <time> --bring-back <database>
+#       one customer goes back to that moment: when the trial has passed, puts a copy of that ONE database beside the one in service and says its name; put-in-service.sh then changes over.
+#
+# One customer who must go back to a backup of days or weeks ago: docs/runbooks/tenant-backup-restore.md.
 set -euo pipefail; umask 022
 HERE="$(cd "$(dirname "$0")/.." && pwd)"; . "$HERE/instances.sh"
-I="" TRIAL=no REBUILD=no SNAP=latest VAULT=""
+I="" TRIAL=no REBUILD=no SNAP=latest VAULT="" AT="" BRING=""
 while [ $# -gt 0 ]; do
   [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 1; }
-  case "$1" in --instance) I="$2" ;; --trial) TRIAL="$2" ;; --rebuild) REBUILD="$2" ;; --snapshot) SNAP="$2" ;; --vault-copy) VAULT="$2" ;; *) echo "unknown option $1" >&2; exit 1 ;; esac; shift 2
+  case "$1" in --instance) I="$2" ;; --trial) TRIAL="$2" ;; --rebuild) REBUILD="$2" ;; --snapshot) SNAP="$2" ;; --vault-copy) VAULT="$2" ;; --at) AT="$2" ;; --bring-back) BRING="$2" ;; *) echo "unknown option $1" >&2; exit 1 ;; esac; shift 2
 done
 fail() { echo "restore of $I failed: $*" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || fail "run it as root"
 instance_name_ok "$I" || fail "--instance names the installation"
 case "$TRIAL$REBUILD" in yesno|noyes) ;; *) fail "say --trial yes or --rebuild yes" ;; esac
+[ -z "$AT" ] || [ "$AT" = latest ] || { [[ "$AT" =~ ^20[0-9]{2}-[01][0-9]-[0-3][0-9]\ [0-2][0-9]:[0-5][0-9](:[0-5][0-9])?$ ]] && date -u -d "$AT UTC" > /dev/null 2>&1; } || fail "--at is a moment in UTC like \"2026-12-29 10:13\", or latest"
+[ -z "$BRING" ] || { [ "$TRIAL" = yes ] && [ -n "$AT" ] && [[ "$BRING" =~ ^[a-z][a-z0-9_]{0,40}$ ]]; } || fail "--bring-back names a database, and goes with --trial yes and --at"
 CONF="/etc/erp/$I" DBUSER="erp-$I-db" LIVE="/run/erp-$I-db"
 [ -f "$CONF/backup.env" ] && [ -f "$CONF/erp.env" ] || fail "$CONF/backup.env and erp.env are needed (from the vault)"
 if [ -n "$VAULT" ]; then
@@ -33,7 +40,7 @@ if [ -n "$VAULT" ]; then
   echo "  ok    the copy from the vault holds today's settings and keys of $I"
 fi
 if [ -z "${ERP_IN_SLICE:-}" ]; then
-  systemd-run -q --pipe --wait --collect --slice="erp_$I.slice" -E ERP_IN_SLICE=1 -p Nice=10 "$(realpath "$0")" --instance "$I" --trial "$TRIAL" --rebuild "$REBUILD" --snapshot "$SNAP"
+  systemd-run -q --pipe --wait --collect --slice="erp_$I.slice" -E ERP_IN_SLICE=1 -p Nice=10 "$(realpath "$0")" --instance "$I" --trial "$TRIAL" --rebuild "$REBUILD" --snapshot "$SNAP" --at "$AT" --bring-back "$BRING"
   [ -z "$VAULT" ] || { instance_vault_print "$I" > "$CONF/vault"; echo "delete $VAULT now, here and on your own computer; it stays in the vault only"; }
   exit 0
 fi
@@ -42,6 +49,7 @@ STATE="$(setting ERP_STATE)" SECRETS="$(setting ERP_SECRETS_FILE)" FILES="$(sett
 WORK="/srv/erp-$I/restore-work"
 BIN=/usr/lib/postgresql/16/bin REBUILD_TWICE=0; [ "$REBUILD" = no ] || REBUILD_TWICE=1 # the files are fetched, then copied to their place
 set -a; . "$CONF/backup.env"; set +a
+if [ -n "$AT" ]; then export RESTIC_REPOSITORY="${RESTIC_REPOSITORY_CONTINUOUS:-}"; [ -n "$RESTIC_REPOSITORY" ] || fail "$CONF/backup.env names no place of a continuous copy"; fi
 export RESTIC_CACHE_DIR="/var/cache/erp-backup-$I" RESTIC_PROGRESS_FPS=0.01
 cd /
 # Every PostgreSQL program runs as the server's own system user, never as root: what stands in a database or a dump can make such a program start others.
@@ -53,9 +61,67 @@ if [ "$REBUILD" = yes ]; then
   [ "$(pg psql -d postgres -qAtXc "select count(*) from pg_database where not datistemplate and datname <> 'postgres'")" = 0 ] || fail "the database server holds databases already: a rebuild is for an empty place only"
   [ ! -e "$SECRETS" ] || fail "$STATE holds an installation already"
 fi
-cleanup() { [ "$TRIAL" = no ] || [ ! -d "$WORK/server" ] || runuser -u "$DBUSER" -- "$BIN/pg_ctl" -D "$WORK/server" -m immediate -w stop > /dev/null 2>&1 || true; rm -rf "$WORK"; }
+cleanup() { [ ! -d "$WORK/server" ] || runuser -u "$DBUSER" -- "$BIN/pg_ctl" -D "$WORK/server" -m immediate -w stop > /dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 install -d -m 711 "$WORK"
+if [ -n "$AT" ]; then
+  # Which copy holds that moment? The first one made after it: it holds the log until then, and names the base copies it knows; the last one that was ready by the moment is used.
+  goal="$([ "$AT" = latest ] && echo latest || date -u -d "$AT UTC" +%s)"
+  copies="$(restic snapshots -q --host "erp-$I" --tag log --json | python3 -I -c 'import datetime, json, re, sys
+goal, found = sys.argv[1], []
+for s in json.load(sys.stdin) or []:
+    found.append((int(datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", s["time"]).replace("Z", "+00:00")).timestamp()), s["id"]))
+found.sort()
+after = found[-1:] if goal == "latest" else [f for f in found if f[0] >= int(goal)][:1]
+before = [f for f in found if after and f[0] < after[0][0]][-1:]
+print(*(f"{at} {name}" for at, name in after), sep="\n")
+print("end", found[-1][0] if found else 0, before[0][0] if before else 0)' "$goal")"
+  read -r _ reaches earlier <<< "$(grep '^end ' <<< "$copies")"; [ "$reaches" != 0 ] || fail "there is no continuous copy of $I at the other place"
+  read -r at copy <<< "$copies"; [ "$at" != end ] || fail "the continuous copy reaches until $(date -u -d "@$reaches" '+%F %T') UTC, not further; --at latest takes that moment"
+  NOTED="/var/lib/erp-backup/$I.continuous/work"
+  restic dump -q "$copy" "$NOTED/bases" > "$WORK/bases"; restic dump -q "$copy" "$NOTED/about" > "$WORK/about"
+  base="$(awk -v goal="$([ "$goal" = latest ] && echo "$at" || echo "$goal")" '$3 <= goal' "$WORK/bases" | tail -1)"
+  # The list begins anew when the copy was switched on again, after a rebuild for example: between the last copy before that and the first base copy after it there is nothing.
+  [ -n "$base" ] || fail "no base copy is as old as that moment$([ "$earlier" = 0 ] || date -u -d "@$earlier" '+; try --at "%F %T"')"
+  read -r base_id began _ _ base_bytes <<< "$base"
+  about() { sed -n "s/^$1=//p" "$WORK/about"; }
+  size() { restic stats -q --mode restore-size --json "$1" | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p'; }
+  need=$((base_bytes + $(size "$copy") * (REBUILD_TWICE + 1)))
+  [ -z "$BRING" ] || need=$((need + base_bytes))
+  instance_room "/srv/erp-$I" $((need + need / 10)) "the restore"
+  echo "fetching the base copy of $(date -u -d "@$began" '+%F %H:%M') UTC and the log after it"
+  restic restore -q "$copy" --target "$WORK/out"
+  FROM="$WORK/out$NOTED" LOG="$WORK/out/srv/erp-$I/log-out"
+  chown -R "$DBUSER:" "$LOG"; chmod 711 "$WORK/out" "$WORK/out/srv" "$WORK/out/srv/erp-$I" # the restore's own user reads the log; the rest stays root's
+  install -d -m 700 -o "$DBUSER" -g "$DBUSER" "$WORK/server" "$WORK/socket"
+  restic dump -q "$base_id" /base.tar | pg tar -xf - -C "$WORK/server"
+  pg "$BIN/pg_verifybackup" -n -q "$WORK/server" || fail "the base copy differs from its own list"
+  echo "  ok    the base copy: $(pg find "$WORK/server" -type f | wc -l) files as on its own list"
+  { echo "listen_addresses = ''"; echo "unix_socket_directories = '$WORK/socket'"; echo "port = 5432"; echo "shared_buffers = '128MB'"; echo "max_wal_size = '2GB'"; echo "archive_mode = off"; echo "hot_standby = off"; echo "autovacuum = off"
+    echo "logging_collector = off"; echo "hba_file = '$WORK/server/restore_hba.conf'"; echo "ident_file = '$WORK/server/restore_ident.conf'"; echo "fsync = $([ "$REBUILD" = yes ] && echo on || echo off)"
+    echo "restore_command = 'test -f \"$LOG/%f.gz\" && gzip -dc \"$LOG/%f.gz\" > \"%p\"'"; echo "recovery_target_action = 'promote'"
+    [ "$goal" = latest ] || echo "recovery_target_time = '$(date -u -d "@$goal" '+%F %T') UTC'"; } | pg tee "$WORK/server/postgresql.conf" > /dev/null
+  echo "local all all trust" | pg tee "$WORK/server/restore_hba.conf" > /dev/null; pg touch "$WORK/server/restore_ident.conf" "$WORK/server/recovery.signal"
+  pg mv "$WORK/server/postgresql.auto.conf" "$WORK/socket/auto.conf" 2> /dev/null || true # settings somebody made in the running server; they come back below
+  export PGHOST="$WORK/socket" PGPORT=5432 PGUSER=postgres
+  if ! pg "$BIN/pg_ctl" -D "$WORK/server" -w -t 14400 -l "$WORK/server/restore.log" start > /dev/null; then
+    ! pg grep -q "recovery ended before configured recovery target was reached" "$WORK/server/restore.log" || fail "after that moment nothing was written any more, or a piece of the log is missing; try --at latest or an earlier moment"
+    pg grep -E "FATAL|PANIC|ERROR" "$WORK/server/restore.log" | tail -3 >&2; fail "the log could not be replayed"
+  fi
+  [ "$(pg psql -d postgres -qAtXc "select pg_is_in_recovery()")" = f ] || fail "the server is still replaying"
+  if [ "$goal" = latest ]; then # without a goal the server is content with whatever it finds: it must have found the last piece
+    [ "$(pg sed -n 's/.*restored log file "\([0-9A-F]\{24\}\)".*/\1/p' "$WORK/server/restore.log" | sort | tail -1)" = "$(find "$LOG" -name '*.gz' -printf '%f\n' | grep -oE '^[0-9A-F]{24}' | sort | tail -1)" ] || fail "a piece of the log is missing; --at an earlier moment"
+  fi
+  echo "  ok    the log was replayed; the last work in it was confirmed at $(pg psql -d postgres -qAtXc "select coalesce(to_char(pg_last_xact_replay_timestamp() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'), 'the base copy')") UTC"
+  CONTROL="$(about control)"
+  pg psql -d postgres -qAtXc "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1" > "$WORK/databases"
+  grep -qx "$CONTROL" "$WORK/databases" || fail "the control database is missing"
+  while read -r db; do
+    [[ "$db" =~ ^[a-z_][a-z0-9_]*$ ]] || fail "a database has an unusual name"
+    pg pg_dump -d "$db" -Fc -Z0 < /dev/null > /dev/null || fail "$db cannot be read in full"
+    echo "  ok    $db: read in full"
+  done < "$WORK/databases"
+else
 noted="$(restic dump -q --host "erp-$I" --tag complete "$SNAP" "/srv/erp-$I/backup-work/about" | sed -n 's/^bytes=//p')"
 fetched="$(restic stats -q --host "erp-$I" --tag complete --mode restore-size --json "$SNAP" | sed -n 's/.*"total_size":\([0-9]*\).*/\1/p')"
 [[ "$noted" =~ ^[0-9]+$ && "$fetched" =~ ^[0-9]+$ ]] || fail "this is no complete backup of $I"
@@ -84,9 +150,11 @@ while read -r db; do
   cmp -s "$WORK/rows" "$FROM/$db.rows" || { diff "$FROM/$db.rows" "$WORK/rows" | head -5 >&2; fail "$db: the numbers of rows differ from the ones noted at the backup"; }
   echo "  ok    $db: $(wc -l < "$WORK/rows") tables, $(awk -F'|' '{s += $2} END {print s + 0}' "$WORK/rows") rows, as noted at the backup"
 done < "$FROM/databases"
+  CONTROL="$(about control)"
+fi
 
 # The secret store must open with the key of the settings file, and hold something of every customer: without it the files and the encrypted fields cannot be read.
-pg psql -d "$(about control)" -qAtXc "select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id where d.env_type = 'production' and d.status <> 'provisioning' order by 1" > "$WORK/customers"
+pg psql -d "$CONTROL" -qAtXc "select t.code from cp.tenants t join cp.tenant_databases d on d.tenant_id = t.id where d.env_type = 'production' and d.status <> 'provisioning' order by 1" > "$WORK/customers"
 ERP_SECRETS_KEY="$(setting ERP_SECRETS_KEY)" python3 -I - "$FROM/secret-store.json" "$WORK/customers" <<'P' || fail "the secret store of the backup does not open with this installation's key, or a customer is missing in it"
 import base64, json, os, sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -100,15 +168,41 @@ print(f"  ok    the secret store opens with this installation's key and knows al
 P
 echo "  ok    $(find "$WORK/out$(about files)" -type f 2>/dev/null | wc -l) files (each checked against its checksum by the backup program)"
 
+if [ -n "$AT" ]; then
+  # Every page of every table once more, with the server at rest.
+  if [ -z "$BRING" ]; then
+    pg "$BIN/pg_ctl" -D "$WORK/server" -m fast -w -t 3600 stop > /dev/null && pg "$BIN/pg_checksums" --check -D "$WORK/server" > /dev/null || fail "a page of the restored server is damaged"
+    echo "  ok    every page has the right checksum"
+  fi
+fi
+if [ -n "$BRING" ]; then
+  grep -qx "$BRING" "$WORK/databases" || fail "there was no database $BRING at that moment"
+  live() { runuser -u "$DBUSER" -- env PGHOST="$LIVE" PGPORT="$PORT" "$@"; }
+  copy="erp_r_${BRING#erp_t_}"; copy="${copy:0:45}_$(date -u +%Y%m%d%H%M%S)"
+  owner="$(pg psql -d postgres -qAtXc "select pg_get_userbyid(datdba) from pg_database where datname = '$BRING'")"
+  live psql -d postgres -qX -v ON_ERROR_STOP=1 -v copy="$copy" -v owner="$owner" <<< 'create database :"copy" owner :"owner" template template0; revoke all on database :"copy" from public;'
+  pg pg_dump -d "$BRING" -Fc -Z1 | live pg_restore -d "$copy" --exit-on-error || { live psql -d postgres -qXc "drop database \"$copy\""; fail "$BRING could not be brought back; nothing was left behind"; }
+  echo "$BRING as of $AT UTC stands beside the one in service as $copy. The customer still works on the present one; to change over: docs/runbooks/single-server-ubuntu.md, step 8b"
+fi
 if [ "$TRIAL" = yes ]; then
-  install -d -m 755 /var/lib/erp-backup; date +%s > "/var/lib/erp-backup/$I.trial"
+  install -d -m 755 /var/lib/erp-backup; date +%s > "/var/lib/erp-backup/$I.trial$([ -z "$AT" ] || echo -continuous)"
   echo "trial restore of $I passed; nothing in service was touched"
 else
+  if [ -n "$AT" ]; then # the whole server comes back, not database by database
+    pg rm -f "$WORK/server/postgresql.conf" "$WORK/server/restore_hba.conf" "$WORK/server/restore_ident.conf" "$WORK/server/restore.log"
+    [ ! -e "$WORK/socket/auto.conf" ] || pg mv "$WORK/socket/auto.conf" "$WORK/server/postgresql.auto.conf"
+    sync -f "$WORK"; systemctl stop "postgresql@16-$I"; rm -rf "/srv/erp-$I/db"; mv "$WORK/server" "/srv/erp-$I/db"; systemctl start "postgresql@16-$I"
+    for _ in $(seq 1 60); do runuser -u "$DBUSER" -- psql -h "$LIVE" -p "$PORT" -d postgres -qAtXc "select 1" > /dev/null 2>&1 && break; sleep 1; done
+    [ "$(runuser -u "$DBUSER" -- psql -h "$LIVE" -p "$PORT" -d "$CONTROL" -qAtXc "select 1")" = 1 ] || fail "the restored database server does not start: /srv/erp-$I/log/postgresql.log"
+    ERP_PW="$(setting ERP_PG_ADMIN_PASSWORD)" runuser -u "$DBUSER" -- psql -h "$LIVE" -p "$PORT" -d postgres -qX -v ON_ERROR_STOP=1 <<< "\\getenv pw ERP_PW
+alter role postgres password :'pw';" # the settings file is newer than the copy, perhaps
+  fi
   id "erp-$I" > /dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir "$STATE" --shell /usr/sbin/nologin "erp-$I"
   install -d -m 700 "$STATE" "$(dirname "$SECRETS")" "$FILES"
   cp "$FROM/secret-store.json" "$SECRETS"; chmod 600 "$SECRETS"
   [ ! -d "$WORK/out$(about files)" ] || cp -a "$WORK/out$(about files)/." "$FILES/"
   chown -R "erp-$I:" "$STATE" "$(dirname "$SECRETS")" "$FILES"
   echo "$I" > "$CONF/installed"
-  echo "$I is back as of $(about taken). Now, with release $(about release): deploy/install.sh --profile <as before> --env $CONF/erp.env --generate-keys yes --start yes"
+  taken="$(about taken)"; [ -z "$AT" ] || taken="$([ "$AT" = latest ] && date -u -d "@$reaches" '+%F %T' || echo "$AT") UTC; switch the continuous copy on again afterwards (continuous.sh --start yes)"
+  echo "$I is back as of $taken. Now, with release $(about release): deploy/install.sh --profile <as before> --env $CONF/erp.env --generate-keys yes --start yes"
 fi

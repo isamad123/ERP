@@ -132,6 +132,9 @@ public static class OperatorCommands
           tenant domain add|verify|remove --tenant <code> --host <h>
                                                          a custom domain (S1.74a-r1, FR-KRN-TEN-08): pending until verify fetched its token from
                                                          http://<h>/.well-known/erp-domain/<token>; a removed domain is never served again   [as]
+          tenant domain make-first --tenant <code> --host <h>
+                                                         a served domain becomes the first one: links in e-mails and the company code name it; the
+                                                         earlier one stays served   [as]
           tenant domain list --tenant <code>
           tenant suspend|resume --code <c> --reason <text>                                          [as]
           tenant backup --code <c> --out <file>          (key from ERP_BACKUP_KEY)                  [as]
@@ -229,7 +232,7 @@ public static class OperatorCommands
                 "tenant move-request" or "tenant move" or "tenant move-list" or "tenant move-abort" or "cluster status"
                     => await MoveCommands.RunAsync(command, context.Output, context.Option, context.OptionalOption, Context.ControlPlane, context.Secrets, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
-                "tenant domain add" or "tenant domain verify" or "tenant domain remove" or "tenant domain list"
+                "tenant domain add" or "tenant domain verify" or "tenant domain make-first" or "tenant domain remove" or "tenant domain list"
                     => await DomainCommands.RunAsync(command, context.Output, context.Option, Context.ControlPlane, context.Clock,
                         (permission, name, ct) => context.AuthorizedAsync(permission, name, ct), cancellationToken).ConfigureAwait(false),
                 // S1.78d: before any arm that reads ERP_CONTROL_PLANE, because install.sh asks this before there is a control plane.

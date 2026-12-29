@@ -66,12 +66,38 @@ instance_key_print() { openssl pkey -pubin -in "$ERP_ENTITLEMENT_PUBLIC_KEY" -ou
 # instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, able to write into these folders only (and in its share of
 # the machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine (R-3219). So no folder of
 # root's whose name somebody could know may be among them. Its settings (every ERP_ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
+# Before the program starts, the list of mounts inside must name each folder itself: asked there and then, nobody outside can change the answer any more (R-3395).
 instance_sandbox() {
-  local name="$1" writes="$2" v; shift 2
+  local name="$1" folder writes="" props=() v; shift
+  for folder in $1; do [ -d "$folder" ] || continue; writes="$writes $folder"; props+=(-p "ReadWritePaths=$folder"); done; shift
   { for v in "${!ERP_@}" Deployment__Mode; do [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}"; done; } \
-    | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p ProtectHome=read-only -p "ReadWritePaths=-${writes// / -}" -p "WorkingDirectory=$PWD" \
+    | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p ProtectHome=read-only "${props[@]}" -p "WorkingDirectory=$PWD" \
       -p UMask=0077 -p NoNewPrivileges=true -p ProtectKernelTunables=true -p ProtectControlGroups=true -E DOTNET_CLI_TELEMETRY_OPTOUT=1 -E DOTNET_EnableDiagnostics=0 -E "PATH=$PATH" \
-      /bin/bash -c '. /dev/stdin; exec "$@" < /dev/null' sandbox "$@"
+      /bin/bash -c 'for f in $1; do while read -r _ _ _ _ at _; do [ "$at" != "$f" ] || continue 2; done < /proc/self/mountinfo; echo "$f is not an ordinary folder; nothing was started" >&2; exit 5; done
+        shift; . /dev/stdin; exec "$@" < /dev/null' sandbox "$writes" "$@"
+}
+
+# instance_apart <name> <systemd properties> <command> ...: runs a job of one installation as root in that installation's own share of the machine and without a sight of the others: what it
+# stores is written by a service user, who could have laid links.
+instance_apart() {
+  local name="$1" other hidden=(); shift
+  for other in /srv/erp-* /etc/erp/*/; do case "${other%/}" in "/srv/erp-$name"|"/etc/erp/$name") ;; *) [ ! -d "$other" ] || hidden+=(-p "InaccessiblePaths=${other%/}") ;; esac; done
+  systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" "${hidden[@]}" -E ERP_IN_SLICE=1 -p Nice=10 "$@"
+}
+
+# instance_own_store <name> <variable of backup.env>: is it filled in, a store nobody else on this machine names, under a password no other installation has? Never prints a value.
+instance_own_store() {
+  local file="/etc/erp/$1/backup.env" other v mine pass theirs
+  [ -f "$file" ] || { echo "$file is missing" >&2; return 1; }
+  mine="$(. "$file"; printf '%s' "${!2:-}")" pass="$(. "$file"; printf '%s' "${RESTIC_PASSWORD:-}")"
+  [ -n "$mine" ] && [ -n "$pass" ] || { echo "$2 or RESTIC_PASSWORD is not set in $file" >&2; return 1; }
+  for other in /etc/erp/*/backup.env; do
+    for v in RESTIC_REPOSITORY RESTIC_REPOSITORY_CONTINUOUS RESTIC_PASSWORD; do
+      theirs="$(. "$other"; printf '%s' "${!v:-}")"; [ -n "$theirs" ] || continue
+      if [ "$v" = RESTIC_PASSWORD ]; then [ "$other" != "$file" ] || continue; else [ "$other $v" != "$file $2" ] || continue; fi
+      [ "${theirs%/}" != "${mine%/}" ] && [ "$theirs" != "$pass" ] || { echo "$other names the same store or the same password" >&2; return 1; }
+    done
+  done
 }
 
 # What of /etc/erp/<name> belongs in the vault: with these files and a backup, an installation can be built again on another machine.
@@ -80,7 +106,7 @@ INSTANCE_VAULT_FILES="erp.env backup.env ent-public.pem hosts-extra.env proxy.en
 instance_vault_print() { local f; for f in $INSTANCE_VAULT_FILES; do [ ! -e "/etc/erp/$1/$f" ] || sha256sum < "/etc/erp/$1/$f"; done | sha256sum | cut -d' ' -f1; }
 
 # The program that limits where a unit may listen stands outside the releases: these come and go, a database server's unit stays.
-INSTANCE_ONLY_PORTS=/usr/local/lib/erp/only-ports
+INSTANCE_ONLY_PORTS=/usr/local/lib/erp/only-ports INSTANCE_KEEP_LOG=/usr/local/lib/erp/keep-log
 instance_only_ports() { # folder of deploy: puts it in place, and asks the kernel whether it can do it
   install -d -m 755 -o root -g root "$(dirname "$INSTANCE_ONLY_PORTS")"; install -m 755 -o root -g root "$1/server/only-ports" "$INSTANCE_ONLY_PORTS.new"; mv -f "$INSTANCE_ONLY_PORTS.new" "$INSTANCE_ONLY_PORTS"
   "$INSTANCE_ONLY_PORTS" --check

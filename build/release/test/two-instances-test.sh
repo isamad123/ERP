@@ -5,7 +5,7 @@
 #
 # Follows the runbook with the scripts of the package: the machine, a place for "prod" and one for "test", both installations, a customer with the SAME code in each. Then it checks that they
 # share nothing and cannot reach each other, that "test" can use up neither the memory nor the disk of "prod", the proxy, backup, trial restore, an upgrade of "test" while "prod" is asked twice a
-# second, and that "test" can be lost and built again from its backup. "test" starts with a release that lacks the newest database script, so its upgrade really changes its databases.
+# second, and that "test" can be lost and built again from its backup, and from the continuous copy, and that one customer can go back to a minute. "test" starts with a release that lacks the newest database script, so its upgrade really changes its databases.
 set -euo pipefail; umask 022
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ARCHIVE="" READY=no VOLUME=12
@@ -176,6 +176,11 @@ runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets/secret-store.json $dir/
 ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password > "$WORK/planted" 2>&1 && die "the operator program followed a planted link" || true
 is "a planted link does not lead root into the secret store of prod" "$goal" "$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"
 rm $dir/secret-store.json.tmp; ERP_MAIL_PASSWORD=stored "$NEW/deploy/server/migrator.sh" test mail relay-password > /dev/null; is "the operator program works, and the secret store stays the service user's" erp-test "$(stat -c %U $dir/secret-store.json)"
+# The same with the whole folder: a link in its place must not make another folder writable, not even for the moment before somebody looks.
+runuser -u erp-test -- mv $dir $dir.kept; runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets $dir
+refused "an operator program does not start when its folder is a link" "is not an ordinary folder" env ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password
+is "and the folder it leads to is as it was" "$goal erp-prod" "$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json) $(stat -c %U /srv/erp-prod/state/secrets | uniq)"
+rm $dir; mv $dir.kept $dir
 programs="$(cd /opt && find . -type f -newer "$WORK/planted" | head -3)"; is "no program file was changed" "" "$programs"
 # The file an operator command writes comes to the folder it is called from, and over no other file.
 (cd "$WORK"; "$NEW/deploy/server/migrator.sh" test entitlement draft --edition business --tenant acme --out draft.json > /dev/null); [ -s "$WORK/draft.json" ] && ok "a file of an operator command comes where it was asked for" || die "no draft.json"
@@ -253,6 +258,9 @@ proxy --instance prod --acme-server https://localhost:14000/dir; proxy --auto ye
 says "an address of a customer of prod is not given to test" "no https yet for hr.customer.test: another installation of this machine has this address"
 for _ in $(seq 1 45); do [ "$(status hr.customer.test "$address" /api/kernel/branding)" = 200 ] && break; sleep 1; done
 is "the customer's own domain is served over https" 200 "$(status hr.customer.test "$address" /api/kernel/branding)"
+domain make-first prod hr.customer.test > /dev/null; "$NEW/deploy/server/migrator.sh" prod tenant domain list --tenant acme > "$WORK/domains"
+grep -q "^hr.customer.test.*(primary)" "$WORK/domains" && ! grep -q "^prod.two.test.*(primary)" "$WORK/domains" && ok "a served domain becomes the first address" || { cat "$WORK/domains" >&2; die "make-first"; }
+domain make-first prod prod.two.test > /dev/null
 serial() { openssl s_client -connect "$address:443" -servername "$1" < /dev/null 2>/dev/null | openssl x509 -noout -serial; }
 old="$(serial prod.two.test)"; certbot renew --force-renewal --cert-name erp-prod-prod.two.test --no-random-sleep-on-renew > "$WORK/renew" 2>&1 || { tail "$WORK/renew" >&2; die "renewal"; }; sleep 3
 [ -n "$old" ] && [ "$old" != "$(serial prod.two.test)" ] && ok "a renewed certificate is in use without anybody's doing" || die "the renewed certificate is not in use"
@@ -260,6 +268,8 @@ domain remove prod hr.customer.test > /dev/null; domain remove test hr.customer.
 is "and its answer" 000 "$(status hr.customer.test "$address" /)"
 systemctl stop postgresql@16-test; "$NEW/deploy/server/proxy.sh" --auto yes > "$WORK/proxy" 2>&1 && die "a silent database went unnoticed" || true; is "while a control database is silent, its addresses stay as they are" 1 "$(grep -c "server_name test.two.test;" /etc/nginx/sites-available/erp-test.conf)"
 systemctl start postgresql@16-test; systemctl restart erp-api-test erp-worker-test; smoke test
+psql -h /run/erp-test-db -p 5433 -U postgres -d "$(env_of test ERP_CP_DATABASE | grep . || echo erp_control_plane)" -qAtXc "begin; lock table cp.tenant_domains; select pg_sleep(75)" > /dev/null & held=$!; sleep 1; asked=$(date +%s)
+"$NEW/deploy/server/proxy.sh" --auto yes > "$WORK/proxy" 2>&1 && die "a control database that never answers went unnoticed" || true; [ $(($(date +%s) - asked)) -lt 72 ] && ok "a control database that never answers holds the run up for a minute, not for ever" || die "the run waited $(($(date +%s) - asked)) s"; wait $held
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=*.two.test" -addext "subjectAltName=DNS:*.two.test" -keyout /etc/erp/test/wild.key -out /etc/erp/test/wild.crt 2>/dev/null
 proxy --instance test --cert /etc/erp/test/wild.crt --key /etc/erp/test/wild.key; is "a certificate of one's own, a wildcard, comes first" "/etc/erp/test/wild.crt" "$(sed -n 's/^ *ssl_certificate \(.*\);/\1/p' /etc/nginx/sites-available/erp-test.conf | sort -u)"
 sed -i -E 's/^declare -a (CERTS|KEYS)=.*/declare -a \1=()/' /etc/erp/test/proxy.env; proxy --instance test; systemctl start erp-proxy.service && ok "the timer's run works as systemd starts it" || { journalctl -n 20 --no-pager -u erp-proxy >&2; die "erp-proxy.service"; }
@@ -308,6 +318,38 @@ vault prod test; is "the copy for the vault is nobody else's" "${SUDO_USER:-root
 for i in prod test; do "$NEW/deploy/server/restore.sh" --instance $i --trial yes --vault-copy "$copy" > "$WORK/trial" 2>&1 || { cat "$WORK/trial" >&2; die "trial restore with the vault's copy"; }; done; ok "the vault's copy opens the backups"
 echo "# changed" >> /etc/erp/test/backup.env; refused "an old copy is noticed" "is not today's" "$NEW/deploy/server/restore.sh" --instance test --trial yes --vault-copy "$copy"; sed -i '$d' /etc/erp/test/backup.env
 
+log "10a. the continuous copy"
+continuous() { "$NEW/deploy/server/continuous.sh" --instance "$@"; }
+data() { psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtXc "$1"; }
+sed -i "s|^RESTIC_REPOSITORY_CONTINUOUS=.*|RESTIC_REPOSITORY_CONTINUOUS=$WORK/store-test|" /etc/erp/test/backup.env
+refused "it does not share a place with the daily backup" "names the same store" "$NEW/deploy/server/continuous.sh" --instance test --start yes
+for i in prod test; do sed -i "s|^RESTIC_REPOSITORY_CONTINUOUS=.*|RESTIC_REPOSITORY_CONTINUOUS=$WORK/store-$i-log|" /etc/erp/$i/backup.env; done
+servers="$(systemctl show -p MainPID --value postgresql@16-prod postgresql@16-test | tr '\n' ' ')"
+for i in prod test; do continuous $i --start yes --mail prod > "$WORK/started" 2>&1 || { cat "$WORK/started" >&2; die "the continuous copy of $i"; }; done; grep "copy" "$WORK/started"
+is "it was switched on without a restart of a database server" "$servers" "$(systemctl show -p MainPID --value postgresql@16-prod postgresql@16-test | tr '\n' ' ')"
+for i in prod test; do is "the database server's user of $i reads neither the login nor the password of the store" "" "$(for f in /etc/erp/$i/backup.env /var/lib/erp-backup/$i.continuous/bases; do runuser -u erp-$i-db -- cat $f 2>/dev/null; done)"; done
+[ "$(($(date +%s) - $(cat /var/lib/erp-backup/prod.copy)))" -lt 300 ] && ok "the copy is up to date" || die "the copy of prod"
+systemctl start erp-copy-prod.service erp-base-prod.service && ok "both jobs run as systemd starts them" || { journalctl -n 20 --no-pager -u erp-copy-prod -u erp-base-prod >&2; die "the jobs of the continuous copy"; }
+watch() { "$NEW/deploy/server/check.sh" --watch yes --mail prod > "$WORK/watch" 2>&1 || true; }
+letters() { grep -l "continuous copy of test $1" "$WORK"/mails/*.eml 2>/dev/null | wc -l; }
+watch; is "while the copy works nobody gets an e-mail" 0 "$(letters "")"
+mv "$WORK/store-test-log" "$WORK/gone"; refused "the other place does not answer: the copy fails" "the other place" "$NEW/deploy/server/continuous.sh" --instance test --run copy
+healthy && data "select 1" > /dev/null && ok "and people go on working" || die "the database of test does not answer"
+echo $(($(date +%s) - 2400)) > /var/lib/erp-backup/test.copy; watch; watch; is "after half an hour an e-mail says so, once" 1 "$(letters "has stopped")"
+[ -d "$WORK/store-test-log" ] && rm -rf "$WORK/store-test-log"; mv "$WORK/gone" "$WORK/store-test-log"; continuous test --run copy; watch; is "it goes on by itself, and an e-mail says that, too" 1 "$(letters "works again")"
+# Too much waits: it is thrown away before it can hurt the database, and the copy begins again by itself.
+conf=/etc/postgresql/16/test/conf.d/erp-continuous.conf; sed -i 's/ 10000 "%p"/ 1 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2
+data "create table public.much as select n, md5(n::text) from generate_series(1, 400000) n; drop table public.much" > /dev/null; data "select pg_switch_wal()" > /dev/null
+for _ in $(seq 1 60); do [ -e /srv/erp-test/log-out/gap ] && break; sleep 1; done; [ -e /srv/erp-test/log-out/gap ] && ok "beyond its limit the waiting log is thrown away" || die "no gap was noted"
+for _ in $(seq 1 60); do [ "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null | wc -l)" = 0 ] && break; sleep 1; done; is "and none of it stays on the database's own disk" 0 "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null | wc -l)"
+sed -i 's/ 1 "%p"/ 10000 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2; rm /var/lib/erp-backup/test.copy; continuous test --run copy | tail -1
+for _ in $(seq 1 120); do [ -e /var/lib/erp-backup/test.continuous/broken ] || break; sleep 1; done; [ ! -e /var/lib/erp-backup/test.continuous/broken ] && ok "a new base copy was made by itself" || { journalctl -n 20 --no-pager -u erp-base-test >&2; die "no new base copy"; }
+for _ in $(seq 1 10); do continuous test --run copy > "$WORK/copy-run" 2>&1 && [ -e /var/lib/erp-backup/test.copy ] && break; sleep 3; done; [ -e /var/lib/erp-backup/test.copy ] && ok "and the copy is complete again" || { cat "$WORK/copy-run" >&2; die "the copy after the gap"; }
+for i in prod test; do "$NEW/deploy/server/restore.sh" --instance $i --trial yes --at latest > "$WORK/trial" 2>&1 || { cat "$WORK/trial" >&2; die "trial restore of the continuous copy of $i"; }; grep "  ok " "$WORK/trial"; ok "trial restore of the continuous copy of $i"; done
+! grep -rqa "Acme prod" "$WORK/store-prod-log" && ok "the place holds nothing readable" || die "the continuous copy is not encrypted"
+refused "a moment that was not copied yet is refused" "reaches until" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$(date -u -d '+1 hour' '+%F %T')"
+refused "a moment before the first base copy, too" "no base copy is as old" "$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$(date -u -d '-2 hours' '+%F %T')"
+
 log "11. test is upgraded while prod is asked twice a second"
 (while :; do healthy && echo ok || echo no; sleep 0.5; done) > "$WORK/asked" 2>/dev/null & PROBE=$!
 prods="$(cat /etc/erp/prod/settings/api.env | sha256sum)"
@@ -332,7 +374,11 @@ log "12. test is lost and comes back from its backup"
 refused "a rebuild does not touch a place in use" "holds databases already" "$NEW/deploy/server/restore.sh" --instance test --rebuild yes
 rows="$(psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtXc "select count(*) from iam.users")"
 systemctl stop erp-api-test erp-worker-test; vault test
-pg_dropcluster --stop 16 test; umount /srv/erp-test; rm -rf /etc/erp/test /etc/postgresql/16/test /var/lib/erp-volumes/test.img /etc/systemd/system/erp-*-test.service*; sed -i '/erp-test/d' /etc/fstab; systemctl daemon-reload
+lose() { # everything of test on this machine
+  systemctl disable -q --now erp-copy-test.timer erp-base-test.timer; systemctl stop erp-copy-test.service erp-base-test.service; rm -rf /var/lib/erp-backup/test.* /etc/systemd/system/erp-*-test.*
+  pg_dropcluster --stop 16 test 2> /dev/null || true; umount /srv/erp-test; gone; }
+gone() { rm -rf /etc/erp/test /etc/postgresql/16/test /var/lib/erp-volumes/test.img /etc/systemd/system/erp-*-test.service*; sed -i '/erp-test/d' /etc/fstab; systemctl daemon-reload; }
+lose
 mkdir -m 700 /etc/erp/test; tar -xzf "$copy" -C /etc/erp # from the vault, and nothing else
 "$NEW/deploy/server/instance.sh" --instance test --size test --pg-port 5433 --api-port 5180 --volume-gb "$VOLUME" > /dev/null
 "${REL[test]}/deploy/server/restore.sh" --instance test --rebuild yes; install test; smoke test
@@ -340,8 +386,35 @@ is "the files are back, and belong to the service user" "a file of test" "$(runu
 is "the people of the customer are back" "$rows" "$(psql -h /run/erp-test-db -p 5433 -U postgres -d erp_t_acme -qAtXc "select count(*) from iam.users")"
 python3 "$HERE/platform_admin.py" signin --url "http://127.0.0.1:5180" --host console-test.two.test --email prov@test.two.test --password "Two-Prov-2026!" --state "$WORK/prov-test.json" > /dev/null && ok "a person signs in with the password and authenticator of before" || die "sign-in after the rebuild"
 
+log "12a. test is lost once more, and comes back from the continuous copy with the work of the last minutes"
+continuous test --start yes > /dev/null
+data "create table public.moments (n int); insert into public.moments values (1)"; echo "handed in just now" > /srv/erp-test/state/files/tenants/acme/files/late; chown erp-test: /srv/erp-test/state/files/tenants/acme/files/late
+continuous test --run copy; data "insert into public.moments values (2)"; vault test
+systemctl kill -s KILL postgresql@16-test erp-api-test erp-worker-test; sleep 1; systemctl stop erp-api-test erp-worker-test postgresql@16-test; lose
+mkdir -m 700 /etc/erp/test; tar -xzf "$copy" -C /etc/erp
+"$NEW/deploy/server/instance.sh" --instance test --size test --pg-port 5433 --api-port 5180 --volume-gb "$VOLUME" > /dev/null
+asked=$(date +%s); "${REL[test]}/deploy/server/restore.sh" --instance test --rebuild yes --at latest; echo "        ($(($(date +%s) - asked)) s)"; install test; smoke test
+is "what was copied is back, what came after the last copy is not" 1 "$(data "select string_agg(n::text, ',' order by n) from public.moments")"
+is "so is the file handed in last" "handed in just now" "$(runuser -u erp-test -- cat /srv/erp-test/state/files/tenants/acme/files/late)"
+python3 "$HERE/platform_admin.py" signin --url "http://127.0.0.1:5180" --host console-test.two.test --email prov@test.two.test --password "Two-Prov-2026!" --state "$WORK/prov-test.json" > /dev/null && ok "a person signs in" || die "sign-in after the second rebuild"
+[ -z "$(ls -A /srv/erp-test/restore-work 2>/dev/null)" ] && ok "no work folder is left" || die "a work folder was left"
+continuous test --start yes > /dev/null && ok "the continuous copy goes on from there" || die "the continuous copy after the rebuild"
+
+log "12b. one customer goes back to the minute before a mistake"
+data "insert into public.moments values (3)"; people="$(data "select count(*) from iam.users")"; sleep 2; moment="$(date -u '+%F %T')"; sleep 2
+data "delete from public.moments; insert into public.moments values (4)"; continuous test --run copy
+"$NEW/deploy/server/restore.sh" --instance test --trial yes --at "$moment" --bring-back erp_t_acme > "$WORK/back" 2>&1 || { cat "$WORK/back" >&2; die "going back to a moment"; }; cat "$WORK/back"
+back="$(grep -o 'erp_r_acme_[0-9]*' "$WORK/back" | head -1)"
+is "the customer still works on the present one" 4 "$(data "select string_agg(n::text, ',' order by n) from public.moments")"
+systemctl stop erp-api-test erp-worker-test
+ERP_PG_ADMIN_PASSWORD="$(env_of test ERP_PG_ADMIN_PASSWORD)" "$NEW/deploy/put-in-service.sh" --code acme --restored "$back" --pg-host 127.0.0.1 --pg-port 5433 > "$WORK/switched" 2>&1 || { cat "$WORK/switched" >&2; die "changing over"; }
+systemctl start erp-api-test erp-worker-test; smoke test; now="$(grep -om1 'erp_rb_acme_[0-9]*' "$WORK/switched")"
+is "after the change everything is as it was at that moment" "1,3 $people" "$(psql -h /run/erp-test-db -p 5433 -U postgres -d "$now" -qAtXc "select (select string_agg(n::text, ',' order by n) from public.moments) || ' ' || (select count(*) from iam.users)")"
+
 log "13. the daily check"
 kill -0 "$SINK"; "$NEW/deploy/server/check.sh" --mail prod || true
+[[ "$("$NEW/deploy/server/check.sh" || true)" == *"ok    prod: the continuous copy holds everything until"* ]] && ok "it knows the continuous copy" || die "the continuous copy in the check"
+echo $(($(date +%s) - 7200)) > /var/lib/erp-proxy/last; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  prod: the addresses are looked after"* ]] && ok "it notices when the addresses are no longer looked after" || die "an old run of the proxy went unnoticed"; systemctl start erp-proxy.service || true
 [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  test: the vault holds"* ]] && ok "after the rebuild the vault's copy is to be proved again" || die "the check of the vault"
 "$NEW/deploy/server/restore.sh" --instance test --trial yes --vault-copy "$copy" > /dev/null
 "$NEW/deploy/server/check.sh" > "$WORK/check" || true; ! grep -q "LOOK.*\(vault holds\|no https\|shut off\|looked after\)" "$WORK/check" && ok "vault, addresses and separation are in order" || { cat "$WORK/check" >&2; die "the check"; }
@@ -351,7 +424,7 @@ for i in prod test; do "$NEW/deploy/server/backup.sh" --instance $i --schedule 2
 systemctl start erp-backup-prod.service && ok "the daily backup runs as systemd starts it" || { journalctl -n 20 --no-pager -u erp-backup-prod >&2; die "the daily backup"; }
 
 log "14. test is switched off and on"
-systemctl disable -q --now erp-api-test erp-worker-test postgresql@16-test erp-backup-test.timer; systemctl daemon-reload
+systemctl disable -q --now erp-api-test erp-worker-test postgresql@16-test erp-backup-test.timer erp-copy-test.timer erp-base-test.timer; systemctl daemon-reload
 is "nothing of test starts again by itself" "disabled disabled disabled" "$(systemctl is-enabled erp-api-test erp-worker-test postgresql@16-test | paste -sd' ')"
 [[ "$("$NEW/deploy/server/check.sh" || true)" == *"test is switched off on purpose"* ]] && ok "the daily check knows it" || die "the daily check of a switched-off test"
 systemctl disable -q erp-api-prod; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  prod, the production, is switched off"* ]] && ok "a switched-off production is no matter of course" || die "a switched-off production"; systemctl enable -q erp-api-prod
@@ -366,6 +439,6 @@ refused "production is not removed" "is not a test installation" "$NEW/deploy/se
 refused "only when the name is said" "say --yes-delete test" "$NEW/deploy/server/remove.sh" --instance test
 date -d '3 days ago' +%s > /var/lib/erp-backup/test.last; refused "only after a backup" "older than a day" "$NEW/deploy/server/remove.sh" --instance test --yes-delete test
 "$NEW/deploy/server/remove.sh" --instance test --yes-delete test --without-backup yes || die "removing test"
-is "nothing of test is left" "" "$(ls -d /srv/erp-test /etc/erp/test /opt/erp/test /var/lib/erp-volumes/test.img /etc/postgresql/16/test /etc/systemd/system/*test* /etc/nginx/sites-*/erp-test.conf /etc/letsencrypt/live/erp-test-* 2>/dev/null; getent passwd erp-test erp-test-db; grep erp-test /etc/fstab || true)"
+is "nothing of test is left" "" "$(ls -d /srv/erp-test /etc/erp/test /opt/erp/test /var/lib/erp-volumes/test.img /etc/postgresql/16/test /etc/systemd/system/*test* /etc/nginx/sites-*/erp-test.conf /etc/letsencrypt/live/erp-test-* /var/lib/erp-backup/test.* 2>/dev/null; getent passwd erp-test erp-test-db; grep erp-test /etc/fstab || true)"
 healthy && smoke prod
 log "two installations on one machine: $passed checks passed"

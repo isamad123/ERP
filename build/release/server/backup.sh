@@ -31,20 +31,11 @@ if [ -n "$SCHEDULE" ]; then
   systemctl daemon-reload; systemctl enable -q --now "erp-backup-$I.timer"; echo "backup of $I every day at $SCHEDULE UTC"; exit 0
 fi
 if [ -z "${ERP_IN_SLICE:-}" ]; then
-  [ -f "$CONF/backup.env" ] || fail "$CONF/backup.env is missing"
-  for other in /etc/erp/*/backup.env; do
-    [ "$other" != "$CONF/backup.env" ] || continue
-    for v in RESTIC_REPOSITORY RESTIC_PASSWORD; do
-      [ "$(. "$other"; echo "${!v:-}")" != "$(. "$CONF/backup.env"; echo "${!v:-}")" ] || [ -z "$(. "$other"; echo "${!v:-}")" ] || fail "$other names the same store or the same password"
-    done
-  done
-  # Inside the installation's own share of the machine, and without a sight of the other installations: what it stores is written by a service user, who could have laid links.
-  hidden=(); for other in /srv/erp-* /etc/erp/*/; do case "${other%/}" in "/srv/erp-$I"|"/etc/erp/$I") ;; *) [ ! -d "$other" ] || hidden+=(-p "InaccessiblePaths=${other%/}") ;; esac; done
-  exec systemd-run -q --pipe --wait --collect --slice="erp_$I.slice" "${hidden[@]}" -E ERP_IN_SLICE=1 -p Nice=10 "$SELF" --instance "$I" --init "$INIT"
+  instance_own_store "$I" RESTIC_REPOSITORY || fail "nothing was copied"
+  instance_apart "$I" "$SELF" --instance "$I" --init "$INIT"; exit
 fi
 
 set -a; . "$CONF/backup.env"; set +a
-[ -n "${RESTIC_REPOSITORY:-}" ] && [ -n "${RESTIC_PASSWORD:-}" ] || fail "RESTIC_REPOSITORY and RESTIC_PASSWORD are not set in $CONF/backup.env"
 export RESTIC_CACHE_DIR="/var/cache/erp-backup-$I" RESTIC_PROGRESS_FPS=0.01
 STATE="$(instance_state "$I")" WORK="/srv/erp-$I/backup-work" SOCKET="/run/erp-$I-db" PORT="$(instance_cp_field "$I" Port)" CP="$(instance_cp_field "$I" Database)"
 FILES="$(instance_value "$I" Files__Root)"; SECRETS="$(instance_value "$I" ERP_SECRETS_FILE)"
