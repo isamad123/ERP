@@ -9,7 +9,7 @@ the same kind of key as the S1.03 entitlement key; `SHA256SUMS.key-id` names the
 | --- | --- |
 | `api/`, `worker/`, `migrator/` | The three hosts (framework-dependent .NET 10, Release build). The migrator carries the migration files, access manifests and edition templates. |
 | `web/` | The web application (production build within its size budgets) and `shipped-texts.json` |
-| `deploy/install.sh` | Install from scratch (below); `deploy/smoke.sh` the smoke suite; `deploy/tenant-backup.sh`, `tenant-restore.sh` and `put-in-service.sh` (tenant-backup-restore.md); `deploy/profiles/{onprem,saas}.env.example`; `deploy/systemd/` units; `deploy/containers/Dockerfile` |
+| `deploy/install.sh` | Install from scratch (below); `deploy/smoke.sh` the smoke suite; `deploy/tenant-backup.sh`, `tenant-restore.sh` and `put-in-service.sh` (tenant-backup-restore.md); `deploy/profiles/{onprem,saas}.env.example`; `deploy/systemd/` units; `deploy/containers/Dockerfile`; `deploy/server/`, `instances.sh` several installations on one machine (`single-server-ubuntu.md`) |
 | `docs/` | The release notes, the go-live checklist and the acceptance script (`docs/release/`; the vendor's own ledgers and test plans stay out, R-2395), the operator runbooks, the security review, the restore drill report, the data classification |
 | `licences/` | The NuGet and npm licence inventories (the licence gates' tables; every package passed D-09), `dependencies.md`, the allow list |
 | `release-manifest.json` | Every file of the folder with its SHA-256 and size, the version, the source commit and the build time; covered by the signed `SHA256SUMS` through the archive (the per-file check after unpacking) |
@@ -48,6 +48,8 @@ file against `release-manifest.json` (`release verify`: `N files verified` or ev
 folder with the migrator already installed: `dotnet <installed>/migrator/Erp.Host.Migrator.dll release verify --folder <new folder> --unsigned yes`.
 
 ## Install from scratch
+**Production and test on one Ubuntu 24.04 server:** `single-server-ubuntu.md`, which replaces the steps below. The settings file then names the installation (`ERP_INSTANCE`).
+
 Prerequisites on the host: the ASP.NET Core 10 runtime, PostgreSQL 16 (a server and the client tools), openssl, Chromium, QPDF, ClamAV (clamd), and for
 browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
 
@@ -57,7 +59,7 @@ browsers HTTPS in front (`docs/runbooks/tenant-operations.md`). Then:
    It checks every file against the manifest, creates the control-plane database and its owner login, runs `migrate`, registers the database server and the vendor's
    entitlement (and pack) keys, creates the hosts' least-privilege control-plane logins (`erp_cp_api` in `cp_api`, `erp_cp_worker` in `cp_worker` (R-578) and `erp_cp_console` in `cp_console`: SaaS for the console's customer actions, on premises for the licence upload and the consented online steps, R-1379), writes `api.env`,
    `worker.env`, `migrator.env` (values single-quoted, mode 600; a value for the first two that holds a single quote is refused before anything is changed, the administrator's name may hold one, R-2501) and the systemd units into the state folder, creates the service user (`ERP_SERVICE_USER`,
-   default `erp`) and gives it the state, secret, file and backup folders, and with `--start yes` starts both hosts as that user and waits for `/health`.
+   default `erp`) and gives it the secret, file, backup and log folders (the settings files and units, and the folder they stand in, belong to root: load `migrator.env` as root, R-3328), and with `--start yes` starts both hosts as that user and waits for `/health`.
    Passwords never appear on a command line. The hosts are started as the systemd units start them, with the settings of their own file and nothing of this script's environment (R-2406). An installation that has a key store never gets a
    new `ERP_SECRETS_KEY` or `ERP_BACKUP_KEY`: when one is missing in the settings file, the script stops. Only the migrator keeps the control-plane owner login; the worker uses `erp_cp_worker` (R-578).
    Running it again is safe: every step checks what is already there.
@@ -91,6 +93,8 @@ on a **new** PostgreSQL server: checks `SHA256SUMS`, unpacks, plays the vendor (
 (a test authenticator, `build/release/test/platform_admin.py`), runs `install.sh`, provisions one customer with the command line, runs the smoke suite and
 waits for the worker to run the customer's scheduled jobs. Evidence of the S1.53b runs: `docs/handoff/2026-12-07-S1.53b.md`.
 
+`build/release/test/on-ubuntu-vm.sh --archive <archive>` boots a new virtual Ubuntu 24.04 server and runs `two-instances-test.sh` on it: two installations on one machine (CR-229; job `two-installations` of the workflow).
+
 ## Upgrades
 Always: **the databases first, the hosts after.** The old hosts work on an upgraded database; the new hosts do not work on one that is not upgraded (R-2392).
 
@@ -99,6 +103,7 @@ Always: **the databases first, the hosts after.** The old hosts work on an upgra
 2. Stop the hosts. Run the new release's `deploy/install.sh --profile onprem --env /etc/erp/erp.env --generate-keys yes --start no` with the settings file of the first installation:
    it upgrades the control plane and the customer, and writes the settings files and units for the new folder. A large customer needs a time window
    (`docs/performance/release-1.0-load-report.md`, upgrade note).
+   An installation from before R-3328 gets its settings files and units handed over to root by this run; nothing to do by hand.
 3. Read the lines `REVIEW role`, `REVIEW import template` and `WARNING` it prints, copy the units, start the hosts, run `deploy/smoke.sh`.
 4. If it went wrong, first read the reason `install.sh` printed: with the cause removed, the same command goes on where it stopped. A failed upgrade leaves the customer closed (503, maintenance). To go back instead:
    `tenant-backup-restore.md`, "When a customer must go back to a backup", with the old folder and the copied settings files; the script comes from the **new** folder. Keep both until the customer has worked for some days.

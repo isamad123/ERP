@@ -1,0 +1,41 @@
+#!/usr/bin/python3 -I
+"""Starts a program that may listen only on the TCP ports named (CR-229, R-3321).
+
+  only-ports 5180 -- /usr/bin/dotnet .../Erp.Host.Api.dll        the API: its own port
+  only-ports -- /usr/bin/dotnet .../Erp.Host.Worker.dll          the worker: none
+
+So nobody inside an installation can sit down on a port of another one while its owner restarts. The limit is the kernel's (Landlock, since Linux 6.7): the program and everything it ever starts
+keep it, and cannot take it off. A port the kernel chooses (0, 32768 and above) stays allowed: the browser that prints letters needs one. systemd's own SocketBindDeny does nothing on Ubuntu 24.04,
+which builds systemd without it. When the kernel cannot do it, the program is not started. only-ports --check: exit code 0 = this kernel can.
+"""
+import ctypes
+import os
+import struct
+import sys
+
+BIND_TCP, RULE_NET_PORT, CREATE_RULESET, ADD_RULE, RESTRICT_SELF, PR_SET_NO_NEW_PRIVS = 1, 2, 444, 445, 446, 38
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def call(number, *arguments):
+    answer = libc.syscall(ctypes.c_long(number), *arguments)
+    if answer < 0:
+        sys.exit(f"only-ports: the kernel refused ({os.strerror(ctypes.get_errno())}); nothing was started")
+    return answer
+
+
+version = libc.syscall(ctypes.c_long(CREATE_RULESET), None, ctypes.c_size_t(0), ctypes.c_uint32(1))
+if version < 4:
+    sys.exit("only-ports: this kernel cannot limit the ports of a program (Landlock 4, Linux 6.7 or later); nothing was started")
+if sys.argv[1:] == ["--check"]:
+    sys.exit(0)
+split = sys.argv.index("--")
+ports, command = [int(p) for p in sys.argv[1:split]], sys.argv[split + 1:]
+rules = struct.pack("QQ", 0, BIND_TCP)  # no limits for files, only for listening
+ruleset = call(CREATE_RULESET, rules, ctypes.c_size_t(len(rules)), ctypes.c_uint32(0))
+for port in [0, *ports]:
+    call(ADD_RULE, ctypes.c_int(ruleset), ctypes.c_int(RULE_NET_PORT), struct.pack("QQ", BIND_TCP, port), ctypes.c_uint32(0))
+libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)
+call(RESTRICT_SELF, ctypes.c_int(ruleset), ctypes.c_uint32(0))
+os.close(ruleset)
+os.execvp(command[0], command)
