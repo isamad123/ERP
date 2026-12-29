@@ -1,0 +1,15 @@
+[
+  {
+    "id": "01a2c0cd-55a0-77a1-ad58-e9b47fa5dd31",
+    "fromCluster": "it-227724",
+    "toCluster": "g19-mc6a25ef50",
+    "fromRegion": "pk-1",
+    "toRegion": "pk-1",
+    "fromDatabase": "erp_t_mc6a25ef50",
+    "status": "switched",
+    "failureCode": null,
+    "startedAt": "2026-12-29T07:56:52+00:00",
+    "finishedAt": "2026-12-29T07:56:52+00:00",
+    "startedBy": "pc32f704ece@vendor.test"
+  }
+]

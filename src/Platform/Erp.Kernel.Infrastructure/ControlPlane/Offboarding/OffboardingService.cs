@@ -77,7 +77,8 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
 
         await AuditAsync(c, null, caller.UserId, "platform.offboarding.certificate", customer.Id, new { code = customer.Code, number }, PlatformAudit.Success, request, cancellationToken).ConfigureAwait(false);
         using var document = JsonDocument.Parse(text);
-        return new PlatformCertificate(number, document.RootElement.Clone(), signature, keyId, DeletionCertificate.PublicKey(await DeletionCertificate.KeyAsync(o.Secrets, o.Clock.UtcNow, cancellationToken).ConfigureAwait(false)));
+        return new PlatformCertificate(number, document.RootElement.Clone(), signature, keyId, DeletionCertificate.PublicKey(await DeletionCertificate.KeyAsync(o.Secrets, o.Clock.UtcNow, cancellationToken).ConfigureAwait(false)),
+            DeletionCertificate.SignedText((JsonObject)JsonNode.Parse(text)!), DeletionCertificate.Algorithm);
     }
 
     // ------------------------------------------------------------------ closing
@@ -517,7 +518,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
                     : new JsonObject { ["state"] = closing.CopyState, ["via"] = closing.CopyVia, ["by"] = closing.CopyBy, ["at"] = At(closing.CopyAt!.Value), ["manifest_sha256"] = closing.CopyManifest },
                 ["deleted"] = new JsonObject { ["asked_by"] = deleted.Asked, ["approved_by"] = deleted.Decided, ["started_by"] = closing.StartedBy, ["started_at"] = At(closing.StartedAt!.Value), ["finished_at"] = At(now), ["legal_keep_days"] = closing.KeepDays },
                 ["destroyed"] = new JsonObject(DeletionProgress.Parse(closing.Progress).Found.Select(f => new KeyValuePair<string, JsonNode?>(f.Key, f.Value))),
-                ["kept"] = new JsonArray([.. DeletionCertificate.Kept.Select(k => (JsonNode)k)]),
+                ["kept"] = new JsonArray([.. OffboardingKept.All.Select(k => (JsonNode)k)]),
                 ["outside_copies"] = new JsonObject { ["until"] = Day(closing.OutsideUntil), ["note"] = closing.OutsideNote },
                 ["servers_not_seen"] = new JsonArray([.. notSeen.Select(s => (JsonNode)s)]),
                 ["repeats"] = closing.Repeats,
@@ -540,7 +541,7 @@ public sealed class OffboardingService(OffboardingOptions o, Func<EnvironmentSer
 
     /// <summary>The file a person keeps: what was signed, the signature and the public key, readable by anybody.</summary>
     internal static string CertificateFile(JsonObject certificate, string signature, string keyId, string publicKey) =>
-        new JsonObject { ["certificate"] = certificate.DeepClone(), ["signature"] = signature, ["key_id"] = keyId, ["public_key"] = publicKey, ["algorithm"] = "ECDSA P-256, SHA-256, DER, over the canonical JSON" }
+        new JsonObject { ["certificate"] = certificate.DeepClone(), ["signature"] = signature, ["key_id"] = keyId, ["public_key"] = publicKey, ["signed"] = DeletionCertificate.SignedText(certificate), ["algorithm"] = DeletionCertificate.Algorithm }
             .ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
     public async Task<PlatformOffboardingResult> ConfirmOutsideAsync(PlatformCaller caller, string code, PlatformNoteBody body, PlatformRequestInfo request, CancellationToken cancellationToken)

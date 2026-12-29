@@ -150,7 +150,7 @@
   "leave.request.held": "روکی ہوئی فائلیں: {n}۔ درخواست کرنے والا کہتا ہے کہ یہ گاہک سے طے ہو چکا۔",
   "leave.request.copy": "مکمل نقل: {state}۔ {words}",
   "leave.request.warning": "آپ کی منظوری سے پلیٹ فارم کا منتظم اس گاہک کا سب کچھ ہمیشہ کے لیے حذف کر سکتا ہے۔ پڑھیں کہ نقل کے بارے میں کیا کہا گیا۔",
-  "errors.platform.offboarding.on_prem": "یہ تنصیب گاہک کی اپنی ہے۔ اسے ہٹانے کا طریقہ ایک سرور والی ہدایات میں ہے۔",
+  "errors.platform.offboarding.on_prem": "یہ تنصیب گاہک کی اپنی ہے: اسے ان کا اپنا آئی ٹی ہٹاتا ہے، یہ صفحہ نہیں۔",
   "errors.platform.offboarding.no_database": "اس گاہک کی یہاں کوئی ڈیٹابیس نہیں، صرف لائسنس کا ریکارڈ ہے۔",
   "errors.platform.offboarding.not_closed": "گاہک بند نہیں ہے۔",
   "errors.platform.offboarding.begun": "حذف شروع ہو چکا ہے اور واپس نہیں لیا جا سکتا۔",

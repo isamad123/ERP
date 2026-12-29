@@ -150,7 +150,7 @@
   "leave.request.held": "Files on hold: {n}. The person who asked says this is settled with the customer.",
   "leave.request.copy": "Full copy: {state}. {words}",
   "leave.request.warning": "Your approval lets a platform administrator delete everything of this customer for good. Read what was said about the copy.",
-  "errors.platform.offboarding.on_prem": "This installation belongs to the customer. How to remove it is in the runbook for a single server.",
+  "errors.platform.offboarding.on_prem": "This installation belongs to the customer: their own IT removes it, not this page.",
   "errors.platform.offboarding.no_database": "This customer has no database here, only a licence record.",
   "errors.platform.offboarding.not_closed": "The customer is not closed.",
   "errors.platform.offboarding.begun": "The deletion has begun and cannot be taken back.",

@@ -108,7 +108,8 @@ function Stop({ code, places }: { code: string; places: string[] }) {
 
 function Progress({ v }: { v: Leaving }) {
   const { t, moment } = useWords();
-  const done = new Map(v.closing?.steps.map((s) => [s.step, s.at]));
+  const done = new Map(v.closing?.steps.map((s): [string, string] => [s.step, s.at]));
+  if (v.closing?.deletionStartedAt) done.set('look', v.closing.deletionStartedAt); // the look comes before the deletion begins, so it is not among its steps
   const next = v.steps.find((s) => !done.has(s));
   return (
     <div className="erp-stack">
@@ -133,9 +134,9 @@ function CertificateView({ code, v, confirm }: { code: string; v: Leaving; confi
   if (!query.data) return <ErrorPanel message={t('leave.cert.load')} action={<Button variant="primary" onPress={() => { void query.refetch(); }}>{t('pcc.retry')}</Button>} />;
   const file = query.data;
   const x = file.certificate;
-  const c = v.closing!;
+  const c = v.closing;
   const save = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ certificate: x, signature: file.signature, key_id: file.keyId, public_key: file.publicKey, algorithm: 'ECDSA P-256, SHA-256, DER, over the canonical JSON' }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ certificate: x, signature: file.signature, key_id: file.keyId, public_key: file.publicKey, signed: file.signedText, algorithm: file.algorithm }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `${file.number}.json`;
@@ -157,12 +158,12 @@ function CertificateView({ code, v, confirm }: { code: string; v: Leaving; confi
       <h3>{t('leave.cert.outside')}</h3>
       <p>{x.outside_copies.until ? t('leave.cert.outside.until', { day: day(x.outside_copies.until), note: x.outside_copies.note }) : t('leave.cert.outside.none', { note: x.outside_copies.note })}</p>
       {x.servers_not_seen.length > 0 && <p>{t('leave.cert.notSeen', { servers: x.servers_not_seen.join(', ') })}</p>}
-      {c.outsideConfirmedAt && <p>{t('leave.cert.confirmed', { when: moment(c.outsideConfirmedAt), by: c.outsideConfirmedBy ?? '' })}</p>}
+      {c?.outsideConfirmedAt && <p>{t('leave.cert.confirmed', { when: moment(c.outsideConfirmedAt), by: c.outsideConfirmedBy ?? '' })}</p>}
       <p className="erp-muted">{t('leave.cert.signature', { key: file.keyId })}</p>
       <div className="erp-console-filter-actions erp-wrap erp-console-noprint">
         <Button variant="primary" onPress={save}>{t('leave.cert.save')}</Button>
         <Button variant="secondary" onPress={() => window.print()}>{t('leave.cert.print')}</Button>
-        {confirm && c.outsideCopiesUntil && !c.outsideConfirmedAt && <Button variant="secondary" onPress={confirm}>{t('leave.cert.confirm')}</Button>}
+        {confirm && c?.outsideCopiesUntil && !c.outsideConfirmedAt && <Button variant="secondary" onPress={confirm}>{t('leave.cert.confirm')}</Button>}
       </div>
     </section>
   );

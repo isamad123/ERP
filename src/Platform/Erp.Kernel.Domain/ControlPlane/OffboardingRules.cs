@@ -43,6 +43,30 @@ public static class OffboardingSteps
     public static readonly IReadOnlyList<string> All = [Look, Addresses, Copies, Databases, Logins, Files, Exchange, Backups, Keys, Registry, Check];
 }
 
+/// <summary>What a deletion counts before it begins (texts <c>leave.found.&lt;code&gt;</c>).</summary>
+public static class OffboardingFound
+{
+    public const string Databases = "databases";
+    public const string Logins = "logins";
+    public const string Addresses = "addresses";
+    public const string Files = "files";
+    public const string ExchangeFiles = "exchange_files";
+    public const string Backups = "backups";
+    public const string Secrets = "secrets";
+}
+
+/// <summary>What stays after a deletion, as the certificate names it (texts <c>leave.kept.&lt;code&gt;</c>; the reasons stand in the slice file, R-3377).</summary>
+public static class OffboardingKept
+{
+    public const string Identity = "identity";
+    public const string Contract = "contract";
+    public const string Anchors = "anchors";
+    public const string VendorLog = "vendor_log";
+    public const string Closing = "closing";
+
+    public static IReadOnlyList<string> All { get; } = [Identity, Contract, Anchors, VendorLog, Closing];
+}
+
 /// <summary>Error keys (texts in the console's catalogues).</summary>
 public static class OffboardingErrors
 {

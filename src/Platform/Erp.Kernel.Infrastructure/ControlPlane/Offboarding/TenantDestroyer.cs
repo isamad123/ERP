@@ -52,8 +52,8 @@ internal sealed class TenantDestroyer(ControlPlaneOptions console, ISecretStore 
         var backups = await BackupsAsync(ct).ConfigureAwait(false);
         var counts = new Dictionary<string, long>(StringComparer.Ordinal)
         {
-            ["databases"] = databases.Count, ["logins"] = logins.Count, ["addresses"] = addresses, ["files"] = await FilesAsync(ct).ConfigureAwait(false), ["exchange_files"] = ExchangeFiles(),
-            ["backups"] = backups.Count, ["secrets"] = await SecretsAsync(ct).ConfigureAwait(false),
+            [OffboardingFound.Databases] = databases.Count, [OffboardingFound.Logins] = logins.Count, [OffboardingFound.Addresses] = addresses, [OffboardingFound.Files] = await FilesAsync(ct).ConfigureAwait(false), [OffboardingFound.ExchangeFiles] = ExchangeFiles(),
+            [OffboardingFound.Backups] = backups.Count, [OffboardingFound.Secrets] = await SecretsAsync(ct).ConfigureAwait(false),
         };
         return new Remains(databases, logins, backups, skipped, counts);
     }

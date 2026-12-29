@@ -1,0 +1,23 @@
+{
+  "cluster": "g19-mc6a25ef50",
+  "approvedTo": null,
+  "cutOff": false,
+  "run": {
+    "kind": "move",
+    "code": "mc6a25ef50",
+    "status": "succeeded",
+    "steps": [
+      "move"
+    ],
+    "done": [
+      "move"
+    ],
+    "current": null,
+    "failedStep": null,
+    "error": null,
+    "startedAt": "2026-12-29T07:56:52+00:00",
+    "endedAt": "2026-12-29T07:56:52+00:00",
+    "smoke": null,
+    "places": null
+  }
+}

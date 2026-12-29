@@ -62,8 +62,8 @@ public sealed record PlatformOffboardingResult(bool Done, IReadOnlyList<string> 
     public static PlatformOffboardingResult Refused(params IReadOnlyList<string> errors) => new(false, errors);
 }
 
-/// <summary>A certificate as it is kept and handed out: the text that was signed, the signature and the key that made it.</summary>
-public sealed record PlatformCertificate(string Number, JsonElement Certificate, string Signature, string KeyId, string PublicKey);
+/// <summary>A certificate as it is kept and handed out: its words, the signature, the key that made it and <paramref name="SignedText"/>, the very bytes that were signed (base64), which openssl can check.</summary>
+public sealed record PlatformCertificate(string Number, JsonElement Certificate, string Signature, string KeyId, string PublicKey, string SignedText, string Algorithm);
 
 /// <summary>
 /// A customer who leaves (slice G19; FR-ADM-PLT-11, FR-KRN-TEN-10): closing and deleting are asked for by one person and approved by another; an approved deletion is started by a platform admin and runs in the

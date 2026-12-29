@@ -20,9 +20,9 @@ interviews stay out for everybody, as ruled before (R-1742, R-1756).
 
 **R-3372 Two steps, two people each.** Provisioning asks for the **closing** with a reason and a contact at the customer; a platform administrator approves. From then on the customer is locked: sign-in, licence page and the copy of all data.
 Nothing is deleted. Later provisioning asks for the **deletion**; another platform administrator approves; only then an administrator starts it by typing the customer's code. Until it is started everything can be taken back: "resume" (two people) opens the customer again.
-The approval of a deletion alone deletes nothing.
+The approval of a deletion alone deletes nothing. Starting it needs a right of its own, `platform.tenants.delete`, which only platform administrators hold.
 
-**R-3373 The waiting time.** The first possible day of a deletion is the latest of: 30 days after the closing (a fixed rule of the platform; nobody can shorten it), the legal period for keeping data after the closing, and a day agreed with the customer.
+**R-3373 The waiting time.** The first possible day of a deletion is the latest of: 30 full days after the closing (a fixed rule of the platform; nobody can shorten it), the legal period for keeping data after the closing, and a day agreed with the customer.
 **The legal period is a host setting without a default, `Platform:Offboarding:LegalKeepDays`: while it is not set, no deletion can be asked for or started.** What it must be is question D9 of the lawyer in the go-live checklist. Resuming ends the closing; a new closing starts the time again.
 
 **R-3374 The copy was handed over or declined.** No deletion without it. The customer's administrator says on the page of the copy either "we have received it" (only for a copy made after the closing, whose files were all downloaded, and after ticking that they
@@ -50,7 +50,7 @@ Refused: a customer without a database here (an on-premises licence record), and
 ## Data design (D-35)
 `cp.tenant_offboardings` (control plane, std): `tenant_id`, `close_request_id`, `status` (`closed`, `deleting`, `deleted`, `cancelled`), `closed_at`, `reason`, `contact_name`, `contact_email`, `agreed_until`, `notice_sent_at`; the copy: `copy_state` (`received`, `declined`), `copy_stated_via` (`customer`, `vendor`),
 `copy_stated_by`, `copy_statement`, `copy_stated_at`, `copy_export_id`, `copy_manifest_sha256`; the deletion: `delete_request_id`, `legal_keep_days`, `outside_copies_until`, `outside_copies_note`, `outside_confirmed_at`, `outside_confirmed_by`, `deletion_started_at`, `deletion_started_by`, `progress`, `error_code`, `deleted_at`, `cancelled_at`,
-`certificate_no`, `certificate`, `certificate_signature`. One open row per customer. New request kinds `tenant_close`, `tenant_delete`. Rights: `cp_console` select, insert, update; `cp_api` select and update of the copy columns only (the customer's statement); `cp_worker` none.
+`certificate_no`, `certificate`, `certificate_signature`, `certificate_key_id`, `repeats_certificate_no` (R-3378). `cp.tenant_databases.files_held`: files the customer's own people put on hold, as last counted. Migration `V202612240515__controlplane__design_s1_138.sql`. One open row per customer. New request kinds `tenant_close`, `tenant_delete`. Rights: `cp_console` select, insert, update; `cp_api` select and update of the copy columns only (the customer's statement); `cp_worker` none.
 
 ## Build
 1. The copy: files and index, forms, left-out list; the page of the copy says it.

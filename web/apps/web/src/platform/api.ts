@@ -425,7 +425,7 @@ export interface CertificateText {
   outside_copies: { until: string | null; note: string }; servers_not_seen: string[];
 }
 
-export interface Certificate { number: string; certificate: CertificateText; signature: string; keyId: string; publicKey: string }
+export interface Certificate { number: string; certificate: CertificateText; signature: string; keyId: string; publicKey: string; signedText: string; algorithm: string }
 
 export interface MoveView {
   cluster: string | null; approvedTo: string | null; cutOff: boolean; run: OperationState | null;

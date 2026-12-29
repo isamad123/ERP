@@ -5,6 +5,7 @@ using Erp.Hrm.Application.SelfService;
 using Erp.Hrm.Contracts.Attendance;
 using Erp.Hrm.Contracts.Forms;
 using Erp.Kernel.Contracts.Packs;
+using Erp.Kernel.Domain.ControlPlane;
 using Erp.Kernel.Domain.Identity;
 
 namespace Erp.UnitTests;
@@ -40,6 +41,17 @@ public sealed class WebWordTests
         ("Forms, mine", "forms", "form.context.", () => Constants(typeof(FormValues), "Context")),
         ("HR dashboard, leave", "hrReports", "hrDash.leave.unit.", () => Column("hrm-time.yaml", "hrm.leave_types", "unit")),
         ("Packs", "packs", "packs.type.", PackObjectTypes),
+        ("Console, a customer who leaves", "platformLeaving", "leave.stop.", () => Constants(typeof(OffboardingStops))),
+        ("Console, a customer who leaves", "platformLeaving", "leave.step.", () => OffboardingSteps.All),
+        ("Console, a customer who leaves", "platformLeaving", "leave.found.", () => Constants(typeof(OffboardingFound))),
+        ("Console, a customer who leaves", "platformLeaving", "leave.kept.", () => OffboardingKept.All),
+        ("Console, a customer who leaves", "platformLeaving", "leave.copy.", () => [CopyStatements.Received, CopyStatements.Declined]),
+        ("Console, a customer who leaves", "platformLeaving", "leave.copy.by.", () => [CopyStatements.ByCustomer, CopyStatements.ByVendor]),
+        ("Console, a customer who leaves", "platformLeaving", "errors.platform.offboarding.", () => Constants(typeof(OffboardingErrors)).Select(k => k["errors.platform.offboarding.".Length..])),
+        ("Console, a move", "platformLeaving", "leave.move.state.", () => Column("control-plane.yaml", "cp.tenant_moves", "status")),
+        ("Console, requests", "platformCustomers", "pcc.kind.", () => Constants(typeof(PlatformRequestKinds))),
+        ("Console, customers", "platformCustomers", "pcc.status.", () => Column("control-plane.yaml", "cp.tenants", "status")),
+        ("The customer's copy", "exports-admin", "port.close.", () => [CopyStatements.Received, CopyStatements.Declined]),
     ];
 
     public static TheoryData<string, string, string> Cases()

@@ -17,9 +17,6 @@ internal static class DeletionCertificate
 {
     public const string Format = "erp.deletion-certificate/1";
 
-    /// <summary>What stays, by code (texts <c>leave.kept.&lt;code&gt;</c>).</summary>
-    public static readonly IReadOnlyList<string> Kept = ["identity", "contract", "anchors", "vendor_log", "closing"];
-
     /// <summary>The number: the day and a piece of the closing's own id, so it never repeats, whatever backup of the registry is restored.</summary>
     public static string Number(DateTimeOffset at, Guid closing) => $"D-{at.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}-{closing.ToString("N")[^8..].ToUpperInvariant()}";
 
@@ -31,6 +28,12 @@ internal static class DeletionCertificate
     }
 
     public static string Sign(ECDsaSecurityKey key, JsonObject certificate) => Convert.ToBase64String(key.ECDsa.SignData(CanonicalJson.Bytes(certificate), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
+
+    /// <summary>How the signature was made, in the file.</summary>
+    public const string Algorithm = "ECDSA P-256, SHA-256, DER, over the bytes of signed";
+
+    /// <summary>The very bytes that were signed, so that openssl can check them without the product: the same words as the certificate, in canonical form.</summary>
+    public static string SignedText(JsonObject certificate) => Convert.ToBase64String(CanonicalJson.Bytes(certificate));
 
     public static string PublicKey(ECDsaSecurityKey key) => Convert.ToBase64String(key.ECDsa.ExportSubjectPublicKeyInfo());
 

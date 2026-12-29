@@ -185,6 +185,18 @@ public sealed class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(approved.Status == HttpStatusCode.OK, approved.Body);
     }
 
+    /// <summary>The answer the console page is tested with. The servers that could not be looked at depend on what other tests registered, so one name stands for them.</summary>
+    private async Task SameAsync(string name, string path, People p, params string[] words)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse((await h.GetConsoleAsync(path, p.Admin.AccessToken, Ct)).Body)!;
+        if (node is System.Text.Json.Nodes.JsonObject one && one["certificate"] is { } certificate)
+        {
+            certificate["servers_not_seen"] = new System.Text.Json.Nodes.JsonArray("pk-old");
+        }
+
+        Web.WebAnswers.Same(name, JsonSerializer.SerializeToElement(node), words);
+    }
+
     private Task<Answer> StartDeletionAsync(string code, People p) => h.PostConsoleAsync(Of(code, "/delete"), new { code }, p.Admin.AccessToken, Ct);
 
     private async Task<JsonElement> EndedAsync(string code, People p)
@@ -283,9 +295,12 @@ public sealed class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
         File.Copy(Directory.GetFiles(Backups, code + "-*.erpbak").Single(), Path.Combine(Backups, "before-the-upgrade.erpbak"));
         untouched = await TracesAsync(neighbour);
 
+        // The page is tested with these answers (R-3441).
+        await SameAsync("leaving-closed", Of(code), p, "status", "customerStatus", "unmet", "steps");
         await CopyAndCountAsync(code, p);
         await DaysAsync(KeepDays + 1, p);
         await ApprovedDeletionAsync(code, p);
+        await SameAsync("leaving-approved", Of(code), p, "status", "kind", "customerStatus", "unmet", "state", "via");
         Assert.Equal("ready", await TextAsync("select d.status from cp.tenant_databases d join cp.tenants t on t.id = d.tenant_id where t.code = $1 and d.env_type = 'production'", code)); // the approval deleted nothing
 
         // Started by a platform admin who types the code; provisioning, who asked, may not.
@@ -294,6 +309,9 @@ public sealed class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
         var ended = await DeleteAsync(code, p);
         Assert.True(ended.GetProperty("closing").GetProperty("status").GetString() == "deleted", ended.ToString());
         Assert.Equal(OffboardingSteps.All.Skip(1), ended.GetProperty("closing").GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("step").GetString()));
+
+        await SameAsync("leaving-deleted", Of(code), p, "status", "customerStatus", "step");
+        await SameAsync("leaving-certificate", Of(code, "/certificate"), p, "kept", "state");
 
         Assert.Empty(await TracesAsync(code));
         Assert.False(File.Exists(Path.Combine(Backups, "before-the-upgrade.erpbak")));
@@ -317,6 +335,7 @@ public sealed class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
             key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(answer.Text("publicKey")!), out _);
             var signed = Kernel.Infrastructure.ControlPlane.Entitlements.CanonicalJson.Bytes(System.Text.Json.Nodes.JsonNode.Parse(certificate.GetRawText()));
             var signature = Convert.FromBase64String(answer.Text("signature")!);
+            Assert.Equal(signed, Convert.FromBase64String(answer.Text("signedText")!));
             Assert.True(key.VerifyData(signed, signature, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence));
         }
 
@@ -570,6 +589,9 @@ public sealed class OffboardingTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(state.Json.GetProperty("run").GetProperty("status").GetString() == "succeeded", state.Body);
         Assert.Equal((target, false, JsonValueKind.Null), (state.Text("cluster"), state.Json.GetProperty("cutOff").GetBoolean(), state.Json.GetProperty("approvedTo").ValueKind));
         Assert.Equal(target, await TextAsync("select c.name from cp.tenant_databases d join cp.db_clusters c on c.id = d.db_cluster_id join cp.tenants t on t.id = d.tenant_id where t.code = $1 and d.env_type = 'production'", code));
+
+        await SameAsync("leaving-move", path + "/move", p, "status");
+        await SameAsync("leaving-moves", path + "/moves", p, "status");
 
         // The database left on the old server belongs to the customer: when they leave, it goes too.
         await CloseAsync(code, p);
