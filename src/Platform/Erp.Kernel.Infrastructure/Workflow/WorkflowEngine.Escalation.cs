@@ -179,6 +179,7 @@ public sealed partial class WorkflowEngine
             escalation_level = task.EscalationLevel + 1,
             outcome = (string?)null,
             link = Link(request),
+            confidential = request.Type.Confidential,
         }, ct).ConfigureAwait(false);
         return true;
     }

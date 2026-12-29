@@ -115,9 +115,9 @@ public interface INotificationAdmin
     Task DeleteSubscriptionAsync(Guid id, long rowVersion, CancellationToken cancellationToken);
 }
 
-/// <summary>One message of the delivery log (KRN-NTF-05, ADM-OPS-04; slice S1.11b2). <see cref="Resendable"/> is false for identity e-mails.</summary>
+/// <summary>One message of the delivery log (KRN-NTF-05, ADM-OPS-04; slice S1.11b2). <see cref="Resendable"/> is false for identity e-mails; a message with <see cref="Confidential"/> names no recipient, subject or error (slice X2, R-3341).</summary>
 public sealed record DeliveryView(Guid Id, DateTimeOffset CreatedAt, string Channel, string Status, string Recipient, Guid? UserId, string? EventCode, Guid? CompanyId,
-    string Subject, int Attempts, DateTimeOffset? NextAttemptAt, string? Error, string? ProviderRef, DateTimeOffset UpdatedAt, bool Resendable);
+    string Subject, int Attempts, DateTimeOffset? NextAttemptAt, string? Error, string? ProviderRef, DateTimeOffset UpdatedAt, bool Resendable, bool Confidential = false);
 
 /// <summary>A message with its text (the stored text; a sign-in link or code is never shown).</summary>
 public sealed record DeliveryDetail(DeliveryView Message, string Body, string? Link, string Language, Guid? ResendOf, bool BodyWithheld = false);

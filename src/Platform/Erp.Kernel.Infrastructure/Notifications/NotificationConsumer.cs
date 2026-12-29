@@ -45,6 +45,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
                 continue;
             }
 
+            var confidential = ConfidentialMessages.Of(spec, message.Payload);
             var company = spec.CompanyProperty is { } cp && Text(message.Payload, cp) is { } cs && Guid.TryParse(cs, out var g) ? g : (Guid?)null;
             var mandatory = spec.Mandatory || MandatoryNow(spec, values);
             var recipients = await RecipientsAsync(c, tx, spec, message.Payload, values, company, mandatory, now, cancellationToken).ConfigureAwait(false);
@@ -55,14 +56,14 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
 
             foreach (var recipient in recipients.Where(r => r.Email))
             {
-                await QueueEmailAsync(c, tx, spec, message, values, recipient, company, now, cancellationToken).ConfigureAwait(false);
+                await QueueEmailAsync(c, tx, spec, message, values, recipient, company, confidential, now, cancellationToken).ConfigureAwait(false);
             }
 
             // S1.61b (FR-KRN-NTF-08): one push per active token of each person the event names when the entry says push, or a rule's channels include push.
             foreach (var recipient in recipients.Where(r => r.Push))
             {
                 await Sync.PushOutbox.QueueAsync(c, tx, spec.Code, company, recipient.UserId, recipient.Language, LinkOf(spec, message, values, recipient.Language),
-                    message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt, now, cancellationToken).ConfigureAwait(false);
+                    message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt, confidential, now, cancellationToken).ConfigureAwait(false);
             }
 
             if (spec.Code == OperatorAlert && mail.OperatorEmail is { Length: > 0 } operatorAddress)
@@ -77,7 +78,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
     public const string OperatorAlert = "alert.worker_stopped";
 
     private static async Task QueueEmailAsync(NpgsqlConnection c, NpgsqlTransaction tx, NotificationEventSpec spec, OutboxEvent message, Dictionary<string, JsonElement> values,
-        Recipient recipient, Guid? company, DateTimeOffset now, CancellationToken ct)
+        Recipient recipient, Guid? company, bool confidential, DateTimeOffset now, CancellationToken ct)
     {
         var person = (await ReadAsync(c, tx, "select email, time_zone from iam.users where id = $1", r => (Email: r.GetString(0), Zone: r.GetString(1)), ct, recipient.UserId).ConfigureAwait(false)).FirstOrDefault();
         if (string.IsNullOrWhiteSpace(person.Email))
@@ -95,7 +96,7 @@ public sealed class NotificationConsumer(NotificationCatalog catalog, IClock clo
 
         await EmailOutbox.QueueAsync(c, tx, spec, new QueuedEmail(recipient.UserId, person.Email, spec.Code, company, recipient.Language, values,
             LinkOf(spec, message, values, recipient.Language), message.Id.ToString("N") + ":" + recipient.UserId.ToString("N"), message.OccurredAt,
-            timing == EmailTiming.Held ? sendAt : null), null, BaselineSeed.SystemUserId, now, ct).ConfigureAwait(false);
+            timing == EmailTiming.Held ? sendAt : null, Confidential: confidential), null, BaselineSeed.SystemUserId, now, ct).ConfigureAwait(false);
     }
 
     private static string? LinkOf(NotificationEventSpec spec, OutboxEvent message, Dictionary<string, JsonElement> values, string language) =>

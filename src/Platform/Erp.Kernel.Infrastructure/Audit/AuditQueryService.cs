@@ -242,13 +242,23 @@ public sealed class AuditQueryService(
         return [.. hidden.Distinct(StringComparer.Ordinal)];
     }
 
+    /// <summary>The events of the cases, by code: an entry about one never lists a person.</summary>
+    private static readonly string[] CaseNotices =
+    [
+        .. new[] { "attention", "deadline_passed", "attention_sensitive", "deadline_passed_sensitive" }
+            .Select(e => $$"""[{"field": "event_code", "after": "{{Notifications.ConfidentialMessages.CaseEvents}}{{e}}"}]"""),
+    ];
+
     private async Task<List<ChangeLog>> ChangeRowsAsync(ChangeQuery query, int take, CancellationToken cancellationToken)
     {
         var hidden = await HiddenTypesAsync(cancellationToken).ConfigureAwait(false);
         // An entry about a request or a task is listed when the plain lists of the engine would answer the row (ConfidentialRequests).
         var listed = db.Set<ChangeLog>().AsNoTracking().Where(e => !hidden.Contains(e.EntityType)
             && (e.EntityType != "wf.workflow_instances" || db.Set<Domain.Generated.Wf.WorkflowInstance>().Any(i => i.Id == e.EntityId))
-            && (e.EntityType != "wf.workflow_tasks" || db.Set<Domain.Generated.Wf.WorkflowTask>().Any(t => t.Id == e.EntityId)));
+            && (e.EntityType != "wf.workflow_tasks" || db.Set<Domain.Generated.Wf.WorkflowTask>().Any(t => t.Id == e.EntityId))
+            // The delivery result of a confidential notice names nobody (X2, R-3341), whatever the age of the entry.
+            && (e.EntityType != "ntf.outbound_messages" || !EF.Functions.JsonContains(e.Changes, """[{"field": "user_id"}]""")
+                || !CaseNotices.Any(n => EF.Functions.JsonContains(e.Changes, n))));
         var q = await scopes.ApplyAsync(listed, ChangesScope, "view",
             new BuildingBlocks.Infrastructure.Persistence.DbContextScopeSource(db), cancellationToken).ConfigureAwait(false);
         if (query.UserId is { } user)
