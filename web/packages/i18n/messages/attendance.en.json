@@ -55,7 +55,5 @@
   "att.qr.noLocations": "This company has no locations",
   "att.qr.noLocations.body": "Add a location in the organization settings first.",
   "att.qr.image": "QR code for punching at {name}",
-  "att.qr.manual": "Code to type: {code}",
-  "att.source.mobile": "Phone",
-  "att.source.regularization": "Correction"
+  "att.qr.manual": "Code to type: {code}"
 }
