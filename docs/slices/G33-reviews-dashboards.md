@@ -24,7 +24,7 @@ A review can be filled in and read on every way to it. The manager and HR read t
 4. **Different currencies are never added.** One figure for each currency, each under the privacy pattern by itself.
 5. **Peers:** a person looks a colleague up in the staff directory; when the company has switched it off, the page says who names the peers instead. A manager looks peers up the same way; HR keeps the list of the company.
 6. **Smallest number not set:** said when a round with peer or 360 reviews is set up and opened, and on the pages of the results instead of "at least 0". The number stays the customer's. A number of 1 is said as the 2 the server holds to (R-392).
-7. **History of a goal:** the figure and its unit.
+7. **History of a goal:** the figure.
 8. **Task report of one person:** a field for the person, only for who may see individual figures; the report is not offered to others.
 9. **Two general tests** (R-3474): a page finds every text it asks for among the texts it loads itself; and a page that shows words of a list of the data design has a text for every word of that list.
 

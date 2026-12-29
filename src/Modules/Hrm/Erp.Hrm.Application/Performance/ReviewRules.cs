@@ -71,6 +71,9 @@ public static class ReviewRules
     /// <summary>Anonymous answers are shown only when at least the minimum number answered (and never fewer than <see cref="AbsoluteFloor"/>); a minimum of 0 (not set) means they are never shown (Q3).</summary>
     public static bool MinimumMet(int answered, int minimum) => minimum > 0 && answered >= Math.Max(minimum, AbsoluteFloor);
 
+    /// <summary>The smallest number as it is held to and said: 0 while the customer set none (then never shown), else at least <see cref="AbsoluteFloor"/> (G33: a page never promises "at least 0" or "at least 1").</summary>
+    public static int HeldMinimum(int setting) => setting <= 0 ? 0 : Math.Max(setting, AbsoluteFloor);
+
     /// <summary>The next participant status after an answer is submitted: only forward, never back (not_started, goals_set, self_review, manager_review, signed_off).</summary>
     public static string StatusAfterSubmit(string current, string reviewType)
     {

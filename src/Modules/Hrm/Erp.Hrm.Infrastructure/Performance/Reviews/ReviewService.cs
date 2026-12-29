@@ -105,10 +105,13 @@ internal sealed partial class ReviewService(
 
     private static string? Trimmed(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    private async Task<int> MinRespondentsAsync(Guid companyId, CancellationToken ct)
+    private Task<int> MinRespondentsAsync(Guid companyId, CancellationToken ct) => MinRespondentsAsync(settings, companyId, ct);
+
+    /// <summary>The smallest number of anonymous answers of a company (<c>hrm.prf.min_respondents</c>) as the rules hold to it; 0 while it is not set.</summary>
+    internal static async Task<int> MinRespondentsAsync(ISettings settings, Guid companyId, CancellationToken ct)
     {
         var value = (await settings.GetAsync(HrmSettingKeys.HrmPrfMinRespondents, new SettingContext(companyId, null), ct).ConfigureAwait(false)).Value;
-        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? n : 0;
+        return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) ? ReviewRules.HeldMinimum(n) : 0;
     }
 
     private async Task<bool> IsMineAsync(Guid employmentId, CancellationToken ct) =>

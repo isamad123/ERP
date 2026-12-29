@@ -96,6 +96,8 @@
   "perf.cycle.confirm.open.title": "Open this cycle?",
   "perf.cycle.confirm.open.ok": "Open",
   "perf.cycle.confirm.open.body": "Opening {name} starts goal setting for its participants. After this only the name and the deadlines can change.",
+  "perf.minimum.notSet": "The answers of peers and 360 raters will be shown to nobody",
+  "perf.minimum.notSet.body": "Your company has not set how many of them must answer at least. An administrator sets the number under Settings: \"Minimum respondents for anonymous results\". From then on the combined answers are shown, never who said what.",
   "perf.cycle.confirm.advance.title": "Advance to the next phase?",
   "perf.cycle.confirm.advance.ok": "Advance",
   "perf.cycle.confirm.advance.body": "{name} moves to its next phase. This cannot be undone.",

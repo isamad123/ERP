@@ -28,7 +28,7 @@ export interface Cycle {
   id: string; companyId: string; name: string; cycleType: CycleType; periodStart: string; periodEnd: string; formId: string | null; eligibilityRule: EligibilityRule; phases: Phases;
   reviewTypes: ReviewType[]; status: CycleStatus; openedAt: string | null; closedAt: string | null; participants: number; rowVersion: number;
 }
-export interface CycleDetail { cycle: Cycle; participantsByStatus: Partial<Record<ParticipantStatus, number>> }
+export interface CycleDetail { cycle: Cycle; participantsByStatus: Partial<Record<ParticipantStatus, number>>; minRespondents: number }
 export interface CycleBody {
   companyId?: string; name?: string; cycleType?: CycleType; periodStart?: string; periodEnd?: string; formId?: string | null; eligibilityRule?: EligibilityRule; phases?: Phases; reviewTypes?: ReviewType[];
   rowVersion?: number;
@@ -62,7 +62,7 @@ export interface GoalBody {
 }
 export interface CascadeChild { ownerEmploymentId?: string; orgUnitId?: string; title: string; description?: string; weight: number; target: GoalTarget; dueDate?: string }
 export interface ProgressBody { progress?: number; actual?: number; comment?: string; fileIds?: string[] }
-export interface ProgressUpdate { id: string; progress: number | null; actual: number | null; comment: string | null; fileIds: string[]; createdAt: string; createdBy: string | null }
+export interface ProgressUpdate { id: string; progress: number | null; actual: { value: number | null } | null; comment: string | null; fileIds: string[]; createdAt: string; createdBy: string | null }
 
 const base = '/api/hrm/performance';
 

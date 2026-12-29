@@ -2,7 +2,7 @@
 import { Route, Routes } from 'react-router';
 import ReviewsScreen from './reviews';
 import type { FormView } from '../../api/forms';
-import type { AssignmentForm, InboxItem, ParticipantReviews, ResultsReleased } from '../../api/reviews';
+import type { AssignmentForm, InboxItem, ParticipantReviews, ResultsShown } from '../../api/reviews';
 import { json, serve, shell, show } from './performance-test-kit';
 
 export { json, problem, posts, sent, shell, serve } from './performance-test-kit';
@@ -36,7 +36,7 @@ export const reviewers = (extra: Partial<ParticipantReviews> = {}): ParticipantR
   proposals: [{ assignmentId: 'pr1', reviewType: 'peer', reviewerEmploymentId: 'e7', employeeNo: 'E-7', name: 'Pia Proposed', source: 'employee' }], ...extra,
 });
 
-export const released = (extra: Partial<ResultsReleased> = {}): ResultsReleased => ({
+export const released = (extra: Partial<ResultsShown> = {}): ResultsShown => ({
   participantId: 'p2', released: true, status: 'signed_off', cycle: { id: 'cy1', name: 'Annual review 2026' }, subject: { employmentId: 'e2', employeeNo: 'E-2', name: 'Sana Colleague' }, subjectIsMe: false,
   minRespondents: 3, form: FORM, final: { rating: 'Exceeds', score: 4.25 }, managerScore: 4.5,
   signoff: { requestedAt: null, waiting: false, signedOffAt: null, acknowledgedAt: null, comment: null, rowVersion: 1 },

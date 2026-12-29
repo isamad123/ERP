@@ -42,19 +42,21 @@ export interface ParticipantReviews {
 export interface AddReviewerBody { reviewType: ReviewType; reviewerEmploymentId: string; dueDate?: string }
 
 export interface BlockStat { blockId: string; kind: string; count: number; average: number | null; counts: Record<string, number> | null }
-export interface NamedResult { assignmentId: string; reviewerEmploymentId: string; name: string | null; submittedAt: string | null; score: number | null; answersHidden: boolean; answers: Answers }
+export interface NamedResult { assignmentId: string; reviewerEmploymentId: string; name: string | null; submittedAt: string | null; score: number | null; answersHidden: boolean; answers: Answers | null }
 export type ResultGroup =
   | { reviewType: ReviewType; anonymous: false; items: NamedResult[] }
   | { reviewType: ReviewType; anonymous: true; withheld: true; invited: number; minRespondents: number }
   | { reviewType: ReviewType; anonymous: true; withheld: false; invited: number; answered: number; minRespondents: number; answersHidden: boolean; averageScore: number | null;
       blocks: BlockStat[] | null; comments: { blockId: string; text: string }[] | null };
 export interface Signoff { requestedAt: string | null; waiting: boolean; signedOffAt: string | null; acknowledgedAt: string | null; comment: string | null; rowVersion: number }
+/** All that the person reviewed gets before the sign-off. */
 export interface ResultsNotReleased { participantId: string; released: false; status: ParticipantStatus; cycle: { id?: string; name?: string }; subject: Subject; subjectIsMe: boolean }
-export interface ResultsReleased {
-  participantId: string; released: true; status: ParticipantStatus; cycle: { id?: string; name?: string }; subject: Subject; subjectIsMe: boolean; minRespondents: number; form: FormView;
+/** The results with their answers: for the manager and HR also before the sign-off (`released` false, no final result yet). */
+export interface ResultsShown {
+  participantId: string; released: boolean; status: ParticipantStatus; cycle: { id?: string; name?: string }; subject: Subject; subjectIsMe: boolean; minRespondents: number; form: FormView | null;
   final: { rating: string | null; score: number | null } | null; managerScore: number | null; signoff: Signoff; groups: ResultGroup[];
 }
-export type Results = ResultsNotReleased | ResultsReleased;
+export type Results = ResultsNotReleased | ResultsShown;
 
 export interface Band { minScore: number; maxScore: number; suggestion: Suggestion }
 export interface OutcomeRow { participantId: string; employmentId: string; finalRating: string | null; finalScore: number | null; suggestion: Suggestion | null; eligible: boolean; notEligibleReason: string | null; signedOffAt: string | null }

@@ -2,6 +2,7 @@
 // recording progress with evidence, a new version, the server's refusal beside the field, and the screens in Urdu.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import PROGRESS from '../../../../../../tests/WebAnswers/goal-progress.json';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import GoalsScreen from './performance-goals';
@@ -308,7 +309,7 @@ describe('FR-HRM-PRF-02 the goal detail', () => {
   const at = (data: unknown, permissions = MANAGE) => {
     serve((_m, u) => {
       if (u === '/api/hrm/performance/goals/g1') return json(data);
-      if (u === '/api/hrm/performance/goals/g1/progress') return json({ goalId: 'g1', items: [{ id: 'u1', progress: 0.35, actual: 40, comment: 'First quarter', fileIds: ['f1'], createdAt: '2026-04-01T05:00:00Z', createdBy: 'u' }] });
+      if (u === '/api/hrm/performance/goals/g1/progress') return json({ ...PROGRESS, items: PROGRESS.items.map((i, n) => (n === 0 ? { ...i, fileIds: ['f1'] } : i)) });
       if (u.startsWith('/api/doc/attachments?')) return json([{ id: 'f1', fileName: 'proof.pdf' }]);
       return json({});
     });
@@ -325,7 +326,8 @@ describe('FR-HRM-PRF-02 the goal detail', () => {
     expect(within(versions).getByText('version 1')).toBeTruthy();
     expect(within(versions).getByText('(this one)')).toBeTruthy();
     const history = await screen.findByRole('table', { name: 'Progress history' });
-    expect(within(history).getByText('First quarter')).toBeTruthy();
+    expect(within(history).getByText('First deal')).toBeTruthy();
+    expect(within(history).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[1]!.textContent)).toEqual(['5', '2', '1']); // G33 (B160): the figure, not "[object Object]"
     expect(await within(history).findByRole('button', { name: 'proof.pdf' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Record progress on Raise sales' })).toBeTruthy();
   });

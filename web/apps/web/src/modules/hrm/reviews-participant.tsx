@@ -8,11 +8,13 @@ import { Banner, Button, Dialog, EmptyState, ErrorPanel, PageHeader, SelectField
 import { useText } from '@erp/i18n';
 import { reviewsApi, type ParticipantReviews, type Proposal } from '../../api/reviews';
 import type { ReviewType } from '../../api/performance';
+import { directoryApi } from '../../api/talent';
 import { useShell } from '../../shell/context';
 import { EmploymentPicker } from './performance-pickers';
 import { ParticipantChip, isForbidden, isMissing, useFigure, usePerfMessage, usePerfRefusal, useWhen } from './performance-parts';
 import { ResultsPanel } from './reviews-results';
 import { REVIEWS, StatusWord, Who, useCycleList, useTypeText } from './reviews-parts';
+import { PersonPicker } from './talent-parts';
 import './reviews.css';
 import './reviews-messages';
 
@@ -88,7 +90,7 @@ function ReviewerPanel({ data }: { data: ParticipantReviews }) {
               <p>{t('rev.reviewers.invited', { count: figure(g.invited) })}</p>
               {g.answered !== null
                 ? <p>{t('rev.reviewers.answered', { count: figure(g.answered) })}</p>
-                : <p className="erp-muted">{t('rev.reviewers.notEnough', { min: figure(g.minRespondents) })}</p>}
+                : <p className="erp-muted">{g.minRespondents > 0 ? t('rev.reviewers.notEnough', { min: figure(g.minRespondents) }) : t('rev.min.notSet')}</p>}
             </>
           ) : (
             <>
@@ -134,8 +136,9 @@ const MANAGE_TYPES: ReviewType[] = ['manager', 'skip_level', 'peer', '360'];
 
 function AddReviewer({ data, manage }: { data: ParticipantReviews; manage: boolean }) {
   const { t } = useText();
-  const { activeCompany, me } = useShell();
+  const { activeCompany, can, me } = useShell();
   const typeText = useTypeText();
+  const message = usePerfMessage();
   const toast = useToast();
   const queryClient = useQueryClient();
   const refusal = usePerfRefusal();
@@ -155,15 +158,27 @@ function AddReviewer({ data, manage }: { data: ParticipantReviews; manage: boole
     },
     onError: (e) => setProblem(refusal(e).message),
   });
+  // HR finds everybody of the company in its own list. Everybody else reads only their own record or team there, so they look a colleague up in the staff directory, while the company keeps one (G33).
+  const hr = can('hrm.review_cycles.manage');
+  const directory = useQuery({ queryKey: ['hrm', 'directory', 'open'], enabled: !hr, retry: false, queryFn: async ({ signal }) => {
+    try { return (await directoryApi.search('', signal)).enabled === true; } catch (e) { if (isForbidden(e)) return false; throw e; }
+  } });
+  const colleagues = directory.data === true;
+  const missing = tried && !person ? t('rev.add.needPerson') : null;
   const title = manage ? t('rev.add.title') : t('rev.add.proposeTitle');
+  const heading = <h3>{title}</h3>;
+  if (!hr && directory.isPending) return <section className="erp-stack" aria-label={title}>{heading}<Skeleton lines={2} /></section>;
+  if (!hr && directory.isError) return <section className="erp-stack" aria-label={title}>{heading}<ErrorPanel title={t('rev.add.lookupError')} message={message(directory.error)} action={<Button onPress={() => { void directory.refetch(); }}>{t('perf.retry')}</Button>} /></section>;
+  if (!manage && !colleagues) return <section className="erp-stack" aria-label={title}>{heading}<p>{t('rev.add.noDirectory')}</p></section>;
   return (
     <section className="erp-stack" aria-label={title}>
-      <h3>{title}</h3>
+      {heading}
       {!manage && <p className="erp-small erp-muted">{t('rev.add.proposeHelp')}</p>}
       {problem && <Banner tone="danger">{problem}</Banner>}
       <div className="erp-perf-fields">
         {manage && <SelectField label={t('rev.add.type')} value={type} onChange={(id) => setType(id as ReviewType)} options={MANAGE_TYPES.map((x) => ({ id: x, label: typeText(x) }))} />}
-        <EmploymentPicker key={round} companyId={companyId} label={t('rev.add.person')} isRequired value={person} onChange={setPerson} error={tried && !person ? t('rev.add.needPerson') : null} />
+        {colleagues ? <PersonPicker key={round} from="colleagues" label={t('rev.add.person')} isRequired value={person} onChange={setPerson} error={missing} />
+          : <EmploymentPicker key={round} companyId={companyId} label={t('rev.add.person')} isRequired value={person} onChange={setPerson} error={missing} />}
       </div>
       <div className="erp-row">
         <Button variant="primary" isPending={add.isPending} onPress={() => { setTried(true); if (!person) return; setProblem(null); add.mutate(); }}>{manage ? t('rev.add.confirm') : t('rev.add.proposeConfirm')}</Button>
