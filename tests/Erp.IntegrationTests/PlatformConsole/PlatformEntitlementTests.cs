@@ -223,6 +223,7 @@ public sealed class PlatformEntitlementTests(TenancyFixture fx) : IAsyncLifetime
         {
             while (await TenancyFixture.CountAsync(watch, "select count(*) from pg_locks l join pg_database d on d.oid = l.database where d.datname = current_database() and l.locktype = 'advisory' and not l.granted", ct) < 2)
             {
+                Assert.DoesNotContain(asking, a => a.IsCompleted); // an answer while the lock is held: nobody waited for it
                 await Task.Delay(20, ct);
             }
         }
