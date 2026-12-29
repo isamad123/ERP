@@ -5,7 +5,7 @@ Measured against `docs/slices/G8-benefits.md`, R-3310 to R-3319, lines A12, B41 
 **Run** means reproduced with throwaway tests on the real API host, worker and PostgreSQL 16, with the shipped roles for HR, employees and payroll (the regular payroll steps with the rig's manager). **Read** means from the code alone.
 No product code was changed on this branch; the throwaway tests are not in the repository.
 
-**The latest verdict is at the end of this page: DO NOT MERGE YET at `b93e07c9da755b4c11d822755779c95705f1bdee` (one new medium finding in a repair).** What follows is the first round.
+**The latest verdict is at the end of this page: MERGE at `31f057a51746e6824286a171d96d7554ecffdad5`, once the full CI is green.** What follows is the first round.
 
 **Verdict of the first round: DO NOT MERGE YET.** High 1, Medium 4, Low 3, and one point with the coordinator. R-3539 to R-3542 are to be repaired first, with the tests of R-3543.
 
@@ -126,3 +126,55 @@ Not run: the other suites, the upgrade rehearsal, the secret scan. The builder's
 
 1. N1 repaired, with its test. N3 as told to the coordinator.
 2. N2, N4 and N5 repaired with it, or ruled on with a follow-up; the paging gets its follow-up number.
+
+# Second re-check at `31f057a51746e6824286a171d96d7554ecffdad5` (2026-12-29)
+
+Asked by the coordinator after the repairs of N1 to N5 and the joining of `main` (32c6e2ef, #522). Same way of working: real API host, worker and PostgreSQL 16, the throwaway tests of both earlier rounds run again, no product code changed.
+
+**Verdict: MERGE, once the full CI is green on the joined pull request.** Nothing high, medium or newly broken was found. Three low points are left for follow-ups.
+
+## N1 to N5
+
+| No | Repaired? | Seen here |
+|---|---|---|
+| N1 | **Yes** | The same case as before: a salary with a medical claim (2,500) and an expense claim (100), held, released with the next month and paid (102,600, each amount once). Both claims are now "paid". Released with "pay now": as before the repair, right. While the salary is held nobody is told anything |
+| N2 | **Yes** | Four rounds of twelve moves while payroll calculated: no error page. 38 claims were moved and are not in the salary; 10 were not and came with it. Each claim has one live way of payment. The answer "try again" comes from the builder's test, which makes the two cross on purpose |
+| N3 | Details with the coordinator (R-2640) | |
+| N4 | **Yes** | One claim paid by a payment run, another with the salary of the same month through the same component: the regular run passes. An amount entered by hand through that component still stops it. The rule is pure and has its own test; anything it cannot name as a claim stays a possible duplicate |
+| N5 | **Yes** | The notice says for each kind what can be done, in both languages, and the settlement's texts no longer advise a run that refuses the claim. The advice was followed step by step: once payroll has cancelled the waiting amount, a leaver's expense claim can be written off |
+
+Whole way once more: two claims of a person who was left out were moved, one to the next month, one to a payment run in that month. The first month closed, both were paid once (53,200 with the salary of 50,000), and both are marked as paid.
+
+## Does a repair break something that worked
+
+Not found. The changed question of N1 speaks for "held" people only when a payment line of their own result asks; a whole run still never speaks for them, and the tests of S1.62b that hold this pass. The flag of N4 is narrower only for two different claims. The list of claims left out has another shape (`total` and `items`); only the payroll page reads it, and it was changed with it.
+
+## Would the tests notice
+
+Four faults put in on purpose, one for each of N1 to N4: **all four were noticed**, each by its own new test and by no other. (28 tests ran, four failed.) The case that had no test before, a held salary with claims released with the next month, has one now.
+
+## The join with `main`
+
+`main` as it stands (32c6e2ef) is contained, the join needed no decision by hand, and no migration came with it. The generator changes nothing, and the page sizes are within their allowances.
+
+## Run here on an untouched copy of the head
+
+| Suite | Result |
+|---|---|
+| Build | 0 warnings |
+| Unit, architecture | 2,995 and 102, all passed |
+| Year simulation | 103, all passed |
+| Pay runs | 197, all passed |
+| Compensation, settlements, expenses, payments, separations | 127, all passed |
+| Payslips, data design, privacy | 1,032, all passed |
+| Tenant isolation: benefits, claims waiting for payment, pay runs | 47, all passed |
+| Web | types, lint, production build; 2,363 tests, of which one ran into the time limit on the loaded machine and passed alone; `benefits.spec.ts` and `pay-runs.spec.ts` in the browser |
+| Checks | texts in both languages, generator, scope ledger, test shards |
+
+Not run: the other suites, the upgrade rehearsal, the secret scan, and CI: every commit carries [skip ci], so the required checks have not run on this head.
+
+## Left for follow-up numbers (low, they do not hold the merge)
+
+1. The paging of the two claim lists: it has its number, R-3790.
+2. An approved expense claim that waits for a salary that does not come cannot be moved as a medical claim can. Once payroll cancels the waiting amount, no run pays it any more (older than G8; the notice now says so). The same move for expense claims would close it.
+3. One point with the coordinator (R-2640).
