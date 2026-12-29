@@ -84,10 +84,12 @@ ERP_CP_DATABASE="${ERP_CP_DATABASE:-erp_control_plane}"
 # (R-2501). The administrators' names and the owner's password are only in migrator.env, which only a shell reads: they may hold one.
 for v in ERP_PG_HOST ERP_PG_PORT ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD ERP_CP_WORKER_PASSWORD ERP_SECRETS_FILE ERP_SECRETS_KEY ERP_BACKUP_KEY ERP_STATE ERP_FILES_STORE ERP_FILES_ROOT \
          ERP_SCAN_HOST ERP_SCAN_PORT ERP_SMTP_HOST ERP_SMTP_PORT ERP_SMTP_SECURITY ERP_MAIL_FROM ERP_PDF_NO_SANDBOX ERP_AUTH_ISSUER ERP_AUTH_AUDIENCE ERP_CONSOLE_HOST ERP_TRUSTED_PROXIES \
-         ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_PLATFORM_ADMIN2_EMAIL ERP_OPERATOR_EMAIL ERP_SMTP_USERNAME; do
+         ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_PLATFORM_ADMIN2_EMAIL ERP_OPERATOR_EMAIL ERP_SMTP_USERNAME \
+         ERP_FILES_S3_BUCKET ERP_FILES_S3_SERVICE_URL ERP_FILES_S3_REGION ERP_FILES_S3_ACCESS_KEY_ID ERP_FILES_S3_SECRET_KEY_REF; do
   [[ "${!v:-}" != *"'"* ]] || fail "$v in $ENV_FILE holds a single quote; choose another value (nothing was changed)"
 done
 INSTANCE="${ERP_INSTANCE:-}" OWN=""
+[ "${ERP_FILES_STORE:-local}" != s3 ] || [ -n "${ERP_FILES_S3_BUCKET:-}" ] || fail "ERP_FILES_STORE=s3 needs ERP_FILES_S3_BUCKET in $ENV_FILE (docs/runbooks/file-store.md; nothing was changed)"
 SUFFIX="${INSTANCE:+-$INSTANCE}"
 SERVICE_USER="${ERP_SERVICE_USER:-erp$SUFFIX}"
 [[ "$SERVICE_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || fail "ERP_SERVICE_USER is not a user name"
@@ -263,12 +265,21 @@ hosts_file() { # api|worker
   local text; text="$(cat)"; case "$text" in *"'"*) fail "a setting of $1.env holds a single quote; choose another value" ;; esac
   quoted <<< "$text" | put "$SETTINGS/$1.env"
 }
+# The file store: for both hosts, and for the operator program, which makes and removes the files of test copies and reads archived months.
+file_store() {
+  echo "Files__Store=${ERP_FILES_STORE:-local}"
+  echo "Files__Root=$FILES_ROOT"
+  [ -z "${ERP_FILES_S3_BUCKET:-}" ] || echo "Files__S3__Bucket=$ERP_FILES_S3_BUCKET"
+  [ -z "${ERP_FILES_S3_SERVICE_URL:-}" ] || echo "Files__S3__ServiceUrl=$ERP_FILES_S3_SERVICE_URL"
+  [ -z "${ERP_FILES_S3_REGION:-}" ] || echo "Files__S3__Region=$ERP_FILES_S3_REGION"
+  [ -z "${ERP_FILES_S3_ACCESS_KEY_ID:-}" ] || echo "Files__S3__AccessKeyId=$ERP_FILES_S3_ACCESS_KEY_ID"
+  [ -z "${ERP_FILES_S3_SECRET_KEY_REF:-}" ] || echo "Files__S3__SecretKeyRef=$ERP_FILES_S3_SECRET_KEY_REF"
+}
 common() {
+  file_store
   cat <<EOF
 ERP_SECRETS_FILE=$ERP_SECRETS_FILE
 ERP_SECRETS_KEY=$ERP_SECRETS_KEY
-Files__Store=${ERP_FILES_STORE:-local}
-Files__Root=$FILES_ROOT
 Files__Scan__Host=${ERP_SCAN_HOST:-127.0.0.1}
 Files__Scan__Port=${ERP_SCAN_PORT:-3310}
 Mail__Smtp__Host=${ERP_SMTP_HOST:-}
@@ -317,6 +328,7 @@ EOF
   echo "ERP_PLATFORM_ADMIN_NAME=$ERP_PLATFORM_ADMIN_NAME"
   [ -z "$ERP_PLATFORM_ADMIN2_EMAIL" ] || printf '%s\n' "ERP_PLATFORM_ADMIN2_EMAIL=$ERP_PLATFORM_ADMIN2_EMAIL" "ERP_PLATFORM_ADMIN2_NAME=$ERP_PLATFORM_ADMIN2_NAME"
   echo "Deployment__Mode=$DEPLOYMENT_MODE"
+  file_store
 } | sed "s/'/'\\\\''/g" | quoted | put "$SETTINGS/migrator.env"
 umask 022
 

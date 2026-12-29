@@ -96,6 +96,9 @@ wrong "the port of prod" "the port 5080" "s|^ERP_API_URLS=.*|ERP_API_URLS=http:/
 wrong "the console address of prod" "the console address" "s|^ERP_CONSOLE_HOST=.*|ERP_CONSOLE_HOST=console-prod.two.test|"
 wrong "the entitlement key of prod" "the entitlement key" "s|^ERP_ENTITLEMENT_PUBLIC_KEY=.*|ERP_ENTITLEMENT_PUBLIC_KEY=/etc/erp/prod/ent-public.pem|"
 wrong "a file store outside its own folder" "is not below /srv/erp-test" "s|^ERP_FILES_ROOT=.*|ERP_FILES_ROOT=/srv/elsewhere|"
+sed -i.bak -e '$a ERP_FILES_S3_BUCKET=erp-files' -e '$a ERP_FILES_S3_SERVICE_URL=https://s3.two.test' /etc/erp/prod/erp.env; install prod; mv /etc/erp/prod/erp.env.bak /etc/erp/prod/erp.env
+wrong "the S3 bucket of prod" "the S3 bucket erp-files" "/^ERP_FILES_S3_/d; \$a ERP_FILES_S3_BUCKET=erp-files\nERP_FILES_S3_SERVICE_URL=https://s3.two.test/"
+install prod
 wrong "no name at all" "names none: ERP_INSTANCE is missing" "/^ERP_INSTANCE=/d"
 wrong "the name of prod" "the service user is erp-prod" "s|^ERP_INSTANCE=.*|ERP_INSTANCE=prod\nERP_SERVICE_USER=erp-test|"
 for key in ERP_SECRETS_KEY ERP_BACKUP_KEY; do wrong "the key $key of prod" "the key $key" "/^$key=/d; \$a $key=$(env_of prod $key)"; done
