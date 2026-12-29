@@ -11,7 +11,7 @@ namespace Erp.IntegrationTests.Tenancy.Isolation;
 public sealed partial class HrmProbe
 {
     private static bool CaseRoute(string pattern) =>
-        pattern.StartsWith("/api/hrm/cases", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/case-types", StringComparison.Ordinal)
+        pattern.StartsWith("/api/hrm/cases", StringComparison.Ordinal) || pattern == "/api/hrm/case-people" || pattern.StartsWith("/api/hrm/case-types", StringComparison.Ordinal)
         || pattern == "/api/hrm/my/cases" || pattern == "/api/hrm/my/case-invitations";
 
     /// <summary>
