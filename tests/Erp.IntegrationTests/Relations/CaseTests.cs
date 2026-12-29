@@ -310,8 +310,47 @@ public sealed class CaseTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await r.GetAsync(r.Decider, id)).Status);
     }
 
-    [Trait("Requirement", "FR-HRM-ERL-01")]
+    /// <summary>
+    /// X2 (R-3480): who raises a matter can say that it is about somebody of HR. The person named is a party: another of the intake takes it in, or a designated auditor when nobody of the intake may, and
+    /// the one named is on no team, gets no notice and finds nothing.
+    /// </summary>
+    [Trait("Requirement", "FR-HRM-ERL-03")]
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task X2_R3480_FR_HRM_ERL_03_a_matter_about_somebody_of_HR_goes_to_somebody_else(bool another)
+    {
+        var r = await CaseRig.CreateAsync(_h);
+        var (named, namedUser) = await r.Org.HireAsync("employee");
+        await _h.AssignAsync(namedUser, await _h.RoleIdAsync("hr_admin", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        var type = await r.TypeAsync(employeeMayRaise: true, intake: another ? [namedUser, r.Investigator] : [namedUser]);
+
+        var people = await _h.GetAsync(r.ComplainantUser, $"/api/hrm/my/cases/hr-people?employmentId={r.Complainant}", Ct);
+        Assert.True(people.Status == HttpStatusCode.OK, people.Body);
+        var listed = people.Json.GetProperty("items").EnumerateArray().ToList();
+        Assert.Contains(listed, p => p.GetProperty("employmentId").GetGuid() == named && !string.IsNullOrEmpty(p.GetProperty("name").GetString()));
+        Assert.DoesNotContain(listed, p => p.GetProperty("employmentId").GetGuid() == r.Complainant);
+        Assert.DoesNotContain(listed, p => p.GetProperty("employmentId").GetGuid() == r.Respondent); // neither in HR nor in the intake
+        Assert.All(listed, p => Assert.Equal(["employeeNo", "employmentId", "name"], p.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal)));
+
+        var raised = await _h.PostAsync(r.ComplainantUser, "/api/hrm/my/cases", new { typeId = type, employmentId = r.Complainant, respondentEmploymentId = named, summary = "About how I was treated in HR." }, Ct);
+        Assert.True(raised.Status == HttpStatusCode.Created, raised.Body);
+        var id = raised.Json.GetProperty("id").GetGuid();
+        var owner = await _h.ScalarAsync<Guid>("select owner_user_id from hrm.cases where id = $1", Ct, id);
+        Assert.NotEqual(namedUser, owner);
+        Assert.True(another ? owner == r.Investigator : await _h.ScalarAsync<bool>("""
+            select exists (select 1 from iam.user_roles ur join iam.role_permissions rp on rp.role_id = ur.role_id join iam.permissions p on p.id = rp.permission_id where ur.user_id = $1 and p.code = 'hrm.cases.audit')
+            """, Ct, owner));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.case_members where case_id = $1 and user_id = $2", Ct, id, namedUser));
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.outbox_messages where aggregate_id = $1 and payload->>'user_id' = $2::text", Ct, id, namedUser));
+        Assert.Equal(HttpStatusCode.NotFound, (await r.GetAsync(namedUser, id)).Status);
+        Assert.DoesNotContain(id.ToString(), (await _h.GetAsync(namedUser, "/api/hrm/my/case-invitations", Ct)).Body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(owner, $"{CaseRig.Cases}/{id}/declaration", new { noConflict = true }, Ct)).Status);
+        Assert.False((await _h.PostAsync(owner, $"{CaseRig.Cases}/{id}/members", new { userId = namedUser, role = "investigator" }, Ct)).Status == HttpStatusCode.Created);
+    }
+
     [Trait("Requirement", "BR-14")]
+    [Trait("Requirement", "FR-HRM-ERL-01")]
     [Fact]
     public async Task FR_HRM_ERL_01_an_employee_raises_a_grievance_the_intake_takes_it_in_and_the_raiser_sees_only_its_status()
     {

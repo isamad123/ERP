@@ -104,7 +104,7 @@ public sealed partial class PayGateTests
             "/api/hrm/form-responses/mine", "/api/hrm/form-responses/{id:guid}/detail", "/api/hrm/form-versions/{id:guid}/preview",
             "/api/hrm/helpdesk/categories", "/api/hrm/helpdesk/kb", "/api/hrm/helpdesk/kb/by-code/{code}",
             "/api/hrm/helpdesk/my-tickets", "/api/hrm/helpdesk/suggestions", "/api/hrm/helpdesk/tickets/{id:guid}",
-            "/api/hrm/policy-publications/mine", "/api/hrm/case-types/raisable", "/api/hrm/my/cases",
+            "/api/hrm/policy-publications/mine", "/api/hrm/case-types/raisable", "/api/hrm/my/cases", "/api/hrm/my/cases/hr-people",
         ],
         ["Courses, results and certificates; a cost shown here is the course's, not the person's."] =
         [

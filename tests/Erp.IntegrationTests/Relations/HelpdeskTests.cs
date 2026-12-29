@@ -170,6 +170,34 @@ public sealed class HelpdeskTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains("append", update.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>X2 (R-3479): on a request of their own an agent and the HR administrator are the requester: they read what the requester reads and write no internal note; the others work on it as always.</summary>
+    [Trait("Requirement", "FR-HRM-ERL-05")]
+    [Fact]
+    public async Task X2_R3479_FR_HRM_ERL_05_nobody_reads_or_writes_an_internal_note_on_their_own_request()
+    {
+        var d = await DeskAsync();
+        var (_, second) = await d.Org.HireAsync("employee");
+        await _h.AssignAsync(second, await _h.RoleIdAsync("hr_admin", Ct), null, _h.Today.AddDays(-1), null, Ct);
+        foreach (var (requester, colleague) in new[] { (d.Agent, d.HrAdmin), (second, d.Agent) })
+        {
+            var made = await _h.PostAsync(requester, $"{Base}/tickets", new { categoryId = d.Category, subject = "My own pay", body = "Please look at my own payslip." }, Ct);
+            Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+            var id = made.Json.GetProperty("id").GetGuid();
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(colleague, $"{Base}/tickets/{id}/messages", new { body = "A word among us", @internal = true }, Ct)).Status);
+            var own = await _h.GetAsync(requester, $"{Base}/tickets/{id}", Ct);
+            Assert.True(own.Status == HttpStatusCode.OK, own.Body);
+            Assert.DoesNotContain("A word among us", own.Body, StringComparison.Ordinal);
+            Assert.False(own.Json.GetProperty("internalNotes").GetBoolean());
+            Assert.Equal(1, own.Json.GetProperty("messages").GetArrayLength());
+            Assert.Equal(HttpStatusCode.Forbidden, (await _h.PostAsync(requester, $"{Base}/tickets/{id}/messages", new { body = "mine", @internal = true }, Ct)).Status);
+            Assert.Equal(HttpStatusCode.Created, (await _h.PostAsync(requester, $"{Base}/tickets/{id}/messages", new { body = "One more thing." }, Ct)).Status);
+            Assert.True(await _h.ScalarAsync<bool>("select first_response_at is null from hrm.helpdesk_tickets where id = $1", Ct, id)); // one's own message is no first answer
+            var theirs = await _h.GetAsync(colleague, $"{Base}/tickets/{id}", Ct);
+            Assert.Contains("A word among us", theirs.Body, StringComparison.Ordinal);
+            Assert.True(theirs.Json.GetProperty("internalNotes").GetBoolean());
+        }
+    }
+
     [Trait("Requirement", "FR-HRM-ERL-05")]
     [Fact]
     public async Task FR_HRM_ERL_05_tickets_merge_and_link_and_the_report_gives_exact_figures()

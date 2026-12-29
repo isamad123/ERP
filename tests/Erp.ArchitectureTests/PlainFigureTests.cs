@@ -209,6 +209,7 @@ public sealed partial class PlainFigureTests
         ["RequisitionService.cs"] = First,
         ["RestructureService.cs"] = Follows,
         ["ScorecardService.cs"] = First,
+        ["ShiftService.cs"] = Follows,
         ["TaxElectionService.cs"] = Engine,
         ["TaxTables.cs"] = Follows,
     };

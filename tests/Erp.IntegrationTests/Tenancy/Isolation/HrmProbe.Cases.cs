@@ -12,7 +12,7 @@ public sealed partial class HrmProbe
 {
     private static bool CaseRoute(string pattern) =>
         pattern.StartsWith("/api/hrm/cases", StringComparison.Ordinal) || pattern.StartsWith("/api/hrm/case-types", StringComparison.Ordinal)
-        || pattern == "/api/hrm/my/cases" || pattern == "/api/hrm/my/case-invitations";
+        || pattern == "/api/hrm/my/cases" || pattern == "/api/hrm/my/cases/hr-people" || pattern == "/api/hrm/my/case-invitations";
 
     /// <summary>
     /// For the public anonymous-report probe (S1.72b, <see cref="RelationsPublicProbe"/>): in one customer, a fresh user with a current employment (a public report acts as
@@ -180,6 +180,8 @@ public sealed partial class HrmProbe
                 return ("/api/hrm/my/cases", null, markers);
             }
 
+            case "GET /api/hrm/my/cases/hr-people":
+                return ($"/api/hrm/my/cases/hr-people?employmentId={a.Punching}", null, []);
             case "GET /api/hrm/my/case-invitations":
             {
                 var id = await CaseAsync();

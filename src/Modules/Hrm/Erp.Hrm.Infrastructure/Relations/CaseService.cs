@@ -5,11 +5,13 @@ using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Application.Relations;
 using Erp.Hrm.Contracts.Relations;
+using Erp.Hrm.Contracts.SelfService;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Audit;
 using Erp.Kernel.Contracts.Documents;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Numbering;
 using Erp.Kernel.Contracts.Settings;
 using Erp.Kernel.Contracts.Workflow;
@@ -47,7 +49,8 @@ internal sealed partial class CaseService(
     CaseConflicts conflicts,
     ITemplateDocuments templates,
     IAttachmentUploader uploader,
-    ISettings settings) : ICaseService
+    ISettings settings,
+    IRoleDirectory roles) : ICaseService
 {
     public const string Stale = "errors.data.concurrency";
     public const string TypeInvalid = "errors.hrm.case.type_invalid";
@@ -204,8 +207,9 @@ internal sealed partial class CaseService(
             return PeopleResult.Fields(new Dictionary<string, string[]> { ["typeId"] = [TypeInvalid] });
         }
 
-        // The type's intake takes the case in: the first person who is not a party runs it (R-1191).
-        var owner = await IntakeOwnerAsync(type, employment.CompanyId, employment.Id, raise.RespondentEmploymentId, cancellationToken).ConfigureAwait(false);
+        // The type's intake takes the case in: the first person who is not a party runs it (R-1191); when everybody of the intake is kept out, a designated auditor of cases (R-3480).
+        var owner = await IntakeOwnerAsync(type, employment.CompanyId, employment.Id, raise.RespondentEmploymentId, cancellationToken).ConfigureAwait(false)
+            ?? await AuditorOwnerAsync(type, employment.CompanyId, employment.Id, raise.RespondentEmploymentId, cancellationToken).ConfigureAwait(false);
         if (owner is null)
         {
             return PeopleResult.Invalid(NoIntake);
@@ -221,10 +225,19 @@ internal sealed partial class CaseService(
     /// </summary>
     internal async Task<Guid?> IntakeOwnerAsync(CaseType type, Guid company, Guid? complainant, Guid? respondent, CancellationToken ct)
     {
+        return await FirstFreeAsync(type, CaseTypeRows.Config(type).Routing.Intake, company, complainant, respondent, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The designated auditor who takes a case in when the type has an intake and nobody of it may (R-3480); null for a type without an intake.</summary>
+    private async Task<Guid?> AuditorOwnerAsync(CaseType type, Guid company, Guid complainant, Guid? respondent, CancellationToken ct) =>
+        CaseTypeRows.Config(type).Routing.Intake.Count == 0 ? null
+            : await FirstFreeAsync(type, await roles.HoldersOfPermissionsAsync([CasePermissions.Audit], company, clock.UtcNow, ct).ConfigureAwait(false), company, complainant, respondent, ct).ConfigureAwait(false);
+
+    private async Task<Guid?> FirstFreeAsync(CaseType type, IReadOnlyCollection<Guid> users, Guid company, Guid? complainant, Guid? respondent, CancellationToken ct)
+    {
         var probe = new Case { Id = Guid.Empty, CompanyId = company, Confidentiality = type.Confidentiality, ComplainantEmploymentId = complainant, RespondentEmploymentId = respondent };
-        var intake = CaseTypeRows.Config(type).Routing.Intake;
-        var known = await KnownUsersAsync(intake, ct).ConfigureAwait(false);
-        foreach (var u in intake.Where(u => known.Contains(u) && u != actor.UserId))
+        var known = await KnownUsersAsync(users, ct).ConfigureAwait(false);
+        foreach (var u in users.Where(u => known.Contains(u) && u != actor.UserId))
         {
             if (await conflicts.RefusalAsync(probe, u, ct).ConfigureAwait(false) is null)
             {
@@ -393,6 +406,34 @@ internal sealed partial class CaseService(
         var typeIds = rows.Select(r => r.TypeId).Distinct().ToList();
         var types = await db.Set<CaseType>().AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, cancellationToken).ConfigureAwait(false);
         return new PeopleResult(PeopleOutcome.Done, Body: new { items = rows.Select(c => RaisedBody(c, types[c.TypeId], CaseTypeRows.Config(types[c.TypeId]))).ToList() });
+    }
+
+    public async Task<PeopleResult> HrPeopleAsync(Guid? employmentId, CancellationToken cancellationToken)
+    {
+        if (!await permissions.HasPermissionAsync(CasePermissions.Raise, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var mine = await db.Set<Employment>().AsNoTracking().Where(e => e.UserRef == actor.UserId && Current.Contains(e.Status)).Select(e => new { e.Id, e.CompanyId, e.PersonId }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        if ((employmentId is { } chosen ? mine.FirstOrDefault(e => e.Id == chosen) : mine.Count == 1 ? mine[0] : null) is not { } own)
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["employmentId"] = [EmploymentRequired] });
+        }
+
+        // Everybody who may come to read or run such a case by their work: HR, the designated auditors, and who the types an employee may raise name.
+        var users = (await roles.HoldersOfPermissionsAsync([SelfServicePermissions.WorkspaceHr, CasePermissions.Create, CasePermissions.Audit], own.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false)).ToHashSet();
+        var types = await db.Set<CaseType>().AsNoTracking().Where(t => t.CompanyId == own.CompanyId && t.Status == "active" && t.EmployeeMayRaise).ToListAsync(cancellationToken).ConfigureAwait(false);
+        users.UnionWith(types.SelectMany(t => CaseTypeRows.Config(t).Routing is var r ? r.Intake.Concat(r.CommitteeUsers) : []));
+        var people = await (from e in db.Set<Employment>().AsNoTracking()
+                            join p in db.Set<Person>().AsNoTracking() on e.PersonId equals p.Id
+                            where e.CompanyId == own.CompanyId && Current.Contains(e.Status) && e.UserRef != null && users.Contains(e.UserRef.Value) && e.PersonId != own.PersonId
+                            orderby p.FirstName, p.LastName, e.EmployeeNo
+                            select new { e.Id, e.EmployeeNo, p.FirstName, p.LastName }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            items = people.Select(p => new { employmentId = p.Id, employeeNo = p.EmployeeNo, name = string.Join(' ', new[] { p.FirstName, p.LastName }.Where(n => !string.IsNullOrEmpty(n))) }).ToList(),
+        });
     }
 
     private static object RaisedBody(Case c, CaseType type, CaseTypeConfig config) => new
