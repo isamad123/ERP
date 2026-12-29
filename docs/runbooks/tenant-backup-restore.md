@@ -69,6 +69,7 @@ A restore makes a copy; it never replaces the database in service. The same step
 6. Check: sign in, open a payslip. `M audit verify` for the days before the backup must say `intact`. **If a day or more
    passed between the backup and the switch,** the daily check reports `audit.anchor_mismatch` (critical) from then on, and `audit verify` over those days says they differ: the control database keeps the seals of the days that are no longer in
    the copy, and they cannot be changed. Compare the days it names with your note of the restore; any other day is a real alarm (R-2404). Files stored after the backup stay in the file store without a record: harmless.
+   **A customer who was deleted meanwhile** is back after a restore of the whole machine or of the control database: repeat the deletion with their certificate (`customer-leaves.md`, "After a restore").
 7. Go through what was entered after the backup with the customer (it is in the replaced database). Drop that database only when they agree.
 
 For a customer whose upgrade in a fleet run failed, **Roll back** of the run (`fleet-releases.md`) does the same from the console, with two people. The script is an operator's step: the platform audit gets an entry

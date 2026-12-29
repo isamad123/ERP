@@ -55,8 +55,8 @@ their own account, and the last platform admin who can sign in cannot be demoted
 ## Roles (one per person, ruling Q3)
 | Role | May |
 | --- | --- |
-| `platform_admin` | platform users and roles, the platform audit, approving requests (people, suspend, resume, entitlement changes), legal hold, customer Super Admin recovery |
-| `provisioning` | create customers (the wizard), **ask** to suspend or resume, first-administrator links, mail connectors, pack publication |
+| `platform_admin` | platform users and roles, the platform audit, approving requests (people, suspend, resume, entitlement changes), legal hold, customer Super Admin recovery, **starting an approved deletion** of a customer who left (`platform.tenants.delete`) |
+| `provisioning` | create customers (the wizard), **ask** to suspend or resume, to close, delete or move a customer, start an approved move, first-administrator links, mail connectors, pack publication |
 | `licensing` | draft and ask for entitlement changes, apply the issuer's signed file, approve **another person's** entitlement change |
 | `support` | the platform audit, backups ("back up now", history) and restores (the command line) |
 | `read_only` | the customer list, a customer's page, the requests and the platform audit |
@@ -89,6 +89,8 @@ The console never shows a customer's business data: everything on these pages is
 | `Backup__Folder`, `ERP_BACKUP_KEY`, `Backup__PostgresBin` (or `ERP_PG_BIN`, as the migrator's) | Where "back up now" writes, the key (base64 of 32 random bytes) and the folder of the PostgreSQL 16 tools (the tools must match the server's major version); without folder and key the console says "backups are not set up". |
 | `Mail__Smtp__Host`, `Mail__Smtp__Port`, `Mail__Smtp__Security`, `Mail__Smtp__Username`, `Mail__Smtp__PasswordRef`, `Mail__From` | The operator relay (as the worker's, docs/runbooks/mail-setup.md): the API host now sends the activation link of a platform person and the first administrator's invitation. |
 | `Platform__OnCallEmail` | S1.63a (R-678): the platform's on-call address. A customer a fleet release put into maintenance, a stopped release and a failed rollback are e-mailed there through the operator relay (codes only, never a customer value). Without it nothing is sent; the fleet page and the audit still show it. |
+| `Platform__Offboarding__LegalKeepDays` | G19 (R-3373): full days the law wants the data of a customer who left to be kept (`ERP_LEGAL_KEEP_DAYS` for `install.sh`). No default: while it is not set, nothing can be deleted. |
+| `FileExchange__Root` | G19: the exchange folder of the worker host, here too, so that a deletion finds the customer's folder. Needed only where customers exchange files through a shared folder. |
 | `Platform__SmokeTest__BaseAddress` | Optional: where the smoke test calls instead of the customer's own address (for a private balancer; the customer's host name is sent in the Host header). |
 
 **Mail.** The activation link of a platform person (added, reset or "send the link again") goes to that person's e-mail address only. If no relay is set up or it
@@ -112,7 +114,7 @@ approved payload and a registered key signed it. A future effective date makes t
 never one about your own account, and never one asked by the person who created or reset your account. Refusals say which rule applied and are in the audit.
 
 **Lifecycle:** suspend and resume are asked for by `provisioning` with a reason and approved by a platform admin; legal hold on or off is a platform admin's own action with a reason; "back up now" (role `support`) runs in the background and shows in the backup history.
-Offboarding, deleting and moving a customer are not offered in 1.0.
+**Leaving and moving** (G19): the tabs "Leaving" and "Server" of a customer: `docs/runbooks/customer-leaves.md`, and "Moving a customer" in `tenant-operations.md`.
 
 ## Fleet releases (S1.63a)
 The fleet page (`/fleet`, permission `platform.fleet.read`) and its runbook: `docs/runbooks/fleet-releases.md`.

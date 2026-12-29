@@ -87,6 +87,7 @@ for v in ERP_PG_HOST ERP_PG_PORT ERP_CP_API_PASSWORD ERP_CP_CONSOLE_PASSWORD ERP
          ERP_API_URLS ERP_PLATFORM_ADMIN_EMAIL ERP_PLATFORM_ADMIN2_EMAIL ERP_OPERATOR_EMAIL ERP_SMTP_USERNAME; do
   [[ "${!v:-}" != *"'"* ]] || fail "$v in $ENV_FILE holds a single quote; choose another value (nothing was changed)"
 done
+[[ "${ERP_LEGAL_KEEP_DAYS:-}" =~ ^[0-9]{0,5}$ ]] || fail "ERP_LEGAL_KEEP_DAYS in $ENV_FILE is a whole number of days, or empty (nothing was changed)"
 INSTANCE="${ERP_INSTANCE:-}" OWN=""
 SUFFIX="${INSTANCE:+-$INSTANCE}"
 SERVICE_USER="${ERP_SERVICE_USER:-erp$SUFFIX}"
@@ -294,6 +295,7 @@ EOF
   echo "Texts__ShippedPath=$HERE/web/shipped-texts.json"
   echo "Migrations__Root=$HERE/migrator/migrations"
   echo "Backup__Folder=$ERP_STATE/backups"
+  [ -z "${ERP_LEGAL_KEEP_DAYS:-}" ] || echo "Platform__Offboarding__LegalKeepDays=$ERP_LEGAL_KEEP_DAYS" # G19 (R-3373): without it no customer can ever be deleted
   echo "ERP_BACKUP_KEY=$ERP_BACKUP_KEY"
   echo "Network__TrustedProxies=$TRUSTED_PROXIES"
   echo "ASPNETCORE_URLS=$API_URLS"
