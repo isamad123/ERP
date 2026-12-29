@@ -167,6 +167,18 @@ describe('FR-HRM-PAY-11 flags and their resolution', () => {
     expect(sent.find((c) => c.url.endsWith('/flags/resolve'))!.body).toMatchObject({ action: 'exclude', employmentIds: ['e1'], reason: 'On long leave' });
   });
 
+  it('R-3539 names the claims that wait for this month although the person is left out, and nothing when there are none', async () => {
+    const left = { source: 'benefit_claim', claimNo: 'BEN-1A2B3C4D', employeeNo: 'E-9' };
+    await open('calculated', {}, HR, (method, url) => (url.includes('/flags') && method === 'GET' ? json({ ...FLAGS, claimsLeftOut: [left, { ...left, source: 'expense_claim', claimNo: 'EXP-7' }] }) : undefined));
+    expect(await screen.findByText('Claims this run does not pay')).toBeTruthy();
+    expect(screen.getByText('Benefit claim BEN-1A2B3C4D, employee E-9')).toBeTruthy();
+    expect(screen.getByText('Expense claim EXP-7, employee E-9')).toBeTruthy();
+    cleanup();
+    await open('calculated');
+    await screen.findByRole('region', { name: 'Employees with flags' });
+    expect(screen.queryByText('Claims this run does not pay')).toBeNull();
+  });
+
   it('S1.87 R-2547 names the month payroll locked without the employee and what to do; the warning can be accepted', async () => {
     const item = { ...FLAGS.items[1]!, employeeNo: 'E-7', flags: ['locked_month_unpaid'], open: ['locked_month_unpaid'], lockedMonths: [{ start: '2026-10-01', end: '2026-10-31' }] };
     await open('calculated', {}, HR, (m, url) => (url.includes('/flags') && m === 'GET' ? json({ ...FLAGS, counts: {}, items: [item] }) : undefined));

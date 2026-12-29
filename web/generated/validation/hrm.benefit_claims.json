@@ -107,6 +107,20 @@
       "format": "date-time",
       "nullable": true
     },
+    "paymentMovedAt": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+    },
+    "paymentMovedBy": {
+      "type": "string",
+      "format": "uuid",
+      "nullable": true
+    },
+    "paymentMovedReason": {
+      "type": "string",
+      "nullable": true
+    },
     "status": {
       "type": "string",
       "enum": [

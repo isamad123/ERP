@@ -112,6 +112,7 @@ public static class BenefitClaimPayment
     public const string WayUnknown = "errors.hrm.benefit.paid_via_unknown";
     public const string ComponentRequired = "errors.hrm.benefit.claim_component_required";
     public const string ComponentUnusable = "errors.hrm.benefit.claim_component_unusable";
+    public const string ComponentTaxed = "errors.hrm.benefit.claim_component_taxed";
 
     public static bool ByCompany(string? way) => way is Payroll or PaymentRun;
 

@@ -80,6 +80,16 @@ public sealed class BenefitClaimUnitTests
     }
 
     [Fact]
+    public void FR_HRM_CMP_05_R3545_an_amount_is_payable_when_its_currency_has_a_coin_for_it()
+    {
+        Assert.True(BenefitRules.Payable(10.55m, 2));
+        Assert.True(BenefitRules.Payable(10.500m, 1));
+        Assert.False(BenefitRules.Payable(10.555m, 2));
+        Assert.False(BenefitRules.Payable(10.5m, 0));
+        Assert.False(BenefitRules.Payable(0.00001m, 6)); // amounts are kept with four places
+    }
+
+    [Fact]
     public void FR_XM_27_FR_HRM_CMP_05_an_approved_claim_is_one_journal_fact_under_its_plan_and_names_nobody()
     {
         var (claim, company) = (Guid.CreateVersion7(), Guid.CreateVersion7());

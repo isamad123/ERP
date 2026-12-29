@@ -54,12 +54,9 @@ internal sealed class PayRunStages(HrmDbContext db, IClock clock, IExpensePaymen
 
             // S1.42 (R-183): the expense claims whose payroll input this run paid are reimbursed (the claim is the input's source). S1.62b (review S1.62 finding 2): never
             // a held employee's (their result is not paid until the release; the release's own payment answers them).
-            var claims = await (from i in db.Set<PayInput>().AsNoTracking()
-                                join e in db.Set<PayRunEmployee>().AsNoTracking() on new { RunId = run.Id, i.EmploymentId } equals new { RunId = e.PayRunId, e.EmploymentId }
-                                where i.ConsumedByRunId == run.Id && i.Status == "consumed" && Expenses.ClaimInputProvider.Sources.Contains(i.SourceType) && i.SourceId != null && e.Status != "held"
-                                select new { i.SourceType, Id = i.SourceId!.Value }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+            var claims = await Expenses.ClaimInputProvider.PaidByAsync(db, run.Id, null, ct).ConfigureAwait(false);
             var tx = db.Database.CurrentTransaction!.GetDbTransaction();
-            foreach (var claim in claims.OrderBy(c => c.Id))
+            foreach (var claim in claims)
             {
                 if (claim.SourceType == ExpenseEvents.PayInputSource)
                 {

@@ -69,6 +69,15 @@ public sealed partial class BenefitClaim : global::Erp.BuildingBlocks.Domain.Ent
     /// <summary>paid_at</summary>
     public global::System.DateTimeOffset? PaidAt { get; set; }
 
+    /// <summary>payment_moved_at: when a claim that waited for a salary was given to a later month or to a payment run (G8, R-3539)</summary>
+    public global::System.DateTimeOffset? PaymentMovedAt { get; set; }
+
+    /// <summary>payment_moved_by</summary>
+    public global::System.Guid? PaymentMovedBy { get; set; }
+
+    /// <summary>payment_moved_reason: why the payment was moved; free text beside a medical claim, so classed as the decision's reason</summary>
+    public string? PaymentMovedReason { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

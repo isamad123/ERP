@@ -26,6 +26,12 @@ internal sealed partial class BenefitService
     public const string NoOpenPeriod = "errors.hrm.benefit.no_open_period";
     public const string CurrencyMismatch = "errors.hrm.benefit.currency_mismatch";
 
+    public const string DateInFuture = "errors.hrm.benefit.claim_in_future";
+    public const string TooManyDecimals = "errors.hrm.benefit.amount_decimals";
+    public const string NotWaitingForSalary = "errors.hrm.benefit.claim_not_with_salary";
+    public const string InARun = "errors.hrm.benefit.claim_in_a_run";
+    public const string LeftBeforeNext = "errors.hrm.benefit.left_before_next_salary";
+
     public async Task<PeopleResult> ClaimsAsync(Guid companyId, Guid? employmentId, string? status, CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(CompensationPermissions.ClaimsRead, cancellationToken).ConfigureAwait(false))
@@ -80,6 +86,16 @@ internal sealed partial class BenefitService
         }
 
         var now = clock.UtcNow;
+        if (date > await applier.TodayAsync(enrolment.CompanyId, now, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["claimDate"] = [DateInFuture] }); // the date decides which year's limit it uses
+        }
+
+        if (!BenefitRules.Payable(request.AmountClaimed!.Value, await DecimalsAsync(enrolment.PlanId, cancellationToken).ConfigureAwait(false)))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["amountClaimed"] = [TooManyDecimals] });
+        }
+
         var row = new BenefitClaim
         {
             Id = Guid.CreateVersion7(now), CompanyId = enrolment.CompanyId, EnrollmentId = enrolment.Id, ClaimDate = date, PatientRelationId = request.PatientRelationId,
@@ -135,6 +151,11 @@ internal sealed partial class BenefitService
             return PeopleResult.Fields(new Dictionary<string, string[]> { [approve ? "amountApproved" : "decision"] = [bad] });
         }
 
+        if (approve && !BenefitRules.Payable(request.AmountApproved!.Value, await DecimalsAsync(enrolment.PlanId, cancellationToken).ConfigureAwait(false)))
+        {
+            return PeopleResult.Fields(new Dictionary<string, string[]> { ["amountApproved"] = [TooManyDecimals] }); // it would be booked with them and paid without
+        }
+
         if (approve && !(await fields.ForAsync(BenefitClaimAccess.Fields, "update", claim.CompanyId, cancellationToken).ConfigureAwait(false)).CanEdit("amount_approved"))
         {
             return PeopleResult.Forbidden(NoSalaryAccess);
@@ -175,7 +196,8 @@ internal sealed partial class BenefitService
     /// </summary>
     private async Task<PeopleResult?> DecideAsync(Guid claimId, BenefitEnrollment enrolment, bool approve, decimal? amount, string? reason, Guid[] proof, DateTimeOffset now, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.benefit_claims:" + enrolment.EmploymentId + enrolment.PlanId}, 0))", ct).ConfigureAwait(false);
+        var personId = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == enrolment.EmploymentId).Select(e => e.PersonId).FirstAsync(ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"select pg_advisory_xact_lock(hashtextextended({"hrm.benefit_claims:" + personId + enrolment.PlanId}, 0))", ct).ConfigureAwait(false);
         var claim = (await db.Set<BenefitClaim>().FromSqlInterpolated($"select * from hrm.benefit_claims where id = {claimId} for update").ToListAsync(ct).ConfigureAwait(false)).Single();
         if (claim.Status != BenefitRules.Submitted)
         {
@@ -202,10 +224,7 @@ internal sealed partial class BenefitService
                 var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, enrolment.EmploymentId, plan.CurrencyCode, today, ct).ConfigureAwait(false);
                 if (period is not { } periodId)
                 {
-                    return PeopleResult.Conflict(problem switch
-                    {
-                        ExpenseClaimHandler.NoPayGroup => NoPayGroup, ExpenseClaimHandler.CurrencyMismatch => CurrencyMismatch, _ => NoOpenPeriod, // the same refusals, in words that fit a benefit claim
-                    });
+                    return PeopleResult.Conflict(PeriodProblem(problem));
                 }
 
                 var input = ExpensePayrollInputs.New(claim.CompanyId, enrolment.EmploymentId, plan.CurrencyCode, BenefitClaimEvents.PayInputSource, claim.Id, plan.ClaimComponentId!.Value, periodId,
@@ -290,6 +309,133 @@ internal sealed partial class BenefitService
         return new PeopleResult(PeopleOutcome.Done, Body: new { id = claim.Id, status = claim.Status });
     }
 
+    public async Task<PeopleResult> MoveClaimAsync(Guid id, BenefitClaimMove request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!await permissions.HasPermissionAsync(CompensationPermissions.ClaimsUpdate, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        var reason = request.Reason?.Trim();
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (request.Way is null || !BenefitClaimMove.Ways.Contains(request.Way)) { errors["way"] = [request.Way is null ? PersonService.Required : BenefitClaimPayment.WayUnknown]; }
+        if (string.IsNullOrEmpty(reason)) { errors["reason"] = [PersonService.Required]; }
+        else if (reason.Length > BenefitClaimMove.MaxReason) { errors["reason"] = [BenefitRules.ReasonTooLong]; }
+        if (errors.Count > 0)
+        {
+            return PeopleResult.Fields(errors);
+        }
+
+        var probe = await db.Set<BenefitClaim>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
+        var enrolment = probe is null ? null : await db.Set<BenefitEnrollment>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == probe.EnrollmentId, cancellationToken).ConfigureAwait(false);
+        if (probe is null || enrolment is null || !await scope.AllowsAsync(enrolment, BenefitEnrollmentAccess.Scope, "read", Source, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.NotFound;
+        }
+
+        if (!await caller.CoversCompanyAsync(CompensationPermissions.ClaimsUpdate, probe.CompanyId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden();
+        }
+
+        if (await IsOwnerAsync(enrolment, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(SelfDecision);
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var refused = await MoveAsync(id, enrolment, request.Way!, reason!, cancellationToken).ConfigureAwait(false);
+        if (refused is not null)
+        {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            db.ChangeTracker.Clear();
+            return refused;
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        var moved = await db.Set<BenefitClaim>().AsNoTracking().FirstAsync(c => c.Id == id, cancellationToken).ConfigureAwait(false);
+        return new PeopleResult(PeopleOutcome.Done, Body: new { id, paidVia = moved.PaidVia, payPeriodId = moved.PayPeriodId });
+    }
+
+    /// <summary>
+    /// The move itself, in its transaction (R-3539): the waiting payroll input is held and cancelled, never edited (as <c>ExpenseSettlement</c> does, so a calculation that already read it starts over), and a new one
+    /// is written for the next open month, or the claim waits for a payment run. An input a run has used stays: that run pays the claim.
+    /// </summary>
+    private async Task<PeopleResult?> MoveAsync(Guid id, BenefitEnrollment enrolment, string way, string reason, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var claim = (await db.Set<BenefitClaim>().FromSqlInterpolated($"select * from hrm.benefit_claims where id = {id} for update").ToListAsync(ct).ConfigureAwait(false)).Single();
+        if (claim.Status != BenefitRules.Approved || claim.PaidVia != BenefitClaimPayment.Payroll)
+        {
+            return PeopleResult.Conflict(NotWaitingForSalary);
+        }
+
+        var inputId = claim.PayInputId;
+        var input = (await db.Set<PayInput>().FromSqlInterpolated($"select * from hrm.pay_inputs where id = {inputId} for update").ToListAsync(ct).ConfigureAwait(false)).SingleOrDefault();
+        if (claim.PaymentStatus != "pending" || input is not { Status: "pending" })
+        {
+            return PeopleResult.Conflict(InARun, new Dictionary<string, object?> { ["runId"] = input?.ConsumedByRunId });
+        }
+
+        var plan = await db.Set<BenefitPlan>().AsNoTracking().FirstAsync(p => p.Id == enrolment.PlanId, ct).ConfigureAwait(false);
+        var today = await applier.TodayAsync(claim.CompanyId, now, ct).ConfigureAwait(false);
+        PayInput? next = null;
+        if (way == BenefitClaimMove.NextSalary)
+        {
+            var (period, problem) = await ExpensePayrollInputs.NextPeriodAsync(db, enrolment.EmploymentId, plan.CurrencyCode, today, ct, besides: input.PayPeriodId).ConfigureAwait(false);
+            if (period is not { } periodId)
+            {
+                return PeopleResult.Conflict(PeriodProblem(problem));
+            }
+
+            if (await LeftBeforeAsync(enrolment.EmploymentId, periodId, ct).ConfigureAwait(false))
+            {
+                return PeopleResult.Conflict(LeftBeforeNext); // the next salary would never come either
+            }
+
+            next = ExpensePayrollInputs.New(claim.CompanyId, enrolment.EmploymentId, plan.CurrencyCode, BenefitClaimEvents.PayInputSource, claim.Id, input.ComponentId, periodId,
+                BenefitClaimPayments.StillPays(claim), null, now, actor.UserId);
+        }
+        else if (await ClaimComponentProblemAsync(claim.CompanyId, BenefitClaimPayment.PaymentRun, plan.ClaimComponentId, today, ct).ConfigureAwait(false) is { } unusable)
+        {
+            return PeopleResult.Conflict(unusable);
+        }
+
+        input.Status = "cancelled";
+        EmploymentApplier.Bump(input, now, actor.UserId);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false); // the cancelled one first: one live input per claim and component
+        if (next is not null)
+        {
+            db.Add(next);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+
+        claim.PaidVia = next is null ? BenefitClaimPayment.PaymentRun : BenefitClaimPayment.Payroll;
+        claim.PayInputId = next?.Id;
+        claim.PayPeriodId = next?.PayPeriodId;
+        claim.PaymentMovedAt = now;
+        claim.PaymentMovedBy = actor.UserId;
+        claim.PaymentMovedReason = reason;
+        EmploymentApplier.Bump(claim, now, actor.UserId);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return null;
+    }
+
+    /// <summary>Whether the person's last working day, of the employment or of an accepted separation, lies before a pay period.</summary>
+    private async Task<bool> LeftBeforeAsync(Guid employmentId, Guid periodId, CancellationToken ct)
+    {
+        var start = await db.Set<PayPeriod>().AsNoTracking().Where(p => p.Id == periodId).Select(p => p.StartDate).FirstAsync(ct).ConfigureAwait(false);
+        return await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employmentId && (e.SeparationDate < start
+            || db.Set<Separation>().Any(s => s.EmploymentId == e.Id && (s.Status == "accepted" || s.Status == "completed") && s.LastWorkingDay < start)), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The refusals of <see cref="ExpensePayrollInputs.NextPeriodAsync"/> in words that fit a benefit claim.</summary>
+    private static string PeriodProblem(string? problem) => problem switch
+    {
+        ExpenseClaimHandler.NoPayGroup => NoPayGroup, ExpenseClaimHandler.CurrencyMismatch => CurrencyMismatch, _ => NoOpenPeriod,
+    };
+
     public async Task<PeopleResult> MineAsync(CancellationToken cancellationToken)
     {
         if (!await permissions.HasPermissionAsync(CompensationPermissions.EnrollmentsRead, cancellationToken).ConfigureAwait(false))
@@ -315,16 +461,17 @@ internal sealed partial class BenefitService
 
     // ----- the yearly limit -----
 
-    /// <summary>What the plan allows and what is approved in the benefit year of a day, over every enrolment of the person in the plan (R-3312); null when the plan sets no limit.</summary>
+    /// <summary>
+    /// What the plan allows and what is approved in the benefit year of a day, over every enrolment of the person in the plan, those of an earlier employment included (R-3312, R-3545: somebody hired again in the
+    /// same year does not start with a whole limit); null when the plan sets no limit.
+    /// </summary>
     private async Task<BenefitYearLimit?> LimitAsync(DateOnly day, BenefitEnrollment enrolment, BenefitPlan plan, CancellationToken ct) =>
         BenefitLimits.On(plan.Coverage.RootElement, enrolment.CoverageLevel, day,
-            (await CountedAsync([enrolment.EmploymentId], [enrolment.PlanId], ct).ConfigureAwait(false)).Where(c => c.EmploymentId == enrolment.EmploymentId && c.PlanId == enrolment.PlanId)
-                .Select(c => (c.Claim.ClaimDate, c.Claim.AmountApproved ?? 0m)));
+            (await CountedAsync([enrolment.EmploymentId], [enrolment.PlanId], ct).ConfigureAwait(false)).Select(c => (c.Claim.ClaimDate, c.Claim.AmountApproved ?? 0m)));
 
-    private sealed record Counted(BenefitEnrollment Enrolment, BenefitClaim Claim)
+    /// <summary>A counted claim beside the employment asked about (<c>EmploymentId</c>): the claim may be one of another employment of the same person.</summary>
+    private sealed record Counted(Guid EmploymentId, BenefitEnrollment Enrolment, BenefitClaim Claim)
     {
-        public Guid EmploymentId => Enrolment.EmploymentId;
-
         public Guid PlanId => Enrolment.PlanId;
     }
 
@@ -339,12 +486,18 @@ internal sealed partial class BenefitService
         return rows.Zip(await plan.ResolveAsync(rows, source, ct).ConfigureAwait(false)).ToDictionary(x => x.First.Id, x => x.Second);
     }
 
-    /// <summary>The approved and paid claims of these people in these plans.</summary>
+    /// <summary>The approved and paid claims of these people in these plans (a plan is one company's), by the employment asked about.</summary>
     private async Task<List<Counted>> CountedAsync(List<Guid> employmentIds, List<Guid> planIds, CancellationToken ct) =>
-        [.. (await (from c in db.Set<BenefitClaim>().AsNoTracking()
-                    join e in db.Set<BenefitEnrollment>().AsNoTracking() on c.EnrollmentId equals e.Id
-                    where employmentIds.Contains(e.EmploymentId) && planIds.Contains(e.PlanId) && (c.Status == BenefitRules.Approved || c.Status == BenefitRules.Paid)
-                    select new { Enrolment = e, Claim = c }).ToListAsync(ct).ConfigureAwait(false)).Select(x => new Counted(x.Enrolment, x.Claim))];
+        [.. (await (from asked in db.Set<Employment>().AsNoTracking()
+                    join any in db.Set<Employment>().AsNoTracking() on asked.PersonId equals any.PersonId
+                    join e in db.Set<BenefitEnrollment>().AsNoTracking() on any.Id equals e.EmploymentId
+                    join c in db.Set<BenefitClaim>().AsNoTracking() on e.Id equals c.EnrollmentId
+                    where employmentIds.Contains(asked.Id) && planIds.Contains(e.PlanId) && (c.Status == BenefitRules.Approved || c.Status == BenefitRules.Paid)
+                    select new { AskedId = asked.Id, Enrolment = e, Claim = c }).ToListAsync(ct).ConfigureAwait(false)).Select(x => new Counted(x.AskedId, x.Enrolment, x.Claim))];
+
+    /// <summary>The decimals of the plan's currency.</summary>
+    private async Task<int> DecimalsAsync(Guid planId, CancellationToken ct) =>
+        (await db.Database.SqlQuery<int>($"select c.decimals::int as \"Value\" from hrm.benefit_plans p join ref.currencies c on c.code = p.currency_code where p.id = {planId}").ToListAsync(ct).ConfigureAwait(false)).Single();
 
     /// <summary>
     /// The limit to show beside an enrolment on a day (<paramref name="asks"/>: a key, the enrolment and the day). It is worked out from approved amounts, so it is left out as soon as one of the counted amounts is
@@ -421,7 +574,9 @@ internal sealed partial class BenefitService
             {
                 row["fileIds"] = c.FileIds;
                 row["decisionReason"] = c.DecisionReason; // as the papers it is about (R-3315)
+                row["movedReason"] = c.PaymentMovedReason;
                 if (c.DecisionReason is not null) { shown.Add("decision_reason"); }
+                if (c.PaymentMovedReason is not null) { shown.Add("payment_moved_reason"); }
             }
 
             if (limits.GetValueOrDefault(c.Id) is { } limit) { row["limit"] = LimitBody(limit); }
@@ -438,8 +593,14 @@ internal sealed partial class BenefitService
         return list;
     }
 
-    private async Task<bool> IsOwnerAsync(BenefitEnrollment enrolment, CancellationToken ct) =>
-        await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == enrolment.EmploymentId && e.UserRef == actor.UserId, ct).ConfigureAwait(false);
+    /// <summary>Whether an employment is the caller's own: theirs by its user, or another employment of the same person.</summary>
+    private async Task<bool> IsSelfAsync(Guid employmentId, CancellationToken ct) =>
+        await (from e in db.Set<Employment>().AsNoTracking()
+               join mine in db.Set<Employment>().AsNoTracking() on e.PersonId equals mine.PersonId
+               where e.Id == employmentId && mine.UserRef == actor.UserId
+               select e.Id).AnyAsync(ct).ConfigureAwait(false);
+
+    private Task<bool> IsOwnerAsync(BenefitEnrollment enrolment, CancellationToken ct) => IsSelfAsync(enrolment.EmploymentId, ct);
 
     private async Task<bool> IsPartyAsync(BenefitClaim claim, BenefitEnrollment enrolment, CancellationToken ct) =>
         claim.CreatedBy == actor.UserId || await IsOwnerAsync(enrolment, ct).ConfigureAwait(false);

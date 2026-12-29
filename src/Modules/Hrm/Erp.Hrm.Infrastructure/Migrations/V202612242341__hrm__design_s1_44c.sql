@@ -15,6 +15,9 @@ alter table hrm.benefit_claims add column if not exists payment_run_id uuid;
 alter table hrm.benefit_claims add column if not exists pay_input_id uuid;
 alter table hrm.benefit_claims add column if not exists pay_period_id uuid;
 alter table hrm.benefit_claims add column if not exists paid_at timestamptz;
+alter table hrm.benefit_claims add column if not exists payment_moved_at timestamptz;
+alter table hrm.benefit_claims add column if not exists payment_moved_by uuid;
+alter table hrm.benefit_claims add column if not exists payment_moved_reason text;
 do $do$ begin
     if not exists (select 1 from pg_constraint where conname = 'ck_benefit_claims_paid_via' and conrelid = 'hrm.benefit_claims'::regclass) then
         alter table hrm.benefit_claims add constraint ck_benefit_claims_paid_via check (paid_via in ('outside', 'payroll', 'payment_run'));
@@ -68,6 +71,8 @@ comment on column hrm.benefit_claims.payment_line_id is 'the payment line that p
 comment on column hrm.benefit_claims.payment_run_id is 'fk hrm.pay_runs; the expense_payment run that pays a claim of a payment_run plan (set when the run is made, cleared when it is cancelled before review)';
 comment on column hrm.benefit_claims.pay_input_id is 'fk hrm.pay_inputs; the payroll input of a claim of a payroll plan';
 comment on column hrm.benefit_claims.pay_period_id is 'fk hrm.pay_periods; the period of the payment';
+comment on column hrm.benefit_claims.payment_moved_at is 'when a claim that waited for a salary was given to a later month or to a payment run (G8, R-3539)';
+comment on column hrm.benefit_claims.payment_moved_reason is 'why the payment was moved; free text beside a medical claim, so classed as the decision''s reason';
 comment on table hrm.benefit_plans is 'Requirements: CMP-05. Source: hrm-pay.yaml.';
 comment on column hrm.benefit_plans.coverage is 'limits, dependents allowed';
 comment on column hrm.benefit_plans.employee_premium_component_id is 'fk hrm.pay_components';

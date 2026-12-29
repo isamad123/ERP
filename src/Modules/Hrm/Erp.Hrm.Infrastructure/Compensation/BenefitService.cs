@@ -57,6 +57,8 @@ internal sealed partial class BenefitService(
     public const string ClaimNotApproved = "errors.hrm.benefit.claim_not_approved";
     public const string SelfDecision = "errors.hrm.benefit.own_claim";
     public const string NoSalaryAccess = "errors.hrm.comp.salary_class_required";
+    public const string OwnEnrollment = "errors.hrm.benefit.own_enrollment";
+    public const string PremiumInUse = "errors.hrm.benefit.premium_in_use";
     public const string PremiumComponentUnusable = "errors.hrm.benefit.premium_component_unusable";
     public const string Changed = "errors.data.concurrency";
 
@@ -209,12 +211,21 @@ internal sealed partial class BenefitService(
 
         var merged = new BenefitPlanRequest
         {
-            Name = request.Name, Provider = request.Provider ?? plan.Provider, EligibilityRule = request.EligibilityRule ?? plan.EligibilityRule.RootElement.Clone(),
-            Coverage = request.Coverage ?? plan.Coverage.RootElement.Clone(), EmployeePremiumComponentId = request.EmployeePremiumComponentId ?? plan.EmployeePremiumComponentId,
+            Name = request.Name, Provider = request.Provider is { } given ? (given.Trim().Length == 0 ? null : given) : plan.Provider, EligibilityRule = request.EligibilityRule ?? plan.EligibilityRule.RootElement.Clone(),
+            Coverage = request.Coverage ?? plan.Coverage.RootElement.Clone(), EmployeePremiumComponentId = request.EmployeePremiumComponentId ?? (request.NoPremiumComponent == true ? null : plan.EmployeePremiumComponentId),
             EmployerPremiumComponentId = request.EmployerPremiumComponentId ?? plan.EmployerPremiumComponentId, IsActive = request.IsActive ?? plan.IsActive,
             ClaimsPaidVia = request.ClaimsPaidVia ?? plan.ClaimsPaidVia, ClaimComponentId = request.ClaimComponentId ?? plan.ClaimComponentId,
         };
         var check = await CheckPlanAsync(plan.CompanyId, merged, request, cancellationToken, nameOptional: true).ConfigureAwait(false);
+        if (plan.EmployeePremiumComponentId is not null && merged.EmployeePremiumComponentId is null)
+        {
+            var today = await applier.TodayAsync(plan.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
+            if (await db.Set<BenefitEnrollment>().AsNoTracking().AnyAsync(e => e.PlanId == plan.Id && e.EmployeePremium > 0m && (e.ValidTo == null || e.ValidTo > today), cancellationToken).ConfigureAwait(false))
+            {
+                check["employeePremiumComponentId"] = [PremiumInUse]; // the premium of these people would no longer be taken, and nobody would be told
+            }
+        }
+
         if (check.Count > 0)
         {
             return PeopleResult.Fields(check);
@@ -274,10 +285,45 @@ internal sealed partial class BenefitService(
         return errors;
     }
 
-    /// <summary>Why a plan's claims cannot be paid through its component on a day, or null; a plan paid outside needs none, but one it names must fit.</summary>
-    private async Task<string?> ClaimComponentProblemAsync(Guid company, string? way, Guid? component, DateOnly day, CancellationToken ct) =>
-        component is not { } id ? (BenefitClaimPayment.ByCompany(way) ? BenefitClaimPayment.ComponentRequired : null)
-        : (await ComponentsAsync(company, ClaimKinds, oneTime: true, day, ct).ConfigureAwait(false)).Exists(c => c.Id == id) ? null : BenefitClaimPayment.ComponentUnusable;
+    /// <summary>
+    /// Why a plan's claims cannot be paid through its component on a day, or null. A plan paid outside uses none, so an old one it still names is not asked (R-3544). A payment run carries no salary: a component
+    /// that counts in a tax or contribution base like ordinary pay cannot be worked out there, and the run would only say so after claims were approved.
+    /// </summary>
+    private async Task<string?> ClaimComponentProblemAsync(Guid company, string? way, Guid? component, DateOnly day, CancellationToken ct)
+    {
+        if (!BenefitClaimPayment.ByCompany(way))
+        {
+            return null;
+        }
+
+        return component is not { } id ? BenefitClaimPayment.ComponentRequired
+            : !(await ComponentsAsync(company, ClaimKinds, oneTime: true, day, ct).ConfigureAwait(false)).Exists(c => c.Id == id) ? BenefitClaimPayment.ComponentUnusable
+            : way == BenefitClaimPayment.PaymentRun && await TaxedWithTheMonthAsync(company, id, day, ct).ConfigureAwait(false) ? BenefitClaimPayment.ComponentTaxed : null;
+    }
+
+    /// <summary>
+    /// Whether a rule of the company in force counts the component together with the month's pay, which a payment run does not know (R-445, R-446): a tax rule that takes it in without a treatment that stands alone, or a
+    /// contribution scheme whose base holds it. What the engine would answer, asked before the first claim is approved.
+    /// </summary>
+    private async Task<bool> TaxedWithTheMonthAsync(Guid company, Guid component, DateOnly day, CancellationToken ct)
+    {
+        var version = await db.Set<PayComponentVersion>().AsNoTracking().Where(v => v.ComponentId == component && v.ValidFrom <= day && (v.ValidTo == null || v.ValidTo > day)).OrderByDescending(v => v.ValidFrom)
+            .Select(v => new { v.StatutoryFlags, v.TaxTreatment }).FirstAsync(ct).ConfigureAwait(false);
+        var flags = version.StatutoryFlags.RootElement.EnumerateObject().Where(f => f.Value.ValueKind == JsonValueKind.True).Select(f => f.Name).ToList();
+        if (flags.Count == 0)
+        {
+            return false;
+        }
+
+        var rules = await (from p in db.Set<Policy>().AsNoTracking()
+                           join v in db.Set<PolicyVersion>().AsNoTracking() on p.Id equals v.PolicyId
+                           where p.CompanyId == company && (p.PolicyType == Application.Payroll.TaxRulePolicy.PolicyType || p.PolicyType == Application.Payroll.ContributionSchemePolicy.PolicyType)
+                                 && v.Status != "draft" && v.ValidFrom <= day && (v.ValidTo == null || v.ValidTo > day)
+                           select new { p.PolicyType, v.Parameters }).ToListAsync(ct).ConfigureAwait(false);
+        return rules.Exists(r => r.PolicyType == Application.Payroll.TaxRulePolicy.PolicyType
+            ? Application.Payroll.TaxRulePolicy.NeedsTheMonth(Application.Payroll.TaxRulePolicy.Read(r.Parameters.RootElement), flags, version.TaxTreatment)
+            : Application.Payroll.ContributionSchemePolicy.Read(r.Parameters.RootElement).Base is var b && flags.Exists(b.Include.Contains) && !flags.Exists(b.Exclude.Contains));
+    }
 
     private static JsonDocument NameOf(Dictionary<string, string> name) =>
         JsonSerializer.SerializeToDocument(name.Select(n => (Key: n.Key.Trim().ToLowerInvariant(), Value: n.Value?.Trim() ?? string.Empty)).Where(n => n.Value.Length > 0)
@@ -356,6 +402,11 @@ internal sealed partial class BenefitService(
         if (!await scope.AllowsAsync(probe, BenefitEnrollmentAccess.Scope, "create", Source, ct).ConfigureAwait(false))
         {
             return PeopleResult.NotFound; // an employment outside the data scope is not described
+        }
+
+        if (await IsSelfAsync(employment.Id, ct).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnEnrollment); // nobody acts on their own record (FR-XM-32)
         }
 
         if (!plan.IsActive)
@@ -472,6 +523,11 @@ internal sealed partial class BenefitService(
         if (row is null || !await scope.AllowsAsync(row, BenefitEnrollmentAccess.Scope, "update", Source, cancellationToken).ConfigureAwait(false))
         {
             return PeopleResult.NotFound;
+        }
+
+        if (await IsSelfAsync(row.EmploymentId, cancellationToken).ConfigureAwait(false))
+        {
+            return PeopleResult.Forbidden(OwnEnrollment);
         }
 
         var to = request.ValidTo.Value;

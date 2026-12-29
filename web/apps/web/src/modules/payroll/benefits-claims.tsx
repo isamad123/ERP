@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Dialog, ScrollRegion, SelectField, TextAreaField, TextField, useToast } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
-import { benefitsApi, CLAIM_STATUSES, type Claim, type YearLimit } from '../../api/benefits';
+import { benefitsApi, CLAIM_STATUSES, MOVE_WAYS, type Claim, type MoveWay, type YearLimit } from '../../api/benefits';
 import { PROOF_OWNER } from '../../api/attendance-requests';
 import { useShell } from '../../shell/context';
 import { ProofList } from '../hrm/proof-files';
@@ -41,6 +41,7 @@ export function ClaimFacts({ c, own = false, canChange = false }: { c: Claim; ow
         <dt>{t('ben.col.claimStatus')}</dt><dd>{t(claimState(c))}</dd>
         {(c.status === 'approved' || c.status === 'paid') && <><dt>{t('ben.col.approved')}</dt><dd>{amount(c.amountApproved)}</dd></>}
         {c.decisionReason && <><dt>{t('ben.col.reason')}</dt><dd dir="auto">{c.decisionReason}</dd></>}
+        {!own && c.movedReason && <><dt>{t('ben.col.moved')}</dt><dd dir="auto">{c.movedReason}</dd></>}
         {c.paidAt && <><dt>{t('ben.status.paid')}</dt><dd>{day(c.paidAt)}</dd></>}
       </dl>
       {c.limit && <LimitNote limit={c.limit} currency={c.currencyCode} />}
@@ -61,7 +62,10 @@ function ClaimDialog({ c, companyId, onClose }: { c: Claim; companyId: string; o
   const done = (text: MessageKey) => async () => { toast.success(t(text)); onClose(); await queryClient.invalidateQueries({ queryKey: KEY }); };
   const decide = (d: 'approve' | 'reject') => { void change.run(() => benefitsApi.decide(c.id, d, d === 'approve' ? decimalText(amount) : null, reason.trim() || null), done('ben.claim.decided')); };
   const mayDecide = writable && c.status === 'submitted' && can('hrm.benefit_claims.decide', companyId);
-  const mayPay = writable && c.status === 'approved' && (!c.paidVia || c.paidVia === 'outside') && can('hrm.benefit_claims.update', companyId);
+  const mayUpdate = writable && c.status === 'approved' && can('hrm.benefit_claims.update', companyId);
+  const mayPay = mayUpdate && (!c.paidVia || c.paidVia === 'outside');
+  const mayMove = mayUpdate && c.paidVia === 'payroll' && c.paymentStatus === 'pending';
+  const [way, setWay] = useState<MoveWay | null>(null);
   const files = c.employeeNo ?? c.claimNo ?? '';
   return (
     <Dialog title={t('ben.claim.of', { who: files })} drawer isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
@@ -70,6 +74,7 @@ function ClaimDialog({ c, companyId, onClose }: { c: Claim; companyId: string; o
           <Button variant="secondary" isDisabled={change.busy} onPress={onClose}>{t('common.close')}</Button>
           {mayDecide && <Button variant="danger" isPending={change.busy} isDisabled={!reason.trim()} onPress={() => decide('reject')}>{t('ben.claim.reject')}</Button>}
           {mayDecide && <Button variant="primary" isPending={change.busy} isDisabled={decimalText(amount) === null} onPress={() => decide('approve')}>{t('ben.claim.approve')}</Button>}
+          {way && <Button variant="primary" isPending={change.busy} isDisabled={!reason.trim()} onPress={() => { void change.run(() => benefitsApi.move(c.id, way, reason.trim()), done('ben.claim.moved')); }}>{t('ben.claim.move')}</Button>}
           {mayPay && <Button variant="primary" isPending={change.busy} onPress={() => { void change.run(() => benefitsApi.paid(c.id), done('ben.claim.markedPaid')); }}>{t('ben.claim.paid')}</Button>}
         </>
       )}>
@@ -77,6 +82,8 @@ function ClaimDialog({ c, companyId, onClose }: { c: Claim; companyId: string; o
         <ClaimFacts c={c} />
         {mayDecide && <TextField label={t('ben.claim.amount')} autoComplete="off" maxLength={24} value={amount} onChange={setAmount} error={amount.trim() !== '' && decimalText(amount) === null ? t('sal.need.number') : null} />}
         {mayDecide && <TextAreaField label={t('ben.claim.reason')} help={t('ben.claim.reason.help')} maxLength={1000} value={reason} onChange={setReason} />}
+        {mayMove && <SelectField label={t('ben.claim.moveTo')} help={t('ben.claim.moveTo.help')} options={MOVE_WAYS.map((w) => ({ id: w, label: t(`ben.move.${w}` as MessageKey) }))} value={way} onChange={(w) => setWay(w as MoveWay | null)} />}
+        {way && <TextAreaField label={t('ben.claim.moveReason')} isRequired maxLength={1000} value={reason} onChange={setReason} />}
         {change.problem && <Banner tone="danger">{change.problem}</Banner>}
       </div>
     </Dialog>

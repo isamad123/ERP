@@ -35,6 +35,9 @@ internal sealed class BenefitClaimConfiguration : IEntityTypeConfiguration<globa
         builder.Property(e => e.PayInputId).HasColumnName("pay_input_id").HasColumnType("uuid");
         builder.Property(e => e.PayPeriodId).HasColumnName("pay_period_id").HasColumnType("uuid");
         builder.Property(e => e.PaidAt).HasColumnName("paid_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PaymentMovedAt).HasColumnName("payment_moved_at").HasColumnType("timestamptz");
+        builder.Property(e => e.PaymentMovedBy).HasColumnName("payment_moved_by").HasColumnType("uuid");
+        builder.Property(e => e.PaymentMovedReason).HasColumnName("payment_moved_reason").HasColumnType("text");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

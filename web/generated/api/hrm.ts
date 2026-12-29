@@ -402,6 +402,9 @@ export interface BenefitClaim
     payInputId: string | null;
     payPeriodId: string | null;
     paidAt: string | null;
+    paymentMovedAt: string | null;
+    paymentMovedBy: string | null;
+    paymentMovedReason: string | null;
     status: 'submitted' | 'approved' | 'rejected' | 'paid';
     createdAt: string;
     createdBy: string;

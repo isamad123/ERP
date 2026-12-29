@@ -164,6 +164,7 @@ internal sealed class PayRunStageService(
             ["warningsOpen"] = facts["warningsOpen"],
             ["accepted"] = facts["accepted"],
             ["flags"] = counts,
+            ["claimsLeftOut"] = await Expenses.ClaimInputProvider.LeftOutAsync(db, run, cancellationToken).ConfigureAwait(false),
             ["rowVersion"] = run.RowVersion,
         });
     }
@@ -564,6 +565,7 @@ internal sealed class PayRunStageService(
             ["counts"] = Counts(rows.Where(r => r.Status != "excluded").Select(r => r.ValidationFlags)),
             ["blocking"] = rows.Count(r => r.Status != "excluded" && PayFlags.Open(r.ValidationFlags).Any(PayFlags.Stops)),
             ["excluded"] = rows.Count(r => r.Status == "excluded"),
+            ["claimsLeftOut"] = await Expenses.ClaimInputProvider.LeftOutAsync(db, run, cancellationToken).ConfigureAwait(false), // R-3539: claims no run of this month will pay
             ["total"] = listed.Count,
             ["items"] = listed.Take(FlagsShown).Select(r => new Dictionary<string, object?>
             {

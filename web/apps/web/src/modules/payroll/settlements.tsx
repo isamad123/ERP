@@ -326,7 +326,8 @@ function CancelDialog({ id, onClose, onDone }: { id: string; onClose: () => void
 /** The ways an item of a source may be closed (the server decides; this only offers what it accepts, CR-099 S1.43 detail b). */
 function waysOf(item: SettlementItem): string[] {
   switch (item.source) {
-    case 'loans': case 'assets': case 'expenses': case 'benefit_claims': case 'early_salary': return ['recovered', 'written_off'];
+    case 'loans': case 'assets': case 'expenses': case 'early_salary': return ['recovered', 'written_off'];
+    case 'benefit_claims': return ['recovered'];
     case 'clearance': case 'tasks': case 'compliance': return ['reassigned', 'written_off'];
     case 'approval': return item.titleKey === 'hrm.separation.open.approval_request' ? ['written_off'] : ['reassigned', 'written_off'];
     default: return ['written_off'];

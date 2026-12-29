@@ -75,7 +75,7 @@ describe('FR-HRM-CMP-05 a plan set up by HR', () => {
     await choose(/Pay component that carries the claims/, /Medical refund/);
     await userEvent.click(screen.getByRole('button', { name: 'Create plan' }));
     await vi.waitFor(() => expect(posts().find((p) => p.url.endsWith('/benefit-plans'))?.body).toEqual({
-      companyId: COMPANY, code: 'MED2', kind: 'medical', name: { en: 'Family medical' }, provider: null, eligibilityRule: { conditions: [] },
+      companyId: COMPANY, code: 'MED2', kind: 'medical', name: { en: 'Family medical' }, provider: '', eligibilityRule: { conditions: [] },
       coverage: { dependentsAllowed: true, levels: ['single', 'family'], yearlyLimits: { family: '150000.50' }, limitYearStartMonth: 7 }, employeePremiumComponentId: 'c1', claimsPaidVia: 'payroll', claimComponentId: 'c2',
     }));
     expect(sent.some((c) => c.url.includes('/pay-components'))).toBe(false);
@@ -94,6 +94,16 @@ describe('FR-HRM-CMP-05 a plan set up by HR', () => {
     await vi.waitFor(() => expect(JSON.parse(written('PUT', '/benefit-plans/pl1') || '{}')).toEqual({
       coverage: { hospital: 'A', dependentsAllowed: true, maxDependents: 4, yearlyLimit: '50000', limitYearStartMonth: 1 }, rowVersion: 7,
     }));
+  });
+
+  it('R-3544 a provider and a deduction that are emptied are taken away, not kept in silence', async () => {
+    server();
+    show(<BenefitsScreen />, shell(HR));
+    await userEvent.click(await screen.findByRole('button', { name: 'Change plan MED1' }));
+    await userEvent.clear(await screen.findByRole('textbox', { name: 'Provider' }));
+    await choose(/Pay component for the employee's premium/, 'No deduction');
+    await userEvent.click(screen.getByRole('button', { name: 'Save the change' }));
+    await vi.waitFor(() => expect(JSON.parse(written('PUT', '/benefit-plans/pl1') || '{}')).toEqual({ provider: '', noPremiumComponent: true, rowVersion: 7 }));
   });
 });
 
@@ -136,6 +146,21 @@ describe('FR-HRM-CMP-05 GHR-06 a claim is decided', () => {
     expect(dialog.getByText('Approved, comes with the salary')).toBeTruthy();
     expect(dialog.queryByRole('button', { name: 'Mark paid' })).toBeNull();
     expect(dialog.queryByRole('button', { name: 'Approve' })).toBeNull();
+  });
+
+  it('R-3539 a claim whose salary does not come is moved with a reason, and only while no run has it', async () => {
+    server({ claim: CLAIM({ status: 'approved', amountApproved: 1000, paidVia: 'payroll', paymentStatus: 'pending' }) });
+    const dialog = await open();
+    expect(dialog.queryByRole('button', { name: 'Move the payment' })).toBeNull();
+    await choose(/Pay it another way/, 'By a payment run');
+    const move = dialog.getByRole('button', { name: 'Move the payment' }) as HTMLButtonElement;
+    expect(move.disabled).toBe(true);
+    await userEvent.type(dialog.getByRole('textbox', { name: /Why the payment is moved/ }), 'Left out of the run');
+    await userEvent.click(move);
+    await vi.waitFor(() => expect(posts().find((p) => p.url.endsWith('/benefit-claims/cl1/payment'))?.body).toEqual({ way: 'payment_run', reason: 'Left out of the run' }));
+    cleanup();
+    server({ claim: CLAIM({ status: 'approved', amountApproved: 1000, paidVia: 'payroll', paymentStatus: 'failed' }) });
+    expect((await open()).queryByRole('button', { name: /Pay it another way/ })).toBeNull();
   });
 });
 

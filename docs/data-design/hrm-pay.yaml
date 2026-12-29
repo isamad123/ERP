@@ -1292,13 +1292,16 @@
     - [pay_input_id, uuid, opt, "fk hrm.pay_inputs; the payroll input of a claim of a payroll plan"]
     - [pay_period_id, uuid, opt, "fk hrm.pay_periods; the period of the payment"]
     - [paid_at, ts, opt]
+    - [payment_moved_at, ts, opt, "when a claim that waited for a salary was given to a later month or to a payment run (G8, R-3539)"]
+    - [payment_moved_by, uuid, opt]
+    - [payment_moved_reason, text, opt, "why the payment was moved; free text beside a medical claim, so classed as the decision's reason"]
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {company: company_id}
-  field_class: {amount_claimed: salary, amount_approved: salary, file_ids: restricted, decision_reason: restricted}
-  field_class_no_subject: [file_ids, decision_reason]
+  field_class: {amount_claimed: salary, amount_approved: salary, file_ids: restricted, decision_reason: restricted, payment_moved_reason: restricted}
+  field_class_no_subject: [file_ids, decision_reason, payment_moved_reason]
   api_actions: [read]
   # G8 (CR-236; generator key S1.44c): the decision and the payment, as hrm.expense_claims keeps them.
-  added_in: {S1.44c: [decision_reason, decided_by, decided_at, paid_via, payment_status, payment_reference, payment_line_id, payment_run_id, pay_input_id, pay_period_id, paid_at]}
+  added_in: {S1.44c: [decision_reason, decided_by, decided_at, paid_via, payment_status, payment_reference, payment_line_id, payment_run_id, pay_input_id, pay_period_id, paid_at, payment_moved_at, payment_moved_by, payment_moved_reason]}
   reqs: [CMP-05]
 
 - table: hrm.provident_fund_accounts

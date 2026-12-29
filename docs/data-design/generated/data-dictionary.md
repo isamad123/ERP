@@ -2206,6 +2206,9 @@ Requirements: CMP-05. Source: hrm-pay.yaml.
 | pay_input_id | uuid | yes |  | fk hrm.pay_inputs; the payroll input of a claim of a payroll plan |
 | pay_period_id | uuid | yes |  | fk hrm.pay_periods; the period of the payment |
 | paid_at | timestamp with time zone | yes |  |  |
+| payment_moved_at | timestamp with time zone | yes |  | when a claim that waited for a salary was given to a later month or to a payment run (G8, R-3539) |
+| payment_moved_by | uuid | yes |  |  |
+| payment_moved_reason | text | yes |  | why the payment was moved; free text beside a medical claim, so classed as the decision's reason |
 
 Constraints:
 
@@ -2231,7 +2234,7 @@ Indexes:
 
 Triggers:
 
-- `tg_benefit_claims_payment` CREATE TRIGGER tg_benefit_claims_payment BEFORE INSERT OR UPDATE ON hrm.benefit_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_benefit_claims_payment()
+- `tg_benefit_claims_payment` CREATE TRIGGER tg_benefit_claims_payment BEFORE INSERT OR DELETE OR UPDATE ON hrm.benefit_claims FOR EACH ROW EXECUTE FUNCTION hrm.tg_benefit_claims_payment()
 
 ### hrm.benefit_enrollments
 

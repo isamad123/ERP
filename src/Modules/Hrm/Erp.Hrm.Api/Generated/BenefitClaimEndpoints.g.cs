@@ -32,6 +32,9 @@ public sealed class BenefitClaimResponse
     public global::System.Guid? PayInputId { get; init; }
     public global::System.Guid? PayPeriodId { get; init; }
     public global::System.DateTimeOffset? PaidAt { get; init; }
+    public global::System.DateTimeOffset? PaymentMovedAt { get; init; }
+    public global::System.Guid? PaymentMovedBy { get; init; }
+    public string? PaymentMovedReason { get; init; }
     public string Status { get; init; } = null!;
     public global::System.DateTimeOffset CreatedAt { get; init; }
     public global::System.Guid CreatedBy { get; init; }
@@ -111,6 +114,9 @@ internal static class BenefitClaimEndpoints
         PayInputId = row.PayInputId,
         PayPeriodId = row.PayPeriodId,
         PaidAt = row.PaidAt,
+        PaymentMovedAt = row.PaymentMovedAt,
+        PaymentMovedBy = row.PaymentMovedBy,
+        PaymentMovedReason = row.PaymentMovedReason,
         Status = row.Status,
         CreatedAt = row.CreatedAt,
         CreatedBy = row.CreatedBy,

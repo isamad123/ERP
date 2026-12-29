@@ -55,13 +55,38 @@ public sealed partial class PaymentRunTests
 
     private Task<string> StateAsync(Guid claim) => _h.ScalarAsync<string>("select status || '|' || coalesce(paid_via, '') || '|' || payment_status from hrm.benefit_claims where id = $1", Ct, claim);
 
-    private async Task DispatchAsync()
+    /// <summary>Handles the customer's waiting events until the one asked for has arrived (R-3542): the other tests of the harness leave any number of events before it.</summary>
+    private async Task DispatchAsync(Func<Task<bool>> arrived)
     {
         await using var jobs = await JobRig.ForExistingAsync(fx, _h.Code, _h.Clock, Ct);
         var dispatcher = jobs.Provider().GetRequiredService<EventDispatcher>();
-        for (var pass = 0; pass < 5; pass++)
+        for (var pass = 0; pass < 200 && !await arrived(); pass++)
         {
             await dispatcher.DispatchOnceAsync(_h.Code, Ct);
+        }
+
+        Assert.True(await arrived(), "the event was not handled");
+    }
+
+    private async Task<bool> AnyAsync(string sql, params object?[] values) => await _h.ScalarAsync<long>(sql, Ct, values) > 0L;
+
+    private static DateTimeOffset NoonOf(DateOnly day) => new(day.ToDateTime(new TimeOnly(12, 0)), TimeSpan.FromHours(5));
+
+    private Task<Identity.Answer> MoveAsync(Guid user, Guid claim, string way, string? reason = "TEST left out of the run") => _h.PostAsync(user, $"{BenefitClaims}/{claim}/payment", new { way, reason }, Ct);
+
+    /// <summary>What waits in payroll for a claim: period and status of each of its inputs, the cancelled one first.</summary>
+    private Task<string> InputsAsync(Guid claim) =>
+        _h.ScalarAsync<string>("select coalesce(string_agg(pay_period_id || '|' || amount::numeric(19,2) || '|' || status, ',' order by status), '') from hrm.pay_inputs where source_type = 'benefit_claim' and source_id = $1", Ct, claim);
+
+    /// <summary>Every payment line of the run marked paid in cash.</summary>
+    private async Task PayInCashAsync(PaymentRig p, Guid run)
+    {
+        Assert.True((await p.BatchesAsync(run)).Status == HttpStatusCode.OK);
+        var batch = await _h.ScalarAsync<Guid>("select id from hrm.payment_batches where pay_run_id = $1", Ct, run);
+        Assert.True((await _h.PostAsync(p.Officer, $"/api/hrm/payment-batches/{batch}/validate", null, Ct)).Json.GetProperty("passed").GetBoolean());
+        foreach (var line in (await _h.ScalarAsync<string>("select string_agg(id::text, ',') from hrm.payment_lines where batch_id = $1", Ct, batch)).Split(','))
+        {
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(p.Officer, $"/api/hrm/payment-lines/{line}/mark", new { status = "paid", reference = "CASH-" + line[^4..] }, Ct)).Status);
         }
     }
 
@@ -184,7 +209,8 @@ public sealed partial class PaymentRunTests
         Assert.Empty((await _h.GetAsync(payer, $"/api/hrm/expense-payments/waiting?payGroupId={p.Rig.Group}&payPeriodId={p.Rig.Period.Id}", Ct)).Json.GetProperty("items").EnumerateArray());
 
         // The journal: one event with the plan's code and the amount, nobody's name; the notice: a number and a link, nothing of the decision.
-        await DispatchAsync();
+        await DispatchAsync(async () => await AnyAsync("select count(*) from itg.accounting_events where source_type = 'hrm.benefit_claim.approved' and source_id = $1", claim)
+            && await AnyAsync("select count(*) from ntf.in_app_items where user_id = $1 and event_code = 'hrm.benefit_claim.decided'", person));
         var facts = await _h.ScalarAsync<string>("select string_agg(lines::text, '#') from itg.accounting_events where source_type = 'hrm.benefit_claim.approved' and source_id = $1", Ct, claim);
         var fact = Assert.Single(JsonDocument.Parse(facts).RootElement.GetProperty("facts").EnumerateArray());
         Assert.Equal(("benefit_claim", plan.Code, 2_500.50m), (fact.GetProperty("kind").GetString(), fact.GetProperty("key").GetString(), decimal.Parse(fact.GetProperty("amount").GetString()!, System.Globalization.CultureInfo.InvariantCulture)));
@@ -239,5 +265,285 @@ public sealed partial class PaymentRunTests
         Assert.Contains("errors.hrm.benefit.no_pay_group", refused.Body, StringComparison.Ordinal);
         Assert.Equal("submitted||none", await StateAsync(claim));
         Assert.Equal("hrm.benefit_claim.submitted", await _h.ScalarAsync<string>("select string_agg(event_type, ',') from hrm.outbox_messages where aggregate_id = $1", Ct, claim)); // that it waits, nothing of a decision
+    }
+
+    // ------------------------------------------------------------------ the way out for a claim whose salary does not come (R-3539)
+
+    [Fact]
+    public async Task FR_HRM_CMP_05_FR_XM_27_R3539_a_claim_of_somebody_left_out_of_the_month_is_named_moved_with_a_reason_and_the_month_closes()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        await p.Rig.SettingAsync("hrm.pay.journal_required", false);
+        var paid = await p.EmployeeAsync(40_000m, p.Offline("cash"));
+        var out1 = await p.EmployeeAsync(50_000m, p.Offline("cash"));
+        var out2 = await p.EmployeeAsync(30_000m, p.Offline("cash"));
+        var plan = await BenefitPlanAsync(p, "payroll");
+        var later = await BenefitClaimAsync(p, plan, out1, 2_500m);
+        var byRun = await BenefitClaimAsync(p, plan, out2, 700m);
+        var inRun = await BenefitClaimAsync(p, plan, paid, 90m);
+        var payer = await _h.UserAsync(Ct, null, "payroll_manager");
+        try
+        {
+            _h.Clock.Advance(NoonOf(p.Rig.Period.End.AddDays(1)) - _h.Clock.UtcNow);
+            var run = await p.Rig.RunAsync();
+            await p.Rig.AskAsync(run);
+            await p.Rig.RunJobsAsync();
+            Assert.Contains("errors.hrm.benefit.claim_in_a_run", (await MoveAsync(payer, inRun, "payment_run")).Body, StringComparison.Ordinal); // a run has it: that run pays it
+            var left = await _h.PostAsync(p.Rig.Manager, $"{Runs}/{run}/flags/resolve", new { action = "exclude", employmentIds = new[] { out1, out2 }, reason = "TEST paid by hand" }, Ct);
+            Assert.True(left.Status == HttpStatusCode.OK, left.Body);
+            await p.Rig.AskAsync(run, "recalculate", new { reason = "again", freshSnapshot = true });
+            await p.Rig.RunJobsAsync();
+
+            // Payroll is told at the validation and beside the flags: which claims, whose, no amount.
+            var validated = await _h.PostAsync(p.Rig.Manager, $"{Runs}/{run}/validate", null, Ct);
+            var named = validated.Json.GetProperty("claimsLeftOut").EnumerateArray().Select(c => c.GetProperty("claimNo").GetString()).Order(StringComparer.Ordinal).ToList();
+            Assert.Equal(new[] { later, byRun }.Select(c => "BEN-" + c.ToString("N")[^8..].ToUpperInvariant()).Order(StringComparer.Ordinal), named);
+            Assert.DoesNotContain("2500", validated.Json.GetProperty("claimsLeftOut").GetRawText(), StringComparison.Ordinal);
+            Assert.Equal(2, (await _h.GetAsync(p.Rig.Manager, $"{Runs}/{run}/flags", Ct)).Json.GetProperty("claimsLeftOut").GetArrayLength());
+            await LockAsync(p, run);
+            await PayInCashAsync(p, run);
+            Assert.Equal("paid|payroll|paid", await StateAsync(inRun));
+
+            // The month cannot close while they wait in it.
+            var closer = await _h.UserAsync(Ct, null, "payroll_officer");
+            var stuck = await _h.PostAsync(closer, $"{Runs}/{run}/close", null, Ct);
+            Assert.True(stuck.Status == HttpStatusCode.Conflict && stuck.Body.Contains("errors.hrm.pay.run.pending_inputs", StringComparison.Ordinal), stuck.Body);
+
+            // Moved with a reason, by whoever may pay claims: one to the next salary, one to a payment run. The old input is cancelled, never edited.
+            Assert.Equal(HttpStatusCode.Forbidden, (await MoveAsync(p.Officer, later, "next_salary")).Status);
+            Assert.Equal(HttpStatusCode.BadRequest, (await MoveAsync(payer, later, "next_salary", " ")).Status);
+            Assert.Equal(HttpStatusCode.BadRequest, (await MoveAsync(payer, later, "outside")).Status);
+            var moved = await MoveAsync(payer, later, "next_salary");
+            Assert.True(moved.Status == HttpStatusCode.OK, moved.Body);
+            var next = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date = $2", Ct, p.Rig.Group, p.Rig.Period.End.AddDays(1));
+            Assert.Equal($"{p.Rig.Period.Id}|2500.00|cancelled,{next}|2500.00|pending", await InputsAsync(later));
+            Assert.Equal("approved|payroll|pending", await StateAsync(later));
+
+            foreach (var login in Logins) // the database holds it for every login: never to a run while its input lives
+            {
+                await RefusedAsync(login, "ck_benefit_claims_payment", "update hrm.benefit_claims set paid_via = 'payment_run', pay_input_id = null, payment_moved_by = created_by where id = $1", byRun);
+                await RefusedAsync(login, "ck_benefit_claims_payment", "update hrm.benefit_claims set pay_input_id = null where id = $1", byRun);
+            }
+
+            Assert.Equal(HttpStatusCode.OK, (await MoveAsync(payer, byRun, "payment_run")).Status);
+            Assert.Equal($"{p.Rig.Period.Id}|700.00|cancelled", await InputsAsync(byRun));
+            Assert.Contains("errors.hrm.benefit.claim_not_with_salary", (await MoveAsync(payer, byRun, "next_salary")).Body, StringComparison.Ordinal); // once
+            var closed = await _h.PostAsync(closer, $"{Runs}/{run}/close", null, Ct);
+            Assert.True(closed.Status == HttpStatusCode.OK, closed.Body);
+
+            // Each is paid once: with the next salary, and by the payment run.
+            var regular = await p.Rig.RunAsync(next);
+            var payment = await _h.PostAsync(payer, Runs, new { payGroupId = p.Rig.Group, payPeriodId = next, kind = PayRunKinds.ExpensePayment, claimIds = new[] { byRun } }, Ct);
+            Assert.True(payment.Status == HttpStatusCode.Created, payment.Body);
+            _h.Clock.Advance(NoonOf(await _h.ScalarAsync<DateOnly>("select end_date from hrm.pay_periods where id = $1", Ct, next)).AddDays(1) - _h.Clock.UtcNow);
+            var paying = payment.Json.GetProperty("id").GetGuid();
+            await p.Rig.AskAsync(regular);
+            await p.Rig.AskAsync(paying);
+            await p.Rig.RunJobsAsync();
+            Assert.Equal((52_500m, 30_000m, 700m), (await p.NetAsync(regular, out1), await p.NetAsync(regular, out2), await p.NetAsync(paying, out2)));
+        }
+        finally
+        {
+            _h.Clock.Reset();
+        }
+    }
+
+    [Fact]
+    public async Task FR_HRM_CMP_05_R3539_a_claim_follows_a_change_of_the_pay_group_and_a_leaver_s_goes_to_a_payment_run_only()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var changed = await p.EmployeeAsync(50_000m, p.Offline("cash"));
+        var leaver = await p.EmployeeAsync(30_000m, p.Offline("cash"));
+        var plan = await BenefitPlanAsync(p, "payroll");
+        var first = await BenefitClaimAsync(p, plan, changed, 111m);
+        var second = await BenefitClaimAsync(p, plan, leaver, 222m);
+        var payer = await _h.UserAsync(Ct, null, "payroll_manager");
+
+        // A second pay group of the company with the same month: the person's group of today is asked, never the old one.
+        var other = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into hrm.pay_groups select (jsonb_populate_record(g, jsonb_build_object('id', $1::uuid, 'code', $2::text))).* from hrm.pay_groups g where g.id = $3
+            """, Ct, other, PayRunRig.Code("G2"), p.Rig.Group);
+        var period = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into hrm.pay_periods select (jsonb_populate_record(x, jsonb_build_object('id', $1::uuid, 'pay_group_id', $2::uuid))).* from hrm.pay_periods x where x.id = $3
+            """, Ct, period, other, p.Rig.Period.Id);
+        await _h.ExecAsync("update hrm.employment_assignments set pay_group_id = $2 where employment_id = $1", Ct, changed, other);
+        Assert.Equal(HttpStatusCode.OK, (await MoveAsync(payer, first, "next_salary", "TEST changed the pay group")).Status);
+        Assert.EndsWith($"{period}|111.00|pending", await InputsAsync(first), StringComparison.Ordinal);
+
+        await _h.ExecAsync("update hrm.employments set separation_date = $2 where id = $1", Ct, leaver, p.Rig.Period.End);
+        var refused = await MoveAsync(payer, second, "next_salary");
+        Assert.True(refused.Status == HttpStatusCode.Conflict && refused.Body.Contains("errors.hrm.benefit.left_before_next_salary", StringComparison.Ordinal), refused.Body);
+        Assert.Equal($"{p.Rig.Period.Id}|222.00|pending", await InputsAsync(second)); // nothing was done
+        Assert.Equal(HttpStatusCode.OK, (await MoveAsync(payer, second, "payment_run")).Status);
+        Assert.Equal("approved|payment_run|pending", await StateAsync(second));
+        Assert.Contains(second.ToString(), (await _h.GetAsync(payer, $"/api/hrm/expense-payments/waiting?payGroupId={p.Rig.Group}&payPeriodId={p.Rig.Period.Id}", Ct)).Body, StringComparison.Ordinal);
+
+        // Nobody moves the payment of their own claim, through any employment of theirs (FR-XM-32).
+        await _h.ExecAsync("update hrm.employments set user_ref = $2 where id = $1", Ct, changed, payer);
+        Assert.Contains("own_claim", (await MoveAsync(payer, first, "payment_run")).Body, StringComparison.Ordinal);
+    }
+
+    // ------------------------------------------------------------------ held, reversed, and a plan changed in between (R-3541, R-3543)
+
+    [Fact]
+    public async Task FR_HRM_CMP_05_FR_HRM_EXP_06_R3541_claims_in_a_held_salary_hear_that_the_run_which_released_it_was_paid()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var held = await p.EmployeeAsync(50_000m, p.Offline("cash"));
+        await p.EmployeeAsync(20_000m, p.Offline("cash"));
+        var plan = await BenefitPlanAsync(p, "payroll");
+        var claim = await BenefitClaimAsync(p, plan, held, 2_500m);
+        var component = await ReimbursementComponentAsync(p);
+        var expense = await ApprovedClaimAsync(p, held, await CategoryAsync(p, component), 300m, via: "payroll");
+        await _h.ExecAsync("""
+            with i as (insert into hrm.pay_inputs (id, company_id, employment_id, pay_period_id, component_id, amount, currency_code, source_type, source_id, status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, employment_id, $3, $4, 300, currency_code, $5, id, 'pending', now(), created_by, now(), created_by, 1 from hrm.expense_claims where id = $2 returning id)
+            select 1 from i
+            """, Ct, Guid.CreateVersion7(), expense, p.Rig.Period.Id, component.Id, Hrm.Contracts.Expenses.ExpenseEvents.PayInputSource);
+        await _h.ExecAsync("update hrm.expense_claims set pay_input_id = (select id from hrm.pay_inputs where source_id = $1) where id = $1", Ct, expense);
+        var holder = await _h.UserAsync(Ct, null, "payroll_manager");
+        var releaser = await _h.UserAsync(Ct, null, "payroll_manager");
+        try
+        {
+            _h.Clock.Advance(NoonOf(p.Rig.Period.End.AddDays(1)) - _h.Clock.UtcNow);
+            var run = await p.Rig.RunAsync();
+            await p.Rig.AskAsync(run);
+            await p.Rig.RunJobsAsync();
+            Assert.Equal(52_800m, await p.NetAsync(run, held));
+            var hold = (await _h.PostAsync(holder, $"{Runs}/{run}/holds", new { employmentId = held, reason = "TEST clearance" }, Ct)).Json.GetProperty("id").GetGuid();
+            await LockAsync(p, run);
+            await PayInCashAsync(p, run);
+            Assert.Equal("approved|payroll|pending", await StateAsync(claim)); // the others were paid, not this one
+
+            await p.Rig.SettingAsync("hrm.pay.hold_release_mode", "separate_run");
+            var asked = await _h.PostAsync(holder, $"/api/hrm/salary-holds/{hold}/release", new { reason = "TEST cleared", payWith = "separate_run" }, Ct);
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(releaser, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Agreed" }, Ct)).Status);
+            var made = await _h.PostAsync(holder, Runs, new { payGroupId = p.Rig.Group, payPeriodId = p.Rig.Period.Id, kind = PayRunKinds.HeldRelease, holdIds = new[] { hold }, releaseComponentId = component.Id }, Ct);
+            Assert.True(made.Status == HttpStatusCode.Created, made.Body);
+            var release = made.Json.GetProperty("id").GetGuid();
+            await p.Rig.AskAsync(release);
+            await p.Rig.RunJobsAsync();
+            await LockAsync(p, release);
+            Assert.Equal("approved|payroll|pending", await StateAsync(claim));
+            await PayInCashAsync(p, release);
+            Assert.Equal("paid|payroll|paid", await StateAsync(claim));
+            Assert.Equal("reimbursed|paid", await _h.ScalarAsync<string>("select status || '|' || payment_status from hrm.expense_claims where id = $1", Ct, expense));
+            Assert.StartsWith("CASH-", await _h.ScalarAsync<string>("select payment_reference from hrm.benefit_claims where id = $1", Ct, claim), StringComparison.Ordinal); // told by the line itself
+        }
+        finally
+        {
+            _h.Clock.Reset();
+        }
+    }
+
+    [Fact]
+    public async Task FR_HRM_CMP_05_FR_XM_27_R3543_a_reversed_salary_gives_its_claim_back_and_the_correction_pays_it_once()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var employment = await p.EmployeeAsync(30_000m, p.Offline("cash"));
+        await p.EmployeeAsync(20_000m, p.Offline("cash"));
+        var plan = await BenefitPlanAsync(p, "payroll");
+        var claim = await BenefitClaimAsync(p, plan, employment, 1_250m);
+        try
+        {
+            _h.Clock.Advance(NoonOf(p.Rig.Period.End.AddDays(1)) - _h.Clock.UtcNow);
+            var run = await p.Rig.RunAsync();
+            await p.Rig.AskAsync(run);
+            await p.Rig.RunJobsAsync();
+            await LockAsync(p, run);
+            var result = await _h.ScalarAsync<Guid>("select id from hrm.pay_results where pay_run_id = $1 and employment_id = $2", Ct, run, employment);
+            var asked = await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_officer"), $"/api/hrm/pay-results/{result}/reverse", new { reason = "TEST keyed wrong" }, Ct);
+            var approver = await _h.UserAsync(Ct, null, "payroll_manager");
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(approver, $"/api/iam/maker-checker-requests/{asked.Json.GetProperty("requestId").GetGuid()}/approve", new { reason = "Agreed" }, Ct)).Status);
+            Assert.Equal($"{p.Rig.Period.Id}|1250.00|pending", await InputsAsync(claim));
+
+            var correction = (await _h.PostAsync(p.Rig.Manager, Runs, new { payGroupId = p.Rig.Group, payPeriodId = p.Rig.Period.Id, kind = "correction" }, Ct)).Json.GetProperty("id").GetGuid();
+            await p.Rig.AskAsync(correction);
+            await p.Rig.RunJobsAsync();
+            Assert.Equal(31_250m, await p.NetAsync(correction, employment));
+            await LockAsync(p, correction);
+            await PayInCashAsync(p, run); // the first run's payment does not hold the person any more
+            Assert.Equal("approved|payroll|pending", await StateAsync(claim));
+            await PayInCashAsync(p, correction);
+            Assert.Equal("paid|payroll|paid", await StateAsync(claim));
+        }
+        finally
+        {
+            _h.Clock.Reset();
+        }
+    }
+
+    [Fact]
+    public async Task FR_HRM_CMP_05_GHR_06_R3543_a_claim_keeps_the_way_of_its_approval_when_the_plan_changes_and_the_look_at_the_amounts_is_logged()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx, thisMonth: true);
+        var employment = await p.EmployeeAsync(50_000m, p.Offline("cash"));
+        var plan = await BenefitPlanAsync(p, "payment_run");
+        async Task ChangeAsync(string way) => Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(plan.Hr, $"/api/hrm/comp/benefit-plans/{plan.Plan}", new { claimsPaidVia = way }, Ct)).Status);
+        var byRun = await BenefitClaimAsync(p, plan, employment, 100m);
+        await ChangeAsync("payroll");
+        var bySalary = await BenefitClaimAsync(p, plan, employment, 200m);
+        await ChangeAsync("outside");
+        var outside = await BenefitClaimAsync(p, plan, employment, 400m);
+        await ChangeAsync("payment_run");
+        Assert.Equal(["approved|payment_run|pending", "approved|payroll|pending", "approved|outside|none"], new[] { await StateAsync(byRun), await StateAsync(bySalary), await StateAsync(outside) });
+
+        var payer = await _h.UserAsync(Ct, null, "payroll_manager");
+        var waiting = $"/api/hrm/expense-payments/waiting?payGroupId={p.Rig.Group}&payPeriodId={p.Rig.Period.Id}";
+        const string Looks = "select count(*) from aud.access_log where actor_user_id = $1 and entity_type = 'hrm.benefit_claims' and 'amount_approved' = any(fields)";
+        Assert.Equal(0L, await _h.ScalarAsync<long>(Looks, Ct, payer));
+        foreach (var way in new[] { "payment_run", "payroll" }) // whatever the plan says today
+        {
+            await ChangeAsync(way);
+            Assert.Equal([byRun], (await _h.GetAsync(payer, waiting, Ct)).Json.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("claimId").GetGuid()));
+        }
+
+        Assert.Equal(2L, await _h.ScalarAsync<long>(Looks, Ct, payer));
+        var run = await _h.PostAsync(payer, Runs, new { payGroupId = p.Rig.Group, payPeriodId = p.Rig.Period.Id, kind = PayRunKinds.ExpensePayment, claimIds = new[] { byRun } }, Ct);
+        Assert.True(run.Status == HttpStatusCode.Created, run.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(payer, $"{BenefitClaims}/{outside}/paid", null, Ct)).Status); // paid outside: marked by hand, as agreed when it was approved
+        Assert.EndsWith("|pending", await InputsAsync(bySalary), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FR_HRM_CMP_05_R3544_a_plan_paid_by_a_run_takes_no_component_that_is_taxed_with_the_month_and_an_old_component_never_stops_the_way_outside()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        var plan = await BenefitPlanAsync(p, "payroll");
+        var path = $"/api/hrm/comp/benefit-plans/{plan.Plan}";
+        var (_, slab) = await TaxTestSupport.SlabAsync(_h, p.Rig.Company, p.Rig.Period.Start.AddDays(-400));
+        await TaxTestSupport.RuleAsync(_h, p.Rig, slab, "tax_year_start", null); // TEST ONLY: a rule that takes components flagged "taxable" with the month
+        var taxed = await p.Rig.ComponentAsync("earning", 81, new { validFrom = PayRunRig.Iso(p.Rig.Period.Start.AddDays(-400)), method = "manual", proRataRule = "none", statutoryFlags = new { taxable = true } }, oneTime: true);
+        var refused = await _h.PutAsync(plan.Hr, path, new { claimsPaidVia = "payment_run", claimComponentId = taxed.Id }, Ct);
+        Assert.True(refused.Status == HttpStatusCode.BadRequest && refused.Body.Contains("errors.hrm.benefit.claim_component_taxed", StringComparison.Ordinal), refused.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(plan.Hr, path, new { claimComponentId = taxed.Id }, Ct)).Status); // with the salary it is taxed with the month
+
+        await _h.ExecAsync("update hrm.pay_components set is_active = false where id = $1", Ct, taxed.Id);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(plan.Hr, path, new { claimsPaidVia = "outside" }, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task FR_HRM_CMP_05_FR_XM_05_R3546_the_database_takes_no_ready_decision_deletes_nothing_and_keeps_a_finished_payment()
+    {
+        var p = await PaymentRig.CreateAsync(_h, fx);
+        var employment = await p.EmployeeAsync(50_000m, p.Offline("cash"));
+        var plan = await BenefitPlanAsync(p, "outside");
+        var claim = await BenefitClaimAsync(p, plan, employment, 500m, approved: 400m);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(await _h.UserAsync(Ct, null, "payroll_manager"), $"{BenefitClaims}/{claim}/paid", null, Ct)).Status);
+        const string C = "ck_benefit_claims_payment";
+        foreach (var login in Logins)
+        {
+            await RefusedAsync(login, C, """
+                insert into hrm.benefit_claims (id, company_id, enrollment_id, claim_date, amount_claimed, amount_approved, file_ids, status, payment_status, created_at, created_by, updated_at, updated_by, row_version)
+                select $1, company_id, enrollment_id, claim_date, 1, 999, '{}', 'approved', 'none', now(), created_by, now(), created_by, 1 from hrm.benefit_claims where id = $2
+                """, Guid.CreateVersion7(), claim);
+            await RefusedAsync(login, C, "delete from hrm.benefit_claims where id = $1", claim);
+            await RefusedAsync(login, C, "update hrm.benefit_claims set decision_reason = 'another' where id = $1", claim);
+            await RefusedAsync(login, C, "update hrm.benefit_claims set decision_reason = null where id = $1", claim);
+            await RefusedAsync(login, C, "update hrm.benefit_claims set paid_at = now() where id = $1", claim);
+            await RefusedAsync(login, C, "update hrm.benefit_claims set payment_reference = 'another' where id = $1", claim);
+        }
     }
 }

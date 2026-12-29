@@ -53,6 +53,13 @@ public sealed partial class SettlementTests
         // Not decided yet, so no run pays it: it cannot be called recovered. The approved one is in the settlement's own run.
         var early = await r.ResolveAsync(id, items[waiting], "recovered", "TEST");
         Assert.True(early.Status == HttpStatusCode.Conflict && early.Body.Contains("errors.hrm.settlement.claim_not_in_run", StringComparison.Ordinal), early.Body);
+        // Nor written off, decided or not (R-3540): it would be paid all the same.
+        foreach (var item in items.Values)
+        {
+            var forgiven = await r.ResolveAsync(id, item, "written_off", "TEST the leaver agreed");
+            Assert.True(forgiven.Status == HttpStatusCode.Conflict && forgiven.Body.Contains("errors.hrm.settlement.resolution_not_allowed", StringComparison.Ordinal), forgiven.Body);
+        }
+
         var paid = await r.ResolveAsync(id, items[withPay], "recovered");
         Assert.True(paid.Status == HttpStatusCode.OK, paid.Body);
 
@@ -63,5 +70,40 @@ public sealed partial class SettlementTests
         await r.CalculateRunAsync(run);
         Assert.Equal(1_500.50m, await _h.ScalarAsync<decimal>("select sum(l.amount) from hrm.pay_result_lines l join hrm.pay_results x on x.id = l.result_id where x.pay_run_id = $1 and l.component_id = $2", Ct, run, component.Json.GetProperty("id").GetGuid()));
         Assert.DoesNotContain("errors.hrm.settlement.items_open", (await r.CalculateAsync(id)).GetProperty("problems").EnumerateArray().Select(p => p.GetString()));
+    }
+
+    [Fact]
+    public async Task FR_XM_29_FR_HRM_EXP_06_R3540_an_expense_claim_is_written_off_only_while_nothing_will_pay_it_and_a_draft_ends_with_the_approval()
+    {
+        var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.SettlementPolicyAsync();
+        await r.GratuityPolicyAsync(grantsNone: true);
+        var (leaver, _) = await r.HireAsync(r.LastMonth.AddYears(-2), 60_000m);
+        var claim = await r.DraftClaimAsync(leaver);
+        var id = await r.OpenAsync(await r.SeparationAsync(leaver, "resignation", r.LastMonth, 0, r.LastMonth.AddDays(19), completed: true));
+        var item = SettlementRig.Item(await r.CalculateAsync(id), "expenses");
+        Task ClaimIsAsync(string status, string via) =>
+            _h.ExecAsync("update hrm.expense_claims set status = $2, reimburse_via = $3, payment_status = 'pending', approved_total = 700, total_amount = 700 where id = $1", Ct, claim, status, via);
+        async Task StillPaidAsync(Identity.Answer answer) =>
+            Assert.True(answer.Status is not (HttpStatusCode.OK or HttpStatusCode.Accepted) && answer.Body.Contains("errors.hrm.settlement.claim_still_paid", StringComparison.Ordinal), await Task.FromResult(answer.Body));
+
+        // Sent, or approved and waiting for a payment run: finished at its source.
+        await ClaimIsAsync("submitted", "payment_batch");
+        await StillPaidAsync(await r.ResolveAsync(id, item, "written_off", "TEST the leaver agreed"));
+        await ClaimIsAsync("approved", "payment_batch");
+        await StillPaidAsync(await r.ResolveAsync(id, item, "written_off", "TEST the leaver agreed"));
+
+        // Asked for while it is a draft, and approved in the meantime: the write-off is no longer agreed to, and the claim stays as it is.
+        await ClaimIsAsync("draft", "payment_batch");
+        Assert.Equal(HttpStatusCode.Accepted, (await r.ResolveAsync(id, item, "written_off", "TEST never sent")).Status);
+        await ClaimIsAsync("approved", "payment_batch");
+        await StillPaidAsync(await r.DecideAsync(Hrm.Contracts.Payroll.SettlementEvents.WriteOffDocumentType, item, r.Approver));
+        Assert.Equal("approved", await _h.ScalarAsync<string>("select status from hrm.expense_claims where id = $1", Ct, claim));
+
+        // A draft ends with the write-off, so nobody sends it afterwards.
+        await ClaimIsAsync("draft", "payment_batch");
+        Assert.Equal(HttpStatusCode.OK, (await r.DecideAsync(Hrm.Contracts.Payroll.SettlementEvents.WriteOffDocumentType, item, r.Approver)).Status);
+        Assert.Equal("cancelled", await _h.ScalarAsync<string>("select status from hrm.expense_claims where id = $1", Ct, claim));
+        Assert.Equal("resolved|written_off", await _h.ScalarAsync<string>("select status || '|' || resolution from hrm.final_settlement_items where id = $1", Ct, item));
     }
 }

@@ -31,6 +31,49 @@ internal abstract class ClaimInputProvider(HrmDbContext db, IClock clock, string
     /// <summary>The sources whose inputs belong to a claim: paid with their claim, never by the generic provider of one-time inputs.</summary>
     public static readonly string[] Sources = [ExpenseEvents.PayInputSource, BenefitClaimEvents.PayInputSource];
 
+    /// <summary>
+    /// The claims the results of a run pay, by employment and source: those whose input the run used, and, for a held salary that a <c>held_release</c> run pays, those whose input the held run used (R-3541). An
+    /// employee whose result is still held in the run is paid nothing by it (review S1.62 finding 2). Everything that tells a claim about a payment asks here.
+    /// </summary>
+    public static async Task<List<PaidClaim>> PaidByAsync(HrmDbContext db, Guid runId, IReadOnlyCollection<Guid>? employmentIds, CancellationToken ct)
+    {
+        var results = db.Set<PayRunEmployee>().AsNoTracking().Where(e => e.PayRunId == runId && e.Status != "held").Select(e => new { RunId = e.PayRunId, e.EmploymentId })
+            .Concat(db.Set<SalaryHold>().AsNoTracking().Where(h => h.ReleaseRunId == runId).Select(h => new { RunId = h.HeldFromRunId, h.EmploymentId }));
+        var rows = await (from r in results
+                          join i in db.Set<PayInput>().AsNoTracking() on new { RunId = (Guid?)r.RunId, r.EmploymentId } equals new { RunId = i.ConsumedByRunId, i.EmploymentId }
+                          where i.Status == "consumed" && Sources.Contains(i.SourceType) && i.SourceId != null && (employmentIds == null || employmentIds.Contains(i.EmploymentId))
+                          select new { i.EmploymentId, i.SourceType, SourceId = i.SourceId!.Value }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        return [.. rows.OrderBy(r => r.SourceId).Select(r => new PaidClaim(r.EmploymentId, r.SourceType, r.SourceId))];
+    }
+
+    /// <summary>One claim a result pays.</summary>
+    public sealed record PaidClaim(Guid EmploymentId, string SourceType, Guid Id);
+
+    /// <summary>A claim that waits in a pay period for somebody its regular run leaves out.</summary>
+    public sealed record LeftOut(string Source, string ClaimNo, string EmployeeNo);
+
+    /// <summary>
+    /// The claims that wait for the salary of a regular run's month although the run does not hold the person (left out, another pay group, gone): no run would pay them and the month could not be closed (R-3539).
+    /// Numbers only, never an amount.
+    /// </summary>
+    public static async Task<List<LeftOut>> LeftOutAsync(HrmDbContext db, PayRun run, CancellationToken ct)
+    {
+        if (run.Kind != PayRunKinds.Regular)
+        {
+            return [];
+        }
+
+        var rows = await (from i in db.Set<PayInput>().AsNoTracking()
+                          join e in db.Set<Employment>().AsNoTracking() on i.EmploymentId equals e.Id
+                          where i.PayPeriodId == run.PayPeriodId && i.Status == "pending" && i.ForRunId == null && Sources.Contains(i.SourceType) && i.SourceId != null
+                                && !db.Set<PayRunEmployee>().Any(m => m.PayRunId == run.Id && m.EmploymentId == i.EmploymentId && m.Status != "excluded")
+                          select new { i.SourceType, SourceId = i.SourceId!.Value, e.EmployeeNo }).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var ids = rows.Where(r => r.SourceType == ExpenseEvents.PayInputSource).Select(r => r.SourceId).ToList();
+        var numbers = await db.Set<ExpenseClaim>().AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.ClaimNo, ct).ConfigureAwait(false);
+        return [.. rows.Select(r => new LeftOut(r.SourceType, (r.SourceType == ExpenseEvents.PayInputSource ? numbers.GetValueOrDefault(r.SourceId) : Application.Compensation.BenefitRules.ClaimNo(r.SourceId)) ?? string.Empty, r.EmployeeNo))
+            .OrderBy(r => r.EmployeeNo, StringComparer.Ordinal).ThenBy(r => r.ClaimNo, StringComparer.Ordinal)];
+    }
+
     public string Code => code;
 
     /// <summary>

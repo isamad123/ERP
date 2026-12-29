@@ -426,6 +426,11 @@ internal sealed partial class SettlementService
                     item.Status = "resolved";
                     break;
                 default:
+                    if (item.Source == ExpenseSource && Guid.TryParse(item.ItemKey, out var expenseId) && await SettlementReadiness.ClaimStillOpenAsync(db, expenseId, ct2).ConfigureAwait(false))
+                    {
+                        return PeopleResult.Conflict(SettlementReadiness.ClaimStillPaid); // R-3540: it would be written off and paid all the same
+                    }
+
                     var amount = item.Source == "loans" && outstanding.TryGetValue(item.ItemKey, out var owed) ? owed.PrincipalOutstanding : early ?? item.Amount;
                     if (item.Source == TravelAdvanceOpenItemSource.SourceCode && Guid.TryParse(item.ItemKey, out var tripId))
                     {

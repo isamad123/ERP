@@ -47,6 +47,12 @@ export function FlagsPart({ run, onChanged }: { run: RunSummary; onChanged: () =
     <div className="erp-stack">
       <h2 className="erp-h3">{t('run.flags.title')}</h2>
       <p role="status">{t('run.flags.summary', { blocking: formatInteger(data.blocking, numbers), excluded: formatInteger(data.excluded, numbers) })}</p>
+      {(data.claimsLeftOut?.length ?? 0) > 0 && (
+        <Banner tone="warning" title={t('run.leftOut.title')}>
+          <p>{t('run.leftOut.text')}</p>
+          <ul>{data.claimsLeftOut?.map((c) => <li key={c.claimNo}>{t(c.source === 'benefit_claim' ? 'run.leftOut.benefit' : 'run.leftOut.expense', { claim: c.claimNo, employee: c.employeeNo })}</li>)}</ul>
+        </Banner>
+      )}
       <SelectField label={t('run.flags.filter')} options={options} value={flag} onChange={setFlag} />
       {data.items.length === 0 ? <EmptyState title={t('run.flags.empty')} /> : (
         <ScrollRegion label={t('run.flags.table')}>

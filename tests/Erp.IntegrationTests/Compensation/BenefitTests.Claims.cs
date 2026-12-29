@@ -50,6 +50,14 @@ public sealed partial class BenefitTests
         var late = await _h.PutAsync(rig.Hr, $"{Plans}/{plan}", new { provider = "Somebody else", rowVersion = version }, Ct);
         Assert.Equal(HttpStatusCode.Conflict, late.Status);
         Assert.Equal(rig.Premium, await _h.ScalarAsync<Guid>("select employee_premium_component_id from hrm.benefit_plans where id = $1 and provider = 'Test insurer' and coverage->>'limitYearStartMonth' = '7'", Ct, plan));
+
+        // R-3544: what is emptied is taken away, but never the deduction somebody still pays a premium through.
+        var enrolment = await EnrolAsync(rig, plan, await HireAsync(rig));
+        var paying = await _h.PutAsync(rig.Hr, $"{Plans}/{plan}", new { provider = "", noPremiumComponent = true }, Ct);
+        Assert.True(paying.Status == HttpStatusCode.BadRequest && paying.Body.Contains("premium_in_use", StringComparison.Ordinal), paying.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Enrollments}/{enrolment}/end", new { validTo = Iso(Today) }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PutAsync(rig.Hr, $"{Plans}/{plan}", new { provider = "", noPremiumComponent = true }, Ct)).Status);
+        Assert.True(await _h.ScalarAsync<bool>("select provider is null and employee_premium_component_id is null from hrm.benefit_plans where id = $1", Ct, plan));
     }
 
     [Fact]
@@ -86,6 +94,19 @@ public sealed partial class BenefitTests
         Assert.Contains("errors.hrm.benefit.over_yearly_limit", refused.Body, StringComparison.Ordinal);
         Assert.Equal("submitted", await _h.ScalarAsync<string>("select status from hrm.benefit_claims where id = $1 and amount_approved is null", Ct, over));
 
+        // R-3543: a claim that was paid goes on counting. R-3545: so does one of an earlier employment of the same person, when somebody is hired again in the year.
+        var earlier = await _h.ScalarAsync<Guid>("select id from hrm.benefit_claims where enrollment_id = $1 and claim_date = $2", Ct, first, year);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Claims}/{earlier}/paid", null, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await ApproveAsync(over, 399.76m)).Status);
+        var again = await HireAsync(rig);
+        var person = await _h.ScalarAsync<Guid>("select person_id from hrm.employments where id = $1", Ct, employment);
+        await _h.ExecAsync("update hrm.employments set status = 'separated', separation_date = $2 where id = $1", Ct, employment, Today.AddDays(-1));
+        await _h.ExecAsync("update hrm.employments set person_id = $2, user_ref = $3 where id = $1", Ct, again, person, employee);
+        var rehired = await ClaimAsync(await EnrolAsync(rig, plan, again, level: null!), Today, 500m);
+        var whole = await ApproveAsync(rehired, 400m);
+        Assert.True(whole.Status == HttpStatusCode.Conflict && whole.Body.Contains("over_yearly_limit", StringComparison.Ordinal), whole.Body);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(rig.Hr, $"{Claims}/{rehired}/decide", new { decision = "reject", reason = "TEST" }, Ct)).Status);
+
         // Two people decide two claims at once: only one of them gets the rest.
         var other = await ClaimAsync(second, Today, 300m);
         var both = await Task.WhenAll(ApproveAsync(over, 399.75m), ApproveAsync(other, 300m));
@@ -94,9 +115,10 @@ public sealed partial class BenefitTests
 
         // The person sees what is left of their own; who may not see amounts is told nothing of it.
         var mine = (await _h.GetAsync(employee, "/api/hrm/my/benefits", Ct)).Json.GetProperty("enrollments").EnumerateArray().Where(e => e.TryGetProperty("limit", out _)).ToList();
-        Assert.Equal(second, Assert.Single(mine).GetProperty("id").GetGuid());
+        Assert.Contains(second, mine.Select(m => m.GetProperty("id").GetGuid()));
+        Assert.Single(mine.Select(m => m.GetProperty("limit").GetProperty("left").GetDecimal()).Distinct()); // one limit, whichever employment
         var amounts = (await _h.GetAsync(employee, "/api/hrm/my/benefits", Ct)).Json.GetProperty("claims").EnumerateArray().Select(c => c.GetProperty("amountClaimed").GetDecimal()).Order();
-        Assert.Equal([300m, 500m, 600.25m, 900m], amounts); // their own amounts (they were not shown to them before)
+        Assert.Equal([300m, 500m, 500m, 600.25m, 900m], amounts); // their own amounts (they were not shown to them before)
         var masked = await _h.GetAsync(await _h.MaskedAsync(rig.Hr, Ct), $"{Claims}?companyId={rig.Company}", Ct);
         Assert.DoesNotContain("\"limit\"", masked.Body, StringComparison.Ordinal);
     }
@@ -142,5 +164,52 @@ public sealed partial class BenefitTests
         Assert.DoesNotContain("reject", notice, StringComparison.Ordinal);
         Assert.Equal(["claim_no", "company_id", "link", "user_id"], JsonDocument.Parse(notice).RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from aud.change_log l where l::text like '%dental%'", Ct));
+    }
+
+    [Fact]
+    public async Task FR_HRM_CMP_05_R3545_a_claim_is_for_a_treatment_that_took_place_and_for_an_amount_its_currency_has()
+    {
+        var rig = await RigAsync();
+        var enrolment = await EnrolAsync(rig, await PlanAsync(rig), await HireAsync(rig));
+        var sender = await _h.UserAsync(Ct, null, "hr_admin");
+        async Task RefusedAsync(string field, string key, DateOnly on, decimal amount)
+        {
+            var answer = await _h.PostAsync(sender, Claims, new { enrollmentId = enrolment, claimDate = Iso(on), amountClaimed = amount }, Ct);
+            Assert.True(answer.Status == HttpStatusCode.BadRequest && answer.Body.Contains(field, StringComparison.Ordinal) && answer.Body.Contains(key, StringComparison.Ordinal), answer.Body);
+        }
+
+        await RefusedAsync("claimDate", "errors.hrm.benefit.claim_in_future", Today.AddDays(1), 10m);
+        await RefusedAsync("amountClaimed", "errors.hrm.benefit.amount_decimals", Today, 0.00001m);
+        // One place more than the test company's currency has.
+        var decimals = await _h.ScalarAsync<int>("select decimals::int from ref.currencies c join org.companies o on o.base_currency_code = c.code where o.id = $1", Ct, rig.Company);
+        var fine = 5m / (decimal)Math.Pow(10, Math.Min(decimals, 4) + 1);
+        await RefusedAsync("amountClaimed", "errors.hrm.benefit.amount_decimals", Today, 10m + fine);
+        var claim = (await _h.PostAsync(sender, Claims, new { enrollmentId = enrolment, claimDate = Iso(Today), amountClaimed = 10m }, Ct)).Json.GetProperty("id").GetGuid();
+        var finer = await _h.PostAsync(rig.Hr, $"{Claims}/{claim}/decide", new { decision = "approve", amountApproved = 9m + fine, reason = "TEST" }, Ct);
+        Assert.True(finer.Status == HttpStatusCode.BadRequest && finer.Body.Contains("errors.hrm.benefit.amount_decimals", StringComparison.Ordinal), finer.Body);
+    }
+
+    [Fact]
+    public async Task FR_XM_32_FR_HRM_CMP_05_an_enrolment_is_made_changed_and_ended_by_somebody_else()
+    {
+        var rig = await RigAsync();
+        var plan = await PlanAsync(rig);
+        var hr = await _h.UserAsync(Ct, null, "hr_admin");
+        var own = await HireAsync(rig, hr);
+        var second = await HireAsync(rig); // another employment of the same person, without a sign-in
+        await _h.ExecAsync("update hrm.employments set is_primary = false, person_id = (select person_id from hrm.employments where id = $2) where id = $1", Ct, second, own);
+        foreach (var employment in new[] { own, second })
+        {
+            var made = await _h.PostAsync(hr, Enrollments, new { planId = plan, employmentId = employment, validFrom = Iso(Today), coverageLevel = "single" }, Ct);
+            Assert.True(made.Status == HttpStatusCode.Forbidden && made.Body.Contains("errors.hrm.benefit.own_enrollment", StringComparison.Ordinal), made.Body);
+            var enrolment = await EnrolAsync(rig, plan, employment); // a colleague makes it
+            foreach (var (path, body) in new (string, object)[] { ("change", new { validFrom = Iso(Today), coverageLevel = "family" }), ("change", new { validFrom = Iso(Today), employeePremium = 1m }), ("end", new { validTo = Iso(Today) }) })
+            {
+                var changed = await _h.PostAsync(hr, $"{Enrollments}/{enrolment}/{path}", body, Ct);
+                Assert.True(changed.Status == HttpStatusCode.Forbidden && changed.Body.Contains("errors.hrm.benefit.own_enrollment", StringComparison.Ordinal), changed.Body);
+            }
+
+            Assert.Equal(1L, await _h.ScalarAsync<long>("select count(*) from hrm.benefit_enrollments where employment_id = $1 and valid_to is null and coverage_level = 'single' and employee_premium = 500", Ct, employment));
+        }
     }
 }

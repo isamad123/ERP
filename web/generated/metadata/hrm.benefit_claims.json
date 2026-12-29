@@ -276,6 +276,37 @@
       "labelKey": "fields.hrm.benefit_claims.paid_at"
     },
     {
+      "column": "payment_moved_at",
+      "field": "paymentMovedAt",
+      "kind": "Timestamp",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.payment_moved_at"
+    },
+    {
+      "column": "payment_moved_by",
+      "field": "paymentMovedBy",
+      "kind": "Uuid",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.payment_moved_by"
+    },
+    {
+      "column": "payment_moved_reason",
+      "field": "paymentMovedReason",
+      "kind": "Text",
+      "required": false,
+      "readOnly": false,
+      "system": false,
+      "filter": false,
+      "labelKey": "fields.hrm.benefit_claims.payment_moved_reason",
+      "fieldClass": "restricted"
+    },
+    {
       "column": "status",
       "field": "status",
       "kind": "Enum",

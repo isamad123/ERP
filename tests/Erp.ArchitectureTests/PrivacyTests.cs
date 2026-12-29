@@ -262,6 +262,7 @@ public sealed partial class PrivacyTests
         "hrm.payment_lines.account_title", "hrm.payment_lines.account_number", "hrm.payment_lines.iban", // the account paid: the original is in hrm.employee_bank_accounts, kept under the person's key
         "wf.workflow_instances.context", // the values of a request, of any kind and about any number of people; frozen in the row itself
         "hrm.benefit_claims.file_ids", "hrm.parallel_runs.file_id", // which files a record has: the claim is located through its enrolment, a comparison is about many people (review S1.84 M2)
+        "hrm.benefit_claims.payment_moved_reason", // why payroll moved the payment of a claim: free text beside a medical claim (R-3539)
         "hrm.benefit_claims.decision_reason", // health data that stands in the claim only (G8, R-3315): the change log says that it was written, never what
         "iam.maker_checker_requests.payload", // what a held change would write, of any kind; kept in the row itself
     };

@@ -14,7 +14,11 @@ public sealed class BenefitPlanRequest
 
     public string? Kind { get; init; }
 
+    /// <summary>The insurer or provider; an empty text in a change takes it away, null leaves it as it is.</summary>
     public string? Provider { get; init; }
+
+    /// <summary>In a change: take the premium's pay component away (a plan nobody pays a premium in any more). Refused while somebody does.</summary>
+    public bool? NoPremiumComponent { get; init; }
 
     public JsonElement? EligibilityRule { get; init; }
 
@@ -89,6 +93,22 @@ public sealed class BenefitClaimDecision
     public const int MaxReason = 1000;
 }
 
+/// <summary>
+/// The way out for an approved claim that waits for a salary which does not come (R-3539): the person was left out of the month's run, changed the pay group or left. <c>way</c> is
+/// <see cref="NextSalary"/> (the next open month of the person's pay group) or <see cref="BenefitClaimPayment.PaymentRun"/>.
+/// </summary>
+public sealed class BenefitClaimMove
+{
+    public const string NextSalary = "next_salary";
+    public const int MaxReason = 1000;
+
+    public static readonly IReadOnlyList<string> Ways = [NextSalary, BenefitClaimPayment.PaymentRun];
+
+    public string? Way { get; init; }
+
+    public string? Reason { get; init; }
+}
+
 public interface IBenefitService
 {
     Task<PeopleResult> PlansAsync(Guid companyId, CancellationToken cancellationToken);
@@ -113,6 +133,9 @@ public interface IBenefitService
     Task<PeopleResult> DecideClaimAsync(Guid id, BenefitClaimDecision request, CancellationToken cancellationToken);
 
     Task<PeopleResult> MarkClaimPaidAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Takes an approved claim out of the month it waits for and gives it to the next salary or to a payment run, while no run has used it (R-3539).</summary>
+    Task<PeopleResult> MoveClaimAsync(Guid id, BenefitClaimMove request, CancellationToken cancellationToken);
 
     /// <summary>The caller's own enrolments and claims (never another person's).</summary>
     Task<PeopleResult> MineAsync(CancellationToken cancellationToken);

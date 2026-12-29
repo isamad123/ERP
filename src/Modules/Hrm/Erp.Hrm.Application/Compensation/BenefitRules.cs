@@ -82,6 +82,9 @@ public static class BenefitRules
     /// <summary>A premium or claim amount: not negative, four places. Null stays null.</summary>
     public static decimal? Money(decimal? value) => value is null ? null : decimal.Round(value.Value, 4, MidpointRounding.AwayFromZero);
 
+    /// <summary>Whether an amount can be paid in a currency with so many decimals: 12.345 of a currency with two has no coin (R-3545).</summary>
+    public static bool Payable(decimal amount, int decimals) => decimal.Round(amount, Math.Clamp(decimals, 0, 4)) == amount;
+
     /// <summary>
     /// Whether an enrolment's premium is taken by a run (R-187): the enrolment is in force on the last day of the run's pay period (the same day the contribution
     /// engine freezes), with the end date excluded as everywhere else. An enrolment that starts or ends inside a period is therefore taken by exactly one period.

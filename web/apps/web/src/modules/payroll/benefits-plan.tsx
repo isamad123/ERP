@@ -52,9 +52,9 @@ export function PlanDialog({ companyId, plan, choices, onDone, onClose }: { comp
   const touched = (...keys: (keyof typeof v)[]) => plan === null || keys.some((k) => !same(v[k], before[k]));
   const body = (): PlanInput => ({
     ...(plan ? {} : { companyId, code: v.code.trim(), kind: v.kind }),
-    ...(touched('name') ? { name: { ...plan?.name, [lang]: v.name.trim() } } : {}), ...(touched('provider') ? { provider: v.provider.trim() || null } : {}),
+    ...(touched('name') ? { name: { ...plan?.name, [lang]: v.name.trim() } } : {}), ...(touched('provider') ? { provider: v.provider.trim() } : {}),
     ...(touched('who') ? { eligibilityRule: { conditions: conditionsOf(v.who) } } : {}), ...(touched('dependants', 'max', 'levels', 'limit', 'byLevel', 'month') ? { coverage: coverage() } : {}),
-    ...(touched('premium') && v.premium ? { employeePremiumComponentId: v.premium } : {}), ...(touched('paidVia', 'carrier') ? { claimsPaidVia: v.paidVia as PaidVia, ...(v.carrier ? { claimComponentId: v.carrier } : {}) } : {}),
+    ...(touched('premium') && (v.premium || plan) ? (v.premium ? { employeePremiumComponentId: v.premium } : { noPremiumComponent: true }) : {}), ...(touched('paidVia', 'carrier') ? { claimsPaidVia: v.paidVia as PaidVia, ...(v.carrier ? { claimComponentId: v.carrier } : {}) } : {}),
   });
   const nothing = plan !== null && Object.keys(body()).length === 0;
   const components = (list: Component[] | undefined, now: string | null): Option[] => {
@@ -76,7 +76,7 @@ export function PlanDialog({ companyId, plan, choices, onDone, onClose }: { comp
       <CheckboxField label={t('ben.plan.dependents')} isSelected={v.dependants} onChange={(dependants) => set({ dependants })} />
       {v.dependants && <TextField label={t('ben.plan.max')} inputMode="numeric" value={v.max} onChange={(max) => set({ max })} error={whole ? null : t('sal.need.number')} />}
       <TextField label={t('ben.plan.levels')} help={t('ben.plan.levels.help')} value={v.levels} onChange={(x) => set({ levels: x })} />
-      <SelectField label={t('ben.plan.component')} options={components(choices.premiumComponents, before.premium)} value={v.premium} onChange={(premium) => set({ premium })} />
+      <SelectField label={t('ben.plan.component')} options={[{ id: '', label: t('ben.plan.component.none') }, ...components(choices.premiumComponents, before.premium)]} value={v.premium ?? ''} onChange={(premium) => set({ premium: premium || null })} />
       <fieldset className="erp-fieldset"><legend className="erp-label">{t('ben.plan.limit')}</legend>
         <p className="erp-small erp-muted">{t('ben.plan.limit.help')}</p>
         {typed.map(([level, text]) => <TextField key={level} label={level ? t('ben.plan.limit.level', { level }) : t('ben.plan.limit.all')} autoComplete="off" maxLength={24} value={text} error={wrong(text)}

@@ -40,18 +40,20 @@ export interface Enrollment {
 export interface Claim {
   id: string; enrollmentId: string; employmentId: string | null; employeeNo: string | null; name: string | null; planCode: string | null; planName: Record<string, string> | null; currencyCode: string | null; claimDate: string;
   patient: string | null; patientRelationId: string | null; status: ClaimStatus; amountClaimed?: number | string; amountApproved?: number | string | null; rowVersion: number;
-  claimNo?: string; paidVia?: PaidVia | null; paymentStatus?: 'none' | 'pending' | 'paid' | 'failed'; paidAt?: string | null; decisionReason?: string | null; limit?: YearLimit;
+  claimNo?: string; paidVia?: PaidVia | null; paymentStatus?: 'none' | 'pending' | 'paid' | 'failed'; paidAt?: string | null; decisionReason?: string | null; movedReason?: string | null; limit?: YearLimit;
 }
 export interface AllowanceRow { employmentId: string; employeeNo: string; name: string; componentId: string; componentCode: string; componentName: string; kind: string; currencyCode: string; amount: number | null; percent: number | null }
 export interface AllowanceTotal { componentId: string; componentCode: string; kind: string; currencyCode: string; people: number; total: number }
 /** A new plan, or what was changed of one: the server keeps what is not sent. */
 export interface PlanInput {
-  companyId?: string; code?: string; name?: Record<string, string>; kind?: string; provider?: string | null; employeePremiumComponentId?: string | null; claimsPaidVia?: PaidVia; claimComponentId?: string | null;
+  companyId?: string; code?: string; name?: Record<string, string>; kind?: string; /** Empty: taken away. */ provider?: string; employeePremiumComponentId?: string | null; noPremiumComponent?: boolean; claimsPaidVia?: PaidVia; claimComponentId?: string | null;
   eligibilityRule?: { conditions: RuleConditions['conditions'] }; coverage?: Coverage; rowVersion?: number;
 }
 export interface EnrolInput { planId: string; employmentId: string; validFrom: string; coverageLevel: string | null; employeePremium: string | null; employerPremium: string | null; policyNumber: string | null; coveredRelationIds: string[] }
 /** A change of an enrolment from a day: only what was changed is sent, the server keeps the rest (S1.97, R-2945). */
 export interface EnrolChange { validFrom: string; coverageLevel?: string; employeePremium?: string; employerPremium?: string; policyNumber?: string; coveredRelationIds?: string[] }
+export const MOVE_WAYS = ['next_salary', 'payment_run'] as const;
+export type MoveWay = (typeof MOVE_WAYS)[number];
 export interface ClaimInput { enrollmentId: string; claimDate: string; amountClaimed: string; patientRelationId: string | null }
 
 const post = <T,>(path: string, body?: unknown) => requestJson<T>('POST', path, { body });
@@ -68,6 +70,8 @@ export const benefitsApi = {
   claims: (companyId: string, status: string | null, signal?: AbortSignal) => exact<{ claims: Claim[] }>('GET', `${base}/benefit-claims?companyId=${enc(companyId)}${status ? `&status=${enc(status)}` : ''}`, { signal }),
   decide: (id: string, decision: 'approve' | 'reject', amountApproved: string | null, reason: string | null) => exact<unknown>('POST', `${base}/benefit-claims/${enc(id)}/decide`, { body: { decision, amountApproved, reason } }),
   paid: (id: string) => post<unknown>(`${base}/benefit-claims/${enc(id)}/paid`),
+  /** Takes an approved claim out of the month it waits for (R-3539). */
+  move: (id: string, way: MoveWay, reason: string) => post<unknown>(`${base}/benefit-claims/${enc(id)}/payment`, { way, reason }),
   mine: (signal?: AbortSignal) => exact<{ enrollments: Enrollment[]; claims: Claim[] }>('GET', '/api/hrm/my/benefits', { signal }),
   submitClaim: (i: ClaimInput) => exact<{ id: string }>('POST', `${base}/benefit-claims`, { body: i }),
   allowances: (companyId: string, kind: string | null, componentId: string | null, signal?: AbortSignal) =>
