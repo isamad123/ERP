@@ -38,7 +38,7 @@ internal sealed partial class PayRunStageService
         foreach (var (id, snapshot) in snapshots)
         {
             var own = flags[id];
-            own.AddRange(PaySetupChecks.UnreadQuantities(snapshot, lines.GetValueOrDefault(id) ?? []));
+            own.AddRange(PaySetupChecks.UnreadQuantities(snapshot));
             if (PaySetupChecks.TakesLeaveTwice(snapshot, lines.GetValueOrDefault(id) ?? []))
             {
                 own.Add(PayFlags.LeaveTakenTwice);

@@ -46,6 +46,7 @@ Also in step 1: the page of a pay part offers the words of the company's tax rul
 | --- | --- |
 | M1 (R-3490) | The tax policy is asked for every person whose frozen data holds no tax, whatever the others in the run hold. |
 | M2 (R-3491), L2 (R-3495) | Unpaid leave and unpaid absence count as read when a part names them, **or when the largest earning of the month follows the days or hours** (for absence: worked, not paid). A part worked out by law, one that pays nothing and a small allowance silence nothing any more. The approval of a deduction is asked for only where a part deducts the absent days. Overtime in a salary by the hour is named only when the approved overtime carries an extra rate. |
+| M5 (R-3495a), found by the re-check | "Largest earning" means the largest **standing** earning: what a part gives in a whole month worked in full, asked of the calculation engine without amounts entered for the month, overtime or days away. A salary with no standing earning (piece work only) gets no warning about leave or absence. |
 | M3 (R-3492) | "Validated" comes from the stage log of the run, not from marks on employees; an excluded person's old marks are not counted. |
 | M4 (R-3493) | New warning "Some days of the month are in no pay group" on the person's row, and the check list names them before the run. Days in another pay group are no gap. It says nothing for an early salary run. |
 | L1 (R-3494) | A lateness penalty with a waiver under way counts as a waiting request, and a month closed before says what still waits instead of zero. |

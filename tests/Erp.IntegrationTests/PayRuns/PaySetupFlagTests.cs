@@ -216,6 +216,43 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(PayFlags.AbsentDeduction, flags.Values.SelectMany(f => f));
     }
 
+    /// <summary>R-3495a (the re-check of G6) with real calculations: pay entered for the month, and a month wholly on leave, do not make "the main pay is paid in full" true.</summary>
+    [Fact]
+    public async Task G6_R3495a_FR_HRM_PAY_07_entered_pay_and_a_month_on_unpaid_leave_do_not_decide_what_the_main_pay_is()
+    {
+        var rig = await RigAsync();
+        var from = rig.Period.Start.AddDays(-400);
+        var smaller = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed", "calendar_days"));
+        var full = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed"));
+        var entered = await rig.ComponentAsync("earning", 5, PayRunRig.Version(from, "manual"), oneTime: true);
+        var gross = await rig.ComponentAsync("informational", 6, PayRunRig.Version(from, "fixed"));
+        var share = await rig.ComponentAsync("earning", 7, PayRunRig.Version(from, "percent_of", "calendar_days", [gross.Id]));
+        var phone = await rig.ComponentAsync("earning", 8, PayRunRig.Version(from, "fixed"));
+        var seller = await EmployeeAsync(rig, await rig.StructureAsync(from, (smaller.Id, 1, null, null), (entered.Id, 5, null, null)), smaller.Id, 30_000m);
+        var pieces = await EmployeeAsync(rig, await rig.StructureAsync(from, (entered.Id, 5, null, null)), entered.Id, 0m);
+        var notReduced = await EmployeeAsync(rig, await rig.StructureAsync(from, (full.Id, 1, null, null), (entered.Id, 5, null, null)), full.Id, 30_000m);
+        var away = await EmployeeAsync(rig, await rig.StructureAsync(from, (gross.Id, 6, null, null), (share.Id, 7, null, 60m), (phone.Id, 8, 3_000m, null)), gross.Id, 50_000m);
+        foreach (var (person, amount) in new[] { (seller, 60_000m), (pieces, 25_000m), (notReduced, 60_000m) })
+        {
+            var input = await _h.PostAsync(rig.Manager, "/api/hrm/pay-inputs", new { items = new[] { new { employmentId = person, payPeriodId = rig.Period.Id, componentId = entered.Id, amount } } }, Ct);
+            Assert.True(input.Status == HttpStatusCode.Created, input.Body);
+            await EarlySalaryTests.UnpaidLeaveAsync(_h, rig.Hr, rig.Company, person, rig.Period.Start.AddDays(3), 5);
+        }
+
+        await EarlySalaryTests.UnpaidLeaveAsync(_h, rig.Hr, rig.Company, away, rig.Period.Start, rig.Period.End.DayNumber - rig.Period.Start.DayNumber + 1);
+        var run = await CalculatedAsync(rig);
+        var before = await rig.HashesAsync(run);
+        await ValidateAsync(rig, run);
+        var flags = await FlagsAsync(rig, run);
+        Assert.True(await NetAsync(run, seller) is > 60_000m and < 90_000m); // the salary got smaller, the entered pay did not
+        Assert.Equal((25_000m, 90_000m, 3_000m), (await NetAsync(run, pieces), await NetAsync(run, notReduced), await NetAsync(run, away)));
+        Assert.Empty(Setup(flags, seller));
+        Assert.Empty(Setup(flags, pieces));
+        Assert.Empty(Setup(flags, away));
+        Assert.Equal([PayFlags.UnpaidLeaveNotDeducted], Setup(flags, notReduced));
+        Assert.Equal(before, await rig.HashesAsync(run));
+    }
+
     [Fact]
     public async Task G6_R3494_FR_HRM_ATT_17_FR_XM_26_the_calculation_says_how_many_requests_wait_also_when_the_month_was_closed_before()
     {

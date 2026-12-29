@@ -67,10 +67,10 @@ public static class PayFlags
     /// <summary>G6 A7: a deduction for lateness or leaving early that no part of the salary reads, so it is not taken.</summary>
     public const string LatenessNotDeducted = "lateness_not_deducted";
 
-    /// <summary>G6 A7: unpaid leave that no part of the salary reads while its largest earning does not follow the days or hours either (R-3495), so it is paid.</summary>
+    /// <summary>G6 A7: unpaid leave that no part of the salary reads while its largest standing earning does not follow the days or hours either (R-3495, R-3495a), so it is paid.</summary>
     public const string UnpaidLeaveNotDeducted = "unpaid_leave_not_deducted";
 
-    /// <summary>G6 A7: unpaid absent days that no part of the salary reads while its largest earning does not follow the days or hours worked either, so they are paid. It takes the place of <see cref="AbsentDeduction"/>: nothing is deducted, so there is nothing to approve.</summary>
+    /// <summary>G6 A7: unpaid absent days that no part of the salary reads while its largest standing earning does not follow the days or hours worked either, so they are paid. It takes the place of <see cref="AbsentDeduction"/>: nothing is deducted, so there is nothing to approve.</summary>
     public const string AbsenceNotDeducted = "absence_not_deducted";
 
     /// <summary>G6 A7: leave paid out in the month that no part of the salary reads, so the money is not paid.</summary>
