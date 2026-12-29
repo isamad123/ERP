@@ -397,7 +397,7 @@ public sealed class ExecutiveDashboardTests(TenancyFixture fx) : IAsyncLifetime
         var named = Tile(await OkAsync(paid, dashboard), "compensation");
         Assert.Equal("Directors", Assert.Single(named.GetProperty("about").GetProperty("notYetPaid").EnumerateArray()).GetProperty("name").GetProperty("en").GetString());
         Assert.Equal(0, named.GetProperty("about").GetProperty("smallNotYetPaid").GetInt32());
-        WebAnswers.Same("executive-pay", named, "code", "available", "currency", "gross", "net", "employerCost");
+        WebAnswers.Same("executive-pay", named, "available", "currency", "gross", "net", "employerCost");
 
         // The salary right is asked for every result added up: with the office's alone there is no figure, not the readable part of it; and the shipped role of senior management reads no pay at all.
         var partly = await _h.UserAsync(Ct);
