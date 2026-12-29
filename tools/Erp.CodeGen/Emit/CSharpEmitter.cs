@@ -393,6 +393,16 @@ public static class CSharpEmitter
                 w.Line();
             }
 
+            if (t.OwnOnly)
+            {
+                w.Line("/// <summary>The caller's own rows only, whatever the scope of their roles (design key own_only).</summary>");
+                w.Open($"protected override global::System.Linq.IQueryable<{e}> Shown(global::System.Linq.IQueryable<{e}> rows)");
+                w.Line("var caller = Actor.UserId;");
+                w.Line($"return rows.Where(e => e.{N.Property(t, t.Column(t.ScopeLocators["user"]))} == caller);");
+                w.Close();
+                w.Line();
+            }
+
             w.Open($"public async global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<{e}>> ListAsync({N.FilterFull(t)} filter, global::Erp.BuildingBlocks.Application.Data.PageRequest page, global::System.Threading.CancellationToken cancellationToken)");
             w.Line("global::System.ArgumentNullException.ThrowIfNull(filter);");
             w.Line("var query = await QueryAsync(cancellationToken).ConfigureAwait(false);");

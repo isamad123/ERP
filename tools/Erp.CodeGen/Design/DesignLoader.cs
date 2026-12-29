@@ -13,7 +13,7 @@ public static partial class DesignLoader
 
     private static readonly string[] KnownKeys =
         ["table", "purpose", "traits", "status", "columns", "unique", "indexes", "eff_key", "key", "checks", "notes", "partition", "reqs",
-         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "api_withheld", "audit_withheld", "scope", "field_class", "field_class_no_subject", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "holds_pay", "not_own", "indexes_added_in",
+         "added_in", "updatable_added_in", "api_read_only", "api_create_only", "api_withheld", "audit_withheld", "scope", "field_class", "field_class_no_subject", "field_view", "names", "api_actions", "audit", "audit_reason", "never_deleted", "holds_pay", "not_own", "own_only", "indexes_added_in",
          "numbering", "optional_added_in", "enum_added_in", "enum_restated_in", "checks_added_in", "uniques_added_in", "uniques_replaced_in", "entitlement", "fks_replaced_in"];
 
     /// <summary>Keys of a design file's <c>defaults</c> entry (slice S1.09b): values every table of the file takes unless it overrides them.</summary>
@@ -562,6 +562,13 @@ public static partial class DesignLoader
             table.NotOwn = notOwn is true || (notOwn is string text && bool.TryParse(text, out var set) && set)
                 ? true
                 : throw new DesignException(table.FullName, "not_own must be true, or be left out");
+        }
+
+        if (map.GetValueOrDefault("own_only") is { } ownOnly)
+        {
+            table.OwnOnly = ownOnly is true || (ownOnly is string word2 && bool.TryParse(word2, out var only) && only)
+                ? true
+                : throw new DesignException(table.FullName, "own_only must be true, or be left out");
         }
 
         if (map.GetValueOrDefault("never_deleted") is { } never)

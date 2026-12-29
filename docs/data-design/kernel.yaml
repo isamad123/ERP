@@ -1696,6 +1696,8 @@
   audit_reason: "a person's own notification item: created by the notification consumer, only its read state changes; delivery results of audited events go to the audit log (S1.11b1)"
   # S1.06 access keys: scope locators and field classes (CR-018), generated writes closed (CR-020, CR-021).
   scope: {user: user_id}
+  # a notice is its person's alone (X2, CR-249, R-3341).
+  own_only: true
   reqs: [HRM-NTF-09]
 
 # S1.61b (CR-137; slice S1.61 Build item 11; FR-KRN-NTF-08, FR-HRM-NTF-15): the push tokens of registered phones. The token is sealed with the customer's field key

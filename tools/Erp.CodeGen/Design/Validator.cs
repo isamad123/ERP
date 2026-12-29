@@ -145,6 +145,11 @@ public static class Validator
         }
 
         // A withheld column is shown by nothing generated, so a class, a name mark or a filter on it would promise a rule that nobody applies (CR-213). With field_view a hand-written view applies the class (S1.93).
+        if (table.OwnOnly && (table.NotOwn || !table.ScopeLocators.ContainsKey("user")))
+        {
+            yield return $"{table}: own_only needs the user column of scope and excludes not_own";
+        }
+
         foreach (var column in table.Columns.Where(c => c.ApiWithheld && ((c.FieldClass is not null && !c.InFieldCatalogue) || c.IsName || c.IsSensitive || c.Name is "id" or "status" or "company_id" or "is_active"
             || table.ForeignKeys.Exists(f => f.Columns.Contains(c.Name)))))
         {
