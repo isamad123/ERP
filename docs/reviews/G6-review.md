@@ -82,3 +82,36 @@ Head `03d573cb44cc00263662e31b27459f8afba7a0cc`. Every step of the first review 
 
 - The check list keeps naming somebody whose missing days were accepted in the run (the builder says so). It stops nothing and ends with the month.
 - The four raised size allowances in `web/apps/web/budget.json` are the product owner's decision R-3538 and came with the join.
+
+# Second re-check, 2026-12-29: the repair of M5
+
+Head `746ae18df19061f3b1f5cd2fb3f6e2032bb8b784`. Since `03d573cb` only the rule of the main pay, its tests and its texts changed; all of it was read.
+
+**Verdict (`746ae18d`): MERGE**, once the required checks of CI are green on it. High 0, Medium 0, one new Low finding that need not hold up the merge. No security or access finding.
+
+**M5 (R-3495a): closed, run.** The check asks the calculation engine what each pay part gives in a whole month worked in full, and compares those amounts instead of this month's. That is better than what this review proposed. On the real API host, worker and PostgreSQL 16:
+
+| Case | Now |
+|---|---|
+| Piece work of 25,000 as the only pay; an absent day, or two days of unpaid leave | silent |
+| 20,000 by attendance and 25,000 commission; the same two | silent |
+| 30,000 by calendar days and a bonus of 60,000; 10,000 by calendar days and overtime of 12,000; five days of leave | silent |
+| A whole month of unpaid leave, basic by formula or percentage, telephone allowance of 3,000 | silent |
+| 20,000 by calendar days and 25,000 commission, one absent day | named, and right: calendar days pay the absent day |
+| 30,000 paid in full beside 60,000 typed on a part with "calendar days", five days of leave | named; silent before |
+| Fixed salary in full with a tax part, an empty part or an allowance of 1 | named, as before |
+
+The other findings were repeated on this head as well (M1 to M4, the zero of L1, L2, L3, the lock of runs approved before): nothing went back.
+
+## New finding
+
+| No | Severity | Where | What happens | Proposed repair |
+|---|---|---|---|---|
+| **L6** (number from the coordinator) | Low, run | `PaySetupChecks.Standing` | The whole month is worked out with every quantity at zero, also `$absent_day_divisor`, which is a ratio and no quantity. A main pay whose formula divides by it without a guard (`X - X / $absent_day_divisor * $unpaid_absent_days`) then gives nothing, no part stands, and unpaid leave paid in full is not named. With the guard the runbook asks for it is named. Such a formula stops the calculation in every month without an absent day, so hardly anybody can have it. | Keep the divisor's own value in the whole month. |
+
+## Run here on `746ae18d`
+
+- Solution build (0 warnings); unit 2,914; architecture 99; payroll runs 179; compliance, settlements and pay set-up 86; attendance lock and kinds of leave 27; year simulation 98 of 98; text gate 0 failures; `scope-ledger.py --check`. All passed.
+- Six deliberate breakages of the new rule: five noticed. The sixth (two pay parts of exactly the same size, one following the days) changes nothing that matters.
+- 10,000 people, a fifth on unpaid leave: validation 4.9 s, list of warnings 0.4 s.
+- Not run: the full integration suite, the tenant-isolation suite, the browser files. **No CI has run on this head.** On 29 December one test fails on every branch because of the date (see the first re-check).
