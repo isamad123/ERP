@@ -91,6 +91,22 @@ function showGrid(permissions: string[]) {
 }
 
 describe('roster grid', () => {
+  it('FR-HRM-ATT-07 names the people by number and name, and never shows a piece of an internal number', async () => {
+    serve((_method, url) => {
+      if (url.includes('/checks')) return json({ messages: [] });
+      if (url.includes('/api/hrm/roster-lines')) return json({ items: [...LINES, { ...LINES[0], id: 'l9', employmentId: '0190a000-0000-7000-8000-00000000abcd' }], next: null });
+      if (url.match(/\/api\/hrm\/rosters\/r1$/)) return json(ROSTER);
+      if (url.includes('/api/hrm/shifts')) return json({ items: [{ id: 's1', code: 'DAY', nameI18n: { en: 'Day' } }], next: null });
+      if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1', status: 'active', companyId: COMPANY, person: { firstName: 'Ayesha', lastName: 'Khan' } }] });
+      if (url.includes('/api/hrm/holidays')) return json({ companyId: COMPANY, calendarId: 'c1', year: 2026, hijriOffsetDays: 0, holidays: [] });
+      return json({}, 404);
+    });
+    showGrid(GRID_PERMISSIONS);
+    expect(await screen.findByRole('button', { name: /E-1 Ayesha Khan, .*: DAY\./ })).toBeTruthy();
+    expect(screen.getAllByText(/^Hidden 2$/).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain('0190a000');
+  });
+
   it('FR-HRM-ATT-07 shows each person day by day, with the weekly off, and the holiday in the header with its Hijri date', async () => {
     gridServer([]);
     showGrid(GRID_PERMISSIONS);

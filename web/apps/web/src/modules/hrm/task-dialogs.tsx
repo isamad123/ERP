@@ -12,6 +12,7 @@ import { evidenceMissing, checkpointProgress } from './tasks-model';
 import { EvidencePicker, type Picked } from './task-evidence';
 import { TASKS_KEY, useRefusal } from './tasks-parts';
 import './tasks-messages';
+import { useEmployeeLabels } from '../hr/employee-numbers';
 import { EmployeePicker } from '../hr/employee-pickers';
 
 interface DialogProps { task: TaskDetail; onClose: () => void }
@@ -182,7 +183,8 @@ export function CannotPerformDialog({ task, onClose }: DialogProps) {
 /** Gives one assignee's part of the work to a colleague, found by employee number among the company's current employments (the server checks the scope and the company). */
 export function ReassignDialog({ task, onClose }: DialogProps) {
   const { t, server } = useText();
-  const { writable } = useShell();
+  const { writable, can } = useShell();
+  const labels = useEmployeeLabels(task.assignees.map((a) => a.employmentId), can('hrm.employments.read'));
   const [from, setFrom] = useState(task.assignees[0]?.employmentId ?? '');
   const [target, setTarget] = useState<Option | null>(null);
   const [reason, setReason] = useState('');
@@ -195,7 +197,7 @@ export function ReassignDialog({ task, onClose }: DialogProps) {
         <Button variant="primary" isPending={s.mutation.isPending} isDisabled={!writable || !target || reason.trim() === '' || from === ''} onPress={() => s.mutation.mutate()}>{t('tf.reassign.send')}</Button>
       </>)}>
       {s.text && !s.problem?.fieldErrors.reason && <Banner tone="danger" title={s.text}>{null}</Banner>}
-      <SelectField label={t('tf.reassign.from')} value={from} onChange={setFrom} options={task.assignees.map((a) => ({ id: a.employmentId, label: a.employeeNo }))} />
+      <SelectField label={t('tf.reassign.from')} value={from} onChange={setFrom} options={task.assignees.map((a) => ({ id: a.employmentId, label: labels.get(a.employmentId) ?? a.employeeNo }))} />
       <EmployeePicker label={t('tf.reassign.to')} mode="employment" companyId={task.companyId} help={t('tf.reassign.to.help')} value={target} onChange={setTarget} />
       <TextAreaField label={t('tf.reason')} isRequired value={reason} onChange={setReason} maxLength={1000} error={err('reason')} />
     </Dialog>

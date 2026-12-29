@@ -1,10 +1,20 @@
 // Employee numbers typed or pasted many at a time (documents, field journeys, work trails; review M1, R-2332, gap part G2): each number is looked up exactly on the server, never in a first page of
 // the company. Until every answer is there a form must not be sent. Whom an answer the page already has names are not asked again; ids held that the viewer may not read are counted and kept.
 import { useEffect, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { employeesApi } from '../../api/employees';
 
 const DEBOUNCE_MS = 300;
+
+/** How a list names people it holds by id (gap line A3): the number and then the name, asked by id so that nobody is left out however large the company. */
+export function useEmployeeLabels(ids: readonly string[], enabled: boolean): Map<string, string> {
+  const asked = [...new Set(ids)].sort();
+  const people = useQuery({
+    queryKey: ['hrm', 'employee-labels', asked], enabled: enabled && asked.length > 0, staleTime: 60_000,
+    queryFn: async ({ signal }) => (await employeesApi.byIds(asked, signal)).items,
+  });
+  return new Map((people.data ?? []).map((r) => [r.id, [r.employeeNo, r.person?.firstName, r.person?.middleName, r.person?.lastName].filter((x) => x && x.trim() !== '').join(' ')] as const));
+}
 
 /** Arabic and Urdu digits read as the ones the numbers are written in. */
 const digits = (text: string) => text.replace(/[٠-٩۰-۹]/g, (d) => String((d.charCodeAt(0) - (d >= '۰' ? 0x6f0 : 0x660))));

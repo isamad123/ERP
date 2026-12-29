@@ -22,7 +22,7 @@ import './rosters.css';
 import { useUnitOptions } from '../hr/positions-parts';
 import { everyPage } from '../../api/every-page';
 import { EmployeePicker } from '../hr/employee-pickers';
-import { employeesApi } from '../../api/employees';
+import { useEmployeeLabels } from '../hr/employee-numbers';
 
 const metadata = metadataJson as TableMetadata;
 const schema = schemaJson as ValidationSchema;
@@ -142,9 +142,8 @@ function RosterGrid() {
   });
   const r = roster.data;
   const companyId = r?.companyId ?? '';
-  // The numbers of the people in this roster, asked by id: a first page of the company would name only some of them (gap part G2).
-  const lineIds = useMemo(() => [...new Set((lines.data ?? []).map((l) => l.employmentId))].sort(), [lines.data]);
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', companyId, lineIds], queryFn: async ({ signal }) => (await employeesApi.byIds(lineIds, signal)).items, enabled: lineIds.length > 0 && can('hrm.employments.read'), staleTime: 60_000 });
+  // The people of this roster by number and name, asked by id: a first page of the company would name only some of them (gap line A3).
+  const labels = useEmployeeLabels((lines.data ?? []).map((l) => l.employmentId), can('hrm.employments.read'));
   const shiftList = useQuery({ queryKey: ['hrm', 'shifts-open', companyId], queryFn: () => everyPage((page) => shiftApi.list({ companyId, ...page })), enabled: !!companyId, staleTime: 60_000 });
   const years = r ? [...new Set([Number(r.periodStart.slice(0, 4)), Number(r.periodEnd.slice(0, 4))])] : [];
   const holidays = useQuery({
@@ -154,6 +153,7 @@ function RosterGrid() {
     retry: false,
   });
   const checks = useQuery({ queryKey: ['hrm', 'roster-checks', id, lines.dataUpdatedAt], queryFn: ({ signal }) => rosterApi.checks(id, signal), enabled: !!r && can('hrm.rosters.read') });
+  const people = [...new Set((lines.data ?? []).map((l) => l.employmentId))].flatMap((employment) => (labels.has(employment) ? [{ id: employment, employeeNo: labels.get(employment) as string }] : []));
   const refresh = async () => {
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['hrm', 'roster', id] }), queryClient.invalidateQueries({ queryKey: ['hrm', 'roster-lines', id] }), queryClient.invalidateQueries({ queryKey: ['engine', metadata.table] })]);
   };
@@ -181,21 +181,21 @@ function RosterGrid() {
           <Button variant="primary" isDisabled={!writable || status !== 'draft' || !can('hrm.rosters.publish') || errors > 0} isPending={publish.isPending} onPress={() => publish.mutate()}>{t('ros.action.publish')}</Button>
         </div>
         {errors > 0 && status === 'draft' && <Banner tone="warning" title={t('ros.publish.blocked')}>{null}</Banner>}
-        <Grid roster={r} lines={lines.data ?? []} people={people.data ?? []} shifts={shiftList.data ?? []} holidays={holidays.data ?? []} editable={editable}
+        <Grid roster={r} lines={lines.data ?? []} people={people} shifts={shiftList.data ?? []} holidays={holidays.data ?? []} editable={editable}
           onOpen={(employmentId, date) => setDialog({ employmentId, date })} />
         <section className="erp-section" aria-labelledby="ros-checks">
           <div className="erp-row">
             <h2 id="ros-checks" className="erp-h2">{t('ros.checks.title')}</h2>
             <Button variant="quiet" onPress={() => { void checks.refetch(); }}>{t('ros.action.checks')}</Button>
           </div>
-          <Checks result={checks.data} people={people.data ?? []} pending={checks.isPending} remove={editable && r.status === 'draft' ? { id, refresh } : null} />
+          <Checks result={checks.data} people={people} pending={checks.isPending} remove={editable && r.status === 'draft' ? { id, refresh } : null} />
         </section>
       </div>
       {dialog === 'change' && <ChangeDialog roster={r} hasDays={(lines.data?.length ?? 0) > 0} refresh={refresh} onClose={() => setDialog(null)} />}
       {dialog === 'assign' && <AssignDialog roster={r} shifts={shiftList.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
-      {dialog === 'fill' && <FillDialog roster={r} people={people.data ?? []} shifts={shiftList.data ?? []} lines={lines.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
+      {dialog === 'fill' && <FillDialog roster={r} people={people} shifts={shiftList.data ?? []} lines={lines.data ?? []} onClose={() => setDialog(null)} onDone={refresh} />}
       {dialog === 'copy' && <CopyDialog roster={r} onClose={() => setDialog(null)} onCopied={(copy) => { void navigate(`${ROSTERS_PATH}/${copy}`); }} />}
-      {typeof dialog === 'object' && dialog !== null && <FillDialog roster={r} people={people.data ?? []} shifts={shiftList.data ?? []} lines={lines.data ?? []} single={dialog} onClose={() => setDialog(null)} onDone={refresh} />}
+      {typeof dialog === 'object' && dialog !== null && <FillDialog roster={r} people={people} shifts={shiftList.data ?? []} lines={lines.data ?? []} single={dialog} onClose={() => setDialog(null)} onDone={refresh} />}
     </div>
   );
 }
@@ -214,14 +214,15 @@ function Grid({ roster, lines, people, shifts, holidays, editable, onOpen }: {
 }) {
   const { t } = useText();
   const { locale, numbers } = useLocaleSettings();
+  const unnamed = t('engine.value.hidden');
   const hijri = useHijri();
   const lang = locale === 'ur' ? 'ur' : 'en';
   const dates = useMemo(() => days(roster.periodStart, roster.periodEnd), [roster.periodStart, roster.periodEnd]);
   const byKey = useMemo(() => new Map(lines.map((l) => [`${l.employmentId}|${l.workDate}`, l] as const)), [lines]);
   const employees = useMemo(() => {
     const names = new Map(people.map((p) => [p.id, p.employeeNo] as const));
-    return [...new Set(lines.map((l) => l.employmentId))].map((id) => ({ id, no: names.get(id) ?? id.slice(0, 8) })).sort((a, b) => a.no.localeCompare(b.no));
-  }, [lines, people]);
+    return [...new Set(lines.map((l) => l.employmentId))].map((id, i) => ({ id, no: names.get(id) ?? `${unnamed} ${i + 1}` })).sort((a, b) => a.no.localeCompare(b.no));
+  }, [lines, people, unnamed]);
   const code = (id: string | null) => shifts.find((s) => s.id === id)?.code ?? '';
   const holiday = useMemo(() => new Map(holidays.filter((h) => h.kind !== 'optional').map((h) => [h.date, h] as const)), [holidays]);
   if (employees.length === 0) return <EmptyState title={t('ros.grid.empty')}>{t('ros.grid.empty.body')}</EmptyState>;
@@ -339,7 +340,7 @@ function FillDialog({ roster, people, shifts, lines, single, onClose, onDone }: 
   const { t } = useText();
   const { locale } = useLocaleSettings();
   const a = useAction(onDone, onClose);
-  const employments = [...new Set(lines.map((l) => l.employmentId))].map((id) => ({ id, label: people.find((p) => p.id === id)?.employeeNo ?? id.slice(0, 8) }));
+  const employments = [...new Set(lines.map((l) => l.employmentId))].map((id, i) => ({ id, label: people.find((p) => p.id === id)?.employeeNo ?? `${t('engine.value.hidden')} ${i + 1}` }));
   const current = single ? lines.find((l) => l.employmentId === single.employmentId && l.workDate === single.date) : undefined;
   const [employment, setEmployment] = useState(single?.employmentId ?? '');
   const [person, setPerson] = useState<Option | null>(null);
