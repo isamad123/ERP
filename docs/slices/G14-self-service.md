@@ -29,3 +29,6 @@ and sent again. HR can correct or delete a draft poll or survey. The team sees b
 - A draft poll can be corrected and deleted; an open one cannot.
 - Birthdays show day and month only; switching the setting off removes them.
 - With the Hijri switch off nothing changes.
+
+## Review
+`docs/reviews/G14-review.md` (branch `claude/g14-review`): repairs R-3750 to R-3759 are recorded in the risk register; tests in `SelfService/SelfServiceGapTests.Review.cs`.

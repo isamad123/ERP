@@ -7,6 +7,7 @@ import { Plus, X } from 'lucide-react';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, IconButton, Link, PageHeader, RadioGroupField, ScrollRegion, Skeleton, StatusChip, Tabs, TextField, useToast, type Status } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { engagementApi, type MyPoll, type Poll } from '../../api/engagement';
 import { useShell } from '../../shell/context';
 import { DateInput } from '../hr/policies-common';
@@ -131,7 +132,7 @@ function Manage() {
       ))}
       {making && <PollForm company={company} draft={making === 'new' ? null : making} onClose={() => setMaking(null)} />}
       {removing && <Confirm title={t('eng.delete')} text={t('eng.delete.text', { title: removing.question })} confirm={t('eng.delete')} send={() => engagementApi.deletePoll(removing.id, removing.rowVersion)} done={t('eng.deleted')} invalidate={KEY} onClose={() => setRemoving(null)} />}
-      {opening && <Confirm title={t('eng.open')} text={t('eng.poll.open.text', { title: opening.question })} confirm={t('eng.open')} send={() => engagementApi.openPoll(opening.id)} done={t('eng.poll.opened.done')} invalidate={KEY} onClose={() => setOpening(null)} />}
+      {opening && <Confirm title={t('eng.open')} text={t('eng.poll.open.text', { title: opening.question })} confirm={t('eng.open')} send={() => engagementApi.openPoll(opening.id, opening.rowVersion)} done={t('eng.poll.opened.done')} invalidate={KEY} onClose={() => setOpening(null)} />}
       {closing && <Confirm title={t('eng.closeIt')} text={t('eng.poll.close.text', { title: closing.question })} confirm={t('eng.closeIt')} send={() => engagementApi.closePoll(closing.id)} done={t('eng.poll.closed.done')} invalidate={KEY} onClose={() => setClosing(null)} />}
       {results && <Results poll={results} onClose={() => setResults(null)} />}
     </div>
@@ -142,7 +143,7 @@ function PollForm({ company, draft, onClose }: { company: string; draft: Poll | 
   const { t } = useText();
   const { writable } = useShell();
   const toast = useToast();
-  const refusal = useRefusal();
+  const words = useAnswerWords(t('eng.error.generic'));
   const client = useQueryClient();
   const [question, setQuestion] = useState(draft?.question ?? '');
   const [options, setOptions] = useState(draft ? draft.options.map((o) => o.text) : ['', '']);
@@ -150,20 +151,20 @@ function PollForm({ company, draft, onClose }: { company: string; draft: Poll | 
   const [anonymous, setAnonymous] = useState(draft?.anonymous ?? true);
   const [closesOn, setClosesOn] = useState<string | null>(draft?.closesOn ?? null);
   const [conditions, setConditions] = useState(() => draftsOf(draft?.audienceRule ?? null));
-  const save = useMutation({
-    mutationFn: () => {
-      const body = { companyId: company, question: question.trim(), options: choicesOf(options), multiple, anonymous, audienceRule: audienceOf(conditionsOf(conditions)), closesOn: closesOn ?? '' };
-      return draft ? engagementApi.updatePoll(draft.id, { ...body, rowVersion: draft.rowVersion }) : engagementApi.createPoll(body);
-    },
-    onSuccess: async () => { toast.success(t('eng.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
-  });
+  const reread = () => client.invalidateQueries({ queryKey: KEY });
+  const change = useChange(words, reread);
+  const send = () => {
+    const body = { companyId: company, question: question.trim(), options: choicesOf(options), multiple, anonymous, audienceRule: audienceOf(conditionsOf(conditions)), closesOn: closesOn ?? '' };
+    return draft ? engagementApi.updatePoll(draft.id, { ...body, rowVersion: draft.rowVersion }) : engagementApi.createPoll(body);
+  };
+  const save = () => void change.run(send, async () => { toast.success(t('eng.saved')); await reread(); onClose(); });
   return (
-    <Dialog title={draft ? t('eng.edit') : t('eng.poll.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+    <Dialog title={draft ? t('eng.edit') : t('eng.poll.new')} isOpen onOpenChange={(open) => { if (!open && !change.busy) onClose(); }}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('eng.cancel')}</Button>
-        <Button variant="primary" isPending={save.isPending} isDisabled={!writable || question.trim() === '' || filled(options).length < 2 || !closesOn} onPress={() => save.mutate()}>{t('eng.save')}</Button>
+        <Button variant="quiet" isDisabled={change.busy} onPress={close}>{t('eng.cancel')}</Button>
+        <Button variant="primary" isPending={change.busy} isDisabled={!writable || question.trim() === '' || filled(options).length < 2 || !closesOn} onPress={save}>{t('eng.save')}</Button>
       </>)}>
-      {save.isError && <Banner tone="danger" title={refusal(save.error)}>{null}</Banner>}
+      {change.problem && <Banner tone="danger" title={change.problem}>{null}</Banner>}
       <TextField label={t('eng.poll.field.question')} isRequired value={question} onChange={setQuestion} maxLength={500} />
       <fieldset className="erp-fieldset">
         <legend className="erp-label">{t('eng.poll.field.options')}</legend>

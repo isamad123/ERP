@@ -123,7 +123,16 @@ internal sealed partial class MeService
 
         if (input.RowVersion != row.RowVersion)
         {
-            return PeopleResult.Conflict("errors.data.concurrency");
+            return PeopleResult.Conflict("errors.data.concurrency_conflict");
+        }
+
+        // What the company has closed since is closed for a second sending too, as for a new request (R-3757).
+        var mode = row.EntityType == ChangeKinds.Photo
+            ? await PhotoModeAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false)
+            : (await ModesAsync(employment.CompanyId, cancellationToken).ConfigureAwait(false))[row.EntityType];
+        if (mode == ChangeModes.NotAllowed)
+        {
+            return PeopleResult.Forbidden(SelfServiceErrors.KindNotAllowed);
         }
 
         if (input.Proposed is not { ValueKind: JsonValueKind.Object } proposed)
@@ -157,8 +166,9 @@ internal sealed partial class MeService
                 row.Proposed = JsonDocument.Parse(proposed.GetRawText());
                 row.CurrentSnapshot = Snapshot(before, null);
                 EmploymentApplier.Bump(row, now, actor.UserId);
-                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                // The engine first, then the row: a withdrawal takes its locks in that order, so the two cannot wait for each other (R-3757).
                 await workflow.ResubmitAsync(SelfServiceNames.ChangeDocumentType, row.Id, WorkflowValues(employment, row.EntityType, proposed, onBehalf ? null : before), tx.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
@@ -170,7 +180,7 @@ internal sealed partial class MeService
         catch (DbUpdateConcurrencyException)
         {
             db.ChangeTracker.Clear();
-            return PeopleResult.Conflict("errors.data.concurrency");
+            return PeopleResult.Conflict("errors.data.concurrency_conflict");
         }
 
         return new PeopleResult(PeopleOutcome.Pending, Body: new { id = row.Id, kind = row.EntityType, status = row.Status, instanceId = row.WorkflowInstanceId, rowVersion = row.RowVersion });

@@ -40,7 +40,7 @@ internal sealed partial class EngagementService(
     IFieldEncryptorProvider keys,
     ICurrentDevice? device = null) : IEngagementService
 {
-    public const string Stale = "errors.data.concurrency";
+    public const string Stale = "errors.data.concurrency_conflict";
     public const string TitleInvalid = "errors.hrm.engagement.title_invalid";
     public const string BodyInvalid = "errors.hrm.engagement.body_invalid";
     public const string AudienceInvalid = "errors.hrm.engagement.audience_invalid";

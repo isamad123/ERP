@@ -165,26 +165,17 @@ internal sealed partial class EngagementService
         return await SaveDraftAsync(new { id }, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<PeopleResult> OpenPollAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<PeopleResult> OpenPollAsync(Guid id, long? rowVersion, CancellationToken cancellationToken)
     {
-        if (!await MayAsync(EngagementPermissions.PollsManage, cancellationToken).ConfigureAwait(false))
+        // Published only as the publisher saw it: a draft somebody changed since is read again first (R-3753).
+        var (row, failure) = await DraftAsync<Poll>(id, EngagementPermissions.PollsManage, PollAccess.Scope, p => p.Status, p => p.RowVersion, rowVersion, cancellationToken).ConfigureAwait(false);
+        if (row is null)
         {
-            return PeopleResult.Forbidden();
-        }
-
-        var row = await db.Set<Poll>().FirstOrDefaultAsync(p => p.Id == id, cancellationToken).ConfigureAwait(false);
-        if (row is null || !await AllowedAsync(row, PollAccess.Scope, "manage", cancellationToken).ConfigureAwait(false))
-        {
-            return PeopleResult.NotFound;
+            return failure!;
         }
 
         var now = Now();
         var today = await TodayAsync(row.CompanyId, cancellationToken).ConfigureAwait(false);
-        if (row.Status != "draft")
-        {
-            return PeopleResult.Conflict(NotDraft);
-        }
-
         if (row.ClosesOn < today)
         {
             return PeopleResult.Invalid(ScheduleInvalid);
@@ -200,8 +191,7 @@ internal sealed partial class EngagementService
             EngagementSupport.Notify(db, EngagementNames.PollEvent, EngagementNames.PollAggregate, row.Id, row.CompanyId, "/polls/" + row.Id.ToString("D"), user!.Value, now, actor.UserId);
         }
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return Done(Body(row));
+        return await SaveDraftAsync(Body(row), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<PeopleResult> ClosePollAsync(Guid id, CancellationToken cancellationToken)

@@ -55,7 +55,7 @@ public sealed partial class HrmProbe
             markers.Add(id.ToString());
             if (open)
             {
-                await CallAsync(HttpMethod.Post, $"{Base}/polls/{id}/open", new { });
+                await CallAsync(HttpMethod.Post, $"{Base}/polls/{id}/open?rowVersion=1", new { });
             }
 
             return id;
@@ -72,7 +72,7 @@ public sealed partial class HrmProbe
             markers.Add(id.ToString());
             if (open)
             {
-                await CallAsync(HttpMethod.Post, $"{Base}/surveys/{id}/open", new { });
+                await CallAsync(HttpMethod.Post, $"{Base}/surveys/{id}/open?rowVersion=1", new { });
             }
 
             return id;
@@ -109,7 +109,7 @@ public sealed partial class HrmProbe
             case "DELETE /api/hrm/engagement/polls/{id:guid}":
                 return ($"{Base}/polls/{await PollAsync(open: false)}?rowVersion=1", null, markers);
             case "POST /api/hrm/engagement/polls/{id:guid}/open":
-                return ($"{Base}/polls/{await PollAsync(open: false)}/open", Json(new { }), markers);
+                return ($"{Base}/polls/{await PollAsync(open: false)}/open?rowVersion=1", Json(new { }), markers);
             case "POST /api/hrm/engagement/polls/{id:guid}/close":
                 return ($"{Base}/polls/{await PollAsync(open: true)}/close", Json(new { }), markers);
             case "GET /api/hrm/engagement/polls/{id:guid}/results":
@@ -137,7 +137,7 @@ public sealed partial class HrmProbe
             case "DELETE /api/hrm/engagement/surveys/{id:guid}":
                 return ($"{Base}/surveys/{await SurveyAsync(open: false)}?rowVersion=1", null, markers);
             case "POST /api/hrm/engagement/surveys/{id:guid}/open":
-                return ($"{Base}/surveys/{await SurveyAsync(open: false)}/open", Json(new { }), markers);
+                return ($"{Base}/surveys/{await SurveyAsync(open: false)}/open?rowVersion=1", Json(new { }), markers);
             case "POST /api/hrm/engagement/surveys/{id:guid}/close":
                 return ($"{Base}/surveys/{await SurveyAsync(open: true)}/close", Json(new { }), markers);
             case "GET /api/hrm/engagement/surveys/{id:guid}/results":

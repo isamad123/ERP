@@ -52,7 +52,7 @@ public interface IEngagementService
 
     Task<PeopleResult> DeletePollAsync(Guid id, long? rowVersion, CancellationToken cancellationToken);
 
-    Task<PeopleResult> OpenPollAsync(Guid id, CancellationToken cancellationToken);
+    Task<PeopleResult> OpenPollAsync(Guid id, long? rowVersion, CancellationToken cancellationToken);
 
     Task<PeopleResult> ClosePollAsync(Guid id, CancellationToken cancellationToken);
 
@@ -70,7 +70,7 @@ public interface IEngagementService
 
     Task<PeopleResult> DeleteSurveyAsync(Guid id, long? rowVersion, CancellationToken cancellationToken);
 
-    Task<PeopleResult> OpenSurveyAsync(Guid id, CancellationToken cancellationToken);
+    Task<PeopleResult> OpenSurveyAsync(Guid id, long? rowVersion, CancellationToken cancellationToken);
 
     Task<PeopleResult> CloseSurveyAsync(Guid id, CancellationToken cancellationToken);
 

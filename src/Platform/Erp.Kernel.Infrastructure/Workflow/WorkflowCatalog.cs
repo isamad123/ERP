@@ -38,7 +38,7 @@ public static class WorkflowManifest
             t.Confidential,
             t.TellSubjects ?? true,
             t.OwnCancelNotice ?? false,
-            t.TitleWhen is { } w ? new WorkflowTitleWhen(w.Field ?? string.Empty, w.Title ?? new Dictionary<string, string>()) : null) { ClosedTitle = t.ClosedTitle, RequesterLink = t.RequesterLink })];
+            t.TitleWhen is { } w ? new WorkflowTitleWhen(w.Field ?? string.Empty, w.Title ?? new Dictionary<string, string>()) : null) { ClosedTitle = t.ClosedTitle, RequesterLink = t.RequesterLink, RequesterLinkIf = t.RequesterLinkIf })];
     }
 
     /// <summary>The document types of the manifest folders (one <c>workflow.json</c> per module that has any).</summary>
@@ -88,6 +88,8 @@ public static class WorkflowManifest
         public string? Link { get; init; }
 
         public string? RequesterLink { get; init; }
+
+        public string? RequesterLinkIf { get; init; }
 
         public bool BulkApproval { get; init; }
 

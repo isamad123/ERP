@@ -16,7 +16,7 @@ namespace Erp.IntegrationTests.SelfService;
 /// deleted (ERL-06), birthdays of one's own team and unit (SSP-02) and the Hijri date switch (SSP-08).
 /// </summary>
 [Collection(TenancyGroup.Name)]
-public sealed class SelfServiceGapTests(TenancyFixture fx) : IAsyncLifetime
+public sealed partial class SelfServiceGapTests(TenancyFixture fx) : IAsyncLifetime
 {
     private const string Me = "/api/hrm/me";
     private const string Attachments = "/api/doc/attachments";
@@ -187,7 +187,9 @@ public sealed class SelfServiceGapTests(TenancyFixture fx) : IAsyncLifetime
         Assert.True(changed.Status == HttpStatusCode.OK, changed.Body);
         Assert.Equal("The canteen?", changed.Json.GetProperty("question").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(hr, $"{Engagement}/polls/{id}", edit, Ct)).Status); // the version seen is old now
-        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Engagement}/polls/{id}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(hr, $"{Engagement}/polls/{id}/open?rowVersion=1", new { }, Ct)).Status); // published only as the publisher saw it (R-3753)
+        Assert.Equal(HttpStatusCode.Conflict, (await _h.PostAsync(hr, $"{Engagement}/polls/{id}/open", new { }, Ct)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(hr, $"{Engagement}/polls/{id}/open?rowVersion={changed.Json.GetProperty("rowVersion").GetInt64()}", new { }, Ct)).Status);
         var opened = await _h.ScalarAsync<long>("select row_version from hrm.polls where id = $1", Ct, id);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.PutAsync(hr, $"{Engagement}/polls/{id}", new { edit.question, edit.options, edit.audienceRule, edit.closesOn, rowVersion = opened }, Ct)).Status);
         Assert.Equal(HttpStatusCode.Conflict, (await _h.DeleteAsync(hr, $"{Engagement}/polls/{id}?rowVersion={opened}", Ct)).Status);

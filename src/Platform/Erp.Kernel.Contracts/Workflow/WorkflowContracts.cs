@@ -249,6 +249,12 @@ public sealed record WorkflowDocumentType(
 
     /// <summary>Where the "sent back" notice leads the person who asked, when their page is not the approvers' (G14, additive; manifest <c>"requester_link"</c>).</summary>
     public string? RequesterLink { get; init; }
+
+    /// <summary>
+    /// The field that must name the requester for <see cref="RequesterLink"/> to hold (manifest <c>"requester_link_if"</c>, R-3758): a request somebody made for another person leads
+    /// to the requester's sent requests instead, because their own page does not list it. Additive.
+    /// </summary>
+    public string? RequesterLinkIf { get; init; }
 }
 
 /// <summary>The title of a request that has a value in <paramref name="Field"/> (CR-230, R-3236), in English and Urdu, with the same placeholders as the ordinary title.</summary>

@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import hijriDates from '../../../../../../tests/WebAnswers/hijri-dates.json';
 import { formatDate, DEFAULT_NUMBERS } from '@erp/i18n';
 import { COMPANY, json, sent, serve, shell, show } from './leave-test-kit';
 import MyRequestsScreen from './me-requests';
@@ -106,6 +107,13 @@ describe('FR-HRM-SSP-08 Hijri dates', () => {
     const shown = formatDate(at, 'en', 'Asia/Karachi', { ...DEFAULT_NUMBERS, hijri: { offsetDays: 0, method: 'umm_al_qura' } });
     expect(shown).toMatch(/^20 March 2026 \(1 Shawwal 1447/);
     expect(formatDate(at, 'en', 'Asia/Karachi', { ...DEFAULT_NUMBERS, hijri: { offsetDays: -1, method: 'umm_al_qura' } })).toMatch(/\(29|30 Ramadan 1447/);
+  });
+
+  it('shows the day the server works out, by each calendar method (R-3752)', () => {
+    for (const row of hijriDates) {
+      const shown = formatDate(row.day, 'en', 'Asia/Karachi', { ...DEFAULT_NUMBERS, hijri: { offsetDays: 0, method: row.method as 'umm_al_qura' | 'tabular' } });
+      expect(shown, `${row.method} ${row.day}`).toMatch(new RegExp(`\\(${row.dayOfMonth} \\D+${row.year}`));
+    }
   });
 
   it('puts the switch of the person on their own pages', async () => {

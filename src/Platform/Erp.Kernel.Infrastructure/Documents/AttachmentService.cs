@@ -117,6 +117,11 @@ public sealed class AttachmentService(
             }
         }
 
+        if (previous is not null)
+        {
+            await RequireOwnAsync(c, upload.OwnerType, previous.Id, cancellationToken).ConfigureAwait(false);
+        }
+
         await EnsureRoomAsync(c, upload.Content.Length, cancellationToken).ConfigureAwait(false);
         var id = Guid.CreateVersion7(now);
         var key = $"{TenantFileKeys.Prefix(tenantContext.TenantCode)}/{id:N}";
@@ -233,6 +238,7 @@ public sealed class AttachmentService(
         var source = await ReadableAsync(c, fileId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(DocumentErrors.NotFound, 404);
         var access = await OwnerAccessAsync(source.OwnerType, source.OwnerId, cancellationToken).ConfigureAwait(false);
         Require(access.CanWrite, DocumentErrors.Forbidden, 403);
+        await RequireOwnAsync(c, source.OwnerType, fileId, cancellationToken).ConfigureAwait(false);
         if (source.Status != FileStatuses.Clean || source.StorageKey == FileStatuses.PurgedKey)
         {
             throw new DocumentException(DocumentErrors.NotReady, 409);
@@ -295,6 +301,7 @@ public sealed class AttachmentService(
         var file = await ReadableAsync(c, fileId, cancellationToken).ConfigureAwait(false) ?? throw new DocumentException(DocumentErrors.NotFound, 404);
         var access = await OwnerAccessAsync(file.OwnerType, file.OwnerId, cancellationToken).ConfigureAwait(false);
         Require(access.CanWrite, DocumentErrors.Forbidden, 403);
+        await RequireOwnAsync(c, file.OwnerType, fileId, cancellationToken).ConfigureAwait(false);
         var chain = (await FileRows.ChainAsync(c, null, fileId, cancellationToken).ConfigureAwait(false)).ToArray();
         if (await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.files where id = any($1) and legal_hold)", cancellationToken, chain).ConfigureAwait(false))
         {
@@ -524,6 +531,19 @@ public sealed class AttachmentService(
 
     /// <summary>The file as it is judged and shown: one stored before its owner's files became sensitive counts as sensitive too, so nothing stored has to be rewritten (S1.84b, R-2295).</summary>
     private FileRow Marked(FileRow file) => !file.IsSensitive && AlwaysSensitive(file.OwnerType) ? file with { IsSensitive = true } : file;
+
+    /// <summary>For an owner of two sides' papers, a change of a file is its author's alone (R-3756).</summary>
+    private async Task RequireOwnAsync(NpgsqlConnection c, string ownerType, Guid fileId, CancellationToken ct)
+    {
+        if (!owners.Any(o => o is IOwnFileChangesOwner && string.Equals(o.OwnerType, ownerType, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        var chain = (await FileRows.ChainAsync(c, null, fileId, ct).ConfigureAwait(false)).ToArray();
+        Require(!await IdentityDb.ScalarAsync<bool>(c, null, "select exists (select 1 from doc.files where id = any($1) and created_by <> $2)", ct, chain, actor.UserId).ConfigureAwait(false),
+            DocumentErrors.Forbidden, 403);
+    }
 
     private async Task<AttachmentOwnerAccess> OwnerAccessAsync(string ownerType, Guid ownerId, CancellationToken ct, bool throwUnknown = true)
     {

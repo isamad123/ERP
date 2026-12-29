@@ -8,6 +8,7 @@ import { Plus, X } from 'lucide-react';
 import { useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, IconButton, Link, PageHeader, RadioGroupField, ScrollRegion, SelectField, Skeleton, StatusChip, Tabs, TextAreaField, TextField, useToast, type Status } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
+import { useAnswerWords, useChange } from '../../app/answer';
 import { BREAKDOWNS, QUESTION_TYPES, SURVEY_KINDS, engagementApi, type MySurvey, type QuestionResult, type Survey, type SurveyCell, type SurveyRow } from '../../api/engagement';
 import { positionsApi } from '../../api/positions';
 import { useShell } from '../../shell/context';
@@ -162,7 +163,7 @@ function Manage() {
       ))}
       {making && <SurveyForm company={company} draft={making === 'new' ? null : making} onClose={() => setMaking(null)} />}
       {removing && <Confirm title={t('eng.delete')} text={t('eng.delete.text', { title: removing.title })} confirm={t('eng.delete')} send={() => engagementApi.deleteSurvey(removing.id, removing.rowVersion)} done={t('eng.deleted')} invalidate={KEY} onClose={() => setRemoving(null)} />}
-      {opening && <Confirm title={t('eng.open')} text={t('eng.sur.open.text', { title: opening.title })} confirm={t('eng.open')} send={() => engagementApi.openSurvey(opening.id)} done={t('eng.sur.opened.done')} invalidate={KEY} onClose={() => setOpening(null)} />}
+      {opening && <Confirm title={t('eng.open')} text={t('eng.sur.open.text', { title: opening.title })} confirm={t('eng.open')} send={() => engagementApi.openSurvey(opening.id, opening.rowVersion)} done={t('eng.sur.opened.done')} invalidate={KEY} onClose={() => setOpening(null)} />}
       {closing && <Confirm title={t('eng.closeIt')} text={t('eng.sur.close.text', { title: closing.title })} confirm={t('eng.closeIt')} send={() => engagementApi.closeSurvey(closing.id)} done={t('eng.sur.closed.done')} invalidate={KEY} onClose={() => setClosing(null)} />}
       {results && <Results survey={results} company={company} onClose={() => setResults(null)} />}
     </div>
@@ -173,7 +174,7 @@ function SurveyForm({ company, draft, onClose }: { company: string; draft: Surve
   const { t } = useText();
   const { writable } = useShell();
   const toast = useToast();
-  const refusal = useRefusal();
+  const words = useAnswerWords(t('eng.error.generic'));
   const client = useQueryClient();
   const [title, setTitle] = useState(draft?.title ?? '');
   const [kind, setKind] = useState<string>(draft?.kind ?? 'pulse');
@@ -182,24 +183,24 @@ function SurveyForm({ company, draft, onClose }: { company: string; draft: Surve
   const [closesOn, setClosesOn] = useState<string | null>(draft?.closesOn ?? null);
   const [breakdown, setBreakdown] = useState(draft?.breakdownBy ?? 'none');
   const [conditions, setConditions] = useState(() => draftsOf(draft?.segmentRule ?? null));
-  const save = useMutation({
-    mutationFn: () => {
-      const body = {
-        companyId: company, kind, title: title.trim(), questions: questionsOf(questions), segmentRule: audienceOf(conditionsOf(conditions)), anonymous: true as const,
-        opensOn: opensOn ?? '', closesOn: closesOn ?? '', breakdownBy: breakdown === 'none' ? null : breakdown,
-      };
-      return draft ? engagementApi.updateSurvey(draft.id, { ...body, rowVersion: draft.rowVersion }) : engagementApi.createSurvey(body);
-    },
-    onSuccess: async () => { toast.success(t('eng.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
-  });
+  const reread = () => client.invalidateQueries({ queryKey: KEY });
+  const sending = useChange(words, reread);
+  const send = () => {
+    const body = {
+      companyId: company, kind, title: title.trim(), questions: questionsOf(questions), segmentRule: audienceOf(conditionsOf(conditions)), anonymous: true as const,
+      opensOn: opensOn ?? '', closesOn: closesOn ?? '', breakdownBy: breakdown === 'none' ? null : breakdown,
+    };
+    return draft ? engagementApi.updateSurvey(draft.id, { ...body, rowVersion: draft.rowVersion }) : engagementApi.createSurvey(body);
+  };
+  const save = () => void sending.run(send, async () => { toast.success(t('eng.saved')); await reread(); onClose(); });
   const change = (i: number, next: Partial<DraftQuestion>) => setQuestions(questions.map((q, j) => (j === i ? { ...q, ...next } : q)));
   return (
-    <Dialog title={draft ? t('eng.edit') : t('eng.sur.new')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
+    <Dialog title={draft ? t('eng.edit') : t('eng.sur.new')} isOpen onOpenChange={(open) => { if (!open && !sending.busy) onClose(); }}
       actions={(close) => (<>
-        <Button variant="quiet" onPress={close}>{t('eng.cancel')}</Button>
-        <Button variant="primary" isPending={save.isPending} isDisabled={!writable || title.trim() === '' || !draftsReady(questions) || !opensOn || !closesOn} onPress={() => save.mutate()}>{t('eng.save')}</Button>
+        <Button variant="quiet" isDisabled={sending.busy} onPress={close}>{t('eng.cancel')}</Button>
+        <Button variant="primary" isPending={sending.busy} isDisabled={!writable || title.trim() === '' || !draftsReady(questions) || !opensOn || !closesOn} onPress={save}>{t('eng.save')}</Button>
       </>)}>
-      {save.isError && <Banner tone="danger" title={refusal(save.error)}>{null}</Banner>}
+      {sending.problem && <Banner tone="danger" title={sending.problem}>{null}</Banner>}
       <TextField label={t('eng.col.title')} isRequired value={title} onChange={setTitle} maxLength={200} />
       <SelectField label={t('eng.sur.col.kind')} options={SURVEY_KINDS.map((k) => ({ id: k, label: t(`eng.sur.kind.${k}` as MessageKey) }))} value={kind} onChange={setKind} />
       {questions.map((q, i) => (

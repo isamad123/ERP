@@ -1179,7 +1179,7 @@ public sealed partial class WorkflowEngine(
 
         List<Guid> people = request.Type.TellSubjects ? [.. request.Instance.SubjectUserIds.Prepend(request.Instance.RequesterUserId).Distinct()] : [request.Instance.RequesterUserId];
         await work.RaiseAsync(outcome == WorkflowOutcomes.Returned ? WorkflowEvents.InstanceReturned : WorkflowEvents.InstanceCompleted, "wf.workflow_instance", request.Instance.Id,
-            Payload(request, null, people, outcome, outcome == WorkflowOutcomes.Returned ? request.Type.RequesterLink : null), ct).ConfigureAwait(false);
+            Payload(request, null, people, outcome, outcome == WorkflowOutcomes.Returned ? ReturnedLink(request) : null), ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1307,6 +1307,19 @@ public sealed partial class WorkflowEngine(
 
     private static Dictionary<string, string> Titles(Request request) =>
         (request.Type.ClosedTitle is { } closed && request.Type.Fields.Any(f => f.FieldClass is null && WorkflowCatalog.ClassOf(f) is not null) ? closed : WorkflowCatalog.TitleOf(request.Type, request.Values)).ToDictionary(p => p.Key, p => WorkflowCatalog.Render(p.Value, request.Instance.DocumentId, request.Values), StringComparer.Ordinal);
+
+    /// <summary>Where the "sent back" notice leads when the type has a page of the requester's own (G14, R-3758).</summary>
+    private static string? ReturnedLink(Request request)
+    {
+        if (request.Type.RequesterLink is not { } own)
+        {
+            return null;
+        }
+
+        var theirs = request.Type.RequesterLinkIf is not { } field
+            || (request.Values.TryGetValue(field, out var v) && v.ValueKind == JsonValueKind.String && Guid.TryParse(v.GetString(), out var named) && named == request.Instance.RequesterUserId);
+        return theirs ? own : "/sent-requests/" + request.Instance.Id.ToString("D");
+    }
 
     private static string Link(Request request) => WorkflowCatalog.Render(request.Type.Link, request.Instance.DocumentId, request.Values);
 
