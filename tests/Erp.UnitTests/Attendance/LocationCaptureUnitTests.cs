@@ -229,4 +229,21 @@ public sealed class LocationCaptureUnitTests
         Assert.Equal([AttendanceLocationPolicy.PhotoNotAvailable], errors["photoRequired"]);
         Assert.Equal([AttendanceLocationPolicy.ExceptionTypeRepeated], errors["exceptionTypes"]);
     }
+
+    /// <summary>X1 (CR-247, R-3330): the browser is judged by the same rules, as a punch without a position.</summary>
+    [Theory]
+    [InlineData("A", false, null, CaptureOutcome.Rejected, LocationCaptureRules.BrowserNotAllowed, null)]
+    [InlineData("A", true, "why", CaptureOutcome.Rejected, LocationCaptureRules.BrowserNotAllowed, null)]
+    [InlineData("B", false, null, CaptureOutcome.Flagged, null, LocationExceptionKinds.LocationUnavailable)]
+    [InlineData("B", true, null, CaptureOutcome.Rejected, LocationCaptureRules.ReasonRequired, null)]
+    [InlineData("B", true, "why", CaptureOutcome.Flagged, null, LocationExceptionKinds.LocationUnavailable)]
+    [InlineData("C", true, null, CaptureOutcome.Accepted, null, null)]
+    [InlineData("D", false, null, CaptureOutcome.Flagged, null, LocationExceptionKinds.LocationUnavailable)]
+    public void FR_HRM_ATT_35_a_browser_check_in_is_refused_kept_as_an_exception_or_taken_as_the_mode_says(string mode, bool reasonMandatory, string? reason, CaptureOutcome outcome, string? refusal, string? kind)
+    {
+        var decision = LocationCaptureRules.DecideBrowser(Policy(mode, reason: reasonMandatory), "in", reason);
+        Assert.Equal((outcome, refusal, kind), (decision.Outcome, decision.RefusalKey, decision.ExceptionKind));
+        Assert.Null(decision.DistanceM);
+        Assert.Equal(LocationCaptureRules.EventTypeNotAllowed, LocationCaptureRules.DecideBrowser(Policy(mode), "break_out", null).RefusalKey); // whatever the mode
+    }
 }

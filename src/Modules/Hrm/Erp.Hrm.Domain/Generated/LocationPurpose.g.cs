@@ -45,6 +45,9 @@ public sealed partial class LocationPurpose : global::Erp.BuildingBlocks.Domain.
     /// <summary>reviewed_at</summary>
     public global::System.DateTimeOffset? ReviewedAt { get; set; }
 
+    /// <summary>changed_at: when what is kept, why, how long or who may see it last changed (X1, R-3333): a location notice published before is out of date</summary>
+    public global::System.DateTimeOffset? ChangedAt { get; set; }
+
     /// <summary>status</summary>
     public string Status { get; set; } = null!;
 

@@ -1640,6 +1640,7 @@
   "fields.hrm.location_notices.updated_by": "Updated by",
   "fields.hrm.location_notices.version_no": "Version no",
   "fields.hrm.location_purposes.access_roles": "Access roles",
+  "fields.hrm.location_purposes.changed_at": "Changed at",
   "fields.hrm.location_purposes.code": "Code",
   "fields.hrm.location_purposes.created_at": "Created at",
   "fields.hrm.location_purposes.created_by": "Created by",

@@ -35,6 +35,7 @@ internal sealed class FieldJourneyService(
     IOrgStructure org,
     ILicensedFeatures licences,
     EmploymentApplier applier,
+    AttendanceSettingReader settings,
     LocationMapService map) : IFieldJourneyService
 {
     /// <summary>The viewer's data scope (resource <c>hrm.field_journeys</c>, action <c>read</c>), on the employment.</summary>
@@ -45,7 +46,7 @@ internal sealed class FieldJourneyService(
 
     private const string TasksRead = "hrm.tasks.read";
 
-    private readonly FieldJourneyCoverage _coverage = new(db, org);
+    private readonly FieldJourneyCoverage _coverage = new(db, org, settings);
 
     private DbContextScopeSource Source => new(db);
 

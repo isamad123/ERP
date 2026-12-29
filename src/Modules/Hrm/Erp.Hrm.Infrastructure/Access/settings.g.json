@@ -542,6 +542,102 @@
       }
     },
     {
+      "key": "hrm.att.web_punch_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Check-in in the browser",
+        "ur": "براؤزر سے حاضری"
+      },
+      "description": {
+        "en": "On: employees may check in and out on the page My attendance. Off: only with the phone app, a gate's QR code, a shared screen or a device",
+        "ur": "آن: ملازمین صفحہ میری حاضری پر حاضری لگا اور ختم کر سکتے ہیں۔ آف: صرف فون ایپ، گیٹ کے کیو آر کوڈ، مشترکہ اسکرین یا مشین سے"
+      },
+      "help": {
+        "en": "A browser gives no position. For people with attendance location rules a check-in in the browser is refused or kept for review as those rules say, also while this is on.",
+        "ur": "براؤزر جگہ نہیں بتاتا۔ جن لوگوں پر حاضری کی جگہ کے اصول لاگو ہیں ان کی براؤزر سے حاضری انہی اصولوں کے مطابق مسترد ہوتی ہے یا جائزے کے لیے رکھی جاتی ہے، چاہے یہ آن ہو۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_wrong_limit",
+      "module": "hrm",
+      "type": "int",
+      "default": 10,
+      "validation": {
+        "min": 3,
+        "max": 100
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Shared check-in screen: wrong numbers before it stops",
+        "ur": "مشترکہ حاضری اسکرین: رکنے سے پہلے غلط نمبر"
+      },
+      "description": {
+        "en": "After this many unknown badge or PIN numbers a shared screen takes no number for a while",
+        "ur": "اتنے نامعلوم بیج یا پن نمبروں کے بعد مشترکہ اسکرین کچھ دیر کوئی نمبر نہیں لیتی"
+      },
+      "help": {
+        "en": "Counted for each screen, which is the user it is signed in with: give every screen its own. When it stops, the security log says so.",
+        "ur": "ہر اسکرین کے لیے الگ گنا جاتا ہے، یعنی اس صارف کے لیے جس سے وہ سائن ان ہے: ہر اسکرین کو اپنا صارف دیں۔ رکنے پر سیکیورٹی لاگ میں درج ہوتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_pause_minutes",
+      "module": "hrm",
+      "type": "int",
+      "default": 5,
+      "validation": {
+        "min": 1,
+        "max": 60
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": "minutes",
+      "name": {
+        "en": "Shared check-in screen: how long it stops (minutes)",
+        "ur": "مشترکہ حاضری اسکرین: کتنی دیر رکتی ہے (منٹ)"
+      },
+      "description": {
+        "en": "Wrong numbers are counted over this many minutes, and the screen stops for as long",
+        "ur": "غلط نمبر اتنے منٹوں میں گنے جاتے ہیں، اور اسکرین اتنی ہی دیر رکتی ہے"
+      },
+      "help": {
+        "en": "While the screen is stopped it takes no number at all, a right one included. People can still use the phone app or a gate's QR code.",
+        "ur": "رکی ہوئی اسکرین کوئی نمبر نہیں لیتی، صحیح نمبر بھی نہیں۔ لوگ فون ایپ یا گیٹ کا کیو آر کوڈ استعمال کر سکتے ہیں۔"
+      }
+    },
+    {
       "key": "hrm.pay.cutoff_reminder_days",
       "module": "hrm",
       "type": "int",
@@ -2860,12 +2956,12 @@
         "ur": "فیلڈ سفر: دوسرے فرد کی منظوری کے بغیر تفویض کیے جانے والے لوگ"
       },
       "description": {
-        "en": "An assignment of field journeys that covers more people than this waits for a second person; 0 means not set, and then every assignment waits",
-        "ur": "فیلڈ سفر کی جو تفویض اس سے زیادہ لوگوں پر لاگو ہو وہ دوسرے فرد کی منظوری کا انتظار کرتی ہے؛ 0 کا مطلب مقرر نہیں، اور تب ہر تفویض انتظار کرتی ہے"
+        "en": "An assignment of field journeys with which one person would have assigned more people than this waits for a second person; 0 means not set, and then every assignment waits",
+        "ur": "فیلڈ سفر کی جس تفویض سے ایک فرد کے تفویض کردہ لوگ اس سے زیادہ ہو جائیں وہ دوسرے فرد کی منظوری کا انتظار کرتی ہے؛ 0 کا مطلب مقرر نہیں، اور تب ہر تفویض انتظار کرتی ہے"
       },
       "help": {
-        "en": "Choose a small number: it is how many people one person alone may put on field journeys at a time. The people are counted on the first day of the assignment. Ending an assignment never waits.",
-        "ur": "چھوٹا عدد چنیں: یہ بتاتا ہے کہ ایک فرد اکیلا ایک وقت میں کتنے لوگوں کو فیلڈ سفر پر لگا سکتا ہے۔ لوگ تفویض کے پہلے دن گنے جاتے ہیں۔ تفویض ختم کرنا کبھی انتظار نہیں کرتا۔"
+        "en": "Choose a small number: it is how many people one person alone may put on field journeys at a time. Counted are all people the same person has assigned and whose assignment still runs or is planned. A department or a rule assigned without a second person takes in newcomers only up to this number; beyond it they wait and a second person is asked. Ending an assignment never waits.",
+        "ur": "چھوٹا عدد چنیں: یہ بتاتا ہے کہ ایک فرد اکیلا ایک وقت میں کتنے لوگوں کو فیلڈ سفر پر لگا سکتا ہے۔ اس فرد کے تفویض کردہ وہ سب لوگ گنے جاتے ہیں جن کی تفویض جاری ہے یا آگے طے ہے۔ دوسرے فرد کے بغیر تفویض کیا گیا شعبہ یا اصول نئے لوگوں کو صرف اسی عدد تک شامل کرتا ہے؛ اس سے آگے وہ انتظار کرتے ہیں اور دوسرے فرد سے پوچھا جاتا ہے۔ تفویض ختم کرنا کبھی انتظار نہیں کرتا۔"
       }
     },
     {

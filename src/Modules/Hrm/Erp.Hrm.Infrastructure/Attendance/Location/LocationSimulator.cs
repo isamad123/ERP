@@ -33,6 +33,9 @@ internal sealed class LocationSimulator(
     ISensitiveAccessLog accessLog) : ILocationSimulator
 {
     public const string CompanyRequired = "errors.hrm.location.company_required";
+    /// <summary>What the access log says it showed: counts, never a position.</summary>
+    public const string Precision = "simulation";
+
     public const string DaysInvalid = "errors.hrm.location.simulation_days";
     public const string DraftRequired = "errors.hrm.location.simulation_draft";
     public const int MaxDays = 90;
@@ -162,7 +165,7 @@ internal sealed class LocationSimulator(
         if (opened > 0)
         {
             await accessLog.RecordAsync("hrm.location_evidence", null, ["position"], "view", opened, "policy_simulation",
-                LocationMapRules.ViewScope(company, since, today, null, null, null, "simulation"), cancellationToken).ConfigureAwait(false);
+                LocationMapRules.ViewScope(company, since, today, null, null, null, Precision), cancellationToken).ConfigureAwait(false);
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: new

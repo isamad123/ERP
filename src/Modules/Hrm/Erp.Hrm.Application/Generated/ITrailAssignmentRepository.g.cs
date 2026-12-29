@@ -59,6 +59,7 @@ public static class TrailAssignmentAccess
         new("ended_by", "EndedBy", null),
         new("withdrawn_at", "WithdrawnAt", null),
         new("withdrawn_by", "WithdrawnBy", null),
+        new("growth_asked_at", "GrowthAskedAt", null),
         new("valid_from", "ValidFrom", null),
         new("valid_to", "ValidTo", null),
         new("created_at", "CreatedAt", null),

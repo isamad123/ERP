@@ -4,15 +4,22 @@ using System.Globalization;
 using System.Text.Json;
 using Erp.BuildingBlocks.Application.Security;
 using Erp.BuildingBlocks.Domain.Time;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.Trails;
+using Erp.Hrm.Contracts.Employments;
 using Erp.Hrm.Contracts.Trails;
 using Erp.Hrm.Domain.Generated;
 using Erp.Hrm.Infrastructure.Attendance.Location;
+using Erp.Hrm.Infrastructure.Documents;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
+using Erp.Hrm.Infrastructure.Policies;
 using Erp.Hrm.Infrastructure.Privacy;
+using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Jobs;
+using Erp.Kernel.Contracts.Org;
+using Erp.Kernel.Contracts.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,7 +27,9 @@ namespace Erp.Hrm.Infrastructure.Trails;
 
 /// <summary>
 /// The daily job <c>hrm.trail_sessions_close</c> (slice S1.81b; R-1937): a session whose latest end has passed without a check-out ends at that latest end and is flagged forgotten. Nothing was
-/// ever stored after that end: this only writes down what the end was. The log holds a count.
+/// ever stored after that end: this only writes down what the end was. X1 (R-3335): it also asks for a second person, once per version, where a rule or a unit one person made alone has come to name
+/// more people than one person may assign; until that is approved the newcomers wait (<see cref="TrailCoverage.WaitingAsync"/>). A running session nobody's assignment covers any more ends too
+/// (R-3336): whatever ends somebody's cover ends it at once, this is the second look. The log holds counts.
 /// </summary>
 internal sealed class TrailSessionsCloseJob(IClock clock) : IJobHandler
 {
@@ -33,6 +42,69 @@ internal sealed class TrailSessionsCloseJob(IClock clock) : IJobHandler
         var ended = await TrailEnding.CloseAsync(job.Services.GetRequiredService<HrmDbContext>(), s => s.ClosedAt == null && s.MustCloseAt <= now, now, TrailEnds.CheckOut, now,
             job.Services.GetRequiredService<ICurrentActor>().UserId, cancellationToken, forgotten: true).ConfigureAwait(false);
         await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{ended} session(s) without a check-out ended at their latest end"), cancellationToken).ConfigureAwait(false);
+        await CloseUncoveredAsync(job, now, cancellationToken).ConfigureAwait(false);
+        var asked = await AskAsync(job, now, cancellationToken).ConfigureAwait(false);
+        await job.LogAsync("info", string.Create(CultureInfo.InvariantCulture, $"{asked} assignment(s) that have grown sent to a second person"), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task CloseUncoveredAsync(IJobExecution job, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var context = new DocumentJobContext(job, clock);
+        foreach (var company in await job.Services.GetRequiredService<HrmDbContext>().Set<TrailSession>().AsNoTracking().Where(s => s.ClosedAt == null).Select(s => s.CompanyId).Distinct().OrderBy(c => c)
+            .ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await job.CommitChunkAsync(async (connection, transaction, ct) =>
+            {
+                var (db, applier) = context.Open(connection);
+                await using var _ = db;
+                await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+                await new TrailCoverage(db, job.Services.GetRequiredService<IOrgStructure>()).CloseAsync(company, await applier.ZoneAsync(company, ct).ConfigureAwait(false), now, now, context.Actor, ct).ConfigureAwait(false);
+            }, null, null, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<int> AskAsync(IJobExecution job, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var context = new DocumentJobContext(job, clock);
+        var held = job.Services.GetRequiredService<IHeldChanges>();
+        var companies = await job.Services.GetRequiredService<HrmDbContext>().Set<TrailAssignment>().AsNoTracking()
+            .Where(a => a.WithdrawnAt == null && a.EndedAt == null && a.ApprovedBy == null && a.GrowthAskedAt == null && a.TargetKind != TrailTargets.Employees).Select(a => a.CompanyId).Distinct().OrderBy(c => c)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var asked = 0;
+        foreach (var company in companies)
+        {
+            await job.CommitChunkAsync(async (connection, transaction, ct) =>
+            {
+                var (db, applier) = context.Open(connection);
+                await using var _ = db;
+                await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+                var today = await context.TodayAsync(applier, company, ct).ConfigureAwait(false);
+                var tomorrow = today.AddDays(1);
+                var coverage = new TrailCoverage(db, job.Services.GetRequiredService<IOrgStructure>());
+                var rows = await db.Set<TrailAssignment>().AsNoTracking()
+                    .Where(a => a.CompanyId == company && a.WithdrawnAt == null && a.EndedAt == null && a.ApprovedBy == null && a.GrowthAskedAt == null && a.TargetKind != TrailTargets.Employees
+                        && a.ValidFrom <= today && a.ValidTo > tomorrow && !db.Set<TrailAssignment>().Any(n => n.SeriesId == a.SeriesId && n.VersionNo > a.VersionNo && n.WithdrawnAt == null))
+                    .OrderBy(a => a.CreatedAt).ToListAsync(ct).ConfigureAwait(false);
+                await coverage.KeepFirstAsync(rows, now, context.Actor, ct).ConfigureAwait(false);
+                foreach (var version in await coverage.ReadAsync(rows, ct).ConfigureAwait(false))
+                {
+                    var named = await coverage.NamedAsync(company, version, today, ct).ConfigureAwait(false);
+                    var row = rows.First(r => r.Id == version.Id);
+                    if (named.Exists(p => p.User == version.Maker) || (await coverage.WaitingAsync(company, version, named, today, ct).ConfigureAwait(false)).Count == 0
+                        || (await held.PendingAsync(TrailNames.AssignKind, row.SeriesId, ct).ConfigureAwait(false)).Count > 0)
+                    {
+                        continue; // nobody waits, somebody is asked already, or the maker has come under it: then they make no request about themselves (R-1932)
+                    }
+
+                    var plan = new TrailAssignmentPlan(row.SeriesId, company, row.Id, row.RowVersion, row.TargetKind, [], row.Rule?.RootElement, row.OrgUnitId, row.IncludeSubUnits, tomorrow, row.ValidTo!.Value, row.Reason, version.Maker);
+                    await held.SubmitAsync(new HeldChangeRequest(TrailNames.AssignKind, TrailAssignmentAccess.Scope.Resource, row.SeriesId, JsonSerializer.Serialize(plan, JsonSerializerOptions.Web), row.Reason), transaction, ct).ConfigureAwait(false);
+                    await db.Database.ExecuteSqlInterpolatedAsync($"update hrm.trail_assignments set growth_asked_at = {now} where id = {row.Id}", ct).ConfigureAwait(false);
+                    asked++;
+                }
+            }, null, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        return asked;
     }
 }
 
@@ -182,4 +254,36 @@ internal sealed class TrailDeviceEndsConsumer(IServiceProvider services, IClock 
 
     private static Guid? Id(JsonElement json, string name) =>
         json.ValueKind == JsonValueKind.Object && json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.TryGetGuid(out var id) ? id : null;
+}
+
+/// <summary>
+/// The consumer <c>hrm.trail_cover_ends</c> (X1, R-3336): somebody hired into, or moved to or from, a unit or a rule can end the cover of others or their own. It ends the running sessions nobody's
+/// assignment covers from the time of the change on, so what was recorded before stays and nothing after it is kept. Runs once per event in the dispatcher's transaction.
+/// </summary>
+internal sealed class TrailCoverEndsConsumer(IServiceProvider services, IClock clock) : IEventConsumer
+{
+    public string Name => TrailNames.CoverEndsConsumer;
+
+    public bool Accepts(string eventType) => eventType is EmploymentEvents.EmployeeHired or EmploymentEvents.EmployeeChanged;
+
+    public async Task HandleAsync(OutboxEvent message, DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var ct = cancellationToken;
+        if (!message.Payload.TryGetProperty("companyId", out var value) || !value.TryGetGuid(out var company))
+        {
+            return;
+        }
+
+        await using var db = new HrmDbContext(services.GetRequiredService<DbContextOptions<HrmDbContext>>());
+        db.Database.SetDbConnection(connection, contextOwnsConnection: false);
+        await db.Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+        if (!await db.Set<TrailSession>().AnyAsync(s => s.CompanyId == company && s.ClosedAt == null, ct).ConfigureAwait(false))
+        {
+            return; // nobody is recorded now: the ordinary case, also of an import of many people
+        }
+
+        var zone = await new EmploymentApplier(db, services.GetRequiredService<ISettings>(), PolicyResolver.For(db, services)).ZoneAsync(company, ct).ConfigureAwait(false);
+        await new TrailCoverage(db, services.GetRequiredService<IOrgStructure>()).CloseAsync(company, zone, message.OccurredAt, clock.UtcNow, services.GetRequiredService<ICurrentActor>().UserId, ct).ConfigureAwait(false);
+    }
 }
