@@ -10,7 +10,7 @@
 # A copy: the database server closes the open piece of its log; the pieces since the base copy before the last one, the files and the secret store go out. Every moment of the last 14 days can be
 # brought back (restore.sh --at). The keys that open the secret store are not in it, as with the daily backup.
 # When the other place does not answer, the pieces wait on this machine, at most 10 GB of them (keep-log); after that they are thrown away, and a new base copy is made by itself.
-set -euo pipefail; umask 022
+set -euo pipefail; umask 022; export TZ=UTC
 . "$(cd "$(dirname "$0")/.." && pwd)/instances.sh"
 SELF="$(realpath "$0")" HERE="$(cd "$(dirname "$0")/.." && pwd)"
 I="" START=no STOP=no RUN="" BASE_AT=23:15 MAIL=""
@@ -22,7 +22,8 @@ fail() { echo "continuous copy of $I failed: $*" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || fail "run it as root"
 [ "$I" != - ] && instance_exists "$I" || fail "there is no installation '$I' on this machine"
 CONF="/etc/erp/$I" OUT="/srv/erp-$I/log-out" NOTES="/var/lib/erp-backup/$I.continuous" LAST="/var/lib/erp-backup/$I.copy" SOCKET="/run/erp-$I-db" DBUSER="erp-$I-db"
-PGCONF="/etc/postgresql/16/$I/conf.d/erp-continuous.conf"
+# After erp.conf in the alphabet: the server takes the last word.
+PGCONF="/etc/postgresql/16/$I/conf.d/z-erp-continuous.conf"
 export PGHOST="$SOCKET" PGPORT="$(instance_cp_field "$I" Port)" PGUSER=postgres PGCONNECT_TIMEOUT=10
 cd /
 # As the server's own system user, never as root: what stands in a database can make such a program start others.
@@ -54,6 +55,7 @@ if [ "$START" = yes ]; then
       "archive_mode = on" "archive_command = '$INSTANCE_KEEP_LOG $OUT 10000 \"%p\" %f'" "archive_timeout = '10min'"; } > "$PGCONF.new"; mv "$PGCONF.new" "$PGCONF"; chown "$DBUSER:" "$PGCONF"
   sql "select pg_reload_conf()" > /dev/null || fail "the database server does not answer"; sleep 1
   [ "$(sql "show archive_mode")" = on ] || fail "the database server needs one restart before it keeps its log: in the evening, systemctl restart postgresql@16-$I erp-api-$I erp-worker-$I; then run this again"
+  [[ "$(sql "show archive_command")" == "$INSTANCE_KEEP_LOG $OUT "* ]] || fail "another setting of the database server wins over $PGCONF: look for archive_command in /etc/postgresql/16/$I and in ALTER SYSTEM"
   install -d -m 700 "$NOTES"; [ -e "$NOTES/bases" ] || touch "$NOTES/broken" # until the first base copy there is nothing to go back to
   "$SELF" --instance "$I" --run base; "$SELF" --instance "$I" --run copy
   unit "erp-copy-$I" "continuous copy of $I" "continuous.sh\" --instance $I --run copy"; timer "erp-copy-$I" "continuous copy of $I" "*:0/5" "Persistent=true"

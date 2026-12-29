@@ -66,7 +66,7 @@ instance_key_print() { openssl pkey -pubin -in "$ERP_ENTITLEMENT_PUBLIC_KEY" -ou
 # instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, able to write into these folders only (and in its share of
 # the machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine (R-3219). So no folder of
 # root's whose name somebody could know may be among them. Its settings (every ERP_ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
-# Before the program starts, the list of mounts inside must name each folder itself: asked there and then, nobody outside can change the answer any more (R-3395).
+# Before the program starts, the list of mounts inside must name each of these folders (R-3395).
 instance_sandbox() {
   local name="$1" folder writes="" props=() v; shift
   for folder in $1; do [ -d "$folder" ] || continue; writes="$writes $folder"; props+=(-p "ReadWritePaths=$folder"); done; shift

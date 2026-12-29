@@ -77,7 +77,7 @@ before = [f for f in found if after and f[0] < after[0][0]][-1:]
 print(*(f"{at} {name}" for at, name in after), sep="\n")
 print("end", found[-1][0] if found else 0, before[0][0] if before else 0)' "$goal")"
   read -r _ reaches earlier <<< "$(grep '^end ' <<< "$copies")"; [ "$reaches" != 0 ] || fail "there is no continuous copy of $I at the other place"
-  read -r at copy <<< "$copies"; [ "$at" != end ] || fail "the continuous copy reaches until $(date -u -d "@$reaches" '+%F %T') UTC, not further; --at latest takes that moment"
+  read -r at copy <<< "$copies"; [ -n "$at" ] && [ "$at" != end ] || fail "the continuous copy reaches until $(date -u -d "@$reaches" '+%F %T') UTC, not further; --at latest takes that moment"
   NOTED="/var/lib/erp-backup/$I.continuous/work"
   restic dump -q "$copy" "$NOTED/bases" > "$WORK/bases"; restic dump -q "$copy" "$NOTED/about" > "$WORK/about"
   base="$(awk -v goal="$([ "$goal" = latest ] && echo "$at" || echo "$goal")" '$3 <= goal' "$WORK/bases" | tail -1)"
@@ -90,7 +90,7 @@ print("end", found[-1][0] if found else 0, before[0][0] if before else 0)' "$goa
   [ -z "$BRING" ] || need=$((need + base_bytes))
   instance_room "/srv/erp-$I" $((need + need / 10)) "the restore"
   echo "fetching the base copy of $(date -u -d "@$began" '+%F %H:%M') UTC and the log after it"
-  restic restore -q "$copy" --target "$WORK/out"
+  restic restore -q "$copy" --target "$WORK/out" > /dev/null
   FROM="$WORK/out$NOTED" LOG="$WORK/out/srv/erp-$I/log-out"
   chown -R "$DBUSER:" "$LOG"; chmod 711 "$WORK/out" "$WORK/out/srv" "$WORK/out/srv/erp-$I" # the restore's own user reads the log; the rest stays root's
   install -d -m 700 -o "$DBUSER" -g "$DBUSER" "$WORK/server" "$WORK/socket"
@@ -104,7 +104,10 @@ print("end", found[-1][0] if found else 0, before[0][0] if before else 0)' "$goa
   echo "local all all trust" | pg tee "$WORK/server/restore_hba.conf" > /dev/null; pg touch "$WORK/server/restore_ident.conf" "$WORK/server/recovery.signal"
   pg mv "$WORK/server/postgresql.auto.conf" "$WORK/socket/auto.conf" 2> /dev/null || true # settings somebody made in the running server; they come back below
   export PGHOST="$WORK/socket" PGPORT=5432 PGUSER=postgres
-  if ! pg "$BIN/pg_ctl" -D "$WORK/server" -w -t 14400 -l "$WORK/server/restore.log" start > /dev/null; then
+  # It lets nobody in before it has replayed everything; when it cannot, it ends.
+  pg "$BIN/pg_ctl" -D "$WORK/server" -W -l "$WORK/server/restore.log" start > /dev/null; sleep 1
+  until pg psql -d postgres -qAtXc "select 1" > /dev/null 2>&1; do pg "$BIN/pg_ctl" -D "$WORK/server" status > /dev/null 2>&1 || break; sleep 1; done
+  if ! pg "$BIN/pg_ctl" -D "$WORK/server" status > /dev/null 2>&1; then
     ! pg grep -q "recovery ended before configured recovery target was reached" "$WORK/server/restore.log" || fail "after that moment nothing was written any more, or a piece of the log is missing; try --at latest or an earlier moment"
     pg grep -E "FATAL|PANIC|ERROR" "$WORK/server/restore.log" | tail -3 >&2; fail "the log could not be replayed"
   fi
@@ -112,7 +115,8 @@ print("end", found[-1][0] if found else 0, before[0][0] if before else 0)' "$goa
   if [ "$goal" = latest ]; then # without a goal the server is content with whatever it finds: it must have found the last piece
     [ "$(pg sed -n 's/.*restored log file "\([0-9A-F]\{24\}\)".*/\1/p' "$WORK/server/restore.log" | sort | tail -1)" = "$(find "$LOG" -name '*.gz' -printf '%f\n' | grep -oE '^[0-9A-F]{24}' | sort | tail -1)" ] || fail "a piece of the log is missing; --at an earlier moment"
   fi
-  echo "  ok    the log was replayed; the last work in it was confirmed at $(pg psql -d postgres -qAtXc "select coalesce(to_char(pg_last_xact_replay_timestamp() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'), 'the base copy')") UTC"
+  last="$(pg psql -d postgres -qAtXc "select to_char(pg_last_xact_replay_timestamp() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS')")"
+  echo "  ok    the log was replayed; $([ -n "$last" ] && echo "the last work in it was confirmed at $last UTC" || echo "nothing was written after the base copy")"
   CONTROL="$(about control)"
   pg psql -d postgres -qAtXc "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1" > "$WORK/databases"
   grep -qx "$CONTROL" "$WORK/databases" || fail "the control database is missing"

@@ -15,7 +15,7 @@ When the copying stops, a person gets an e-mail within the hour.
 | Q2 | How often? | Every 5 minutes the server closes the open piece of the log and the new pieces, the changed files and the secret store go out together. At most about 10 minutes are lost while the storage answers (R-3391) |
 | Q3 | Base copy | Every day; read once in full, but only what changed is stored. A restore needs one base copy and at most a day of log |
 | Q4 | How long? | Any moment of the last 14 days. The daily backups stay beside it (14 days, 8 weeks, 12 months): they are made in another way, so one fault does not spoil both (R-3392) |
-| Q5 | The storage does not answer | Production goes on. The log waits on the server's disk, up to 10 GB and never into the last 15 percent of the disk; beyond that it is thrown away, an e-mail says so, and a new base copy is made by itself when the storage answers again. The database never stops because of its backup (R-3393) |
+| Q5 | The storage does not answer | Production goes on. The log waits on the server's disk, up to 10 GB and never into the last tenth of the disk; beyond that it is thrown away, an e-mail says so, and a new base copy is made by itself when the storage answers again. The database never stops because of its backup (R-3393) |
 | Q6 | Where? | A place of its own at the storage, never that of the daily backup or of another installation; named in `backup.env`. No provider's name or address in the code |
 | Q7 | For whom? | Installations with a name on Ubuntu 24.04. Meant for `prod`; possible for `test` |
 | Q8 | The first address of an existing customer | One operator command makes an address that is served already the first one; the old one stays served (R-3396) |
@@ -27,7 +27,7 @@ When the copying stops, a person gets an e-mail within the hour.
    secret store opened with the key. With `--bring-back <database>` it puts that one database as of then beside the one in service, for `put-in-service.sh`. With `--rebuild yes` on a new machine.
 4. The alarm: `check.sh --watch` every 15 minutes: an e-mail when the last complete copy is older than 30 minutes, again every day, and one when it is over. The daily check shows the copy, the base copy and the last trial.
 5. `instance.sh`: what the copy needs from the database server, so switching it on later needs no restart.
-6. The set-up scripts for one server, small repairs: the search for the addresses has a time limit and the daily check knows when it last ended; an operator program's writable folders are checked from the inside before it starts.
+6. Small repairs of the scripts for one server that the review of CR-229 left open (R-3395).
 7. `tenant domain make-first --tenant --host` [as], with tests.
 8. Runbook: switching on, what it costs, going back one customer, the lost machine; go-live checklist G6.
 

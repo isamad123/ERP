@@ -176,7 +176,7 @@ runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets/secret-store.json $dir/
 ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password > "$WORK/planted" 2>&1 && die "the operator program followed a planted link" || true
 is "a planted link does not lead root into the secret store of prod" "$goal" "$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json)"
 rm $dir/secret-store.json.tmp; ERP_MAIL_PASSWORD=stored "$NEW/deploy/server/migrator.sh" test mail relay-password > /dev/null; is "the operator program works, and the secret store stays the service user's" erp-test "$(stat -c %U $dir/secret-store.json)"
-# The same with the whole folder: a link in its place must not make another folder writable, not even for the moment before somebody looks.
+# The same with the whole folder.
 runuser -u erp-test -- mv $dir $dir.kept; runuser -u erp-test -- ln -s /srv/erp-prod/state/secrets $dir
 refused "an operator program does not start when its folder is a link" "is not an ordinary folder" env ERP_MAIL_PASSWORD=planted "$NEW/deploy/server/migrator.sh" test mail relay-password
 is "and the folder it leads to is as it was" "$goal erp-prod" "$(sha256sum < /srv/erp-prod/state/secrets/secret-store.json) $(stat -c %U /srv/erp-prod/state/secrets | uniq)"
@@ -338,7 +338,7 @@ healthy && data "select 1" > /dev/null && ok "and people go on working" || die "
 echo $(($(date +%s) - 2400)) > /var/lib/erp-backup/test.copy; watch; watch; is "after half an hour an e-mail says so, once" 1 "$(letters "has stopped")"
 [ -d "$WORK/store-test-log" ] && rm -rf "$WORK/store-test-log"; mv "$WORK/gone" "$WORK/store-test-log"; continuous test --run copy; watch; is "it goes on by itself, and an e-mail says that, too" 1 "$(letters "works again")"
 # Too much waits: it is thrown away before it can hurt the database, and the copy begins again by itself.
-conf=/etc/postgresql/16/test/conf.d/erp-continuous.conf; sed -i 's/ 10000 "%p"/ 1 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2
+conf=/etc/postgresql/16/test/conf.d/z-erp-continuous.conf; sed -i 's/ 10000 "%p"/ 1 "%p"/' $conf; systemctl reload postgresql@16-test; sleep 2
 data "create table public.much as select n, md5(n::text) from generate_series(1, 400000) n; drop table public.much" > /dev/null; data "select pg_switch_wal()" > /dev/null
 for _ in $(seq 1 60); do [ -e /srv/erp-test/log-out/gap ] && break; sleep 1; done; [ -e /srv/erp-test/log-out/gap ] && ok "beyond its limit the waiting log is thrown away" || die "no gap was noted"
 for _ in $(seq 1 60); do [ "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null | wc -l)" = 0 ] && break; sleep 1; done; is "and none of it stays on the database's own disk" 0 "$(ls /srv/erp-test/db/pg_wal/archive_status/*.ready 2>/dev/null | wc -l)"
@@ -417,6 +417,8 @@ kill -0 "$SINK"; "$NEW/deploy/server/check.sh" --mail prod || true
 echo $(($(date +%s) - 7200)) > /var/lib/erp-proxy/last; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  prod: the addresses are looked after"* ]] && ok "it notices when the addresses are no longer looked after" || die "an old run of the proxy went unnoticed"; systemctl start erp-proxy.service || true
 [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  test: the vault holds"* ]] && ok "after the rebuild the vault's copy is to be proved again" || die "the check of the vault"
 "$NEW/deploy/server/restore.sh" --instance test --trial yes --vault-copy "$copy" > /dev/null
+[[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  prod: the vault holds"* ]] && ok "the place of the continuous copy is a setting that belongs in the vault, too" || die "a changed setting went unnoticed"
+vault prod; "$NEW/deploy/server/restore.sh" --instance prod --trial yes --vault-copy "$copy" > /dev/null
 "$NEW/deploy/server/check.sh" > "$WORK/check" || true; ! grep -q "LOOK.*\(vault holds\|no https\|shut off\|looked after\)" "$WORK/check" && ok "vault, addresses and separation are in order" || { cat "$WORK/check" >&2; die "the check"; }
 nft delete table inet erp_instances; [[ "$("$NEW/deploy/server/check.sh" || true)" == *"LOOK  the installations are shut off from each other"* ]] && ok "it notices when the rules between the installations are gone" || die "missing rules went unnoticed"; systemctl restart erp-instances-firewall
 grep -lq "thing(s) to look at\|everything in order" "$WORK"/mails/*.eml && ok "its e-mail arrived" || die "no e-mail of the check"

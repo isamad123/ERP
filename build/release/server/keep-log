@@ -4,7 +4,7 @@
 #   keep-log <folder> <at most so many MB> <file> <name>
 #
 # Puts the piece, compressed, into the folder; continuous.sh carries it to the other place. It runs as the database server's own user and knows no login and no key.
-# The database must never stop because of its backup: when the folder holds too much already, or the disk has less than 15 percent left, the piece is thrown away and the file "gap" says so.
+# The database must never stop because of its backup: when the folder holds too much already, or the disk has less than a tenth left, the piece is thrown away and the file "gap" says so.
 # The copy then begins again with a new base copy. An exit code other than 0 would keep the piece on the database's own disk, until that is full.
 set -uo pipefail; umask 077
 [ $# = 4 ] && [[ "$4" =~ ^[0-9A-F]{8}([0-9A-F]{16}(\.[0-9A-F]{8}\.backup|\.partial)?|\.history)$ ]] || { echo "keep-log: called wrongly" >&2; exit 1; }
@@ -13,7 +13,7 @@ gap() { echo "keep-log: $1; $name is not kept, the continuous copy has a gap" >&
 [ -d "$out" ] || exit 1 # the disk is not there: nothing may be thrown away because of that
 if [ -e "$out/$name.gz" ]; then gzip -dc "$out/$name.gz" 2> /dev/null | cmp -s - "$from" && exit 0; gap "another piece has the same name"; fi
 read -r size free < <(df -B1 --output=size,avail "$out" | tail -1)
-[ $((free * 100)) -ge $((size * 15)) ] || gap "the disk is nearly full"
+[ $((free * 100)) -ge $((size * 10)) ] || gap "the disk is nearly full"
 [ "$(du -sm "$out" | cut -f1)" -lt "$most" ] || gap "$out holds more than $most MB"
 if gzip -1 -c "$from" > "$out/.$name.tmp" && sync "$out/.$name.tmp" && mv "$out/.$name.tmp" "$out/$name.gz" && sync "$out"; then exit 0; fi
 gap "it could not be written"
