@@ -1,0 +1,252 @@
+// A customer who leaves (slice G19, R-3372 to R-3379; FR-ADM-PLT-11, FR-KRN-TEN-10): closed first, deleted after the waiting time, each step asked by one person and approved by
+// another; what still stands in the way is the server's own list. An approved deletion is started by typing the customer's code, shows its steps, and ends in a signed certificate.
+import { useRef, useState, type ReactNode } from 'react';
+import { Link as RouterLink } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Banner, Button, CheckboxField, ErrorPanel, SelectField, Skeleton, StatusChip, TextAreaField, TextField, useToast } from '@erp/ui';
+import { useText, type MessageKey } from '@erp/i18n';
+import { customersApi, leavingApi, type Leaving } from './api';
+import { DAY, StepDialog, useWords } from './leaving-parts';
+import './leaving-messages';
+
+type Step = 'close' | 'copy' | 'delete' | 'start' | 'stay' | 'outside';
+
+export default function LeavingTab({ code, can }: { code: string; can: (permission: string) => boolean }) {
+  const { t, day, moment, number } = useWords();
+  const toast = useToast();
+  const client = useQueryClient();
+  const [step, setStep] = useState<Step | null>(null);
+  const [counting, setCounting] = useState(false);
+  const view = useQuery({ queryKey: ['platform', 'customer', code, 'leaving'], queryFn: ({ signal }) => leavingApi.get(code, signal), refetchInterval: (q) => q.state.data?.running ? 2000 : false });
+  if (view.isPending) return <Skeleton lines={5} />;
+  if (!view.data) return <ErrorPanel message={t('leave.loadError')} action={<Button variant="primary" onPress={() => { void view.refetch(); }}>{t('pcc.retry')}</Button>} />;
+  const v = view.data;
+  const c = v.closing?.status === 'cancelled' ? null : v.closing;
+  const lifecycle = can('platform.tenants.lifecycle');
+  const mayDelete = can('platform.tenants.delete');
+  const repeat = c?.repeatsCertificateNo ?? null;
+  const count = async () => {
+    setCounting(true);
+    try {
+      const answer = await leavingApi.count(code);
+      if (!answer.every((a) => a.ok)) toast.error(t('leave.count.failed'));
+    } catch { toast.error(t('leave.count.failed')); }
+    setCounting(false);
+    void client.invalidateQueries({ queryKey: ['platform', 'customer', code] });
+  };
+  const begin = (label: MessageKey) => <Button variant="danger" onPress={() => setStep('start')}>{t(label)}</Button>;
+  return (
+    <div className="erp-stack">
+      <div className="erp-stack erp-console-noprint">
+        <h2>{t('leave.title')}</h2>
+        {view.isError && <Banner tone="warning">{t('leave.loadError')}</Banner>}
+        {(!c || c.status === 'closed') && <p>{t('leave.intro')}</p>}
+        {v.request?.status === 'pending' && <Banner tone="info" action={<RouterLink to="/requests">{t('leave.waiting.open')}</RouterLink>}>{t('leave.waiting', { kind: t(`pcc.kind.${v.request.kind}` as MessageKey) })}</Banner>}
+        {!c && (
+          <>
+            <Unmet keys={v.unmet.filter((k) => k !== 'errors.platform.offboarding.not_closed')} />
+            {lifecycle && !v.request && (v.customerStatus === 'active' || v.customerStatus === 'suspended') && <div><Button variant="danger" onPress={() => setStep('close')}>{t('leave.close')}</Button></div>}
+          </>
+        )}
+        {c && (
+          <dl className="erp-console-facts">
+            <Fact label={t('leave.closedAt')}>{moment(c.closedAt)}</Fact>
+            <Fact label={t('pcc.dialog.reason')}>{c.reason}</Fact>
+            <Fact label={t('leave.contact.name')}>{c.contactName}, {c.contactEmail}</Fact>
+            <Fact label={t('leave.notice')}>{c.noticeSentAt ? t('leave.notice.sent') : t('leave.notice.unsent', { name: c.contactName, email: c.contactEmail })}</Fact>
+            <Fact label={t('leave.copy')}>{!c.copy ? t('leave.copy.none') : <>{t(`leave.copy.${c.copy.state}` as MessageKey)}. {t(`leave.copy.by.${c.copy.via}` as MessageKey, { by: c.copy.by })}, {moment(c.copy.at)}{c.copy.statement && <><br />{c.copy.statement}</>}</>}</Fact>
+            {c.status === 'closed' && (
+              <>
+                <Fact label={t('leave.period')}>{v.legalKeepDays === null ? t('leave.period.unset') : t('leave.period.days', { days: number(v.legalKeepDays) })}</Fact>
+                <Fact label={t('leave.firstDay')}>{repeat ? t('leave.firstDay.repeat', { number: repeat }) : v.firstDay ? day(v.firstDay) : t('leave.firstDay.unknown')}</Fact>
+                <Fact label={t('leave.held')}>{v.filesHeld === null || !v.countedAt ? t('leave.held.unknown') : t('leave.held.count', { n: number(v.filesHeld), when: moment(v.countedAt) })}</Fact>
+              </>
+            )}
+          </dl>
+        )}
+        {c?.status === 'closed' && (
+          <>
+            {c.errorCode && <Banner tone="warning">{t('leave.stopped.before')} <Stop code={c.errorCode} places={c.places} /></Banner>}
+            {v.unmet.length > 0 ? <><h3>{t('leave.unmet')}</h3><Unmet keys={v.unmet} /></> : !v.request && <Banner tone="success">{t('leave.met')}</Banner>}
+            {v.request?.status === 'approved' && v.request.kind === 'tenant_delete' && !mayDelete && <p>{t('leave.start.other')}</p>}
+            <div className="erp-console-filter-actions erp-wrap">
+              <Button variant="secondary" isPending={counting} onPress={() => { void count(); }}>{t('leave.count')}</Button>
+              {lifecycle && <Button variant="secondary" onPress={() => setStep('copy')}>{t('leave.copy.record')}</Button>}
+              {lifecycle && !v.request && v.unmet.length === 0 && <Button variant="danger" onPress={() => setStep('delete')}>{t('leave.delete.ask')}</Button>}
+              {mayDelete && !v.running && v.request?.status === 'approved' && v.request.kind === 'tenant_delete' && begin('leave.start')}
+              {lifecycle && v.request?.kind !== 'tenant_resume' && !v.running && <Button variant="secondary" onPress={() => setStep('stay')}>{t('leave.stay')}</Button>}
+            </div>
+          </>
+        )}
+        {(v.running || c?.status === 'deleting') && c && <Progress v={v} />}
+        {c?.status === 'deleting' && !v.running && mayDelete && <div>{begin('leave.goOn')}</div>}
+      </div>
+      {c?.status === 'deleted' && <CertificateView code={code} v={v} confirm={lifecycle ? () => setStep('outside') : null} />}
+      {step === 'close' && <CloseForm code={code} onClose={() => setStep(null)} />}
+      {step === 'copy' && <CopyForm code={code} onClose={() => setStep(null)} />}
+      {step === 'delete' && <DeleteForm v={v} onClose={() => setStep(null)} />}
+      {step === 'start' && <StartForm v={v} onClose={() => setStep(null)} />}
+      {step === 'stay' && <NoteForm title={t('leave.stay')} effect={t('leave.stay.effect')} label={t('pcc.dialog.reason')} done={t('leave.asked')} send={(note) => customersApi.askResume(code, note)} onClose={() => setStep(null)} />}
+      {step === 'outside' && <NoteForm title={t('leave.cert.confirm')} effect={c?.outsideCopiesNote ?? ''} label={t('leave.cert.confirm.note')} done={t('leave.done')} send={(note) => leavingApi.outsideGone(code, note)} onClose={() => setStep(null)} />}
+    </div>
+  );
+}
+
+const Fact = ({ label, children }: { label: string; children: ReactNode }) => <div><dt>{label}</dt><dd><bdi>{children}</bdi></dd></div>;
+
+/** The conditions the server says are not met, in words; a key this page does not know is shown as the general refusal, never left out. */
+function Unmet({ keys }: { keys: string[] }) {
+  const { t, has } = useText();
+  return keys.length === 0 ? null : <ul>{keys.map((k) => <li key={k}>{t(has(k) ? k as MessageKey : 'pc.error.generic')}</li>)}</ul>;
+}
+
+function Stop({ code, places }: { code: string; places: string[] }) {
+  const { t, has } = useText();
+  const key = `leave.stop.${code}`;
+  return <>{t(has(key) ? key as MessageKey : 'leave.stop.failed')} {places.length > 0 && <bdi>{t('leave.stopped.where', { places: places.join(', ') })}</bdi>}</>;
+}
+
+function Progress({ v }: { v: Leaving }) {
+  const { t, moment } = useWords();
+  const done = new Map(v.closing?.steps.map((s) => [s.step, s.at]));
+  const next = v.steps.find((s) => !done.has(s));
+  return (
+    <div className="erp-stack">
+      {v.running ? <Banner tone="info">{t('leave.running')}</Banner> : <Banner tone="danger">{t('leave.stopped.midway')} {v.closing?.errorCode && <Stop code={v.closing.errorCode} places={v.closing.places} />}</Banner>}
+      <h3>{t('leave.steps')}</h3>
+      <ol aria-live="polite">
+        {v.steps.map((s) => {
+          const at = done.get(s);
+          return <li key={s}>{t(`leave.step.${s}` as MessageKey)} <StatusChip status={at ? 'approved' : v.running && s === next ? 'pending' : 'draft'} label={t(at ? 'leave.step.done' : v.running && s === next ? 'leave.step.now' : 'leave.step.open')} /> {at && moment(at)}</li>;
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/** The certificate as the page shows and prints it; the file holds the same words with the signature and can be checked without the product. */
+function CertificateView({ code, v, confirm }: { code: string; v: Leaving; confirm: (() => void) | null }) {
+  const { t, day, moment, number } = useWords();
+  const { has } = useText();
+  const query = useQuery({ queryKey: ['platform', 'customer', code, 'certificate'], queryFn: ({ signal }) => leavingApi.certificate(code, signal), staleTime: Infinity });
+  if (query.isPending) return <Skeleton lines={5} />;
+  if (!query.data) return <ErrorPanel message={t('leave.cert.load')} action={<Button variant="primary" onPress={() => { void query.refetch(); }}>{t('pcc.retry')}</Button>} />;
+  const file = query.data;
+  const x = file.certificate;
+  const c = v.closing!;
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ certificate: x, signature: file.signature, key_id: file.keyId, public_key: file.publicKey, algorithm: 'ECDSA P-256, SHA-256, DER, over the canonical JSON' }, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${file.number}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <section className="erp-stack" aria-label={t('leave.cert.title', { number: file.number })}>
+      <h2>{t('leave.cert.title', { number: file.number })}</h2>
+      <p>{t('leave.cert.body', { name: x.customer.name, code: x.customer.code, day: day(x.deleted.finished_at) })}</p>
+      <h3>{t('leave.cert.destroyed')}</h3>
+      <dl className="erp-console-facts">{Object.entries(x.destroyed).map(([k, n]) => <Fact key={k} label={has(`leave.found.${k}`) ? t(`leave.found.${k}` as MessageKey) : k}>{number(n)}</Fact>)}</dl>
+      <h3>{t('leave.cert.kept')}</h3>
+      <ul>{x.kept.map((k) => <li key={k}>{has(`leave.kept.${k}`) ? t(`leave.kept.${k}` as MessageKey) : k}</li>)}</ul>
+      <h3>{t('leave.cert.people')}</h3>
+      <p>{t('leave.cert.closed', { asked: x.closed.asked_by, approved: x.closed.approved_by, when: moment(x.closed.at) })}</p>
+      <p>{t('leave.cert.deleted', { asked: x.deleted.asked_by, approved: x.deleted.approved_by, started: x.deleted.started_by, when: moment(x.deleted.started_at) })}</p>
+      <p>{t('leave.copy')}: {x.copy ? t(`leave.copy.${x.copy.state}` as MessageKey) : t('leave.copy.none')}</p>
+      <h3>{t('leave.cert.outside')}</h3>
+      <p>{x.outside_copies.until ? t('leave.cert.outside.until', { day: day(x.outside_copies.until), note: x.outside_copies.note }) : t('leave.cert.outside.none', { note: x.outside_copies.note })}</p>
+      {x.servers_not_seen.length > 0 && <p>{t('leave.cert.notSeen', { servers: x.servers_not_seen.join(', ') })}</p>}
+      {c.outsideConfirmedAt && <p>{t('leave.cert.confirmed', { when: moment(c.outsideConfirmedAt), by: c.outsideConfirmedBy ?? '' })}</p>}
+      <p className="erp-muted">{t('leave.cert.signature', { key: file.keyId })}</p>
+      <div className="erp-console-filter-actions erp-wrap erp-console-noprint">
+        <Button variant="primary" onPress={save}>{t('leave.cert.save')}</Button>
+        <Button variant="secondary" onPress={() => window.print()}>{t('leave.cert.print')}</Button>
+        {confirm && c.outsideCopiesUntil && !c.outsideConfirmedAt && <Button variant="secondary" onPress={confirm}>{t('leave.cert.confirm')}</Button>}
+      </div>
+    </section>
+  );
+}
+
+function CloseForm({ code, onClose }: { code: string; onClose: () => void }) {
+  const { t } = useText();
+  const [f, setF] = useState({ reason: '', name: '', email: '', agreed: '' });
+  const [repeat, setRepeat] = useState(false);
+  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const set = (key: keyof typeof f) => (value: string) => setF({ ...f, [key]: value });
+  return (
+    <StepDialog title={t('leave.close')} effect={t('leave.close.effect')} danger action={t('pcc.dialog.send')} done={t('leave.asked')} onClose={onClose}
+      ready={Boolean(f.reason.trim() && f.name.trim() && f.email.trim()) && (!f.agreed || DAY.test(f.agreed)) && (!repeat || file !== null)}
+      send={() => leavingApi.close(code, { reason: f.reason.trim(), contactName: f.name.trim(), contactEmail: f.email.trim(), agreedUntil: f.agreed || null, earlierCertificate: repeat ? file?.text ?? null : null })}>
+      <TextAreaField label={t('pcc.dialog.reason')} help={t('pcc.dialog.reasonHelp')} value={f.reason} onChange={set('reason')} isRequired maxLength={500} />
+      <TextField label={t('leave.contact.name')} help={t('leave.contact.help')} value={f.name} onChange={set('name')} isRequired maxLength={200} />
+      <TextField label={t('leave.contact.email')} value={f.email} onChange={set('email')} isRequired isCode />
+      <TextField label={t('leave.agreed')} help={t('leave.agreed.help')} value={f.agreed} onChange={set('agreed')} isCode />
+      <CheckboxField label={t('leave.repeat')} isSelected={repeat} onChange={setRepeat} />
+      {repeat && (
+        <div>
+          <p>{t('leave.repeat.help')}</p>
+          <input ref={input} className="erp-visually-hidden" type="file" accept=".json,application/json" aria-label={t('leave.chooseFile')} tabIndex={-1}
+            onChange={(e) => { const chosen = e.target.files?.[0]; if (chosen) void chosen.text().then((text) => setFile({ name: chosen.name, text })); }} />
+          <Button variant="secondary" onPress={() => input.current?.click()}>{t('leave.chooseFile')}</Button> {file && <bdi className="erp-code">{file.name}</bdi>}
+        </div>
+      )}
+    </StepDialog>
+  );
+}
+
+function CopyForm({ code, onClose }: { code: string; onClose: () => void }) {
+  const { t } = useText();
+  const [state, setState] = useState('');
+  const [words, setWords] = useState('');
+  return (
+    <StepDialog title={t('leave.copy.record')} effect={t('leave.copy.record.effect')} action={t('pcc.dialog.send')} done={t('leave.done')} onClose={onClose} ready={state !== '' && words.trim().length >= 20}
+      send={() => leavingApi.copy(code, state, words.trim())}>
+      <SelectField label={t('leave.copy.state')} value={state} onChange={(s) => setState(s)} isRequired options={[{ id: 'received', label: t('leave.copy.received') }, { id: 'declined', label: t('leave.copy.declined') }]} />
+      <TextAreaField label={t('leave.copy.words')} help={t('leave.copy.words.help')} value={words} onChange={setWords} isRequired maxLength={1000} />
+    </StepDialog>
+  );
+}
+
+function DeleteForm({ v, onClose }: { v: Leaving; onClose: () => void }) {
+  const { t, number } = useWords();
+  const [f, setF] = useState({ reason: '', until: '', note: '' });
+  const [settled, setSettled] = useState(false);
+  const [none, setNone] = useState(false);
+  const [held] = useState(v.filesHeld); // what this person saw and settles; another number later is refused by the server
+  const repeat = Boolean(v.closing?.repeatsCertificateNo);
+  const set = (key: keyof typeof f) => (value: string) => setF({ ...f, [key]: value });
+  return (
+    <StepDialog title={t('leave.delete.ask')} effect={t('leave.delete.effect')} danger action={t('pcc.dialog.send')} done={t('leave.asked')} onClose={onClose}
+      ready={Boolean(f.reason.trim()) && (settled || repeat) && f.note.trim().length >= 5 && (none || DAY.test(f.until))}
+      send={() => leavingApi.askDelete(v.customer, { reason: f.reason.trim(), filesHeld: held, holdsSettled: settled, noOutsideCopies: none, outsideCopiesUntil: none ? null : f.until, outsideCopiesNote: f.note.trim() })}>
+      <TextAreaField label={t('pcc.dialog.reason')} help={t('pcc.dialog.reasonHelp')} value={f.reason} onChange={set('reason')} isRequired maxLength={500} />
+      {!repeat && <CheckboxField label={t('leave.delete.settled', { n: number(held ?? 0) })} isSelected={settled} onChange={setSettled} />}
+      <CheckboxField label={t('leave.outside.none')} isSelected={none} onChange={setNone} />
+      <TextField label={t('leave.outside.until')} help={t('leave.outside.until.help')} value={none ? '' : f.until} onChange={set('until')} isDisabled={none} isCode />
+      <TextAreaField label={t('leave.outside.note')} value={f.note} onChange={set('note')} isRequired maxLength={500} />
+    </StepDialog>
+  );
+}
+
+function StartForm({ v, onClose }: { v: Leaving; onClose: () => void }) {
+  const { t } = useText();
+  const [typed, setTyped] = useState('');
+  return (
+    <StepDialog title={t(v.closing?.status === 'deleting' ? 'leave.goOn' : 'leave.start')} effect={t('leave.start.effect', { name: v.name })} danger action={t(v.closing?.status === 'deleting' ? 'leave.goOn' : 'leave.start')}
+      done={t('leave.running')} onClose={onClose} ready={typed === v.customer} send={() => leavingApi.start(v.customer, typed)}>
+      <TextField label={t('leave.start.type', { code: v.customer })} value={typed} onChange={setTyped} isRequired isCode autoComplete="off" />
+    </StepDialog>
+  );
+}
+
+function NoteForm({ title, effect, label, done, send, onClose }: { title: string; effect: string; label: string; done: string; send: (note: string) => Promise<unknown>; onClose: () => void }) {
+  const { t } = useText();
+  const [note, setNote] = useState('');
+  return (
+    <StepDialog title={title} effect={effect} action={t('pcc.dialog.send')} done={done} onClose={onClose} ready={Boolean(note.trim())} send={() => send(note.trim())}>
+      <TextAreaField label={label} value={note} onChange={setNote} isRequired maxLength={500} />
+    </StepDialog>
+  );
+}
