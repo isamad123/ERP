@@ -175,7 +175,7 @@ describe('FR-HRM-REC-15 who sees a job (G15, R-3530)', () => {
   const JOB = { id: 'p1', companyId: 'c1', requisitionId: 'r1', publicId: 'a'.repeat(32), title: 'TEST Clerk', description: '<p>x</p>', orgUnitId: 'u1', locationId: null, employmentType: null, templateCode: 'standard', language: 'en',
     opensAt: null, closesAt: '2027-01-10T18:59:59Z', closesOn: '2027-01-10', audience: 'public', publicOn: null, isPublic: true, status: 'draft', rowVersion: 4, applications: 0, questions: [] };
   const open = async (job: Record<string, unknown>) => {
-    serve((method, url) => (url.includes('/postings/p1') ? json(job) : method === 'GET' ? json({ total: 1, page: 1, pageSize: 200, items: [{ ...job, publishedAt: null, toReview: 0 }] }) : json(job)));
+    serve((method, url) => (url.includes('/requisitions') ? json({ total: 0, items: [] }) : url.includes('/postings/p1') ? json(job) : method === 'GET' ? json({ total: 1, page: 1, pageSize: 200, items: [{ ...job, publishedAt: null, toReview: 0 }] }) : json(job)));
     show(<RecruitmentScreen />, shell(['hrm.requisitions.read', 'hrm.job_postings.read', 'hrm.job_postings.manage']));
     await userEvent.click(await screen.findByRole('tab', { name: 'Job postings' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }));

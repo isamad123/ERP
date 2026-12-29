@@ -161,7 +161,7 @@ export function HireWizard({ initial, recordId, draftRow, writable, offer }: { i
 
   return (
     <div className="erp-page">
-      <PageHeader title={t('emp.hire.title')} description={offer ? offer.note : t('emp.hire.description')}
+      <PageHeader title={t(offer ? 'emp.offer.title' : 'emp.hire.title')} description={offer ? offer.note : t('emp.hire.description')}
         breadcrumbs={[{ label: t('emp.title'), href: EMPLOYEES_PATH }, { label: t('emp.hire.title') }]} />
       {Object.keys(own).length > 0 && (
         <Banner tone="danger" title={t('emp.hire.problems', { count: Object.keys(own).length, shown: formatInteger(Object.keys(own).length, numbers) })}>
