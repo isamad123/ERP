@@ -1,4 +1,5 @@
 using System.Net;
+using Erp.IntegrationTests.Jobs;
 using Erp.Kernel.Infrastructure.ControlPlane.Provisioning;
 using Erp.Kernel.Infrastructure.Jobs;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,10 +53,7 @@ public sealed partial class PayRunLockTests
     {
         await using var jobs = await s.Rig.JobsAsync();
         var dispatcher = jobs.Provider().GetRequiredService<EventDispatcher>();
-        for (var pass = 0; pass < 6; pass++)
-        {
-            await dispatcher.DispatchOnceAsync(_h.Code, Ct);
-        }
+        await dispatcher.DrainAsync(_h.Code, Ct);
     }
 
     private Task<string> LedgerAsync(Guid loan) =>
