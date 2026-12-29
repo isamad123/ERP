@@ -43,3 +43,42 @@ Solution build (0 warnings). Unit 2,908, architecture 99, payroll runs 173, leav
 - **No CI has run on this head.** The next push needs a full run.
 - In a pay group that is not monthly everybody gets "minimum wage not checked" in every run while that check is on. That is true, and it is one more line for each person each week; it ends with the professional's answer (checklist B13).
 - After the update a company with a tax rule may see "nobody said whether it is taxed" for everybody at once, when a common pay part has no word. One new version of that part ends it. The list shows the first 2,000 people; the choice by flag still reaches a stop among them. The release notes should say it.
+
+# Re-check of the repairs, 2026-12-29
+
+Head `03d573cb44cc00263662e31b27459f8afba7a0cc`. Every step of the first review was repeated on the real API host, the real worker and PostgreSQL 16, and everything that changed since `058d5d29` was read. The gap-list documents that came with the join were not reviewed.
+
+**Verdict (`03d573cb`): DO NOT MERGE YET.** All nine findings are repaired. One new Medium finding, in the rule that came with the repair of M2 and L2. No security or access finding.
+
+## The nine findings
+
+| No | Now |
+|---|---|
+| M1 (R-3490) | **Closed, run.** One of three calculated afresh after the first tax part: all three are still named. |
+| M2 (R-3491) | **Closed for a salary by days or hours worked, run.** No warning and no approval; a deduction that reads the absent days still asks for its approval. Pay typed for the month: M5 below. |
+| M3 (R-3492) | **Closed, run.** Not checked while created, calculating, calculated, after an exclusion and after a recalculation; checked after a validation. |
+| M4 (R-3493) | **Closed, run.** In the group from the 20th: named on the row and in the check list. A leaver taken out of the group the day after the last day, and somebody who joins on the 20th, are not named. |
+| L1 (R-3494) | **Closed.** A month closed before answers 1, not 0 (run); the waiver of a penalty is counted (the builder's test, which fails without it). |
+| L2 (R-3495) | **Closed, run.** A tax part, an empty part and an allowance of 1 silence nothing. |
+| L3 (R-3496) | **Closed, run.** Named again. Somebody who was in a group only before the accepted month stays accepted. |
+| L4 (R-3497) | **Closed, run.** 15 breakages on purpose in two broken copies, the four of the first review among them: each one was noticed. |
+| L5 (R-3498) | **Closed, run.** The companies without the check are counted and named. |
+
+## New finding
+
+| No | Severity | Where | What happens | Proposed repair |
+|---|---|---|---|---|
+| **M5** (number from the coordinator; the open rest of R-3491 and R-3495) | Medium, run | `PaySetupChecks.LargestFollows` | **"The main pay is paid in full" is said of people for whom it is not true, because the largest amount of *this month* decides.** (1) **Pay typed for the month** (piece work, commission, a bonus) counts as pay in full. Piece work of 25,000 as the only pay: named for one unpaid absent day, and for two days of unpaid leave. 20,000 by attendance and 25,000 commission: named for both, although the 20,000 had already become 10,000. 30,000 by calendar days, rightly cut to 25,000 for five days of leave, and a bonus of 60,000: named. Pay for overtime does the same (10,000 basic cut to 8,333, overtime 12,000). For piece workers and sales staff that is every month with a day away. (2) **A whole month of unpaid leave** with a basic salary worked out by a formula or a percentage (60% of the gross) and a telephone allowance of 3,000: the basic was 0, only the 3,000 was paid, and the person was named, in each month of a long leave. Who believes the warning deducts by hand what was already left out. Before the repair unpaid leave beside a part that follows the days was silent (read), so most of this is new; the thought of the largest earning came from this review (L2), which did not think of typed pay. The other way round, a typed amount whose part carries "calendar days" and is larger than a fixed basic silences a right warning (read). | Compare only the standing parts of the salary: leave out parts "entered for each period" and parts that read a quantity of the month such as overtime. Without any standing part, say nothing. For a month wholly away treat a formula or percentage part that follows the days like the pay for each day (`per_day`), which is right already. Tests: the cases above. |
+
+## Run here on `03d573cb`
+
+- Solution build (0 warnings); unit 2,913; architecture 99; payroll runs 178; leave 66; separations, settlements, pay set-up and compliance 108; year simulation 98 of 98; 52 web tests of the pages touched; text gate 0 failures; `scope-ledger.py --check`. All passed.
+- Attendance lock and consequences, packs, claims: 73 of 74. **The one that failed is not from this part:** `AttendanceConsequenceTests.review_3_FR_HRM_ATT_12_…` takes "today + 2" and "today + 3" and expects both in one month. On 29 December they are 31 December and 1 January. It fails on every branch whenever the day after tomorrow is the last of a month; pull request #505 does not cover it. It passed the day before.
+- Speed, 10,000 people, a fifth on unpaid leave and a tenth partly without a pay group: validation 5.0 s, check list 0.1 s, list of warnings 0.2 s, lock 4.9 s.
+- Held again: an approved weekly run goes back at the lock (409, amounts unchanged) and an approved monthly run with only new warnings is locked (200); the shipped roles see and may accept the same as before.
+- Not run: the full integration suite, the tenant-isolation suite, the browser files. **No CI has run on this head** (the runs were cancelled).
+
+## Notes, not findings
+
+- The check list keeps naming somebody whose missing days were accepted in the run (the builder says so). It stops nothing and ends with the month.
+- The four raised size allowances in `web/apps/web/budget.json` are the product owner's decision R-3538 and came with the join.
