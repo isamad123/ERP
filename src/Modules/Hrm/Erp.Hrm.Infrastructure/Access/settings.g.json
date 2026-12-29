@@ -1829,6 +1829,72 @@
       }
     },
     {
+      "key": "hrm.att.checkin_reminder_minutes",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 480
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Check-in reminder (minutes after the shift starts)",
+        "ur": "آمد کی یاد دہانی (شفٹ شروع ہونے کے منٹ بعد)"
+      },
+      "description": {
+        "en": "Remind a person who has not checked in this long after their shift started",
+        "ur": "جو شخص شفٹ شروع ہونے کے اتنی دیر بعد تک آمد درج نہ کرے اسے یاد دلائیں"
+      },
+      "help": {
+        "en": "0 sends no reminder. 30 is a common start. Only the person is reminded, once, on a rostered working day without approved leave or duty. Flexible shifts are not reminded. The person's alert choices and quiet hours apply.",
+        "ur": "0 کا مطلب کوئی یاد دہانی نہیں۔ عام طور پر 30 سے آغاز کیا جاتا ہے۔ صرف اسی شخص کو، ایک بار، روسٹر والے کام کے دن یاد دلایا جاتا ہے جب منظور شدہ چھٹی یا ڈیوٹی نہ ہو۔ لچکدار شفٹ پر یاد دہانی نہیں ہوتی۔ شخص کے الرٹ کے انتخاب اور خاموشی کے اوقات لاگو ہوتے ہیں۔"
+      }
+    },
+    {
+      "key": "hrm.att.checkout_reminder_minutes",
+      "module": "hrm",
+      "type": "int",
+      "default": 0,
+      "validation": {
+        "min": 0,
+        "max": 480
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Check-out reminder (minutes after the shift ends)",
+        "ur": "روانگی کی یاد دہانی (شفٹ ختم ہونے کے منٹ بعد)"
+      },
+      "description": {
+        "en": "Remind a person who checked in and has not checked out this long after their shift ended",
+        "ur": "جو شخص آمد درج کرے مگر شفٹ ختم ہونے کے اتنی دیر بعد تک روانگی درج نہ کرے اسے یاد دلائیں"
+      },
+      "help": {
+        "en": "0 sends no reminder. 60 is a common start. Only a person who checked in and not out is reminded, once. Flexible shifts are not reminded. The person's alert choices and quiet hours apply.",
+        "ur": "0 کا مطلب کوئی یاد دہانی نہیں۔ عام طور پر 60 سے آغاز کیا جاتا ہے۔ صرف اسی شخص کو، ایک بار، یاد دلایا جاتا ہے جس نے آمد درج کی مگر روانگی نہیں۔ لچکدار شفٹ پر یاد دہانی نہیں ہوتی۔ شخص کے الرٹ کے انتخاب اور خاموشی کے اوقات لاگو ہوتے ہیں۔"
+      }
+    },
+    {
       "key": "hrm.att.dashboard_refresh_seconds",
       "module": "hrm",
       "type": "int",

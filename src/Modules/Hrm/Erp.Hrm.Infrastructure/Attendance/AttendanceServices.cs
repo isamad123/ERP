@@ -112,6 +112,7 @@ public static class AttendanceServices
         services.AddSingleton<IJobHandler, DeviceSyncJob>(); // S1.27b
         services.AddScoped<IEventConsumer, DeviceSeparationConsumer>();
         services.AddSingleton<IJobHandler, AttendanceProcessJob>(); // S1.29a nightly and on-demand processing
+        services.AddSingleton<IJobHandler, PunchReminderJob>(); // part G12 (R-3649): same-day check-in and check-out reminders
         services.AddScoped<IEventConsumer, AttendanceReprocessConsumer>(); // S1.29a re-queued days
         return services;
     }

@@ -173,6 +173,12 @@ public static class HrmSettingKeys
     /// <summary>A choice can be made or changed until this many days before the holiday.</summary>
     public const string HrmAttOptionalHolidayCutoffDays = "hrm.att.optional_holiday_cutoff_days";
 
+    /// <summary>Remind a person who has not checked in this long after their shift started.</summary>
+    public const string HrmAttCheckinReminderMinutes = "hrm.att.checkin_reminder_minutes";
+
+    /// <summary>Remind a person who checked in and has not checked out this long after their shift ended.</summary>
+    public const string HrmAttCheckoutReminderMinutes = "hrm.att.checkout_reminder_minutes";
+
     /// <summary>How often the live attendance dashboard asks the server for new counts while it is open.</summary>
     public const string HrmAttDashboardRefreshSeconds = "hrm.att.dashboard_refresh_seconds";
 

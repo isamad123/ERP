@@ -809,6 +809,22 @@
       "schedule_editable": true
     },
     {
+      "code": "hrm.attendance_punch_reminders",
+      "name": {"en": "Check-in and check-out reminders", "ur": "آمد اور روانگی کی یاد دہانیاں"},
+      "description": {"en": "Reminds a person once, on a rostered working day, who has not checked in or out in the time the company sets. Sends nothing until the company sets a time.", "ur": "روسٹر والے کام کے دن اس شخص کو ایک بار یاد دلاتا ہے جس نے کمپنی کے مقرر کردہ وقت میں آمد یا روانگی درج نہیں کی۔ جب تک کمپنی وقت مقرر نہ کرے کچھ نہیں بھیجتا۔"},
+      "schedule": {"every_minutes": 5},
+      "permissions": [],
+      "retry": {"max_attempts": 3, "backoff_seconds": [60, 300]},
+      "timeout_seconds": 900,
+      "priority": 50,
+      "concurrency": 1,
+      "runs_in": ["full"],
+      "entitlement": "hrm.core",
+      "manual": true,
+      "request_permission": "job.runs.create",
+      "schedule_editable": true
+    },
+    {
       "code": "hrm.case_intake_check",
       "name": {"en": "Complaint intake check", "ur": "شکایت وصول کرنے والوں کی جانچ"},
       "description": {"en": "Tells HR, at most once a week for each kind of complaint, when nobody is left to take it in.", "ur": "جب کسی قسم کی شکایت وصول کرنے والا کوئی نہ رہے تو ایچ آر کو ہر قسم کے لیے ہفتے میں زیادہ سے زیادہ ایک بار بتاتا ہے۔"},

@@ -23,6 +23,7 @@ Requirements: FR-HRM-NTF-01, -02, -04, -06, -07, -09, -10; FR-KRN-NTF-04; FR-HRM
 8. The recruiter is told of a new application from the careers page and of an accepted or declined offer. (R-3644)
 9. HR is told, at most once a week for each kind of complaint, when nobody is left to take it in. (R-3645)
 10. A person is told when a day they worked has no check-in or no check-out. (R-3646)
+11. Ruled 2026-12-29: same-day reminders to check in and out, to the person only, off until the company sets the minutes. Job `hrm.attendance_punch_reminders` every five minutes. (R-3649)
 11. Payroll is told when a loan or an approved claim waits to be paid; the person is told when it was paid. No amounts. (R-3647)
 12. The notice of a changed HR request shows the names of the kind and the status, in the reader's language. (R-3648)
 
