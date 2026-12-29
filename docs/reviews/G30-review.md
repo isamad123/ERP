@@ -4,7 +4,9 @@ Fresh review, class B, Opus, high effort. Reviewed head `66190732f062a4485951168
 Numbers R-3701 to R-3709. Measured against `docs/slices/G30-joining-leaving.md`, the rulings R-3660 to R-3667, FR-HRM-ONB-05, FR-HRM-ONB-12, FR-HRM-PRF-03, FR-XM-05, FR-XM-32, R-1742, R-1748, R-1753, R-1754, R-2810 and the page rules of R-3080 to R-3090.
 **Run** means reproduced with throwaway tests on the real API with PostgreSQL 16 and the shipped roles, or on the real page component with a scripted server. **Read** means from the code alone. No product code was changed and no throwaway test is in the repository.
 
-**Verdict: DO NOT MERGE YET.** High 0, Medium 5, Low 3, and one entry with the coordinator. The confidentiality of the exit form holds. What has to change is about proposals that get stuck, what the manager really signs, and one way the person learns of "not confirmed" too early.
+**The latest verdict is in the re-check at the end of this page: MERGE for `4bb5dd8a34dcdb07ffb3f2143d00132a71ce8cfa`.**
+
+**Verdict of the first round (`66190732`): DO NOT MERGE YET.** High 0, Medium 5, Low 3, and one entry with the coordinator. The confidentiality of the exit form holds. What has to change is about proposals that get stuck, what the manager really signs, and one way the person learns of "not confirmed" too early.
 
 ## Findings
 
@@ -50,3 +52,45 @@ Nineteen faults, one at a time, against the tests of G30 and of the exit form. S
 - `GET /api/hrm/probations` works out the policy of every person on the page one by one (read). With 25 rows of the page that is not felt; 200 rows were not measured.
 - A question open only to the employee can be required in a form for probation reviews; nobody can answer it and nothing says so when the policy names the form (read). The slice leaves the employee's part out.
 - A new line manager can read the former one's draft until they begin their own. R-3662 says only that the old draft goes.
+
+# Re-check of `4bb5dd8a34dcdb07ffb3f2143d00132a71ce8cfa`
+
+**VERDICT: MERGE.** High 0, Medium 0, two new low points that do not hold the merge, and one entry with the coordinator. All eight findings of the first round are repaired.
+
+Compared with `main` `32c6e2ef2331cfc8f1afd5ace2b768ca2f2bb4a8`. The repairs (`39a8b047`, `224352ea`) were read in full, and every case of the first round was run again on this head, with further ones for what the repairs could have broken.
+
+## The findings of the first round
+
+| No | State | How it was checked |
+|---|---|---|
+| R-3701 | Repaired | The approval of an extension clears its proposal. The builder's test extends by review and directly, also with a row of the old kind, and reviews again. |
+| R-3702 | Repaired | While a proposal waits or was sent back, the three direct ways and the job change answer "a proposal is not decided yet", also when the policy has dropped the form meanwhile. A request whose probation moved on (tried with a transfer) is rejected and withdrawn, its form becomes a draft; approving and sending back stay refused. |
+| R-3703 | Repaired, by the ruling R-3668 | HR can answer only HR's own questions in somebody else's draft. The proposal is refused without the version of the form, with an old one, and by anybody but the writer. HR takes over openly with a form of its own; the second signature is another person's. A manager cannot use that way against the other manager or HR. |
+| R-3704 | Repaired | The first signed form stays readable, the second stays hidden until the exit is accepted. |
+| R-3705 | Repaired | With a 502 and without a connection, once with the proposal gone through and once not: "not known", the list is read again. If a proposal waits now, the window says so and offers only "Close"; what was typed stays. |
+| R-3706 | Repaired | What is typed while a save is under way stays, and an emptied field is saved empty. After somebody else's change the page says what they wrote, and the second press saves on the new version. |
+| R-3707 | Repaired | The new line manager or another person of HR proposes; the old request ends and a new one starts. Tried also with HR beginning a form of its own after the sending back. |
+| R-3708 | Repaired | A second form by the ordinary start is refused; a form in use is not retired and the policy is named; a draft that names a form not in use is not activated; an approval waits for an answer that is being saved. |
+| R-3709 | - | Details with the coordinator. |
+
+The three tests that were missing are there, and each looks at the thing itself (the gate, the data copy, beginning the form about oneself).
+
+## New, low, for a follow-up number
+
+1. **A form cannot be retired on the day the policy lets go of it** (run; `FormService.PoliciesNamingAsync`). A new version of the policy without the form starts today; retiring the form today is refused with "A probation policy names this form", although none does any more. From the next day it works. Repair: compare with the day of the company, as the reviews do, or leave out a version whose last day is over today.
+2. **HR beginning a form of its own in the very moment the manager proposes** can end in an unhandled error of the server for one of the two or both (run; seen in two of six rounds made for it; the database stops two steps that wait for each other). Nothing is lost or mixed and the next try works. `ProposeAsync` changes the form first and the probation after it, `StartFormAsync` the other way round. Repair: let `ProposeAsync` lock the row of the probation first, as `StartFormAsync` does.
+
+## Whether the repairs broke something
+
+- Two proposals, HR's takeover and HR's saving at once, six rounds, then approve, send back and two savings at once: always one result, form and probation in step (apart from point 2).
+- A company that drops the form while a proposal waits or was sent back goes on without it; the draft left behind is seen by nobody it is not for.
+- When HR answers in the manager's draft, the manager's window with the outcome is refused once ("the form was changed; read it again") and has to be opened again. That is what the ruling asks for.
+- **The join with `main`** touches only the seven files that really collided; both sides are kept, no line of `main` is lost, and the generated code has no drift.
+
+## Run on this head
+
+- Solution build 0 warnings; unit 2,966 and architecture 102 passed; text gate and its self-test, scope ledger.
+- Integration: `Separations`, `Forms`, `Policies`, `Checklists` 85; `Employments`, `Settlements`, `Workflow` 172; `PrivacyTests`, reviews, phone gate, dependencies and roles 23. No failure.
+- Tenant isolation, every address of forms, probations, separations and checklists: 46, no failure.
+- Web: 2,372 unit tests, no failure; `separations.spec.ts` passed in the browser.
+- Not run here: the other browser files and shards, licence gate, secret scan, the year simulation. The head carries `[skip ci]`: the full check has to run on the joint pull request or on the merge.

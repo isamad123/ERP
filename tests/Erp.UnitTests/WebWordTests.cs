@@ -130,7 +130,6 @@ public sealed class WebWordTests
         ["lrn.session."] = "no session is ever set to full or in progress",
         ["mgr.status."] = "the team holds people in service only",
         ["mgr.today.status."] = "the live status of today (DashboardRules), not the result of a day",
-        ["off.gender."] = "the choices of the form",
         ["pay.gratuity.status."] = "the four answers of the gratuity calculation (GratuityStatuses)",
         ["pcc.licence."] = "the states a licence in force can have, or none",
         ["pcc.op."] = "the states of a console operation (PlatformOperationRegistry)",
