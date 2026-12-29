@@ -199,7 +199,7 @@ internal sealed class PayInputService(
             return PeopleResult.Forbidden();
         }
 
-        // Only what the caller asked for themselves and nobody has decided: anything else reads as not there.
+        // Only what the caller asked for themselves and nobody has decided, ended or not: anything else reads as not there.
         return await services.GetRequiredService<IHeldChanges>().WithdrawAsync([PayHeldChanges.InputsKind, PayHeldChanges.InputCancelKind], requestId, cancellationToken).ConfigureAwait(false)
             ? new PeopleResult(PeopleOutcome.Done, Body: new { requestId, status = "withdrawn" })
             : PeopleResult.NotFound;
@@ -218,11 +218,15 @@ internal sealed class PayInputService(
             return PeopleResult.NotFound;
         }
 
-        // How many wait, never for whom or how much; the reader's own requests with their size, to take one back.
+        // How many wait and how many ended undecided (R-3612), never for whom or how much; the reader's own requests with their size, to take one back.
         var waiting = await PayInputsHeld.OfPeriodAsync(db, services, payPeriodId, cancellationToken).ConfigureAwait(false);
         var own = waiting.Where(w => w.RequestedBy == actor.UserId).OrderBy(w => w.RequestedAt)
-            .Select(w => new { requestId = w.RequestId, kind = w.CancelsInputId is null ? "entry" : "cancellation", requestedAt = w.RequestedAt, lines = w.CancelsInputId is null ? w.Items.Count : 1 }).ToList();
-        return new PeopleResult(PeopleOutcome.Done, Body: new { requests = waiting.Count, mine = own.Count, own, cancelling = waiting.Select(w => w.CancelsInputId).OfType<Guid>().ToList() });
+            .Select(w => new { requestId = w.RequestId, kind = w.CancelsInputId is null ? "entry" : "cancellation", requestedAt = w.RequestedAt, lines = w.CancelsInputId is null ? w.Items.Count : 1, ended = w.Ended }).ToList();
+        return new PeopleResult(PeopleOutcome.Done, Body: new
+        {
+            requests = waiting.Count(w => !w.Ended), mine = own.Count(o => !o.ended), ended = waiting.Count(w => w.Ended), own,
+            cancelling = waiting.Where(w => !w.Ended).Select(w => w.CancelsInputId).OfType<Guid>().ToList(),
+        });
     }
 
     /// <summary>
@@ -425,7 +429,8 @@ internal sealed class PayInputService(
             && !(await permissions.HasPermissionAsync(PayPermissions.ChangeApprove, cancellationToken).ConfigureAwait(false)
                 && await scope.AllowsActionAsync(row, PayInputAccess.Scope, PayPermissions.ChangeApprove, Source, cancellationToken).ConfigureAwait(false)))
         {
-            if ((await PayInputsHeld.CancellingAsync(db, services, row.PayPeriodId, cancellationToken).ConfigureAwait(false)).Contains(row.Id))
+            // One that ended undecided is asked again here (R-3612).
+            if ((await PayInputsHeld.OfPeriodAsync(db, services, row.PayPeriodId, cancellationToken).ConfigureAwait(false)).Any(w => w.CancelsInputId == row.Id && !w.Ended))
             {
                 return PeopleResult.Conflict(CancelWaiting);
             }

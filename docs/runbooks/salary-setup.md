@@ -22,7 +22,9 @@ For payroll staff and whoever helps a new customer. Everything here is done on t
 4. **Payroll, One-time pay inputs:** a bonus, an adjustment or a deduction for one period. The component must allow one-time amounts, or be "Entered for each period". An input, an amount or units, waits for a payroll manager; the page says how many requests of the period
    wait, and the inputs are in the list once they are approved. You take back your own request with "Take back" while nobody has decided it. An approved input is cancelled at once by a payroll manager; when somebody else asks, the cancellation
    waits in the same way, and no calculation takes the input meanwhile. **A run is not locked while something of its people waits** (R-3612): "Readiness" and the flags of the run name it, and the lock says how many employees are concerned. The run stays approved. Rejected
-   or taken back, it can be locked; approved after the calculation, the lock sends the run back to be calculated with fresh data.
+   or taken back, it can be locked; approved after the calculation, the lock sends the run back to be calculated with fresh data. The same holds for somebody whose salary is on hold.
+   Such a request does not expire after the days set for other approvals: it waits as long as its pay period is open. If the period is closed first, it ends, changes nothing, and the person who sent it gets a notice. Should one end while the period is open, the run is still not locked
+   until that person enters it again or takes it back; the page names it.
 5. **Payroll, Payroll runs:** start the run and calculate. The page offers every period that is not closed; the first period of a new pay group shows as "Not opened" on the calendar and can be paid all the same. If the run says that nobody is in it, put employees into the pay group and recalculate with fresh data. The calculation locks the attendance and leave of the month. If days are not processed or exceptions are open, the page says how many and asks for a reason; the reason stays with the lock (**Time, Attendance periods**).
 
 ## What payroll says when something is missing (G6)

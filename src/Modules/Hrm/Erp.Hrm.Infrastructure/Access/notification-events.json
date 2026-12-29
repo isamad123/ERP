@@ -528,6 +528,25 @@
    }
   },
   {
+   "code": "hrm.pay.inputs_undecided",
+   "source": "hrm.pay.inputs_undecided",
+   "group": "system",
+   "mandatory": true,
+   "audited": true,
+   "link": "link",
+   "company": "company_id",
+   "fields": [
+    {"name": "period_from", "type": "date", "class": "general"},
+    {"name": "period_to", "type": "date", "class": "general"},
+    {"name": "company_id", "type": "company", "class": "general"}
+   ],
+   "audience": {"users": ["requested_by"]},
+   "texts": {
+    "en": {"title": "Nobody decided on one-time pay inputs you sent", "body": "The pay period {period_from} to {period_to} was closed before a payroll manager decided on one-time inputs, or a cancellation, that you sent for approval. The request has ended and changed nothing. If the money is still owed, enter it in a later period."},
+    "ur": {"title": "آپ کے بھیجے ہوئے یک وقتی اندراجات پر کسی نے فیصلہ نہیں کیا", "body": "تنخواہ کا دور {period_from} تا {period_to} بند ہو گیا اور اس سے پہلے پے رول مینیجر نے آپ کے منظوری کے لیے بھیجے ہوئے یک وقتی اندراجات یا منسوخی پر فیصلہ نہیں کیا۔ درخواست ختم ہو گئی ہے اور اس سے کچھ نہیں بدلا۔ اگر رقم اب بھی واجب ہے تو اسے بعد کے کسی دور میں درج کریں۔"}
+   }
+  },
+  {
    "code": "hrm.loan.transfer_waiting",
    "source": "hrm.loan.transfer_waiting",
    "group": "pay",

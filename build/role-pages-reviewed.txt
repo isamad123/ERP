@@ -9,6 +9,7 @@ announcement-page hrm.announcements.manage auditor employee
 announcements hrm.announcements.manage auditor employee
 approvals iam.maker_checker.approve business_user approver auditor employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver case_officer
 attendance hrm.team.read employee
+attendance-exceptions hrm.attendance_sites.read auditor employee line_manager
 attendance-exceptions hrm.location_evidence.read auditor employee line_manager
 attendance-overtime hrm.team.read employee
 attendance-penalties hrm.team.read employee
@@ -89,6 +90,7 @@ org-units org.org_unit_types.read employee line_manager hr_admin recruiter payro
 pay-calendar hrm.pay_period_rates.manage auditor payroll_approver
 pay-calendar hrm.pay_readiness.read payroll_approver
 pay-companies hrm.pay_period_rates.manage auditor payroll_approver
+pay-groups hrm.pay_groups.update auditor hr_admin payroll_approver
 payment-batch hrm.payment_lines.reveal auditor payroll_officer
 payroll hrm.pay.journal.export auditor payroll_officer payroll_approver
 payroll hrm.pay.journal.read payroll_approver
@@ -112,6 +114,7 @@ recruitment hrm.recruitment_reports.read line_manager
 recruitment hrm.scorecard_templates.read line_manager
 recruitment hrm.scorecards.read_all auditor line_manager
 recruitment hrm.talent_pools.read auditor line_manager
+rosters hrm.attendance_sites.read auditor
 scheduled-reports hrm.reports.hr.read tenant_admin
 sensitive-fields iam.access.preview auditor
 strength-report hrm.employments.read recruiter
@@ -219,7 +222,8 @@ learning-enrolment hrm.learning_records.record auditor employee
 learning-enrolment hrm.session_enrollments.request auditor
 learning-my hrm.learning_records.record auditor employee
 learning-my hrm.session_enrollments.request auditor
-leave-year-end job.runs.create auditor
+leave-year-end hrm.leave_ledger.post auditor
+leave-year-end hrm.leave_year_end_runs.confirm auditor
 loans hrm.loan_adjustments.read employee finance_approver
 loans hrm.pay_periods.read employee hr_admin finance_approver
 location-purposes hrm.location_purposes.manage auditor
@@ -230,6 +234,7 @@ my-requests hrm.service_requests.cancel auditor
 my-tasks hrm.checklist_items.waive auditor employee line_manager
 my-team iam.users.read line_manager hr_admin
 off-cycle hrm.policies.read payroll_approver
+optional-holidays hrm.optional_holidays.choose auditor line_manager
 payroll hrm.policies.read payroll_approver
 payroll-workspace hrm.service_requests.handle payroll_officer payroll_manager
 performance-cycles hrm.form_definitions.read line_manager
@@ -259,8 +264,9 @@ settlements iam.users.read payroll_officer payroll_manager
 shifts itg.exports.run employee
 survey-page hrm.policies.read employee
 surveys hrm.policies.read employee
-task-page iam.self.manage attendance_screen
 task-page hrm.employments.read tenant_admin company_admin business_user approver system_admin recruiter executive case_officer case_auditor attendance_screen
+task-page iam.self.manage attendance_screen
+tax hrm.pay.tax.preview auditor employee
 tax hrm.pay.tax.verify auditor employee
 tax hrm.pay_runs.read employee
 timesheets hrm.timesheet_clients.create auditor employee line_manager
@@ -279,12 +285,10 @@ trips hrm.travel_requests.settle auditor employee line_manager hr_admin payroll_
 users iam.access.preview company_admin auditor
 
 [one-of] One place in the source stands for several requests (what uses an object, what a draft changes, where a person is looked up), and these roles meet only those they may make.
-access-check hrm.directory.read tenant_admin
 approval-routes hrm.policies.read tenant_admin company_admin
 approvals doc.template_versions.read business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver case_officer
 approvals hrm.policies.read tenant_admin business_user approver employee line_manager recruiter payroll_approver finance_approver case_officer
 approvals wf.workflow_definitions.read business_user approver employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver case_officer
-check-ins hrm.directory.read line_manager
 check-ins hrm.team.read employee
 custom-fields cfg.option_lists.read company_admin
 custom-fields hrm.policies.read tenant_admin company_admin
@@ -292,20 +296,17 @@ custom-fields iam.user_groups.read company_admin
 document-templates cfg.option_lists.read company_admin
 document-templates hrm.policies.read tenant_admin company_admin
 document-templates iam.user_groups.read company_admin
-employees hrm.directory.read line_manager payroll_officer payroll_manager payroll_approver finance_approver
-feedback hrm.directory.read line_manager
 feedback hrm.team.read employee
-field-duty hrm.directory.read line_manager
-fund hrm.directory.read payroll_officer payroll_manager
 groups hrm.policies.read tenant_admin
-improvement-plans hrm.directory.read line_manager
 improvement-plans hrm.team.read employee
+leave hrm.feedback_entries.give auditor
+leave hrm.team.read employee
 my-interviews hrm.interviews.read employee line_manager
 my-profile hrm.team.request auditor employee payroll_officer payroll_manager payroll_approver finance_approver
 my-team hrm.change_requests.create auditor line_manager
 option-lists hrm.policies.read tenant_admin
-pay-inputs hrm.directory.read payroll_officer payroll_manager
-payroll hrm.directory.read payroll_officer payroll_manager payroll_approver
+optional-holidays hrm.feedback_entries.give auditor
+optional-holidays hrm.team.read employee
 policies cfg.custom_field_defs.read hr_admin payroll_officer payroll_manager
 policies cfg.option_lists.read hr_admin payroll_officer payroll_manager
 policies doc.template_versions.read hr_admin payroll_officer payroll_manager
@@ -313,13 +314,10 @@ policies doc.templates.read hr_admin payroll_officer payroll_manager
 policies iam.roles.read hr_admin payroll_officer payroll_manager
 policies iam.user_groups.read hr_admin payroll_officer payroll_manager
 policies wf.workflow_definitions.read hr_admin payroll_officer payroll_manager
-recruitment hrm.directory.read line_manager
 recruitment hrm.employments.read recruiter
-rewards hrm.directory.read payroll_officer payroll_manager
 roles cfg.option_lists.read company_admin
 roles hrm.policies.read tenant_admin company_admin
 roles iam.user_groups.read company_admin
-users hrm.directory.read tenant_admin company_admin
 
 [employee-role] A page or a part about oneself. Whoever is employed holds the role Employee beside this one, and that role has the right.
 expenses hrm.expense_claims.create auditor payroll_officer payroll_manager
@@ -348,11 +346,8 @@ case-page iam.users.read business_user approver system_admin employee line_manag
 case-type iam.users.read case_officer
 cases iam.users.read business_user approver system_admin employee line_manager hr_admin recruiter payroll_officer payroll_manager payroll_approver finance_approver executive case_officer case_auditor attendance_screen
 
-[elsewhere] A known gap that another part of Release 1 closes: the year-end preview of leave (leave repairs) and the pay components of an insurance plan (G8, line A12).
+[elsewhere] A known gap that another part of Release 1 closes: the pay components of an insurance plan (G8, line A12).
 benefits hrm.pay_components.read hr_admin
-leave-year-end job.definitions.read hr_admin
-leave-year-end job.runs.create hr_admin
-leave-year-end job.runs.read hr_admin
 
 [open] Found by this check and not closed yet: named in the hand-off of part G1.
 compliance hrm.pay_runs.read hr_admin

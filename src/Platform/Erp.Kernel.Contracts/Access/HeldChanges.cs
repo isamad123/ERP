@@ -13,8 +13,11 @@ namespace Erp.Kernel.Contracts.Access;
 /// <param name="Reason">The requester's reason, shown to the approver.</param>
 public sealed record HeldChangeRequest(string Kind, string SubjectType, Guid SubjectId, string Payload, string? Reason);
 
-/// <summary>A pending held change as the handler sees it when it is checked, described or applied; <paramref name="RequestedAt"/> is given by <see cref="IHeldChanges.ContentAsync"/> only (additive, G1).</summary>
-public sealed record HeldChange(Guid RequestId, string Kind, Guid RequestedBy, string Payload, string? Reason, DateTimeOffset? RequestedAt = null);
+/// <summary>
+/// A pending held change as the handler sees it when it is checked, described or applied. <paramref name="RequestedAt"/>, <paramref name="Status"/> and, for a change that ended by age,
+/// <paramref name="EndedAt"/> are given by <see cref="IHeldChanges.ContentAsync"/> only (additive, G1).
+/// </summary>
+public sealed record HeldChange(Guid RequestId, string Kind, Guid RequestedBy, string Payload, string? Reason, DateTimeOffset? RequestedAt = null, string? Status = null, DateTimeOffset? EndedAt = null);
 
 /// <summary>A refusal of a held change: a localization key, and whether it is a permission refusal (403) rather than a rule (400).</summary>
 public sealed record HeldChangeProblem(string ErrorKey, bool Forbidden = false);
@@ -60,8 +63,9 @@ public interface IHeldChanges
     Task<Guid> SubmitAsync(HeldChangeRequest request, DbTransaction transaction, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The changes of <paramref name="kind"/> still waiting on one record, oldest first, with what the module stored (additive, G1, CR-231): for the module's own rules, so that nothing that waits is
-    /// overlooked (a payroll run is not locked while an entry of its period waits). Never an answer to a person: what a request holds is shown only through its handler's description.
+    /// The changes of <paramref name="kind"/> on one record that nobody has decided, oldest first, with what the module stored (additive, G1, CR-231): those still waiting (<c>pending</c>), those that
+    /// ended by age (<c>expired</c>), and whatever was asked for on the record after one of these ended, in every state, so the module sees whether it was asked again. For the module's own rules, so
+    /// that nothing undecided is overlooked (a payroll run is not locked while an entry of its period waits). Never an answer to a person: what a request holds is shown only through its handler's description.
     /// </summary>
     Task<IReadOnlyList<HeldChange>> ContentAsync(string kind, Guid subjectId, CancellationToken cancellationToken);
 
@@ -72,7 +76,7 @@ public interface IHeldChanges
     Task<bool> AmendAsync(Guid requestId, string payload, DbTransaction transaction, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Takes back a waiting change of one of <paramref name="kinds"/>; only the person who asked for it can, and only while nobody decided (additive, G1, CR-231). False when there is none such.
+    /// Takes back a change of one of <paramref name="kinds"/> that waits or ended by age; only the person who asked for it can, and only while nobody decided (additive, G1, CR-231). False when there is none such.
     /// Raises <c>iam.maker_checker_withdrawn</c>. The caller has already checked the module's own permission.
     /// </summary>
     Task<bool> WithdrawAsync(IReadOnlyCollection<string> kinds, Guid requestId, CancellationToken cancellationToken);
@@ -110,4 +114,17 @@ public interface IHeldChangeHandler
 
     /// <summary>The change in plain words for the approvals inbox.</summary>
     Task<HeldChangeDescription> DescribeAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// For a handler (<see cref="IHeldChangeHandler"/>) whose changes wait as long as what they belong to is open, whatever <c>iam.maker_checker.expiry_days</c> says (additive, G1, R-3612): the subject of
+/// such a change is that record, for example a pay period. Once it is closed the change ends by age like any other, and the module tells the person who asked.
+/// </summary>
+public interface IHeldUntilClosed
+{
+    /// <summary>Those of <paramref name="subjectIds"/> that are closed, or no longer there: only their changes may end by age.</summary>
+    Task<IReadOnlySet<Guid>> ClosedAsync(IReadOnlyCollection<Guid> subjectIds, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>A change ended by age, decided by nobody; in the transaction that ends it, so the word to the person who asked for it and the end are one.</summary>
+    Task EndedAsync(HeldChange change, Guid subjectId, DbTransaction transaction, CancellationToken cancellationToken);
 }

@@ -18,13 +18,19 @@ namespace Erp.Hrm.Infrastructure.Payroll.Engine;
 /// <c>hrm.pay.change.approve</c> decides, nobody approves their own entry (the kernel) or an input for themselves. The entry is kept sealed; approving runs every check of an entry again and
 /// writes the rows under the name of the person who entered them.
 /// </summary>
-internal sealed class PayInputsHandler(IServiceProvider services, IDataScopeFilter scope, IFieldAccess fields, IFieldEncryptorProvider keys) : IHeldChangeHandler
+internal sealed class PayInputsHandler(IServiceProvider services, IDataScopeFilter scope, IFieldAccess fields, IFieldEncryptorProvider keys, Erp.BuildingBlocks.Domain.Time.IClock clock, ICurrentActor actor) : IHeldChangeHandler, IHeldUntilClosed
 {
     private static readonly string[] AmountField = ["amount"];
 
     public string Kind => PayHeldChanges.InputsKind;
 
     public string ApprovePermission => PayPermissions.ChangeApprove;
+
+    public Task<IReadOnlySet<Guid>> ClosedAsync(IReadOnlyCollection<Guid> subjectIds, DbTransaction transaction, CancellationToken cancellationToken) =>
+        PayInputsHeld.ClosedAsync(services, subjectIds, transaction, cancellationToken);
+
+    public Task EndedAsync(HeldChange change, Guid subjectId, DbTransaction transaction, CancellationToken cancellationToken) =>
+        PayInputsHeld.TellEndedAsync(services, change, subjectId, clock.UtcNow, actor.UserId, transaction, cancellationToken);
 
     public async Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {
@@ -152,13 +158,19 @@ internal sealed class PayInputsHandler(IServiceProvider services, IDataScopeFilt
 /// The cancellation of a one-time input in force, asked for by somebody who may not approve pay: another person who may decides (R-3415, FR-XM-32). Approving checks again what a cancellation checks
 /// (not used by a run, not cancelled, nobody's own pay) and cancels the input; until then the input stands, and no calculation takes it.
 /// </summary>
-internal sealed class PayInputCancelHandler(IServiceProvider services, IDataScopeFilter scope, IFieldAccess fields, IFieldEncryptorProvider keys, Erp.BuildingBlocks.Domain.Time.IClock clock, ICurrentActor actor) : IHeldChangeHandler
+internal sealed class PayInputCancelHandler(IServiceProvider services, IDataScopeFilter scope, IFieldAccess fields, IFieldEncryptorProvider keys, Erp.BuildingBlocks.Domain.Time.IClock clock, ICurrentActor actor) : IHeldChangeHandler, IHeldUntilClosed
 {
     private static readonly string[] AmountField = ["amount"];
 
     public string Kind => PayHeldChanges.InputCancelKind;
 
     public string ApprovePermission => PayPermissions.ChangeApprove;
+
+    public Task<IReadOnlySet<Guid>> ClosedAsync(IReadOnlyCollection<Guid> subjectIds, DbTransaction transaction, CancellationToken cancellationToken) =>
+        PayInputsHeld.ClosedAsync(services, subjectIds, transaction, cancellationToken);
+
+    public Task EndedAsync(HeldChange change, Guid subjectId, DbTransaction transaction, CancellationToken cancellationToken) =>
+        PayInputsHeld.TellEndedAsync(services, change, subjectId, clock.UtcNow, actor.UserId, transaction, cancellationToken);
 
     public async Task<bool> VisibleAsync(HeldChange change, DbTransaction transaction, CancellationToken cancellationToken)
     {

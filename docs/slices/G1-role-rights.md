@@ -21,7 +21,7 @@ Not here: the right HR needs for the year-end preview of leave (session of the l
 11. **HR Admin reads phones (B119)** for the support page and changes none.
 12. **The test R-3463 recommends** (`BaselineReachTests`): every reading right of every ready-made role reaches some row, and no value is judged by a right nobody holds; each with a reviewed list.
 
-13. **Review round (2026-12-29, `docs/reviews/G1-review.md`):** R-3608 to R-3612 and R-3614 to R-3616 repaired as the review recommends, each with a test; R-3613 done; details with the coordinator.
+13. **Review round (2026-12-29, `docs/reviews/G1-review.md`):** R-3608 to R-3612 and R-3614 to R-3616 repaired as the review recommends, each with a test; R-3613 done; details with the coordinator. **Re-check:** what was left of R-3612 is repaired: a one-time input waits as long as its pay period is open, its maker is told when it ends, one that ended undecided still keeps the run from the lock, and people on hold are asked about too.
 
 ## Rulings (recommendations, CR-083)
 - **R-3261 What the roles get.** Notices and their e-mail choices: every ready-made role, own rows only (not the account of a check-in screen). Files of lists: HR Admin and the two payroll roles, as the matrix of spec 06a section 28.1 says; not employees, managers, the recruiter or the approvers.

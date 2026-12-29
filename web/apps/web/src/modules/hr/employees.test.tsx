@@ -356,38 +356,42 @@ describe('FR-HRM-EMP-01 -05 -06 the profile', () => {
 });
 
 describe('FR-HRM-REC-06 R-3266 finding a colleague without the right to read employee records', () => {
-  const panel = (mode: 'employment' | 'person') => show(<EmployeePicker label="Colleague" mode={mode} value={null} onChange={() => undefined} />, shell([]));
+  const colleagues = (text: string, signal: AbortSignal) => recruitmentApi.people('c1', text, signal);
+  const panel = (mode: 'employment' | 'person') => show(<EmployeePicker label="Colleague" mode={mode} value={null} onChange={() => undefined} colleagues={colleagues} />, shell([]));
+  const asked = (path: string) => sent.some((c) => c.url.startsWith(path));
   const refused = (url: string) => (url.startsWith('/api/hrm/employee-list') ? problem('errors.access.forbidden', 403)
     : url.startsWith('/api/hrm/directory') ? json({ people: [{ employmentId: 'e7', employeeNo: 'E-0007', name: 'Bilal Ahmed', title: 'Engineer', unitName: null, managerName: null, workEmail: null, workPhone: null }], total: 1, next: null }) : json({}));
 
-  it('a recruiter finds a member of the panel in the staff directory', async () => {
+  it('a page that names no other way leaves the refusal: the staff directory is never asked behind its back', async () => {
     serve((_m, url) => refused(url));
-    panel('employment');
+    show(<EmployeePicker label="Colleague" mode="employment" value={null} onChange={() => undefined} />, shell([]));
     await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
-    expect(await screen.findByRole('option', { name: /Bilal Ahmed/ })).toBeTruthy();
+    await vi.waitFor(() => expect(asked('/api/hrm/employee-list')).toBe(true));
+    expect(screen.queryByRole('option', { name: /Bilal Ahmed/ })).toBeNull();
+    expect(asked('/api/hrm/directory')).toBe(false);
   });
 
   it('G1 A24: a function with an answer of its own is asked in place of the directory, which needs another licence and an own employment', async () => {
     serve((_m, url) => (url.startsWith('/api/hrm/recruitment/people') ? json({ items: [{ employmentId: 'e8', employeeNo: 'E-0008', name: 'Sana Malik' }] }) : refused(url)));
-    const colleagues = (text: string, signal: AbortSignal) => recruitmentApi.people('c1', text, signal);
-    show(<EmployeePicker label="Colleague" mode="employment" value={null} onChange={() => undefined} colleagues={colleagues} />, shell([]));
+    panel('employment');
     await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'san');
     expect(await screen.findByRole('option', { name: /Sana Malik/ })).toBeTruthy();
     expect(sent.some((c) => c.url === '/api/hrm/recruitment/people?companyId=c1&search=san')).toBe(true);
     expect(sent.some((c) => c.url.startsWith('/api/hrm/directory'))).toBe(false);
   });
 
-  it('the record of a person is never picked from the directory, and another failure is not hidden by it', async () => {
+  it('the record of a person is never picked from that answer, and another failure is not hidden by it', async () => {
     serve((_m, url) => refused(url));
     panel('person');
     await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
-    await vi.waitFor(() => expect(sent.some((c) => c.url.startsWith('/api/hrm/employee-list'))).toBe(true));
+    await vi.waitFor(() => expect(asked('/api/hrm/employee-list')).toBe(true));
+    expect(asked('/api/hrm/recruitment/people')).toBe(false);
     cleanup();
     serve((_m, url) => (url.startsWith('/api/hrm/employee-list') ? problem('errors.server', 500) : refused(url)));
     panel('employment');
     await userEvent.type(screen.getByRole('combobox', { name: /Colleague/ }), 'bil');
     await vi.waitFor(() => expect(sent.filter((c) => c.url.startsWith('/api/hrm/employee-list')).length).toBeGreaterThan(0));
-    expect(sent.some((c) => c.url.startsWith('/api/hrm/directory'))).toBe(false);
+    expect(asked('/api/hrm/recruitment/people')).toBe(false);
   });
 });
 

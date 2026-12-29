@@ -81,8 +81,7 @@ function ChangeCard({ change, decidable }: { change: ChangeRequest; decidable: b
           who: change.requestedByName ? isolate(change.requestedByName) : t('approvals.unknownPerson'),
           when: formatDateTime(change.requestedAt, lang, timeZone, numbers),
         })}
-        {' · '}
-        {t('approvals.changes.expires', { when: formatDateTime(change.expiresAt, lang, timeZone, numbers) })}
+        {change.expiresAt && <>{' · '}{t('approvals.changes.expires', { when: formatDateTime(change.expiresAt, lang, timeZone, numbers) })}</>}
       </p>
       {change.reason && <p>{t('approvals.changes.reason', { reason: change.reason })}</p>}
       <dl className="erp-facts">

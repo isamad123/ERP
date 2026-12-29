@@ -140,8 +140,16 @@ internal sealed class HeldChangeService(IClock clock, ICurrentActor actor, IEnum
     {
         await using var c = (NpgsqlConnection)await tenant.DataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         return await Notifications.NotificationConsumer.ReadAsync(c, null,
-            "select id, action_type, requested_by, payload::text, reason, created_at from iam.maker_checker_requests where action_type = $1 and subject_id = $2 and status = 'pending' order by created_at, id",
-            r => new HeldChange(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetFieldValue<DateTimeOffset>(5)), cancellationToken, kind, subjectId).ConfigureAwait(false);
+            """
+            select r.id, r.action_type, r.requested_by, r.payload::text, r.reason, r.created_at, r.status, case when r.status = 'expired' then r.updated_at end
+            from iam.maker_checker_requests r
+            where r.action_type = $1 and r.subject_id = $2
+              and (r.status in ('pending', 'expired')
+                   or exists (select 1 from iam.maker_checker_requests e where e.action_type = $1 and e.subject_id = $2 and e.status = 'expired' and e.updated_at < r.created_at))
+            order by r.created_at, r.id
+            """,
+            r => new HeldChange(r.GetGuid(0), r.GetString(1), r.GetGuid(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetFieldValue<DateTimeOffset>(5), r.GetString(6),
+                r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7)), cancellationToken, kind, subjectId).ConfigureAwait(false);
     }
 
     public async Task<bool> AmendAsync(Guid requestId, string payload, System.Data.Common.DbTransaction transaction, CancellationToken cancellationToken)
@@ -161,7 +169,7 @@ internal sealed class HeldChangeService(IClock clock, ICurrentActor actor, IEnum
         await using var tx = await c.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         var kind = await IdentityDb.ScalarAsync<string>(c, tx, """
             update iam.maker_checker_requests set status = 'withdrawn', updated_at = $3, updated_by = $2, row_version = row_version + 1
-            where id = $1 and requested_by = $2 and status = 'pending' and action_type = any($4) returning action_type
+            where id = $1 and requested_by = $2 and status in ('pending', 'expired') and action_type = any($4) returning action_type
             """, cancellationToken, requestId, by, now, kinds.ToArray()).ConfigureAwait(false);
         if (kind is null)
         {
