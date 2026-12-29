@@ -231,10 +231,7 @@ public sealed class LeaveRequestTests(TenancyFixture fx) : IAsyncLifetime
     private async Task DispatchAsync(JobRig rig)
     {
         var dispatcher = rig.Provider().GetRequiredService<EventDispatcher>();
-        for (var pass = 0; pass < 5; pass++)
-        {
-            await dispatcher.DispatchOnceAsync(_h.Code, Ct);
-        }
+        await dispatcher.DrainAsync(_h.Code, Ct);
     }
 
     private static async Task<Guid> RunJobAsync(JobRig rig, string job, object parameters, Guid? company, bool expectOk = true)

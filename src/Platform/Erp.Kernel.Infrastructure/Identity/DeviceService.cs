@@ -192,9 +192,9 @@ public sealed class DeviceService(
         await db.Set<Domain.Generated.Iam.User>().AsNoTracking().Where(u => users.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, cancellationToken).ConfigureAwait(false);
 
     /// <summary>The trust requests still waiting for a second person, per phone (no content, R-233).</summary>
-    private async Task<Dictionary<Guid, Guid>> PendingTrustAsync(IEnumerable<Guid> devices, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, Guid?>> PendingTrustAsync(IEnumerable<Guid> devices, CancellationToken cancellationToken)
     {
-        var found = new Dictionary<Guid, Guid>();
+        var found = new Dictionary<Guid, Guid?>(); // nullable: a phone without a request must answer null, never the empty id (R-3440)
         foreach (var id in devices)
         {
             var waiting = await held.PendingAsync(MobileCodes.HeldTrust, id, cancellationToken).ConfigureAwait(false);

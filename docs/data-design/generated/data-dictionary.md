@@ -2,14 +2,14 @@
      migrations ran (slice S1.02). Do not edit by hand. </auto-generated> -->
 # Data dictionary (generated from the live database)
 
-Release 1.0. Customer database: 412 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
+Release 1.0. Customer database: 414 tables. Control-plane database: 34 tables. Each customer database also holds the monthly partitions of the partitioned tables (counted per table below).
 
 | Database | Schema | Tables |
 | --- | --- | --- |
 | customer | aud | 8 |
 | customer | cfg | 26 |
 | customer | doc | 9 |
-| customer | hrm | 267 |
+| customer | hrm | 269 |
 | customer | iam | 32 |
 | customer | itg | 23 |
 | customer | job | 5 |
@@ -11267,6 +11267,97 @@ Indexes:
 - `ix_task_checkpoints_company_id` CREATE INDEX ix_task_checkpoints_company_id ON hrm.task_checkpoints USING btree (company_id)
 - `ix_task_checkpoints_company_id_task_id` CREATE INDEX ix_task_checkpoints_company_id_task_id ON hrm.task_checkpoints USING btree (company_id, task_id)
 
+### hrm.task_recurrence_runs
+
+What came of one day of a repeating task: the task made, or why none was (TFA-08); one row per rule and day. Requirements: TFA-08. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| recurrence_id | uuid | no |  | fk hrm.task_recurrences |
+| occurrence_on | date | no |  |  |
+| task_id | uuid | yes |  | fk hrm.tasks |
+| error_key | text | yes |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+
+Constraints:
+
+- `ck_task_recurrence_runs_error_key_code` CHECK ((((length(error_key) >= 1) AND (length(error_key) <= 40)) AND (error_key = btrim(error_key))))
+- `ck_task_recurrence_runs_outcome` CHECK (((task_id IS NULL) <> (error_key IS NULL)))
+- `fk_task_recurrence_runs_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `fk_task_recurrence_runs_recurrence_id` FOREIGN KEY (company_id, recurrence_id) REFERENCES hrm.task_recurrences(company_id, id)
+- `fk_task_recurrence_runs_task_id` FOREIGN KEY (company_id, task_id) REFERENCES hrm.tasks(company_id, id)
+- `pk_task_recurrence_runs` PRIMARY KEY (id)
+- `uq_task_recurrence_runs_recurrence_id_occurrence_on` UNIQUE (recurrence_id, occurrence_on)
+
+Indexes:
+
+- `ix_task_recurrence_runs_company_id` CREATE INDEX ix_task_recurrence_runs_company_id ON hrm.task_recurrence_runs USING btree (company_id)
+- `ix_task_recurrence_runs_company_id_recurrence_id` CREATE INDEX ix_task_recurrence_runs_company_id_recurrence_id ON hrm.task_recurrence_runs USING btree (company_id, recurrence_id)
+- `ix_task_recurrence_runs_company_id_task_id` CREATE INDEX ix_task_recurrence_runs_company_id_task_id ON hrm.task_recurrence_runs USING btree (company_id, task_id)
+- `ix_task_recurrence_runs_task_id` CREATE INDEX ix_task_recurrence_runs_task_id ON hrm.task_recurrence_runs USING btree (task_id)
+
+Triggers:
+
+- `tg_task_recurrence_runs_append_only` CREATE TRIGGER tg_task_recurrence_runs_append_only BEFORE DELETE OR UPDATE ON hrm.task_recurrence_runs FOR EACH ROW EXECUTE FUNCTION hrm.tg_refuse_change()
+- `tg_task_recurrence_runs_no_truncate` CREATE TRIGGER tg_task_recurrence_runs_no_truncate BEFORE TRUNCATE ON hrm.task_recurrence_runs FOR EACH STATEMENT EXECUTE FUNCTION hrm.tg_refuse_change()
+
+### hrm.task_recurrences
+
+A rule that makes and assigns a task from a template on chosen days, as the person who set it up (TFA-08). Requirements: TFA-08. Source: hrm-tasks.yaml.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no |  |  |
+| company_id | uuid | no |  |  |
+| template_code | text | no |  | the task template by code; each task takes its version in force that day |
+| assignees | jsonb | no |  | who the tasks are for: [{kind: employee\|team\|department, id}], expanded each time as when a task is assigned |
+| frequency | text | no |  |  |
+| weekdays | jsonb | no |  | for weekly: the days of the week, 0 (Sunday) to 6, default [] |
+| month_day | integer | yes |  | for monthly: the day of the month; a shorter month takes its last day |
+| starts_on | date | no |  |  |
+| ends_on | date | yes |  | the last day a task is made; empty means until stopped |
+| due_after_days | integer | no |  | the due day is this many days after the day the task is made |
+| due_time | text | no |  | company time of day the task is due, HH:mm |
+| reviewer_rule | text | no |  |  |
+| assigned_site_id | uuid | yes |  | fk hrm.attendance_sites; the assigned location of the tasks, when the type asks for one |
+| custom_values | jsonb | no |  | values of the customer's custom task fields that each task gets, checked by the task itself each time, default {} |
+| owner_user_id | uuid | no |  | the person whose rights the tasks are made with (iam.users; plain uuid) |
+| next_on | date | yes |  | the next day a task is due to be made; empty when there is none |
+| last_occurrence_on | date | yes |  | the last day the job asked for a task |
+| last_error | text | yes |  | why the last day made no task (a localization key); empty when it did |
+| status | text | no |  |  |
+| created_at | timestamp with time zone | no |  |  |
+| created_by | uuid | no |  |  |
+| updated_at | timestamp with time zone | no |  |  |
+| updated_by | uuid | no |  |  |
+| row_version | bigint | no | 1 |  |
+
+Constraints:
+
+- `ck_task_recurrences_dates` CHECK (((ends_on IS NULL) OR (ends_on >= starts_on)))
+- `ck_task_recurrences_due` CHECK (((due_after_days >= 0) AND (due_after_days <= 366)))
+- `ck_task_recurrences_frequency` CHECK ((frequency = ANY (ARRAY['daily'::text, 'weekly'::text, 'monthly'::text])))
+- `ck_task_recurrences_json` CHECK (((jsonb_typeof(assignees) = 'array'::text) AND (jsonb_typeof(weekdays) = 'array'::text) AND (jsonb_typeof(custom_values) = 'object'::text)))
+- `ck_task_recurrences_last_error_code` CHECK ((((length(last_error) >= 1) AND (length(last_error) <= 40)) AND (last_error = btrim(last_error))))
+- `ck_task_recurrences_month_day` CHECK (((frequency <> 'monthly'::text) OR ((month_day IS NOT NULL) AND ((month_day >= 1) AND (month_day <= 31)))))
+- `ck_task_recurrences_reviewer_rule` CHECK ((reviewer_rule = ANY (ARRAY['line_manager'::text, 'assigner'::text])))
+- `ck_task_recurrences_status` CHECK ((status = ANY (ARRAY['active'::text, 'stopped'::text])))
+- `ck_task_recurrences_template_code_code` CHECK ((((length(template_code) >= 1) AND (length(template_code) <= 40)) AND (template_code = btrim(template_code))))
+- `fk_task_recurrences_assigned_site_id` FOREIGN KEY (company_id, assigned_site_id) REFERENCES hrm.attendance_sites(company_id, id)
+- `fk_task_recurrences_company_id` FOREIGN KEY (company_id) REFERENCES org.companies(id)
+- `pk_task_recurrences` PRIMARY KEY (id)
+- `uq_task_recurrences_company_id_id` UNIQUE (company_id, id)
+
+Indexes:
+
+- `ix_task_recurrences_assigned_site_id` CREATE INDEX ix_task_recurrences_assigned_site_id ON hrm.task_recurrences USING btree (assigned_site_id)
+- `ix_task_recurrences_company_id_assigned_site_id` CREATE INDEX ix_task_recurrences_company_id_assigned_site_id ON hrm.task_recurrences USING btree (company_id, assigned_site_id)
+- `ix_task_recurrences_company_id_status_next_on` CREATE INDEX ix_task_recurrences_company_id_status_next_on ON hrm.task_recurrences USING btree (company_id, status, next_on)
+- `ix_task_recurrences_owner_user_id` CREATE INDEX ix_task_recurrences_owner_user_id ON hrm.task_recurrences USING btree (owner_user_id)
+
 ### hrm.task_reminders
 
 A reminder or escalation already raised for a task and one of its assignees, so the job raises each once (TFA-18, -50, -61). Requirements: TFA-18, TFA-50, TFA-61. Source: hrm-tasks.yaml.
@@ -11517,9 +11608,11 @@ A unit of work assigned to employees: instructions, dates, reviewer, location an
 | updated_at | timestamp with time zone | no |  |  |
 | updated_by | uuid | no |  |  |
 | row_version | bigint | no | 1 |  |
+| activity_code | text | yes |  | the business activity the task belongs to: an item of the customer's option list hrm.task_activities (TFA-03, G11) |
 
 Constraints:
 
+- `ck_tasks_activity_code_code` CHECK ((((length(activity_code) >= 1) AND (length(activity_code) <= 40)) AND (activity_code = btrim(activity_code))))
 - `ck_tasks_assigned_point` CHECK (((assigned_point IS NULL) = (assigned_radius_m IS NULL)))
 - `ck_tasks_assigned_radius` CHECK (((assigned_radius_m IS NULL) OR (assigned_radius_m > (0)::numeric)))
 - `ck_tasks_blocked_reason_code` CHECK ((((length(blocked_reason) >= 1) AND (length(blocked_reason) <= 40)) AND (blocked_reason = btrim(blocked_reason))))

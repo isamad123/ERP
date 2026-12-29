@@ -947,6 +947,13 @@
         }
       }
     },
+    "hrm.task_recurrences": {
+      "columns": {
+        "custom_values": {
+          "strategy": "json_text"
+        }
+      }
+    },
     "hrm.task_assignees": {
       "columns": {
         "ended_reason": {

@@ -34,6 +34,8 @@
   "att.source.biometric": "Device",
   "att.source.hr_entry": "HR entry",
   "att.source.import": "Import",
+  "att.source.mobile": "Phone app",
+  "att.source.regularization": "Approved correction",
   "att.counted.yes": "Counted",
   "att.counted.no": "Duplicate, not counted",
   "att.done.in": "Checked in at {time}.",

@@ -6,7 +6,7 @@ This page is the contract between the server and the mobile app (S1.65 and later
 ## 1. Every request
 - **Customer** from the host name only (the app is given its tenant endpoint by code or managed configuration, R-622). Never a header or body field.
 - **Token**: the device-bound access token from sign-in (claim `did`). Every request is checked against the device registry (S1.61a): revoked 401
-  `errors.iam.device.wipe_required`, blocked 403 `errors.iam.device.blocked`, below the lowest app version 426 `errors.iam.device.update_required` (with `minVersion`),
+  `errors.iam.device.wipe_required` (a refresh with the phone's last refresh token and its `device.installId` gets it too when that session had ended before the removal, R-3124), blocked 403 `errors.iam.device.blocked`, below the lowest app version 426 `errors.iam.device.update_required` (with `minVersion`),
   no mobile licence 403 `errors.iam.device.not_licensed`.
 - **Version**: `Api-Version: 1` (S1.53b, `docs/runbooks/api-versioning.md`). Every answer names the served versions in `Api-Supported-Versions`; from the next
   major version on, the previous one stays served for at least one release (FR-HRM-API-01, SYN-09).

@@ -194,7 +194,8 @@ function Lines({ lines, currency }: { lines: HeadcountLine[]; currency: string |
   );
 }
 
-interface LineDraft { positionId: string; gradeId: string; planned: string; budget: string; note: string; requisitionId: string | null }
+/** `kept`: the server left the planned number out, because the person may not read it (R-3198); left empty it stays as stored. */
+interface LineDraft { positionId: string; gradeId: string; planned: string; kept: boolean; budget: string; note: string; requisitionId: string | null }
 
 function LinesDialog({ plan, onClose }: { plan: HeadcountPlan; onClose: () => void }) {
   const { t } = useText();
@@ -207,18 +208,18 @@ function LinesDialog({ plan, onClose }: { plan: HeadcountPlan; onClose: () => vo
   const [companyId, setCompany] = useState(me.defaultCompanyId ?? me.companies[0]?.id ?? '');
   const positions = useQuery({ queryKey: ['hrm', 'talent', 'positions', companyId], enabled: companyId !== '', retry: false, queryFn: async () => (await positionsApi.list(companyId, null)).items });
   const grades = useQuery({ queryKey: ['hrm', 'talent', 'grades', companyId], enabled: companyId !== '', retry: false, queryFn: async () => (await positionsApi.grades(companyId)).items });
-  const blank: LineDraft = { positionId: '', gradeId: '', planned: '', budget: '', note: '', requisitionId: null };
+  const blank: LineDraft = { positionId: '', gradeId: '', planned: '', kept: false, budget: '', note: '', requisitionId: null };
   const [rows, setRows] = useState<LineDraft[]>(plan.lines.length === 0 ? [blank] : plan.lines.map((l) => ({
-    positionId: l.positionId ?? '', gradeId: l.gradeId ?? '', planned: String(l.plannedHeadcount), budget: l.lineBudget ?? '', note: l.note ?? '', requisitionId: l.requisitionId })));
+    positionId: l.positionId ?? '', gradeId: l.gradeId ?? '', planned: String((l.plannedHeadcount as number | undefined) ?? ''), kept: (l.plannedHeadcount as number | undefined) === undefined, budget: l.lineBudget ?? '', note: l.note ?? '', requisitionId: l.requisitionId })));
   const set = (i: number, patch: Partial<LineDraft>) => setRows((list) => list.map((r, at) => (at === i ? { ...r, ...patch } : r)));
-  const ok = rows.every((r) => (r.positionId || r.gradeId) && /^\d{1,6}$/.test(r.planned) && (r.budget === '' || MONEY.test(r.budget)));
+  const ok = rows.every((r) => (r.positionId || r.gradeId) && (/^\d{1,6}$/.test(r.planned) || (r.kept && r.planned === '')) && (r.budget === '' || MONEY.test(r.budget)));
   const save = useMutation({
     mutationFn: () => talentApi.replaceLines(plan.id, rows.map((r) => ({
-      positionId: r.positionId || null, gradeId: r.gradeId || null, plannedHeadcount: Number(r.planned), lineBudget: r.budget || null, requisitionId: r.requisitionId, note: r.note.trim() || null }))),
+      positionId: r.positionId || null, gradeId: r.gradeId || null, plannedHeadcount: r.planned === '' ? null : Number(r.planned), lineBudget: r.budget || null, requisitionId: r.requisitionId, note: r.note.trim() || null }))),
     onSuccess: async () => { toast.success(t('tal.saved')); await client.invalidateQueries({ queryKey: KEY }); onClose(); },
   });
   const NONE = '_none';
-  const positionOptions = [{ id: NONE, label: t('tal.none') }, ...(positions.data ?? []).map((p) => ({ id: p.id, label: `${p.positionCode} ${p.title}` }))];
+  const positionOptions = [{ id: NONE, label: t('tal.none') }, ...(positions.data ?? []).map((p) => ({ id: p.id, label: `${p.positionCode} ${p.title ?? ''}`.trim() }))];
   const gradeOptions = [{ id: NONE, label: t('tal.none') }, ...(grades.data ?? []).map((g) => ({ id: g.id, label: nameOf(g.nameI18n, lang, g.code) }))];
   return (
     <Dialog title={t('tal.hc.lines.edit')} isOpen onOpenChange={(open) => { if (!open) onClose(); }}
@@ -235,7 +236,7 @@ function LinesDialog({ plan, onClose }: { plan: HeadcountPlan; onClose: () => vo
             <div className="erp-tal-fields">
               <SelectField label={t('tal.hc.line.position')} value={r.positionId || NONE} onChange={(v) => set(i, { positionId: v === NONE ? '' : v })} options={positionOptions} />
               <SelectField label={t('tal.hc.line.grade')} value={r.gradeId || NONE} onChange={(v) => set(i, { gradeId: v === NONE ? '' : v })} options={gradeOptions} />
-              <TextField label={t('tal.hc.planned')} isRequired value={r.planned} onChange={(v) => set(i, { planned: v })} inputMode="numeric" isCode />
+              <TextField label={t('tal.hc.planned')} isRequired={!r.kept} value={r.planned} onChange={(v) => set(i, { planned: v })} inputMode="numeric" isCode />
               <TextField label={t('tal.hc.budget')} value={r.budget} onChange={(v) => set(i, { budget: v })} isCode />
               <TextField label={t('tal.note')} value={r.note} onChange={(v) => set(i, { note: v })} />
             </div>

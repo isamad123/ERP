@@ -13,7 +13,7 @@ public sealed class LeaveReportQuery
 
     public Guid? LeaveTypeId { get; init; }
 
-    /// <summary>Balance summary: the leave year (default: the year of the company's today).</summary>
+    /// <summary>Balance summary: the leave year; without one the leave years in force on the company's day, each company's and leave type's own (R-3221).</summary>
     public int? LeaveYear { get; init; }
 
     /// <summary>Leave taken: the first month; pending requests: the first start date.</summary>

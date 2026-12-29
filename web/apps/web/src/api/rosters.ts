@@ -10,7 +10,9 @@ export interface RosterAssign { shiftId: string; employmentIds?: string[]; every
 export interface DayChange { employmentId: string; workDate: string; dayType: 'working' | 'weekly_off' | 'holiday'; shiftId?: string; reason?: string }
 /** S1.100 (FR-HRM-ATT-07): what changes of a draft. A field that is not sent keeps its value; `wholeCompany` takes the unit away. */
 export interface RosterChange { name?: string; orgUnitId?: string; wholeCompany?: boolean; periodStart?: string; periodEnd?: string }
-export interface RosterMessage { code: string; severity: 'error' | 'warning'; employmentId: string | null; date: string | null; detail: string | null }
+/** The facts of a finding: the other roster of a double shift, or the rest found and the rest asked for (`RosterChecks.cs`; tests/WebAnswers/roster-checks.json is a real answer). */
+export interface RosterFacts { otherRosterId?: string; restMinutes?: number; minimumMinutes?: number }
+export interface RosterMessage { code: string; severity: 'error' | 'warning'; employmentId: string | null; date: string | null; detail: RosterFacts | null }
 export interface RosterChecks { messages: RosterMessage[] }
 export interface HijriDate { year: number; month: number; day: number }
 export interface HolidayRow { id: string; calendarId: string; date: string; name: Record<string, string>; kind: string; isTentative: boolean; isOptional: boolean; hijri: HijriDate | null }

@@ -92,6 +92,7 @@ Test in Windows: `http://console.erp.local:5080/health` shows OK.
 
 ## 8. First platform admin
 ```bash
+sudo -s   # the settings files are root's
 M="dotnet /opt/erp/erp-1.0.0/migrator/Erp.Host.Migrator.dll"
 set -a; . /var/lib/erp/migrator.env; set +a
 $M platform admin-link --email admin@erp.local --host console.erp.local

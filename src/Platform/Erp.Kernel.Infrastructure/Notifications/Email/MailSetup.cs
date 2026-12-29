@@ -26,6 +26,9 @@ public sealed record MailConnectorView(string Provider, string Status, string? F
 /// </summary>
 public sealed class MailSetup(ControlPlaneOptions options, ISecretStore secrets, IClock clock, MigrationSet migrations)
 {
+    /// <summary>Where the operator command <c>mail relay-password</c> keeps the relay's password; the hosts name it in <c>Mail:Smtp:PasswordRef</c> (CR-229, R-3216).</summary>
+    public const string RelayPasswordReference = "platform/mail-smtp-password";
+
     public static string PasswordReference(string tenantCode) => $"tenants/{tenantCode}/mail-smtp-password";
 
     /// <remarks>

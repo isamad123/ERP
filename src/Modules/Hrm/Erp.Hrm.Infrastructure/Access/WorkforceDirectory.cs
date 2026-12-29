@@ -106,6 +106,7 @@ public static class HrmAccessServices
     {
         services.AddScoped<IWorkforceDirectory, WorkforceDirectory>();
         services.AddScoped<Erp.Kernel.Contracts.Metadata.ICustomReferenceResolver, EmployeeReferenceResolver>(); // S1.15b: employee custom fields
+        services.AddSingleton(HrmFieldResources.Copies); // R-3202
         services.AddSingleton(HrmSupportReadable.List); // S1.63b (R-762): what a support grant's hrm area may read
         // S1.74a2 (FR-ADM-SEC-04, R-1380): the HR columns a field-key rotation re-encrypts (purpose = schema.table.column). Case notes are left out: their
         // ciphertext is inside the case's hash chain (S1.72a), so re-encrypting them would break it; they stay readable under their version.

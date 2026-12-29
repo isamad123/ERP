@@ -1,5 +1,7 @@
 using Erp.Hrm.Application.Leave;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Kernel.Contracts.Attendance;
+using Erp.Kernel.Contracts.Identity;
 using Erp.Kernel.Contracts.Jobs;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,6 +20,7 @@ public static class LeaveServices
         Attendance.AttendanceServices.AddAttendancePeriodLock(services); // S1.31's lock (FR-XM-26)
         services.AddScoped<LeavePolicyReader>();
         services.AddScoped<LeaveYearSetting>();
+        services.AddScoped<LeaveYearsInForce>(); // R-3221: "this leave year" of the reports, the dashboard and the executive figure
         services.AddScoped<WorkedTimeReader>();
         services.AddScoped<EntitlementPlanner>();
         services.AddScoped<LeaveRecompute>();
@@ -30,11 +33,12 @@ public static class LeaveServices
         services.AddScoped<Kernel.Contracts.Documents.IAttachmentOwner, LeaveRequestAttachmentOwner>();
 
         // S1.33b: the standard leave reports, and each of them as an exportable list for the export engine (both hosts: the worker makes the file).
+        services.AddScoped<IOwnRecord, OwnLeaveRequest>(); // R-3251
         services.AddScoped<ILeaveReportService, Reports.LeaveReportService>();
         services.AddScoped<ILeaveLiabilityService, Reports.LeaveLiabilityService>();
         foreach (var code in Contracts.Leave.LeaveReportCodes.All)
         {
-            services.AddScoped<Kernel.Contracts.Itg.IExportRowReader>(sp => new Reports.LeaveReportExportReader(sp, code));
+            services.AddPlainExport(sp => new Reports.LeaveReportExportReader(sp, code), LeaveNames.Requests, LeaveNames.Days, LeaveNames.Ledger); // R-3202
         }
 
         return services;

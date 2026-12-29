@@ -53,14 +53,16 @@ function Editor({ row, history }: { row: PositionRow | null; history: PositionRo
   const grades = useGradeOptions(companyId);
   const locations = useLocationOptions(companyId);
   const others = useQuery({ queryKey: ['hrm', 'positions', 'choices', companyId], enabled: companyId !== null, queryFn: () => positionsApi.list(companyId as string, null) });
-  const reportOptions: Option[] = [{ id: ANY, label: t('pos.form.none') }, ...(others.data?.items ?? []).filter((p) => p.positionCode.toLowerCase() !== row?.positionCode.toLowerCase()).map((p) => ({ id: p.id, label: p.title, detail: p.positionCode }))];
+  const reportOptions: Option[] = [{ id: ANY, label: t('pos.form.none') }, ...(others.data?.items ?? []).filter((p) => p.positionCode.toLowerCase() !== row?.positionCode.toLowerCase()).map((p) => ({ id: p.id, label: p.title ?? p.positionCode, detail: p.positionCode }))];
   const [code, setCode] = useState(row?.positionCode ?? '');
   const [title, setTitle] = useState(row?.title ?? '');
   const [unit, setUnit] = useState(row?.orgUnitId ?? '');
   const [grade, setGrade] = useState(row?.gradeId ?? ANY);
   const [reportsTo, setReportsTo] = useState(row?.reportsToPositionId ?? ANY);
   const [location, setLocation] = useState(row?.locationId ?? ANY);
-  const [fte, setFte] = useState(row ? Number(row.budgetedFte) : 1);
+  // A field the server left out of the post, because the person may not read it (R-3198), is shown empty and closed and never sent: the server keeps the stored value.
+  const leftOut = (field: 'title' | 'gradeId' | 'reportsToPositionId' | 'locationId' | 'budgetedFte') => row !== null && (row as Partial<PositionRow>)[field] === undefined;
+  const [fte, setFte] = useState(row && !leftOut('budgetedFte') ? Number(row.budgetedFte) : row ? Number.NaN : 1);
   const [date, setDate] = useState(creating ? todayIso() : todayIso());
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,13 +88,13 @@ function Editor({ row, history }: { row: PositionRow | null; history: PositionRo
       }
       const prior = row;
       const body: PositionWrite = { effectiveDate: date, rowVersion: prior.rowVersion };
-      if (title.trim() !== prior.title) body.title = title.trim();
+      if (!leftOut('title') && title.trim() !== prior.title) body.title = title.trim();
       if (unit !== prior.orgUnitId) body.orgUnitId = unit;
-      if (fte !== Number(prior.budgetedFte)) body.budgetedFte = fte;
+      if (!leftOut('budgetedFte') && fte !== Number(prior.budgetedFte)) body.budgetedFte = fte;
       const clear: string[] = [];
-      const optional: [string, string, string | null][] = [['gradeId', grade, prior.gradeId], ['reportsToPositionId', reportsTo, prior.reportsToPositionId], ['locationId', location, prior.locationId]];
+      const optional: ['gradeId' | 'reportsToPositionId' | 'locationId', string, string | null][] = [['gradeId', grade, prior.gradeId], ['reportsToPositionId', reportsTo, prior.reportsToPositionId], ['locationId', location, prior.locationId]];
       for (const [key, value, before] of optional) {
-        if (clearable(value) === before) continue;
+        if (leftOut(key) || clearable(value) === before) continue;
         if (value === ANY) clear.push(key); else (body as Record<string, unknown>)[key] = value;
       }
       if (clear.length > 0) body.clear = clear;
@@ -111,25 +113,25 @@ function Editor({ row, history }: { row: PositionRow | null; history: PositionRo
     onSuccess: async (saved) => { await refresh(); setClosing(false); toast.success(t('pos.form.closed', { code: saved.positionCode })); void navigate(POSITIONS); },
     onError: (e) => { setClosing(false); fail(e); },
   });
-  const ready = Boolean(companyId) && title.trim() !== '' && unit !== '' && parsed !== null && (!creating || code.trim() !== '');
-  const num = (n: number) => formatDecimal(String(n), numbers);
+  const ready = Boolean(companyId) && (title.trim() !== '' || leftOut('title')) && unit !== '' && parsed !== null && (!creating || code.trim() !== '');
+  const num = (n: number | null) => formatDecimal(String(n), numbers);
 
   if (companyId === null) return <div className="erp-page"><EmptyState title={t('pos.noCompany')}>{null}</EmptyState></div>;
   return (
     <div className="erp-page">
-      <PageHeader title={creating ? t('pos.positions.new') : `${row.positionCode} · ${row.title}`} description={t('pos.positions.description')}
+      <PageHeader title={creating ? t('pos.positions.new') : [row.positionCode, row.title].filter(Boolean).join(' · ')} description={t('pos.positions.description')}
         breadcrumbs={[{ label: t('pos.positions.title'), href: POSITIONS }, { label: creating ? t('pos.positions.new') : row.positionCode }]}
         actions={row ? <StatusChip status={STATUS_CHIP[holders.data?.status ?? row.status] ?? 'draft'} label={t(`pos.status.${holders.data?.status ?? row.status}` as MessageKey)} /> : undefined} />
       {error && <Banner tone="danger" onDismiss={() => setError(null)}>{error}</Banner>}
       <form className="erp-pos-form" onSubmit={(e) => { e.preventDefault(); setError(null); save.mutate(undefined); }}>
         {creating && companies.length > 1 && <SelectField label={t('pos.company')} options={companies} value={companyId} onChange={setCompanyId} />}
         {creating && <TextField label={t('pos.form.code')} help={t('pos.form.code.help')} value={code} onChange={setCode} isCode isRequired maxLength={40} />}
-        <TextField label={t('pos.form.title')} value={title} onChange={setTitle} isRequired maxLength={200} isDisabled={!canWrite || closed} />
+        <TextField label={t('pos.form.title')} value={title} onChange={setTitle} isRequired={!leftOut('title')} maxLength={200} isDisabled={!canWrite || closed || leftOut('title')} />
         <SelectField label={t('pos.form.unit')} options={units.options} value={unit || null} onChange={setUnit} isRequired isDisabled={!canWrite || closed} />
-        <SelectField label={t('pos.form.grade')} options={[{ id: ANY, label: t('pos.form.none') }, ...grades.options]} value={grade} onChange={setGrade} isDisabled={!canWrite || closed} />
-        <SelectField label={t('pos.form.reportsTo')} options={reportOptions} value={reportsTo} onChange={setReportsTo} isDisabled={!canWrite || closed} />
-        <SelectField label={t('pos.form.location')} options={[{ id: ANY, label: t('pos.form.none') }, ...locations.options]} value={location} onChange={setLocation} isDisabled={!canWrite || closed} />
-        <NumberField label={t('pos.form.fte')} value={fte} minValue={0} onChange={(v) => setFte(Number.isFinite(v) ? v : 0)} isDisabled={!canWrite || closed} />
+        <SelectField label={t('pos.form.grade')} options={[{ id: ANY, label: t('pos.form.none') }, ...grades.options]} value={grade} onChange={setGrade} isDisabled={!canWrite || closed || leftOut('gradeId')} />
+        <SelectField label={t('pos.form.reportsTo')} options={reportOptions} value={reportsTo} onChange={setReportsTo} isDisabled={!canWrite || closed || leftOut('reportsToPositionId')} />
+        <SelectField label={t('pos.form.location')} options={[{ id: ANY, label: t('pos.form.none') }, ...locations.options]} value={location} onChange={setLocation} isDisabled={!canWrite || closed || leftOut('locationId')} />
+        <NumberField label={t('pos.form.fte')} value={fte} minValue={0} onChange={(v) => setFte(Number.isFinite(v) ? v : 0)} isDisabled={!canWrite || closed || leftOut('budgetedFte')} />
         <DateField label={t(creating ? 'pos.form.from' : 'pos.form.effective')} value={parsed} onChange={(d) => { if (d) setDate(d.toString()); }} isDisabled={!canWrite || closed} />
         {canWrite && !closed && (
           <div className="erp-row erp-wrap">

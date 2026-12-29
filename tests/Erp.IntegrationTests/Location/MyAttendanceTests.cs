@@ -78,6 +78,33 @@ public sealed class MyAttendanceTests(TenancyFixture fx) : IAsyncLifetime
 
     private static string[] Flags(JsonElement day) => [.. day.GetProperty("flags").EnumerateArray().Select(f => f.GetString()!)];
 
+    /// <summary>
+    /// G22 (A23): the day of the web page "My attendance" after a punch from the phone and an approved correction. Both sources had no text on the page, which then showed nothing but
+    /// "Something went wrong". The page is tested with this very answer.
+    /// </summary>
+    [Fact]
+    public async Task G22_FR_HRM_SSP_01_SSP_09_FR_HRM_MOB_40_the_web_day_names_a_phone_punch_and_an_approved_correction()
+    {
+        var r = await LocationRig.CreateAsync(_h, LocationRig.Policy("C", reason: false));
+        var punched = await r.PunchAsync("in", LocationRig.Centre);
+        Assert.True(punched.Status == HttpStatusCode.Created, punched.Body);
+        var at = TimeZoneInfo.ConvertTime(_h.Clock.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Karachi")).AddMinutes(-2);
+        var asked = await _h.PostAsync(r.User, Regularize, new { workDate = ReportOrg.Iso(r.Org.Today), requestedInTime = at.ToString("HH:mm", CultureInfo.InvariantCulture), reason = "The gate was closed" }, Ct);
+        Assert.True((int)asked.Status is >= 200 and < 300, asked.Body);
+        var instance = asked.Json.GetProperty("instanceId").GetGuid();
+        while (await _h.ScalarAsync<long>("select count(*) from wf.workflow_tasks where instance_id = $1 and status = 'pending'", Ct, instance) > 0)
+        {
+            var (task, assignee, _) = await r.TaskAsync(instance);
+            var decided = await _h.PostAsync(assignee == Guid.Empty ? r.Org.Approver : assignee, $"/api/wf/tasks/{task}/approve", new { comment = "agreed" }, Ct);
+            Assert.True(decided.Status == HttpStatusCode.OK, decided.Body);
+        }
+
+        var day = await _h.GetAsync(r.User, "/api/hrm/attendance/my-day", Ct);
+        Assert.Equal(HttpStatusCode.OK, day.Status);
+        Assert.Equal(["mobile", "regularization"], day.Json.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("source").GetString()!).Order(StringComparer.Ordinal));
+        Web.WebAnswers.Same("my-day", day.Json);
+    }
+
     [Trait("Requirement", "FR-HRM-MOB-41")]
     [Trait("Requirement", "FR-HRM-ATT-79")]
     [Fact]

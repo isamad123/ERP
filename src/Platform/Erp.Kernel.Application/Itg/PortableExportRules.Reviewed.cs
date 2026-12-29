@@ -48,7 +48,7 @@ public static partial class PortableExportRules
         salary_structure_components salary_structures scorecard_scores scorecard_templates scorecards separations service_requests
         session_enrollments shifts site_applicability statutory_return_templates statutory_returns statutory_table_rows statutory_tables
         strength_exceptions succession_candidates survey_invites surveys talent_placements talent_pool_members talent_pools task_activity
-        task_assignees task_checkpoints task_reminders task_submissions task_templates task_types tasks tax_declaration_lines tax_declarations
+        task_assignees task_checkpoints task_recurrence_runs task_recurrences task_reminders task_submissions task_templates task_types tasks tax_declaration_lines tax_declarations
         tax_election_years tax_elections taxpayer_class_records trail_acknowledgements trail_assignment_members trail_assignments trail_notices
         timesheet_clients timesheet_entries timesheet_project_members timesheet_project_tasks timesheet_projects timesheets
         trail_policies trail_protected_members trail_use_acknowledgements training_bonds training_requirements travel_advance_entries

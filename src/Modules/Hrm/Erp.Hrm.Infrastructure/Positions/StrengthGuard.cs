@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Erp.BuildingBlocks.Infrastructure.Persistence;
+using Erp.Hrm.Application.Generated;
 using Erp.Hrm.Application.People;
 using Erp.Hrm.Contracts.Positions;
 using Erp.Hrm.Domain.Generated;
@@ -142,7 +143,8 @@ public static class StrengthGuard
             if (filled + Fte(row) > inForce.BudgetedFte)
             {
                 var facts = new Dictionary<string, object?> { ["position"] = chosen.PositionCode, ["date"] = day };
-                if (!await db.HiddenOnPhoneAsync("hrm.positions", "budgeted_fte", ct).ConfigureAwait(false) && !await db.HiddenOnPhoneAsync("hrm.employment_assignments", "fte", ct).ConfigureAwait(false))
+                if (!await db.ClosedToCallerAsync(PositionAccess.Fields, PositionAccess.Scope.IsScoped, "budgeted_fte", companyId, ct).ConfigureAwait(false)
+                    && !await db.ClosedToCallerAsync(EmploymentAssignmentAccess.Fields, EmploymentAssignmentAccess.Scope.IsScoped, "fte", companyId, ct).ConfigureAwait(false))
                 {
                     (facts["budgetedFte"], facts["filledFte"]) = (inForce.BudgetedFte, filled); // R-3190: the refusal stands without them
                 }
@@ -189,7 +191,13 @@ public static class StrengthGuard
                                     select a.EmploymentId).Distinct().CountAsync(ct).ConfigureAwait(false);
                 if (filled + 1 > budget.SanctionedCount)
                 {
-                    return Over(OverSanctioned, new() { ["unit"] = target.Unit, ["grade"] = budget.GradeId, ["date"] = day, ["sanctionedCount"] = budget.SanctionedCount, ["filledCount"] = filled });
+                    var facts = new Dictionary<string, object?> { ["unit"] = target.Unit, ["grade"] = budget.GradeId, ["date"] = day };
+                    if (!await db.ClosedToCallerAsync(HeadcountBudgetAccess.Fields, HeadcountBudgetAccess.Scope.IsScoped, "sanctioned_count", companyId, ct).ConfigureAwait(false))
+                    {
+                        (facts["sanctionedCount"], facts["filledCount"]) = (budget.SanctionedCount, filled); // R-3202
+                    }
+
+                    return Over(OverSanctioned, facts);
                 }
             }
         }
