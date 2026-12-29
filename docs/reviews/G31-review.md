@@ -61,3 +61,21 @@ Measured against `docs/slices/G31-console-installed.md`, CR-244 (R-3471, R-3500 
 | Upgrade from `main` `6d8228df` by hand, twice; rights compared | passed, no difference |
 
 Not run: the two-installations test (`two-instances-test.sh`; it needs a virtual server, and this machine has no `/dev/kvm`), the complete upgrade rehearsal (L6), the full integration suite, the browser tests.
+
+## Re-check — head `23c79138ca80471530ef07b3427c858e29ccbb47` (main `32c6e2ef` joined)
+
+Verdict of this round: **MERGE `23c79138ca80471530ef07b3427c858e29ccbb47`.** The two Mediums and the Lows are repaired as ruled (R-3506 to R-3508); I re-ran the repairs and the areas they touch, and put each fault back to see the tests notice. No High or Medium remains.
+
+**M1 (R-3591) — fixed and tested.** Every free text people write is now masked in a copy, whatever thing it describes: 42 columns of the two profiles changed to `text`/`json_text`, ten free-text settings and their history masked by a `when` row-condition (the codes the product reads stay), the customer's own wording and saved views cleared, the customer's own roles and duty rules masked by `source = tenant`. A profile that lists a written column (name ending in note, reason, description, body, help …) without its own reason under `nobody.reasons` is now refused (`MaskingProfile`), and a new free-text setting fails `EnvironmentUnitTests` until it is masked or listed. **Run:** `WrittenTextTests` seeds a real person and that name in 42 columns and 3 settings and finds none of them in the finished copy, while the product's codes, questionnaire kinds and shipped roles are unchanged. With the `change_reason` rule removed and the guard disabled, `WrittenTextTests.M1` fails.
+**M2 (R-3592) — fixed and tested.** The console offers no "send the link again" for an administrator `migrate` made while that link would leave nobody able to approve the colleague's requests, and the server refuses it (`errors.platform.link_on_server`); the way back (a third administrator) is in `docs/runbooks/platform-console.md`. **Run:** the two-administrators test now checks the flag, the refusal and the way back. With the guard removed, that test fails.
+**L1 (R-3593) — fixed.** A copy whose database cannot be dropped keeps saying `creating`, so the page still shows it and it can be retired again; the row is retired only after the database is gone (`AbandonAsync`, `ClearInterruptedAsync`). `WrittenTextTests.L1` holds the database as a template and checks it stays `creating`; with the row always retired, it fails.
+**L2 (R-3594) — fixed.** `HostLoginTests` writes out the whole grant list of `cp_api` and `cp_console`, adds rights by hand, runs `migrate` twice and checks the login can do exactly the list and no more. With `delete on cp.tenants` added to a list, it fails. `migrate` now rebuilds all four logins through one exact-grant path.
+**L3, L5, L6 — fixed.** `migrate` says why it made no second administrator (`SecondAdminHindranceAsync`); the clock-reset request takes the customer's lock; the migrator's settings carry the file store; the upgrade rehearsal's failure drill no longer needs a new table of a part; two installations of one machine may not share an S3 bucket (`instances-test.sh`, 8 checks).
+
+**Run on `23c79138` (today's `main` joined):**
+- Build 0 warnings. Unit `EnvironmentUnitTests` (new theory cases), architecture `PrivacyTests` (16) pass.
+- Integration on the installed logins: `Environments` 11, `PlatformConsole.PlatformCommandLineTests` and `Tenancy.{HostLoginTests,WorkerLoginTests}` 12 — all pass.
+- Web console: 68 tests in 10 files, including the new `users.test.tsx`. Lockfile unchanged from the reviewed head.
+- Faults put back: the dropped free-text rule, the removed link guard, the always-retire row and an over-broad grant are each caught by a test.
+
+**Not run here:** the full CI, the rest of the integration and isolation suites, the install and upgrade rehearsals (the coordinator reports them green on this head and before the join), the two-installations virtual-machine test.
