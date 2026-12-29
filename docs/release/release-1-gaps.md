@@ -1,18 +1,20 @@
 # What is missing in Release 1: the list for the product owner
 
-Made on 2026-12-28 on the finished version (`main` 6d8228df, after S1.100 and S1.94b). For the product owner. Joined on the same day with the reports of eleven chapters of the functionality document (R-3410, R-3461, R-3467, R-3472): performance and learning, reports and dashboards, organisation and employee records, the vendor's console and installation, payroll and tax, attendance, administration, security, self-service and phone, recruitment and onboarding, loans, expenses and benefits.
+Made on 2026-12-28 on the finished version (`main` 6d8228df, after S1.100 and S1.94b). For the product owner. Joined on the same day with the reports of all fourteen chapters of the functionality document (R-3410, R-3461, R-3467, R-3472, R-3670): employee relations, help desk and engagement, documents, assets and privacy, field tasks, performance and learning, reports and dashboards, organisation and employee records, the vendor's console and installation, payroll and tax, attendance, administration, security, self-service and phone, recruitment and onboarding, loans, expenses and benefits.
 
 ## How to read it
 
 | Group | Meaning | Lines |
 | --- | --- | --- |
 | **A** | Must have: a role cannot do its daily work, or pay, data or access is wrong. Built in Release 1 | **43** |
-| **B** | People would really have to work around it. Built in Release 1 | **196** |
-| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **212** |
-| **D** | Somebody outside the program must act. On the go-live checklist | **47** |
-| | **Together** | **498** |
+| **B** | People would really have to work around it. Built in Release 1 | **212** |
+| **C** | Nobody is stopped. Release 1.3, each with its reason. "You decided it" = ruled before; "Proposed" = please look at it once | **221** |
+| **D** | Somebody outside the program must act. On the go-live checklist | **48** |
+| | **Together** | **524** |
 
-A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (177) and name those you want in Release 1 after all;** 35 C lines you decided before.
+A and B are built in Release 1, C goes to Release 1.3 and D to the checklist (R-3260). **Nothing has to be answered line by line. Please read the C lines marked "Proposed" (186) and name those you want in Release 1 after all;** 35 C lines you decided before.
+
+**State on 2026-12-29.** Built and joined on the branch of the release, still counted here: A15 and B67 to B71 (part G11), A18, A22, A23 and A28 (part G22). Built and waiting to be joined: A13, B44, B45 and B82 (part G9). What is still open stands in `release-1-missing.md`.
 
 For the build: the A and B lines are put into parts to build, with where to start, in `docs/slices/release-1-gaps-parts.md`; the column "Part" names the part.
 
@@ -28,7 +30,7 @@ Size: small = up to a day of one session, medium = one slice, large = several sl
 - 100 requirements marked as done were checked clause by clause, chosen from those with "must" and many parts. **43 of the 100 were not completely done.** The sample was the hardest part of the list, so this is not the rate for all; but it means that more gaps of kind B and C are likely among the requirements nobody has looked at in this way.
 - The open lines of the register (581) and the handoff notes since 9 December (120) were compared with the program. No address of the server is left "undecided".
 - What each ready-made role may do was compared with what every page asks of the server. A1 and A14 were tried on a running system, and the main lines of group A were read a second time by somebody else than the finder. The other lines come from reading the program, not from trying it.
-- Eleven chapter reports were written by using the running program. Their 346 differences were compared with this list; the new lines of groups A and B were looked up in the program before they were taken over. Which difference is which line stands in `release-1-gaps-chapters.md`.
+- Fourteen chapter reports were written by using the running program. Their 416 differences were compared with this list; the new lines of groups A and B were looked up in the program before they were taken over. Which difference is which line stands in `release-1-gaps-chapters.md`.
 - Open points of security and privacy are not in this public file; the coordinator has them (R-2640).
 
 ## Group A in short
@@ -403,7 +405,7 @@ B: 2 · C: 1 · D: 4
 
 ## Documents
 
-A: 1 · B: 3 · C: 4 · D: 1
+A: 1 · B: 5 · C: 5 · D: 1
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
@@ -411,23 +413,44 @@ A: 1 · B: 3 · C: 4 · D: 1
 | **B44** | HR cannot write a sentence of their own into a letter: a warning or show-cause letter does not say what it is about. | HR, employee | small | **G9.** With the salary field in letters this makes the letters usable; both are small. | FR-HRM-DOC-04 |
 | **B45** | The rules for how long files are kept do not reach the papers in an employee's document folder; those are kept for ever unless somebody removes them. | HR | small | **G9.** The new page of keeping rules looks as if it covers these papers. | FR-HRM-DOC-01, R-2952, R-333 |
 | **B115** | The warning about a file with a virus leads to a page that says "This screen is not available yet". Nobody sees which file, person or record it was. | administrator | medium | **G26.** The file is blocked in any case; only the person who sent it could help. | FR-KRN-DOC-02 |
+| **B191** | The reminder HR gets of a paper that runs out or was not handed in opens HR's own "My documents", where the employee's paper is not. | HR | small | **G12.** HR looks for the person by the number in the notice. | FR-HRM-DOC-03, FR-HRM-DOC-02 |
+| **B193** | Kinds of papers: "Copy of my personal data", which only the program makes, can be asked of an employee; two names stand for the national identity card; and a refused file is answered with "Word, Excel, text or CSV", although only PDF, JPEG and PNG are taken. | HR, employee | small | **G27.** Decided by the product owner (R-3465). | FR-HRM-DOC-02, FR-HRM-DOC-01 |
 | **C68** | No page for printers, waiting print jobs, printing labels in batches or printing again, and no small program that drives a real printer. | administrator | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-KRN-DOC-09, FR-KRN-DOC-10, FR-KRN-DOC-11, R-2308, R-1719 |
 | **C69** | No page to send a document to the people it is about, or to have it signed (no signing service is connected). | HR | medium | **You decided it.** Decided by the product owner; the server can do it already. | FR-KRN-DOC-07, R-2308, R-1719 |
 | **C70** | No page to make a document from a template by hand, or to list the documents made. | HR | medium | **You decided it.** Decided by the product owner; the server can do it already. | R-2643 |
 | **C71** | Letters and other documents cannot be made as Word files, only as PDF or web page. | HR | medium | **Proposed.** A finished PDF is what employees get; a Word file would only help HR change a text by hand. | FR-KRN-DOC-05 |
+| **C239** | "Publish" sends a company policy to everybody it is meant for at the first press, without asking. | HR | small | **Proposed.** It can be withdrawn, and a new version asks everybody again. | FR-HRM-DOC-05 |
 | **D25** | About half of the 27,315 Urdu texts are not yet read by a native speaker (about 13,600 reviews are recorded), all pages of the last weeks among them. | everybody who reads Urdu | - | **Urdu reviewer.** Checklist E1. | NFR-13, R-062, R-085, R-088, R-090, R-097 |
 
 ## Employee relations
 
-A: 1 · B: 2 · C: 2
+A: 1 · B: 12 · C: 9 · D: 1
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
 | **A14** | No customer can use employee-relations cases at all: no shipped role may set up kinds of case, open a case or audit them, and an administrator may not put a right into a role that they do not hold themselves. So disciplinary cases, grievances and anonymous reports cannot be started. | HR, employee, administrator | small | **G1.** Tried on a running system: even a person with every ready-made role is refused when putting these rights into a role. The product owner decided: two new ready-made roles, one to handle cases and one to audit them. | FR-HRM-ERL-02, R-3258, R-1192, CR-210, R-2290 |
 | **B46** | If everybody named to take in a kind of complaint has left, employees are told to contact HR and cannot file it. Nobody in HR is warned beforehand. | employee and HR | small | **G12.** A complaint channel that closes silently is a serious nuisance. | FR-HRM-ERL-01 |
 | **B47** | A poll or survey that is still a draft cannot be corrected or deleted; HR has to make a new one and the wrong draft stays in the list. | HR | small | **G14.** Every typing mistake leaves rubbish behind. | FR-HRM-ERL-06, R-1722 |
-| **C72** | Announcements and polls can be aimed at a company, department, place, grade or kind of employee, but not at a role (for example all managers). | HR | small | **Proposed.** The sentence asks for it; the grade or department can stand in. | FR-HRM-ERL-07 |
+| **B179** | Somebody who raises a grievance can name only their own line manager; a search for a colleague finds nobody. The persons of a case cannot be named or corrected later either, also not for a report without a name, so nobody can be heard, answer or get a letter. | employee, HR | medium | **G36.** The name is written in the text, but the steps of the case need the person. | FR-HRM-ERL-01, FR-HRM-ERL-02, FR-HRM-ERL-03 |
+| **B180** | Whoever raised a grievance is told of no step, cannot add a text or a paper and cannot say that they take it back. | employee | medium | **G36.** HR tells the person by hand. | FR-HRM-ERL-01 |
+| **B181** | The help desk list and the request show neither who asks, nor the category, nor who has taken it. | HR | small | **G36.** Agents open each request and guess from the text. | FR-HRM-ERL-05, FR-HRM-WSP-17 |
+| **B182** | No ready-made role is made for a help desk agent: only HR administrators can answer. The set-up accepts a person without the right, who then gets notices that open "Page not found". | HR, administrator | small | **G36.** The administrator builds a role by hand, if they know which right. | FR-HRM-ERL-05 |
+| **B183** | When a request is resolved, neither the employee nor HR can write in it or open it again on the page. Without a rating it stays "Resolved" for ever. | employee, HR | small | **G36.** A new request is made for the same matter. | FR-HRM-ERL-05 |
+| **B184** | A request sent under the wrong category cannot be moved to the right one, and there is no button to give it to a colleague. | HR | small | **G36.** The colleague takes it themselves; the category stays wrong in the report. | FR-HRM-ERL-05 |
+| **B185** | While a request is written the page offers fitting articles, but a click on one shows nothing. | employee | small | **G36.** The article is found on the second tab. | FR-HRM-ERL-05 |
+| **B186** | What an employee writes beside the rating is stored, but nobody can read it. | HR | small | **G36.** None; the employee believes that HR reads it. | FR-HRM-ERL-05 |
+| **B187** | A survey with a day under "Opens on" does not open on that day; somebody must press "Open". Announcements go out by themselves. | HR | small | **G36.** HR opens it by hand on the day. | FR-HRM-ERL-06 |
+| **B192** | "Who has confirmed" shows employee numbers without names and counts people who have no sign-in, so the list can never be finished. The page promises that a critical announcement is reminded while the number of days for it is not set, and the help desk report shows "0.0000%" when there was no request. | HR | small | **G27.** Decided by the product owner (R-3465). | FR-HRM-NTF-13, FR-HRM-ERL-05 |
+| **C72** | Announcements and polls can be aimed at a company, department, place, grade or kind of employee, but not at a role (for example all managers). Showing a help desk article only to one group, and sending requests to a queue by unit or place, work on the server but have no page. | HR | small | **Proposed.** The sentence asks for it; the grade or department can stand in. | FR-HRM-ERL-07 |
 | **C73** | An exit survey goes only to the people who are in the group on the day it is opened; later leavers need a new one. | HR | small | **Proposed.** The exit interview form reaches every leaver through the checklist. |  |
+| **C232** | When two people change one help desk request at the same moment, or a rating or a vote is sent twice, one is told only that something went wrong. | employee, HR | small | **Proposed.** Nothing is lost or doubled; the page read again shows the right state. | FR-HRM-ERL-05 |
+| **C233** | Announcements, polls and surveys have one text, not one in English and one in Urdu. | HR, employee | medium | **Proposed.** HR writes both languages into one text or makes two for two groups. | FR-HRM-ERL-06, FR-HRM-ERL-07 |
+| **C234** | After two help desk requests were joined, the employee reads "Merged" but not into which one. | employee | small | **Proposed.** The other request stands in the same list. | FR-HRM-ERL-05 |
+| **C235** | An agent cannot give a request a priority or write one for an employee who calls. The server can. | HR | small | **Proposed.** The employee sends it, on the web or on the phone. | FR-HRM-ERL-05 |
+| **C236** | The help desk report has no categories, no age of the open requests and no choice of the period. The server knows them. | HR | small | **Proposed.** The totals and the two rates of being in time are there. | FR-HRM-ERL-05 |
+| **C237** | "Working days only" leaves out free days but counts day and night: a request at five in the afternoon with four hours is due at nine in the evening. | HR | small | **Proposed.** HR gives longer times; office hours are a new setting. | FR-HRM-ERL-05 |
+| **C238** | In a kind of case the letters are typed as codes, the approval page does not show the proposed outcome (the page of the case does), and a decision can be proposed in any stage. | HR | small | **Proposed.** The approval leads to the case, where the outcome and the reasons stand. | FR-HRM-ERL-02 |
+| **D48** | The stages, days and letters of employee cases and the notice for reports without a name are empty or examples; they must be right in law. | HR | - | **Customer with a lawyer.** Checklist I20. | FR-HRM-ERL-02, FR-HRM-ERL-03 |
 
 ## Recruitment
 
@@ -561,7 +584,7 @@ A: 2 · B: 14 · C: 9 · D: 1
 
 ## Field tasks
 
-A: 1 · B: 5 · C: 4
+A: 1 · B: 9 · C: 5
 
 | No. | What is missing | Who feels it | Size | Part, who, or why later | Where from |
 | --- | --- | --- | --- | --- | --- |
@@ -571,10 +594,15 @@ A: 1 · B: 5 · C: 4
 | **B69** | No task report shows how completion develops from month to month. The report on how long reviews take shows an internal number instead of the reviewer's name. | manager, HR | small | **G11.** The nameless reviewer makes one of the seven reports useless; the monthly view could wait. | FR-HRM-TFA-55 |
 | **B70** | Tasks that repeat by themselves (every day, week or month) cannot be set up. Line managers, who give out most tasks, cannot pick a template; only HR can. | manager, HR | medium | **G11.** The template choice is a small change of one page; repeating tasks need a new function, and a file import of many tasks is there. | FR-HRM-TFA-08 |
 | **B71** | The task page has a tick "Wait for the tasks it depends on", but nowhere can one choose those tasks, nor see them. | manager | small | **G11.** The tick promises something the page cannot do; either add the choice or take the tick away. | FR-HRM-TFA-06 |
+| **B188** | A task made on the page does not take over what its kind says: a compulsory step is silently missing, and so are the rule for several people and the reviewer. | HR, manager, employee | small | **G37.** The steps are typed again for each task, if somebody knows them. | FR-HRM-TFA-02, FR-HRM-TFA-07, FR-HRM-TFA-11 |
+| **B189** | A task without a due date cannot be given to anybody, and the page does not say why. The form does not mark the date as needed. | manager, HR | small | **G37.** Guess and try. | FR-HRM-TFA-03 |
+| **B190** | The history and the comments of a task name nobody, and lists and task pages show employee numbers without names. Nobody sees who sent work back, opened it again or wrote. | everybody who works with tasks | small | **G37.** The number leads to the person; for the history there is nothing. | FR-HRM-TFA-17, FR-HRM-TFA-53 |
+| **B194** | The window for handing in work says "1 photographs". | employee | small | **G27.** Decided by the product owner (R-3465). | FR-HRM-TFA-29 |
 | **C93** | There is no AI assistant, so no task data can reach one. Nothing has to be built now; the rule applies when an assistant is added. | nobody | - | **You decided it.** It is a rule about something that does not exist yet. | FR-HRM-TFA-60, R-2503, R-2305 |
 | **C94** | The people who get a task are told at once; the reviewer is told only when the work is handed in. | manager | small | **Proposed.** The reviewer is told at the moment there is something to review. | FR-HRM-TFA-13, R-1050, R-1004 |
 | **C95** | Which moments of the work take a position is set per kind of task only; the page for one task has no choice of its own, and the four moments are fixed. | manager, HR | small | **Proposed.** HR can make a second kind of task with other moments; the server already takes a rule per task. | FR-HRM-TFA-37, R-996 |
 | **C96** | The map of field tasks shows a plain grid even when the company has set a map service for the attendance map. | managers | small | **Proposed.** A small addition; the table beside it names the places. |  |
+| **C240** | A task can be given out with a due date in the past; it is late at once. | manager | small | **Proposed.** The date can be changed. | FR-HRM-TFA-03 |
 
 ## Phone app
 
