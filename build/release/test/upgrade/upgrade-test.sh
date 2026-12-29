@@ -298,6 +298,12 @@ if [ "$PROFILE" = saas ]; then
   stop_hosts
 fi
 audit_chain "$NEW_RELEASE" | tee "$OUT/07-audit.txt"; [ "${PIPESTATUS[0]}" = 0 ] || die "the change log after the upgrade"
+# X2 (R-3340): after the upgrade the administrator's credential stands in the operator's store only. On premises `migrate` moved it; after a fleet run, with the old hosts out of service, the command does.
+[ "$PROFILE" != saas ] || migrator "$NEW_RELEASE" cluster credentials | tee "$OUT/07-credentials.txt"
+[ "${PIPESTATUS[0]}" = 0 ] || die "the credentials of the database server"
+names() { (. "$ENV"; ERP_SECRETS_KEY="${!1}" python3 "$HERE/../secret_store.py" names --file "$2"); }
+names ERP_OPERATOR_SECRETS_KEY "$(dirname "$ENV")/operator.store" | grep -xF cluster/main/admin > /dev/null || die "the operator's store does not hold the administrator's credential"
+! names ERP_SECRETS_KEY "$STATE/secrets/secret-store.json" | grep -xF cluster/main/admin > /dev/null || die "the store of the hosts still holds the administrator's credential"
 start_host api "$NEW_RELEASE" "$NEW_SETTINGS"; start_host worker "$NEW_RELEASE" "$NEW_SETTINGS"; wait_api
 "$NEW_RELEASE/deploy/smoke.sh" --url "$URL" --console "$CONSOLE" --customer "$HOST" | tee "$OUT/07-smoke.txt"; [ "${PIPESTATUS[0]}" = 0 ] || die "the smoke suite"
 customer read --out "$OUT/people-saw-after.json"

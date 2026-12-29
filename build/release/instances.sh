@@ -25,6 +25,7 @@ instance_release() { dirname "$(instance_unit_value "$1" WorkingDirectory)"; }
 
 # One value of an installation's api.env. The line is only read, never run: root must not run what a service user could have written (R-3219).
 instance_value() { sed -n "s/^$2='\(.*\)'\$/\1/p" "$(instance_settings "$1")/api.env" 2>/dev/null | head -1; }
+instance_operator_key() { sed -n "s/^ERP_OPERATOR_SECRETS_KEY='\(.*\)'\$/\1/p" "$(instance_settings "$1")/migrator.env" 2>/dev/null | head -1; } # the operator's file; empty where there is no such store
 instance_cp_field() { instance_value "$1" ConnectionStrings__ControlPlane | tr ';' '\n' | sed -n "s/^$2=//p"; }
 instance_state() { local s; s="$(instance_unit_value "$1" X-State)"; [ -n "$s" ] || { s="$(instance_settings "$1")"; case "$s" in */release-*) s="$(dirname "$s")" ;; esac; }; echo "$s"; }
 
@@ -54,6 +55,7 @@ instance_collisions() {
     [ "$(instance_value "$other" Platform__HostNames)" != "$ERP_CONSOLE_HOST" ] || say "the console address $ERP_CONSOLE_HOST"
     [ "$(instance_value "$other" Auth__Issuer)" != "$ERP_AUTH_ISSUER" ] || say "ERP_AUTH_ISSUER"
     for key in ERP_SECRETS_KEY ERP_BACKUP_KEY; do [ "$(instance_value "$other" "$key")" != "${!key}" ] || say "the key $key"; done
+    theirs="$(instance_operator_key "$other")"; [ -z "$theirs" ] || [ "$theirs" != "${ERP_OPERATOR_SECRETS_KEY:-}" ] || say "the key ERP_OPERATOR_SECRETS_KEY"
     [ "$(instance_cp_field "$other" Password)" != "$ERP_CP_API_PASSWORD" ] || say "the password ERP_CP_API_PASSWORD"
     [ "$(instance_unit_value "$other" X-EntitlementKey)" != "$(instance_key_print)" ] || say "the entitlement key: a licence signed for one installation would open the other"
   done < <(instance_list)
@@ -66,7 +68,20 @@ instance_key_print() { openssl pkey -pubin -in "$ERP_ENTITLEMENT_PUBLIC_KEY" -ou
 # instance_sandbox <name> <folders it may write into, blanks between> <command> ...: runs an operator program of one installation as root, able to write into these folders only (and in its share of
 # the machine). The program writes into the secret store's folder, which belongs to the service user: a link planted there would else lead root to any file of the machine (R-3219). So no folder of
 # root's whose name somebody could know may be among them. Its settings (every ERP_ variable of the caller) go through a pipe: what systemd knows about a unit everybody on the machine may read.
+# The operator's store (R-3340) stands in such a folder: the program works on a copy in a new folder of an unknown name, and the copy takes the store's place when it was changed.
 instance_sandbox() {
+  local name="$1" writes="$2" v; shift 2
+  if [ -n "${ERP_OPERATOR_SECRETS_FILE:-}" ]; then
+    local store="$ERP_OPERATOR_SECRETS_FILE" stage code=0
+    stage="$(mktemp -d "$(dirname "$store")/.operator.XXXXXXXX")" || return 1
+    [ ! -e "$store" ] || cp -p "$store" "$stage/store" || { rm -rf "$stage"; return 1; }
+    ERP_OPERATOR_SECRETS_FILE="$stage/store" instance_sandboxed "$name" "$writes $stage" "$@" || code=$?
+    if [ -e "$stage/store" ] && ! cmp -s "$stage/store" "$store"; then chmod 600 "$stage/store" && mv -fT "$stage/store" "$store" || code=1; fi
+    rm -rf "$stage"; return "$code"
+  fi
+  instance_sandboxed "$name" "$writes" "$@"
+}
+instance_sandboxed() {
   local name="$1" writes="$2" v; shift 2
   { for v in "${!ERP_@}" Deployment__Mode; do [ -z "${!v+x}" ] || printf 'export %s=%q\n' "$v" "${!v}"; done; } \
     | systemd-run -q --pipe --wait --collect --slice="erp_$name.slice" -p ProtectSystem=strict -p ProtectHome=read-only -p "ReadWritePaths=-${writes// / -}" -p "WorkingDirectory=$PWD" \
@@ -75,7 +90,7 @@ instance_sandbox() {
 }
 
 # What of /etc/erp/<name> belongs in the vault: with these files and a backup, an installation can be built again on another machine.
-INSTANCE_VAULT_FILES="erp.env backup.env ent-public.pem hosts-extra.env proxy.env size"
+INSTANCE_VAULT_FILES="erp.env operator.store backup.env ent-public.pem hosts-extra.env proxy.env size"
 # instance_vault_print <name>: a fingerprint of these files; kept when the vault's copy was proved, compared by the daily check. (The files hold long random keys: the fingerprint gives nothing away.)
 instance_vault_print() { local f; for f in $INSTANCE_VAULT_FILES; do [ ! -e "/etc/erp/$1/$f" ] || sha256sum < "/etc/erp/$1/$f"; done | sha256sum | cut -d' ' -f1; }
 

@@ -85,13 +85,25 @@ echo "  ok    api.env trusts the proxy on this machine"
 for host in api worker; do
   first="$(cat "$STATE/$host.pid")"; family="$first $(pgrep -P "$first" || true)"
   for process in $family; do
-    for name in ERP_PG_ADMIN_PASSWORD ERP_CP_OWNER_PASSWORD PGPASSWORD; do
+    for name in ERP_PG_ADMIN_PASSWORD ERP_CP_OWNER_PASSWORD PGPASSWORD ERP_OPERATOR_SECRETS_KEY ERP_OPERATOR_SECRETS_FILE; do
       ! tr '\0' '\n' < "/proc/$process/environ" | grep -q "^$name=" || { echo "the running $host holds $name" >&2; exit 7; }
     done
     ! tr '\0' '\n' < "/proc/$process/environ" | grep -q "erp_cp_owner" || { echo "the running $host holds the control-plane owner's login" >&2; exit 7; }
   done
 done
 echo "  ok    the running hosts hold no password of the database administrator or the control-plane owner"
+# X2 (R-3340): the administrator's credential stands in the operator's store only, under the operator's key; the hosts' store holds the console's narrower login.
+OPERATORS="$WORK/operator.store" HOSTS="$STATE/secrets/secret-store.json" ADMINISTRATOR=cluster/main/admin
+of_env() { (. "$ENV"; printf '%s' "${!1:-}"); }
+in_store() { ERP_SECRETS_KEY="$(of_env "$2")" python3 "$HERE/secret_store.py" names --file "$1" | grep -xF "$3" > /dev/null; } # store, name of its key in the settings file, reference
+credentials_apart() {
+  ! grep -q OPERATOR "$STATE/api.env" "$STATE/worker.env" || { echo "a host's settings file names the operator's store" >&2; exit 7; }
+  [ "$(stat -c %a "$OPERATORS")" = 600 ] && in_store "$OPERATORS" ERP_OPERATOR_SECRETS_KEY "$ADMINISTRATOR" || { echo "the operator's store does not hold the administrator's credential" >&2; exit 7; }
+  ! in_store "$HOSTS" ERP_SECRETS_KEY "$ADMINISTRATOR" || { echo "the store of the hosts holds the administrator's credential" >&2; exit 7; }
+  in_store "$HOSTS" ERP_SECRETS_KEY cluster/main/console || { echo "the store of the hosts holds no login of the console" >&2; exit 7; }
+}
+credentials_apart
+echo "  ok    the administrator's credential stands in the operator's store only"
 set -a; . "$STATE/migrator.env"; set +a
 
 log "5. the first platform admin activates (password and authenticator)"
@@ -104,6 +116,10 @@ log "6. the admin invites a provisioning person (the admin's role may not create
 python3 "$HERE/platform_admin.py" invite --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --state "$WORK/admin.json" --email prov@install.test --role provisioning
 PROV_TOKEN="$(python3 "$HERE/platform_admin.py" link --mails "$WORK/mails" --to prov@install.test)"
 python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token="$PROV_TOKEN" --password "Install-Prov-2026!" --state "$WORK/prov.json"
+
+python3 "$HERE/platform_admin.py" invite --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --state "$WORK/admin.json" --email support@install.test --role support
+SUPPORT_TOKEN="$(python3 "$HERE/platform_admin.py" link --mails "$WORK/mails" --to support@install.test)"
+python3 "$HERE/platform_admin.py" activate --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --token="$SUPPORT_TOKEN" --password "Install-Help-2026!" --state "$WORK/support.json"
 
 log "7. the customer: a signed entitlement and provisioning through the command line"
 "${M[@]}" entitlement draft --edition business --tenant acme --out "$WORK/acme-payload.json"
@@ -123,6 +139,10 @@ for _ in $(seq 1 45); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $CUSTOMER_HOST" "http://127.0.0.1:$API_PORT/api/kernel/branding")" = 200 ] && break; sleep 1
 done
 "$RELEASE/deploy/smoke.sh" --url "http://127.0.0.1:$API_PORT" --console "$CONSOLE" --customer "$CUSTOMER_HOST"
+
+python3 "$HERE/platform_admin.py" backup --url "http://127.0.0.1:$API_PORT" --host "$CONSOLE" --state "$WORK/support.json" --email support@install.test --password "Install-Help-2026!" --to acme \
+  || { echo "the console could not back the customer up (see $STATE/logs/api.log)" >&2; exit 4; }
+echo "  ok    a customer action of the console works with the console's login"
 
 log "9. the worker runs the customer's scheduled jobs"
 export PGPASSWORD="$PGPW"
@@ -160,5 +180,19 @@ sed "s|^ERP_MAIL_FROM=.*|ERP_MAIL_FROM=\"o'neil@install.test\"|" "$ENV" > "$WORK
 if "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$WORK/apostrophe.env" --generate-keys yes --start no > "$WORK/apostrophe.log" 2>&1; then echo "install.sh took a sender with an apostrophe" >&2; exit 9; fi
 grep -q "ERP_MAIL_FROM .*holds a single quote" "$WORK/apostrophe.log" && ! grep -q "^== " "$WORK/apostrophe.log" || { cat "$WORK/apostrophe.log" >&2; exit 9; }
 echo "  ok    the administrator Test O'Neil is installed; a sender with an apostrophe is refused before the first step"
+
+log "14. an installation of an older release: its administrator's credential stood in the store of the hosts and there was no operator's store; the upgrade moves it (X2, R-3340)"
+FROM_KEY="$(of_env ERP_OPERATOR_SECRETS_KEY)" ERP_SECRETS_KEY="$(of_env ERP_SECRETS_KEY)" python3 "$HERE/secret_store.py" copy --file "$HOSTS" --source "$OPERATORS" --name "$ADMINISTRATOR"
+rm "$OPERATORS"; sed -i '/^ERP_OPERATOR_SECRETS_KEY=/d' "$ENV"
+in_store "$HOSTS" ERP_SECRETS_KEY "$ADMINISTRATOR" || { echo "the older installation was not set up" >&2; exit 10; }
+unset ERP_OPERATOR_SECRETS_FILE ERP_OPERATOR_SECRETS_KEY
+"$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$ENV" --start no > "$WORK/older.log" 2>&1 || { tail -20 "$WORK/older.log" >&2; exit 10; }
+grep "^cluster main:.*taken out of the hosts' store" "$WORK/older.log" || { echo "the upgrade does not say that it moved the credential" >&2; exit 10; }
+credentials_apart
+echo "  ok    moved into the operator's store, under a new key in the settings file"
+sed '/^ERP_OPERATOR_SECRETS_KEY=/d' "$ENV" > "$WORK/no-operator-key.env"; chmod 600 "$WORK/no-operator-key.env"
+if "$RELEASE/deploy/install.sh" --profile "$PROFILE" --env "$WORK/no-operator-key.env" --start no > "$WORK/no-operator-key.log" 2>&1; then echo "install.sh made a second operator's key" >&2; exit 10; fi
+grep -q "ERP_OPERATOR_SECRETS_KEY is missing" "$WORK/no-operator-key.log" || { cat "$WORK/no-operator-key.log" >&2; exit 10; }
+echo "  ok    refused: the operator's key is missing and its store exists"
 
 log "install test of $VERSION ($PROFILE) passed"

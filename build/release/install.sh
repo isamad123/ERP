@@ -114,6 +114,22 @@ if [ -n "$INSTANCE" ]; then
   OWN="$(cd "$(dirname "$ENV_FILE")" && pwd)"
   [ "$(stat -c '%U %a' "$OWN")" = "root 700" ] || fail "the folder $OWN must belong to root with the rights 700 (deploy/server/instance.sh makes it so)"
 fi
+# X2 (R-3340): the credential of the database server's administrator stands in a store of its own under a key of its own. Both are the operator's: neither the hosts nor their settings files ever get
+# them, and the store stands outside every folder a host can write into.
+ERP_OPERATOR_SECRETS_FILE="${ERP_OPERATOR_SECRETS_FILE:-$(cd "$(dirname "$ENV_FILE")" && pwd)/operator.store}"
+for folder in "$ERP_STATE" "$(dirname "$ERP_SECRETS_FILE")" "${ERP_FILES_ROOT:-$ERP_STATE/files}"; do
+  case "$(realpath -m "$ERP_OPERATOR_SECRETS_FILE")" in "$(realpath -m "$folder")"/*) fail "the operator's store $ERP_OPERATOR_SECRETS_FILE stands below $folder, which the hosts can read: name another place with ERP_OPERATOR_SECRETS_FILE (nothing was changed)" ;; esac
+done
+if [ -z "${ERP_OPERATOR_SECRETS_KEY:-}" ]; then
+  [ ! -e "$ERP_OPERATOR_SECRETS_FILE" ] || fail "ERP_OPERATOR_SECRETS_KEY is missing in $ENV_FILE, but the operator's store $ERP_OPERATOR_SECRETS_FILE exists: put the key back from the operations vault; a new one is never made here"
+  ERP_OPERATOR_SECRETS_KEY="$(openssl rand -base64 32)"
+  chmod 600 "$ENV_FILE"; sed -i "/^ERP_OPERATOR_SECRETS_KEY=/d" "$ENV_FILE"; [ -z "$(tail -c1 "$ENV_FILE")" ] || echo >> "$ENV_FILE"
+  echo "ERP_OPERATOR_SECRETS_KEY=$ERP_OPERATOR_SECRETS_KEY" >> "$ENV_FILE"
+  echo "   ERP_OPERATOR_SECRETS_KEY generated into $ENV_FILE: copy it to the operations vault with the other keys"
+fi
+[ "$ERP_OPERATOR_SECRETS_KEY" != "$ERP_SECRETS_KEY" ] || fail "ERP_OPERATOR_SECRETS_KEY and ERP_SECRETS_KEY are the same key; the operator's store has one of its own"
+export ERP_OPERATOR_SECRETS_FILE ERP_OPERATOR_SECRETS_KEY
+[ "$(id -u)" = 0 ] || echo "   warning: not installed as root, so the hosts run as the user who may read the operator's store too; install as root to keep them apart"
 M=(dotnet "$HERE/migrator/Erp.Host.Migrator.dll")
 if [ -n "$INSTANCE" ]; then
   # The service user and its folders come first here: the migrator may write nowhere else.
@@ -294,7 +310,7 @@ EOF
   common
   # R-578: the worker's own login (role cp_worker: reads customers and licences, writes licence states, licence events, usage readings,
   # audit anchors and platform audit rows, nothing else on the control plane); never the owner login, which stays with the migrator.
-  # The secret store in common() still holds the server administrator's credential (R-590): the login limits the worker's SQL, not code run in it.
+  # The database server's administrator credential is not in the store of common(): it stands in the operator's own (X2, R-3340).
   echo "ERP_CONTROL_PLANE=Host=$ERP_PG_HOST;Port=$ERP_PG_PORT;Database=$ERP_CP_DATABASE;Username=erp_cp_worker;Password=$ERP_CP_WORKER_PASSWORD"
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
   echo "Alerts__OperatorEmail=${ERP_OPERATOR_EMAIL:-}"
@@ -303,6 +319,8 @@ EOF
   echo "ERP_CONTROL_PLANE=$ERP_CONTROL_PLANE"
   echo "ERP_SECRETS_FILE=$ERP_SECRETS_FILE"
   echo "ERP_SECRETS_KEY=$ERP_SECRETS_KEY"
+  echo "ERP_OPERATOR_SECRETS_FILE=$ERP_OPERATOR_SECRETS_FILE" # the operator's only, never in api.env or worker.env
+  echo "ERP_OPERATOR_SECRETS_KEY=$ERP_OPERATOR_SECRETS_KEY"
   echo "ERP_BACKUP_KEY=$ERP_BACKUP_KEY"
   echo "ERP_PLATFORM_ACTOR=$ERP_PLATFORM_ADMIN_EMAIL"
   echo "ERP_PLATFORM_ADMIN_EMAIL=$ERP_PLATFORM_ADMIN_EMAIL" # `migrate` by hand asks for both

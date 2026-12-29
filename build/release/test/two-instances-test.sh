@@ -97,15 +97,15 @@ wrong "the entitlement key of prod" "the entitlement key" "s|^ERP_ENTITLEMENT_PU
 wrong "a file store outside its own folder" "is not below /srv/erp-test" "s|^ERP_FILES_ROOT=.*|ERP_FILES_ROOT=/srv/elsewhere|"
 wrong "no name at all" "names none: ERP_INSTANCE is missing" "/^ERP_INSTANCE=/d"
 wrong "the name of prod" "the service user is erp-prod" "s|^ERP_INSTANCE=.*|ERP_INSTANCE=prod\nERP_SERVICE_USER=erp-test|"
-for key in ERP_SECRETS_KEY ERP_BACKUP_KEY; do wrong "the key $key of prod" "the key $key" "/^$key=/d; \$a $key=$(env_of prod $key)"; done
+for key in ERP_SECRETS_KEY ERP_OPERATOR_SECRETS_KEY ERP_BACKUP_KEY; do wrong "the key $key of prod" "the key $key" "/^$key=/d; \$a $key=$(env_of prod $key)"; done
 chmod o+w /opt/erp/test; wrong "programs that others can change" "can be changed by somebody else" ""; chmod o-w /opt/erp/test
 [ ! -e /srv/erp-test/state ] && ok "a refused install leaves nothing behind" || die "a refused install made a folder"
 install test; customer test; smoke test; smoke prod
 wrong "another name on the folders of test" "the folder" "s|^ERP_INSTANCE=.*|ERP_INSTANCE=third|"
 
 log "6. nothing is shared"
-sort -u > "$WORK/all" < <(for i in prod test; do for v in ERP_PG_ADMIN_PASSWORD ERP_SECRETS_KEY ERP_BACKUP_KEY ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD ERP_CP_WORKER_PASSWORD ERP_CP_CONSOLE_PASSWORD; do env_of $i $v; echo; done; done)
-is "fourteen keys and passwords, all different" 14 "$(grep -c . "$WORK/all")"
+sort -u > "$WORK/all" < <(for i in prod test; do for v in ERP_PG_ADMIN_PASSWORD ERP_SECRETS_KEY ERP_OPERATOR_SECRETS_KEY ERP_BACKUP_KEY ERP_CP_OWNER_PASSWORD ERP_CP_API_PASSWORD ERP_CP_WORKER_PASSWORD ERP_CP_CONSOLE_PASSWORD; do env_of $i $v; echo; done; done)
+is "sixteen keys and passwords, all different" 16 "$(grep -c . "$WORK/all")"
 sys() { psql -h "/run/erp-$1-db" -p "${PG[$1]}" -U postgres -d postgres -qAtXc "select system_identifier from pg_control_system()"; }
 [ "$(sys prod)" != "$(sys test)" ] && ok "two database servers with identities of their own" || die "one database server"
 for pair in prod:test test:prod; do
@@ -132,6 +132,12 @@ Q
   is "a program started by the database administrator of $mine reads nothing of $theirs" "erp-$mine-db" "$(cat "$WORK/program")"
 done
 for f in api.env migrator.env; do ! runuser -u erp-test -- cat /etc/erp/test/settings/$f > /dev/null 2>&1 || die "the service user can read $f"; done; ok "the service user cannot read its settings files, the control-plane owner's login least of all"
+for i in prod test; do # X2 (R-3340)
+  is "the operator's store of $i is root's alone" "root 600" "$(stat -c '%U %a' "/etc/erp/$i/operator.store")"
+  is "the administrator's credential of $i stands in the operator's store only" "operator" "$(for s in "operator:/etc/erp/$i/operator.store:ERP_OPERATOR_SECRETS_KEY" "hosts:$(env_of "$i" ERP_SECRETS_FILE):ERP_SECRETS_KEY"; do
+    IFS=: read -r who file key <<< "$s"; ! ERP_SECRETS_KEY="$(env_of "$i" "$key")" python3 "$HERE/secret_store.py" names --file "$file" | grep -xF "cluster/$i/admin" > /dev/null || echo "$who"; done | paste -sd' ')"
+  is "no operator program of $i left a copy of the store behind" "" "$(find "/etc/erp/$i" -name '.operator.*')"
+done
 is "the service user can change nothing in /etc or among the programs" "" "$(runuser -u erp-test -- find /etc /opt /usr/lib/systemd -writable ! -type l 2>/dev/null | head -3 || true)"
 is "no settings file stands in a folder of the service user" "" "$(find /srv/erp-test/state -name '*.env' | head -3)"
 is "cron takes work from root only" "refused refused" "$(for u in erp-test erp-test-db; do echo '* * * * * true' | runuser -u $u -- crontab - 2>/dev/null && echo taken || echo refused; done | paste -sd' ')"
