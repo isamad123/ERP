@@ -24,6 +24,7 @@
   "errors.hrm.task_recurrence.stopped": "This repeating task has been stopped.",
   "errors.hrm.task.dependency_invalid": "Name up to 20 other tasks of the same company that this task waits for.",
   "errors.hrm.task.dependency_open": "This task starts only when the tasks it waits for are completed.",
+  "errors.hrm.task.compulsory_step_missing": "This kind of task has compulsory steps that are missing or marked as optional.",
   "errors.hrm.task.due_required": "Set a due date before assigning the task.",
   "errors.hrm.task.evidence_file_invalid": "Choose files you uploaded to this task as evidence; a signature must be an image of the kind signature.",
   "errors.hrm.task.evidence_rules_invalid": "Give the evidence rules as counts of photos and documents (0 to 50) and yes or no for a signature, a summary and the time spent.",

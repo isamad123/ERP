@@ -48,6 +48,12 @@
               "hr"
             ],
             "title": "hrm.policy.param.probation.reviewer"
+          },
+          "reviewForm": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "title": "hrm.policy.param.probation.review_form"
           }
         }
       }

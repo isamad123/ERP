@@ -13,7 +13,15 @@ public sealed record ColumnRule(
     string? Purpose = null,
     string? Last4 = null,
     IndexRule? Index = null,
-    string? Value = null);
+    string? Value = null,
+    bool Pairs = true,
+    RowCondition? When = null);
+
+/// <summary>
+/// Limits a rule to the rows whose <paramref name="Column"/> holds one of <paramref name="In"/> (review G31 M1): a table of mixed values, such as the settings, keeps the codes the product reads,
+/// and only the texts people write are masked.
+/// </summary>
+public sealed record RowCondition(string Column, IReadOnlyList<string> In);
 
 /// <summary>A keyed lookup hash (blind index) worked out again from the fake value with the copy's own key: column, purpose and input template.</summary>
 public sealed record IndexRule(string Column, string Purpose, string Input);
@@ -28,9 +36,85 @@ public sealed record TableRule(string Table, string Action, string? Reason, IRea
     public bool Clears => Action == MaskingStrategies.Clear;
 }
 
+/// <summary>
+/// The columns that hold nobody's data (G31, line A38): names of things, whose words a person's name can share ("Habib Bank", "Iqbal Day"). The search for real values after the masking judges
+/// a person's name there by more than one word. In a column of <see cref="Things"/> two neighbouring words of a name are still a finding; in a column of
+/// <see cref="Businesses"/> (companies, banks, schools, places, streets: often called after people) names are not compared at all. E-mail addresses, phone numbers and numbers of people are
+/// searched for in all of them. An entry is <c>table.column</c>, or <c>*.column</c> for every table, where the column may begin with <c>*</c> (<c>*.*_code</c>). A list is a reviewed decision:
+/// a column nobody has listed is searched word by word, as ever. The question for each: can somebody be named in it? A text people write in their own words (a description, a note, a reason, an
+/// instruction, the body of an article) always can, so it gets a masking rule; one that is listed all the same (the product's own help texts) has a reason of its own in <see cref="Reasons"/>
+/// (review G31 M1).
+/// </summary>
+public sealed record NobodyColumns(string Reason, IReadOnlyList<string> Things, IReadOnlyList<string> Businesses)
+{
+    public static readonly NobodyColumns None = new(string.Empty, [], []);
+
+    /// <summary>Why a listed column whose name says that people write in it holds nobody's data, one by one.</summary>
+    public IReadOnlyDictionary<string, string> Reasons { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>What the last word of a column's name says when people write in it in their own words.</summary>
+    private static readonly string[] WrittenWords =
+        ["note", "notes", "reason", "reasons", "comment", "comments", "description", "details", "feedback", "body", "text", "instructions", "deliverables", "purpose", "message", "welcome", "help",
+            "responsibilities", "qualifications", "justification"];
+
+    /// <summary>True when the column's name says that people write in it in their own words (<c>change_reason</c>, <c>body_i18n</c>).</summary>
+    public static bool Written(string column)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+        var name = column.EndsWith("_i18n", StringComparison.Ordinal) ? column[..^5] : column;
+        return WrittenWords.Any(w => name == w || name.EndsWith("_" + w, StringComparison.Ordinal));
+    }
+
+    /// <summary>True when <paramref name="entry"/> names the column.</summary>
+    public static bool Names(string entry, string table, string column)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var dot = entry.LastIndexOf('.');
+        var (where, what) = (entry[..dot], entry[(dot + 1)..]);
+        return (where == "*" || where == table) && (what.StartsWith('*') ? column.EndsWith(what[1..], StringComparison.Ordinal) : what == column);
+    }
+
+    /// <summary>What is wrong with the lists themselves.</summary>
+    public IEnumerable<string> Problems()
+    {
+        if (Things.Count + Businesses.Count > 0 && string.IsNullOrWhiteSpace(Reason))
+        {
+            yield return "nobody: columns that hold nobody's data say why";
+        }
+
+        foreach (var entry in Things.Concat(Businesses).Where(e => !System.Text.RegularExpressions.Regex.IsMatch(e, @"^([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*|\*\.\*?[a-z_][a-z0-9_]*)$")))
+        {
+            yield return $"nobody: {entry} is not schema.table.column or *.column";
+        }
+
+        foreach (var entry in Things.Intersect(Businesses, StringComparer.Ordinal))
+        {
+            yield return $"nobody: {entry} is in both lists";
+        }
+
+        foreach (var entry in Businesses.Where(e => e.StartsWith('*')))
+        {
+            yield return $"nobody: {entry}: a column whose names are not compared at all is named one by one";
+        }
+
+        foreach (var entry in Things.Concat(Businesses).Where(e => Written(e[(e.LastIndexOf('.') + 1)..].TrimStart('*')) && (e.StartsWith('*') || string.IsNullOrWhiteSpace(Reasons.GetValueOrDefault(e)))))
+        {
+            yield return $"nobody: {entry}: people write in it in their own words, so it gets a masking rule, or is named one by one with a reason of its own";
+        }
+
+        foreach (var entry in Reasons.Keys.Where(k => !Things.Contains(k, StringComparer.Ordinal) && !Businesses.Contains(k, StringComparer.Ordinal)))
+        {
+            yield return $"nobody: a reason for {entry}, which is not listed";
+        }
+    }
+}
+
 /// <summary>One module's shipped masking profile (<c>Access/masking-profile.json</c>), recorded in cp.masking_profiles by version.</summary>
 public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<TableRule> Tables, string Checksum)
 {
+    /// <summary>The reviewed columns that hold nobody's data (<c>nobody</c> of the file).</summary>
+    public NobodyColumns Nobody { get; init; } = NobodyColumns.None;
+
     /// <summary>Reads and checks a profile file; a profile with an unknown strategy, a missing reason or a broken index template is refused.</summary>
     public static MaskingProfile Parse(string json)
     {
@@ -67,14 +151,26 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
                         c.TryGetProperty("purpose", out var p) ? p.GetString() : null,
                         c.TryGetProperty("last4", out var l) ? l.GetString() : null,
                         index,
-                        c.TryGetProperty("value", out var v) ? v.GetString() : null));
+                        c.TryGetProperty("value", out var v) ? v.GetString() : null,
+                        !c.TryGetProperty("pairs", out var ps) || ps.GetBoolean(),
+                        c.TryGetProperty("when", out var w) ? new RowCondition(w.GetProperty("column").GetString()!, [.. w.GetProperty("in").EnumerateArray().Select(i => i.GetString()!)]) : null));
                 }
             }
 
             tables.Add(new TableRule(table.Name, action, reason, columns, files, except, scan));
         }
 
-        var profile = new MaskingProfile(module, version, tables, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
+        var nobody = NobodyColumns.None;
+        if (root.TryGetProperty("nobody", out var n))
+        {
+            static IReadOnlyList<string> List(JsonElement of, string name) => of.TryGetProperty(name, out var list) ? [.. list.EnumerateArray().Select(e => e.GetString() ?? string.Empty)] : [];
+            nobody = new NobodyColumns(n.TryGetProperty("reason", out var why) ? why.GetString() ?? string.Empty : string.Empty, List(n, "things"), List(n, "businesses"))
+            {
+                Reasons = n.TryGetProperty("reasons", out var each) ? each.EnumerateObject().ToDictionary(e => e.Name, e => e.Value.GetString() ?? string.Empty, StringComparer.Ordinal) : [],
+            };
+        }
+
+        var profile = new MaskingProfile(module, version, tables, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)))) { Nobody = nobody };
         var problems = profile.Problems();
         return problems.Count == 0 ? profile : throw new FormatException($"Masking profile {module} v{version}: " + string.Join("; ", problems));
     }
@@ -82,7 +178,7 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
     /// <summary>Everything wrong with the profile itself (before any database is looked at).</summary>
     public IReadOnlyList<string> Problems()
     {
-        var problems = new List<string>();
+        var problems = new List<string>(Nobody.Problems());
         foreach (var table in Tables)
         {
             if (table.Action is not (MaskingStrategies.Mask or MaskingStrategies.Clear))
@@ -108,6 +204,16 @@ public sealed record MaskingProfile(string Module, int Version, IReadOnlyList<Ta
                 if (column.Strategy == MaskingStrategies.Keep && string.IsNullOrWhiteSpace(column.Reason))
                 {
                     problems.Add($"{where}: a kept column says why");
+                }
+
+                if (!column.Pairs && (column.Strategy is not (MaskingStrategies.Name or MaskingStrategies.LocalName) || string.IsNullOrWhiteSpace(column.Reason)))
+                {
+                    problems.Add($"{where}: pairs is for a name only, and says why it is off");
+                }
+
+                if (column.When is { } when && (when.In.Count == 0 || column.Strategy is not (MaskingStrategies.Text or MaskingStrategies.JsonText or MaskingStrategies.JsonKeys or MaskingStrategies.Json or MaskingStrategies.Null)))
+                {
+                    problems.Add($"{where}: when names at least one value and goes with a text, json or null rule only");
                 }
 
                 if (column.Strategy == MaskingStrategies.Set && column.Value is null)
@@ -204,8 +310,9 @@ public static class MaskingStrategies
     public const string Json = "json";
 
     /// <summary>
-    /// A json value whose structure stays and whose text leaves are replaced by a placeholder (review H1, R-759): ids, ISO dates, decimal amounts, numbers and
-    /// yes-or-no values stay, so approval routes and custom fields keep their shape; names, addresses, numbers written as text and free text go.
+    /// A json value whose structure stays and whose text leaves are replaced by a placeholder (review H1, R-759): ids, decimal amounts, short numbers and yes-or-no values stay, ISO dates
+    /// move like the date columns and long whole numbers get other digits (G31; in custom fields every number), so approval routes and custom fields keep their shape; names, addresses,
+    /// numbers written as text and free text go.
     /// </summary>
     public const string JsonText = "json_text";
 

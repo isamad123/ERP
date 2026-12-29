@@ -1,12 +1,21 @@
 // Reviews (slice S1.49b; FR-HRM-PRF-04, FR-HRM-PRF-09, GHR-02, FR-XM-32): the rater's inbox and rate page, the team's reviews, a person's review page with anonymous groups that never name a rater, sign-off,
 // acknowledgement, the outcome suggestions and their bands; each state, the server's refusal, Urdu and the logical-properties rule.
+import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/reviews.en.json';
 import ur from '@erp/i18n/messages/reviews.ur.json';
+import BEFORE from '../../../../../../tests/WebAnswers/review-before-signoff.json';
+import COLLEAGUE from '../../../../../../tests/WebAnswers/directory-colleague.json';
+import OWN_BEFORE from '../../../../../../tests/WebAnswers/review-own-before-signoff.json';
+import WAITING_GROUP from '../../../../../../tests/WebAnswers/review-waiting.json';
+import WAITING_REVIEWERS from '../../../../../../tests/WebAnswers/review-waiting-reviewers.json';
+import { approvalCardFor } from '../kernel/approval-cards';
+import '../hrm';
 import css from './reviews.css?raw';
-import { assignment, cycle as _cycle, inboxItem, json, myCycle, open, posts, problem, released, reviewers, sent, stub } from './reviews-test-kit';
+import { assignment, cycle as _cycle, inboxItem, json, myCycle, open, posts, problem, released, reviewers, sent, shell, stub } from './reviews-test-kit';
+import { show } from './performance-test-kit';
 
 void _cycle;
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -14,6 +23,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const BASE = '/api/hrm/performance';
 const RESPOND = ['hrm.review_participants.read', 'hrm.review_assignments.respond'];
 const TEAM = ['hrm.review_participants.read', 'hrm.review_assignments.manage'];
+/** The real answer before the sign-off while a peer is still asked (R-3571). */
+const WAITING = { ...BEFORE, groups: [WAITING_GROUP] };
 const never = () => new Promise<Response>(() => undefined) as unknown as Response;
 
 describe('FR-HRM-PRF-04 reviews I am asked to give', () => {
@@ -149,9 +160,16 @@ describe('FR-HRM-PRF-09 team reviews', () => {
     expect(link.getAttribute('href')).toBe('/performance/reviews/p2');
     expect(within(table).getByText('Waiting for sign-off')).toBeTruthy();
     expect(within(table).getByText(/^Signed off/)).toBeTruthy();
-    expect(within(table).getAllByText('Not used').length).toBe(2); // the cycle has no skip-level reviews
+    expect(within(table).getAllByText('Not used').length).toBe(4); // the cycle has no skip-level and no peer reviews
     expect(await screen.findByRole('button', { name: /Review cycle/ })).toBeTruthy();
     expect(sent.some((c) => c.url === `${BASE}/cycles/cy1/reviews`)).toBe(true); // the newest cycle is chosen
+  });
+
+  it('R-3586 says that the number of peers is not shown instead of leaving the cell empty', async () => {
+    at(TEAM, (_m, u) => (u === `${BASE}/cycles/cy1/reviews` ? json({ cycle: { ...head, reviewTypes: [...head.reviewTypes, 'peer'] }, items: [row(), row({ participantId: 'p3', employmentId: 'e3', employeeNo: 'E-3', name: 'Zain Team', peersInvited: null })] }) : undefined));
+    const table = await screen.findByRole('table', { name: 'Reviews of the cycle' });
+    expect(within(table).getAllByText('Not shown')).toHaveLength(1);
+    expect(within(table).getAllByRole('cell').every((c) => c.textContent !== '')).toBe(true);
   });
 
   it('shows the create button only to a person who manages cycles, and shows what was created', async () => {
@@ -185,7 +203,7 @@ describe('FR-HRM-PRF-09 a person\'s review page', () => {
   const anon = (extra: Record<string, unknown>) => ({ reviewType: 'peer', anonymous: true, invited: 4, minRespondents: 3, ...extra });
 
   it('FR-HRM-PRF-04 a withheld anonymous group shows only the withheld notice, never a figure or a comment', async () => {
-    at({ res: released({ groups: [{ ...anon({ withheld: true }), answered: 2, averageScore: 4.9, comments: [{ blockId: 'c1', text: 'SECRET-COMMENT' }], blocks: [{ blockId: 'q1', kind: 'rating', count: 2, average: 4.9, counts: null }] } as never] }) });
+    at({ res: released({ groups: [{ ...anon({ withheld: true, waiting: false }), answered: 2, averageScore: 4.9, comments: [{ blockId: 'c1', text: 'SECRET-COMMENT' }], blocks: [{ blockId: 'q1', kind: 'rating', count: 2, average: 4.9, counts: null }] } as never] }) });
     expect(await screen.findByText(/withheld until at least 3 people have answered/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/SECRET-COMMENT/);
     expect(document.body.textContent).not.toMatch(/4\.9/);
@@ -215,11 +233,58 @@ describe('FR-HRM-PRF-09 a person\'s review page', () => {
     at({ rev: reviewers({ proposals: [] }) });
     expect(await screen.findByText('E-9 Boss Person')).toBeTruthy();
     expect(screen.getByText('3 invited')).toBeTruthy();
-    expect(screen.getByText(/The results appear once enough people have answered \(at least 3\)/)).toBeTruthy();
+    expect(screen.getByText(/^Not all answers are in yet\./)).toBeTruthy();
     cleanup();
-    at({ rev: reviewers({ proposals: [], groups: [{ reviewType: 'peer', anonymous: true, invited: 3, answered: 3, minRespondents: 3 }] }) });
+    at({ rev: reviewers({ proposals: [], groups: [{ reviewType: 'peer', anonymous: true, waiting: false, invited: null, answered: null, minRespondents: 3, complete: false }] }) });
+    expect(await screen.findByText(/withheld until at least 3 people have answered/)).toBeTruthy();
+    expect(screen.queryByText(/invited/)).toBeNull(); // the number would tell how many answered
+    expect(screen.queryByRole('button', { name: 'Stop asking' })).toBeNull();
+    cleanup();
+    at({ rev: reviewers({ proposals: [], groups: [{ reviewType: 'peer', anonymous: true, waiting: false, invited: 3, answered: 3, minRespondents: 3, complete: true }] }) });
     expect(await screen.findByText('3 answered')).toBeTruthy();
     expect(sent.every((c) => c.method === 'GET' ? !/reviewer|rater|peer-?id/i.test(c.url.replace(/\/reviews$/, '')) : true)).toBe(true);
+  });
+
+  it('R-3571 while somebody is still asked, the page and the approval say only that not all answers are in', async () => {
+    at({ rev: reviewers({ proposals: [], groups: [WAITING_REVIEWERS as never] }), res: WAITING });
+    expect(await screen.findAllByText('Not all answers are in yet. The combined result appears once nobody is still being asked.')).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/of 4 answered|Average score: 3|Words of a peer|at least/);
+    cleanup();
+    stub((_m, u) => (u === `${BASE}/participants/p2/results` ? json(WAITING) : undefined));
+    const Card = approvalCardFor('hrm.review_signoff')!;
+    show(<Suspense fallback={null}><Card documentType="hrm.review_signoff" documentId="p2" companyId="c1" instanceId="i1" requesterUserId={null} /></Suspense>, shell(TEAM));
+    expect(await screen.findByText(/^Not all answers are in yet\./, undefined, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stop asking' })).toBeNull();
+  });
+
+  it('R-3571 the manager stops asking the peers, after a question, without anybody being named', async () => {
+    at({ rev: reviewers({ proposals: [], groups: [WAITING_REVIEWERS as never] }) }, (m, u) => (m === 'POST' && u.endsWith('/assignments/stop') ? json({ participantId: 'p2', reviewType: 'peer' }) : undefined));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Stop asking' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Stop asking' });
+    expect(posts()).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Stop asking' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({ url: `${BASE}/participants/p2/assignments/stop`, body: { reviewType: 'peer' } });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    cleanup();
+    at({ rev: reviewers({ subjectIsMe: true, canManage: false, canPropose: false, proposals: [], groups: [WAITING_REVIEWERS as never] }), res: OWN_BEFORE });
+    expect(await screen.findByText(/^Not all answers are in yet\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stop asking' })).toBeNull();
+  });
+
+  it('R-3585 a stop without a clear answer is "not known": the question stays, the page is read again, and nobody is told that it was not done', async () => {
+    let asked = 0;
+    at({ rev: reviewers({ proposals: [], groups: [WAITING_REVIEWERS as never] }) }, (m, u) => (m === 'POST' && u.endsWith('/assignments/stop') ? (asked++ === 0 ? problem('errors.generic', 502) : json({ participantId: 'p2', reviewType: 'peer' })) : undefined));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Stop asking' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Stop asking' });
+    const read = sent.filter((c) => c.method === 'GET' && c.url === `${BASE}/participants/p2/reviews`).length;
+    await user.click(within(dialog).getByRole('button', { name: 'Stop asking' }));
+    expect(await within(dialog).findByText(/^The server gave no clear answer/)).toBeTruthy();
+    await waitFor(() => expect(sent.filter((c) => c.method === 'GET' && c.url === `${BASE}/participants/p2/reviews`).length).toBeGreaterThan(read));
+    await user.click(within(dialog).getByRole('button', { name: 'Stop asking' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('approves a proposed peer and rejects another with a reason', async () => {
@@ -245,22 +310,94 @@ describe('FR-HRM-PRF-09 a person\'s review page', () => {
     expect(posts()[0]).toMatchObject({ url: `${BASE}/assignments/m1/cancel` });
   });
 
-  it('lets the person reviewed propose peers through the employee picker, as peers only', async () => {
-    at({ rev: reviewers({ subjectIsMe: true, canManage: false, canPropose: true, proposals: [] }), res: released({ subjectIsMe: true, status: 'manager_review' }), perms: ['hrm.review_participants.read', 'hrm.review_assignments.respond'] },
-      (m, u) => (m === 'POST' && u === `${BASE}/participants/p2/assignments` ? json({ id: 'x', reviewType: 'peer', status: 'proposed' }, 201) : undefined));
+  it('G33 (B157) lets the person reviewed look a colleague up in the staff directory and propose them, as peers only', async () => {
+    at({ rev: reviewers({ subjectIsMe: true, canManage: false, canPropose: true, proposals: [] }), res: OWN_BEFORE, perms: ['hrm.review_participants.read', 'hrm.review_assignments.respond'] },
+      (m, u) => (u.startsWith('/api/hrm/feedback/colleagues') ? json(COLLEAGUE) : m === 'POST' && u === `${BASE}/participants/p2/assignments` ? json({ id: 'x', reviewType: 'peer', status: 'proposed' }, 201) : undefined));
     const user = userEvent.setup();
-    await screen.findByRole('heading', { name: 'Propose peers' });
+    const [colleague] = COLLEAGUE.people;
+    await user.type(await screen.findByRole('combobox', { name: /^Reviewer/ }), colleague!.name);
     expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
-    expect(screen.queryByRole('combobox', { name: /Review type/ })).toBeNull();
-    await user.type(await screen.findByRole('combobox', { name: /^Reviewer/ }), 'E-5');
-    await user.click(await screen.findByRole('option', { name: 'E-5' }, { timeout: 3000 }));
+    expect(screen.queryByRole('button', { name: /Review type/ })).toBeNull();
+    await user.click(await screen.findByRole('option', { name: new RegExp(colleague!.name) }, { timeout: 3000 }));
     await user.click(screen.getByRole('button', { name: 'Propose peer' }));
     await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(posts()[0]).toMatchObject({ url: `${BASE}/participants/p2/assignments`, body: { reviewType: 'peer', reviewerEmploymentId: 'e5' } });
+    expect(posts()[0]).toMatchObject({ url: `${BASE}/participants/p2/assignments`, body: { reviewType: 'peer', reviewerEmploymentId: colleague!.employmentId } });
+    expect(sent.some((c) => c.url.startsWith('/api/hrm/employments'))).toBe(false);
+  });
+
+  it('G33 (B157) says who names the peers when the company keeps no staff directory', async () => {
+    at({ rev: reviewers({ subjectIsMe: true, canManage: false, canPropose: true, proposals: [] }), res: OWN_BEFORE, perms: ['hrm.review_participants.read', 'hrm.review_assignments.respond'] },
+      (_m, u) => (u.startsWith('/api/hrm/feedback/colleagues') ? json({ ...COLLEAGUE, enabled: false, people: [] }) : undefined));
+    expect(await screen.findByText(/Tell your manager or HR whom to ask/)).toBeTruthy();
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('G33 (B157) a manager looks a colleague up the same way, and finds the own team when there is no directory', async () => {
+    at({ rev: reviewers({ proposals: [] }) }, (_m, u) => (u.startsWith('/api/hrm/feedback/colleagues') ? json(COLLEAGUE) : undefined));
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole('combobox', { name: /^Reviewer/ }), COLLEAGUE.people[0]!.name);
+    expect(await screen.findByRole('option', { name: new RegExp(COLLEAGUE.people[0]!.name) }, { timeout: 3000 })).toBeTruthy();
+    cleanup();
+    at({ rev: reviewers({ proposals: [] }) }, (_m, u) => (u.startsWith('/api/hrm/feedback/colleagues') ? json({ ...COLLEAGUE, enabled: false, people: [] }) : undefined));
+    await user.type(await screen.findByRole('combobox', { name: /^Reviewer/ }), 'E-5');
+    expect(await screen.findByRole('option', { name: 'E-5' }, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it('G33 (A40) the manager and HR read the answers before the sign-off, marked as not signed off, with nobody named among the peers', async () => {
+    at({ res: BEFORE });
+    expect(await screen.findByText('Not signed off yet')).toBeTruthy();
+    expect(screen.getByText('Manager score: 4.25')).toBeTruthy();
+    expect(screen.queryByText(/Final rating/)).toBeNull();
+    const results = within(screen.getByRole('region', { name: 'Results' }));
+    const manager = results.getByRole('region', { name: 'Manager review' });
+    expect(within(manager).getByDisplayValue('Words of the manager')).toBeTruthy();
+    expect(within(manager).queryByText('Your notes')).toBeNull(); // the questions put to the person reviewed are not shown empty here
+    const own = results.getByRole('region', { name: 'Self review' });
+    expect(within(own).getByDisplayValue('My own words')).toBeTruthy();
+    expect(within(own).queryByText('Teamwork')).toBeNull();
+    const peers = results.getByRole('region', { name: 'Peer review' });
+    expect(within(peers).getByText('3 of 3 answered')).toBeTruthy();
+    expect(within(peers).getByText('Average score: 3')).toBeTruthy();
+    expect(within(peers).getByText('Words of a peer 3')).toBeTruthy();
+  });
+
+  it('G33 (A40) says that the sign-off waits, also after the page is opened again, and offers no second request', async () => {
+    at({ res: { ...BEFORE, signoff: { ...BEFORE.signoff, waiting: true } } });
+    expect(await screen.findByText('The sign-off request is waiting for a decision by HR.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask for sign-off' })).toBeNull();
+  });
+
+  it('G33 (A40) the approval of the sign-off shows the same answers', async () => {
+    stub((_m, u) => (u === `${BASE}/participants/p2/results` ? json(BEFORE) : undefined));
+    const Card = approvalCardFor('hrm.review_signoff')!;
+    show(<Suspense fallback={null}><Card documentType="hrm.review_signoff" documentId="p2" companyId="c1" instanceId="i1" requesterUserId={null} /></Suspense>, shell(TEAM));
+    expect(await screen.findByDisplayValue('Words of the manager', undefined, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByText('Not signed off yet')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask for sign-off' })).toBeNull();
+  });
+
+  it('G33 (B158) without a smallest number the page says that nobody will see the answers, never "at least 0"', async () => {
+    at({ rev: reviewers({ proposals: [], groups: [{ reviewType: 'peer', anonymous: true, waiting: true, invited: 3, answered: null, minRespondents: 0, complete: false }] }), res: { ...BEFORE, groups: [{ reviewType: 'peer', anonymous: true, withheld: true, waiting: true, invited: 3, minRespondents: 0 }] } });
+    expect(await screen.findAllByText(/shown to nobody, because your company has not set how many people must answer/)).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/at least 0/);
+  });
+
+  it('R-3557 offers the kinds of the round only, and not one whose combined result is shown', async () => {
+    const shown = { reviewType: 'peer' as const, anonymous: true as const, waiting: false, invited: 3, answered: 3, minRespondents: 3, complete: true };
+    const own = { reviewType: 'self' as const, anonymous: false as const, reviewers: [] };
+    const hr = [...TEAM, 'hrm.review_cycles.manage'];
+    at({ rev: reviewers({ proposals: [], groups: [own, ...reviewers().groups.slice(0, 1), shown] }), perms: hr });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Review type/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Manager review']);
+    cleanup();
+    at({ rev: reviewers({ proposals: [], groups: [own, shown] }), perms: hr });
+    expect(await screen.findByText('3 answered')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add reviewer' })).toBeNull();
   });
 
   it('lets HR add a reviewer of a chosen type', async () => {
-    at({ rev: reviewers({ proposals: [] }) }, (m, u) => (m === 'POST' && u === `${BASE}/participants/p2/assignments` ? json({ id: 'x', reviewType: 'skip_level', status: 'pending' }, 201) : undefined));
+    at({ rev: reviewers({ proposals: [], groups: [...reviewers().groups, { reviewType: 'skip_level', anonymous: false, reviewers: [] }] }), perms: [...TEAM, 'hrm.review_cycles.manage'] }, (m, u) => (m === 'POST' && u === `${BASE}/participants/p2/assignments` ? json({ id: 'x', reviewType: 'skip_level', status: 'pending' }, 201) : undefined));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Review type/ }));
     await user.click(await screen.findByRole('option', { name: 'Skip-level review' }));
@@ -391,7 +528,7 @@ describe('GHR-02 texts and layout', () => {
   it('reads right to left in Urdu with the Urdu texts', async () => {
     stub((_m, u) => (u === `${BASE}/my-reviews` ? json({ items: [inboxItem()] }) : undefined));
     open('/performance/reviews', RESPOND, 'ur');
-    expect(await screen.findByRole('table', { name: ur['rev.inbox.table'] })).toBeTruthy();
+    expect(await screen.findByRole('table', { name: ur['rev.inbox.title'] })).toBeTruthy();
   });
 
   it('uses only logical CSS properties', () => {

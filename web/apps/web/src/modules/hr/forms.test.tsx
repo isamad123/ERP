@@ -5,9 +5,10 @@ import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/forms.en.json';
 import ur from '@erp/i18n/messages/forms.ur.json';
+import HR_FORM from '../../../../../../tests/WebAnswers/probation-form.json';
 import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
 import FormsScreen from './forms';
-import { clean, labelIn, move, newBlock } from './forms-model';
+import { answerText, clean, compact, keepTyped, labelIn, missing, move, newBlock, sameAnswer } from './forms-model';
 
 const SCHEMA = {
   scales: [{ code: 'five', name: { en: 'Five points' }, min: 1, max: 5 }],
@@ -201,5 +202,186 @@ describe('the helpers and the texts', () => {
   it('has every text in both languages, the Urdu in Arabic script', () => {
     expect(Object.keys(ur).sort()).toEqual(Object.keys(en).sort());
     expect(Object.values(ur).every((v) => /\p{Script=Arabic}/u.test(v))).toBe(true);
+  });
+});
+
+describe('G30 FR-HRM-ONB-12 the form of a probation review', () => {
+  const MANAGER = ['hrm.form_responses.respond'];
+  const draft = (o: Record<string, unknown> = {}) => RESPONSE({ probationId: 'p1', employeeNo: 'E-7', mine: false, hrQuestions: [], ...o });
+
+  it('is saved and goes on to the outcome only when every required question has an answer, and has no sending of its own', async () => {
+    serve((method, url) => (url.endsWith('/answers') && method === 'PUT' ? json({ id: 'r1', status: 'draft', rowVersion: 6 }) : url.endsWith('/detail') ? json(draft()) : json({})));
+    show(<FormsScreen />, shell(MANAGER), '/responses/r1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save and go to the outcome' }));
+    expect(await screen.findByText('Some answers need attention. They are marked below.')).toBeTruthy();
+    expect(sent.some((c) => c.method !== 'GET')).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Send for sign-off' })).toBeNull();
+    expect(screen.getByText('E-7')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Quality of work/ }));
+    await userEvent.click(await screen.findByRole('option', { name: '4' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save and go to the outcome' }));
+    await vi.waitFor(() => expect(sent.filter((c) => c.method === 'PUT')).toHaveLength(1));
+    expect(sent.some((c) => c.url.endsWith('/submit'))).toBe(false);
+  });
+
+  it('lets HR answer the questions of HR alone while the proposal waits, with the real answer of the server', async () => {
+    serve((method, url) => (url.endsWith('/answers') && method === 'PUT' ? json({ id: HR_FORM.id, status: 'submitted', rowVersion: 9 }) : url.endsWith('/detail') ? json(HR_FORM) : json({})));
+    show(<FormsScreen />, shell(HR), `/responses/${HR_FORM.id}`);
+    expect(await screen.findByText(/The manager's part is signed/)).toBeTruthy();
+    const quality = screen.getByRole('button', { name: /Quality of work/ }) as HTMLButtonElement;
+    expect(quality.disabled).toBe(true);
+    expect((screen.getByRole('textbox', { name: 'Your recommendation' }) as HTMLTextAreaElement).value).toBe('TEST-MANAGER-WORD');
+    await userEvent.click(screen.getByRole('button', { name: /Papers complete/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Yes' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Note of HR' }), 'seen');
+    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: "Save HR's answers" }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'PUT')).toBe(true));
+    expect(sent.find((c) => c.method === 'PUT')!.body).toEqual({ answers: { papers: true, hr_note: 'seen' }, rowVersion: HR_FORM.rowVersion });
+  });
+
+  it('shows the manager a sent form as part of the proposal, read only', async () => {
+    serve((_m, url) => (url.endsWith('/detail') ? json(draft({ status: 'submitted', canEdit: false })) : json({})));
+    show(<FormsScreen />, shell(MANAGER), '/responses/r1');
+    expect(await screen.findByText("This form went with the proposed outcome and waits for HR's sign-off.")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Save/ })).toBeNull();
+  });
+
+  it("R-3703 gives HR only HR's questions in a form somebody else writes, and a form of its own after a clear yes", async () => {
+    const others = { ...HR_FORM, status: 'draft', canEdit: false, mayBeginAnew: true };
+    serve((method, url) => (method === 'POST' ? json({ responseId: 'r77', started: true }, 201) : url.endsWith('/detail') ? json(others) : json({})));
+    show(<FormsScreen />, shell([...HR, 'hrm.probation_records.propose']), `/responses/${HR_FORM.id}`);
+    expect(await screen.findByText(/Somebody else writes this form.*You can answer HR's open questions/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /Quality of work/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /Papers complete/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Save and go to the outcome' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Begin a form of my own' }));
+    expect(await screen.findByText(/is removed with everything written in it/)).toBeTruthy();
+    expect(sent.some((c) => c.method === 'POST')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove it and begin my own' }));
+    await vi.waitFor(() => expect(sent.some((c) => c.method === 'POST' && c.url.endsWith(`/api/hrm/probations/${HR_FORM.probationId}/review-form?anew=true`))).toBe(true));
+  });
+
+  it('names the required questions of a role that are open, and keeps a comment typed before its mark', () => {
+    const blocks = [
+      { id: 's', kind: 'section' as const, label: { en: 'S' }, mandatory: true }, { id: 'a', kind: 'competency' as const, label: { en: 'A' }, mandatory: true, access: ['manager' as const] },
+      { id: 'b', kind: 'yes_no' as const, label: { en: 'B' }, mandatory: true, access: ['hr' as const] }, { id: 'c', kind: 'yes_no' as const, label: { en: 'C' }, mandatory: true },
+    ];
+    expect(missing(blocks, { a: { rating: null, comment: 'words' }, c: false }, 'manager')).toEqual(['a']);
+    expect(missing(blocks, {}, 'manager')).toEqual(['a', 'c']);
+    expect(compact({ a: { rating: null, comment: 'words' }, b: { rating: null, comment: ' ' } })).toEqual({ a: { rating: null, comment: 'words' } });
+  });
+});
+
+describe('R-3706 what is typed is never lost', () => {
+  const BLOCKS = [
+    { id: 'c_quality', kind: 'competency', label: { en: 'Quality of work' }, scale: 'five', weight: 3 }, { id: 'words', kind: 'text', label: { en: 'In your words' } }, { id: 'left', kind: 'text', label: { en: 'Left alone' } },
+  ];
+  const held = (answers: Record<string, unknown>, rowVersion: number) => json(RESPONSE({ answers, rowVersion, form: VIEW(BLOCKS) }));
+  const field = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement;
+  const puts = () => sent.filter((c) => c.method === 'PUT').map((c) => c.body);
+
+  it('keeps what is typed between the press on Save and the new reading', async () => {
+    let answers: Record<string, unknown> = {};
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => { release = done; });
+    serve((method, url) => (method === 'PUT' ? json({ id: 'r1', status: 'draft', rowVersion: 5 + puts().length }) : url.endsWith('/detail') ? held(answers, 5 + puts().length) : json({})));
+    const fetching = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const answer = await fetching(url, init);
+      if (init?.method === 'PUT') { answers = (JSON.parse(String(init.body)) as { answers: Record<string, unknown> }).answers; await gate; }
+      return answer;
+    });
+    show(<FormsScreen />, shell(['hrm.form_responses.respond']), '/responses/r1');
+    await userEvent.type(await screen.findByRole('textbox', { name: 'In your words' }), 'one');
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await userEvent.type(field('In your words'), ' two');
+    release();
+    await vi.waitFor(() => expect(sent.filter((c) => c.url.endsWith('/detail')).length).toBeGreaterThan(1));
+    await screen.findByText('Your answers were saved.');
+    expect(field('In your words').value).toBe('one two');
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await vi.waitFor(() => expect(puts()).toHaveLength(2));
+    expect(puts()[1]).toEqual({ answers: { words: 'one two' }, rowVersion: 6 });
+  });
+
+  it('after somebody else changed the form says what they wrote, keeps what was typed and saves with the second press', async () => {
+    let theirs = false;
+    serve((method, url) => {
+      if (method === 'PUT') { if (theirs) return json({ id: 'r1', status: 'draft', rowVersion: 9 }); theirs = true; return problem('errors.data.concurrency_conflict'); }
+      return url.endsWith('/detail') ? held(theirs ? { words: 'theirs', c_quality: { comment: 'by them', rating: 2 }, left: 'new' } : { words: 'before', left: 'old' }, theirs ? 8 : 5) : json({});
+    });
+    show(<FormsScreen />, shell(['hrm.form_responses.respond']), '/responses/r1');
+    const words = await screen.findByRole('textbox', { name: 'In your words' });
+    await userEvent.clear(words);
+    await userEvent.type(words, 'mine');
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText(/What you typed is still here; look at it and save again/)).toBeTruthy();
+    const told = (await screen.findByText('Somebody else changed this meanwhile. It now says:')).closest('[role]') as HTMLElement;
+    expect(within(told).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['In your words: theirs', 'Left alone: new', 'Quality of work: 2 · by them']);
+    expect([field('In your words').value, field('Left alone').value]).toEqual(['mine', 'new']);
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await vi.waitFor(() => expect(puts()).toHaveLength(2));
+    expect(puts()[1]).toEqual({ answers: { words: 'mine', left: 'new', c_quality: { rating: 2, comment: 'by them' } }, rowVersion: 8 });
+    await vi.waitFor(() => expect(screen.queryByText('Somebody else changed this meanwhile. It now says:')).toBeNull());
+  });
+
+  it('compares answers by what they say and tells them in words', () => {
+    expect(sameAnswer({ rating: 2, comment: 'a' }, { comment: 'a', rating: 2 })).toBe(true);
+    expect([sameAnswer({ rating: null, comment: ' ' }, undefined), sameAnswer('', null), sameAnswer(false, null), sameAnswer(['a'], ['b'])]).toEqual([true, true, false, false]);
+    expect(keepTyped({ a: 'typed', b: 'old' }, { a: 'was', b: 'old' }, { a: 'theirs', b: 'new', c: 1 })).toEqual({ a: 'typed', b: 'new', c: 1 });
+    const block = { id: 'x', kind: 'choice' as const, label: {}, options: [{ code: 'a', label: { en: 'First' } }, { code: 'b', label: { en: 'Second' } }] };
+    const words = { yes: 'Yes', no: 'No' };
+    expect([answerText(block, 'a', 'en', words), answerText({ ...block, kind: 'multi_choice' }, ['a', 'b'], 'en', words), answerText(block, false, 'en', words), answerText({ ...block, kind: 'number' }, 3, 'en', words), answerText(block, null, 'en', words)])
+      .toEqual(['First', 'First, Second', 'No', '3', '']);
+  });
+});
+
+describe('R-3708 a form a policy names', () => {
+  it('is not retired, and the page names the policy', async () => {
+    serve((method, url) => (method === 'POST' ? new Response(JSON.stringify({ title: 'errors.hrm.form.in_use', status: 409, policies: ['PROB-STD'] }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } })
+      : url.endsWith('/detail') ? json(DETAIL([ACTIVE])) : json({})));
+    show(<FormsScreen />, shell(HR), '/builder/f1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Retire this form' }));
+    expect(await screen.findByText('PROB-STD')).toBeTruthy();
+  });
+});
+
+describe('G30 FR-HRM-ONB-05 the exit form', () => {
+  const LEAVER = ['hrm.form_responses.respond'];
+
+  it('can be sent again after a refused open question: the second try names the version the first one saved', async () => {
+    let tries = 0;
+    serve((method, url) => {
+      if (url.endsWith('/answers') && method === 'PUT') return json({ id: 'r1', status: 'draft', rowVersion: 6 + tries });
+      if (url.endsWith('/submit')) { tries += 1; return tries === 1 ? problem('errors.data.invalid_request', 400, { c_quality: ['errors.hrm.form.answer_mandatory'] }) : json({ id: 'r1', status: 'submitted' }); }
+      return url.endsWith('/detail') ? json(RESPONSE({ contextType: 'exit', mine: true })) : json({});
+    });
+    show(<FormsScreen />, shell(LEAVER), '/responses/r1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Send to HR' }));
+    expect(await screen.findByText('Some answers need attention. They are marked below.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Quality of work/ }));
+    await userEvent.click(await screen.findByRole('option', { name: '4' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send to HR' }));
+    await vi.waitFor(() => expect(tries).toBe(2));
+    expect(sent.filter((c) => c.method === 'PUT').map((c) => (c.body as { rowVersion: number }).rowVersion)).toEqual([5, 6]);
+  });
+
+  it('leads back to the tasks after sending, and says "not known" when the server gave no clear answer', async () => {
+    serve((_m, url) => (url.endsWith('/detail') ? json(RESPONSE({ contextType: 'exit', mine: true, status: 'submitted', canEdit: false, form: VIEW([], ['employee']) })) : json({})));
+    show(<FormsScreen />, shell(LEAVER), '/responses/r1');
+    expect(await screen.findByText('Go back to your tasks and mark this one done.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Back to my tasks' })).toBeTruthy();
+    cleanup();
+    serve((method, url) => (method === 'PUT' ? new Response('gateway', { status: 502 }) : url.endsWith('/detail') ? json(RESPONSE({ contextType: 'exit', mine: true })) : json({})));
+    show(<FormsScreen />, shell(LEAVER), '/responses/r1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Send to HR' }));
+    expect(await screen.findByText(/it is not known whether this was done/)).toBeTruthy();
+  });
+
+  it('tells HR whose form it is', async () => {
+    serve((_m, url) => (url.includes('/form-responses/mine') ? json({ items: [{ id: 'r1', status: 'submitted', contextType: 'exit', submittedAt: '2026-12-20T08:00:00Z', employeeNo: 'E-42', mine: false }] }) : json({ items: [] })));
+    show(<FormsScreen />, shell(LEAVER));
+    expect(await screen.findByText('E-42')).toBeTruthy();
   });
 });

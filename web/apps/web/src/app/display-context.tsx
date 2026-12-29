@@ -74,7 +74,7 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   }), [display, formats, own, preview]);
   return (
     <DisplayContext.Provider value={value}>
-      <I18nRoot locale={locale} timeZone={formats.timeZone} numbers={formats.numbers} overrides={locale === 'pseudo' ? undefined : overrides[locale]}>
+      <I18nRoot locale={locale} timeZone={formats.timeZone} numbers={formats.numbers} overrides={locale === 'pseudo' ? undefined : overrides[locale]} forgiving={import.meta.env.MODE === 'production'}>
         <I18nProvider locale={localeTag(locale, formats.numbers)}>{children}</I18nProvider>
       </I18nRoot>
     </DisplayContext.Provider>

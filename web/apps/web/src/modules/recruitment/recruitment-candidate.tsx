@@ -5,6 +5,7 @@ import { Button, Dialog, ErrorPanel, Skeleton } from '@erp/ui';
 import { formatDate, formatDateTime, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { recruitmentApi, type Candidate } from '../../api/recruitment';
+import { ProfileLines } from './recruitment-profile';
 import './recruitment-messages';
 
 type Recorded = NonNullable<Candidate['consents']>[number];
@@ -54,6 +55,7 @@ export default function CandidateDialog({ id, onClose }: { id: string; onClose: 
             {c.phone && <div><dt>{t('car.phone')}</dt><dd><bdi dir="ltr">{c.phone}</bdi></dd></div>}
             {c.city && <div><dt>{t('car.city')}</dt><dd><bdi>{c.city}</bdi></dd></div>}
           </dl>
+          <ProfileLines profile={c.profile} />
           <h4>{t('rec.cand.applications')}</h4>
           <ul>{(c.applicationsInView ?? []).map((a) => (
             <li key={a.id}><bdi>{a.postingTitle}</bdi> · {formatDate(a.submittedAt, lang, timeZone, numbers)} · {t(`rec.app.status.${a.status}` as MessageKey)}</li>

@@ -22,6 +22,7 @@ internal sealed class RequisitionHireConfiguration : IEntityTypeConfiguration<gl
         builder.Property(e => e.OfferId).HasColumnName("offer_id").HasColumnType("uuid");
         builder.Property(e => e.EmploymentId).HasColumnName("employment_id").HasColumnType("uuid");
         builder.Property(e => e.FilledAt).HasColumnName("filled_at").HasColumnType("timestamptz");
+        builder.Property(e => e.IsMove).HasColumnName("is_move").HasColumnType("boolean");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");
     }

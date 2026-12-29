@@ -67,6 +67,7 @@ public static class JobPostingAccess
         new("opens_at", "OpensAt", null),
         new("closes_at", "ClosesAt", null),
         new("internal_only", "InternalOnly", null),
+        new("public_from", "PublicFrom", null),
         new("published_at", "PublishedAt", null),
         new("published_by", "PublishedBy", null),
         new("closed_at", "ClosedAt", null),

@@ -161,6 +161,8 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
 
     private readonly Dictionary<(Guid Company, DateOnly Day), List<Person>> _people = [];
 
+    private sealed record RunningSession(Guid Id, Guid Employment, DateOnly Day, Guid Assignment);
+
     private sealed record Person(Guid Id, Guid? User, string Status, DateOnly Joined, DateOnly? Left, DateTimeOffset Known, PolicyAttributes Details);
 
     /// <summary>
@@ -202,17 +204,13 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
     }
 
     /// <summary>
-    /// The employments of a company an assignment covers at some time of a day; with <paramref name="at"/>, by their details of the day, only those a version covers at that instant.
+    /// The employments of a company an assignment covers at some time of a day, and those recorded on it: they were covered then, whatever has changed since (R-3338). With <paramref name="at"/>, by
+    /// their details of the day, only those a version covers at that instant.
     /// </summary>
     public async Task<IReadOnlyList<Guid>> PeopleAsync(Guid companyId, DateOnly day, TimeZoneInfo zone, CancellationToken ct, DateTimeOffset? at = null)
     {
         var versions = await VersionsAsync(companyId, day, at is null ? day : day.AddDays(1), ct).ConfigureAwait(false);
         versions.RemoveAll(v => at is { } a && !TrailRules.InForce(v, zone).Holds(a));
-        if (versions.Count == 0)
-        {
-            return [];
-        }
-
         var guarded = await TrailRows.ProtectedAsync(db, (await TrailRows.PolicyAsync(db, companyId, ct).ConfigureAwait(false))?.Id, ct).ConfigureAwait(false);
         var whole = new TrailSpan(TrailRules.StartOf(day, zone), TrailRules.StartOf(day.AddDays(1), zone));
         var beyond = new HashSet<Guid>();
@@ -227,30 +225,98 @@ internal sealed class TrailCoverage(HrmDbContext db, IOrgStructure org)
             }
         }
 
-        // Whoever was recorded that day was covered then, whatever has changed since (R-3338).
-        var recorded = at is null && beyond.Count > 0
-            ? (await db.Set<TrailSession>().AsNoTracking().Where(s => s.CompanyId == companyId && s.SessionDate == day).Select(s => s.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false)).ToHashSet() : [];
-        bool Waits(TrailVersion v, Guid employment) => TrailRules.MadeAlone(v) && beyond.Contains(v.Maker) && !v.Members.Contains(employment) && !recorded.Contains(employment);
+        var recorded = at is not null ? []
+            : await db.Set<TrailSession>().AsNoTracking().Where(s => s.CompanyId == companyId && s.SessionDate == day).Select(s => s.EmploymentId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var named = recorded.Where(e => !guarded.Contains(e));
+        if (versions.Count == 0)
+        {
+            return [.. named];
+        }
+
+        bool Waits(TrailVersion v, Guid employment) => TrailRules.MadeAlone(v) && beyond.Contains(v.Maker) && !v.Members.Contains(employment);
         return [.. (await MatchAsync(companyId, versions, p => TrailRows.Shown.Contains(p.Status), day, (v, who, user, trees) => TrailRules.Covers(v, who, user, guarded.Contains(who.EmploymentId), trees) && !Waits(v, who.EmploymentId), ct)
-            .ConfigureAwait(false)).Select(p => p.Id)];
+            .ConfigureAwait(false)).Select(p => p.Id).Union(named)];
     }
 
     /// <summary>
-    /// Ends every running session of a company that no assignment covers at <paramref name="at"/> (R-1931, R-3336): called by whatever may have ended somebody's cover, in its transaction. One reading
-    /// serves everybody, whatever their number. Answers how many ended.
+    /// Ends every session of a company that ran at <paramref name="at"/> and that no assignment covers then (R-1931, R-3336), also one that has ended later meanwhile, by a check-out for example:
+    /// called by whatever may have ended somebody's cover, in its transaction. One reading serves everybody, whatever their number; with <paramref name="about"/> only one person was hired or moved, and
+    /// nobody is read when that can touch no session (<see cref="TouchedAsync"/>). Answers how many ended.
     /// </summary>
-    public async Task<int> CloseAsync(Guid companyId, TimeZoneInfo zone, DateTimeOffset at, DateTimeOffset now, Guid actor, CancellationToken ct)
+    public async Task<int> CloseAsync(Guid companyId, TimeZoneInfo zone, DateTimeOffset at, DateTimeOffset now, Guid actor, CancellationToken ct, Guid? about = null)
     {
-        var running = await db.Set<TrailSession>().AsNoTracking().Where(s => s.CompanyId == companyId && s.ClosedAt == null && s.OpenedAt <= at).Select(s => new { s.Id, s.EmploymentId, s.SessionDate }).ToListAsync(ct).ConfigureAwait(false);
+        var (first, last) = (TrailRules.DayOf(at, zone).AddDays(-2), TrailRules.DayOf(at, zone).AddDays(1)); // a trail lasts less than a day; the days let the index find them
+        var running = await db.Set<TrailSession>().AsNoTracking()
+            .Where(s => s.CompanyId == companyId && s.SessionDate >= first && s.SessionDate <= last && s.OpenedAt <= at && (s.ClosedAt == null || s.ClosedAt > at))
+            .Select(s => new RunningSession(s.Id, s.EmploymentId, s.SessionDate, s.AssignmentId)).ToListAsync(ct).ConfigureAwait(false);
+        if (about is { } person && running.Count > 0)
+        {
+            running = await TouchedAsync(companyId, running, person, ct).ConfigureAwait(false);
+        }
+
         var ended = 0;
-        foreach (var day in running.GroupBy(s => s.SessionDate))
+        foreach (var day in running.GroupBy(s => s.Day))
         {
             var covered = (await PeopleAsync(companyId, day.Key, zone, ct, at).ConfigureAwait(false)).ToHashSet();
-            var over = day.Where(s => !covered.Contains(s.EmploymentId)).Select(s => s.Id).ToList();
+            var over = day.Where(s => !covered.Contains(s.Employment)).Select(s => s.Id).ToList();
             ended += over.Count == 0 ? 0 : await TrailEnding.CloseAsync(db, s => over.Contains(s.Id), at, TrailEnds.AssignmentEnded, now, actor, ct).ConfigureAwait(false);
         }
 
         return ended;
+    }
+
+    /// <summary>
+    /// The sessions the hire or the move of one person can touch: their own, and, where an assignment of the same maker names them, those of people who have joined an assignment made alone. The
+    /// people it was made for, and those of an assignment a second person approved, are recorded whoever comes.
+    /// </summary>
+    private async Task<List<RunningSession>> TouchedAsync(Guid companyId, List<RunningSession> running, Guid about, CancellationToken ct)
+    {
+        var ids = running.Select(s => s.Assignment).Distinct().ToList();
+        var versions = (await ReadAsync(await db.Set<TrailAssignment>().AsNoTracking().Where(a => ids.Contains(a.Id)).ToListAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false)).ToDictionary(v => v.Id);
+        var makers = new Dictionary<(Guid Maker, DateOnly Day), bool>();
+        var touched = new List<RunningSession>();
+        foreach (var session in running)
+        {
+            if (session.Employment != about && versions.TryGetValue(session.Assignment, out var version))
+            {
+                if (!TrailRules.MadeAlone(version) || version.Members.Contains(session.Employment))
+                {
+                    continue;
+                }
+
+                if (!makers.TryGetValue((version.Maker, session.Day), out var counted))
+                {
+                    makers[(version.Maker, session.Day)] = counted = await CountedAsync(companyId, version.Maker, about, session.Day, ct).ConfigureAwait(false);
+                }
+
+                if (!counted)
+                {
+                    continue;
+                }
+            }
+
+            touched.Add(session);
+        }
+
+        return touched;
+    }
+
+    /// <summary>Whether an assignment of one maker, whatever its state, names a person from a day on (as <see cref="AssignedAsync"/> asks it of everybody).</summary>
+    private async Task<bool> CountedAsync(Guid companyId, Guid maker, Guid person, DateOnly day, CancellationToken ct)
+    {
+        var rows = await db.Set<TrailAssignment>().AsNoTracking().Where(a => a.CompanyId == companyId && a.CreatedBy == maker && a.ValidTo > day).ToListAsync(ct).ConfigureAwait(false);
+        foreach (var version in await ReadAsync(rows, ct).ConfigureAwait(false))
+        {
+            foreach (var on in new[] { day, version.From > day ? version.From : day.AddDays(1) }) // the days the room is asked for (RoomAsync), a planned one's first day
+            {
+                if (await PolicyAttributeReader.OneAsync(db, person, on, ct).ConfigureAwait(false) is { } who && TrailRules.Names(version, who, await SubtreesAsync([version], on, ct).ConfigureAwait(false)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Everybody a version would name on a day, its maker included, with their users.</summary>

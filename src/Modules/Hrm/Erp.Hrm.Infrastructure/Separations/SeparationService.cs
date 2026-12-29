@@ -9,10 +9,12 @@ using Erp.Hrm.Contracts.Letters;
 using Erp.Hrm.Contracts.Policies;
 using Erp.Hrm.Contracts.Separations;
 using Erp.Hrm.Domain.Generated;
+using Erp.Hrm.Infrastructure.Access;
 using Erp.Hrm.Infrastructure.Employments;
 using Erp.Hrm.Infrastructure.Generated;
 using Erp.Kernel.Contracts.Access;
 using Erp.Kernel.Contracts.Metadata;
+using Erp.Kernel.Contracts.Workflow;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -37,6 +39,7 @@ internal sealed class SeparationService(
     IPolicyResolver policies,
     EmploymentApplier applier,
     ISeparationClearance clearance,
+    IWorkflowQueries approvals,
     IEmployeeLetters letters,
     SeparationStarter starter) : ISeparationService
 {
@@ -165,10 +168,13 @@ internal sealed class SeparationService(
         }
 
         var open = await clearance.OpenItemsAsync(employmentId, cancellationToken).ConfigureAwait(false);
-        if (employment!.UserRef == actor.UserId && open.SeparationId is { } known
-            && !Shown(await db.Set<Separation>().AsNoTracking().FirstAsync(s => s.Id == known, cancellationToken).ConfigureAwait(false)))
+        if (await OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == employmentId, cancellationToken).ConfigureAwait(false))
         {
-            open = open with { SeparationId = null, LastWorkingDay = null }; // the reader's own recorded exit, not accepted yet (R-1748)
+            open = await SeparationClearance.ForThePersonAsync(open, db, approvals, cancellationToken).ConfigureAwait(false);
+            if (open.SeparationId is { } known && !Shown(await db.Set<Separation>().AsNoTracking().FirstAsync(s => s.Id == known, cancellationToken).ConfigureAwait(false)))
+            {
+                open = open with { SeparationId = null, LastWorkingDay = null }; // the reader's own recorded exit, not accepted yet (R-1748)
+            }
         }
 
         return new PeopleResult(PeopleOutcome.Done, Body: open);

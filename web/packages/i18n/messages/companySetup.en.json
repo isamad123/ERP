@@ -88,7 +88,7 @@
   "co.file.tab.due": "Due for review",
   "co.file.tab.held": "Under legal hold",
   "co.file.tab.rules": "How long files are kept",
-  "co.file.due.help": "The time of these files is over and the rule says that a person decides. Nothing happens to them by itself. To remove one, open the record it belongs to.",
+  "co.file.due.help": "The time of these files is over and a person decides: the rule says so, or the file got its type only after the rule was saved. Nothing happens to them by itself. To remove one, open the record it belongs to. Only files of records you may read are listed.",
   "co.file.due.none": "No file is due for review",
   "co.file.name": "File",
   "co.file.type": "Type of file",
@@ -108,11 +108,12 @@
   "co.file.release.aria": "Release from legal hold: {file}",
   "co.file.release.help": "The rules apply to the file again from tonight. If its rule destroys files and its time is over, it is destroyed for good.",
   "co.file.release.done": "The file is released.",
-  "co.rule.help": "A rule applies to the files that carry its type, those stored already too. Files without a type, and types without a rule, are kept.",
+  "co.rule.help": "A rule applies to the files that carry its type, those stored already too. Files without a type, and types without a rule, are kept. The file of an employee's document carries the type of that document.",
   "co.rule.new": "Add a rule",
   "co.rule.change.aria": "Change the rule for {type}",
-  "co.rule.type.help": "The code the files carry: for a document the product makes, the code of its template, for example company_logo.",
+  "co.rule.type.help": "The code the files carry: for a document the product makes, the code of its template, for example company_logo; for an employee's document, the code of its document type, for example national_id.",
   "co.rule.months": "Keep for this many months",
+  "co.rule.months.help": "Counted from the day the file was stored, also for people who still work here.",
   "co.rule.months.need": "A whole number of months.",
   "co.rule.minimum": "The law asks for at least {months, plural, one {# month} other {# months}}; a shorter time has no effect. This comes from the country pack.",
   "co.rule.after": "What happens afterwards",
@@ -133,5 +134,6 @@
   "co.file.find.name.help": "At least three characters.",
   "co.file.find.search": "Search",
   "co.file.find.none": "No such file is found that you may read and that is not held already",
-  "co.file.find.more": "There are more files than are shown. Type more of the name."
+  "co.file.find.more": "There are more files than are shown. Type more of the name.",
+  "co.file.due.older": "The rule is older than the type of this file. Save the rule again if it is to apply here."
 }

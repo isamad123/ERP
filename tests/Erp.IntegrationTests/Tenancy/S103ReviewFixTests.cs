@@ -307,11 +307,16 @@ public sealed class S103ReviewFixTests(TenancyFixture fx)
             // reads and writes the platform identity tables (ControlPlaneAdmin.ApiPlatformGrants); every other table stays closed.
             await using var limited = new NpgsqlConnection(connection);
             await limited.OpenAsync(ct);
-            foreach (var closed in new[] { "cp.audit_anchors", "cp.license_events", "cp.schema_history" })
+            foreach (var closed in new[] { "select count(*) from cp.license_events", "select count(*) from cp.schema_history", "select count(created_by) from cp.audit_anchors", "select count(a) from cp.audit_anchors a" })
             {
-                var secret = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.CountAsync(limited, "select count(*) from " + closed, ct));
+                var secret = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.CountAsync(limited, closed, ct));
                 Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, secret.SqlState);
             }
+
+            // G31: of the audit anchors the completeness check reads customer, day and closing hash (the Audit tests run on this login); it never writes one.
+            await TenancyFixture.CountAsync(limited, "select count(*) from (select tenant_id, day, last_hash from cp.audit_anchors) a", ct);
+            var anchor = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.ExecAsync(limited, "update cp.audit_anchors set last_hash = null where false", ct));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, anchor.SqlState);
 
             var rewrite = await Assert.ThrowsAsync<PostgresException>(() => TenancyFixture.ExecAsync(limited, "delete from cp.platform_audit where false", ct));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, rewrite.SqlState);

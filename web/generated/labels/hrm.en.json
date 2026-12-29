@@ -1355,6 +1355,7 @@
   "fields.hrm.job_postings.location_id": "Location",
   "fields.hrm.job_postings.opens_at": "Opens at",
   "fields.hrm.job_postings.org_unit_id": "Org unit",
+  "fields.hrm.job_postings.public_from": "Public from",
   "fields.hrm.job_postings.public_id": "Public",
   "fields.hrm.job_postings.published_at": "Published at",
   "fields.hrm.job_postings.published_by": "Published by",

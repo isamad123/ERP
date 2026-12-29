@@ -51,9 +51,8 @@ internal sealed partial class TaskService : ITaskInsight
         var today = await TodayAsync(task.CompanyId, clock.UtcNow, cancellationToken).ConfigureAwait(false);
         var managerId = await db.Set<EmploymentAssignment>().AsNoTracking().Where(a => a.EmploymentId == own.EmploymentId && a.ValidFrom <= today && (a.ValidTo == null || a.ValidTo > today))
             .Select(a => a.ManagerEmploymentId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        var named = await db.Set<Employment>().AsNoTracking().Where(e => e.Id == managerId || e.Id == task.ReviewerEmploymentId)
-            .Select(e => new { e.Id, e.EmployeeNo }).ToListAsync(cancellationToken).ConfigureAwait(false);
-        object? Named(Guid? id) => id is { } i && named.FirstOrDefault(n => n.Id == i) is { } n ? new { employmentId = n.Id, employeeNo = n.EmployeeNo } : null;
+        var named = await NamesAsync(new[] { managerId, task.ReviewerEmploymentId }.OfType<Guid>(), cancellationToken).ConfigureAwait(false);
+        Named? On(Guid? id) => id is { } one ? named.GetValueOrDefault(one) : null;
 
         var items = TaskVisibilityRules.Items.Select(item => new
         {
@@ -63,8 +62,8 @@ internal sealed partial class TaskService : ITaskInsight
             parties = item.Parties.Select(p => p switch
             {
                 TaskVisibilityRules.Assigner => (object?)new { kind = p, userId = task.AssignerUserId },
-                TaskVisibilityRules.Reviewer => new { kind = p, person = Named(task.ReviewerEmploymentId), rule = task.ReviewerRule },
-                TaskVisibilityRules.LineManager => new { kind = p, person = Named(managerId) },
+                TaskVisibilityRules.Reviewer => new { kind = p, person = On(task.ReviewerEmploymentId), rule = task.ReviewerRule },
+                TaskVisibilityRules.LineManager => new { kind = p, person = On(managerId) },
                 _ => new { kind = p, person = (object?)null, permission = item.Gate },
             }).ToList(),
         }).ToList();

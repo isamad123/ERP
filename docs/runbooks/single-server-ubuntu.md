@@ -118,6 +118,7 @@ installation's own folder, too, so they count to its own disk. Both ports are be
 | `ERP_CONSOLE_HOST` | `console.example.com` | `test-console.example.com` |
 | `ERP_AUTH_ISSUER` | `https://app.example.com` | `https://test.example.com` |
 | `ERP_PLATFORM_ADMIN_EMAIL`, `_NAME`, `ERP_OPERATOR_EMAIL` | the owner | the owner |
+| `ERP_PLATFORM_ADMIN2_EMAIL`, `_NAME` | a second person the owner trusts | the same person |
 | `ERP_SMTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `ERP_MAIL_FROM` | the relay | the relay's second user, a sender with "test" in it |
 
 Port 465 needs `ERP_SMTP_SECURITY=ssl`, 587 `starttls`. The installer puts the relay's password into the encrypted secret store, where the hosts read it. Then the public halves of the licence keys:
@@ -161,12 +162,12 @@ sudo deploy/server/proxy.sh --instance test --console-allow none --email <owner'
   once from outside.
 - **The proxy's log** holds no query (activation links carry a token there), no offer link, and no line at all for the anonymous-report page. No upload or download is put down on the disk by nginx.
 
-**The first administrator** of each installation: the command below prints a link that is good once. The owner opens it through the tunnel, chooses a password and scans the code with an authenticator app. A session gives the link only to
+**The two administrators** of each installation, two people: the command below prints a link that is good once; once for each address. What one asks for, the other approves. The owner opens it through the tunnel, chooses a password and scans the code with an authenticator app. A session gives the link only to
 the owner and does not open it.
 ```bash
 sudo deploy/server/migrator.sh prod platform admin-link --email <owner's e-mail> --host console.example.com
 ```
-Then a second administrator for each (go-live list, G9) and a person with the role `provisioning`, who makes the customers (`platform-console.md`). **`migrator.sh <name> …` is the way to every operator command of the other runbooks:** it
+Then the same for the second administrator, who opens their own link (go-live list, G9), and a person with the role `provisioning`, who makes the customers (`platform-console.md`). **`migrator.sh <name> …` is the way to every operator command of the other runbooks:** it
 loads the right settings and leaves the secret store in the right hands. A file it makes (`--out`) comes where you ask for it, over no other file.
 
 ## 8. Backups to another place

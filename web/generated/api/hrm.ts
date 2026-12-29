@@ -2430,6 +2430,7 @@ export interface JobPosting
     opensAt: string | null;
     closesAt: string | null;
     internalOnly: boolean;
+    publicFrom: string | null;
     publishedAt: string | null;
     publishedBy: string | null;
     closedAt: string | null;

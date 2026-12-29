@@ -35,6 +35,7 @@ internal sealed class ApplicationConfiguration : IEntityTypeConfiguration<global
         builder.Property(e => e.RejectReasonCode).HasColumnName("reject_reason_code").HasColumnType("text");
         builder.Property(e => e.Parsed).HasColumnName("parsed").HasColumnType("jsonb");
         builder.Property(e => e.ScoreSummary).HasColumnName("score_summary").HasColumnType("jsonb");
+        builder.Property(e => e.RejectionToldAt).HasColumnName("rejection_told_at").HasColumnType("timestamptz");
         builder.Property(e => e.Status).HasColumnName("status").HasColumnType("text").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasColumnType("uuid");

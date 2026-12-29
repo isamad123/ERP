@@ -58,6 +58,12 @@ public interface IHeldChanges
     /// raises <c>iam.maker_checker_requested</c>. Returns the request id. A handler for the kind must be registered.
     /// </summary>
     Task<Guid> SubmitAsync(HeldChangeRequest request, DbTransaction transaction, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ends a request nobody decided yet because what it belongs to is no longer going to happen (additive; G15, R-3572): it applies nothing, reads <c>expired</c> and leaves the inbox, in the caller's open
+    /// transaction. A request that was decided meanwhile stays as it is. The caller has decided that it may end it.
+    /// </summary>
+    Task EndAsync(Guid requestId, DbTransaction transaction, CancellationToken cancellationToken);
 }
 
 /// <summary>

@@ -131,6 +131,7 @@
   "hrm.policy.param.probation.extension_months_max": "Longest extension (months)",
   "hrm.policy.param.probation.months": "Probation (months)",
   "hrm.policy.param.probation.reviewer": "Who reviews",
+  "hrm.policy.param.probation.review_form": "Review form (code)",
   "hrm.policy.param.seasonal.break_minutes": "Break minutes in this season",
   "hrm.policy.param.seasonal.end_time": "New end time (hh:mm)",
   "hrm.policy.param.seasonal.from": "First day (yyyy-mm-dd)",
@@ -463,5 +464,6 @@
   "hrm.policy.param.leave.gender.male": "Male",
   "hrm.policy.param.leave.gender.female": "Female",
   "hrm.policy.param.leave.gender.other": "Other",
-  "hrm.policy.param.leave.gender.unspecified": "Not specified"
+  "hrm.policy.param.leave.gender.unspecified": "Not specified",
+  "errors.hrm.policy.review_form_unknown": "There is no published form of this company with this code and the purpose \"Probation review\"."
 }

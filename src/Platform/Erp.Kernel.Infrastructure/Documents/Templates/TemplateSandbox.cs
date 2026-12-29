@@ -102,19 +102,25 @@ public static partial class TemplateSandbox
 
     /// <summary>
     /// The declared fields a body uses: a mention equal to the field's path or below it; for a field inside a list, also any
-    /// <c>name.leaf</c> mention (the loop variable stands for the list item, so its path cannot be matched exactly).
+    /// <c>name.leaf</c> mention (the loop variable stands for the list item, so its path cannot be matched exactly). An object named as a whole
+    /// (<c>s = salary</c>, <c>with salary</c>; G9, R-3522) is read by another name from there on: its fields whose last word the body mentions count, and all of them when it mentions none.
     /// </summary>
     public static IReadOnlyList<TemplateFieldDefinition> UsedFields(string body, IEnumerable<TemplateFieldDefinition> fields)
     {
         var mentions = Mentions(body);
-        var leaves = mentions.Where(m => m.Contains('.', StringComparison.Ordinal)).Select(m => m[(m.LastIndexOf('.') + 1)..]).ToHashSet(StringComparer.Ordinal);
-        return [.. fields.Where(f =>
+        var leaves = mentions.Where(m => m.Contains('.', StringComparison.Ordinal)).Select(LastWord).ToHashSet(StringComparer.Ordinal);
+        var words = mentions.Select(LastWord).ToHashSet(StringComparer.Ordinal);
+        var all = fields.ToList();
+        var whole = all.Where(f => f.Path.Contains('.', StringComparison.Ordinal)).GroupBy(f => f.Path[..f.Path.IndexOf('.', StringComparison.Ordinal)], StringComparer.Ordinal).Where(g => mentions.Contains(g.Key))
+            .SelectMany(g => g.Any(f => words.Contains(LastWord(f.Path))) ? g.Where(f => words.Contains(LastWord(f.Path))) : g).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        return [.. all.Where(f =>
         {
             var path = f.Path.Replace("[]", string.Empty, StringComparison.Ordinal);
-            var leaf = path[(path.LastIndexOf('.') + 1)..];
-            return mentions.Any(m => m == path || m.StartsWith(path + ".", StringComparison.Ordinal)) || f.Path.Contains("[]", StringComparison.Ordinal) && leaves.Contains(leaf);
+            return whole.Contains(f.Path) || mentions.Any(m => m == path || m.StartsWith(path + ".", StringComparison.Ordinal)) || f.Path.Contains("[]", StringComparison.Ordinal) && leaves.Contains(LastWord(path));
         })];
     }
+
+    private static string LastWord(string path) => path[(path.LastIndexOf('.') + 1)..];
 
     /// <summary>Values to try a template with when no sample data is given: a text, number, date or one-item list for every declared field.</summary>
     public static Dictionary<string, object?> SampleValues(IEnumerable<TemplateFieldDefinition> fields)

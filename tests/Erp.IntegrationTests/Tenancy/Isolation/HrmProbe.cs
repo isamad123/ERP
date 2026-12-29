@@ -72,7 +72,7 @@ public sealed partial class HrmProbe(IsolationFixture fx, WebApplication app)
         Guid Course, Guid Session, long SessionVersion, Guid Enrolment, Guid LearningRecord, Guid PlannedSession, Guid HeldSession, Guid HeldEnrolment,
         Guid DocRead, Guid DocSubmit, Guid DocVerify, Guid DocReject, Guid DocRemove, string DocType, long DocTypeVersion,
         Guid FormDraftForm, long FormDraftFormVersion, Guid FormDraft, long FormDraftVersion, Guid FormActiveForm, long FormActiveFormVersion, Guid FormActive, Guid FormResponse, long FormResponseVersion,
-        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, string LetterType, long LetterTypeVersion, Guid LetterEvent,
+        Guid LetterRead, Guid LetterSubmit, Guid LetterIssue, Guid LetterCancel, Guid LetterAck, Guid LetterWords, string LetterType, long LetterTypeVersion, Guid LetterEvent,
 Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Participant, long ParticipantVersion, Guid Goal, long GoalVersion, Guid AgreedGoal, long AgreedGoalVersion, Guid LateEmployment, Guid PerfEmployment, Guid ExcludedParticipant, Guid AppraisalForm,
         Guid CkTemplate, long CkTemplateVersion, Guid CkRetire, Guid CkChecklist, Guid CkCancel, Guid CkClaim, Guid CkDone, Guid CkNa, Guid CkWaive, Guid CkEmployment,
         Guid PubRead, Guid PubWithdraw, Guid PubNewVersion, Guid PubAck, Guid PubUpdate, Guid PubPublish,
@@ -236,6 +236,14 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             }
 
             var made = await TrailSetupAsync(a, endpoint, ct);
+            markers.AddRange(made.Markers);
+            path = made.Path;
+            body = made.Body;
+        }
+        else if (ReviewFormRoute(endpoint.Pattern))
+        {
+            // G30: a person of A in probation whose policy names a published form of A.
+            var made = await ReviewFormSetupAsync(a, endpoint, tokenA, ct);
             markers.AddRange(made.Markers);
             path = made.Path;
             body = made.Body;
@@ -1586,7 +1594,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         return tail.StartsWith("pipelines", StringComparison.Ordinal) || tail.StartsWith("interviews", StringComparison.Ordinal) || tail.StartsWith("scorecard", StringComparison.Ordinal)
             || tail.StartsWith("my/scorecards", StringComparison.Ordinal) || tail.StartsWith("assessments", StringComparison.Ordinal) || tail.StartsWith("reference-checks", StringComparison.Ordinal)
             || tail.StartsWith("candidate-merges", StringComparison.Ordinal) || tail.Contains("/duplicates", StringComparison.Ordinal) || tail.EndsWith("/board", StringComparison.Ordinal)
-            || tail.EndsWith("/compare", StringComparison.Ordinal)
+            || tail.EndsWith("/compare", StringComparison.Ordinal) || tail.StartsWith("templates", StringComparison.Ordinal) || tail == "choices"
             || tail.StartsWith("offers", StringComparison.Ordinal) || tail.StartsWith("talent-", StringComparison.Ordinal) || tail.EndsWith("/erase", StringComparison.Ordinal)
             || (tail.StartsWith("applications/{id:guid}/", StringComparison.Ordinal) && !tail.EndsWith("/review", StringComparison.Ordinal));
     }
@@ -1709,6 +1717,23 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 return (Fill(id), Json(new { rowVersion = await VersionAsync("pipelines", id) }), markers);
             }
 
+            // The texts and choices of G15 belong to the whole customer (option lists): a template made here must never be seen with the other customer's session.
+            case "GET /api/hrm/recruitment/choices" or "GET /api/hrm/recruitment/templates" or "PUT /api/hrm/recruitment/templates/{id:guid}":
+            {
+                var item = Guid.CreateVersion7();
+                await Recruitment.CareersSupport.ExecAsync(c, """
+                    insert into cfg.option_list_items (id, list_id, code, label_i18n, attributes, is_active, seq, created_at, created_by, updated_at, updated_by, row_version)
+                    select $1, l.id, $2, '{"en":"Probe template"}'::jsonb, '{"termsEn":"Dear {candidate_name}","termsUr":""}'::jsonb, true, 99, now(), $3, now(), $3, 1 from cfg.option_lists l where l.code = 'hrm.offer_templates'
+                    """, ct, item, "probe_" + item.ToString("N")[..12], by);
+                List<string> own = ["probe_" + item.ToString("N")[..12]];
+                return key.StartsWith("PUT", StringComparison.Ordinal)
+                    ? (Fill(item), Json(new { kind = "offer", name = new { en = "Probe changed" }, textEn = "Dear {candidate_name}", textUr = "", rowVersion = 1 }), own)
+                    : ($"{root}/{(key.EndsWith("/choices", StringComparison.Ordinal) ? "choices" : "templates")}", null, own);
+            }
+
+            case "POST /api/hrm/recruitment/templates":
+                return ($"{root}/templates", Json(new { kind = "offer", code = "np_" + Guid.NewGuid().ToString("N")[..10], name = new { en = "New template" }, textEn = "Dear {candidate_name}", textUr = "" }), markers);
+
             case "GET /api/hrm/recruitment/postings/{id:guid}/board" or "GET /api/hrm/recruitment/postings/{id:guid}/compare":
             {
                 await PipelineAsync(isDefault: true);
@@ -1718,7 +1743,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
 
             case "POST /api/hrm/recruitment/applications/{id:guid}/move" or "POST /api/hrm/recruitment/applications/{id:guid}/reject" or "POST /api/hrm/recruitment/applications/{id:guid}/withdraw"
                 or "POST /api/hrm/recruitment/applications/{id:guid}/reopen" or "GET /api/hrm/recruitment/applications/{id:guid}/history" or "POST /api/hrm/recruitment/applications/{id:guid}/parse"
-                or "POST /api/hrm/recruitment/applications/{id:guid}/parse/confirm":
+                or "POST /api/hrm/recruitment/applications/{id:guid}/parse/confirm" or "GET /api/hrm/recruitment/applications/{id:guid}/pay-items":
             {
                 await PipelineAsync(isDefault: true);
                 var made = await ApplicationAsync();
@@ -2449,7 +2474,8 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             case "POST /api/hrm/settlements/{id:guid}/cancel":
                 return ($"/api/hrm/settlements/{id}/cancel", Json(new { reason = "Probe cancel" }), markers);
             case "POST /api/hrm/settlements/{id:guid}/documents":
-                await ExecAsync("update hrm.final_settlements set status = 'approved', clearance_status = 'cleared', approved_at = now() where id = $1", id);
+                // An approved settlement has its net: the full-and-final letter states it (R-3301).
+                await ExecAsync("update hrm.final_settlements set status = 'approved', clearance_status = 'cleared', approved_at = now(), net_amount = 1 where id = $1", id);
                 return ($"/api/hrm/settlements/{id}/documents", Json(new { }), markers);
             default:
                 throw new InvalidOperationException("no settlement material for " + key);
@@ -2926,6 +2952,11 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             return (endpoint.Pattern, null); // S1.36b: TaxSetupAsync makes the real target
         }
 
+        if (ReviewFormRoute(endpoint.Pattern))
+        {
+            return (endpoint.Pattern, null); // G30: ReviewFormSetupAsync makes the real target
+        }
+
         if (OffCycleEndpoints.Contains(endpoint.Method + " " + endpoint.Pattern))
         {
             return (endpoint.Pattern, null); // S1.39b: OffCycleSetupAsync makes the real target
@@ -3347,6 +3378,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/performance/participants/{id:guid}/assignments" => ($"/api/hrm/performance/participants/{m.RvParticipant}/assignments", Json(new { reviewType = "peer", reviewerEmploymentId = m.LateEmployment })),
             "POST /api/hrm/performance/assignments/{id:guid}/decide" => ($"/api/hrm/performance/assignments/{m.RvProposed}/decide", Json(new { approve = false, reason = "Probe" })),
             "POST /api/hrm/performance/assignments/{id:guid}/cancel" => ($"/api/hrm/performance/assignments/{m.RvCancel}/cancel", null),
+            "POST /api/hrm/performance/participants/{id:guid}/assignments/stop" => ($"/api/hrm/performance/participants/{m.RvParticipant}/assignments/stop", Json(new { reviewType = "360" })),
             "GET /api/hrm/performance/my-reviews" => ("/api/hrm/performance/my-reviews", null),
             "GET /api/hrm/performance/assignments/{id:guid}/form" => ($"/api/hrm/performance/assignments/{m.RvRater}/form", null),
             "PUT /api/hrm/performance/assignments/{id:guid}/answers" => ($"/api/hrm/performance/assignments/{m.RvRater}/answers", Json(new { answers = new { note = "Probe" }, rowVersion = 1 })),
@@ -3505,6 +3537,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             "POST /api/hrm/me/service-requests/{id:guid}/cancel" => ($"/api/hrm/me/service-requests/{m.SvcCancel}/cancel", null),
             "GET /api/hrm/service-requests/queue" => ("/api/hrm/service-requests/queue", null),
             "POST /api/hrm/service-requests/{id:guid}/status" => ($"/api/hrm/service-requests/{m.SvcHandle}/status", Json(new { status = "in_progress", rowVersion = 1 })),
+            "PUT /api/hrm/letters/{id:guid}/text" => ($"/api/hrm/letters/{m.LetterWords}/text", Json(new { text = "", rowVersion = 1 })), // G9: the maker's own words; the letter's template prints them, taking them away asks no template
             "POST /api/hrm/letters/{id:guid}/submit" => ($"/api/hrm/letters/{m.LetterSubmit}/submit", Json(new { rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/issue" => ($"/api/hrm/letters/{m.LetterIssue}/issue", Json(new { rowVersion = 1 })),
             "POST /api/hrm/letters/{id:guid}/cancel" => ($"/api/hrm/letters/{m.LetterCancel}/cancel", Json(new { reason = "Probe", reissue = false, rowVersion = 1 })),
@@ -4359,7 +4392,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
         // S1.24b: letters written directly (making one needs the template service), one for each action that changes a letter.
         // S1.26a: two service requests written directly: one of another employment for HR's queue to take up, one of the probe user's own employment for them to cancel.
         Guid svcHandle = Guid.CreateVersion7(), svcCancel = Guid.CreateVersion7();
-        var letters = Enumerable.Range(0, 5).Select(_ => Guid.CreateVersion7()).ToArray();
+        var letters = Enumerable.Range(0, 6).Select(_ => Guid.CreateVersion7()).ToArray();
         await using (var c = await fx.OpenAdminAsync(code, ct))
         {
             async Task Exec(string sql, params object[] values)
@@ -4405,7 +4438,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                     insert into hrm.employee_letters (id, company_id, letter_no, employment_id, template_id, letter_type, language, data, contains_salary, status, created_at, created_by, updated_at, updated_by, row_version)
                     select $1, $2, case when $5 then 'PROBE-' || $1::text else 'DRAFT-' || $1::text end, $3, (select id from doc.templates where code = 'letter_experience' and language = 'en'), 'experience', 'en', '{"company":{"name":"Probe Co"},"employee":{"full_name":"Probe Person","employee_no":"P-1","designation":"Officer","unit":"Unit","joining_date":"2025-01-01"}}'::jsonb, false,
                            'draft', now(), $4, now(), $4, 1
-                    """, letters[i], org.Company, punching.GetProperty("id").GetGuid(), by, i == 4);
+                    """, letters[i], org.Company, i == 4 ? punching.GetProperty("id").GetGuid() : employment, by, i == 4); // only the one to accept is the probe user's own: nobody works on a letter about themselves (R-3524)
                 if (i == 4)
                 {
                     await Exec("update hrm.employee_letters set status = 'issued', issued_at = now() where id = $1", letters[i]);
@@ -4718,6 +4751,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
                 insert into hrm.review_assignments (id, company_id, participant_id, reviewer_employment_id, review_type, is_anonymous, subject_employment_id, source, status, created_at, created_by, updated_at, updated_by, row_version)
                 values ($1, $2, $3, $4, 'peer', true, $5, 'employee', 'proposed', now(), $6, now(), $6, 1)
                 """, rvProposed, org.Company, rvParticipant, rvB, perfEmployment, BaselineSeed.SystemUserId);
+            await RunAsync("update hrm.review_assignments set status = 'proposed', source = 'employee', row_version = row_version + 1 where id = $1", rvCancel);
             await RunAsync("""
                 insert into hrm.form_responses (id, company_id, form_version_id, subject_employment_id, respondent_employment_id, context_type, context_id, answers, status, created_at, created_by, updated_at, updated_by, row_version)
                 values ($1, $2, $3, $4, $5, 'review', $6, '{}'::jsonb, 'draft', now(), $7, now(), $7, 1)
@@ -4756,7 +4790,7 @@ Guid Cycle, long CycleVersion, Guid DraftCycle, long DraftCycleVersion, Guid Par
             docs[0], docs[1], docs[2], docs[3], docs[4], docTypeCode, docType.GetProperty("rowVersion").GetInt64(),
             draftFormId, draftForm.GetProperty("rowVersion").GetInt64(), draftVersion.GetProperty("id").GetGuid(), draftVersionRow, activeFormId, activeForm.GetProperty("rowVersion").GetInt64(), activeVersionId,
             formResponse.GetProperty("id").GetGuid(), formResponse.GetProperty("rowVersion").GetInt64(),
-            letters[0], letters[1], letters[2], letters[3], letters[4], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent,
+            letters[0], letters[1], letters[2], letters[3], letters[4], letters[5], letterTypeCode, letterType.GetProperty("rowVersion").GetInt64(), letterEvent,
 cycleId, cycle.GetProperty("rowVersion").GetInt64(), draftCycleId, draftCycle.GetProperty("rowVersion").GetInt64(), participant.GetProperty("id").GetGuid(), participant.GetProperty("rowVersion").GetInt64(),
             draftGoal.GetProperty("id").GetGuid(), draftGoal.GetProperty("rowVersion").GetInt64(), agreedGoal.GetProperty("id").GetGuid(), agreedGoal.GetProperty("rowVersion").GetInt64(), lateEmployment, perfEmployment, excludedParticipant, appraisalId,
 ckTemplate.GetProperty("id").GetGuid(), ckTemplate.GetProperty("rowVersion").GetInt64(), ckRetire.GetProperty("id").GetGuid(), ckChecklist, ckCancel, ckClaim, ckDone, ckNa, ckWaive, ckEmployment,
