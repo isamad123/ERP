@@ -361,8 +361,22 @@ describe('FR-HRM-PRF-09 a person\'s review page', () => {
     expect(document.body.textContent).not.toMatch(/at least 0/);
   });
 
+  it('R-3557 offers the kinds of the round only, and not one whose combined result is shown', async () => {
+    const shown = { reviewType: 'peer' as const, anonymous: true as const, waiting: false, invited: 3, answered: 3, minRespondents: 3 };
+    const own = { reviewType: 'self' as const, anonymous: false as const, reviewers: [] };
+    const hr = [...TEAM, 'hrm.review_cycles.manage'];
+    at({ rev: reviewers({ proposals: [], groups: [own, ...reviewers().groups.slice(0, 1), shown] }), perms: hr });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Review type/ }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Manager review']);
+    cleanup();
+    at({ rev: reviewers({ proposals: [], groups: [own, shown] }), perms: hr });
+    expect(await screen.findByText('3 answered')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add reviewer' })).toBeNull();
+  });
+
   it('lets HR add a reviewer of a chosen type', async () => {
-    at({ rev: reviewers({ proposals: [] }), perms: [...TEAM, 'hrm.review_cycles.manage'] }, (m, u) => (m === 'POST' && u === `${BASE}/participants/p2/assignments` ? json({ id: 'x', reviewType: 'skip_level', status: 'pending' }, 201) : undefined));
+    at({ rev: reviewers({ proposals: [], groups: [...reviewers().groups, { reviewType: 'skip_level', anonymous: false, reviewers: [] }] }), perms: [...TEAM, 'hrm.review_cycles.manage'] }, (m, u) => (m === 'POST' && u === `${BASE}/participants/p2/assignments` ? json({ id: 'x', reviewType: 'skip_level', status: 'pending' }, 201) : undefined));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Review type/ }));
     await user.click(await screen.findByRole('option', { name: 'Skip-level review' }));
@@ -493,7 +507,7 @@ describe('GHR-02 texts and layout', () => {
   it('reads right to left in Urdu with the Urdu texts', async () => {
     stub((_m, u) => (u === `${BASE}/my-reviews` ? json({ items: [inboxItem()] }) : undefined));
     open('/performance/reviews', RESPOND, 'ur');
-    expect(await screen.findByRole('table', { name: ur['rev.inbox.table'] })).toBeTruthy();
+    expect(await screen.findByRole('table', { name: ur['rev.inbox.title'] })).toBeTruthy();
   });
 
   it('uses only logical CSS properties', () => {

@@ -175,6 +175,13 @@ internal sealed partial class ReviewService
                 source = await IsHrOfAsync(cycle, cancellationToken).ConfigureAwait(false) ? "hr" : "manager";
             }
 
+            // R-3557: the group whose combined result is shown takes nobody more. Submitting, declining and stopping hold the same lock of the cycle.
+            var asked = await db.Set<ReviewAssignment>().AsNoTracking().Where(a => a.ParticipantId == p.Id && a.ReviewType == type).Select(a => a.Status).ToListAsync(cancellationToken).ConfigureAwait(false);
+            if (ReviewRules.GroupIsComplete(type, asked, await MinRespondentsAsync(p.CompanyId, cancellationToken).ConfigureAwait(false)))
+            {
+                return PeopleResult.Conflict(ReviewRules.GroupComplete);
+            }
+
             var duplicate = await db.Set<ReviewAssignment>().AsNoTracking().AnyAsync(a => a.ParticipantId == p.Id && a.ReviewerEmploymentId == reviewer.Id && a.ReviewType == type, cancellationToken).ConfigureAwait(false);
             if (duplicate)
             {
@@ -371,7 +378,8 @@ internal sealed partial class ReviewService
             subjectIsMe,
             canManage = !subjectIsMe && await scope.AllowsAsync(new ReviewAssignment { CompanyId = p.CompanyId, SubjectEmploymentId = p.EmploymentId }, ReviewAssignmentAccess.Scope, "manage", Source, cancellationToken).ConfigureAwait(false)
                 && await permissions.HasPermissionAsync(ReviewPermissions.ManageAssignments, cancellationToken).ConfigureAwait(false),
-            canPropose = subjectIsMe && cycle.ReviewTypes.Contains("peer") && OpenCycle.Contains(cycle.Status) && p.SignedOffAt is null,
+            canPropose = subjectIsMe && cycle.ReviewTypes.Contains("peer") && OpenCycle.Contains(cycle.Status) && p.SignedOffAt is null
+                && !ReviewRules.GroupIsComplete("peer", [.. rows.Where(a => a.ReviewType == "peer").Select(a => a.Status)], min),
             signedOffAt = p.SignedOffAt,
             groups,
             proposals = !canSeeProposals ? [] : proposals.Select(a => new

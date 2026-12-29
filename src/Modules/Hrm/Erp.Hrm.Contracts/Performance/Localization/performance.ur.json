@@ -70,6 +70,7 @@
   "errors.hrm.performance.review_not_open": "یہ جائزہ اب جوابات کے لیے کھلا نہیں ہے۔",
   "errors.hrm.performance.review_type_invalid": "منیجر، اسکپ لیول، ساتھی یا 360 میں سے چنیں۔",
   "errors.hrm.performance.review_type_not_in_cycle": "یہ جائزے کی قسم اس دور میں شامل نہیں۔",
+  "errors.hrm.performance.group_complete": "اس قسم کے جائزے کا مجموعی نتیجہ دکھایا جا چکا ہے، اس لیے اب کسی اور سے نہیں کہا جا سکتا۔",
   "errors.hrm.performance.reviewer_duplicate": "یہ شخص اس جائزے میں اسی حیثیت سے پہلے سے موجود ہے۔",
   "errors.hrm.performance.reviewer_is_subject": "کوئی شخص اس حیثیت میں اپنا جائزہ نہیں لے سکتا۔",
   "errors.hrm.performance.reviewer_required": "چنیں کہ جائزہ کون لے گا۔",

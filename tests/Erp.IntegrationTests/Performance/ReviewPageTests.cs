@@ -201,6 +201,41 @@ public sealed class ReviewPageTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task R3557_FR_HRM_PRF_04_once_the_combined_result_is_shown_nobody_else_is_asked_or_proposed_for_that_kind()
+    {
+        var rig = await ReviewRig.CreateAsync(_h, 4, 2);
+        var participant = await rig.ParticipantOfAsync(rig.Subject);
+        var address = $"{P}/participants/{participant}/assignments";
+        _ = await rig.PeersAnswerAsync(participant, [4], "Words of a peer");
+
+        // One answer, nobody asked any more, nothing shown: a further peer may still be asked, else the result would never be reached.
+        Assert.True(await MayProposeAsync());
+        _ = await rig.AnswerAsync(rig.Peers[1], await rig.AddPeerAsync(participant, rig.Peers[1]), ReviewRig.ManagerAnswers(2, 3, "Words of a peer 2"));
+        var before = Group(await ResultsAsync(rig.Manager.User, participant), "peer").GetRawText();
+        Assert.Contains("\"withheld\":false", before, StringComparison.Ordinal);
+
+        // Shown: the manager, HR and the person reviewed are refused with the same words, for somebody new as for somebody who was asked before.
+        foreach (var user in new[] { rig.Manager.User, rig.Hr, rig.Subject.User })
+        {
+            foreach (var peer in new[] { rig.Peers[2], rig.Peers[0] })
+            {
+                var refused = await _h.PostAsync(user, address, new { reviewType = "peer", reviewerEmploymentId = peer.Employment }, Ct);
+                Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+                Assert.Contains("errors.hrm.performance.group_complete", refused.Body, StringComparison.Ordinal);
+            }
+        }
+
+        Assert.False(await MayProposeAsync());
+        Assert.Equal(before, Group(await ResultsAsync(rig.Manager.User, participant), "peer").GetRawText());
+
+        // A named kind is not concerned.
+        var named = await _h.PostAsync(rig.Hr, address, new { reviewType = "skip_level", reviewerEmploymentId = rig.Peers[3].Employment }, Ct);
+        Assert.True(named.Status == HttpStatusCode.Created, named.Body);
+
+        async Task<bool> MayProposeAsync() => (await _h.GetAsync(rig.Subject.User, $"{P}/participants/{participant}/reviews", Ct)).Json.GetProperty("canPropose").GetBoolean();
+    }
+
+    [Fact]
     public async Task G33_FR_HRM_PRF_04_an_employee_finds_a_colleague_in_the_staff_directory_and_proposes_them()
     {
         var rig = await ReviewRig.CreateAsync(_h, 1, 3);

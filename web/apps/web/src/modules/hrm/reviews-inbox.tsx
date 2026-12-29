@@ -40,9 +40,9 @@ export function MyReviews() {
           : <ErrorPanel title={t('rev.inbox.error')} message={message(inbox.error)} action={<Button onPress={() => { void inbox.refetch(); }}>{t('perf.retry')}</Button>} />)}
         {inbox.data && inbox.data.length === 0 && <EmptyState title={t('rev.inbox.empty')}>{t('rev.inbox.empty.body')}</EmptyState>}
         {inbox.data && inbox.data.length > 0 && (
-          <ScrollRegion label={t('rev.inbox.table')}>
+          <ScrollRegion label={t('rev.inbox.title')}>
             <table className="erp-table erp-perf-table">
-              <caption className="erp-visually-hidden">{t('rev.inbox.table')}</caption>
+              <caption className="erp-visually-hidden">{t('rev.inbox.title')}</caption>
               <thead><tr>
                 <th scope="col">{t('rev.col.person')}</th><th scope="col">{t('rev.col.type')}</th><th scope="col">{t('perf.field.cycle')}</th><th scope="col">{t('rev.col.due')}</th>
                 <th scope="col">{t('perf.field.status')}</th><th scope="col"><span className="erp-visually-hidden">{t('perf.field.actions')}</span></th>

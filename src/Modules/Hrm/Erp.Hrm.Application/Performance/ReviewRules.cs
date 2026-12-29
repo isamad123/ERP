@@ -28,6 +28,7 @@ public static class ReviewRules
     public const string ReviewerUnknown = "errors.hrm.performance.reviewer_unknown";
     public const string ReviewerIsSubject = "errors.hrm.performance.reviewer_is_subject";
     public const string ReviewerDuplicate = "errors.hrm.performance.reviewer_duplicate";
+    public const string GroupComplete = "errors.hrm.performance.group_complete";
     public const string TypeNotInCycle = "errors.hrm.performance.review_type_not_in_cycle";
     public const string ProposeOnlyPeers = "errors.hrm.performance.propose_only_peers";
     public const string AssignmentUnknown = "errors.hrm.performance.assignment_unknown";
@@ -79,6 +80,15 @@ public static class ReviewRules
     /// answers is said.
     /// </summary>
     public static bool CombinedShown(bool stillAsked, int answered, int minimum) => !stillAsked && MinimumMet(answered, minimum);
+
+    /// <summary>
+    /// Whether the group of an anonymous kind is complete (R-3557): its combined result is shown, so nobody else is asked or proposed for that kind and the result stays the one that was shown.
+    /// </summary>
+    public static bool GroupIsComplete(string reviewType, IReadOnlyCollection<string> statuses, int minimum)
+    {
+        ArgumentNullException.ThrowIfNull(statuses);
+        return IsAnonymous(reviewType) && CombinedShown(statuses.Any(StillAsked), statuses.Count(s => s == "submitted"), minimum);
+    }
 
     /// <summary>
     /// How many were invited to an anonymous kind (every approved assignment that was not cancelled), or null when the number would tell how many answered: nobody is asked any more and the result stays withheld.

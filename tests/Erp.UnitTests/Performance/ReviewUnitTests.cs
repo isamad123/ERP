@@ -68,6 +68,11 @@ public sealed class ReviewUnitTests
         var all = statuses.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(shown, ReviewRules.CombinedShown(all.Any(ReviewRules.StillAsked), all.Count(s => s == "submitted"), minimum));
         Assert.Equal(invited, ReviewRules.InvitedShown(all, minimum));
+
+        // R-3557: exactly while the combined result is shown the group is complete; a named kind never is.
+        Assert.Equal(shown, ReviewRules.GroupIsComplete("peer", all, minimum));
+        Assert.Equal(shown, ReviewRules.GroupIsComplete("360", all, minimum));
+        Assert.False(ReviewRules.GroupIsComplete("manager", all, minimum));
     }
 
     [Fact]

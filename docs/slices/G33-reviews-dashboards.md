@@ -28,7 +28,7 @@ A review can be filled in and read on every way to it. The manager and HR read t
 8. **Task report of one person:** a field for the person, only for who may see individual figures; the report is not offered to others.
 9. **Two general tests** (R-3474): a page finds every text it asks for among the texts it loads itself; and a page that shows words of a list of the data design has a text for every word of that list.
 
-10. **Combined answers open once** (added on 2026-12-29, ruling R-3571): when nobody of the kind is still asked and the smallest number has answered; until then the pages say only that not all answers are in yet. A manager or HR can stop asking all of a kind together, without anybody being named or counted (R-3556).
+10. **Combined answers open once** (added on 2026-12-29, ruling R-3571): when nobody of the kind is still asked and the smallest number has answered; until then the pages say only that not all answers are in yet. A manager or HR can stop asking all of a kind together, without anybody being named or counted (R-3556). Once shown, the group is complete: nobody else is asked or proposed for that kind (R-3557).
 
 ## Rules
 - Nothing the server refuses is worked round in a page. No new right, table or setting.
