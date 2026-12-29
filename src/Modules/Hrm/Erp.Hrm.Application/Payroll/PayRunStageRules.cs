@@ -61,16 +61,16 @@ public static class PayFlags
     /// <summary>S1.87 (R-2547): payroll locked an earlier month without this employee, although their employment, pay group and salary covered it; nothing pays it by itself (R-2421).</summary>
     public const string LockedMonthUnpaid = "locked_month_unpaid";
 
-    /// <summary>G6 A7 (R-3281): approved overtime of the month that no part of the salary reads, so it is not paid.</summary>
+    /// <summary>G6 A7 (R-3281): approved overtime of the month that no part of the salary reads, so it is not paid; in a salary by the hour only when the overtime carries an extra rate (R-3491).</summary>
     public const string OvertimeNotPaid = "overtime_not_paid";
 
     /// <summary>G6 A7: a deduction for lateness or leaving early that no part of the salary reads, so it is not taken.</summary>
     public const string LatenessNotDeducted = "lateness_not_deducted";
 
-    /// <summary>G6 A7: unpaid leave (hours, or days in a salary where nothing follows the days) that no part of the salary reads, so it is paid.</summary>
+    /// <summary>G6 A7: unpaid leave that no part of the salary reads while its largest earning does not follow the days or hours either (R-3495), so it is paid.</summary>
     public const string UnpaidLeaveNotDeducted = "unpaid_leave_not_deducted";
 
-    /// <summary>G6 A7: unpaid absent days that no part of the salary reads, so they are paid. It takes the place of <see cref="AbsentDeduction"/>: nothing is deducted, so there is nothing to approve.</summary>
+    /// <summary>G6 A7: unpaid absent days that no part of the salary reads while its largest earning does not follow the days or hours worked either, so they are paid. It takes the place of <see cref="AbsentDeduction"/>: nothing is deducted, so there is nothing to approve.</summary>
     public const string AbsenceNotDeducted = "absence_not_deducted";
 
     /// <summary>G6 A7: leave paid out in the month that no part of the salary reads, so the money is not paid.</summary>
@@ -89,6 +89,9 @@ public static class PayFlags
 
     /// <summary>G6 B30 (R-3285): the salary covers only a part of the days the person was employed in the run's pay group, so the other days are paid nothing.</summary>
     public const string DaysWithoutSalary = "days_without_salary";
+
+    /// <summary>G6 (R-3493): the person was employed on days of the month that lie in no pay group, so no run pays those days.</summary>
+    public const string DaysWithoutPayGroup = "days_without_pay_group";
 
     /// <summary>G6 B37 (R-3285): the salary structure names the grades or kinds of employee it is for, and the person is none of them.</summary>
     public const string StructureNotForPerson = "structure_not_for_person";
@@ -134,7 +137,7 @@ public static class PayFlags
     /// <summary>Warnings, in display order: each may be accepted with a reason.</summary>
     public static IReadOnlyList<string> Warnings { get; } =
         [VarianceAboveThreshold, NoAttendance, MissingTaxId, MissingStatutoryId, ContributionComponentMissing, ContributionNotRegistered, RetroWaiting, DeductionAboveLimit, BelowMinimumWage, MinimumWageUnknown, EarlyOtherCurrency, EarlyMonthOpen, EarlyAfterMove, LockedMonthUnpaid,
-            OvertimeNotPaid, LatenessNotDeducted, UnpaidLeaveNotDeducted, AbsenceNotDeducted, LeavePayoutNotPaid, TaxComponentMissing, TaxWordMissing, DaysWithoutSalary, StructureNotForPerson, LeaveTakenTwice];
+            OvertimeNotPaid, LatenessNotDeducted, UnpaidLeaveNotDeducted, AbsenceNotDeducted, LeavePayoutNotPaid, TaxComponentMissing, TaxWordMissing, DaysWithoutSalary, DaysWithoutPayGroup, StructureNotForPerson, LeaveTakenTwice];
 
     /// <summary>Every validation flag, blocking first, then approvals, then warnings.</summary>
     public static IReadOnlyList<string> All { get; } = [.. Blocking, .. Approvals, .. Warnings];

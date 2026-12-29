@@ -46,10 +46,24 @@ internal static class OutsidePayGroups
             )
             select o.id as "EmploymentId", o.employee_no as "EmployeeNo",
                    exists (select 1 from hrm.compensation_assignments c where c.employment_id = o.id and c.valid_from <= {end} and (c.valid_to is null or c.valid_to > {start})) as "HasSalary",
-                   coalesce(not exists (select 1 from hrm.employment_assignments a where a.employment_id = o.id and a.pay_group_id is not null and a.valid_from > x.until and a.valid_from <= {end}), false)
+                   coalesce(not exists (select 1 from hrm.employment_assignments a where a.employment_id = o.id and a.pay_group_id is not null and (a.valid_to is null or a.valid_to > x.until) and a.valid_from <= {end}), false)
                        and x.employment_id is not null as "Accepted"
             from outside o
             left join accepted x on x.employment_id = o.id
             order by o.employee_no collate "C", o.id
+            """).ToListAsync(ct);
+
+    /// <summary>
+    /// R-3493: the people of the company who are in a pay group on some days of the period and in none on others they are employed. A run holds them and names those days on their row
+    /// (<see cref="PaySetupChecks.HasDaysWithoutPayGroup"/>); the check list asks before the run.
+    /// </summary>
+    public static Task<List<Guid>> PartlyAsync(HrmDbContext db, Guid companyId, DateOnly start, DateOnly end, CancellationToken ct) =>
+        db.Database.SqlQuery<Guid>($"""
+            select e.id as "Value"
+            from hrm.employments e
+            join hrm.employment_assignments a on a.employment_id = e.id and a.pay_group_id is not null and a.valid_from <= {end} and (a.valid_to is null or a.valid_to > {start})
+            where e.company_id = {companyId} and e.status <> 'cancelled' and e.joining_date <= {end} and (e.separation_date is null or e.separation_date >= {start})
+            group by e.id, e.joining_date, e.separation_date
+            having not isempty(datemultirange(daterange(greatest(e.joining_date, {start}), least(e.separation_date, {end}), '[]')) - range_agg(daterange(a.valid_from, a.valid_to)))
             """).ToListAsync(ct);
 }

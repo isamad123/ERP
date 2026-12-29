@@ -443,8 +443,8 @@ internal sealed partial class PayRunStageService(
 
         foreach (var (id, snapshot) in snapshots)
         {
-            // S1.82a: an early release only projects such a deduction; the officer approves it in the regular run that takes it. G6 A7: with no part of the salary that deducts it there is nothing to approve.
-            if (snapshot.EarlySalary is null && snapshot.Inputs.Where(i => i.Name == PayInputNames.UnpaidAbsentDays && i.Value is not null).Sum(i => i.Value!.Value) > 0m && !flags[id].Contains(PayFlags.AbsenceNotDeducted))
+            // S1.82a: an early release only projects such a deduction; the officer approves it in the regular run that takes it. G6 A7: with no part of the salary that deducts it there is nothing to approve, whether that is named or right (R-3491).
+            if (snapshot.EarlySalary is null && snapshot.Inputs.Where(i => i.Name == PayInputNames.UnpaidAbsentDays && i.Value is not null).Sum(i => i.Value!.Value) > 0m && PaySetupChecks.DeductsAbsence(snapshot))
             {
                 flags[id].Add(PayFlags.AbsentDeduction);
             }

@@ -88,7 +88,9 @@ export interface RiskItem { employmentId?: string; employeeNo?: string; flags?: 
 export interface RiskCategory {
   code: string; available: boolean; count: number | null; items: RiskItem[];
   /** G6: why a count of zero is no good news (the check is off, nothing was validated yet, tax numbers are left out); null when it is. */
-  reason?: 'not_set_up' | 'not_checked' | 'tax_id_not_set_up' | null; payGroups?: number; uncheckedPayGroups?: number;
+  reason?: 'not_set_up' | 'not_set_up_somewhere' | 'not_checked' | 'tax_id_not_set_up' | null; payGroups?: number; uncheckedPayGroups?: number;
+  /** The companies where the check is off, while others have it on. */
+  notSetUpCompanies?: string[];
 }
 export const complianceRiskApi = {
   risk: (companyId: string | undefined, signal?: AbortSignal) =>

@@ -176,7 +176,8 @@ internal sealed class AttendancePeriodLocks(HrmDbContext db, IServiceProvider se
         var period = await AttendancePeriodQueries.TakeAsync(on, payPeriod, now, request.LockedBy, ct).ConfigureAwait(false);
         if (period.Status == "locked")
         {
-            return new PeriodLockResult(PeriodLockOutcome.AlreadyLocked, period.Id, UnprocessedDays: period.UnprocessedAccepted ?? 0, OpenExceptions: period.ExceptionsAccepted ?? 0);
+            return new PeriodLockResult(PeriodLockOutcome.AlreadyLocked, period.Id, UnprocessedDays: period.UnprocessedAccepted ?? 0, OpenExceptions: period.ExceptionsAccepted ?? 0,
+                WaitingRequests: await AttendancePeriodQueries.WaitingAsync(on, services, period, ct).ConfigureAwait(false)); // R-3494: what still waits today, as the page of the periods shows
         }
 
         var (unprocessed, exceptions, waiting) = await AttendancePeriodQueries.OpenItemsAsync(on, services, period, ct).ConfigureAwait(false);
@@ -409,8 +410,8 @@ internal static class AttendancePeriodQueries
     }
 
     /// <summary>
-    /// G6 (R-3286, FR-HRM-ATT-17, FR-XM-26): the requests about days of the period, by people in its pay group on such a day, that still wait for a decision: overtime, corrections of a punch, duty, leave and the
-    /// cancellation of leave. Once the period is locked they can no longer change its days or its pay.
+    /// G6 (R-3286, FR-HRM-ATT-17, FR-XM-26): the requests about days of the period, by people in its pay group on such a day, that still wait for a decision: overtime, corrections of a punch, duty, leave, the
+    /// cancellation of leave and the waiver of a penalty for lateness (R-3494). Once the period is locked they can no longer change its days or its pay.
     /// </summary>
     public static async Task<int> WaitingAsync(HrmDbContext db, IServiceProvider services, AttendancePeriod p, CancellationToken ct)
     {
@@ -421,6 +422,9 @@ internal static class AttendancePeriodQueries
                 union all
                 select r.employment_id, r.work_date, r.work_date from hrm.regularization_requests r
                  where r.status = 'submitted' and r.work_date between {p.PeriodStart} and {p.PeriodEnd}
+                union all
+                select n.employment_id, n.work_date, n.work_date from hrm.attendance_penalties n
+                 where n.status = 'applied' and n.workflow_instance_id is not null and n.work_date between {p.PeriodStart} and {p.PeriodEnd}
                 union all
                 select l.employment_id, l.start_date, l.end_date from hrm.leave_requests l
                  where l.status in ('submitted', 'cancel_requested') and l.start_date <= {p.PeriodEnd} and l.end_date >= {p.PeriodStart}

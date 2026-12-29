@@ -78,17 +78,22 @@ internal sealed class ComplianceRiskService(
 
         // G6 (R-3287): a count of zero is only good news when the check is set up and a run was validated. Runs the caller may not read are not counted.
         var mine = (await (await scope.ApplyActionAsync(db.Set<PayRun>().AsNoTracking().Where(r => latest.Contains(r.Id)), PayRunAccess.Scope, PayRunPermissions.RunsRead, Source, ct).ConfigureAwait(false))
-            .Select(r => new { r.Id, r.CompanyId, r.Status, Flagged = db.Set<PayRunEmployee>().Any(e => e.PayRunId == r.Id && e.ValidationFlags.Length > 0) }).ToListAsync(ct).ConfigureAwait(false)).ToList();
-        var notValidated = mine.Count(r => !ComplianceRiskRules.Validated(r.Status, r.Flagged));
-        var (wageOn, taxIds) = (false, true);
+            .Select(r => new { r.Id, r.CompanyId, r.Status, r.StageLog }).ToListAsync(ct).ConfigureAwait(false)).ToList();
+        var notValidated = mine.Count(r => !ComplianceRiskRules.Validated(r.Status, r.StageLog.RootElement.EnumerateArray().Select(e => e.GetProperty("stage").GetString()!)));
+        var (companies, wageOff, taxIds) = (0, new List<Guid>(), true);
         foreach (var inView in companyId is { } one ? [one] : mine.Select(r => r.CompanyId).Distinct().ToList())
         {
             var context = new SettingContext(inView, null);
-            wageOn |= (await settings.GetAsync(HrmSettingKeys.HrmPayMinimumWageCheck, context, ct).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.String } check && check.GetString() is not (null or "" or "off");
+            companies++;
+            if ((await settings.GetAsync(HrmSettingKeys.HrmPayMinimumWageCheck, context, ct).ConfigureAwait(false)).Value is not { ValueKind: JsonValueKind.String } check || check.GetString() is null or "" or "off")
+            {
+                wageOff.Add(inView); // R-3498: named, so nobody takes the count of the others for theirs
+            }
+
             taxIds &= (await settings.GetAsync(HrmSettingKeys.HrmPayTaxIdKinds, context, ct).ConfigureAwait(false)).Value is { ValueKind: JsonValueKind.Array } kinds && kinds.GetArrayLength() > 0;
         }
 
-        var people = await scope.ApplyActionAsync(db.Set<PayRunEmployee>().AsNoTracking().Where(e => latest.Contains(e.PayRunId) && e.ValidationFlags.Length > 0), PayRunEmployeeAccess.Scope, PayRunPermissions.RunsRead, Source, ct).ConfigureAwait(false);
+        var people = await scope.ApplyActionAsync(db.Set<PayRunEmployee>().AsNoTracking().Where(e => latest.Contains(e.PayRunId) && e.Status != "excluded" && e.ValidationFlags.Length > 0), PayRunEmployeeAccess.Scope, PayRunPermissions.RunsRead, Source, ct).ConfigureAwait(false);
         var rows = await people.Select(e => new { e.EmploymentId, e.PayRunId, e.ValidationFlags }).ToListAsync(ct).ConfigureAwait(false);
         var numbers = await db.Set<Employment>().AsNoTracking().Where(e => rows.Select(r => r.EmploymentId).Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.EmployeeNo, ct).ConfigureAwait(false);
 
@@ -100,9 +105,10 @@ internal sealed class ComplianceRiskService(
                 code = category,
                 available = true,
                 count = (int?)hit.Count,
-                reason = ComplianceRiskRules.WhyUncertain(category, wageOn || mine.Count == 0, taxIds, mine.Count, notValidated),
+                reason = ComplianceRiskRules.WhyUncertain(category, mine.Count == 0 ? 0 : companies, mine.Count == 0 ? 0 : wageOff.Count, taxIds, mine.Count, notValidated),
                 payGroups = mine.Count,
                 uncheckedPayGroups = notValidated,
+                notSetUpCompanies = category == ComplianceRiskRules.MinimumWage && mine.Count > 0 && wageOff.Count < companies ? wageOff : [],
                 items = hit.OrderBy(r => numbers.GetValueOrDefault(r.EmploymentId), StringComparer.Ordinal).Take(take)
                     .Select(r => new { employmentId = r.EmploymentId, employeeNo = numbers.GetValueOrDefault(r.EmploymentId), payRunId = r.PayRunId, flags = r.ValidationFlags.Select(ComplianceRiskRules.Bare).Where(f => ComplianceRiskRules.FlagsOf(category).Contains(f)).Distinct().ToArray() }).ToList(),
             };

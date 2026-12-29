@@ -295,10 +295,10 @@
   "early.person.remove": "{name} کو ہٹائیں",
   "early.rule.need": "کم از کم ایک شرط شامل کریں۔",
   "early.variance.mine": "جن افراد کو آپ دیکھ سکتے ہیں، ان کی پہلے ہی ادا شدہ اور اس پے رن میں منہا رقم: {amount}۔",
-  "run.flags.flag.overtime_not_paid": "منظور شدہ اوور ٹائم جسے تنخواہ کا کوئی جزو ادا نہیں کرتا",
+  "run.flags.flag.overtime_not_paid": "منظور شدہ اوور ٹائم یا اس کا اضافی ریٹ جسے تنخواہ کا کوئی جزو ادا نہیں کرتا",
   "run.flags.flag.lateness_not_deducted": "تاخیر جسے تنخواہ کا کوئی جزو نہیں کاٹتا",
-  "run.flags.flag.unpaid_leave_not_deducted": "بغیر تنخواہ چھٹی جسے تنخواہ کا کوئی جزو نہیں کاٹتا",
-  "run.flags.flag.absence_not_deducted": "بغیر تنخواہ غیر حاضر دن جنہیں تنخواہ کا کوئی جزو نہیں کاٹتا",
+  "run.flags.flag.unpaid_leave_not_deducted": "بغیر تنخواہ چھٹی، مگر اصل تنخواہ پوری ادا ہوئی",
+  "run.flags.flag.absence_not_deducted": "بغیر تنخواہ غیر حاضر دن، مگر اصل تنخواہ پوری ادا ہوئی",
   "run.flags.flag.leave_payout_not_paid": "چھٹی کی رقم جسے تنخواہ کا کوئی جزو ادا نہیں کرتا",
   "run.flags.flag.tax_component_missing": "انکم ٹیکس لاگو ہے مگر تنخواہ میں نہیں",
   "run.flags.flag.tax_word_missing": "تنخواہ کا ایک جزو ٹیکس سے باہر ہے اور کسی نے ایسا نہیں کہا",
@@ -310,6 +310,7 @@
   "run.flags.reason.outside": "اس شخص کو ادائیگی نہیں ہوگی اور نام دوبارہ تبھی آئے گا جب وہ کسی پے گروپ میں رہ چکا ہو۔ آپ کی وجہ محفوظ رہتی ہے۔",
   "run.open.waiting": "فیصلے کی منتظر درخواستیں: {count}",
   "run.flags.flag.days_without_salary": "مہینے کے کچھ دنوں کی تنخواہ درج نہیں",
+  "run.flags.flag.days_without_pay_group": "مہینے کے کچھ دن کسی پے گروپ میں نہیں",
   "run.flags.flag.structure_not_for_person": "تنخواہ کا ڈھانچہ اس گریڈ یا قسم کے ملازم کے لیے نہیں",
   "run.flags.flag.leave_taken_twice": "بغیر تنخواہ چھٹی دو بار کٹی: جزو کم ہونے سے اور کٹوتی سے"
 }

@@ -295,10 +295,10 @@
   "early.person.remove": "Remove {name}",
   "early.rule.need": "Add at least one condition.",
   "early.variance.mine": "Already paid early and taken off in this run, for the people you may see: {amount}.",
-  "run.flags.flag.overtime_not_paid": "Approved overtime that nothing in the salary pays",
+  "run.flags.flag.overtime_not_paid": "Approved overtime, or its extra rate, that nothing in the salary pays",
   "run.flags.flag.lateness_not_deducted": "Lateness that nothing in the salary deducts",
-  "run.flags.flag.unpaid_leave_not_deducted": "Unpaid leave that nothing in the salary deducts",
-  "run.flags.flag.absence_not_deducted": "Unpaid absent days that nothing in the salary deducts",
+  "run.flags.flag.unpaid_leave_not_deducted": "Unpaid leave, but the main pay is paid in full",
+  "run.flags.flag.absence_not_deducted": "Unpaid absent days, but the main pay is paid in full",
   "run.flags.flag.leave_payout_not_paid": "Leave to pay out that nothing in the salary pays",
   "run.flags.flag.tax_component_missing": "Income tax applies, but is not in the salary",
   "run.flags.flag.tax_word_missing": "A pay part is left out of the tax and nobody said so",
@@ -310,6 +310,7 @@
   "run.flags.reason.outside": "The person stays unpaid and is named again only after they have been in a pay group. Your reason is kept.",
   "run.open.waiting": "Requests waiting for a decision: {count}",
   "run.flags.flag.days_without_salary": "Some days of the month have no salary",
+  "run.flags.flag.days_without_pay_group": "Some days of the month are in no pay group",
   "run.flags.flag.structure_not_for_person": "The salary structure is not meant for this grade or kind of employee",
   "run.flags.flag.leave_taken_twice": "Unpaid leave taken twice: by a smaller pay part and by a deduction"
 }

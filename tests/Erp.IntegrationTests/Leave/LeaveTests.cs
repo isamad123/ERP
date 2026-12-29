@@ -250,6 +250,35 @@ public sealed class LeaveTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Equal("ck_leave_types_rules", db.ConstraintName);
     }
 
+    /// <summary>R-3497 (G6, R-3289): a request that was sent fixes the pay of its kind too; such leave without an entitlement has no ledger entry yet. A draft is planned again when it is sent and fixes nothing.</summary>
+    [Fact]
+    public async Task G6_FR_HRM_LVE_01_FR_XM_05_a_sent_request_without_a_ledger_entry_fixes_the_pay_of_its_kind_of_leave()
+    {
+        var o = await OrgAsync();
+        var (type, version) = await TypeAsync(o, "SENT");
+        var employment = await HireAsync(o, new DateOnly(Prev, 1, 1));
+        var day = new DateOnly(Prev, 3, 1);
+        var request = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into hrm.leave_requests (id, company_id, request_no, employment_id, leave_type_id, start_date, end_date, start_part, end_part, days, file_ids, status, custom, created_at, created_by, updated_at, updated_by)
+            select $1, company_id, 'TEST-' || $1::text, id, $3, $4, $4, 'full', 'full', 1, '{}', 'draft', '{}'::jsonb, now(), $5, now(), $5 from hrm.employments where id = $2
+            """, Ct, request, employment, type, day, o.Admin);
+        foreach (var paid in new[] { false, true })
+        {
+            var free = await _h.PutAsync(o.Admin, $"{Types}/{type}", new { isPaid = paid, rowVersion = version }, Ct);
+            Assert.True(free.Status == HttpStatusCode.OK, free.Body);
+            version = free.Json.GetProperty("rowVersion").GetInt64();
+        }
+
+        await _h.ExecAsync("update hrm.leave_requests set status = 'submitted' where id = $1", Ct, request);
+        Assert.Equal(0L, await _h.ScalarAsync<long>("select count(*) from hrm.leave_ledger where leave_type_id = $1", Ct, type));
+        foreach (var change in new object[] { new { isPaid = false, rowVersion = version }, new { isPaid = false, isUnpaidDeduction = true, rowVersion = version } })
+        {
+            var pay = await _h.PutAsync(o.Admin, $"{Types}/{type}", change, Ct);
+            Assert.True(pay.Status == HttpStatusCode.BadRequest && pay.Body.Contains("errors.hrm.leave.type_fixed", StringComparison.Ordinal), pay.Body);
+        }
+    }
+
     // ------------------------------------------------------------------ ledger (FR-HRM-LVE-10, FR-XM-05, FR-XM-06)
 
     [Fact]

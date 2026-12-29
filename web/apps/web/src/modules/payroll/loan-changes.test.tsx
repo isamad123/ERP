@@ -8,6 +8,7 @@ import loansUr from '@erp/i18n/messages/loans.ur.json';
 import cplEn from '@erp/i18n/messages/compliance.en.json';
 import cplUr from '@erp/i18n/messages/compliance.ur.json';
 import { json, problem, sent, serve, shell, show } from '../hrm/leave-test-kit';
+import { companyName } from '../../shell/context';
 import LoansScreen from './loans';
 import ComplianceScreen from './compliance';
 
@@ -248,6 +249,13 @@ describe('FR-HRM-CPL-03 the risk dashboard', () => {
     expect(within(numbers).getByText('Nothing found.')).toBeTruthy(); // the statutory numbers were looked at
     expect(within(screen.getByRole('region', { name: 'Missing contribution registration' })).getByText(/Not checked yet for 2 of 3 pay groups/)).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Contract ended but the person is still employed' })).getByText('Nothing found.')).toBeTruthy();
+    cleanup();
+    // R-3498: on in one company, off in another: the count stands, and the company nobody looked at is named beside it.
+    const [firm] = shell([]).me.companies;
+    await open({ categories: [zero('minimum_wage', { reason: 'not_set_up_somewhere', notSetUpCompanies: [firm!.id] })] });
+    const some = await screen.findByRole('region', { name: 'Pay below the minimum wage' });
+    expect(within(some).getByText(`Not set up for ${companyName(firm!, 'en')}: nobody there was looked at.`)).toBeTruthy();
+    expect(within(some).getByText('Nothing found.')).toBeTruthy();
     cleanup();
     await open({ categories: [zero('missing_registration', { reason: 'not_checked', uncheckedPayGroups: 3 })] });
     const never = await screen.findByRole('region', { name: 'Missing contribution registration' });

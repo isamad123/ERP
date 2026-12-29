@@ -19,13 +19,20 @@ public static class PaySetupChecks
     /// <summary>The quantities whose reading makes unpaid leave count: a part that follows the days or hours somebody worked or was paid for leaves the day out by itself.</summary>
     private static readonly string[] FollowsDays = [PayInputNames.UnpaidLeaveDays, PayInputNames.PaidDays, PayInputNames.WorkedDays, PayInputNames.WorkedHours];
 
+    /// <summary>The same for an unpaid absent day (R-3491): days paid still hold it, days and hours worked do not.</summary>
+    private static readonly string[] FollowsWork = [PayInputNames.WorkedDays, PayInputNames.WorkedHours];
+
+    private static readonly string[] FollowsHours = [PayInputNames.WorkedHours];
+
     /// <summary>
     /// A7 (R-3281): the quantities of the month that no part of the salary reads, as flags in display order. A name counts as read when an earning, reimbursement or deduction of the salary in force on the last paid day
-    /// names it in its formula, itself or through a part it is built on. Only an employee paid the period in full has such quantities.
+    /// names it in its formula, itself or through a part it is built on. Unpaid leave and unpaid absence also count when the largest earning of the month follows the days (R-3491, R-3495): a small part that does so
+    /// says nothing about a basic salary paid in full. Only an employee paid the period in full has such quantities.
     /// </summary>
-    public static IReadOnlyList<string> UnreadQuantities(PaySnapshot snapshot)
+    public static IReadOnlyList<string> UnreadQuantities(PaySnapshot snapshot, IEnumerable<SetupLine> lines)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(lines);
         if (snapshot.InputsOnly || SalaryDay(snapshot) is not { } day)
         {
             return []; // without any salary the employee is not calculated at all, which says more
@@ -34,9 +41,13 @@ public static class PaySetupChecks
         var salary = SalaryOf(snapshot, day);
         var read = new Lazy<HashSet<string>>(() => ReadBy(salary));
         bool Unread(string given, params string[] names) => Given(snapshot, given) > 0m && !names.Any(read.Value.Contains);
+        var paid = lines.Where(l => l.PeriodStart is null).GroupBy(l => l.ComponentId).ToDictionary(g => g.Key, g => g.Sum(l => l.Amount));
+        bool Follows(string[] names, bool byDay) => LargestFollows(snapshot, salary, paid, names, byDay);
 
         var flags = new List<string>();
-        if (Unread(PayInputNames.OvertimeHours, PayInputNames.OvertimeHours, PayInputNames.OvertimeMinutes)
+        // Hours paid by the hour hold the overtime hours at the plain rate: only an extra rate is missing then, and there is one when the weighted hours are more than the hours.
+        if ((Unread(PayInputNames.OvertimeHours, PayInputNames.OvertimeHours, PayInputNames.OvertimeMinutes)
+             && !(Given(snapshot, PayInputNames.OvertimeHours) * 60m <= Given(snapshot, PayInputNames.OvertimeMinutes) + 0.5m && Follows(FollowsHours, byDay: false)))
             // Overtime added to a locked month comes as a difference of that month when the salary reads overtime (S1.39a); a salary that reads none pays none.
             || Unread(PayInputNames.AdjustmentOvertimeMinutes, PayInputNames.AdjustmentOvertimeMinutes, PayInputNames.OvertimeHours, PayInputNames.OvertimeMinutes))
         {
@@ -48,13 +59,13 @@ public static class PaySetupChecks
             flags.Add(PayFlags.LatenessNotDeducted);
         }
 
-        if (Unread(PayInputNames.UnpaidLeaveHours, PayInputNames.UnpaidLeaveHours, PayInputNames.WorkedHours)
-            || (Unread(PayInputNames.UnpaidLeaveDays, FollowsDays) && !salary.Any(c => Paying.Contains(c.Component.Kind, StringComparer.Ordinal) && c.Version.ProRataRule is not ("none" or null))))
+        if ((Unread(PayInputNames.UnpaidLeaveHours, PayInputNames.UnpaidLeaveHours) && !Follows(FollowsHours, byDay: false))
+            || (Unread(PayInputNames.UnpaidLeaveDays, PayInputNames.UnpaidLeaveDays) && !Follows(FollowsDays, byDay: true)))
         {
             flags.Add(PayFlags.UnpaidLeaveNotDeducted);
         }
 
-        if (Unread(PayInputNames.UnpaidAbsentDays, PayInputNames.UnpaidAbsentDays))
+        if (Unread(PayInputNames.UnpaidAbsentDays, PayInputNames.UnpaidAbsentDays) && !Follows(FollowsWork, byDay: false))
         {
             flags.Add(PayFlags.AbsenceNotDeducted);
         }
@@ -65,6 +76,15 @@ public static class PaySetupChecks
         }
 
         return flags;
+    }
+
+    /// <summary>
+    /// R-3281, R-3491: whether a paying part of the salary reads the unpaid absent days. Only then is there a deduction for somebody to approve; a salary by the days or hours worked never paid the day.
+    /// </summary>
+    public static bool DeductsAbsence(PaySnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return SalaryDay(snapshot) is { } day && ReadBy(SalaryOf(snapshot, day)).Contains(PayInputNames.UnpaidAbsentDays);
     }
 
     /// <summary>
@@ -206,6 +226,31 @@ public static class PaySetupChecks
         return false;
     }
 
+    /// <summary>
+    /// R-3493: whether days of the employment in the period lie in no pay group at all: no run pays them. Days in another pay group are that group's.
+    /// </summary>
+    public static bool HasDaysWithoutPayGroup(PaySnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.InputsOnly)
+        {
+            return false;
+        }
+
+        var (run, person) = (snapshot.Run, snapshot.Employment);
+        var next = person.JoiningDate > run.PeriodStart ? person.JoiningDate : run.PeriodStart;
+        var last = person.SeparationDate is { } left && left < run.PeriodEnd ? left : run.PeriodEnd;
+        foreach (var a in snapshot.Assignments.Where(a => a.PayGroupId is not null).OrderBy(a => a.ValidFrom))
+        {
+            if (a.ValidFrom <= next && (a.ValidTo is null || a.ValidTo > next))
+            {
+                next = a.ValidTo ?? last.AddDays(1);
+            }
+        }
+
+        return next <= last;
+    }
+
     /// <summary>The structure of the salary in force on the employee's last paid day in the period; null without a salary or for a run that pays only its own inputs.</summary>
     public static Guid? StructureOf(PaySnapshot snapshot)
     {
@@ -233,6 +278,49 @@ public static class PaySetupChecks
     /// <summary>A quantity of the month, counted on the days the employee is employed in the pay group.</summary>
     private static decimal Given(PaySnapshot s, string name) =>
         s.Inputs.Where(i => i.Name == name && i.Value is not null && (i.Date is not { } on || s.Employment.Employed.Any(r => r.From <= on && r.To >= on))).Sum(i => i.Value!.Value);
+
+    /// <summary>
+    /// Whether the largest earning of the month gets smaller by itself with the days or hours named, by its method, its formula, a part it is built on or (<paramref name="byDay"/>) its pro-rata rule. A part that got
+    /// smaller is compared as if the month had been worked in full, so a month nearly all away does not make a small fixed allowance the largest. A part worked out by law, and one that pays nothing, say nothing (R-3495).
+    /// </summary>
+    private static bool LargestFollows(PaySnapshot s, List<(SnapshotComponent Component, SnapshotVersion Version)> salary, Dictionary<Guid, decimal> paid, string[] names, bool byDay)
+    {
+        var (leave, absent, worked) = (Given(s, PayInputNames.UnpaidLeaveDays), Given(s, PayInputNames.UnpaidAbsentDays), Given(s, PayInputNames.WorkedDays));
+        var employed = s.Employment.Employed.Sum(r => r.To.DayNumber - r.From.DayNumber + 1);
+        var (following, full) = (0m, 0m);
+        foreach (var part in salary.Where(c => c.Component.Kind == "earning" && !c.Version.IsStatutory))
+        {
+            var amount = paid.GetValueOrDefault(part.Component.ComponentId);
+            var byRule = byDay && part.Version.ProRataRule is not ("none" or null);
+            var read = ReadBy(salary, part);
+            if (!byRule && !names.Any(read.Contains))
+            {
+                full = Math.Max(full, amount);
+                continue;
+            }
+
+            var byWork = FollowsWork.Any(read.Contains);
+            var (counted, away) = byWork ? (worked, leave + absent) : (employed - leave, leave);
+            following = Math.Max(following, counted > 0m ? amount * (counted + away) / counted : amount > 0m ? amount : part.Version.Method switch
+            {
+                // Nothing of the month was worked or paid: a monthly amount is known from the salary, one for each day or hour is what the salary is made of.
+                "fixed" or "attendance_linked" => AmountOf(s, part.Component.ComponentId),
+                "per_day" or "per_hour" when AmountOf(s, part.Component.ComponentId) > 0m => decimal.MaxValue,
+                _ => 0m,
+            });
+        }
+
+        return following > 0m && following >= full;
+    }
+
+    /// <summary>The amount the salary of the last paid day names for a part, else that of its structure.</summary>
+    private static decimal AmountOf(PaySnapshot s, Guid component)
+    {
+        bool InForce(DateOnly from, DateOnly? to) => SalaryDay(s) is { } day && from <= day && (to is null || to > day);
+        var salaries = s.Compensation.Where(c => InForce(c.ValidFrom, c.ValidTo)).ToList();
+        return salaries.SelectMany(c => c.Lines).FirstOrDefault(l => l.ComponentId == component)?.Amount
+            ?? s.StructureRows.FirstOrDefault(r => r.ComponentId == component && InForce(r.ValidFrom, r.ValidTo) && salaries.Any(c => c.StructureId == r.StructureId))?.DefaultAmount ?? 0m;
+    }
 
     /// <summary>What a version reads by itself: the quantities it counts or names, and the codes of the pay parts in its formula.</summary>
     private static (IReadOnlyCollection<string> Inputs, IReadOnlyCollection<string> Components) OwnNames(SnapshotVersion version) => version.Method switch
@@ -291,12 +379,12 @@ public static class PaySetupChecks
             .Select(c => (Component: c, Version: c.Versions.FirstOrDefault(v => InForce(v.ValidFrom, v.ValidTo)))).Where(c => c.Version is not null).Select(c => (c.Component, c.Version!))];
     }
 
-    /// <summary>The named quantities that reach a paying part of the salary: named in its formula, counted by its method, or read by a part it is built on.</summary>
-    private static HashSet<string> ReadBy(List<(SnapshotComponent Component, SnapshotVersion Version)> salary)
+    /// <summary>The named quantities that reach a paying part of the salary, or only the one given: named in its formula, counted by its method, or read by a part it is built on.</summary>
+    private static HashSet<string> ReadBy(List<(SnapshotComponent Component, SnapshotVersion Version)> salary, (SnapshotComponent Component, SnapshotVersion Version)? only = null)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<Guid>();
-        var waiting = new Queue<(SnapshotComponent Component, SnapshotVersion Version)>(salary.Where(c => !c.Version.IsStatutory && Paying.Contains(c.Component.Kind, StringComparer.Ordinal)));
+        var waiting = new Queue<(SnapshotComponent Component, SnapshotVersion Version)>(only is { } one ? [one] : salary.Where(c => !c.Version.IsStatutory && Paying.Contains(c.Component.Kind, StringComparer.Ordinal)));
         while (waiting.TryDequeue(out var part))
         {
             if (!seen.Add(part.Component.ComponentId))

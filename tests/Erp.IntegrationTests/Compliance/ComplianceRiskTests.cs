@@ -115,4 +115,65 @@ public sealed class ComplianceRiskTests(TenancyFixture fx) : IAsyncLifetime
         var nobody = await ViewerAsync(rig.Company, "hrm.pay_runs.read");
         Assert.Equal(HttpStatusCode.Forbidden, (await _h.GetAsync(nobody, Risk, Ct)).Status);
     }
+
+    /// <summary>R-3492 and R-3498 (G6, line B43): only a validation counts as "checked", never a mark on an employee, and a company where the wage check is off is named beside the count of the others.</summary>
+    [Fact]
+    public async Task G6_FR_HRM_CPL_03_an_excluded_employee_is_no_proof_of_a_validation_and_a_company_without_the_wage_check_is_named()
+    {
+        var rigs = new List<(PayRunRig Rig, Guid Run, Guid First)>();
+        for (var i = 0; i < 2; i++)
+        {
+            var rig = await PayRunRig.CreateAsync(_h, fx, lanes: 1);
+            var from = rig.Period.Start.AddDays(-400);
+            var basic = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed", "calendar_days"));
+            var structure = await rig.StructureAsync(from, (basic.Id, 1, null, null));
+            var people = new[] { await rig.HireAsync(from), await rig.HireAsync(from) };
+            foreach (var e in people)
+            {
+                await rig.PayAsync(e, structure, from, (basic.Id, 50_000m));
+            }
+
+            var run = await rig.RunAsync();
+            await rig.AskAsync(run);
+            await rig.RunJobsAsync();
+            rigs.Add((rig, run, people[0]));
+        }
+
+        var (on, off) = (rigs[0], rigs[1]);
+        await on.Rig.SettingAsync("hrm.pay.minimum_wage_check", "warn");
+        var viewer = await _h.UserAsync(Ct);
+        var both = await _h.ScopeAsync("companies", new { company_ids = new[] { on.Rig.Company, off.Rig.Company } }, Ct);
+        await _h.AssignAsync(viewer, await _h.RoleAsync(Ct, ["hrm.compliance_risk.read", "hrm.pay_runs.read", "hrm.pay_run_employees.read"], [("*", both)], []), null, DateOnly.FromDateTime(_h.Clock.UtcNow.UtcDateTime).AddDays(-1), null, Ct);
+        async Task<JsonElement> SaidAsync(string code, Guid? company) => Category((await _h.GetAsync(viewer, Risk + (company is { } id ? "?companyId=" + id : string.Empty), Ct)).Json, code);
+        static string? Reason(JsonElement c) => c.GetProperty("reason").GetString();
+
+        // Calculated and one person taken out: nobody was checked yet.
+        var excluded = await _h.PostAsync(on.Rig.Manager, $"{PayRunRig.Runs}/{on.Run}/flags/resolve", new { action = "exclude", employmentIds = new[] { on.First }, reason = "TEST" }, Ct);
+        Assert.True(excluded.Status == HttpStatusCode.OK, excluded.Body);
+        Assert.True(await _h.ScalarAsync<bool>("select cardinality(validation_flags) > 0 from hrm.pay_run_employees where pay_run_id = $1 and employment_id = $2", Ct, on.Run, on.First));
+        Assert.Equal("not_checked", Reason(await SaidAsync("minimum_wage", on.Rig.Company)));
+        Assert.Equal("not_checked", Reason(await SaidAsync("missing_registration", on.Rig.Company)));
+
+        // The validation stops here (no payout account), and is a validation all the same. What an earlier one said about somebody taken out since is no risk of this run.
+        await _h.ExecAsync("update hrm.pay_run_employees set validation_flags = validation_flags || array['contribution_not_registered'] where pay_run_id = $1 and employment_id = $2", Ct, on.Run, on.First);
+        foreach (var r in rigs)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await _h.PostAsync(r.Rig.Manager, $"{PayRunRig.Runs}/{r.Run}/validate", null, Ct)).Status);
+        }
+
+        var registered = await SaidAsync("missing_registration", on.Rig.Company);
+        Assert.Equal((null, 0), (Reason(registered), registered.GetProperty("count").GetInt32()));
+        Assert.Null(Reason(await SaidAsync("minimum_wage", on.Rig.Company)));
+
+        // Both companies in one view: the one where the check is off is named.
+        var wage = await SaidAsync("minimum_wage", null);
+        Assert.Equal("not_set_up_somewhere", Reason(wage));
+        Assert.Equal([off.Rig.Company], wage.GetProperty("notSetUpCompanies").EnumerateArray().Select(c => c.GetGuid()));
+        Assert.Equal("not_set_up", Reason(await SaidAsync("minimum_wage", off.Rig.Company)));
+
+        // Worked out again since: not checked any more.
+        await on.Rig.AskAsync(on.Run, "recalculate", new { reason = "TEST" });
+        await on.Rig.RunJobsAsync();
+        Assert.Equal("not_checked", Reason(await SaidAsync("missing_registration", on.Rig.Company)));
+    }
 }

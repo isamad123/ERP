@@ -41,6 +41,18 @@ Also in step 1: the page of a pay part offers the words of the company's tax rul
 | **B26** (R-3288) | Open field tasks of the leaver are open items of the clearance and hold up the settlement; they go away when somebody else has the task or it is closed. | the person works on no open task, or somebody else works on it too. |
 | **B23** (R-3289) | The two pay switches of a kind of leave are fixed once the leave was used (a ledger entry or a request that was sent), like its counting and unit; a content pack is held to the same. A new kind of leave is made instead. | the kind was never used. |
 
+## After the review (`docs/reviews/G6-review.md`, R-3490 to R-3498)
+| No | What changed |
+| --- | --- |
+| M1 (R-3490) | The tax policy is asked for every person whose frozen data holds no tax, whatever the others in the run hold. |
+| M2 (R-3491), L2 (R-3495) | Unpaid leave and unpaid absence count as read when a part names them, **or when the largest earning of the month follows the days or hours** (for absence: worked, not paid). A part worked out by law, one that pays nothing and a small allowance silence nothing any more. The approval of a deduction is asked for only where a part deducts the absent days. Overtime in a salary by the hour is named only when the approved overtime carries an extra rate. |
+| M3 (R-3492) | "Validated" comes from the stage log of the run, not from marks on employees; an excluded person's old marks are not counted. |
+| M4 (R-3493) | New warning "Some days of the month are in no pay group" on the person's row, and the check list names them before the run. Days in another pay group are no gap. It says nothing for an early salary run. |
+| L1 (R-3494) | A lateness penalty with a waiver under way counts as a waiting request, and a month closed before says what still waits instead of zero. |
+| L3 (R-3496) | An accepted person is asked about again when they were in a pay group until after the accepted month: the end of the time in the group is compared, not its start. |
+| L4 (R-3497) | Tests for the four breakages nobody noticed. |
+| L5 (R-3498) | The risk page names the companies where the minimum wage check is off while others have it on. |
+
 ## Rulings
 - **R-3283 A8: stop, not warn.** Recommended because the amount would be wrong for everybody in the group in every period, and a warning may be accepted. It is a flag that stops (never accepted), not a failure of the calculation: no figure changes, a run worked out by an earlier version and not locked yet is caught too, and a locked run stays as it is. **Every** scheme with an amount table is stopped, a provident fund too: the amounts of these tables are per month and the program cannot know better. The way on is a monthly pay group, a scheme without an amount, or the rule of the payroll and tax professional (open point of R-3257).
 - Schemes that go by rate only, income tax (worked out for the year over the periods of the pay group) and shares of gross pay are right in every frequency and are not touched.

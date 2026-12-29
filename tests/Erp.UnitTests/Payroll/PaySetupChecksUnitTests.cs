@@ -27,36 +27,36 @@ public sealed class PaySetupChecksUnitTests
     public void G6_FR_HRM_PAY_07_a_quantity_of_the_month_that_no_part_of_the_salary_reads_is_named_and_one_that_is_read_is_not(string name, string flag)
     {
         var plain = new Pay().Part("BASIC", "earning");
-        Assert.Empty(PaySetupChecks.UnreadQuantities(plain.Snapshot())); // nothing given
-        Assert.Equal([flag], PaySetupChecks.UnreadQuantities(plain.Given(name, 3m).Snapshot()));
+        Assert.Empty(Unread(plain.Snapshot())); // nothing given
+        Assert.Equal([flag], Unread(plain.Given(name, 3m).Snapshot()));
 
         // Read in the formula of a paying part, even in a branch that gives nothing this month.
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("BASIC", "earning").Part("EXTRA", "deduction", formula: $"if(${name} > 100, 5, 0)").Given(name, 3m).Snapshot()));
+        Assert.Empty(Unread(new Pay().Part("BASIC", "earning").Part("EXTRA", "deduction", formula: $"if(${name} > 100, 5, 0)").Given(name, 3m).Snapshot()));
 
         // Read by a line that pays nothing itself: still named. Read there and paid through a part built on it: silent.
         var shown = new Pay().Part("BASIC", "earning").Part("SHOWN", "informational", formula: $"${name} * 10").Given(name, 3m);
-        Assert.Equal([flag], PaySetupChecks.UnreadQuantities(shown.Snapshot()));
-        Assert.Empty(PaySetupChecks.UnreadQuantities(shown.Part("PAID", "earning", formula: "SHOWN * 1").Snapshot()));
+        Assert.Equal([flag], Unread(shown.Snapshot()));
+        Assert.Empty(Unread(shown.Part("PAID", "earning", formula: "SHOWN * 1").Snapshot()));
     }
 
     [Fact]
     public void G6_FR_HRM_PAY_07_the_minutes_serve_as_well_as_the_hours_and_a_correction_of_a_locked_month_comes_by_itself()
     {
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("OT", "earning", formula: "$overtime_minutes * 2").Given(PayInputNames.OvertimeHours, 3m).Given(PayInputNames.OvertimeMinutes, 180m).Snapshot()));
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("LATE", "deduction", formula: "$late_deduction_minutes * 2").Given(PayInputNames.LateDeductions, 1m).Given(PayInputNames.LateDeductionMinutes, 20m).Snapshot()));
+        Assert.Empty(Unread(new Pay().Part("OT", "earning", formula: "$overtime_minutes * 2").Given(PayInputNames.OvertimeHours, 3m).Given(PayInputNames.OvertimeMinutes, 180m).Snapshot()));
+        Assert.Empty(Unread(new Pay().Part("LATE", "deduction", formula: "$late_deduction_minutes * 2").Given(PayInputNames.LateDeductions, 1m).Given(PayInputNames.LateDeductionMinutes, 20m).Snapshot()));
 
         // Overtime added to a locked month: the difference of that month pays it when the salary reads overtime (S1.39a). Overtime taken back is no money owed.
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("OT", "earning", formula: "$overtime_hours * 2").Given(PayInputNames.AdjustmentOvertimeMinutes, 60m).Snapshot()));
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("BASIC", "earning").Given(PayInputNames.AdjustmentOvertimeMinutes, -60m).Snapshot()));
+        Assert.Empty(Unread(new Pay().Part("OT", "earning", formula: "$overtime_hours * 2").Given(PayInputNames.AdjustmentOvertimeMinutes, 60m).Snapshot()));
+        Assert.Empty(Unread(new Pay().Part("BASIC", "earning").Given(PayInputNames.AdjustmentOvertimeMinutes, -60m).Snapshot()));
 
         // Leave paid out in days is not read by a part that pays hours.
-        Assert.Equal([PayFlags.LeavePayoutNotPaid], PaySetupChecks.UnreadQuantities(new Pay().Part("OUT", "earning", formula: "$leave_encashment_hours * 2").Given(PayInputNames.LeaveEncashmentDays, 2m).Snapshot()));
+        Assert.Equal([PayFlags.LeavePayoutNotPaid], Unread(new Pay().Part("OUT", "earning", formula: "$leave_encashment_hours * 2").Given(PayInputNames.LeaveEncashmentDays, 2m).Snapshot()));
     }
 
     [Fact]
     public void G6_FR_HRM_PAY_07_unpaid_leave_in_days_is_named_only_when_nothing_in_the_salary_follows_the_days()
     {
-        IReadOnlyList<string> Of(Pay p) => PaySetupChecks.UnreadQuantities(p.Given(PayInputNames.UnpaidLeaveDays, 2m).Snapshot());
+        IReadOnlyList<string> Of(Pay p) => Unread(p.Given(PayInputNames.UnpaidLeaveDays, 2m).Snapshot());
         Assert.Equal([PayFlags.UnpaidLeaveNotDeducted], Of(new Pay().Part("BASIC", "earning"))); // a fixed amount in full
         Assert.Empty(Of(new Pay().Part("BASIC", "earning", proRata: "calendar_days")));
         Assert.Empty(Of(new Pay().Part("BASIC", "earning", proRata: "fixed_30")));
@@ -70,11 +70,11 @@ public sealed class PaySetupChecksUnitTests
     [Fact]
     public void G6_FR_HRM_PAY_07_absent_days_alone_other_runs_and_days_outside_the_employment_are_never_named()
     {
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("BASIC", "earning").Given(PayInputNames.AbsentDays, 4m).Given(PayInputNames.WorkedDays, 18m).Given(PayInputNames.WorkedHours, 150m).Snapshot())); // R-175
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("BASIC", "earning").Given(PayInputNames.OvertimeHours, 4m).Snapshot() with { Scope = PayMemberScopes.Inputs }));
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("BASIC", "earning").Given(PayInputNames.OvertimeHours, 4m).Snapshot() with { Scope = PayMemberScopes.EarlySalary }));
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("BASIC", "earning").Given(PayInputNames.OvertimeHours, 4m, End).Snapshot() with { Employment = new(Employment, "permanent", Start, null, [new DateRange(Start, End.AddDays(-5))]) }));
-        Assert.Empty(PaySetupChecks.UnreadQuantities(new Pay().Part("BASIC", "earning").Given(PayInputNames.OvertimeHours, 4m).Snapshot() with { Compensation = [] })); // not calculated: said elsewhere
+        Assert.Empty(Unread(new Pay().Part("BASIC", "earning").Given(PayInputNames.AbsentDays, 4m).Given(PayInputNames.WorkedDays, 18m).Given(PayInputNames.WorkedHours, 150m).Snapshot())); // R-175
+        Assert.Empty(Unread(new Pay().Part("BASIC", "earning").Given(PayInputNames.OvertimeHours, 4m).Snapshot() with { Scope = PayMemberScopes.Inputs }));
+        Assert.Empty(Unread(new Pay().Part("BASIC", "earning").Given(PayInputNames.OvertimeHours, 4m).Snapshot() with { Scope = PayMemberScopes.EarlySalary }));
+        Assert.Empty(Unread(new Pay().Part("BASIC", "earning").Given(PayInputNames.OvertimeHours, 4m, End).Snapshot() with { Employment = new(Employment, "permanent", Start, null, [new DateRange(Start, End.AddDays(-5))]) }));
+        Assert.Empty(Unread(new Pay().Part("BASIC", "earning").Given(PayInputNames.OvertimeHours, 4m).Snapshot() with { Compensation = [] })); // not calculated: said elsewhere
     }
 
     [Fact]
@@ -82,13 +82,87 @@ public sealed class PaySetupChecksUnitTests
     {
         // The part that reads overtime left the structure on the 16th: the engine takes the last segment's value of such a part, so the month's overtime pays nothing.
         var ended = new Pay().Part("BASIC", "earning").Part("OT", "earning", formula: "$overtime_hours * 10", until: Start.AddDays(15)).Given(PayInputNames.OvertimeHours, 4m).Snapshot();
-        Assert.Equal([PayFlags.OvertimeNotPaid], PaySetupChecks.UnreadQuantities(ended));
+        Assert.Equal([PayFlags.OvertimeNotPaid], Unread(ended));
         var worked = PayEngine.Calculate(ended with { EngineVersion = PayEngine.Version }, []);
         Assert.DoesNotContain(worked.Lines, l => l.Code == "OT"); // the warning says what the calculation did
 
         // A salary that ends inside the period is judged by its last day.
         var left = new Pay().Part("BASIC", "earning").Part("OT", "earning", formula: "$overtime_hours * 10").Given(PayInputNames.OvertimeHours, 4m).Snapshot();
-        Assert.Empty(PaySetupChecks.UnreadQuantities(left with { Compensation = [left.Compensation[0] with { ValidTo = Start.AddDays(10) }] }));
+        Assert.Empty(Unread(left with { Compensation = [left.Compensation[0] with { ValidTo = Start.AddDays(10) }] }));
+    }
+
+    [Fact]
+    public void G6_R3491_FR_HRM_PAY_07_an_absent_day_was_never_paid_by_a_salary_that_follows_the_days_or_hours_worked()
+    {
+        IReadOnlyList<string> Of(Pay p, params (string, decimal)[] paid) => Unread(p.Given(PayInputNames.WorkedDays, 20m).Given(PayInputNames.UnpaidAbsentDays, 2m).Snapshot(), paid);
+        foreach (var basic in new[] { new Pay().Part("BASIC", "earning", method: "attendance_linked"), new Pay().Part("BASIC", "earning", method: "per_hour"), new Pay().Part("BASIC", "earning", formula: "100 * $worked_days") })
+        {
+            Assert.Empty(Of(basic));
+            Assert.False(PaySetupChecks.DeductsAbsence(basic.Snapshot())); // so nobody is asked to approve a deduction either
+        }
+
+        // Days paid and a rule for part of a period keep the absent day; a deduction reads it.
+        Assert.Equal([PayFlags.AbsenceNotDeducted], Of(new Pay().Part("BASIC", "earning", proRata: "calendar_days")));
+        Assert.Equal([PayFlags.AbsenceNotDeducted], Of(new Pay().Part("BASIC", "earning", method: "per_day")));
+        var deducted = new Pay().Part("BASIC", "earning").Part("ABSENT", "deduction", formula: "BASIC / 30 * $unpaid_absent_days");
+        Assert.Empty(Of(deducted));
+        Assert.True(PaySetupChecks.DeductsAbsence(deducted.Snapshot()));
+
+        // A meal allowance by the days worked says nothing about a basic salary paid in full.
+        Assert.Equal([PayFlags.AbsenceNotDeducted], Of(new Pay().Part("BASIC", "earning").Part("MEAL", "earning", formula: "10 * $worked_days"), ("BASIC", 30_000m), ("MEAL", 200m)));
+
+        // Nobody worked a single day: the monthly amount of the salary, not the zero of the month, is compared with the fixed allowance.
+        Assert.Empty(Unread(new Pay().Part("BASIC", "earning", method: "attendance_linked").Part("PHONE", "earning").Given(PayInputNames.UnpaidAbsentDays, 22m).Snapshot(), ("BASIC", 0m), ("PHONE", 500m)));
+    }
+
+    [Fact]
+    public void G6_R3491_FR_HRM_PAY_07_overtime_paid_with_the_hours_worked_is_named_only_when_an_extra_rate_is_missing()
+    {
+        IReadOnlyList<string> Of(Pay p, decimal weighted, params (string, decimal)[] paid) =>
+            Unread(p.Given(PayInputNames.WorkedDays, 20m).Given(PayInputNames.OvertimeHours, weighted).Given(PayInputNames.OvertimeMinutes, 180m).Snapshot(), paid);
+        Assert.Empty(Of(new Pay().Part("BASIC", "earning", method: "per_hour"), 3m));
+        Assert.Equal([PayFlags.OvertimeNotPaid], Of(new Pay().Part("BASIC", "earning", method: "per_hour"), 6m)); // twice the rate was approved
+        Assert.Equal([PayFlags.OvertimeNotPaid], Of(new Pay().Part("BASIC", "earning"), 3m));
+        Assert.Equal([PayFlags.OvertimeNotPaid], Of(new Pay().Part("BASIC", "earning").Part("BONUS", "earning", method: "per_hour"), 3m, ("BONUS", 5m)));
+    }
+
+    [Fact]
+    public void G6_R3495_FR_HRM_PAY_07_a_part_that_never_gets_smaller_or_a_small_one_does_not_silence_unpaid_leave()
+    {
+        IReadOnlyList<string> Of(Pay p, decimal days, params (string, decimal)[] paid) => Unread(p.Given(PayInputNames.UnpaidLeaveDays, days).Snapshot(), paid);
+        string[] named = [PayFlags.UnpaidLeaveNotDeducted];
+        Assert.Equal(named, Of(new Pay().Part("BASIC", "earning").Part("TAX", "deduction", proRata: "calendar_days", flags: Flags(("statutory", true), ("income_tax", true))), 10m)); // worked out by law
+        Assert.Equal(named, Of(new Pay().Part("BASIC", "earning").Part("BY_LAW", "earning", proRata: "calendar_days", flags: Flags(("statutory", true))), 10m));
+        Assert.Equal(named, Of(new Pay().Part("BASIC", "earning").Part("ENTERED", "earning", method: "manual", proRata: "calendar_days"), 10m, ("ENTERED", 0m)));
+        Assert.Equal(named, Of(new Pay().Part("BASIC", "earning").Part("SMALL", "earning", proRata: "calendar_days"), 10m, ("SMALL", 1m)));
+
+        // The basic salary follows the days and a smaller allowance does not: that is a choice, also in a month nearly or wholly away.
+        Pay Usual() => new Pay().Part("BASIC", "earning", proRata: "calendar_days").Part("PHONE", "earning");
+        Assert.Empty(Of(Usual(), 10m, ("BASIC", 20_000m), ("PHONE", 5_000m)));
+        Assert.Empty(Of(Usual(), 30m, ("BASIC", 1_000m), ("PHONE", 5_000m)));
+        Assert.Empty(Of(Usual(), 31m, ("BASIC", 0m), ("PHONE", 500m)));
+        Assert.Empty(Of(new Pay().Part("BASIC", "earning", method: "per_day").Part("PHONE", "earning"), 31m, ("BASIC", 0m), ("PHONE", 5_000m)));
+    }
+
+    [Fact]
+    public void G6_R3493_FR_HRM_PAY_07_days_of_the_employment_in_no_pay_group_are_seen_and_days_in_another_group_are_no_gap()
+    {
+        var (mine, other) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var person = new Pay().Part("BASIC", "earning").Snapshot();
+        bool Gap(DateOnly? joined, DateOnly? left, params (int From, int? To, Guid? Group)[] parts) => PaySetupChecks.HasDaysWithoutPayGroup(person with
+        {
+            Employment = person.Employment with { JoiningDate = joined ?? Start.AddYears(-1), SeparationDate = left },
+            Assignments = [.. parts.Select(p => new SnapshotAssignment(Guid.CreateVersion7(), Start.AddDays(p.From), p.To is { } to ? Start.AddDays(to) : null, Guid.Empty, Guid.Empty, null, null, null, p.Group, JsonDocument.Parse("[]").RootElement))],
+        });
+        Assert.False(Gap(null, null, (-300, null, mine)));
+        Assert.False(Gap(null, null, (-300, 10, other), (10, null, mine)));
+        Assert.True(Gap(null, null, (-300, 19, null), (19, null, mine)));  // put in the group on the 20th
+        Assert.True(Gap(null, null, (-300, 10, mine), (10, null, null)));
+        Assert.True(Gap(null, null, (-300, 5, mine), (5, 8, null), (8, null, mine)));
+        Assert.True(Gap(null, null, (-300, 30, mine)));                    // the last day of the month
+        Assert.False(Gap(Start.AddDays(19), null, (19, null, mine)));      // joined on that day
+        Assert.False(Gap(null, Start.AddDays(9), (-300, 10, mine)));       // left on the last day in the group
+        Assert.False(PaySetupChecks.HasDaysWithoutPayGroup(person with { Scope = PayMemberScopes.Inputs }));
     }
 
     // ------------------------------------------------------------------ A9: tax (FR-HRM-PAY-02)
@@ -269,6 +343,10 @@ public sealed class PaySetupChecksUnitTests
         Assert.Null(PaySetupChecks.StructureOf(person with { Scope = PayMemberScopes.Inputs }));
         Assert.Equal(Structure, PaySetupChecks.StructureOf(person));
     }
+
+    /// <summary>The quantities named for a month in which every pay part gave 1,000, or the amount said.</summary>
+    private static IReadOnlyList<string> Unread(PaySnapshot s, params (string Code, decimal Amount)[] paid) => PaySetupChecks.UnreadQuantities(s,
+        s.Components.Select(c => new SetupLine(c.ComponentId, c.Code, c.Kind, paid.Where(p => p.Code == c.Code).Select(p => (decimal?)p.Amount).SingleOrDefault() ?? 1_000m, null)));
 
     private static Dictionary<string, bool> Flags(params (string Word, bool On)[] flags) => flags.ToDictionary(f => f.Word, f => f.On, StringComparer.Ordinal);
 

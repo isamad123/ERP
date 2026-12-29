@@ -32,7 +32,7 @@
   "hrm.pay.readiness.claims_approved": "اخراجات کے دعوے منظور ہو چکے ہیں",
   "hrm.pay.readiness.bank_data_complete": "ہر ملازم کا ادائیگی کا کھاتا موجود ہے",
   "hrm.pay.readiness.structures_assigned": "ہر ملازم کو تنخواہ کا ڈھانچہ دیا گیا ہے",
-  "hrm.pay.readiness.pay_groups_assigned": "کمپنی کا ہر ملازم کسی پے گروپ میں ہے",
+  "hrm.pay.readiness.pay_groups_assigned": "کمپنی کا ہر ملازم مدت کے ہر دن کسی پے گروپ میں ہے",
   "errors.hrm.pay.periods_overlap": "یہ ادوار اس پے گروپ کے موجودہ ادوار سے ٹکرائیں گے۔",
   "errors.hrm.pay.component_code": "جزو کا کوڈ حرف سے شروع ہو اور صرف حروف، ہندسے اور انڈر اسکور استعمال کرے (تاکہ فارمولا اس کا نام لے سکے)۔",
   "errors.hrm.pay.component_code_taken": "اس کمپنی کے کسی اور تنخواہی جزو کا یہی کوڈ ہے۔",

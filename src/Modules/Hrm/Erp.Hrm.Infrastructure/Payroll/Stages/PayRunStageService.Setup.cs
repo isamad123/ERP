@@ -31,14 +31,14 @@ internal sealed partial class PayRunStageService
 
         var frozen = Taxed.Contains(run.Kind) ? snapshots.ToDictionary(s => s.Key, s => PaySetupChecks.TaxOf(s.Value)) : [];
 
-        // The tax calculator freezes nothing while the company has no income tax part at all: then the policy itself says for whom a tax rule applies.
-        var ruled = frozen.Count > 0 && frozen.Values.All(f => f is null) ? await RuledAsync(run, [.. snapshots.Values], ct).ConfigureAwait(false) : [];
+        // The tax calculator freezes nothing for whoever is calculated while the company has no income tax part: for each of them the policy itself says whether a tax rule applies, whatever the others hold (R-3490).
+        var ruled = await RuledAsync(run, [.. frozen.Where(f => f.Value is null).Select(f => snapshots[f.Key]).Where(s => !PaySetupChecks.HasIncomeTax(s))], ct).ConfigureAwait(false);
         var structures = snapshots.Values.Select(PaySetupChecks.StructureOf).OfType<Guid>().Distinct().ToList();
         var rules = await db.Set<SalaryStructure>().AsNoTracking().Where(s => structures.Contains(s.Id)).Select(s => new { s.Id, s.AssignRule }).ToDictionaryAsync(s => s.Id, s => s.AssignRule, ct).ConfigureAwait(false);
         foreach (var (id, snapshot) in snapshots)
         {
             var own = flags[id];
-            own.AddRange(PaySetupChecks.UnreadQuantities(snapshot));
+            own.AddRange(PaySetupChecks.UnreadQuantities(snapshot, lines.GetValueOrDefault(id) ?? []));
             if (PaySetupChecks.TakesLeaveTwice(snapshot, lines.GetValueOrDefault(id) ?? []))
             {
                 own.Add(PayFlags.LeaveTakenTwice);
@@ -47,6 +47,11 @@ internal sealed partial class PayRunStageService
             if (PaySetupChecks.HasDaysWithoutSalary(snapshot))
             {
                 own.Add(PayFlags.DaysWithoutSalary);
+            }
+
+            if (PaySetupChecks.HasDaysWithoutPayGroup(snapshot))
+            {
+                own.Add(PayFlags.DaysWithoutPayGroup);
             }
 
             if (PaySetupChecks.StructureOf(snapshot) is { } structure && rules.GetValueOrDefault(structure) is { } meant && !PaySetupChecks.MeantFor(snapshot, meant.RootElement))

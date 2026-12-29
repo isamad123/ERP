@@ -279,6 +279,7 @@
   "cpl.risk.flag.contribution_not_registered": "not registered for a contribution that is paid",
   "cpl.risk.flag.contribution_component_missing": "registered, but no contribution is paid",
   "cpl.risk.reason.not_set_up": "This check is not set up: nobody was looked at. It is switched on in the payroll settings (Minimum wage check).",
+  "cpl.risk.reason.not_set_up_somewhere": "Not set up for {companies}: nobody there was looked at.",
   "cpl.risk.reason.not_checked": "Not checked yet: no payroll run was validated.",
   "cpl.risk.reason.tax_id_not_set_up": "Tax numbers are not checked: the payroll settings do not say which numbers are tax numbers.",
   "cpl.risk.partly": "Not checked yet for {count} of {total} pay groups: their latest run was not validated."

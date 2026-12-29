@@ -20,10 +20,11 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
     private const string Runs = PayRunRig.Runs;
     private static readonly string[] Taxable = ["taxable"];
     private static readonly string[] Permanent = ["permanent"];
+    private static readonly string[] NoPunch = ["no_punch"];
     private static readonly string[] SetupFlags =
     [
         PayFlags.OvertimeNotPaid, PayFlags.LatenessNotDeducted, PayFlags.UnpaidLeaveNotDeducted, PayFlags.AbsenceNotDeducted, PayFlags.LeavePayoutNotPaid, PayFlags.TaxComponentMissing, PayFlags.TaxWordMissing,
-        PayFlags.MonthlyAmountUndivided, PayFlags.DaysWithoutSalary, PayFlags.StructureNotForPerson, PayFlags.LeaveTakenTwice,
+        PayFlags.MonthlyAmountUndivided, PayFlags.DaysWithoutSalary, PayFlags.DaysWithoutPayGroup, PayFlags.StructureNotForPerson, PayFlags.LeaveTakenTwice,
     ];
 
     private AccessHarness _h = null!;
@@ -141,6 +142,94 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
             Assert.Equal(withRule ? [PayFlags.TaxComponentMissing] : [], Setup(flags, permanent));
             Assert.Empty(Setup(flags, contract));
         }
+    }
+
+    /// <summary>R-3490: a tax rule is asked for each person whose frozen data holds no tax, whatever the others hold.</summary>
+    [Fact]
+    public async Task G6_R3490_FR_HRM_PAY_02_one_person_calculated_afresh_does_not_end_the_missing_tax_warning_of_the_others()
+    {
+        var rig = await RigAsync();
+        var from = rig.Period.Start.AddDays(-400);
+        await TaxTestSupport.RuleAsync(_h, rig, (await TaxTestSupport.SlabAsync(_h, rig.Company, from)).Code);
+        var basic = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed"));
+        var structure = await rig.StructureAsync(from, (basic.Id, 1, null, null));
+        var people = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            people.Add(await EmployeeAsync(rig, structure, basic.Id, 90_000m));
+        }
+
+        var run = await CalculatedAsync(rig);
+        await ValidateAsync(rig, run);
+        var flags = await FlagsAsync(rig, run);
+        Assert.All(people, p => Assert.Equal([PayFlags.TaxComponentMissing], Setup(flags, p)));
+
+        // The first step of the repair: the income tax part exists (in no salary yet), and one person is worked out again with fresh data.
+        await rig.ComponentAsync("deduction", 9, new { validFrom = PayRunRig.Iso(from), method = "manual", proRataRule = "none", statutoryFlags = new { statutory = true, income_tax = true } });
+        await rig.AskAsync(run, "recalculate", new { employmentIds = new[] { people[0] }, freshSnapshot = true, reason = "TEST" });
+        await rig.RunJobsAsync();
+        await ValidateAsync(rig, run);
+        flags = await FlagsAsync(rig, run);
+        Assert.All(people, p => Assert.Equal([PayFlags.TaxComponentMissing], Setup(flags, p)));
+    }
+
+    // ------------------------------------------------------------------ R-3491 unpaid absence, R-3494 waiting requests
+
+    [Fact]
+    public async Task G6_R3491_R3497_FR_HRM_PAY_07_FR_HRM_PAY_11_an_absent_day_in_a_salary_by_attendance_is_right_and_one_in_a_fixed_salary_is_named_and_neither_asks_for_an_approval()
+    {
+        var rig = await RigAsync();
+        var from = rig.Period.Start.AddDays(-400);
+        var byAttendance = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "attendance_linked"));
+        var full = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed"));
+        var right = await EmployeeAsync(rig, await rig.StructureAsync(from, (byAttendance.Id, 1, null, null)), byAttendance.Id, 30_000m);
+        var paidInFull = await EmployeeAsync(rig, await rig.StructureAsync(from, (full.Id, 1, null, null)), full.Id, 30_000m);
+        var (_, policy) = await _h.ActivePolicyAsync(rig.Hr, rig.Company, "attendance", new Dictionary<string, object>
+        {
+            ["lateGraceMinutes"] = 10, ["earlyGraceMinutes"] = 10, ["absentBelowMinutes"] = 240, ["breakMode"] = "fixed", ["breakMinutes"] = 60, ["roundingMode"] = "none", ["shiftWindowMinutes"] = 240,
+            ["weeklyOffWork"] = "record", ["holidayWork"] = "record", ["absentDays"] = new { unpaid = true, from = PayRunRig.Iso(rig.Period.Start), divisor = 30, kinds = NoPunch },
+        }, rig.Period.Start.AddDays(-60), Ct);
+        var period = Guid.CreateVersion7();
+        await _h.ExecAsync("""
+            insert into hrm.attendance_periods (id, company_id, pay_group_id, pay_period_id, period_start, period_end, status, created_at, created_by, updated_at, updated_by)
+            values ($1, $2, $3, $4, $5, $6, 'open', now(), $7, now(), $7)
+            """, Ct, period, rig.Company, rig.Group, rig.Period.Id, rig.Period.Start, rig.Period.End, BaselineSeed.SystemUserId);
+        foreach (var person in new[] { right, paidInFull })
+        {
+            foreach (var (day, result) in new[] { (1, "present"), (2, "absent") })
+            {
+                await _h.ExecAsync("""
+                    insert into hrm.attendance_days (id, company_id, employment_id, work_date, day_type, result, worked_minutes, late_minutes, early_minutes, overtime_minutes, explanation, policy_version_id, period_id, processed_at,
+                                                     created_at, created_by, updated_at, updated_by)
+                    values ($1, $2, $3, $4, 'working', $5, $6, 0, 0, 0, '{}'::jsonb, $7, $9, now(), now(), $8, now(), $8)
+                    """, Ct, Guid.CreateVersion7(), rig.Company, person, rig.Period.Start.AddDays(day), result, result == "present" ? 480 : 0, policy, BaselineSeed.SystemUserId, period);
+            }
+        }
+
+        var run = await CalculatedAsync(rig);
+        Assert.True((await ValidateAsync(rig, run)).GetProperty("passed").GetBoolean()); // no approval of a deduction nobody makes
+        var flags = await FlagsAsync(rig, run);
+        Assert.True(await NetAsync(run, right) < 2_000m); // one day of the month, as it should be
+        Assert.Equal(30_000m, await NetAsync(run, paidInFull));
+        Assert.Empty(Setup(flags, right));
+        Assert.Equal([PayFlags.AbsenceNotDeducted], Setup(flags, paidInFull));
+        Assert.DoesNotContain(PayFlags.AbsentDeduction, flags.Values.SelectMany(f => f));
+    }
+
+    [Fact]
+    public async Task G6_R3494_FR_HRM_ATT_17_FR_XM_26_the_calculation_says_how_many_requests_wait_also_when_the_month_was_closed_before()
+    {
+        var rig = await RigAsync();
+        var from = rig.Period.Start.AddDays(-400);
+        var basic = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed"));
+        var person = await EmployeeAsync(rig, await rig.StructureAsync(from, (basic.Id, 1, null, null)), basic.Id, 30_000m);
+        await OvertimeAsync(rig, person, decided: false);
+        var run = await rig.RunAsync();
+        Assert.Equal(1, (await rig.AskAsync(run)).GetProperty("lock").GetProperty("waitingRequests").GetInt32());
+        await rig.RunJobsAsync();
+        var again = (await rig.AskAsync(run, "recalculate", new { reason = "TEST" })).GetProperty("lock");
+        Assert.Equal(("AlreadyLocked", 1), (again.GetProperty("outcome").GetString(), again.GetProperty("waitingRequests").GetInt32()));
+        await rig.RunJobsAsync();
     }
 
     [Theory]
@@ -353,6 +442,63 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
         Assert.Contains(partner, (await OutsideAsync(rig, await rig.RunAsync(after))).Select(p => p.Person));
     }
 
+    /// <summary>R-3493: somebody who was in the pay group on a part of the month only; a run holds them and pays that part.</summary>
+    [Fact]
+    public async Task G6_R3493_FR_HRM_PAY_07_FR_HRM_PAY_38_days_in_no_pay_group_are_named_before_and_in_the_run_and_accepted_with_a_reason()
+    {
+        var rig = await RigAsync();
+        var from = rig.Period.Start.AddDays(-400);
+        var basic = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed", "calendar_days"));
+        var structure = await rig.StructureAsync(from, (basic.Id, 1, null, null));
+        var other = await WeeklyGroupAsync(rig);
+        var (late, moved, whole) = (await EmployeeAsync(rig, structure, basic.Id, 30_000m), await EmployeeAsync(rig, structure, basic.Id, 30_000m), await EmployeeAsync(rig, structure, basic.Id, 30_000m));
+        var twentieth = rig.Period.Start.AddDays(19);
+        foreach (var (person, before) in new[] { (late, (Guid?)null), (moved, other) })
+        {
+            await _h.ExecAsync("update hrm.employment_assignments set valid_to = $2, pay_group_id = $3 where employment_id = $1", Ct, person, twentieth, before);
+            await AssignmentAsync(person, twentieth, null, rig.Group);
+        }
+
+        var item = await ReadinessAsync(rig);
+        Assert.Equal(("failed", 1), (item.GetProperty("status").GetString(), item.GetProperty("count").GetInt32()));
+        Assert.Equal(late, item.GetProperty("employees").EnumerateArray().Single().GetProperty("employmentId").GetGuid());
+
+        var run = await CalculatedAsync(rig);
+        Assert.True((await ValidateAsync(rig, run)).GetProperty("passed").GetBoolean());
+        var flags = await FlagsAsync(rig, run);
+        Assert.Equal([PayFlags.DaysWithoutPayGroup], Setup(flags, late));
+        Assert.Empty(Setup(flags, moved)); // the other group's run pays the first days
+        Assert.Empty(Setup(flags, whole));
+        Assert.Empty(await OutsideAsync(rig, run)); // they are in a run, so not among the people no run holds
+        Assert.True(await NetAsync(run, late) < 15_000m);
+        var manager = await _h.UserAsync(Ct, null, "payroll_manager");
+        Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(manager, run, PayFlags.DaysWithoutPayGroup, "TEST paid by hand", late)).Status);
+        await ValidateAsync(rig, run);
+        Assert.Contains(PayFlags.DaysWithoutPayGroup, (await ItemAsync(rig, run, late)).GetProperty("accepted").EnumerateArray().Select(f => f.GetString()));
+    }
+
+    /// <summary>R-3496: accepted for a month, then entered back into a pay group from inside that month and taken out again later: that is a new question too.</summary>
+    [Fact]
+    public async Task G6_R3496_FR_HRM_PAY_29_a_pay_group_entered_back_into_the_accepted_month_asks_again_afterwards()
+    {
+        var rig = await RigAsync();
+        var from = rig.Period.Start.AddDays(-400);
+        var basic = await rig.ComponentAsync("earning", 1, PayRunRig.Version(from, "fixed"));
+        await EmployeeAsync(rig, await rig.StructureAsync(from, (basic.Id, 1, null, null)), basic.Id, 30_000m);
+        var partner = await rig.HireAsync(from);
+        await _h.ExecAsync("update hrm.employment_assignments set pay_group_id = null where employment_id = $1", Ct, partner);
+        var run = await CalculatedAsync(rig);
+        Assert.Equal(HttpStatusCode.OK, (await AcceptAsync(await _h.UserAsync(Ct, null, "payroll_manager"), run, PayFlags.NotInPayGroup, "TEST", partner)).Status);
+        await _h.ExecAsync("update hrm.pay_runs set status = 'locked' where id = $1", Ct, run);
+
+        var (last, outOf) = (rig.Period.End, rig.Period.End.AddDays(6));
+        await _h.ExecAsync("update hrm.employment_assignments set valid_to = $2 where employment_id = $1", Ct, partner, last);
+        await AssignmentAsync(partner, last, outOf, rig.Group);
+        await AssignmentAsync(partner, outOf, null, null);
+        var after = await _h.ScalarAsync<Guid>("select id from hrm.pay_periods where pay_group_id = $1 and start_date > $2 order by start_date offset 1 limit 1", Ct, rig.Group, rig.Period.End);
+        Assert.Contains(partner, (await OutsideAsync(rig, await rig.RunAsync(after))).Select(p => p.Person));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private async Task<PayRunRig> RigAsync()
@@ -378,13 +524,18 @@ public sealed class PaySetupFlagTests(TenancyFixture fx) : IAsyncLifetime
     }
 
     /// <summary>Two hours of overtime at the single rate, asked for and approved as the request and the approval leave the entry.</summary>
-    private async Task OvertimeAsync(PayRunRig rig, Guid employment)
+    private async Task OvertimeAsync(PayRunRig rig, Guid employment, bool decided = true)
     {
         var id = Guid.CreateVersion7();
         await _h.ExecAsync("""
             insert into hrm.overtime_entries (id, company_id, employment_id, work_date, day_type, minutes, requested_minutes, rate_multiplier, status, created_at, created_by, updated_at, updated_by)
             values ($1, $2, $3, $4, 'working', 120, 120, 1, 'submitted', now(), $5, now(), $5)
             """, Ct, id, rig.Company, employment, rig.Period.Start.AddDays(2), BaselineSeed.SystemUserId);
+        if (!decided)
+        {
+            return;
+        }
+
         await _h.ExecAsync("update hrm.overtime_entries set status = 'approved', approved_minutes = 120 where id = $1", Ct, id);
     }
 
