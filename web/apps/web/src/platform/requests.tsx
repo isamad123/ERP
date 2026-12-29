@@ -113,7 +113,7 @@ function DecisionDialog({ action, onClose, onDone }: { action: NonNullable<Actio
         <p><strong>{t(`pcc.kind.${row.kind}` as MessageKey)}</strong>{row.tenantCode ? <> · <bdi className="erp-code">{row.tenantCode}</bdi></> : null}
           {row.kind === 'push_relay_unblock' ? <> · <RelayLicence row={row} /></> : null}</p>
         <p><bdi>{row.reason}</bdi></p>
-        {(row.kind === 'tenant_close' || row.kind === 'tenant_delete' || row.kind === 'tenant_move') && <Suspense fallback={<Skeleton lines={3} />}><LeavingRequest row={row} /></Suspense>}
+        {['tenant_close', 'tenant_delete', 'tenant_move', 'tenant_resume'].includes(row.kind) && <Suspense fallback={<Skeleton lines={3} />}><LeavingRequest row={row} /></Suspense>}
         {row.kind === 'fleet_rollback' && <Banner tone="warning">{t('pcc.requests.rollbackLoss', { backup: when(lost?.backup_taken_at), since: when(lost?.maintenance_since) })}</Banner>}
         {row.kind === 'entitlement_change' && <ScrollRegion label={t('pcc.requests.payload')}><pre className="erp-code erp-console-json">{payload}</pre></ScrollRegion>}
         {kind !== 'apply' && <TextAreaField label={t('pcc.requests.note')} value={note} onChange={setNote} maxLength={500} />}

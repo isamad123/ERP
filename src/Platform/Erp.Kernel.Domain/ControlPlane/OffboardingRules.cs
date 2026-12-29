@@ -43,7 +43,7 @@ public static class OffboardingSteps
     public static readonly IReadOnlyList<string> All = [Look, Addresses, Copies, Databases, Logins, Files, Exchange, Backups, Keys, Registry, Check];
 }
 
-/// <summary>What a deletion counts before it begins (texts <c>leave.found.&lt;code&gt;</c>).</summary>
+/// <summary>What a deletion counts before it begins (texts <c>pcl.found.&lt;code&gt;</c>).</summary>
 public static class OffboardingFound
 {
     public const string Databases = "databases";
@@ -55,7 +55,7 @@ public static class OffboardingFound
     public const string Secrets = "secrets";
 }
 
-/// <summary>What stays after a deletion, as the certificate names it (texts <c>leave.kept.&lt;code&gt;</c>; the reasons stand in the slice file, R-3377).</summary>
+/// <summary>What stays after a deletion, as the certificate names it (texts <c>pcl.kept.&lt;code&gt;</c>; the reasons stand in the slice file, R-3377).</summary>
 public static class OffboardingKept
 {
     public const string Identity = "identity";
@@ -94,7 +94,7 @@ public static class OffboardingErrors
     public const string CertificateInvalid = "errors.platform.offboarding.certificate_invalid";
 }
 
-/// <summary>Why a deletion stopped (<c>cp.tenant_offboardings.error_code</c>; texts <c>leave.stop.&lt;code&gt;</c>). In <see cref="OffboardingSteps.Look"/> nothing was touched yet.</summary>
+/// <summary>Why a deletion stopped (<c>cp.tenant_offboardings.error_code</c>; texts <c>pcl.stop.&lt;code&gt;</c>). In <see cref="OffboardingSteps.Look"/> nothing was touched yet.</summary>
 public static class OffboardingStops
 {
     public const string ServerUnreachable = "server_unreachable";

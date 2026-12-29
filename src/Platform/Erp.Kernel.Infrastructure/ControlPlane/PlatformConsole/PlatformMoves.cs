@@ -52,7 +52,7 @@ public sealed class PlatformMoves(PlatformConsoleOptions console, ControlPlaneOp
         var key = Key(code);
         await using var c = await PlatformDb.OpenAsync(apiOptions, cancellationToken).ConfigureAwait(false);
         var approved = await ApprovedAsync(c, key, cancellationToken).ConfigureAwait(false);
-        var error = console.BackupFolder is not { Length: > 0 } || console.BackupKey is not { Length: > 0 } ? PlatformErrors.BackupNotConfigured : approved is null ? PlatformRequestErrors.NotApproved : null;
+        var error = approved is null ? PlatformRequestErrors.NotApproved : console.BackupFolder is not { Length: > 0 } || console.BackupKey is not { Length: > 0 } ? PlatformErrors.BackupNotConfigured : null;
         if (error is null && !registry.TryStart(Kind, key, ["move"], clock.UtcNow, out _))
         {
             error = PlatformErrors.BackupBusy;

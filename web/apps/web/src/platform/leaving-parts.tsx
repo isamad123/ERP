@@ -42,7 +42,7 @@ export function StepDialog({ title, effect, danger, ready, send, done, onClose, 
       void client.invalidateQueries({ queryKey: ['platform'] });
     } catch (e) {
       const unclear = !(e instanceof ConsoleProblem) || e.status === 0 || e.status >= 500 && !e.key.startsWith('errors.platform.');
-      setError(unclear ? t('leave.unsure') : problem(e));
+      setError(unclear ? t('pcl.unsure') : problem(e));
       await client.invalidateQueries({ queryKey: ['platform'] });
     } finally {
       sending.current = false;
