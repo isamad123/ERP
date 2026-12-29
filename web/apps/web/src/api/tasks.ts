@@ -13,7 +13,8 @@ export const FILE_KINDS = { reference: 'task_reference', photo: 'task_photo', do
 export const TASK_OWNER = 'hrm.tasks';
 export const EVIDENCE_ACCEPT = 'image/png,image/jpeg,application/pdf';
 
-export interface TaskAssigneeRef { employmentId: string; employeeNo: string; via?: string }
+export interface TaskPersonRef { employmentId: string; employeeNo: string; name?: string | null }
+export interface TaskAssigneeRef extends TaskPersonRef { via?: string }
 export interface TaskListItem {
   id: string; taskNo: string; companyId: string; typeCode: string | null; title: string; priority: string; status: TaskStatus; overdue: boolean; startDate: string | null; dueAt: string | null; dueDate: string | null;
   parentTaskId: string | null; blockedReason: string | null; reassignFlagged: boolean; assignees: { employmentId: string; employeeNo: string }[]; rowVersion: number;
@@ -31,7 +32,7 @@ export interface TaskDetail {
   locationId: string | null; assignerUserId: string | null; createdBy: string | null; reviewerRule: string | null; reviewerEmploymentId: string | null; completionMode: string; isGroup: boolean; parentTaskId: string | null;
   locationPolicy: LocationPolicy; evidenceRules: EvidenceRules; checkpointsOrdered: boolean; assignedLocation: TaskPlace | null; dependsOn: string[]; blockStart: boolean; reworkCount: number; reviewInstanceId: string | null;
   acknowledgedAt: string | null; startedAt: string | null; submittedAt: string | null; completedAt: string | null; closedAt: string | null; blockedReason: string | null; reassignFlaggedAt: string | null;
-  assignees: TaskAssigneeRef[]; formerAssignees: { employmentId: string; employeeNo: string; endedAt: string | null }[]; checkpoints: Checkpoint[]; instances?: { id: string; taskNo: string; status: string; dueAt: string | null }[];
+  assignees: TaskAssigneeRef[]; formerAssignees: (TaskPersonRef & { endedAt: string | null })[]; checkpoints: Checkpoint[]; instances?: { id: string; taskNo: string; status: string; dueAt: string | null }[];
   locationEvents: string[]; rowVersion: number;
   projectRef?: string | null; activityCode?: string | null; custom?: Record<string, unknown>;
   orgUnit?: Named | null; location?: Named | null; activity?: { code: string; name: Label } | null; dependencies?: { id: string; taskNo: string; status: string; title: string | null; readable: boolean }[];
@@ -40,14 +41,15 @@ export type Label = Record<string, string>
 export interface Named { code: string; name: Record<string, string> }
 export interface HistoryRow {
   id: string; kind: string; actorUserId: string | null; capturedAt: string; receivedAt: string; fromStatus: string | null; toStatus: string | null; reason: string | null; comment: string | null; visibility: string;
-  workMinutes: number | null; details: Record<string, unknown> | null; fromPhone: boolean;
+  workMinutes: number | null; details: Record<string, unknown> | null; fromPhone: boolean; actor?: TaskPersonRef | null;
 }
 export interface SubmissionFile { id: string; fileName: string | null; kind: string | null; contentType: string | null; scan: string | null }
 export interface Submission {
   id: string; revisionNo: number; status: string; submittedAt: string; submittedBy: string | null; employmentId: string; summary: string | null; workMinutes: number | null; answers: unknown;
   files: SubmissionFile[]; recipientName: string | null; signatureFileId: string | null; signedAt: string | null; decidedAt: string | null; decidedBy: string | null; decisionComment: string | null;
+  submitter?: TaskPersonRef | null; decider?: TaskPersonRef | null;
 }
-export interface VisibilityParty { kind: string; person?: { employmentId: string; employeeNo: string } | null; userId?: string | null; permission?: string | null; rule?: string | null }
+export interface VisibilityParty { kind: string; person?: TaskPersonRef | null; userId?: string | null; permission?: string | null; rule?: string | null }
 export interface VisibilityItem { code: string; labelKey: string; gate: string | null; parties: VisibilityParty[] }
 export interface Visibility { taskId: string; items: VisibilityItem[]; locationEvents: string[]; reviewerNotesHidden: boolean; never: string[] }
 export interface ActivityAnswer {
@@ -56,7 +58,7 @@ export interface ActivityAnswer {
   items: { taskId: string; taskNo: string; kind: string; fromStatus: string | null; toStatus: string | null; capturedAt: string; workMinutes: number | null }[];
 }
 
-export interface AssignmentCheck { people: { employmentId: string; employeeNo: string; via: string }[]; warnings: { employmentId: string; kind: 'approved_leave' | 'rest_day' | 'workload' | 'outside_shift'; days?: string[]; openTasks?: number; limit?: number; start?: string; end?: string }[] }
+export interface AssignmentCheck { people: (TaskPersonRef & { via: string })[]; warnings: { employmentId: string; kind: 'approved_leave' | 'rest_day' | 'workload' | 'outside_shift'; days?: string[]; openTasks?: number; limit?: number; start?: string; end?: string }[] }
 export interface TaskWriteBody {
   companyId?: string; typeCode?: string; templateCode?: string; title?: string; description?: string; instructions?: string; deliverables?: string; priority?: string; startDate?: string; dueAt?: string;
   expectedMinutes?: number; orgUnitId?: string; locationId?: string; reviewerRule?: string; reviewerEmploymentId?: string; completionMode?: string; checkpoints?: { title: string; required: boolean; evidenceKinds: string[] }[];

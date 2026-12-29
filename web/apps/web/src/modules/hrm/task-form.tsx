@@ -15,7 +15,7 @@ import { sitesApi } from '../../api/sites';
 import { COMPLETION_MODES, REVIEWER_RULES, TASK_PRIORITIES, taskSetupApi, tasksApi, type TaskDetail, type TaskWriteBody } from '../../api/tasks';
 import { useShell } from '../../shell/context';
 import { useCompanyChoice, useOrgNames } from './live-parts';
-import { checkpointWrites, textOf, zonedInstant, type CheckpointDraft } from './tasks-model';
+import { changeSteps, checkpointWrites, kindSteps, textOf, zonedInstant, type CheckpointDraft } from './tasks-model';
 import { TASKS_KEY, useRefusal, useWhen, WithEngine } from './tasks-parts';
 import { DependencyPicker } from './task-dependencies';
 import './tasks-messages';
@@ -54,7 +54,7 @@ function Form({ draft }: { draft: TaskDetail | null }) {
   const [site, setSite] = useState(draft?.assignedLocation?.siteId ?? NONE);
   const [ordered, setOrdered] = useState(draft?.checkpointsOrdered ?? false);
   const [blockStart, setBlockStart] = useState(draft?.blockStart ?? false);
-  const [rows, setRows] = useState<CheckpointDraft[]>(draft ? draft.checkpoints.map((c) => ({ title: c.title, required: c.required })) : []);
+  const [rows, setRows] = useState<CheckpointDraft[]>(draft ? draft.checkpoints.map((c) => ({ title: c.title, required: c.required, evidenceKinds: c.evidenceKinds })) : []);
   const [startDate, setStartDate] = useState<DateValue | null>(draft?.startDate ? parseDate(draft.startDate) : null);
   const [activity, setActivity] = useState(draft?.activityCode ?? NONE);
   const [depends, setDepends] = useState<{ id: string; label: string }[]>((draft?.dependencies ?? []).map((d) => ({ id: d.id, label: `${d.taskNo}${d.title ? ` ${d.title}` : ''}` })));
@@ -67,18 +67,29 @@ function Form({ draft }: { draft: TaskDetail | null }) {
   const types = useQuery({ queryKey: [...TASKS_KEY, 'types', company], queryFn: ({ signal }) => taskSetupApi.types(company, false, signal), enabled: !!company, staleTime: 60_000 });
   const templates = useQuery({ queryKey: [...TASKS_KEY, 'templates', company], queryFn: ({ signal }) => taskSetupApi.templates(company, false, signal), enabled: !!company, staleTime: 60_000 });
   const sites = useQuery({ queryKey: ['hrm', 'sites', 'list', company, ''], queryFn: ({ signal }) => sitesApi.list({ companyId: company }, signal), enabled: !!company && can('hrm.attendance_sites.read'), staleTime: 60_000 });
+  // B188: choosing a kind fills in its steps, its rule for several people and its reviewer; what the person changed stays.
+  const chooseKind = (code: string, template?: NonNullable<typeof templates.data>[number]) => {
+    const find = (c: string) => (types.data ?? []).find((x) => x.code === c);
+    const before = find(typeCode);
+    const next = find(code);
+    const beforeTemplate = (templates.data ?? []).find((x) => x.code === templateCode);
+    setTypeCode(code);
+    setRows((r) => changeSteps(r, [...(before?.checkpoints ?? []), ...(beforeTemplate?.checkpoints ?? [])], kindSteps(next?.checkpoints, template?.checkpoints)));
+    if (mode === (before?.completionMode ?? 'shared')) setMode(next?.completionMode ?? 'shared');
+    if (reviewerRule === (beforeTemplate?.reviewerRule ?? before?.reviewerRule ?? 'line_manager')) setReviewerRule(next?.reviewerRule ?? 'line_manager');
+    if (ordered === (before?.checkpointsOrdered ?? false)) setOrdered(next?.checkpointsOrdered ?? false);
+  };
   const applyTemplate = (code: string) => {
     setTemplateCode(code);
     const tpl = (templates.data ?? []).find((x) => x.code === code);
     if (!tpl) return;
-    if (tpl.typeCode) setTypeCode(tpl.typeCode);
+    chooseKind(tpl.typeCode ?? typeCode, tpl);
     if (!title && tpl.title) setTitle(tpl.title);
     if (!instructions && tpl.instructions) setInstructions(tpl.instructions);
     if (!deliverables && tpl.deliverables) setDeliverables(tpl.deliverables);
     if (tpl.priority) setPriority(tpl.priority);
     if (tpl.expectedMinutes) setExpected(tpl.expectedMinutes);
     if (tpl.reviewerRule && (REVIEWER_RULES as readonly string[]).includes(tpl.reviewerRule)) setReviewerRule(tpl.reviewerRule);
-    if (tpl.checkpoints) setRows(tpl.checkpoints.map((c) => ({ title: c.title, required: c.required })));
   };
   const body = (): TaskWriteBody => ({
     ...(draft ? { rowVersion: draft.rowVersion } : { companyId: company }),
@@ -106,11 +117,11 @@ function Form({ draft }: { draft: TaskDetail | null }) {
       <PageHeader title={t(draft ? 'tf.form.editTitle' : 'tf.form.newTitle')} description={t('tf.form.description')} />
       <form className="erp-stack" onSubmit={(e) => { e.preventDefault(); if (!canSave) return; const own = customProblems(fields.data ?? [], custom); setCustomErrors(own); if (Object.keys(own).length === 0) save.mutate(); }} aria-label={t(draft ? 'tf.form.editTitle' : 'tf.form.newTitle')}>
         {general && <Banner tone="danger" title={general}>{null}</Banner>}
-        {!draft && options.length > 1 && <SelectField label={t('tf.filter.company')} options={options} value={company} onChange={(v) => { setCompany(v); setTypeCode(''); setReviewer(null); }} />}
+        {!draft && options.length > 1 && <SelectField label={t('tf.filter.company')} options={options} value={company} onChange={(v) => { setCompany(v); chooseKind(''); setReviewer(null); }} />}
         {!draft && (templates.data ?? []).length > 0 && (
           <SelectField label={t('tf.form.template')} help={t('tf.form.template.help')} value={templateCode} onChange={applyTemplate}
             options={[{ id: NONE, label: t('tf.form.template.none') }, ...(templates.data ?? []).map((x) => ({ id: x.code, label: textOf(x.name, lang) || x.code }))]} />)}
-        <SelectField label={t('tf.form.type')} isRequired value={typeCode} onChange={setTypeCode} placeholder={t('tf.form.type.choose')} error={err('typeCode')}
+        <SelectField label={t('tf.form.type')} isRequired value={typeCode} onChange={(v) => chooseKind(v)} placeholder={t('tf.form.type.choose')} error={err('typeCode')}
           options={(types.data ?? []).map((x) => ({ id: x.code, label: textOf(x.name, lang) || x.code }))} />
         <TextField label={t('tf.form.title')} isRequired value={title} onChange={setTitle} maxLength={200} error={err('title')} />
         <TextAreaField label={t('tf.form.description.label')} value={description} onChange={setDescription} maxLength={4000} error={err('description')} />
@@ -119,7 +130,7 @@ function Form({ draft }: { draft: TaskDetail | null }) {
         <div className="erp-row erp-wrap">
           <SelectField label={t('tf.filter.priority')} value={priority} onChange={setPriority} options={TASK_PRIORITIES.map((p) => ({ id: p, label: t(`tf.priority.${p}` as MessageKey) }))} />
           <DateField label={t('tf.form.startDate')} value={startDate} onChange={setStartDate} />
-          <DateField label={t('tf.form.dueDate')} value={dueDate} onChange={setDueDate} error={err('dueAt')} />
+          <DateField label={t('tf.form.dueDate')} help={t('tf.form.dueDate.help')} value={dueDate} onChange={setDueDate} error={err('dueAt')} />
           <TextField label={t('tf.form.dueTime')} help={t('tf.form.dueTime.help')} isCode inputMode="numeric" maxLength={5} value={dueTime} onChange={setDueTime} error={dueDate && zonedInstant(dueDate.toString(), dueTime, zone) === null ? t('tf.form.dueTime.invalid') : null} />
           <NumberField label={t('tf.form.expected')} value={expected} onChange={setExpected} minValue={0} maxValue={100000} error={err('expectedMinutes')} />
         </div>
@@ -145,7 +156,7 @@ function Form({ draft }: { draft: TaskDetail | null }) {
               <CheckboxField label={t('tf.checkpoints.required')} isSelected={r.required} onChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, required: v } : x)))} />
               <IconButton label={t('tf.form.checkpoint.remove', { n: i + 1 })} icon={<X size={16} aria-hidden="true" />} onPress={() => setRows(rows.filter((_, j) => j !== i))} />
             </div>))}
-          {err('checkpoints') && <span role="alert">{err('checkpoints')}</span>}
+          {err('checkpoints') && <span role="alert">{err('checkpoints')} <bdi>{((problem?.extensions.missingSteps ?? []) as string[]).join(', ')}</bdi></span>}
           <div className="erp-row erp-wrap">
             <Button variant="secondary" icon={<Plus size={16} aria-hidden="true" />} onPress={() => setRows([...rows, { title: '', required: true }])}>{t('tf.form.checkpoint.add')}</Button>
             <CheckboxField label={t('tf.form.ordered')} isSelected={ordered} onChange={setOrdered} />

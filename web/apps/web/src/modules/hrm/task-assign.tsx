@@ -6,13 +6,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { useDocumentTitle } from '@erp/engine';
 import { Plus, X } from 'lucide-react';
-import { Banner, Button, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, useToast, type Option } from '@erp/ui';
+import { Banner, Button, EmptyState, ErrorPanel, IconButton, Link, PageHeader, SelectField, Skeleton, useToast, type Option } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { tasksApi, type AssigneeWrite, type AssignmentCheck, type TaskDetail } from '../../api/tasks';
 import { useShell } from '../../shell/context';
 import { useOrgNames } from './live-parts';
-import { People, TASKS_KEY, TaskStatusChip, useRefusal, useWhen } from './tasks-parts';
+import { People, personLabel, TASKS_KEY, TaskStatusChip, useRefusal, useWhen } from './tasks-parts';
 import './tasks-messages';
 import { EmployeePicker } from '../hr/employee-pickers';
 import { RecordPicker } from '../organization/org-record-picker';
@@ -60,7 +60,7 @@ export function AssigneeRows({ assignees, onChange }: { assignees: ReturnType<ty
 
 function AssignForm({ task }: { task: TaskDetail }) {
   const { t, server } = useText();
-  const { writable } = useShell();
+  const { writable, can } = useShell();
   const navigate = useNavigate();
   const toast = useToast();
   const refusal = useRefusal();
@@ -70,16 +70,21 @@ function AssignForm({ task }: { task: TaskDetail }) {
   const assignees = useAssignees(task.companyId);
   const { ready, writes } = assignees;
   const [checked, setChecked] = useState<AssignmentCheck | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ text: string; inTask?: boolean } | null>(null);
   const check = useMutation({
     mutationFn: () => tasksApi.check(task.id, writes),
     onSuccess: (a) => { setChecked(a); setProblem(null); },
-    onError: (e) => { setChecked(null); setProblem(refusal(e)); },
+    onError: (e) => { setChecked(null); setProblem({ text: refusal(e) }); },
   });
   const assign = useMutation({
     mutationFn: () => tasksApi.assign(task.id, writes, task.rowVersion),
     onSuccess: async () => { toast.success(t('tf.assign.done')); await queryClient.invalidateQueries({ queryKey: TASKS_KEY }); void navigate(`/tasks/${task.id}`); },
-    onError: (e) => setProblem(e instanceof ApiProblem && e.status === 0 ? refusal(e) : (e instanceof ApiProblem ? server(e.key) ?? refusal(e) : refusal(e))),
+    // B189: a refusal about the task itself (no due date, no reviewer) says which in words and leads back to the form.
+    onError: (e) => {
+      const fields = e instanceof ApiProblem ? e.fieldErrors : {};
+      const words = ['dueAt', 'reviewerEmploymentId'].flatMap((f) => fields[f] ?? []).map((k) => server(k) ?? k);
+      setProblem({ text: words.join(' ') || refusal(e), inTask: words.length > 0 });
+    },
   });
   return (
     <div className="erp-page">
@@ -89,7 +94,7 @@ function AssignForm({ task }: { task: TaskDetail }) {
         <span><bdi>{task.taskNo}</bdi> · <TaskStatusChip status={task.status} />{task.dueAt && <> · {t('tf.dueOn', { date: '' })}{when.moment(task.dueAt)}</>}</span>
         <span>{t(`tf.mode.${task.completionMode}` as MessageKey)}</span>
       </section>
-      {problem && <Banner tone="danger" title={problem}>{null}</Banner>}
+      {problem && <Banner tone="danger" title={problem.text}>{problem.inTask && can('hrm.tasks.create') ? <Link href={`/tasks/${task.id}/edit`}>{t('tf.assign.fix')}</Link> : null}</Banner>}
       <form className="erp-stack" aria-label={t('tf.assign.title')} onSubmit={(e) => e.preventDefault()}>
         <AssigneeRows assignees={assignees} onChange={() => setChecked(null)} />
         <div className="erp-row erp-wrap">
@@ -105,7 +110,7 @@ function AssignForm({ task }: { task: TaskDetail }) {
           <People items={checked.people} />
           {checked.warnings.length === 0 ? <p className="erp-muted">{t('tf.assign.noWarnings')}</p> : (
             <Banner tone="warning" title={t('tf.assign.warnings')}>
-              <ul>{checked.warnings.map((w, i) => <li key={i}><bdi>{checked.people.find((p) => p.employmentId === w.employmentId)?.employeeNo ?? ''}</bdi>: {t(`tf.assign.warning.${w.kind}` as MessageKey, { n: formatInteger(w.days?.length ?? w.openTasks ?? 0, numbers), start: w.start?.slice(0, 5) ?? '', end: w.end?.slice(0, 5) ?? '' })}</li>)}</ul>
+              <ul>{checked.warnings.map((w, i) => <li key={i}><bdi>{personLabel(checked.people.find((p) => p.employmentId === w.employmentId))}</bdi>: {t(`tf.assign.warning.${w.kind}` as MessageKey, { n: formatInteger(w.days?.length ?? w.openTasks ?? 0, numbers), start: w.start?.slice(0, 5) ?? '', end: w.end?.slice(0, 5) ?? '' })}</li>)}</ul>
             </Banner>)}
         </section>)}
     </div>

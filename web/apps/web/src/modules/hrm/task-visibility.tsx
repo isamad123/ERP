@@ -4,12 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { ErrorPanel, Skeleton } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { tasksApi, type VisibilityParty } from '../../api/tasks';
-import { TASKS_KEY, useRefusal } from './tasks-parts';
+import { personLabel, TASKS_KEY, useRefusal } from './tasks-parts';
 import './tasks-messages';
 
 function Party({ party }: { party: VisibilityParty }) {
   const { t } = useText();
-  const who = party.person ? <bdi>{party.person.employeeNo}</bdi> : null;
+  const who = party.person ? <bdi>{personLabel(party.person)}</bdi> : null;
   return <li>{t(`tf.vis.party.${party.kind}` as MessageKey)}{who && <> ({who})</>}</li>;
 }
 
