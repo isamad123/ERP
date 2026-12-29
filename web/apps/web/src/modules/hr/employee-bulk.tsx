@@ -5,7 +5,7 @@ import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { bulkUpdateItems, bulkUpdates, type BulkUpdate } from '@erp/generated/api/hrm';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast, type Status, RecordPicker } from '@erp/ui';
+import { Banner, Button, CheckboxField, Dialog, EmptyState, ErrorPanel, Link, PageHeader, ScrollRegion, SelectField, Skeleton, StatusChip, TextField, useToast, type Status } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { employeesApi, viaGenerated } from '../../api/employees';
@@ -16,6 +16,7 @@ import './employee-changes-messages';
 import '../kernel/approvals.css';
 import './employees.css';
 import { everyPage } from '../../api/every-page';
+import { RecordPicker } from '../organization/org-record-picker';
 
 const KEY = ['hrm', 'bulk-updates'];
 const CHIP: Record<string, Status> = {

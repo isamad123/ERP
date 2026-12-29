@@ -755,6 +755,14 @@
       ]
     },
     {
+      "code": "hrm.task_activities",
+      "name": {
+        "en": "Business activities of tasks",
+        "ur": "کاموں کی کاروباری سرگرمیاں"
+      },
+      "items": []
+    },
+    {
       "code": "hrm.task_blockers",
       "name": {
         "en": "Reasons a task cannot be performed",

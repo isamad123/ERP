@@ -2,7 +2,7 @@
 // it, worked out by the server from the run's stored snapshots. Nothing is saved: the run, its results and the tables stay as they are. A pack release that brings tax tables links here.
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, RecordPicker } from '@erp/ui';
+import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
 import { taxApi, type PreviewAnswer } from '../../api/tax';
@@ -10,6 +10,7 @@ import { useShell } from '../../shell/context';
 import { isDenied, useDates, useMoneyIn, useTaxRefusal } from './tax-support';
 import { describe, useKindText, useTables } from './tax-tables';
 import './tax-messages';
+import { RecordPicker } from '../organization/org-record-picker';
 
 const NO_RULE = '__none';
 

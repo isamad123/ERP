@@ -1,16 +1,17 @@
 // Pickers of the performance screens (slice S1.49a): an employee of the company (the one employee picker, gap part G2) and an organisation unit of the company.
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { RecordPicker, type Option } from '@erp/ui';
+import { type Option } from '@erp/ui';
 import { useLocaleSettings } from '@erp/i18n';
 import { nameOf, type Names } from '../../api/workflow';
 import { everyRow } from '../../api/every-page';
 import { EmployeePicker } from '../hr/employee-pickers';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export function EmploymentPicker({ companyId, label, help, error, value, onChange, isRequired }: {
   companyId: string; label: string; help?: string; error?: string | null; value: Option | null; onChange: (option: Option | null) => void; isRequired?: boolean;
 }) {
-  return <EmployeePicker label={label} mode="employment" companyId={companyId} {...(help ? { help } : {})} error={error ?? null} {...(isRequired ? { isRequired } : {})} value={value} onChange={onChange} />;
+  return <EmployeePicker label={label} mode="employment" listsOnOpen companyId={companyId} {...(help ? { help } : {})} error={error ?? null} {...(isRequired ? { isRequired } : {})} value={value} onChange={onChange} />;
 }
 
 /** The organisation units of a company as options (code and name). */

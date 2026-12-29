@@ -3,7 +3,7 @@
 import { everyPage } from '../../api/every-page';
 import { useQuery } from '@tanstack/react-query';
 import { grades as gradeApi } from '@erp/generated/api/hrm';
-import { Banner, TextField, type Option, RecordPicker } from '@erp/ui';
+import { Banner, TextField, type Option } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import type { ApiProblem } from '../../api/client';
 import type { ChangeAssignment, ImpactReport } from '../../api/employees';
@@ -11,6 +11,7 @@ import { EmployeePicker, nameOf, PayGroupField, useCompanyOptions } from './empl
 import { useDay } from './employees-common';
 import { PositionPicker } from './position-picker';
 import './employee-changes-messages';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export interface AssignmentDraft { orgUnitId: string; branchId: string; title: string; manager: Option | null; gradeId: string; positionId: string | null; payGroupId: string; fte: string }
 export const emptyAssignment = (): AssignmentDraft => ({ orgUnitId: '', branchId: '', title: '', manager: null, gradeId: '', positionId: null, payGroupId: '', fte: '' });

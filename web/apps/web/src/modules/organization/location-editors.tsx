@@ -5,9 +5,10 @@ import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { branches as branchApi } from '@erp/generated/api/org';
 import type { FieldEditorProps } from '@erp/engine';
-import { CheckboxField, ComboBoxField, TextField, type Option, RecordPicker } from '@erp/ui';
+import { CheckboxField, ComboBoxField, TextField, type Option } from '@erp/ui';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { everyPage } from '../../api/every-page';
+import { RecordPicker } from './org-record-picker';
 
 // ------------------------------------------------------------------------------------------------------------- address
 

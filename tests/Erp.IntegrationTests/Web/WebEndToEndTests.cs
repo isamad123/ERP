@@ -595,7 +595,8 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
             var punched = await Hire(null);
             var onLeave = await Hire(null);
             var silent = await Hire(null);
-            var shift = (Guid)(await Row("hrm.shifts", ("company_id", company), ("start_time", new TimeOnly(0, 0)), ("end_time", new TimeOnly(23, 59)), ("crosses_midnight", false)))["id"]!;
+            var shiftRow = await Row("hrm.shifts", ("company_id", company), ("start_time", new TimeOnly(0, 0)), ("end_time", new TimeOnly(23, 59)), ("crosses_midnight", false), ("is_active", true), ("valid_from", null), ("valid_to", null), ("previous_shift_id", null));
+            var (shift, shiftCode) = ((Guid)shiftRow["id"]!, (string)shiftRow["code"]!);
             var roster = (Guid)(await Row("hrm.rosters", ("company_id", company), ("org_unit_id", unit), ("status", "published"), ("period_start", today.AddDays(-1)), ("period_end", today.AddDays(1))))["id"]!;
             foreach (var e in new[] { me, punched, onLeave, silent })
             {
@@ -604,7 +605,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
 
             foreach (var e in new[] { me, punched })
             {
-                await Row("hrm.attendance_events", ("company_id", company), ("employment_id", e), ("event_date", today), ("event_at", now.AddMinutes(-2)), ("direction", "in"), ("source", "hr_entry"),
+                await Row("hrm.attendance_events", ("company_id", company), ("employment_id", e), ("event_date", today), ("event_at", now.AddMinutes(-2)), ("direction", "in"), ("source", e == me ? "mobile" : "regularization"),
                     ("is_duplicate", false), ("supersedes_event_id", null), ("device_id", null), ("received_at", now.AddMinutes(-2)));
             }
 
@@ -617,7 +618,7 @@ public sealed class WebEndToEndTests(TenancyFixture fx)
                 ("start_at", now.AddDays(2)), ("end_at", now.AddDays(2).AddHours(8)), ("workflow_instance_id", null), ("created_by", user)))["id"]!;
             await tx.CommitAsync(Ct);
             var meNo = await TenancyFixture.ScalarTextAsync(c, "select employee_no from hrm.employments where id = $1", Ct, me); // S1.81d: the trail scenario names the person by number
-            return Results.Ok(new { company, unit, me, meNo, punched, onLeave, silent, exception, correction, duty });
+            return Results.Ok(new { company, unit, me, meNo, punched, onLeave, silent, exception, correction, duty, shiftCode, today = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) });
             }
             catch (Exception ex)
             {

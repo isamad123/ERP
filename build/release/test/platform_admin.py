@@ -7,6 +7,7 @@
   platform_admin.py link --mails <folder> --to <e>   prints the activation token of the newest e-mail to <e> (from smtp_sink.py)
   platform_admin.py approve --url ... --host ... --state <admin file> --email <e> --password <p> --kind <kind>   the admin signs in and approves the
                                                        waiting request of that kind (S1.76d: the start of a fleet run)
+  platform_admin.py signin --url ... --host ... --state <file> --email <e> --password <p>   signs in with password and authenticator (CR-229: after a rebuild)
 
 The authenticator secret is kept only in the state file of the test (mode 600). Standard library only. Never used on a real installation:
 a real admin activates in the console with their own authenticator app.
@@ -68,7 +69,7 @@ def save(path, state):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["activate", "code", "invite", "link", "approve"])
+    parser.add_argument("action", choices=["activate", "code", "invite", "link", "approve", "signin"])
     parser.add_argument("--email")
     parser.add_argument("--role")
     parser.add_argument("--kind")
@@ -126,6 +127,11 @@ def main():
         post(a.url, a.host, f"/api/platform/requests/{found[0]['id']}/approve", {"note": "rehearsal"}, signed["accessToken"])
         print("approved: " + a.kind)
         return 0
+    if a.action == "signin":
+        first = post(a.url, a.host, "/api/platform/auth/sign-in", {"email": a.email, "password": a.password})
+        signed = post(a.url, a.host, "/api/platform/auth/mfa", {"challengeToken": first["challengeToken"], "code": totp(state["secret"], fresh_step(state))})
+        save(a.state, state)
+        return 0 if signed.get("accessToken") else 1
     code = totp(state["secret"], fresh_step(state))
     save(a.state, state)
     print(code)

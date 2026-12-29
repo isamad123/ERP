@@ -23,7 +23,7 @@ export interface ChangeRules {
   kinds: { kind: ChangeKind; mode: ChangeMode }[]; contactKinds: string[]; addressKinds: string[]; relations: CodeName[]; maritalStatuses: CodeName[];
 }
 export interface ChangeRequest {
-  id: string; kind: ChangeKind; entityId: string | null; status: 'submitted' | 'approved' | 'rejected' | 'applied' | 'cancelled'; proposed: Record<string, unknown>; summary: string;
+  id: string; kind: ChangeKind | 'photo'; entityId: string | null; status: 'submitted' | 'approved' | 'rejected' | 'applied' | 'cancelled'; proposed: Record<string, unknown>; summary: string;
   createdAt: string; instanceId: string | null; returned: boolean; returnReason: string | null; rowVersion: number;
 }
 export interface ServiceKind { code: string; label: Record<string, string>; isLetter: boolean }

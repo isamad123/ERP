@@ -52,7 +52,7 @@ export interface HeadcountPlan extends Omit<HeadcountRow, 'plannedHeadcount' | '
   assumptions: string | null; approvedAt: string | null; rowVersion: number; comparison: { asOf: string; currentHeadcount: number; plannedHeadcount: number; difference: number }; lines: HeadcountLine[];
 }
 export interface HeadcountDraft { orgUnitId: string; name: string; scenario: string; periodStart: string; periodEnd: string; growthPercent: number | null; budgetAmount: string | null; currencyCode: string | null; assumptions: string | null }
-export interface HeadcountLineBody { positionId: string | null; gradeId: string | null; plannedHeadcount: number; lineBudget: string | null; requisitionId: string | null; note: string | null }
+export interface HeadcountLineBody { positionId: string | null; gradeId: string | null; plannedHeadcount: number | null; lineBudget: string | null; requisitionId: string | null; note: string | null }
 
 export interface Successor { id: string; employmentId: string; employeeNo: string | null; name: string | null; readiness: string; ready: boolean; note: string | null; reviewedOn: string }
 export interface CriticalRoleView {

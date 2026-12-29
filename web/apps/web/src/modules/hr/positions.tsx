@@ -4,7 +4,7 @@
 // The server checks every request again (permissions, data scope, cycles, budgets); the screen shows what it answered.
 import { useMemo } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router';
-import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema, recordEditor } from '@erp/engine';
+import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { useToast } from '@erp/ui';
 import gradeMeta from '@erp/generated/metadata/hrm.grades.json';
@@ -19,6 +19,7 @@ import PositionToolsScreen from './positions-tools';
 import './positions-messages';
 import './positions.css';
 import { useGradeOptions, useUnitOptions } from './positions-parts';
+import { recordEditor } from '../organization/org-record-picker';
 
 const api: EngineApi = { send: sendText };
 export const POSITIONS_PATH = '/hr/positions';

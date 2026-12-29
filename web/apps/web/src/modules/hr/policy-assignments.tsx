@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, type Option, RecordPicker } from '@erp/ui';
+import { Banner, Button, CheckboxField, EmptyState, ErrorPanel, IconButton, PageHeader, SelectField, Skeleton, StatusChip, TextField, useToast, type Option } from '@erp/ui';
 import { useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem,} from '../../api/client';
 import {
@@ -23,6 +23,7 @@ import '../admin/users.css';
 import '../admin/configure.css';
 import './policies.css';
 import { everyRow } from '../../api/every-page';
+import { RecordPicker } from '../organization/org-record-picker';
 
 // Types whose policies are never chosen by assignments (S1.37a review finding 7, R-415): every contribution scheme of the company is read by its code, and who contributes is
 // each employee's registration; an assignment set of the type would be accepted and never read, so the screen does not offer one.

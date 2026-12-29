@@ -20,6 +20,8 @@ public sealed class PhoneFieldClosure(IDeviceSessionGate? gate = null) : IPhoneF
 
     public bool Deciding { get; set; }
 
+    public IDictionary<string, IReadOnlyCollection<string>> LeftOut { get; } = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
+
     public async ValueTask<IReadOnlyCollection<string>> ClosedAsync(string resource, CancellationToken cancellationToken)
     {
         if (gate is null || FieldClassOverlay.Current is not { IsEmpty: false } overlay || overlay.PayKeys(resource) is not { Count: > 0 } keys)
@@ -39,7 +41,7 @@ public sealed class PhoneFieldClosure(IDeviceSessionGate? gate = null) : IPhoneF
 
 /// <summary>
 /// The last line behind the field rules (R-3190): a page leaves a hidden value out, so a phone may send the record back without it. A service that asks the field rules refuses that itself; whatever a service
-/// does, no save of such a phone changes or empties a stored value it was not shown.
+/// does, no save of such a phone changes or empties a stored value it was not shown. The same holds for what an address left out for a caller who may not read it (R-3202).
 /// </summary>
 public sealed class HiddenPayInterceptor(AuditCatalog catalog) : SaveChangesInterceptor
 {
@@ -54,13 +56,19 @@ public sealed class HiddenPayInterceptor(AuditCatalog catalog) : SaveChangesInte
 
         foreach (var entry in context.ChangeTracker.Entries().Where(e => e.State == EntityState.Modified).ToList())
         {
-            if (catalog.Find(entry.Metadata.ClrType)?.Table is { } table && await phone.ClosedAsync(table, cancellationToken).ConfigureAwait(false) is { Count: > 0 } closed && Changes(entry, closed))
+            if (catalog.Find(entry.Metadata.ClrType)?.Table is { } table && await ClosedAsync(phone, table, cancellationToken).ConfigureAwait(false) is { Count: > 0 } closed && Changes(entry, closed))
             {
                 throw new HiddenPayChangedException();
             }
         }
 
         return result;
+    }
+
+    private static async ValueTask<IReadOnlyCollection<string>> ClosedAsync(IPhoneFieldClosure phone, string table, CancellationToken cancellationToken)
+    {
+        var closed = await phone.ClosedAsync(table, cancellationToken).ConfigureAwait(false);
+        return phone.LeftOut.TryGetValue(table, out var left) ? [.. closed, .. left] : closed;
     }
 
     private static bool Changes(EntityEntry entry, IReadOnlyCollection<string> closed)

@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
-import { useDocumentTitle } from '@erp/engine';
+import { CustomSection, customBody, customDefaults, customProblems, useCustomFields, useDocumentTitle } from '@erp/engine';
 import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, IconButton, NumberField, PageHeader, SelectField, Skeleton, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { Plus, X } from 'lucide-react';
@@ -16,7 +16,8 @@ import { COMPLETION_MODES, REVIEWER_RULES, TASK_PRIORITIES, taskSetupApi, tasksA
 import { useShell } from '../../shell/context';
 import { useCompanyChoice, useOrgNames } from './live-parts';
 import { checkpointWrites, textOf, zonedInstant, type CheckpointDraft } from './tasks-model';
-import { TASKS_KEY, useRefusal, useWhen } from './tasks-parts';
+import { TASKS_KEY, useRefusal, useWhen, WithEngine } from './tasks-parts';
+import { DependencyPicker } from './task-dependencies';
 import './tasks-messages';
 import { EmployeePicker } from '../hr/employee-pickers';
 
@@ -54,9 +55,17 @@ function Form({ draft }: { draft: TaskDetail | null }) {
   const [ordered, setOrdered] = useState(draft?.checkpointsOrdered ?? false);
   const [blockStart, setBlockStart] = useState(draft?.blockStart ?? false);
   const [rows, setRows] = useState<CheckpointDraft[]>(draft ? draft.checkpoints.map((c) => ({ title: c.title, required: c.required })) : []);
+  const [startDate, setStartDate] = useState<DateValue | null>(draft?.startDate ? parseDate(draft.startDate) : null);
+  const [activity, setActivity] = useState(draft?.activityCode ?? NONE);
+  const [depends, setDepends] = useState<{ id: string; label: string }[]>((draft?.dependencies ?? []).map((d) => ({ id: d.id, label: `${d.taskNo}${d.title ? ` ${d.title}` : ''}` })));
+  const fields = useCustomFields('hrm.tasks', company || null, !!company);
+  const [customValues, setCustomValues] = useState<Record<string, unknown> | null>(null);
+  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
+  const custom = customValues ?? { ...customDefaults(fields.data ?? []), ...(draft?.custom ?? {}) };
+  const activities = useQuery({ queryKey: [...TASKS_KEY, 'activities'], queryFn: ({ signal }) => tasksApi.activities(signal), staleTime: 60_000, retry: false });
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const types = useQuery({ queryKey: [...TASKS_KEY, 'types', company], queryFn: ({ signal }) => taskSetupApi.types(company, false, signal), enabled: !!company, staleTime: 60_000 });
-  const templates = useQuery({ queryKey: [...TASKS_KEY, 'templates', company], queryFn: ({ signal }) => taskSetupApi.templates(company, false, signal), enabled: !!company && can('hrm.task_templates.manage'), staleTime: 60_000 });
+  const templates = useQuery({ queryKey: [...TASKS_KEY, 'templates', company], queryFn: ({ signal }) => taskSetupApi.templates(company, false, signal), enabled: !!company, staleTime: 60_000 });
   const sites = useQuery({ queryKey: ['hrm', 'sites', 'list', company, ''], queryFn: ({ signal }) => sitesApi.list({ companyId: company }, signal), enabled: !!company && can('hrm.attendance_sites.read'), staleTime: 60_000 });
   const applyTemplate = (code: string) => {
     setTemplateCode(code);
@@ -77,11 +86,16 @@ function Form({ draft }: { draft: TaskDetail | null }) {
     priority, ...(dueDate ? { dueAt: zonedInstant(dueDate.toString(), dueTime, zone) ?? undefined } : {}), expectedMinutes: expected || undefined,
     ...(unit !== NONE ? { orgUnitId: unit } : {}), ...(location !== NONE ? { locationId: location } : {}), ...(site !== NONE ? { assignedLocation: { siteId: site } } : {}),
     reviewerRule, ...(reviewer ? { reviewerEmploymentId: reviewer.id } : {}), completionMode: mode, checkpoints: checkpointWrites(rows), checkpointsOrdered: ordered, blockStart,
+    ...(startDate ? { startDate: startDate.toString() } : {}), ...(activity !== NONE ? { activityCode: activity } : {}), ...(draft?.projectRef ? { projectRef: draft.projectRef } : {}),
+    dependsOn: depends.map((d) => d.id), ...((fields.data ?? []).length > 0 ? { custom: customBody(fields.data ?? [], custom) } : {}),
   });
   const save = useMutation({
     mutationFn: () => (draft ? tasksApi.update(draft.id, body()) : tasksApi.create(body())),
     onSuccess: async (saved) => { toast.success(t('tf.form.saved')); await queryClient.invalidateQueries({ queryKey: TASKS_KEY }); void navigate(`/tasks/${saved.id}/assign`); },
-    onError: (e) => setProblem(e instanceof ApiProblem ? e : new ApiProblem(0, 'tf.error.generic', [], {}, null)),
+    onError: (e) => {
+      setProblem(e instanceof ApiProblem ? e : new ApiProblem(0, 'tf.error.generic', [], {}, null));
+      if (e instanceof ApiProblem) setCustomErrors(Object.fromEntries(Object.entries(e.fieldErrors).filter(([k]) => k.startsWith('custom.')).map(([k, v]) => [k.slice(7), v[0] ?? ''])));
+    },
   });
   const err = (n: string) => { const e = problem?.fieldErrors[n]?.[0]; return e ? server(e) ?? e : null; };
   const general = problem && Object.keys(problem.fieldErrors).length === 0 ? refusal(problem) : null;
@@ -90,10 +104,10 @@ function Form({ draft }: { draft: TaskDetail | null }) {
   return (
     <div className="erp-page">
       <PageHeader title={t(draft ? 'tf.form.editTitle' : 'tf.form.newTitle')} description={t('tf.form.description')} />
-      <form className="erp-stack" onSubmit={(e) => { e.preventDefault(); if (canSave) save.mutate(); }} aria-label={t(draft ? 'tf.form.editTitle' : 'tf.form.newTitle')}>
+      <form className="erp-stack" onSubmit={(e) => { e.preventDefault(); if (!canSave) return; const own = customProblems(fields.data ?? [], custom); setCustomErrors(own); if (Object.keys(own).length === 0) save.mutate(); }} aria-label={t(draft ? 'tf.form.editTitle' : 'tf.form.newTitle')}>
         {general && <Banner tone="danger" title={general}>{null}</Banner>}
         {!draft && options.length > 1 && <SelectField label={t('tf.filter.company')} options={options} value={company} onChange={(v) => { setCompany(v); setTypeCode(''); setReviewer(null); }} />}
-        {!draft && can('hrm.task_templates.manage') && (
+        {!draft && (templates.data ?? []).length > 0 && (
           <SelectField label={t('tf.form.template')} help={t('tf.form.template.help')} value={templateCode} onChange={applyTemplate}
             options={[{ id: NONE, label: t('tf.form.template.none') }, ...(templates.data ?? []).map((x) => ({ id: x.code, label: textOf(x.name, lang) || x.code }))]} />)}
         <SelectField label={t('tf.form.type')} isRequired value={typeCode} onChange={setTypeCode} placeholder={t('tf.form.type.choose')} error={err('typeCode')}
@@ -104,6 +118,7 @@ function Form({ draft }: { draft: TaskDetail | null }) {
         <TextAreaField label={t('tf.form.deliverables')} value={deliverables} onChange={setDeliverables} maxLength={4000} error={err('deliverables')} />
         <div className="erp-row erp-wrap">
           <SelectField label={t('tf.filter.priority')} value={priority} onChange={setPriority} options={TASK_PRIORITIES.map((p) => ({ id: p, label: t(`tf.priority.${p}` as MessageKey) }))} />
+          <DateField label={t('tf.form.startDate')} value={startDate} onChange={setStartDate} />
           <DateField label={t('tf.form.dueDate')} value={dueDate} onChange={setDueDate} error={err('dueAt')} />
           <TextField label={t('tf.form.dueTime')} help={t('tf.form.dueTime.help')} isCode inputMode="numeric" maxLength={5} value={dueTime} onChange={setDueTime} error={dueDate && zonedInstant(dueDate.toString(), dueTime, zone) === null ? t('tf.form.dueTime.invalid') : null} />
           <NumberField label={t('tf.form.expected')} value={expected} onChange={setExpected} minValue={0} maxValue={100000} error={err('expectedMinutes')} />
@@ -119,6 +134,9 @@ function Form({ draft }: { draft: TaskDetail | null }) {
           {can('hrm.attendance_sites.read') && <SelectField label={t('tf.form.site')} help={t('tf.form.site.help')} value={site} onChange={setSite} error={err('assignedLocation')}
             options={[{ id: NONE, label: t('tf.form.none') }, ...(sites.data?.items ?? []).map((s) => ({ id: s.id, label: textOf(s.locationName, lang) || s.locationCode || s.id }))]} />}
         </div>
+        {(activities.data ?? []).length > 0 && <SelectField label={t('tf.form.activity')} value={activity} onChange={setActivity} error={err('activityCode')}
+          options={[{ id: NONE, label: t('tf.form.none') }, ...(activities.data ?? []).map((a) => ({ id: a.code, label: textOf(a.label, lang) || a.code }))]} />}
+        <CustomSection fields={fields.data ?? []} values={custom} stored={draft?.custom ?? {}} problems={customErrors} editable={writable} onChange={(k, v) => setCustomValues({ ...custom, [k]: v })} />
         <fieldset className="erp-stack">
           <legend>{t('tf.form.checkpoints')}</legend>
           {rows.map((r, i) => (
@@ -133,6 +151,7 @@ function Form({ draft }: { draft: TaskDetail | null }) {
             <CheckboxField label={t('tf.form.ordered')} isSelected={ordered} onChange={setOrdered} />
           </div>
         </fieldset>
+        <DependencyPicker companyId={company} self={draft?.id ?? null} value={depends} onChange={setDepends} error={err('dependsOn')} />
         <CheckboxField label={t('tf.form.blockStart')} help={t('tf.form.blockStart.help')} isSelected={blockStart} onChange={setBlockStart} />
         <div className="erp-row">
           <Button variant="primary" type="submit" isPending={save.isPending} isDisabled={!canSave}>{t('tf.form.save')}</Button>
@@ -154,5 +173,5 @@ export default function TaskFormScreen() {
   if (id && draft.isPending) return <div className="erp-page"><Skeleton lines={8} /></div>;
   if (id && draft.isError) return <div className="erp-page"><ErrorPanel title={t('tf.loadError')} message={refusal(draft.error)} /></div>;
   if (id && draft.data && draft.data.status !== 'draft') return <div className="erp-page"><EmptyState title={t('tf.form.notDraft')}>{t('tf.form.notDraft.body')}</EmptyState></div>;
-  return <Form draft={id ? draft.data ?? null : null} />;
+  return <WithEngine><Form draft={id ? draft.data ?? null : null} /></WithEngine>;
 }

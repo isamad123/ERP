@@ -82,18 +82,20 @@ export const personName = (r: EmployeeRow): string => [r.person?.firstName, r.pe
  * The one employee picker (gap part G2): it asks the server as the person types, so anybody the caller's data scope covers can be found, however large the company is. It shows the name and the
  * number only. The chosen option's id is the employment (a manager) or the person (a rehire); its `detail` is the employee number where the label is a name (else the label is the number).
  */
-export function EmployeePicker({ label, mode, value, onChange, error, help, isRequired, isDisabled, companyId }: {
+export function EmployeePicker({ label, mode, value, onChange, error, help, isRequired, isDisabled, companyId, listsOnOpen = false }: {
   label: string; mode: 'employment' | 'person'; value: Option | null; onChange: (option: Option | null) => void; error?: string | null; help?: string; isRequired?: boolean; isDisabled?: boolean;
   /** Only people of this company. */
   companyId?: string;
+  /** Offer the first people by number before anything is typed, on the pages whose list always did. */
+  listsOnOpen?: boolean;
 }) {
   const search = useCallback(async (text: string, signal: AbortSignal): Promise<Option[]> => {
     const term = text.trim();
     // The box shows the chosen person: looking again for that text would offer nobody else.
-    if (term.length < 2 || term === value?.label) return value ? [value] : [];
-    const page = await employeesApi.list({ search: term, limit: 25, ...(companyId ? { companyId } : {}) }, signal);
+    if ((term.length < 2 && !(listsOnOpen && term === '')) || term === value?.label) return value ? [value] : [];
+    const page = await employeesApi.list({ ...(term ? { search: term } : { sort: 'employeeNo' }), limit: 25, ...(companyId ? { companyId } : {}) }, signal);
     return page.items.map((r) => ({ id: mode === 'person' ? r.personId : r.id, label: personName(r) || r.employeeNo, ...(personName(r) ? { detail: r.employeeNo } : {}) }));
-  }, [mode, companyId, value]);
+  }, [mode, companyId, value, listsOnOpen]);
   return <ComboBoxField label={label} search={search} value={value} onChange={onChange} {...(error ? { error } : {})} {...(help ? { help } : {})} {...(isRequired ? { isRequired } : {})} {...(isDisabled ? { isDisabled } : {})} />;
 }
 

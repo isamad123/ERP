@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
-import { EngineProvider, FormPage, ListPage, nameIn, recordEditor, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
+import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { useToast } from '@erp/ui';
 import categoryMeta from '@erp/generated/metadata/hrm.expense_categories.json';
@@ -14,6 +14,7 @@ import { sendText } from '../../api/client';
 import { expensesApi } from '../../api/expenses';
 import { companyName, useShell } from '../../shell/context';
 import './expenses-messages';
+import { recordEditor } from '../organization/org-record-picker';
 
 const api: EngineApi = { send: sendText };
 export const CATEGORIES_PATH = '/payroll/expense-categories';

@@ -78,6 +78,7 @@ const REVIEWED: Record<string, [number, string]> = {
   'modules/hrm/privacy-new.tsx': [1, SEARCH],
   'modules/hrm/rosters.tsx': [1, PAGED],
   'modules/hrm/talent-parts.tsx': [2, SEARCH],
+  'modules/hrm/task-dependencies.tsx': [1, SEARCH],
   'modules/hrm/tasks-widgets.tsx': [1, OWN],
   'modules/hrm/team.tsx': [1, PAGED],
   'modules/hrm/timesheets-projects.tsx': [1, SEARCH],

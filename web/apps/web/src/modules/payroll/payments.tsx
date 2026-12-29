@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDocumentTitle } from '@erp/engine';
-import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, Skeleton, StatusChip, useToast, RecordPicker } from '@erp/ui';
+import { Banner, Button, DateField, Dialog, EmptyState, ErrorPanel, PageHeader, ScrollRegion, Skeleton, StatusChip, useToast } from '@erp/ui';
 import { parseDate, type CalendarDate } from '@internationalized/date';
 import { formatDate, formatInteger, useLocaleSettings, useText } from '@erp/i18n';
 import { ApiProblem } from '../../api/client';
@@ -15,6 +15,7 @@ import { useShell } from '../../shell/context';
 import { BATCH_CHIP, BATCH_PATH, FAILED_PATH, RUNS_PATH, isDenied, useAmount, useCodeText, useRefusal, useWhen } from './payments-support';
 import './payments-messages';
 import './runs.css';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export default function RunPaymentsPage() {
   const { id = '' } = useParams();

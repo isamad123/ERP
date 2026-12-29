@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { grades as gradeApi, strengthExceptions } from '@erp/generated/api/hrm';
-import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, Skeleton, StatusChip, TextAreaField, useToast, type Option, type Status, RecordPicker } from '@erp/ui';
+import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, Skeleton, StatusChip, TextAreaField, useToast, type Option, type Status } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { ApiProblem, requestJson } from '../../api/client';
 import { employeesApi } from '../../api/employees';
@@ -12,6 +12,7 @@ import { EmployeePicker, IsoDateField, nameOf, personName, useCompanyOptions } f
 import { PositionPicker } from './position-picker';
 import './positions-messages';
 import { everyPage } from '../../api/every-page';
+import { RecordPicker } from '../organization/org-record-picker';
 
 const TONE: Record<string, Status> = { pending_approval: 'pending', approved: 'approved', rejected: 'rejected', cancelled: 'inactive', used: 'info' };
 const NO_GRADE = '__none';

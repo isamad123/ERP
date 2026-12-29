@@ -295,6 +295,35 @@ public sealed class TaskTests(TenancyFixture fx) : IAsyncLifetime
         Assert.DoesNotContain(task.ToString(), (await _h.GetAsync(r.ColleagueUser, "/api/hrm/my/tasks", Ct)).Body, StringComparison.Ordinal);
     }
 
+    [Trait("Requirement", "FR-HRM-TFA-10")]
+    [Fact]
+    public async Task FR_HRM_TFA_10_assigning_warns_about_rest_days_as_dates_and_a_due_time_outside_the_shift()
+    {
+        var r = await TaskRig.CreateAsync(_h);
+        var type = await r.TypeAsync();
+        var due = r.Org.Today.AddDays(2);
+        await r.Org.RosterAsync(r.Employee, await r.Org.ShiftAsync("09:00", "17:00"), due.AddDays(-1), due);
+        var roster = await _h.ScalarAsync<Guid>("select id from hrm.rosters where company_id = $1 order by created_at desc limit 1", Ct, r.Org.Company);
+        var rest = await _h.PutAsync(r.Org.Hr, $"/api/hrm/rosters/{roster}/days", new { changes = new[] { new { employmentId = r.Employee, workDate = due.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), dayType = "weekly_off", shiftId = (Guid?)null, reason = "Rest" } } }, Ct);
+        Assert.True(rest.Status == HttpStatusCode.OK, rest.Body);
+
+        async Task<List<System.Text.Json.JsonElement>> WarningsAsync(int hour)
+        {
+            var draft = await r.DraftAsync(type, extra: new { dueAt = new DateTimeOffset(due.ToDateTime(new TimeOnly(hour, 0)), TimeSpan.FromHours(5)).ToUniversalTime() });
+            var check = await _h.PostAsync(r.ManagerUser, $"{TaskRig.Tasks}/{draft.Json.GetProperty("id").GetGuid()}/assignment-check", new { assignees = new[] { new { kind = "employee", id = r.Employee } } }, Ct);
+            Assert.True(check.Status == HttpStatusCode.OK, check.Body);
+            return [.. check.Json.GetProperty("warnings").EnumerateArray()];
+        }
+
+        var late = await WarningsAsync(20);
+        var restDays = late.Single(w => w.GetProperty("kind").GetString() == "rest_day");
+        Assert.Equal(System.Text.Json.JsonValueKind.Array, restDays.GetProperty("days").ValueKind);
+        var outside = late.Single(w => w.GetProperty("kind").GetString() == "outside_shift");
+        Assert.StartsWith("09:00", outside.GetProperty("start").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("17:00", outside.GetProperty("end").GetString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(await WarningsAsync(12), w => w.GetProperty("kind").GetString() == "outside_shift");
+    }
+
     [Trait("Requirement", "FR-HRM-TFA-16")]
     [Trait("Requirement", "FR-HRM-TFA-17")]
     [Fact]

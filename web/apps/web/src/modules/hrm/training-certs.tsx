@@ -1,7 +1,7 @@
 // The "Certifications" tab (slice S1.50b; FR-HRM-LND-06): certificates with state badges, days left, the expiry date and the renewal course, filtered by state and unit.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, EmptyState, ErrorPanel, SelectField, Skeleton, RecordPicker } from '@erp/ui';
+import { Button, EmptyState, ErrorPanel, SelectField, Skeleton } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { trainingApi } from '../../api/training';
 import { isForbidden, useLearningRefusal } from './learning-parts';
@@ -9,6 +9,7 @@ import { CERT_FILTERS } from './training-model';
 import { CertificationTable, useUnitOptions } from './training-parts';
 import './learning.css';
 import './training-messages';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export function CertificationsTab() {
   const { t } = useText();

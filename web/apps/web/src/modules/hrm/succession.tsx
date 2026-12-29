@@ -177,7 +177,7 @@ function RoleDialog({ role, onClose }: { role?: CriticalRole; onClose: () => voi
     };
     void answer.run<unknown>(() => (role ? criticalRoles.update(role.id, { ...body, rowVersion: role.rowVersion }) : criticalRoles.create(body)), async () => { toast.success(t('tal.saved')); onClose(); await reread(); });
   };
-  const place = (id: string) => { const p = (positions.data ?? []).find((x) => x.id === id); return p ? `${p.positionCode} ${p.title}` : ''; };
+  const place = (id: string) => { const p = (positions.data ?? []).find((x) => x.id === id); return p ? `${p.positionCode} ${p.title ?? ''}`.trim() : ''; };
   const follows = (on: boolean) => t(on ? 'tal.sc.followed.yes' : 'tal.sc.followed.no');
   return (
     <Dialog title={role ? t('tal.sc.changeOf', { role: role.code }) : t('tal.sc.role.add')} isOpen onOpenChange={(open) => { if (!open && !answer.busy) onClose(); }}
@@ -190,7 +190,7 @@ function RoleDialog({ role, onClose }: { role?: CriticalRole; onClose: () => voi
         {role && <Meanwhile values={[[t('tal.hc.line.position'), place(was.position), place(position), place(now.position)], [t('tal.sc.role.code'), was.code, code.trim(), now.code], [t('tal.sc.role.nameEn'), was.en, en.trim(), now.en],
           [t('tal.sc.role.nameUr'), was.ur, ur.trim(), now.ur], [t('tal.sc.role.why'), was.why, why.trim(), now.why], [t('tal.sc.followed'), follows(was.followed), follows(followed), follows(now.followed)]]} />}
         {!role && me.companies.length > 1 && <SelectField label={t('tal.company')} value={companyId} onChange={(v) => { setCompany(v); setPosition(''); }} options={me.companies.map((c) => ({ id: c.id, label: nameOf(c.name, lang, c.code) }))} />}
-        <SelectField label={t('tal.hc.line.position')} isRequired value={position || null} onChange={setPosition} options={(positions.data ?? []).map((p) => ({ id: p.id, label: `${p.positionCode} ${p.title}` }))} />
+        <SelectField label={t('tal.hc.line.position')} isRequired value={position || null} onChange={setPosition} options={(positions.data ?? []).map((p) => ({ id: p.id, label: `${p.positionCode} ${p.title ?? ''}`.trim() }))} />
         <TextField label={t('tal.sc.role.code')} isRequired value={code} onChange={setCode} isCode />
         <TextField label={t('tal.sc.role.nameEn')} isRequired value={en} onChange={setEn} />
         <TextField label={t('tal.sc.role.nameUr')} value={ur} onChange={setUr} />

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { RecordPicker, type Option } from '@erp/ui';
+import { type Option } from '@erp/ui';
 import { COMPANY, json, sent, serve, shell } from './hrm/leave-test-kit';
 import { showRouted } from './hrm/expense-test-kit';
 import { BudgetsScreen } from './hr/positions';
@@ -12,6 +12,7 @@ import { CategoriesScreen } from './hrm/expense-admin';
 import RostersScreen from './hrm/rosters';
 import LoanTypesScreen from './payroll/loan-types';
 import PayGroupsScreen from './payroll/pay-groups';
+import { RecordPicker } from './organization/org-record-picker';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -106,6 +107,17 @@ describe('R-3255 FR-HRM-EMP-02 the one employee picker asks the server', () => {
     expect(asked[0]?.url).toContain('/api/hrm/employee-list?');
     expect(asked[0]?.url).toContain(`companyId=${COMPANY}`);
     expect(asked[0]?.url).toContain('limit=25');
+  });
+});
+
+describe('R-3255 a picker on a page that always offered a list', () => {
+  it('offers the first people before anything is typed', async () => {
+    serve((_m, url) => json({ items: url.includes('employee-list') ? [{ id: id(9), personId: id(10), employeeNo: 'E-001', companyId: COMPANY, person: { firstName: 'Bina', lastName: 'Shah' } }] : [], next: null }));
+    showRouted('/x', <EmployeePicker label="Employee" mode="employment" listsOnOpen value={null} onChange={() => undefined} />, shell(['hrm.employments.read']), '/x');
+    screen.getByRole('combobox', { name: 'Employee' }).focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(await screen.findByRole('option', { name: /Bina Shah/ })).toBeTruthy();
+    expect(sent.find((c) => c.url.includes('employee-list'))?.url).toContain('sort=employeeNo');
   });
 });
 

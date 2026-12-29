@@ -25,7 +25,7 @@ export function LeaveLiabilityPanel({ filter, typeName }: { filter: LeaveReportF
     <section className="erp-stack" aria-label={t('lrep.value.title')}>
       <h2 className="erp-h3">{t('lrep.value.title')}</h2>
       <p className="erp-muted">{t('lrep.value.intro')}</p>
-      {summary.tooLarge ? <EmptyState title={t('lrep.value.tooLarge')} /> : (
+      {summary.tooLarge || summary.notAvailable ? <EmptyState title={t(summary.notAvailable ? 'lrep.value.notAvailable' : 'lrep.value.tooLarge')} /> : (
         <>
           <p>{t('lrep.value.counts', { people: text.count(summary.people ?? 0), valued: text.count(summary.valued ?? 0), notPayable: text.count(summary.notPayable ?? 0), cannotValue: text.count(summary.cannotValue ?? 0) })}</p>
           {summary.amountsShown

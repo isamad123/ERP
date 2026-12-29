@@ -2,7 +2,7 @@
 // reason (the server refuses a person's own requirement and says why in its words).
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, TextAreaField, useToast, RecordPicker } from '@erp/ui';
+import { Banner, Button, Dialog, EmptyState, ErrorPanel, ScrollRegion, SelectField, Skeleton, TextAreaField, useToast } from '@erp/ui';
 import { formatInteger, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { trainingApi, type Requirement } from '../../api/training';
 import { useShell } from '../../shell/context';
@@ -12,6 +12,7 @@ import { REQUIREMENT_FILTERS, reasonOk } from './training-model';
 import { RequirementChip, useCourseOptions, useUnitOptions } from './training-parts';
 import './learning.css';
 import './training-messages';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export function RequiredTab() {
   const { t } = useText();

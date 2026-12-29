@@ -57,6 +57,12 @@ internal sealed class LeaveLiabilityService(
             return PeopleResult.Forbidden();
         }
 
+        if (report is LeaveReportService balances && await balances.QuantitiesClosedAsync(ct).ConfigureAwait(false))
+        {
+            // R-3205: the value is worked out from quantities the person may not read.
+            return new PeopleResult(PeopleOutcome.Done, Body: new { code = Code, items = Array.Empty<object>(), more = false, next = (int?)null, total = (int?)null, summary = new { tooLarge = false, notAvailable = true } });
+        }
+
         var people = new Dictionary<Guid, Person>();
         var at = 0;
         while (true)

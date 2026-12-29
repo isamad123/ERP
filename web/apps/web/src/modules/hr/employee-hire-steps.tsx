@@ -1,13 +1,14 @@
 // The six steps of the hire form (slice S1.21a Build item 2; FR-HRM-EMP-02, -04, -07): person (or an existing person for a rehire), identifiers, contacts and address, employment and first
 // assignment, bank account (optional), review. Each step shows the screen's own problems and the server's, next to the field.
 import { useQuery } from '@tanstack/react-query';
-import { Banner, CheckboxField, SelectField, TextField, type Option, RecordPicker } from '@erp/ui';
+import { Banner, CheckboxField, SelectField, TextField, type Option } from '@erp/ui';
 import { formatDate, useLocaleSettings, useText, type MessageKey } from '@erp/i18n';
 import { employeesApi } from '../../api/employees';
 import { companyName, useShell } from '../../shell/context';
 import { CatalogueSelect, EmployeePicker, IsoDateField, nameOf, PayGroupField, useBankOptions, useCompanyOptions, usePayGroups } from './employee-pickers';
 import type { HireForm, Problems, Step } from './employee-hire-model';
 import './employees-messages';
+import { RecordPicker } from '../organization/org-record-picker';
 
 export interface StepProps {
   form: HireForm;

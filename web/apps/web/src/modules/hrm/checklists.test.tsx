@@ -1,6 +1,7 @@
 // The checklist screens (slice S1.25a; FR-HRM-ONB-01, ONB-04): "My checklist tasks" (take, finish, not applicable with a note), HR's overview (progress, a task waived with a reason, cancel, start a checklist
 // by employee number), the templates (rule shown, add and change keep the tasks' ids), the denied states, the model's helpers and the texts in both languages.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import TASKS from '../../../../../../tests/WebAnswers/checklist-tasks.json';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import en from '@erp/i18n/messages/checklists.en.json';
@@ -128,6 +129,21 @@ describe('FR-HRM-ONB-04 HR onboarding overview', () => {
     await userEvent.click(confirm);
     await vi.waitFor(() => expect(sent.some((c) => c.url.endsWith('/api/hrm/checklist-tasks/t1/waive'))).toBe(true));
     expect(sent.find((c) => c.url.endsWith('/waive'))!.body).toEqual({ rowVersion: 2, note: 'Done at the interview' });
+  });
+
+  it('G22 FR-HRM-ONB-01 FR-HRM-ONB-04 HR sees every task of somebody else\'s checklist, whoever owns it, and can set each open one aside', async () => {
+    // As the server answers: without `mine=false` only the caller's own tasks (ChecklistTests asks the real server both ways).
+    serve((_method, url) => {
+      if (url.includes('/api/hrm/onboarding/checklists')) return json({ items: [checklist()], total: 1 });
+      if (url.includes('/api/hrm/checklist-tasks')) return json(new URL(url, 'http://x').searchParams.get('mine') === 'false' ? TASKS : { items: TASKS.items.filter((x) => x.mine), total: 0 });
+      return json({});
+    });
+    show(<OnboardingScreen />, shell(HR));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open tasks' }));
+    const tasks = await screen.findByRole('region', { name: 'Tasks of the checklist' });
+    expect(within(tasks).getAllByRole('listitem')).toHaveLength(TASKS.items.length);
+    expect(within(tasks).getAllByRole('button', { name: 'Waive' })).toHaveLength(TASKS.items.filter((x) => x.status === 'pending').length);
+    expect(TASKS.items.some((x) => !x.mine)).toBe(true);
   });
 
   it('starts a checklist for the employee chosen in the search, with the chosen template', async () => {

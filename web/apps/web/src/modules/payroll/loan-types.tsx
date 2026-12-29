@@ -4,7 +4,7 @@
 import { useMemo } from 'react';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { EngineProvider, FormPage, ListPage, nameIn, recordEditor, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
+import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { useToast } from '@erp/ui';
 import metadataJson from '@erp/generated/metadata/hrm.loan_types.json';
@@ -13,6 +13,7 @@ import { sendText } from '../../api/client';
 import { loansApi } from '../../api/loans';
 import { useShell } from '../../shell/context';
 import './loans-messages';
+import { recordEditor } from '../organization/org-record-picker';
 
 const metadata = metadataJson as TableMetadata;
 const schema = schemaJson as ValidationSchema;

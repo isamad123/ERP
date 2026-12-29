@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Route, Routes, useNavigate, useParams } from 'react-router';
-import { EngineProvider, FormPage, ListPage, nameIn, recordEditor, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
+import { EngineProvider, FormPage, ListPage, nameIn, type EngineApi, type FormValues, type Row, type TableMetadata, type ValidationSchema } from '@erp/engine';
 import { useLocaleSettings, useText } from '@erp/i18n';
 import { useToast } from '@erp/ui';
 import metadataJson from '@erp/generated/metadata/hrm.pay_groups.json';
@@ -15,6 +15,7 @@ import { companyName, useShell } from '../../shell/context';
 import './pay-messages';
 import { payApi } from '../../api/pay';
 import { accountOptions } from './payment-accounts';
+import { recordEditor } from '../organization/org-record-picker';
 
 const metadata = metadataJson as TableMetadata;
 const schema = schemaJson as ValidationSchema;
