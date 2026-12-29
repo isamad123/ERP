@@ -56,6 +56,15 @@ public static class HrmSettingKeys
     /// <summary>Network ranges (for example 203.0.113.0/24) from which web and QR punches are accepted; empty means anywhere.</summary>
     public const string HrmAttAllowedNetworks = "hrm.att.allowed_networks";
 
+    /// <summary>On: employees may check in and out on the page My attendance. Off: only with the phone app, a gate's QR code, a shared screen or a device.</summary>
+    public const string HrmAttWebPunchEnabled = "hrm.att.web_punch_enabled";
+
+    /// <summary>After this many unknown badge or PIN numbers a shared screen takes no number for a while.</summary>
+    public const string HrmAttKioskWrongLimit = "hrm.att.kiosk_wrong_limit";
+
+    /// <summary>Wrong numbers are counted over this many minutes, and the screen stops for as long.</summary>
+    public const string HrmAttKioskPauseMinutes = "hrm.att.kiosk_pause_minutes";
+
     /// <summary>How many days before a pay period's cut-off the payroll officers are reminded.</summary>
     public const string HrmPayCutoffReminderDays = "hrm.pay.cutoff_reminder_days";
 

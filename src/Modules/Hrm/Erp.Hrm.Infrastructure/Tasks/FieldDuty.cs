@@ -77,7 +77,7 @@ internal sealed class FieldDutyService(
             return PeopleResult.Invalid(Invalid);
         }
 
-        if (employment.UserRef == actor.UserId)
+        if (await Access.OwnRows.OfPerson(db, actor.UserId).AnyAsync(e => e.Id == employment.Id, cancellationToken).ConfigureAwait(false)) // by the person: another employment of theirs too (R-3336)
         {
             return PeopleResult.Forbidden(Own); // FR-XM-32: nobody gives themselves a field-duty allowance
         }

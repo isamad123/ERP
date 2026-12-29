@@ -48,7 +48,10 @@ public static class SecurityAlertKinds
     public const string PermissionChange = "permission_change";
     public const string LicenceChange = "licence_change";
 
-    public static IReadOnlyList<string> All { get; } = [RepeatedFailures, NewAdmin, BulkExport, PermissionChange, LicenceChange];
+    /// <summary>One person opened positions or evidence files of other people at least so many times on one day (X1, R-3332; FR-HRM-PRV-05). What counts is named by the modules (<see cref="EvidenceLooks"/>).</summary>
+    public const string EvidenceAccess = "evidence_access";
+
+    public static IReadOnlyList<string> All { get; } = [RepeatedFailures, NewAdmin, BulkExport, PermissionChange, LicenceChange, EvidenceAccess];
 
     /// <summary>The notification raised when a rule matches: one per rule and run, to the rule's people and the holders of its roles.</summary>
     public const string Event = "alert.security_rule";
@@ -72,6 +75,14 @@ public sealed record FieldKeyColumns(string Module, IReadOnlyList<string> Column
     /// </summary>
     public IReadOnlyList<string> NeverChanged { get; init; } = [];
 }
+
+/// <summary>
+/// What counts as a look at evidence for the alert kind <see cref="SecurityAlertKinds.EvidenceAccess"/> (X1, R-3332; FR-HRM-PRV-05): entries of the access log about <paramref name="Resources"/>
+/// that showed one of <paramref name="Fields"/>, and openings of files whose owner type is one of <paramref name="FileOwnerTypes"/>. A module registers its own in the hosts that run jobs. A look at
+/// somebody else's evidence is logged with its view scope (<c>ISensitiveAccessLog.RecordAsync</c> with <c>viewScope</c>), a look at one's own without: only the first counts. A file opened by whoever
+/// uploaded it does not count.
+/// </summary>
+public sealed record EvidenceLooks(string Module, IReadOnlyList<string> Resources, IReadOnlyList<string> Fields, IReadOnlyList<string> FileOwnerTypes);
 
 /// <summary>Names of the field-key rotation (S1.74a2, R-1380).</summary>
 public static class FieldKeyRotationNames

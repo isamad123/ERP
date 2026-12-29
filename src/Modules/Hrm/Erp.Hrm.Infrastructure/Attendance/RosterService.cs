@@ -23,6 +23,8 @@ namespace Erp.Hrm.Infrastructure.Attendance;
 /// checked (every finding together, <see cref="RosterChecks"/>) and published: the lines are locked for normal editing, every person on
 /// it and their manager is told once, and a change after publication needs a reason and tells the people it touches again. No
 /// statutory working-time limit is coded: the minimum rest is the customer's own number on the policy and is checked only when set (AS-4).
+/// Nobody plans their own days (X1, R-3336; FR-XM-32, R-3418): named, they are refused; in a group or a copied roster they are left out and the answer says so (<c>ownLeftOut</c>); a roster that holds
+/// them is published by somebody else. A person is recognised through every employment of theirs (<see cref="Access.OwnRows"/>).
 /// </summary>
 internal sealed partial class RosterService(
     HrmDbContext db,
@@ -59,6 +61,8 @@ internal sealed partial class RosterService(
     public const string NothingToPublish = "errors.hrm.roster.nothing_to_publish";
     public const string ChecksFailed = "errors.hrm.roster.checks_failed";
     public const string DoubleBooked = "errors.hrm.roster.double_booked";
+    public const string Own = "errors.hrm.roster.own_days";
+    public const string OwnPublish = "errors.hrm.roster.own_publish";
     public const string CustomFieldInvalid = "errors.hrm.roster.custom_field_invalid";
 
     /// <summary>A technical limit on one roster's length (not a working-time rule): the grid and the checks load a whole roster.</summary>
@@ -70,6 +74,10 @@ internal sealed partial class RosterService(
     private static readonly string[] CurrentStatuses = ["pre_joining", "active", "on_notice"];
 
     private DbContextScopeSource Source => new(db);
+
+    /// <summary>The ones of the given employments that are the caller's own.</summary>
+    private async Task<HashSet<Guid>> OwnAsync(IReadOnlyCollection<Guid> employments, CancellationToken ct) =>
+        [.. await Access.OwnRows.OfPerson(db, actor.UserId).Where(e => employments.Contains(e.Id)).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false)];
 
     public async Task<PeopleResult> CreateAsync(RosterRequest request, CancellationToken cancellationToken)
     {

@@ -16,6 +16,8 @@
   "errors.hrm.roster.name_required": "Give the roster a name.",
   "errors.hrm.roster.not_draft": "This roster is published. Change its days with a reason instead.",
   "errors.hrm.roster.nothing_to_publish": "The roster has no days yet.",
+  "errors.hrm.roster.own_days": "You cannot plan your own days. Somebody else enters them.",
+  "errors.hrm.roster.own_publish": "This roster holds days of your own, so somebody else publishes it.",
   "errors.hrm.roster.outside_period": "The day is outside the roster's period.",
   "errors.hrm.roster.people_unknown": "Some of these employments were not found or are outside your access.",
   "errors.hrm.roster.period_order": "The last day cannot be before the first day.",

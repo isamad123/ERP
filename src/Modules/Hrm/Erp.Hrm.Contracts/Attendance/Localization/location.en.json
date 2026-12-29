@@ -18,6 +18,7 @@
   "errors.hrm.location.outside": "You are outside your work site. The punch was not recorded; you may ask for a regularization.",
   "errors.hrm.location.accuracy_insufficient": "The phone's position is not accurate enough to tell whether you are at your site. Try again in the open.",
   "errors.hrm.location.location_unavailable": "The phone could not give a position. The punch was not recorded.",
+  "errors.hrm.location.browser_not_allowed": "Your attendance rules need your position, and a browser gives none. Check in with the phone app, or ask for a correction of your attendance.",
   "errors.hrm.location.services_disabled": "Location is switched off on the phone. Switch it on to punch.",
   "errors.hrm.location.unrecognized_location": "No work site is set up for you today, so the punch cannot be checked. Ask HR.",
   "errors.hrm.location.exception_day_locked": "The attendance of this day is locked; this decision would change it. Use an attendance adjustment instead.",

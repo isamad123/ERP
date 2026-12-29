@@ -37,6 +37,9 @@ public sealed class PunchRequest
 
     /// <summary>Only to choose among the signed-in user's own employments (one per company); it never names another person.</summary>
     public Guid? CompanyId { get; init; }
+
+    /// <summary>Why the person checks in here, when their location rules ask for a reason (X1, R-3330).</summary>
+    public string? Reason { get; init; }
 }
 
 /// <summary>A punch by scanning the QR code shown at a gate: the code, the direction, and the signed-in session (Q5).</summary>

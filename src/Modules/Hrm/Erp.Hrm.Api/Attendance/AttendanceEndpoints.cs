@@ -31,7 +31,15 @@ public static class AttendanceEndpoints
         Tag(app.MapPost("/api/hrm/attendance/qr-punch", async (QrPunchRequest body, HttpContext http, IAttendanceCaptureService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.QrPunchAsync(body, Address(http), ct).ConfigureAwait(false))), "create", AttendancePermissions.Punch);
         Tag(app.MapPost("/api/hrm/attendance/kiosk/punch", async (KioskPunchRequest body, HttpContext http, IAttendanceCaptureService s, CancellationToken ct) =>
-            PersonEndpoints.Answer(await s.KioskPunchAsync(body, Address(http), ct).ConfigureAwait(false))), "create", AttendancePermissions.Kiosk);
+        {
+            var result = await s.KioskPunchAsync(body, Address(http), ct).ConfigureAwait(false);
+            if (result.Extensions?.GetValueOrDefault("retryAfterSeconds") is int wait)
+            {
+                http.Response.Headers.RetryAfter = wait.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return PersonEndpoints.Answer(result);
+        }), "create", AttendancePermissions.Kiosk);
         Tag(app.MapGet("/api/hrm/attendance/my-day", async ([FromQuery] Guid? companyId, IAttendanceCaptureService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.MyDayAsync(companyId, ct).ConfigureAwait(false))), "catalog", AttendancePermissions.Punch);
         Tag(app.MapGet("/api/hrm/attendance/qr-code", async ([FromQuery] Guid companyId, [FromQuery] Guid locationId, IAttendanceCaptureService s, CancellationToken ct) =>

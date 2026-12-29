@@ -542,6 +542,102 @@
       }
     },
     {
+      "key": "hrm.att.web_punch_enabled",
+      "module": "hrm",
+      "type": "bool",
+      "default": true,
+      "validation": {},
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Check-in in the browser",
+        "ur": "براؤزر سے حاضری"
+      },
+      "description": {
+        "en": "On: employees may check in and out on the page My attendance. Off: only with the phone app, a gate's QR code, a shared screen or a device",
+        "ur": "آن: ملازمین صفحہ میری حاضری پر حاضری لگا اور ختم کر سکتے ہیں۔ آف: صرف فون ایپ، گیٹ کے کیو آر کوڈ، مشترکہ اسکرین یا مشین سے"
+      },
+      "help": {
+        "en": "A browser gives no position. For people with attendance location rules a check-in in the browser is refused or kept for review as those rules say, also while this is on.",
+        "ur": "براؤزر جگہ نہیں بتاتا۔ جن لوگوں پر حاضری کی جگہ کے اصول لاگو ہیں ان کی براؤزر سے حاضری انہی اصولوں کے مطابق مسترد ہوتی ہے یا جائزے کے لیے رکھی جاتی ہے، چاہے یہ آن ہو۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_wrong_limit",
+      "module": "hrm",
+      "type": "int",
+      "default": 10,
+      "validation": {
+        "min": 3,
+        "max": 100
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": null,
+      "name": {
+        "en": "Shared check-in screen: wrong numbers before it stops",
+        "ur": "مشترکہ حاضری اسکرین: رکنے سے پہلے غلط نمبر"
+      },
+      "description": {
+        "en": "After this many unknown badge or PIN numbers a shared screen takes no number for a while",
+        "ur": "اتنے نامعلوم بیج یا پن نمبروں کے بعد مشترکہ اسکرین کچھ دیر کوئی نمبر نہیں لیتی"
+      },
+      "help": {
+        "en": "Counted for each screen, which is the user it is signed in with: give every screen its own. When it stops, the security log says so.",
+        "ur": "ہر اسکرین کے لیے الگ گنا جاتا ہے، یعنی اس صارف کے لیے جس سے وہ سائن ان ہے: ہر اسکرین کو اپنا صارف دیں۔ رکنے پر سیکیورٹی لاگ میں درج ہوتا ہے۔"
+      }
+    },
+    {
+      "key": "hrm.att.kiosk_pause_minutes",
+      "module": "hrm",
+      "type": "int",
+      "default": 5,
+      "validation": {
+        "min": 1,
+        "max": 60
+      },
+      "layers": [
+        "tenant",
+        "company"
+      ],
+      "roleRule": null,
+      "tightenOnly": false,
+      "selfService": false,
+      "visible": true,
+      "requiresApproval": false,
+      "area": "hr.attendance",
+      "unit": "minutes",
+      "name": {
+        "en": "Shared check-in screen: how long it stops (minutes)",
+        "ur": "مشترکہ حاضری اسکرین: کتنی دیر رکتی ہے (منٹ)"
+      },
+      "description": {
+        "en": "Wrong numbers are counted over this many minutes, and the screen stops for as long",
+        "ur": "غلط نمبر اتنے منٹوں میں گنے جاتے ہیں، اور اسکرین اتنی ہی دیر رکتی ہے"
+      },
+      "help": {
+        "en": "While the screen is stopped it takes no number at all, a right one included. People can still use the phone app or a gate's QR code.",
+        "ur": "رکی ہوئی اسکرین کوئی نمبر نہیں لیتی، صحیح نمبر بھی نہیں۔ لوگ فون ایپ یا گیٹ کا کیو آر کوڈ استعمال کر سکتے ہیں۔"
+      }
+    },
+    {
       "key": "hrm.pay.cutoff_reminder_days",
       "module": "hrm",
       "type": "int",
