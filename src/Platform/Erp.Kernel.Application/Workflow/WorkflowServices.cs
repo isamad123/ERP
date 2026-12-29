@@ -473,7 +473,10 @@ public sealed record DelegationView(
     string? Reason,
     string Status,
     bool InForce,
-    long RowVersion);
+    long RowVersion,
+    // Gap part G2: the two people's names, on the caller's own delegations only, so the page need not read a list of users to name them.
+    string? FromUserName = null,
+    string? ToUserName = null);
 
 /// <summary>The caller's delegations: given to others, and received from others.</summary>
 public sealed record MyDelegations(IReadOnlyList<DelegationView> Given, IReadOnlyList<DelegationView> Received);

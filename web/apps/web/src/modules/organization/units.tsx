@@ -19,6 +19,7 @@ import hierarchyMeta from '@erp/generated/metadata/org.org_hierarchies.json';
 import hierarchySchema from '@erp/generated/validation/org.org_hierarchies.json';
 import { sendText } from '../../api/client';
 import { companyName, useShell } from '../../shell/context';
+import { everyPage } from '../../api/every-page';
 
 const api: EngineApi = { send: sendText };
 export const UNITS_PATH = '/organization/org-units';
@@ -77,17 +78,17 @@ function useCompanyOptions(permission?: string) {
 /** Unit types by id, for the lists and the pickers. */
 export function useUnitTypes() {
   const { locale } = useLocaleSettings();
-  const list = useQuery({ queryKey: ['org', 'unit-types'], queryFn: () => typeApi.list({ limit: 200, sort: 'code' }), staleTime: 60_000 });
+  const list = useQuery({ queryKey: ['org', 'unit-types'], queryFn: () => everyPage((page) => typeApi.list({ sort: 'code', ...page })), staleTime: 60_000 });
   return useMemo(() => {
-    const items = (list.data?.items ?? []).map((u) => ({ id: u.id, code: u.code, name: u.nameI18n[locale] ?? u.nameI18n.en ?? u.code, isActive: u.isActive }));
+    const items = (list.data ?? []).map((u) => ({ id: u.id, code: u.code, name: u.nameI18n[locale] ?? u.nameI18n.en ?? u.code, isActive: u.isActive }));
     return { items, name: new Map(items.map((i) => [i.id, i.name])), isPending: list.isPending, isNone: list.isSuccess && items.length === 0 };
   }, [list.data, list.isPending, list.isSuccess, locale]);
 }
 
 function useSites() {
   const { locale } = useLocaleSettings();
-  const list = useQuery({ queryKey: ['org', 'sites', 'all'], queryFn: () => locationApi.list({ limit: 200, sort: 'code' }), staleTime: 60_000 });
-  return useMemo(() => (list.data?.items ?? []).map((l) => ({ id: l.id, companyId: l.companyId, name: l.nameI18n[locale] ?? l.nameI18n.en ?? l.code, code: l.code })), [list.data, locale]);
+  const list = useQuery({ queryKey: ['org', 'sites', 'all'], queryFn: () => everyPage((page) => locationApi.list({ sort: 'code', ...page })), staleTime: 60_000 });
+  return useMemo(() => (list.data ?? []).map((l) => ({ id: l.id, companyId: l.companyId, name: l.nameI18n[locale] ?? l.nameI18n.en ?? l.code, code: l.code })), [list.data, locale]);
 }
 
 // ------------------------------------------------------------------------------------------------------------- units

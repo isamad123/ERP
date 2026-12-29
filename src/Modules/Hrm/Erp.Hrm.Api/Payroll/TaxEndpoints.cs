@@ -1,5 +1,6 @@
 using Erp.BuildingBlocks.Contracts.Api;
 using Erp.Hrm.Api.People;
+using Erp.Hrm.Application.Choices;
 using Erp.Hrm.Application.Payroll;
 using Erp.Hrm.Contracts;
 using Erp.Hrm.Contracts.Payroll;
@@ -46,6 +47,8 @@ public static class TaxEndpoints
             PersonEndpoints.Answer(await s.PreviewAsync(body, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.pay_runs", TaxPermissions.Preview);
         Tag(app.MapGet("/api/hrm/pay-results/{id:guid}/tax-explanation", async (Guid id, ITaxPreviewService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.ExplainAsync(id, ct).ConfigureAwait(false))).RequireDeviceGate(DeviceGate.PayslipView), "record_action", "hrm.pay_results", PayRunPermissions.TraceRead); // S1.68d review M3 (R-1224): own pay figures, behind the payslip gate on a phone
+        Tag(app.MapGet("/api/hrm/pay/tax/rules", async (IFormChoiceService s, CancellationToken ct) =>
+            PersonEndpoints.Answer(await s.TaxRuleVersionsAsync(ct).ConfigureAwait(false))), "catalog", "hrm.pay_runs", TaxPermissions.Preview);
         Tag(app.MapGet("/api/hrm/pay/tax/tables", async (string? code, ITaxPreviewService s, CancellationToken ct) =>
             PersonEndpoints.Answer(await s.TablesAsync(code, ct).ConfigureAwait(false))), "catalog", "hrm.statutory_tables", TaxPermissions.TablesRead);
         Tag(app.MapPost("/api/hrm/pay/tax/tables", async (TaxTableInput body, ITaxPreviewService s, CancellationToken ct) =>

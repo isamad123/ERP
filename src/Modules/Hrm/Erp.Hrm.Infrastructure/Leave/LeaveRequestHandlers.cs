@@ -125,7 +125,7 @@ internal sealed class LeaveRequestHandler(IServiceProvider services, IClock cloc
                 throw new WorkflowException(oldRefused);
             }
 
-            if (await LeaveUsage.ReversalAsync(db, old, r.LeaveTypeId == old.LeaveTypeId ? r.StartDate : null, "changed by " + r.RequestNo, now, by, cancellationToken).ConfigureAwait(false) is { } reversal)
+            if (await LeaveUsage.ReversalAsync(db, old, "changed by " + r.RequestNo, now, by, cancellationToken).ConfigureAwait(false) is { } reversal)
             {
                 db.Add(reversal);
             }

@@ -21,6 +21,7 @@ export const attendanceDaysApi = {
   explain: (employmentId: string, date: string, signal?: AbortSignal) => requestJson<DayWhy>('GET', `/api/hrm/employments/${employmentId}/attendance-days/${date}/explain`, { signal }),
   again: (employmentId: string, from: string, to: string) => requestJson<{ days: WorkedDay[] }>('POST', `/api/hrm/employments/${employmentId}/attendance-days/process`, { body: { from, to } }),
   claim: (entryId: string, reason: string) => requestJson<unknown>('POST', `/api/hrm/attendance/overtime-entries/${entryId}/claim`, { body: { reason } }),
+  allowOvertime: (entryId: string, minutes: number | null) => requestJson<unknown>('POST', `/api/hrm/attendance/overtime-entries/${entryId}/allow`, { body: { minutes } }),
   requestOvertime: (body: { employmentId: string; workDate: string; minutes: number; reason: string }) => requestJson<unknown>('POST', '/api/hrm/attendance/overtime-requests', { body }),
   waive: (penaltyId: string, reason: string) => requestJson<unknown>('POST', `/api/hrm/attendance/penalties/${penaltyId}/waiver`, { body: { reason } }),
   myRequests: async (signal?: AbortSignal): Promise<MyRequest[]> =>

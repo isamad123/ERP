@@ -142,7 +142,8 @@ export function SelectField({ label, help, error, options, value, onChange, plac
  * A lookup that asks the server as the person types (debounced 250 ms; FR-UX-CMP-06): code or name in any language,
  * with a second line of context. `search` gets the text and an AbortSignal; an older answer never replaces a newer one.
  */
-export function ComboBoxField({ label, help, error, search, value, onChange, onUnchosen, ...props }: FieldBase & {
+export function ComboBoxField({ label, help, error, search, value, onChange, onUnchosen, placeholder, ...props }: FieldBase & {
+  placeholder?: string;
   search: (text: string, signal: AbortSignal) => Promise<Option[]>;
   value?: Option | null;
   onChange?: (option: Option | null) => void;
@@ -153,11 +154,25 @@ export function ComboBoxField({ label, help, error, search, value, onChange, onU
   const [text, setText] = useState(value?.label ?? '');
   // Typed by hand (the browser's input event comes first) or put there by the field itself, which writes the name of what was chosen.
   const typing = useRef(false);
+  const chosen = useRef(value?.id ?? null);
   const change = (next: string) => {
     onUnchosen?.(typing.current && next.trim() !== '');
+    // Emptying the box by hand takes the choice away.
+    if (typing.current && next === '' && value) {
+      chosen.current = null;
+      onChange?.(null);
+    }
     typing.current = false;
     setText(next);
   };
+  // A choice put there by the page (a saved record whose name arrives after the field) is written into the box; typing is never overwritten.
+  useEffect(() => {
+    const id = value?.id ?? null;
+    if (id === chosen.current) return;
+    chosen.current = id;
+    if (value) setText(value.label);
+    else if (value === null) setText('');
+  }, [value]);
   const [items, setItems] = useState<Option[]>(value ? [value] : []);
   const [loading, setLoading] = useState(false);
   const latest = useRef<AbortController | null>(null);
@@ -177,10 +192,20 @@ export function ComboBoxField({ label, help, error, search, value, onChange, onU
   return (
     <AriaComboBox {...props} className="erp-field" isInvalid={!!error} validationBehavior="aria" items={items} inputValue={text} onInputChange={change}
       allowsEmptyCollection selectedKey={value?.id ?? null}
-      onSelectionChange={(key: Key | null) => onChange?.(items.find((i) => i.id === key) ?? null)} disabledKeys={items.filter((o) => o.isDisabled).map((o) => o.id)}>
+      onSelectionChange={(key: Key | null) => {
+        // Leaving the field reports the standing choice once more, or nobody when the latest search no longer lists it: the choice stays and its name stands in the box.
+        if (value && (key === null || key === value.id)) {
+          setText(value.label);
+          return;
+        }
+        chosen.current = key === null ? null : String(key);
+        const picked = items.find((i) => i.id === key) ?? null;
+        if (picked) setText(picked.label); // the box names what was chosen, not the letters typed to find it
+        onChange?.(picked);
+      }} disabledKeys={items.filter((o) => o.isDisabled).map((o) => o.id)}>
       <FieldLabel label={label} isRequired={props.isRequired} />
       <div className="erp-input-group">
-        <Input className="erp-input" onInput={() => { typing.current = true; }} />
+        <Input className="erp-input" {...(placeholder ? { placeholder } : {})} onInput={() => { typing.current = true; }} />
         <AriaButton className="erp-button erp-icon-button" data-variant="secondary" aria-label={t('ui.combobox.showOptions')}>
           <ChevronDown size={16} aria-hidden="true" />
         </AriaButton>

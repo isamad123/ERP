@@ -8,9 +8,9 @@
   "lled.cancel": "Cancel",
   "lled.company": "Company",
   "lled.employee": "Employee",
-  "lled.employee.help": "Type an employee number. You see only the people your access covers.",
+  "lled.employee.help": "Type a name or an employee number. You see only the people your access covers.",
   "lled.pick": "Choose an employee",
-  "lled.pick.body": "Pick a company and an employee number to see the leave ledger.",
+  "lled.pick.body": "Pick a company and an employee to see the leave ledger.",
   "lled.never": "Entries are never changed or deleted. To correct one, reverse it with a reason and post the right entry.",
   "lled.filters": "Filter the ledger",
   "lled.filter.type": "Leave type",
@@ -136,5 +136,10 @@
   "lled.move.status.waiting_payroll": "Waiting for the last payroll",
   "lled.move.after": "Dated after the last day, so not moved",
   "lled.move.send": "Move these balances",
-  "lled.move.done": "The balances were moved."
+  "lled.move.done": "The balances were moved.",
+  "lled.due": "What is due",
+  "lled.due.body": "The system posts this by itself: grants and accruals each month, expired leave each night. Start it now when you do not want to wait. Nothing is posted twice.",
+  "lled.due.grants": "Post grants and accruals",
+  "lled.due.expiry": "Post expired leave",
+  "lled.line.ahead": "Approved and still to come: {value}. Left after that: {after}."
 }

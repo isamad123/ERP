@@ -128,5 +128,7 @@
   "stl.steps": "Show the working",
   "stl.submit": "Send for approval",
   "stl.table": "Final settlements",
-  "stl.title": "Final settlements"
+  "stl.title": "Final settlements",
+  "stl.source.field_tasks": "Field task",
+  "stl.fund.open": "The provident fund still holds money of this person. It is not part of this settlement: it is paid out on the provident fund page."
 }

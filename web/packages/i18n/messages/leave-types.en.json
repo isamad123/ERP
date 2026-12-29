@@ -76,7 +76,7 @@
   "lty.form.colour": "Colour in calendars",
   "lty.form.colour.help": "One of the product's colours, written in words as well. Never a free colour.",
   "lty.warn.paid.title": "Before you change pay settings",
-  "lty.warn.paid": "Changing whether a type is paid or an unpaid deduction is not refused by the system even after the type has been used; payroll reads past periods with the new flag. Change it only before first use.",
+  "lty.warn.paid": "Whether a type is paid and whether payroll deducts it can change only until somebody has taken such leave; after that the server refuses the change. Make a new type of leave instead.",
   "lty.warn.fixed": "The code, how the type is counted and the unit it is taken in are fixed once the type is used; the server refuses the change.",
   "lrl.title": "Leave rules",
   "lrl.description": "The rules of the company's leave policy, one block for each leave type it lists: how leave is given, carried forward, paid out, limited and who may take it. No number is filled in for you.",

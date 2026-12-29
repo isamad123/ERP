@@ -37,6 +37,7 @@ public sealed partial class CompanyMoveTests
     public async Task FR_XM_30_FR_HRM_LVE_02_FR_HRM_LVE_13_S183e_leave_earned_by_days_worked_waits_for_the_last_payroll_and_then_goes_along_too()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-1)); // both months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         await r.GratuityPolicyAsync();
         var there = await SecondCompanyAsync(r);
@@ -159,6 +160,7 @@ public sealed partial class CompanyMoveTests
     public async Task FR_XM_30_FR_XM_05_FR_HRM_LVE_13_S183e_a_late_mapping_never_writes_into_a_closed_month()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-1)); // both months of the case lie in one leave year (R-3220)
         await r.SettlementPolicyAsync();
         var there = await SecondCompanyAsync(r);
         var type = await TypeAsync(r, r.Company, SettlementRig.Code("TU"));
@@ -204,6 +206,7 @@ public sealed partial class CompanyMoveTests
     public async Task FR_XM_30_S183e_HR_is_told_which_days_after_the_last_one_stay_in_the_old_company_and_nothing_is_corrected()
     {
         var r = await SettlementRig.CreateAsync(_h, fx);
+        await r.LeaveYearFromAsync(r.LastMonth.AddMonths(-1)); // both months of the case lie in one leave year (R-3220)
         var there = await SecondCompanyAsync(r);
         var code = SettlementRig.Code("TL");
         var (type, typeThere) = (await TypeAsync(r, r.Company, code), await TypeAsync(r, there.Company, code));

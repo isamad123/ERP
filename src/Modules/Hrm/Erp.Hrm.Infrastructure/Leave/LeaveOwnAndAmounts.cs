@@ -25,8 +25,18 @@ internal sealed class OwnLeaveRequest(HrmDbContext db, ICurrentActor actor) : IO
             return await OfCallerAsync(db, actor.UserId, request, cancellationToken).ConfigureAwait(false);
         }
 
+        // The preview of a change or of a draft names that request: somebody else's is never the caller's own (R-3433), and their own says nothing about the employment that stands beside it.
+        var input = arguments.OfType<LeaveRequestInput>().FirstOrDefault();
+        foreach (var about in new[] { input?.RequestId, input?.ModifiesRequestId }.OfType<Guid>())
+        {
+            if (!await OfCallerAsync(db, actor.UserId, about, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
         // A request being made names the employment, or none: then it is the caller's own (LeaveRequestService).
-        return arguments.OfType<LeaveRequestInput>().FirstOrDefault() is { } input
+        return input is not null
             && (input.EmploymentId is not { } employment || await db.Set<Employment>().AsNoTracking().AnyAsync(e => e.Id == employment && e.UserRef == actor.UserId, cancellationToken).ConfigureAwait(false));
     }
 
@@ -47,5 +57,8 @@ internal sealed class LeaveDaysAmounts(HrmDbContext db, ICurrentActor actor, IFi
     public async Task<bool> MayReadAsync(Guid documentId, CancellationToken cancellationToken) =>
         await OwnLeaveRequest.OfCallerAsync(db, actor.UserId, documentId, cancellationToken).ConfigureAwait(false)
         || (await db.Set<LeaveRequest>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == documentId, cancellationToken).ConfigureAwait(false) is { } request
-            && (await fields.LevelAsync(LeaveRequestAccess.Fields, LeaveRequestAccess.Scope, request, "days", new DbContextScopeSource(db), cancellationToken).ConfigureAwait(false)).Shows());
+            && await ShowsAsync(request, "days", cancellationToken).ConfigureAwait(false) && await ShowsAsync(request, "hours", cancellationToken).ConfigureAwait(false)); // the request holds both (R-3236)
+
+    private async Task<bool> ShowsAsync(LeaveRequest request, string field, CancellationToken ct) =>
+        (await fields.LevelAsync(LeaveRequestAccess.Fields, LeaveRequestAccess.Scope, request, field, new DbContextScopeSource(db), ct).ConfigureAwait(false)).Shows();
 }

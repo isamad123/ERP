@@ -55,7 +55,7 @@ export function stub(own: (m: string, u: string, body: Record<string, unknown> |
       { id: 'cy0', companyId: 'c1', name: 'Annual review 2025', cycleType: 'annual', periodStart: '2025-01-01', periodEnd: '2025-12-31', formId: 'f1', eligibilityRule: { conditions: [] }, phases: {}, reviewTypes: ['self', 'manager'], status: 'closed', openedAt: null, closedAt: null, participants: 2, rowVersion: 1 },
     ] });
     if (u === '/api/hrm/performance/my') return json(ME);
-    if (u.startsWith('/api/hrm/employments')) return json({ items: [{ id: 'e5', employeeNo: 'E-5', status: 'active', companyId: 'c1' }, { id: 'e6', employeeNo: 'E-6', status: 'active', companyId: 'c1' }] });
+    if (u.startsWith('/api/hrm/employee-list')) return json({ items: [{ id: 'e5', employeeNo: 'E-5', status: 'active', companyId: 'c1' }, { id: 'e6', employeeNo: 'E-6', status: 'active', companyId: 'c1' }] });
     return json({});
   });
 }

@@ -151,6 +151,27 @@ internal sealed class ExceptionRow
     [NotMapped] public int AgeDays { get; set; }
 }
 
+/// <summary>A row of <c>hrm.rpt_att_overtime</c> (G10, FR-HRM-ATT-19, R-3561): one overtime entry; minutes and state, no rate and no amount.</summary>
+internal sealed class OvertimeRow
+{
+    [Column("company_id")] public Guid CompanyId { get; set; }
+    [Column("employment_id")] public Guid EmploymentId { get; set; }
+    [Column("employee_no")] public string EmployeeNo { get; set; } = string.Empty;
+    [Column("first_name")] public string FirstName { get; set; } = string.Empty;
+    [Column("last_name")] public string? LastName { get; set; }
+    [Column("org_unit_id")] public Guid? OrgUnitId { get; set; }
+    [Column("branch_id")] public Guid? BranchId { get; set; }
+    [Column("location_id")] public Guid? LocationId { get; set; }
+    [Column("overtime_id")] public Guid OvertimeId { get; set; }
+    [Column("work_date")] public DateOnly WorkDate { get; set; }
+    [Column("day_type")] public string DayType { get; set; } = string.Empty;
+    [Column("worked_minutes")] public int WorkedMinutes { get; set; }
+    [Column("requested_minutes")] public int? RequestedMinutes { get; set; }
+    [Column("approved_minutes")] public int? ApprovedMinutes { get; set; }
+    [Column("comp_off_minutes")] public int? CompOffMinutes { get; set; }
+    [Column("status")] public string Status { get; set; } = string.Empty;
+}
+
 /// <summary>A row of <c>hrm.rpt_att_location_sites</c> (slice S1.64c, FR-HRM-RPT-09, R-978): counts of phone punches per company, site and day; no position, cell or person.</summary>
 internal sealed class LocationSiteRow
 {

@@ -51,11 +51,12 @@ public static class MyLeaveRules
     };
 
     /// <summary>
-    /// What the person may still do with a request, as the web's screens offer (the server checks again on every call): a draft is sent or changed or cancelled; a waiting
-    /// one is withdrawn (through the approvals); approved leave in the future is changed or cancelled; nothing else.
+    /// What the person may still do with a request, as the web's screens offer (the server checks again on every call): a draft is sent or changed or cancelled; one sent
+    /// back for correction (<paramref name="onRoute"/>: it is still with the approvals) is withdrawn there instead of cancelled (CR-230, D4); a waiting one is withdrawn (through the approvals); approved leave in the future is changed or cancelled; nothing else.
     /// </summary>
-    public static IReadOnlyList<string> Actions(string status, DateOnly startDate, DateOnly today) => status switch
+    public static IReadOnlyList<string> Actions(string status, DateOnly startDate, DateOnly today, bool onRoute = false) => status switch
     {
+        "draft" when onRoute => ["submit", "edit", "withdraw"],
         "draft" => ["submit", "edit", "cancel"],
         "submitted" => ["withdraw"],
         "approved" when startDate >= today => ["change", "cancel"],

@@ -23,7 +23,7 @@ function hr(items: unknown[] = [entry()]) {
   serve((method, url) => {
     if (url.includes('/api/hrm/document-types')) return json({ items: TYPES });
     if (url.includes('/api/hrm/documents') && method === 'GET') return json({ items, total: items.length });
-    if (url.includes('/api/hrm/employments')) return json({ items: [{ id: 'e1', employeeNo: 'E-1' }, { id: 'e2', employeeNo: 'E-2' }] });
+    if (url.includes('/api/hrm/employee-list')) return json({ items: [{ id: 'e1', employeeNo: 'E-1' }, { id: 'e2', employeeNo: 'E-2' }] });
     if (url.endsWith('/api/hrm/document-requests')) return json({ created: ['n1', 'n2'], skipped: [] }, 201);
     return json({});
   });

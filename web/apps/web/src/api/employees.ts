@@ -91,7 +91,14 @@ const query = (values: Record<string, string | number | boolean | undefined>) =>
 
 export const employeesApi = {
   list: (q: EmployeeQuery, signal?: AbortSignal) => requestJson<EmployeePage>('GET', '/api/hrm/employee-list' + query({ ...q }), { signal }),
-  byIds: (ids: string[], signal?: AbortSignal) => requestJson<EmployeePage>('GET', `/api/hrm/employee-list?limit=100&${ids.map((id) => `ids=${encodeURIComponent(id)}`).join('&')}`, { signal }),
+  byIds: async (ids: string[], signal?: AbortSignal): Promise<EmployeePage> => {
+    let answer: EmployeePage | undefined;
+    for (let at = 0; at < ids.length || !answer; at += 100) {
+      const part = await requestJson<EmployeePage>('GET', `/api/hrm/employee-list?limit=100&${ids.slice(at, at + 100).map((id) => `ids=${encodeURIComponent(id)}`).join('&')}`, { signal });
+      answer = answer ? { ...part, items: [...answer.items, ...part.items] } : part;
+    }
+    return answer;
+  },
   bulkCreate: (body: BulkBody) => requestJson<{ id: string }>('POST', '/api/hrm/bulk-updates', { body }),
   bulkAction: (id: string, action: 'submit' | 'cancel' | 'apply' | 'rollback', body: { limit?: number; reasonCode?: string; effectiveDate?: string } = {}) => requestJson<{ status: string; remaining?: number }>('POST', `/api/hrm/bulk-updates/${id}/${action}`, { body }),
   hire: (body: HireBody) => requestJson<HireResult>('POST', '/api/hrm/employments', { body }),

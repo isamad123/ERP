@@ -5,13 +5,12 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { CustomSection, customBody, customDefaults, customProblems, useCustomFields, useDocumentTitle } from '@erp/engine';
-import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, IconButton, NumberField, PageHeader, SelectField, Skeleton, TextAreaField, TextField, useToast } from '@erp/ui';
+import { Banner, Button, CheckboxField, DateField, EmptyState, ErrorPanel, IconButton, NumberField, PageHeader, SelectField, Skeleton, TextAreaField, TextField, useToast, type Option } from '@erp/ui';
 import { useText, type MessageKey } from '@erp/i18n';
 import { Plus, X } from 'lucide-react';
 import type { DateValue } from 'react-aria-components';
 import { parseDate } from '@internationalized/date';
 import { ApiProblem } from '../../api/client';
-import { policiesApi } from '../../api/policies';
 import { sitesApi } from '../../api/sites';
 import { COMPLETION_MODES, REVIEWER_RULES, TASK_PRIORITIES, taskSetupApi, tasksApi, type TaskDetail, type TaskWriteBody } from '../../api/tasks';
 import { useShell } from '../../shell/context';
@@ -20,6 +19,7 @@ import { checkpointWrites, textOf, zonedInstant, type CheckpointDraft } from './
 import { TASKS_KEY, useRefusal, useWhen, WithEngine } from './tasks-parts';
 import { DependencyPicker } from './task-dependencies';
 import './tasks-messages';
+import { EmployeePicker } from '../hr/employee-pickers';
 
 const NONE = 'none';
 
@@ -48,7 +48,7 @@ function Form({ draft }: { draft: TaskDetail | null }) {
   const [expected, setExpected] = useState<number | undefined>(draft?.expectedMinutes ?? undefined);
   const [mode, setMode] = useState(draft?.completionMode ?? 'shared');
   const [reviewerRule, setReviewerRule] = useState(draft?.reviewerRule ?? 'line_manager');
-  const [reviewerNo, setReviewerNo] = useState('');
+  const [reviewer, setReviewer] = useState<Option | null>(null);
   const [unit, setUnit] = useState(draft?.orgUnitId ?? NONE);
   const [location, setLocation] = useState(draft?.locationId ?? NONE);
   const [site, setSite] = useState(draft?.assignedLocation?.siteId ?? NONE);
@@ -67,8 +67,6 @@ function Form({ draft }: { draft: TaskDetail | null }) {
   const types = useQuery({ queryKey: [...TASKS_KEY, 'types', company], queryFn: ({ signal }) => taskSetupApi.types(company, false, signal), enabled: !!company, staleTime: 60_000 });
   const templates = useQuery({ queryKey: [...TASKS_KEY, 'templates', company], queryFn: ({ signal }) => taskSetupApi.templates(company, false, signal), enabled: !!company, staleTime: 60_000 });
   const sites = useQuery({ queryKey: ['hrm', 'sites', 'list', company, ''], queryFn: ({ signal }) => sitesApi.list({ companyId: company }, signal), enabled: !!company && can('hrm.attendance_sites.read'), staleTime: 60_000 });
-  const people = useQuery({ queryKey: ['hrm', 'policy-employments', company], queryFn: () => policiesApi.employments(company), enabled: !!company && reviewerRule === 'named', staleTime: 60_000 });
-  const reviewer = reviewerRule === 'named' ? (people.data ?? []).find((e) => e.employeeNo.toLowerCase() === reviewerNo.trim().toLowerCase()) : undefined;
   const applyTemplate = (code: string) => {
     setTemplateCode(code);
     const tpl = (templates.data ?? []).find((x) => x.code === code);
@@ -108,7 +106,7 @@ function Form({ draft }: { draft: TaskDetail | null }) {
       <PageHeader title={t(draft ? 'tf.form.editTitle' : 'tf.form.newTitle')} description={t('tf.form.description')} />
       <form className="erp-stack" onSubmit={(e) => { e.preventDefault(); if (!canSave) return; const own = customProblems(fields.data ?? [], custom); setCustomErrors(own); if (Object.keys(own).length === 0) save.mutate(); }} aria-label={t(draft ? 'tf.form.editTitle' : 'tf.form.newTitle')}>
         {general && <Banner tone="danger" title={general}>{null}</Banner>}
-        {!draft && options.length > 1 && <SelectField label={t('tf.filter.company')} options={options} value={company} onChange={(v) => { setCompany(v); setTypeCode(''); }} />}
+        {!draft && options.length > 1 && <SelectField label={t('tf.filter.company')} options={options} value={company} onChange={(v) => { setCompany(v); setTypeCode(''); setReviewer(null); }} />}
         {!draft && (templates.data ?? []).length > 0 && (
           <SelectField label={t('tf.form.template')} help={t('tf.form.template.help')} value={templateCode} onChange={applyTemplate}
             options={[{ id: NONE, label: t('tf.form.template.none') }, ...(templates.data ?? []).map((x) => ({ id: x.code, label: textOf(x.name, lang) || x.code }))]} />)}
@@ -128,8 +126,7 @@ function Form({ draft }: { draft: TaskDetail | null }) {
         <div className="erp-row erp-wrap">
           <SelectField label={t('tf.form.mode')} help={t('tf.form.mode.help')} value={mode} onChange={setMode} options={COMPLETION_MODES.map((m) => ({ id: m, label: t(`tf.mode.${m}` as MessageKey) }))} />
           <SelectField label={t('tf.form.reviewerRule')} value={reviewerRule} onChange={setReviewerRule} options={REVIEWER_RULES.map((r) => ({ id: r, label: t(`tf.reviewerRule.${r}` as MessageKey) }))} />
-          {reviewerRule === 'named' && <TextField label={t('tf.form.reviewerNo')} isCode value={reviewerNo} onChange={setReviewerNo} maxLength={40} help={t('tf.reassign.to.help')}
-            error={reviewerNo.trim() !== '' && !people.isPending && !reviewer ? t('tf.reassign.unknown') : err('reviewerEmploymentId')} />}
+          {reviewerRule === 'named' && <EmployeePicker label={t('tf.form.reviewerNo')} mode="employment" companyId={company} help={t('tf.reassign.to.help')} value={reviewer} onChange={setReviewer} error={err('reviewerEmploymentId')} />}
         </div>
         <div className="erp-row erp-wrap">
           <SelectField label={t('tf.form.unit')} value={unit} onChange={setUnit} options={[{ id: NONE, label: t('tf.form.none') }, ...names.units]} />
